@@ -3556,11 +3556,13 @@ Criteria
 
    A comparison's ``value``, like an ``ArgumentAssignment``'s
    ``argumentValue``, is in the form XTCE gives its kind: an integer is
-   an ``xs:integer`` in base 10, or, as the Element Description
-   recommends (3.4.3.2.6), one of the forms of the schema's
+   an ``xs:integer`` in base 10, or, under ``--resolve-open
+   integer-prefix:prefixed`` and as the Element Description recommends
+   (3.4.3.2.6), one of the forms of the schema's
    ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
    ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
-   (``-0x1F`` is refused), as an ``initialValue`` may be too; an
+   (``-0x1F`` is refused), as an ``initialValue`` may be too (see
+   `reading-contradictory-46`_); an
    enumeration one of its labels, or, as the Green Book's examples have
    it, one of
    its values (any other number is refused); a boolean ``true``,
@@ -8024,12 +8026,23 @@ Alarms, algorithms and names
 46. .. _reading-contradictory-46:
 
     **Integer constants in a comparison** (`contradictory 46`_). tcs-xtce
-    takes an integer as an ``xs:integer`` in base 10, or, as the Element
-    Description recommends (3.4.3.2.6), one of the forms of the schema's
+    takes an integer as an ``xs:integer`` in base 10, as XTCE 1.3 says:
+    "For integer types it is base 10 form" (XTCE 1.3 schema,
+    ``ComparisonType``, line 4686). Under ``--resolve-open
+    integer-prefix:prefixed``, tcs-xtce 0's reading, it also takes, as
+    XTCE 1.1 and 1.2 did and the Element Description recommends
+    (3.4.3.2.6), one of the forms of the schema's
     ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
     ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
-    (``-0x1F`` is refused), as an ``initialValue`` may be too (see
-    Criteria under `Supported XTCE`_).
+    (``-0x1F`` is refused), in a comparison's ``value``, an argument's
+    assignment and an ``initialValue`` alike (see Criteria under
+    `Supported XTCE`_).
+
+    By default tcs-xtce refuses as unsupported an integer written with a
+    ``0x``, ``0o`` or ``0b`` prefix, in either case (``--resolve-open
+    integer-prefix:reject``); the reading of tcs-xtce 0 is
+    ``integer-prefix:prefixed``, which ``integer-prefix:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 
 69. .. _reading-contradictory-69:
 
@@ -9412,6 +9425,18 @@ The issues, each with its resolutions, the default first:
    * -
      - ``first``
      - It is the first in the packet, as the schema has it.
+   * - ``integer-prefix``
+     - ``reject``
+     - An integer constant written with a ``0x``, ``0o`` or ``0b`` prefix
+       is refused as unsupported, as XTCE 1.3 says an integer "is base 10
+       form" and XTCE 1.1 and 1.2 allowed the prefixes
+       (`contradictory 46`_).
+   * -
+     - ``prefixed``
+     - The prefix gives the integer's base: 16, 8 or 2. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the XTCE 1.1
+       and 1.2 schemas' ``ComparisonType``, and the Element Description,
+       3.4.3.2.6.
    * - ``interlock-scope``
      - ``reject``
      - A meta-command that inherits an ``Interlock`` without

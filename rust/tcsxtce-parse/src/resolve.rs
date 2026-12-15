@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 162] = [
+pub const ISSUES: [Issue; 163] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -546,6 +546,15 @@ pub const ISSUES: [Issue; 162] = [
         "instance-zero",
         &["reject", "last", "first"],
         &["last"],
+        &[],
+    ),
+    // An integer constant with a 0x, 0o or 0b prefix (contradictory 46),
+    // which XTCE 1.1 and 1.2 allow and XTCE 1.3, "base 10 form", doesn't:
+    // refused, or read in the prefix's base, as tcs-xtce 0 read it.
+    was(
+        "integer-prefix",
+        &["reject", "prefixed"],
+        &["prefixed"],
         &[],
     ),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
@@ -1882,7 +1891,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 72] = [
+    const OLD_DEFAULTS: [(&str, &str); 73] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1925,6 +1934,7 @@ mod tests {
         ("float-compare", "double"),
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
+        ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
         ("message-container", "with-base"),
         ("meta-command-ref", "alias"),

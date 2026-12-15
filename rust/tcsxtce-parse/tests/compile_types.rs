@@ -976,6 +976,59 @@ fn values_in_xtces_forms() {
     }
 }
 
+#[test]
+fn prefixed_integers_follow_integer_prefix() {
+    // Contradictory 46: XTCE 1.3 says an integer "is base 10 form", and
+    // XTCE 1.1 and 1.2 allowed 0x, 0o and 0b. integer-prefix:reject
+    // refuses a prefixed integer, as a value, a raw value or an
+    // enumeration's number; prefixed, as all:tcsxtce-0 gives, reads it.
+    let text = mission(FORMS, "");
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    for (flags, refused) in [
+        ("integer-prefix:reject", true),
+        ("integer-prefix:prefixed", false),
+        ("integer-prefix:tcsxtce-0", false),
+    ] {
+        let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+        c.resolve = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
+        let mut value = |t: &str, v: &str, raw: bool| {
+            let key = vec!["Sat".to_string(), t.to_string()];
+            let vt = c.vtype(&key, TypeTable::Param).unwrap();
+            let vx = ValueRules {
+                leap: &c.leap,
+                resolve: &c.resolve,
+            };
+            literal(&vt, v, raw, "here", vx)
+        };
+        for (t, v, raw) in [
+            ("U8", "0x07", false),
+            ("U8", "0XaB", true),
+            ("U8", "0o17", false),
+            ("U8", "0B101", false),
+            ("E", "0x1", false),
+        ] {
+            match value(t, v, raw) {
+                Err(e) if refused => assert!(
+                    e.message().contains(&format!(
+                        "here: integer '{v}' has a {} prefix",
+                        &v[..2]
+                    )) && e.message().contains("integer-prefix:reject"),
+                    "{flags} {t} {v}: {e}"
+                ),
+                Err(e) => panic!("{flags} {t} {v}: {e}"),
+                Ok(got) if refused => panic!("{flags} {t} {v}: gave {got:?}"),
+                Ok(_) => {}
+            }
+        }
+        // Base 10, and text that isn't an integer at all, are read alike.
+        assert_eq!(value("U8", "+07", false), Ok(Lit::Int(Int::from(7))));
+        assert!(value("U8", "0o8", false)
+            .unwrap_err()
+            .message()
+            .contains("does not fit int type"));
+    }
+}
+
 /// Compiles a container P whose second entry, B, has a location.
 ///
 /// # Arguments

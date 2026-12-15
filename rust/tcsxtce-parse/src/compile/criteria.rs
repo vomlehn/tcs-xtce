@@ -771,10 +771,11 @@ pub fn literal(
         ))
     };
     if raw && !raw_is_value(vt, vx.resolve) {
-        return raw_literal(vt, &raw_form(vt, &vt.key, where_)?, text, where_);
+        let form = raw_form(vt, &vt.key, where_)?;
+        return raw_literal(vt, &form, text, where_, vx.resolve);
     }
     if vt.kind == "int" {
-        let Some(v) = xs_integer(s) else {
+        let Some(v) = xs_integer(s, vx.resolve, where_)? else {
             return bad();
         };
         let (lo, hi) = value_range(vt);
@@ -806,7 +807,7 @@ pub fn literal(
             // (contradictory 10).
             let rule = vx.resolve.get("enum-number");
             let label = vt.labels.iter().find(|l| l.label == s);
-            let number = xs_integer(s);
+            let number = xs_integer(s, vx.resolve, where_)?;
             // Alike only where the number is a label of that same value.
             let agreed = label.is_some_and(|l| {
                 number.as_ref() == Some(&BigInt::from(l.value))
@@ -928,24 +929,37 @@ pub fn literal(
 ///
 /// # Arguments
 ///
-/// * `vt`   - The field's type.
-/// * `text` - The value as written.
+/// * `vt`      - The field's type.
+/// * `text`    - The value as written.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - Where it is written, for the message.
 ///
 /// # Returns
 ///
 /// The cut value, written in base 10; None if the type isn't an integer
 /// of binary encoding, the value isn't an integer, or it fits.
-fn truncated(vt: &VType, text: &str) -> Option<String> {
+///
+/// # Errors
+///
+/// As [`xs_integer`]'s.
+fn truncated(
+    vt: &VType,
+    text: &str,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<Option<String>> {
     let Encoding::Int(e) = &vt.enc else {
-        return None;
+        return Ok(None);
     };
     if e.bcd() {
-        return None;
+        return Ok(None);
     }
-    let v = xs_integer(text.trim())?;
+    let Some(v) = xs_integer(text.trim(), resolve, where_)? else {
+        return Ok(None);
+    };
     let (lo, hi) = int_range(e);
     if lo <= v && v <= hi {
-        return None;
+        return Ok(None);
     }
     let one = BigInt::from(1);
     let size: BigInt = &one << (e.bits as u32);
@@ -961,7 +975,7 @@ fn truncated(vt: &VType, text: &str) -> Option<String> {
             _ => -(m - half),
         }
     };
-    Some(cut.to_string())
+    Ok(Some(cut.to_string()))
 }
 
 /// Refuses a value outside what a type's encoding holds.
@@ -1104,10 +1118,11 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
 ///
 /// # Arguments
 ///
-/// * `vt`     - The value's type.
-/// * `form`   - How its raw value is read.
-/// * `text`   - The value as written.
-/// * `where_` - Where it is written, for error messages.
+/// * `vt`      - The value's type.
+/// * `form`    - How its raw value is read.
+/// * `text`    - The value as written.
+/// * `where_`  - Where it is written, for error messages.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
 ///
 /// # Returns
 ///
@@ -1119,12 +1134,14 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
 ///
 /// Invalid, if the value isn't in its encoding's form or is outside what
 /// the encoding holds; a boolean's text must be one of its two strings,
-/// and a string's bytes UTF-8, as no other decodes.
+/// and a string's bytes UTF-8, as no other decodes. Unsupported, as
+/// [`xs_integer`] says, for an integer in a prefixed form.
 pub fn raw_literal(
     vt: &VType,
     form: &RawForm,
     text: &str,
     where_: &str,
+    resolve: &crate::resolve::Resolutions,
 ) -> Result<Lit> {
     let s = text.trim();
     let bad = || -> Result<Lit> {
@@ -1156,7 +1173,7 @@ pub fn raw_literal(
     };
     match &rt.enc {
         Encoding::Int(e) => {
-            let Some(v) = xs_integer(s) else {
+            let Some(v) = xs_integer(s, resolve, where_)? else {
                 return bad();
             };
             let (lo, hi) = int_range(e);
@@ -1563,14 +1580,29 @@ pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
 /// (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`) and `BinaryType`
 /// (`0[bB][0-1]+`), which have no sign.
 ///
+/// XTCE 1.3 says such an integer "is base 10 form", and XTCE 1.1 and 1.2
+/// allowed the prefixes (contradictory 46): a prefixed form is read only
+/// under `--resolve-open integer-prefix:prefixed`.
+///
 /// # Arguments
 ///
-/// * `s` - The text, stripped.
+/// * `s`       - The text, stripped.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - Where it is written, for the message.
 ///
 /// # Returns
 ///
 /// Its value, or `None` if it isn't one.
-fn xs_integer(s: &str) -> Option<BigInt> {
+///
+/// # Errors
+///
+/// Unsupported, under `integer-prefix:reject`, the default, for an
+/// integer in a prefixed form.
+fn xs_integer(
+    s: &str,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<Option<BigInt>> {
     let b = s.as_bytes();
     if b.len() > 2 && b[0] == b'0' {
         let radix = match b[1] {
@@ -1582,16 +1614,30 @@ fn xs_integer(s: &str) -> Option<BigInt> {
         if radix != 0 {
             let digits = &b[2..];
             if !digits.iter().all(|c| (*c as char).is_digit(radix)) {
-                return None;
+                return Ok(None);
             }
-            return BigInt::parse_bytes(digits, radix);
+            if resolve.is("integer-prefix", "reject") {
+                return crate::resolve::rejected(
+                    "integer-prefix",
+                    where_,
+                    &format!(
+                        "integer {} has a {} prefix, which XTCE 1.1 and \
+                         1.2 allowed, while XTCE 1.3 says an integer \
+                         \"is base 10 form\" (contradictory 46); write it \
+                         in base 10",
+                        repr(s),
+                        &s[..2]
+                    ),
+                );
+            }
+            return Ok(BigInt::parse_bytes(digits, radix));
         }
     }
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
     if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit()) {
-        return None;
+        return Ok(None);
     }
-    crate::pyparse::big_int(s, 10)
+    Ok(crate::pyparse::big_int(s, 10))
 }
 
 /// The seconds of each of an xs:duration's parts but seconds: XTCE leaves
@@ -3001,13 +3047,16 @@ impl Compiler<'_> {
         // A value too large is refused, as two annotations say, or cut
         // to the field's bits, as a third does (contradictory 11).
         let cut = match self.resolve.get("compare-range") {
-            "truncate" => field.and_then(|f| truncated(f, text)),
+            "truncate" => match field {
+                Some(f) => truncated(f, text, &self.resolve, where_)?,
+                None => None,
+            },
             _ => None,
         };
         let text = cut.as_deref().unwrap_or(text);
         let (value, kept) = match &raw {
             Some(form) => (
-                raw_literal(&vt, form, text, where_)?,
+                raw_literal(&vt, form, text, where_, &self.resolve)?,
                 matches!(form, RawForm::Kept(_)),
             ),
             None => (
