@@ -4112,7 +4112,9 @@ that thing's segments in the entry list: <tt class="docutils literal">SegPartSeg
 <tt class="docutils literal">Segmented</tt> packet splits a 16-bit word around another value and
 sends a float's halves low half first; <tt class="docutils literal">Split</tt> sends a command
 parameter's bytes the same way. <tt class="docutils literal">WideSegs</tt> sends 100 bits of binary
-data as a 70-bit segment and a 30-bit one around another value.</p>
+data as a 70-bit segment and a 30-bit one around another value. As a
+container is never put back together from its segments, which of its
+bits a segment holds (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>) doesn't arise.</p>
 <p class="last">A segment entry repeated a fixed number of times, one right after
 another, is that many segments, so they can still make up a value.
 One whose <tt class="docutils literal">RepeatEntry</tt> count another value gives, or with an
@@ -6743,6 +6745,19 @@ isn't offered yet.</p>
 <li><p id="reading-ambiguous-11"><strong>What</strong> <tt class="docutils literal">reflectData</tt> <strong>reflects</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>). tcs-xtce
 takes it as the usual model of CRCs does, reflecting the bits of each
 byte.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="20">
+<li><p id="reading-ambiguous-20"><strong>Which bits of a container a segment holds</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>). No
+reading needed: whether a <tt class="docutils literal">ContainerSegmentRefEntry</tt> holds the
+first bits of its container or its last matters only to what puts the
+segments back together into the container, and tcs-xtce never does;
+each segment is a field of its own that holds its bits as they are
+(see Segments under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A segment with more bits than
+its container is refused as an issue, whichever end it is counted
+from. So there is no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for it. Should
+tcs-xtce come to assemble containers from their segments, it will
+need one.</p>
 </li>
 </ol>
 </div>

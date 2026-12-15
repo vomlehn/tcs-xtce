@@ -3829,7 +3829,9 @@ Segments
    ``Segmented`` packet splits a 16-bit word around another value and
    sends a float's halves low half first; ``Split`` sends a command
    parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
-   data as a 70-bit segment and a 30-bit one around another value.
+   data as a 70-bit segment and a 30-bit one around another value. As a
+   container is never put back together from its segments, which of its
+   bits a segment holds (`ambiguous 20`_) doesn't arise.
 
    A segment entry repeated a fixed number of times, one right after
    another, is that many segments, so they can still make up a value.
@@ -6597,6 +6599,19 @@ Containers and streams
     takes it as the usual model of CRCs does, reflecting the bits of each
     byte.
 
+20. .. _reading-ambiguous-20:
+
+    **Which bits of a container a segment holds** (`ambiguous 20`_). No
+    reading needed: whether a ``ContainerSegmentRefEntry`` holds the
+    first bits of its container or its last matters only to what puts the
+    segments back together into the container, and tcs-xtce never does;
+    each segment is a field of its own that holds its bits as they are
+    (see Segments under `Supported XTCE`_). A segment with more bits than
+    its container is refused as an issue, whichever end it is counted
+    from. So there is no ``--resolve-open`` option for it. Should
+    tcs-xtce come to assemble containers from their segments, it will
+    need one.
+
 Commands
 ~~~~~~~~
 
@@ -7709,6 +7724,7 @@ Alarms, algorithms and names
 .. _ambiguous 17: xtce-issues.html#ambiguous-17
 .. _ambiguous 18: xtce-issues.html#ambiguous-18
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
+.. _ambiguous 20: xtce-issues.html#ambiguous-20
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3

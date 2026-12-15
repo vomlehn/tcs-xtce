@@ -1143,6 +1143,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-19">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-20">20</a></td>
+<td>Which bits of a container a segment holds</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-20">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4887,6 +4892,43 @@ unannotated.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-11">ambiguous 11 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-20-which-bits-of-a-container-a-segment-holds">
+<span id="ambiguous-20"></span><h3>Ambiguous 20: Which bits of a container a segment holds</h3>
+<p>The Element Description says of a <tt class="docutils literal">ContainerSegmentRefEntry</tt> that &quot;The
+segment size is determined by reducing from the end of the referenced
+container&quot;. That reads two ways: each segment holds the next bits of the
+container from its start, and what is left at its end is the last, short
+segment; or the segments are counted back from the container's end, so
+that one holds its last bits and a short one, if any, its first. The
+schema's annotation assumes &quot;the first part of a container is first&quot;,
+which says in what order segments come, not which bits of the container
+a segment of a given <tt class="docutils literal">order</tt> holds.</p>
+<p>The two differ only in putting a container back together from its
+segments.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (line 506), its
+annotation (line 508): &quot;An entry that is only a portion of a container
+indicating that the entire container must be assembled from other
+container segments. It is assumed that container segments happen
+sequentially in time, that is the first part of a container is
+first&quot;; its <tt class="docutils literal">sizeInBits</tt> (line 513).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (lines 469
+and 471).</li>
+<li>XTCE 1.1 specification: not addressed; A.2, &quot;Schema Text&quot;, pp. 28 and
+29, reprints the annotation.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (lines 500
+and 502).</li>
+<li>660.1-G-2: 4.3.4.8.6, &quot;ContainerSegmentRefEntry&quot;, p. 4-143: &quot;The
+segment size is determined by reducing from the end of the referenced
+container. If the referenced container's size underflows the specified
+segment, an error or warning should be produced.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-20">ambiguous 20 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">
