@@ -1332,14 +1332,20 @@ impl Compiler<'_> {
                 // A string encoded as binary is its UTF-8 bytes.
                 match &vt.enc {
                     Encoding::Binary(b) if b.partial() => {
+                        // binary-partial:reject has refused it already;
+                        // right-aligned holds it in whole bytes, the first
+                        // with zeros above its bits, a start no text has.
                         return unsupported(format!(
                             "{where_}: a string held as binary data of {} \
-                             bits, not whole bytes, but its UTF-8 is whole \
-                             bytes, and XTCE doesn't say how the bits of \
-                             binary data that isn't map to bytes (undefined \
-                             5); make the size whole bytes",
+                             bits, not whole bytes; --resolve-open \
+                             binary-partial:right-aligned holds such data \
+                             in whole bytes, the first with zeros above \
+                             its bits, but tcs-xtce reads a string only \
+                             from whole bytes, a limitation of its own \
+                             (see Limitations in the manual): make the \
+                             size whole bytes",
                             b.bits
-                        ))
+                        ));
                     }
                     Encoding::Binary(b) if b.rest => {
                         return unsupported(format!(
@@ -2454,40 +2460,79 @@ impl Compiler<'_> {
         if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
             && self.resolve.departs("bit-order").is_none()
         {
+            let bytes = match &enc {
+                Encoding::String(_) => Some("a string encoding"),
+                Encoding::Binary(_) => Some("a binary encoding"),
+                _ => None,
+            };
+            if let Some(kind) = bytes {
+                if self.resolve.is("string-bit-order", "reject") {
+                    // XTCE describes bitOrder only for numbers (undefined
+                    // 4).
+                    return rejected(
+                        "string-bit-order",
+                        where_,
+                        &format!(
+                            "{kind} with bitOrder leastSignificantBitFirst, \
+                             but XTCE describes bitOrder only for numbers, \
+                             and doesn't say what it means for a string's \
+                             or binary data's bytes (undefined 4)"
+                        ),
+                    );
+                }
+            }
             // Each byte is a group of 8 bits read in that order.
             match &mut enc {
                 Encoding::String(s) => {
                     s.lsb = true;
-                    if let Some(tag) =
-                        s.size_tag_bits.filter(|t| *t > 8 && t % 8 != 0)
-                    {
+                    if let Some(tag) = s.size_tag_bits.filter(|t| *t > 8) {
                         // The size tag is an integer in the string's bit
-                        // order, so lsb-partial reads it (undefined 3).
-                        match self.resolve.get("lsb-partial") {
-                            "whole-value" => s.tag_little = true,
-                            "groups" => {}
-                            _ => {
-                                return crate::resolve::rejected(
-                                    "lsb-partial",
-                                    where_,
-                                    &format!(
-                                        "a {tag}-bit size tag with bitOrder \
-                                     leastSignificantBitFirst, more \
-                                     than a byte but not whole bytes, \
-                                     which XTCE gives no layout for \
-                                     (undefined 3)"
-                                    ),
-                                );
+                        // order, its bytes most significant first:
+                        // bit-order-scope reads it (ambiguous 2), or, not
+                        // whole bytes, lsb-partial (undefined 3).
+                        let partial = tag % 8 != 0;
+                        if !partial {
+                            let what = format!("{where_}'s size tag");
+                            let (_, order) = bit_order_scope(
+                                true,
+                                tag,
+                                Order::Be,
+                                &self.resolve,
+                                &what,
+                            )?;
+                            s.tag_little = order == Order::Le;
+                        } else {
+                            match self.resolve.get("lsb-partial") {
+                                "whole-value" => s.tag_little = true,
+                                "groups" => {}
+                                _ => {
+                                    return crate::resolve::rejected(
+                                        "lsb-partial",
+                                        where_,
+                                        &format!(
+                                            "a {tag}-bit size tag with \
+                                             bitOrder \
+                                             leastSignificantBitFirst, \
+                                             more than a byte but not \
+                                             whole bytes, which XTCE gives \
+                                             no layout for (undefined 3)"
+                                        ),
+                                    );
+                                }
                             }
                         }
-                        if tag > 128 {
+                        // Such a tag is read as an integer of up to 128
+                        // bits, unless it is whole bytes, each its own.
+                        if (partial || s.tag_little) && tag > 128 {
                             return unsupported(format!(
                                 "{where_}: a {tag}-bit size tag with \
                                  bitOrder leastSignificantBitFirst, not \
-                                 whole bytes; tcs-xtce reads such a tag in \
+                                 whole bytes or read as one value \
+                                 (--resolve-open bit-order-scope:\
+                                 whole-value); tcs-xtce reads such a tag in \
                                  at most 128 bits, a limitation of its own \
                                  (see Limitations in the manual): make it \
-                                 128 bits or fewer, or whole bytes"
+                                 128 bits or fewer"
                             ));
                         }
                     }
@@ -3257,7 +3302,8 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if its size is -1, which XTCE gives no meaning
     /// (undefined 52), unless `negative-size:yamcs` reads it as Yamcs
-    /// does; invalid if it is otherwise negative.
+    /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
+    /// reads it (undefined 5); invalid if it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -3292,9 +3338,23 @@ impl Compiler<'_> {
                  of the packet, or what a decoding algorithm takes of it",
             ),
             IntValue::Int(n) => {
-                // A size that isn't whole bytes is held right-aligned
-                // (tcs-xtce's reading of undefined 5).
-                Ok(BinaryEnc::new(size(n, "binary", where_)?))
+                let bits = size(n, "binary", where_)?;
+                if bits % 8 != 0 && self.resolve.is("binary-partial", "reject")
+                {
+                    return crate::resolve::rejected(
+                        "binary-partial",
+                        where_,
+                        &format!(
+                            "binary data of {bits} bits, not whole bytes, \
+                             and XTCE doesn't say how bits that don't fill \
+                             a byte map to the bytes of its value \
+                             (undefined 5)"
+                        ),
+                    );
+                }
+                // Otherwise held right-aligned, as binary-partial:
+                // right-aligned says (undefined 5).
+                Ok(BinaryEnc::new(bits))
             }
         }
     }
@@ -3821,7 +3881,7 @@ pub fn byte_order(
         );
     }
     if bo == "mostSignificantByteFirst" {
-        return Ok((lsb, Order::Be));
+        return bit_order_scope(lsb, bits, Order::Be, resolve, where_);
     }
     if bo == "leastSignificantByteFirst" {
         return Ok((lsb, Order::Le));
@@ -3846,12 +3906,62 @@ pub fn byte_order(
         return refuse();
     }
     if sig == (0..n).rev().collect::<Vec<_>>() {
-        return Ok((lsb, Order::Be));
+        return bit_order_scope(lsb, bits, Order::Be, resolve, where_);
     }
     if sig == (0..n).collect::<Vec<_>>() {
         return Ok((lsb, Order::Le));
     }
-    Ok((lsb, Order::List(sig)))
+    bit_order_scope(lsb, bits, Order::List(sig), resolve, where_)
+}
+
+/// Lays out a value of whole bytes as `--resolve-open bit-order-scope`
+/// says (ambiguous 2): whether `leastSignificantBitFirst` reverses the
+/// bits within each byte, the bytes ordered as `byteOrder` says
+/// (`per-byte`), or the whole value's bits (`whole-value`), which puts
+/// its least significant bit first whatever `byteOrder` says, as
+/// `lsb-partial:whole-value` does for a value that isn't whole bytes.
+/// The two differ only for a value of more than a byte, least
+/// significant bit first, whose bytes aren't least significant first.
+///
+/// # Arguments
+///
+/// * `lsb`     - Whether the value is least significant bit first.
+/// * `bits`    - The size of the value in bits.
+/// * `order`   - The byte order `byteOrder` gives it.
+/// * `resolve` - How what XTCE leaves open is resolved.
+/// * `where_`  - What it belongs to, for error messages.
+///
+/// # Returns
+///
+/// Whether the least significant bit is first, and the byte order.
+///
+/// # Errors
+///
+/// Unsupported, where the readings differ, under `bit-order-scope:reject`.
+fn bit_order_scope(
+    lsb: bool,
+    bits: i64,
+    order: Order,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<(bool, Order)> {
+    if !lsb || bits <= 8 || order == Order::Le {
+        return Ok((lsb, order));
+    }
+    match resolve.get("bit-order-scope") {
+        "per-byte" => Ok((lsb, order)),
+        "whole-value" => Ok((true, Order::Le)),
+        _ => rejected(
+            "bit-order-scope",
+            where_,
+            &format!(
+                "a {bits}-bit value with bitOrder leastSignificantBitFirst, \
+                 its bytes not least significant first, and XTCE's Element \
+                 Description can be read as reversing the bits within each \
+                 byte or the whole value's bits (ambiguous 2)"
+            ),
+        ),
+    }
 }
 
 /// Reads a string type's SizeRangeInCharacters, as `--resolve-open

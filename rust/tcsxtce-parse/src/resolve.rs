@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 114] = [
+pub const ISSUES: [Issue; 118] = [
     // A comparison of a value that may be absent with another value of
     // the packet (undefined 34): refused, absent below every value as
     // with a constant, or false.
@@ -150,6 +150,24 @@ pub const ISSUES: [Issue; 114] = [
     // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
     // or a size of 4-bit groups, each holding a digit.
     issue("bcd-size", &["reject", "nibbles"], &[]),
+    // Binary data of a fixed size that isn't whole bytes (undefined 5):
+    // refused, or held right-aligned, as tcs-xtce 0 read it.
+    was(
+        "binary-partial",
+        &["reject", "right-aligned"],
+        &["right-aligned"],
+        &[],
+    ),
+    // What bitOrder leastSignificantBitFirst reverses in a value of more
+    // than a byte that is whole bytes (ambiguous 2): refused where the
+    // readings differ, the bits within each byte, as tcs-xtce 0 read it,
+    // or the whole value's bits.
+    was(
+        "bit-order-scope",
+        &["reject", "per-byte", "whole-value"],
+        &["per-byte"],
+        &[],
+    ),
     // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
@@ -347,6 +365,10 @@ pub const ISSUES: [Issue; 114] = [
         &["one"],
         &[],
     ),
+    // Fields of different bitOrder that may share a byte (undefined 2):
+    // refused, or the byte's bits numbered one way for all of them, as
+    // tcs-xtce 0 read it.
+    was("mixed-bit-order", &["reject", "shared"], &["shared"], &[]),
     was(
         "multi-range-outside",
         &[
@@ -462,6 +484,15 @@ pub const ISSUES: [Issue; 114] = [
     issue(
         "space-system-at-risk",
         &["reject", "defining", "issuing"],
+        &[],
+    ),
+    // A string or binary encoding with bitOrder leastSignificantBitFirst
+    // (undefined 4): refused, or each byte's bits reversed, the size
+    // tag's as an integer, as tcs-xtce 0 read it.
+    was(
+        "string-bit-order",
+        &["reject", "per-byte"],
+        &["per-byte"],
         &[],
     ),
     issue("string-escapes", &["reject", "c"], &[]),
@@ -1352,13 +1383,15 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 32] = [
+    const OLD_DEFAULTS: [(&str, &str); 36] = [
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
         ("base-type", "green-book"),
+        ("binary-partial", "right-aligned"),
+        ("bit-order-scope", "per-byte"),
         ("boolean-strings", "schema"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
@@ -1373,6 +1406,7 @@ mod tests {
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
         ("min-conformance", "one"),
+        ("mixed-bit-order", "shared"),
         ("multi-range-outside", "watch"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),
@@ -1380,6 +1414,7 @@ mod tests {
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
+        ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),

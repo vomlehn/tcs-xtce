@@ -2810,9 +2810,8 @@ typedef struct xtce_pk_string_spec {
 	 * string with any other number fails with
 	 * XTCE_PK_INVALID_STRING. */
 	int charset;
-	/* Whether a size tag of more than a byte that isn't whole bytes,
-	 * least significant bit first, has its 8-bit groups combined
-	 * least significant first. */
+	/* Whether a size tag of more than a byte, least significant bit
+	 * first, has its 8-bit groups combined least significant first. */
 	bool tag_little;
 } xtce_pk_string_spec;
 

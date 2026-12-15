@@ -6,7 +6,11 @@
 //! calibrated integer of more than 64 bits (`wide-calibration`), a float
 //! size the schema gives only other formats (`float-size`), a number held
 //! as text (`number-text`), a least significant bit first value that isn't
-//! whole bytes (`lsb-partial`) and a little-endian value of more than 64
+//! whole bytes (`lsb-partial`), what bitOrder reverses in one that is
+//! (`bit-order-scope`), a least significant bit first string or binary
+//! data (`string-bit-order`), binary data that isn't whole bytes
+//! (`binary-partial`), fields of different bitOrder in one byte
+//! (`mixed-bit-order`) and a little-endian value of more than 64
 //! bits read as space_packet_parser does (`little-endian:spp`): each
 //! default refusal, and each other reading's effect on the run-time codec.
 //! Points with no reading to choose are checked to be refused, naming
@@ -665,6 +669,196 @@ fn a_partial_least_significant_bit_first_size_tag_follows_lsb_partial() {
     }
 }
 
+/// A mission whose parameter X is a 16-bit string or binary data, least
+/// significant bit first.
+///
+/// # Arguments
+///
+/// * `kind` - `String` or `Binary`.
+///
+/// # Returns
+///
+/// The document.
+fn lsb_bytes(kind: &str) -> String {
+    let size = if kind == "String" {
+        "<SizeInBits><Fixed><FixedValue>16</FixedValue></Fixed></SizeInBits>"
+    } else {
+        "<SizeInBits><FixedValue>16</FixedValue></SizeInBits>"
+    };
+    typed(
+        &format!(
+            r#"<{kind}ParameterType name="B"><{kind}DataEncoding
+                 bitOrder="leastSignificantBitFirst">{size}
+               </{kind}DataEncoding></{kind}ParameterType>"#
+        ),
+        "B",
+    )
+}
+
+#[test]
+fn least_significant_bit_first_bytes_follow_string_bit_order() {
+    // Undefined 4: XTCE describes bitOrder only for numbers.
+    for kind in ["String", "Binary"] {
+        let text = lsb_bytes(kind);
+        assert_rejected(&text, "string-bit-order:reject");
+        let got = resolved(&text, "string-bit-order:reject").unwrap_err();
+        assert!(got.contains("(undefined 4)"), "{kind}: {got}");
+        let msb = text.replace(r#"bitOrder="leastSignificantBitFirst""#, "");
+        assert_eq!(resolved(&msb, "string-bit-order:reject"), Ok(()));
+    }
+    // per-byte reverses each byte's bits: "AC", 0100 0001 0100 0011, is
+    // 1000 0010 1100 0010.
+    let m = runtime(&lsb_bytes("String"), "string-bit-order:per-byte");
+    assert_eq!(decoded(&m, &[0x82, 0xc2]), Ok(r#"Str("AC")"#.into()));
+    assert_eq!(encoded(&m, Datum::Str("AC")), Ok(vec![0x82, 0xc2]));
+    let m = runtime(&lsb_bytes("Binary"), "string-bit-order:per-byte");
+    assert_eq!(decoded(&m, &[0x80, 0x40]), Ok("Binary([1, 2])".into()));
+    assert_eq!(encoded(&m, Datum::Binary(&[1, 2])), Ok(vec![0x80, 0x40]));
+}
+
+#[test]
+fn a_least_significant_bit_first_value_of_bytes_follows_bit_order_scope() {
+    // Ambiguous 2: per byte or whole, but only where the bytes aren't
+    // least significant first, as reversing a little-endian value's bits
+    // within each byte reverses the whole value's.
+    let sized = |order: &str, bits: &str| {
+        lsb12(order)
+            .replace(r#"sizeInBits="12""#, &format!(r#"sizeInBits="{bits}""#))
+    };
+    let msb = "mostSignificantByteFirst";
+    let lsb = "leastSignificantByteFirst";
+    xtce::assert_rejects(
+        &sized(msb, "16"),
+        &sized(lsb, "16"),
+        "bit-order-scope:reject",
+    );
+    let got = resolved(&sized(msb, "16"), "bit-order-scope:reject");
+    assert!(got.unwrap_err().contains("(ambiguous 2)"));
+    // A byte or less has no bytes to order.
+    let one = sized(msb, "8");
+    assert_eq!(resolved(&one, "bit-order-scope:reject"), Ok(()));
+    // 0x1234 is 0001 0010 0011 0100. Each byte reversed, most significant
+    // first, it is 0100 1000 then 0010 1100; reversed whole, it is 0010
+    // 1100 then 0100 1000, as it is little endian either way.
+    for (order, resolve, want) in [
+        (msb, "bit-order-scope:per-byte", [0x48, 0x2c]),
+        (msb, "bit-order-scope:whole-value", [0x2c, 0x48]),
+        (lsb, "bit-order-scope:per-byte", [0x2c, 0x48]),
+        (lsb, "bit-order-scope:whole-value", [0x2c, 0x48]),
+    ] {
+        let m = runtime(&sized(order, "16"), resolve);
+        let why = format!("{order} {resolve}");
+        assert_eq!(decoded(&m, &want), Ok("Int(4660)".into()), "{why}");
+        assert_eq!(encoded(&m, Datum::Int(0x1234)), Ok(want.to_vec()), "{why}");
+    }
+}
+
+#[test]
+fn a_least_significant_bit_first_size_tag_follows_bit_order_scope() {
+    // A string's 16-bit size tag is an integer in the string's bit order,
+    // its bytes most significant first.
+    let text = lsb_tagged()
+        .replace(r#"sizeInBitsOfSizeTag="12""#, r#"sizeInBitsOfSizeTag="16""#);
+    assert_rejected(&text, "bit-order-scope:reject");
+    // The tag, 1, is 0000 0000 0000 0001: each byte reversed, 0000 0000
+    // then 1000 0000; reversed whole, 1000 0000 then 0000 0000. "A",
+    // 0100 0001, is sent reversed, 1000 0010.
+    for (resolve, want) in [
+        ("bit-order-scope:per-byte", [0x00, 0x80, 0x82]),
+        ("bit-order-scope:whole-value", [0x80, 0x00, 0x82]),
+    ] {
+        let m = runtime(&text, resolve);
+        assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");
+        assert_eq!(encoded(&m, Datum::Str("A")), Ok(want.to_vec()));
+    }
+    // Read as one value, a tag is at most 128 bits; byte by byte, any size.
+    let wide = lsb_tagged()
+        .replace(
+            r#"sizeInBitsOfSizeTag="12""#,
+            r#"sizeInBitsOfSizeTag="136""#,
+        )
+        .replace(r#"maxSizeInBits="32""#, r#"maxSizeInBits="200""#);
+    let got = resolved(&wide, "bit-order-scope:whole-value").unwrap_err();
+    assert!(got.contains("at most 128 bits"), "{got}");
+    assert_eq!(resolved(&wide, "bit-order-scope:per-byte"), Ok(()));
+}
+
+/// A mission whose container P has A, an unsigned integer most
+/// significant bit first, then some entries, then X, an unsigned integer
+/// least significant bit first, at a location.
+///
+/// # Arguments
+///
+/// * `a`       - A's size in bits.
+/// * `between` - The entries between them.
+/// * `gap`     - The bits between the entry before X and X.
+/// * `x`       - X's size in bits.
+///
+/// # Returns
+///
+/// The document.
+fn mixed(a: u32, between: &str, gap: u32, x: u32) -> String {
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet>
+             <IntegerParameterType name="M" signed="false">
+               <IntegerDataEncoding sizeInBits="{a}"/></IntegerParameterType>
+             <IntegerParameterType name="L" signed="false">
+               <IntegerDataEncoding sizeInBits="{x}"
+                 bitOrder="leastSignificantBitFirst"/></IntegerParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="A" parameterTypeRef="M"/>
+             <Parameter name="X" parameterTypeRef="L"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>{between}
+             <ParameterRefEntry parameterRef="X"><LocationInContainerInBits
+               referenceLocation="previousEntry"><FixedValue>{gap}
+               </FixedValue></LocationInContainerInBits></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn fields_of_different_bit_order_in_one_byte_follow_mixed_bit_order() {
+    // Undefined 2: A and X share a byte, next to each other, across a gap,
+    // or with X more than a byte.
+    for (a, gap, x, res) in [
+        (4, 0, 4, "mixed-bit-order:reject"),
+        (2, 2, 4, "mixed-bit-order:reject"),
+        (4, 0, 12, "mixed-bit-order:reject,lsb-partial:groups"),
+    ] {
+        let text = mixed(a, "", gap, x);
+        let got = resolved(&text, res).unwrap_err();
+        assert!(got.contains("mixed-bit-order:reject rejects it"), "{got}");
+        assert!(got.contains("A and X have different bitOrder"), "{got}");
+        assert!(got.contains("(undefined 2)"), "{got}");
+    }
+    assert_rejected(&mixed(4, "", 0, 4), "mixed-bit-order:reject");
+    // Fields that meet at a byte boundary share none, even across a gap.
+    for (a, gap, x) in [(8, 0, 8), (4, 4, 8), (16, 0, 4)] {
+        let text = mixed(a, "", gap, x);
+        assert_eq!(resolved(&text, "mixed-bit-order:reject"), Ok(()));
+    }
+    // shared numbers the byte's bits one way, from its most significant:
+    // A, 5, is 0101, then X, 3, least significant bit first, 1100.
+    let m = runtime(&mixed(4, "", 0, 4), "mixed-bit-order:shared");
+    assert_eq!(decoded(&m, &[0x5c]), Ok("Int(3)".into()));
+}
+
+#[test]
+fn fields_of_different_bit_order_that_may_share_a_byte_are_found() {
+    // A second A, present when the first is 1, ends the byte, but X shares
+    // it with the first A when the second is absent.
+    let opt = r#"<ParameterRefEntry parameterRef="A"><IncludeCondition>
+        <Comparison parameterRef="A" value="1"/></IncludeCondition>
+        </ParameterRefEntry>"#;
+    let text = mixed(4, opt, 0, 4);
+    let got = resolved(&text, "mixed-bit-order:reject").unwrap_err();
+    assert!(got.contains("A and X have different bitOrder"), "{got}");
+}
+
 /// A mission whose parameter X is a 70-bit unsigned integer, least
 /// significant byte first, held in 128 bits.
 ///
@@ -738,16 +932,51 @@ fn transformed_binary_data_must_be_most_significant_bit_first_and_bytes() {
     }
 }
 
+/// A mission whose parameter X is a 12-bit string or binary data.
+///
+/// # Arguments
+///
+/// * `kind` - `String` or `Binary`.
+///
+/// # Returns
+///
+/// The document.
+fn bits12(kind: &str) -> String {
+    typed(
+        &format!(
+            r#"<{kind}ParameterType name="S"><BinaryDataEncoding>
+                 <SizeInBits><FixedValue>12</FixedValue></SizeInBits>
+               </BinaryDataEncoding></{kind}ParameterType>"#
+        ),
+        "S",
+    )
+}
+
+#[test]
+fn partial_binary_data_follows_binary_partial() {
+    // Undefined 5: XTCE doesn't say how bits that don't fill a byte map to
+    // the bytes of the value.
+    let text = bits12("Binary");
+    let whole = text.replace(">12<", ">16<");
+    xtce::assert_rejects(&text, &whole, "binary-partial:reject");
+    let got = resolved(&text, "binary-partial:reject").unwrap_err();
+    assert!(got.contains("(undefined 5)"), "{got}");
+    // right-aligned: the bits ABC are 0A BC, as a number's are.
+    let m = runtime(&text, "binary-partial:right-aligned");
+    let sent = [0xab, 0xc0];
+    assert_eq!(decoded(&m, &sent), Ok("Binary([10, 188])".into()));
+    assert_eq!(encoded(&m, Datum::Binary(&[0x0a, 0xbc])), Ok(sent.to_vec()));
+}
+
 #[test]
 fn a_string_held_as_partial_binary_data_is_refused() {
-    // Undefined 5: XTCE doesn't say what a string of bits that aren't
-    // whole bytes holds.
-    let text = typed(
-        r#"<StringParameterType name="S"><BinaryDataEncoding>
-             <SizeInBits><FixedValue>12</FixedValue></SizeInBits>
-           </BinaryDataEncoding></StringParameterType>"#,
-        "S",
-    );
-    let got = resolved(&text, "").unwrap_err();
+    // Undefined 5: under reject, as binary data that isn't whole bytes;
+    // under right-aligned, as tcs-xtce reads a string only from whole
+    // bytes.
+    let text = bits12("String");
+    let got = resolved(&text, "binary-partial:reject").unwrap_err();
+    assert!(got.contains("binary-partial:reject rejects it"), "{got}");
     assert!(got.contains("(undefined 5)"), "{got}");
+    let got = resolved(&text, "binary-partial:right-aligned").unwrap_err();
+    assert!(got.contains("a limitation of its own"), "{got}");
 }

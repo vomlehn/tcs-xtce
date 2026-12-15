@@ -398,9 +398,11 @@ pub fn copy_alignment(
     recs: &Records,
 ) -> Result<(bool, Option<i64>)> {
     let mut marks = HashMap::from([(start, None)]);
-    let aligned = walk_aligned(items, None, &mut marks, where_, recs).is_err();
+    let mut mix = Mix::default();
+    let aligned =
+        walk_aligned(items, None, &mut marks, where_, recs, &mut mix).is_err();
     let mut marks = HashMap::from([(start, Some(0))]);
-    let end = walk_aligned(items, Some(0), &mut marks, where_, recs)?;
+    let end = walk_aligned(items, Some(0), &mut marks, where_, recs, &mut mix)?;
     Ok((aligned, end))
 }
 
@@ -449,8 +451,149 @@ pub fn check_aligned(
     recs: &Records,
 ) -> Result<()> {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
-    walk_aligned(items, Some(0), &mut marks, where_, recs)?;
+    walk_aligned(
+        items,
+        Some(0),
+        &mut marks,
+        where_,
+        recs,
+        &mut Mix::default(),
+    )?;
     Ok(())
+}
+
+/// Finds two fields of different `bitOrder` that may share a byte, which
+/// XTCE doesn't say may happen, nor how such a byte's bits are numbered
+/// (undefined 2).
+///
+/// # Arguments
+///
+/// * `items`  - A packet's items.
+/// * `where_` - What it is, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The names of the first two such fields, the earlier first, or `None`
+/// if there are none.
+///
+/// # Errors
+///
+/// As [`check_aligned`]'s.
+pub fn mixed_bit_order(
+    items: &[Item],
+    where_: &str,
+    recs: &Records,
+) -> Result<Option<(String, String)>> {
+    let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
+    let mut mix = Mix::default();
+    walk_aligned(items, Some(0), &mut marks, where_, recs, &mut mix)?;
+    Ok(mix.found)
+}
+
+/// What a walk of a packet's items finds of fields of different
+/// `bitOrder` in one byte (undefined 2).
+#[derive(Debug, Clone, Default)]
+struct Mix {
+    /// A field of each bit order, most significant bit first then least,
+    /// that may hold bits of the byte the walk is in; none at a byte
+    /// boundary.
+    open: [Option<String>; 2],
+    /// The first two fields of different bit order found that may share a
+    /// byte, the earlier first.
+    found: Option<(String, String)>,
+}
+
+impl Mix {
+    /// Records a field, or bits of no field, and whether it may share a
+    /// byte with a field of the other bit order before it.
+    ///
+    /// # Arguments
+    ///
+    /// * `pos`  - Where it starts, in bits after a byte boundary; `None`
+    ///            when unknown.
+    /// * `bits` - Its size in bits; `None` when it varies.
+    /// * `lsb`  - Whether it is least significant bit first; `None` for
+    ///            bits that have no bit order, such as padding or a
+    ///            FixedValueEntry.
+    /// * `name` - Its name, for messages.
+    fn field(
+        &mut self,
+        pos: Option<i64>,
+        bits: Option<i64>,
+        lsb: Option<bool>,
+        name: &str,
+    ) {
+        if bits == Some(0) {
+            return;
+        }
+        if let Some(l) = lsb {
+            if pos != Some(0) && self.found.is_none() {
+                if let Some(other) = &self.open[usize::from(!l)] {
+                    self.found = Some((other.clone(), name.to_string()));
+                }
+            }
+        }
+        // Where its bits reach a later byte, that byte holds no earlier
+        // field's.
+        let fresh = matches!((pos, bits), (Some(p), Some(b)) if p + b >= 8);
+        if fresh || pos == Some(0) {
+            self.open = [None, None];
+        }
+        let end = pos.zip(bits).map(|(p, b)| (p + b).rem_euclid(8));
+        if end == Some(0) {
+            self.open = [None, None];
+        } else if let Some(l) = lsb {
+            self.open[usize::from(l)] = Some(name.to_string());
+        }
+    }
+
+    /// Takes as the fields that may hold bits of the byte the walk is in
+    /// those of either of two ways the walk may have gone.
+    ///
+    /// # Arguments
+    ///
+    /// * `other` - The fields of the other way.
+    fn either(&mut self, other: &[Option<String>; 2]) {
+        for (mine, theirs) in self.open.iter_mut().zip(other) {
+            if mine.is_none() {
+                mine.clone_from(theirs);
+            }
+        }
+    }
+
+    /// Takes the byte the walk is in as starting afresh, as at a byte
+    /// boundary.
+    ///
+    /// # Arguments
+    ///
+    /// * `pos` - Where the walk is, in bits after a byte boundary; `None`
+    ///           when unknown.
+    fn moved(&mut self, pos: Option<i64>) {
+        if pos == Some(0) {
+            self.open = [None, None];
+        }
+    }
+}
+
+/// Says which bit order an encoding's bits are in.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+///
+/// # Returns
+///
+/// Whether it is least significant bit first, or `None` for one that has
+/// no bit order of its own: an array, an aggregate or transformed data.
+fn lsb_of(e: &Encoding) -> Option<bool> {
+    match e {
+        Encoding::Int(i) => Some(i.lsb),
+        Encoding::Float(f) => Some(f.lsb),
+        Encoding::String(s) => Some(s.lsb),
+        Encoding::Binary(b) => Some(b.lsb),
+        _ => None,
+    }
 }
 
 /// Finds bits in a packet that may belong to no entry, which decoding
@@ -509,7 +652,8 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
         return Some(w);
     }
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
-    match walk_aligned(items, Some(0), &mut marks, "", recs) {
+    let mut mix = Mix::default();
+    match walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix) {
         Ok(Some(0)) => None,
         _ => Some("bits after the last entry in its byte"),
     }
@@ -647,6 +791,8 @@ pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
 /// * `marks`  - Where each Mark is, the same way.
 /// * `where_` - What the packet is, for error messages.
 /// * `recs`   - The records of the model.
+/// * `mix`    - What it finds of fields of different bit order in one
+///              byte.
 ///
 /// # Returns
 ///
@@ -662,9 +808,11 @@ fn walk_aligned(
     marks: &mut HashMap<i64, Option<i64>>,
     where_: &str,
     recs: &Records,
+    mix: &mut Mix,
 ) -> Result<Option<i64>> {
     let m8 = |v: i64| v.rem_euclid(8);
     let (mut group, mut start) = (0i64, Some(0i64));
+    let mut start_open: [Option<String>; 2] = Default::default();
     for it in items {
         if let Item::Cond(c) = it {
             if c.group != 0 {
@@ -672,8 +820,13 @@ fn walk_aligned(
                 if c.group != group {
                     group = c.group;
                     start = pos;
+                    start_open.clone_from(&mix.open);
                 }
-                let after = walk_aligned(&c.items, start, marks, where_, recs)?;
+                let taken =
+                    std::mem::replace(&mut mix.open, start_open.clone());
+                let after =
+                    walk_aligned(&c.items, start, marks, where_, recs, mix)?;
+                mix.either(&taken);
                 pos = if after == start { pos } else { None };
                 continue;
             }
@@ -681,7 +834,11 @@ fn walk_aligned(
         group = 0;
         match it {
             Item::Cond(c) => {
-                let after = walk_aligned(&c.items, pos, marks, where_, recs)?;
+                // It may be absent.
+                let before = mix.open.clone();
+                let after =
+                    walk_aligned(&c.items, pos, marks, where_, recs, mix)?;
+                mix.either(&before);
                 pos = if after == pos { pos } else { None };
             }
             Item::Mark(m) => {
@@ -698,6 +855,7 @@ fn walk_aligned(
                     }
                     _ => None,
                 };
+                mix.moved(pos);
             }
             Item::Fill(f) => {
                 let base = marks.get(&f.start).copied().flatten();
@@ -707,24 +865,40 @@ fn walk_aligned(
                     (Some(b), Count::Dyn(d)) if whole_bytes(d) => Some(m8(b)),
                     _ => None,
                 };
+                mix.moved(pos);
             }
             Item::Value(v) => {
                 if v.assembled == 0 {
                     let l = v.local.get(recs);
-                    pos = advance(l.vt(), pos, &l.name, where_)?;
+                    pos = advance(l.vt(), pos, &l.name, where_, recs, mix)?;
                 }
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
-            Item::Fixed(f) if f.varies() => pos = None,
+            Item::Fixed(f) if f.varies() => {
+                mix.field(pos, None, None, "");
+                pos = None;
+            }
             Item::Transform(t) => {
                 let t = t.get(recs);
                 if pos != Some(0) {
                     return misaligned(where_, &t.name);
                 }
-                walk_aligned(&t.items, Some(0), marks, where_, recs)?;
+                walk_aligned(&t.items, Some(0), marks, where_, recs, mix)?;
                 pos = if t.rest() { None } else { Some(0) };
+                mix.moved(Some(0));
             }
-            other => pos = pos.map(|p| m8(p + own_bits(other, recs))),
+            Item::Segment(s) => {
+                // A segment of a value read from its segments.
+                let s = s.get(recs);
+                let l = s.local.get(recs);
+                mix.field(pos, Some(s.bits), lsb_of(&l.vt().enc), &l.name);
+                pos = pos.map(|p| m8(p + s.bits));
+            }
+            other => {
+                let bits = own_bits(other, recs);
+                mix.field(pos, Some(bits), None, "");
+                pos = pos.map(|p| m8(p + bits));
+            }
         }
     }
     Ok(pos)
@@ -758,6 +932,9 @@ fn whole_bytes(d: &DynSize) -> bool {
 ///              unknown.
 /// * `name`   - The value's name, for error messages.
 /// * `where_` - What the packet is, for error messages.
+/// * `recs`   - The records of the model.
+/// * `mix`    - What it finds of fields of different bit order in one
+///              byte.
 ///
 /// # Returns
 ///
@@ -772,6 +949,8 @@ fn advance(
     mut pos: Option<i64>,
     name: &str,
     where_: &str,
+    recs: &Records,
+    mix: &mut Mix,
 ) -> Result<Option<i64>> {
     let m8 = |v: i64| v.rem_euclid(8);
     let refuse = || misaligned(where_, name);
@@ -782,6 +961,8 @@ fn advance(
             if b.aligned && pos != Some(0) {
                 return refuse();
             }
+            let mut marks = HashMap::from([(b.start, pos)]);
+            walk_aligned(&b.items, pos, &mut marks, where_, recs, mix)?;
             Ok(match (pos, b.end8) {
                 (Some(p), Some(x)) => Some(m8(p + x)),
                 _ => None,
@@ -789,7 +970,7 @@ fn advance(
         }
         Encoding::Aggregate(e) => {
             for m in &e.members {
-                pos = advance(&m.vtype, pos, name, where_)?;
+                pos = advance(&m.vtype, pos, name, where_, recs, mix)?;
             }
             Ok(pos)
         }
@@ -800,7 +981,8 @@ fn advance(
             };
             if let (Count::Int(n), Some(g)) = (&e.count, gap) {
                 for _ in 0..*n {
-                    pos = advance(&e.elem, pos, name, where_)?;
+                    pos = advance(&e.elem, pos, name, where_, recs, mix)?;
+                    mix.field(pos, Some(g), None, "");
                     pos = pos.map(|p| m8(p + g));
                 }
                 return Ok(match pos {
@@ -809,8 +991,15 @@ fn advance(
                 });
             }
             // Elements that keep the alignment keep it however many there
-            // are.
-            let first = advance(&e.elem, pos, name, where_)?;
+            // are. There may be none, or more than one, so a second element
+            // after the first is looked at too, for bits of the two in one
+            // byte.
+            let before = mix.open.clone();
+            let first = advance(&e.elem, pos, name, where_, recs, mix)?;
+            let next = first.zip(gap).map(|(f, g)| m8(f + g));
+            mix.field(first, gap, None, "");
+            advance(&e.elem, next, name, where_, recs, mix)?;
+            mix.either(&before);
             let step = match (first, gap, pos) {
                 (Some(f), Some(g), Some(p)) => Some(m8(f - p + g)),
                 _ => None,
@@ -823,7 +1012,7 @@ fn advance(
                     || matches!(&t.enc, Encoding::Aggregate(a)
                         if a.body.as_ref().is_some_and(|b| b.aligned));
                 if xf {
-                    advance(&t, None, name, where_)?;
+                    advance(&t, None, name, where_, recs, mix)?;
                 }
             }
             Ok(None)
@@ -844,6 +1033,7 @@ fn advance(
                     _ => 0,
                 },
             };
+            mix.field(pos, fixed_bits(vt), lsb_of(e), name);
             Ok(pos.map(|p| m8(p + bits)))
         }
     }
@@ -875,10 +1065,12 @@ pub fn tree(vt: &std::sync::Arc<VType>) -> Vec<std::sync::Arc<VType>> {
 
 impl super::Compiler<'_> {
     /// Rejects a concrete packet whose entries may overlap, as
-    /// `overlap:reject` asks (see [`may_overlap`]), or that may have bits
-    /// no entry occupies, as `unused-bits:reject` asks (see
-    /// [`unused_bits`]); and checks that binary data that takes the rest
-    /// of the packet is its last entry (see [`check_rest_last`]).
+    /// `overlap:reject` asks (see [`may_overlap`]), that may have fields
+    /// of different bit order in one byte, as `mixed-bit-order:reject`
+    /// asks (see [`mixed_bit_order`]), or that may have bits no entry
+    /// occupies, as `unused-bits:reject` asks (see [`unused_bits`]); and
+    /// checks that binary data that takes the rest of the packet is its
+    /// last entry (see [`check_rest_last`]).
     ///
     /// # Arguments
     ///
@@ -908,6 +1100,20 @@ impl super::Compiler<'_> {
                  already placed, which overwrites them by one reading and \
                  fails by another (undefined 8)",
             );
+        }
+        if self.resolve.is("mixed-bit-order", "reject") {
+            if let Some((a, b)) = mixed_bit_order(&items, where_, &self.recs)? {
+                return crate::resolve::rejected(
+                    "mixed-bit-order",
+                    where_,
+                    &format!(
+                        "{a} and {b} have different bitOrder and may share a \
+                         byte, and XTCE doesn't say whether fields of \
+                         different bit order may share one, nor how its \
+                         bits are numbered if they do (undefined 2)"
+                    ),
+                );
+            }
         }
         if !self.resolve.is("unused-bits", "reject") {
             return Ok(());

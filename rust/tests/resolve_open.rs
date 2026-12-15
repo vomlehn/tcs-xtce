@@ -1862,6 +1862,55 @@ print(p.to_bytes().hex())
     assert_eq!(got, Ok(vec!["Int(291)".into(), r#"Str("A")"#.into()]));
 }
 
+#[test]
+fn bit_order_scope_whole_value() {
+    // Ambiguous 2: a 16-bit integer and a string with a 16-bit size tag,
+    // both least significant bit first, most significant byte first. As
+    // one string of bits, 0x1234 is 0010 1100 0100 1000 and the tag 1 is
+    // 1000 0000 0000 0000; "A", 0100 0001, is sent reversed, 1000 0010.
+    let doc = container(
+        r#"<IntegerParameterType name="L" signed="false">
+            <IntegerDataEncoding sizeInBits="16"
+            bitOrder="leastSignificantBitFirst"/></IntegerParameterType>
+            <StringParameterType name="S"><StringDataEncoding
+            bitOrder="leastSignificantBitFirst"><Variable maxSizeInBits="32">
+            <LeadingSize sizeInBitsOfSizeTag="16"/></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="A" parameterTypeRef="L"/>
+            <Parameter name="B" parameterTypeRef="S"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="B"/>"#,
+        "",
+    );
+    let flags = "bit-order-scope:whole-value";
+    let hex = "2c48800082";
+    let script = format!(
+        r#"p = sat.P.decode(bytes.fromhex("{hex}"))
+print(vals(p))
+print(p.to_bytes().hex())
+"#
+    );
+    if let Some(got) = in_python(&doc, flags, &script) {
+        assert_eq!(got, ["[4660, 'A']", hex]);
+    }
+    let m = runtime(&doc, flags);
+    let names = ["/Sat/A".to_string(), "/Sat/B".to_string()];
+    let got = unpacked(&m, "/Sat/P", &unhex(hex), &names, debug);
+    assert_eq!(got, Ok(vec!["Int(4660)".into(), r#"Str("A")"#.into()]));
+    // The generated Rust and C read the integer as little endian, and the
+    // tag's groups least significant first, through the runtimes that
+    // the Python and the run-time codec use.
+    let m = generated(&doc, flags);
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("16, true, pk::ByteOrder::Little"), "{rs}");
+    assert!(rs.contains("tag_little: true"), "{rs}");
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    assert!(cs.contains("true, XTCE_PK_LITTLE, NULL"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+}
+
 /// A container P of A, a 16-bit integer held as text after an 8-bit size
 /// tag, which gives the size in bits of the binary data D after it; and
 /// C, a float held as text, ended by a zero byte, present when A is more

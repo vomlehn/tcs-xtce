@@ -41,7 +41,7 @@ struct Spec {
     term: Option<PyBackedBytes>,
     /// The size tag's bits, 0 for none.
     tag: u32,
-    /// Whether a size tag that isn't whole bytes, least significant bit
+    /// Whether a size tag of more than a byte, least significant bit
     /// first, has its 8-bit groups combined least significant first.
     tag_little: bool,
     /// The encoding.
