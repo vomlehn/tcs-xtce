@@ -728,9 +728,11 @@ pub const ISSUES: [Issue; 150] = [
     // meta-command's CommandContainer (contradictory 23): refused, the
     // only reading so far.
     issue("telemetry-command-container", &["reject"], &[]),
-    // A time type without an Encoding that a packet lays out
-    // (contradictory 12): refused, the only reading.
-    issue("time-no-encoding", &["reject"], &[]),
+    // A time type without an Encoding (contradictory 12): refused as
+    // unsupported where a packet lays it out, as tcs-xtce 0 did, or, as
+    // the schema's annotation says, an issue in the document wherever it
+    // is.
+    issue("time-no-encoding", &["reject", "invalid"], &[]),
     // What number an absolute time is as a MathOperation's operand
     // (undefined 56): refused, or its seconds since its own type's
     // reference time.

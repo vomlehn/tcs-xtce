@@ -6858,12 +6858,22 @@ Types and encodings
 12. .. _reading-contradictory-12:
 
     **Whether a time type needs an encoding** (`contradictory 12`_).
-    tcs-xtce takes a time type without an ``Encoding`` where no packet
-    lays it out, as for a local value, and refuses as unsupported a
-    packet that lays one out (``--resolve-open time-no-encoding:reject``,
-    its only resolution); it supports all four encodings. No reasonable
-    reading exists, as nothing gives the bits of a time without an
-    encoding.
+    By default tcs-xtce takes a time type without an ``Encoding`` where
+    no packet lays it out, as for a local value, as the Element
+    Description's ``MissionTimeType`` (9.2.1.3, p. 9-3) has none, and
+    refuses as unsupported a packet that lays one out (``--resolve-open
+    time-no-encoding:reject``), as tcs-xtce 0 did, which
+    ``time-no-encoding:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    Under ``time-no-encoding:invalid`` every time type without an
+    ``Encoding`` is an issue in the document, used or not, local or laid
+    out, as the schema's annotation of ``BaseTimeDataType`` says: "if the
+    time data type is not telemetered, it still must have a data encoding
+    set". tcs-xtce supports all four encodings.
+
+    No reading lays such a type out in a packet: one would have to invent
+    its bits, such as 8 of them, which nothing in XTCE gives, or read it
+    as `incomplete 3`_ leaves any type without an encoding, which has no
+    reading either.
 13. .. _reading-contradictory-13:
 
     **A context with no calibrator** (`contradictory 13`_). tcs-xtce
@@ -9358,8 +9368,15 @@ The issues, each with its resolutions, the default first:
    * - ``time-no-encoding``
      - ``reject``
      - A time type without an ``Encoding`` that a packet lays out is refused as
-       unsupported (`contradictory 12`_). It is the only resolution, as no
-       reasonable reading exists (see `reading-contradictory-12`_).
+       unsupported (`contradictory 12`_); one no packet lays out is taken,
+       as a local value. No reading lays one out (see
+       `reading-contradictory-12`_). It was the default before 1.0;
+       ``tcsxtce-0`` takes it.
+   * -
+     - ``invalid``
+     - Every time type without an ``Encoding`` is an issue in the
+       document, used or not. Source: the schema, ``BaseTimeDataType``'s
+       annotation.
    * - ``time-operand``
      - ``reject``
      - An absolute time as an operand of a ``MathOperation`` or

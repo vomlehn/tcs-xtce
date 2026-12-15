@@ -6982,12 +6982,21 @@ unsigned value is refused (see Criteria under <a class="reference internal" href
 as the <tt class="docutils literal">ComparisonType</tt> annotation says.</p>
 </li>
 <li><p id="reading-contradictory-12"><strong>Whether a time type needs an encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>).
-tcs-xtce takes a time type without an <tt class="docutils literal">Encoding</tt> where no packet
-lays it out, as for a local value, and refuses as unsupported a
-packet that lays one out (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-no-encoding:reject</span></tt>,
-its only resolution); it supports all four encodings. No reasonable
-reading exists, as nothing gives the bits of a time without an
-encoding.</p>
+By default tcs-xtce takes a time type without an <tt class="docutils literal">Encoding</tt> where
+no packet lays it out, as for a local value, as the Element
+Description's <tt class="docutils literal">MissionTimeType</tt> (9.2.1.3, p. 9-3) has none, and
+refuses as unsupported a packet that lays one out (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">time-no-encoding:reject</span></tt>), as tcs-xtce 0 did, which
+<tt class="docutils literal"><span class="pre">time-no-encoding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+Under <tt class="docutils literal"><span class="pre">time-no-encoding:invalid</span></tt> every time type without an
+<tt class="docutils literal">Encoding</tt> is an issue in the document, used or not, local or laid
+out, as the schema's annotation of <tt class="docutils literal">BaseTimeDataType</tt> says: &quot;if the
+time data type is not telemetered, it still must have a data encoding
+set&quot;. tcs-xtce supports all four encodings.</p>
+<p>No reading lays such a type out in a packet: one would have to invent
+its bits, such as 8 of them, which nothing in XTCE gives, or read it
+as <a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a> leaves any type without an encoding, which has no
+reading either.</p>
 </li>
 <li><p id="reading-contradictory-13"><strong>A context with no calibrator</strong> (<a class="reference external" href="xtce-issues.html#contradictory-13">contradictory 13</a>). tcs-xtce
 follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.</p>
@@ -9501,8 +9510,16 @@ reading exists (see <a class="reference internal" href="#reading-contradictory-2
 <tr><td><tt class="docutils literal"><span class="pre">time-no-encoding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A time type without an <tt class="docutils literal">Encoding</tt> that a packet lays out is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>). It is the only resolution, as no
-reasonable reading exists (see <a class="reference internal" href="#reading-contradictory-12">reading-contradictory-12</a>).</td>
+unsupported (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>); one no packet lays out is taken,
+as a local value. No reading lays one out (see
+<a class="reference internal" href="#reading-contradictory-12">reading-contradictory-12</a>). It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">invalid</tt></td>
+<td>Every time type without an <tt class="docutils literal">Encoding</tt> is an issue in the
+document, used or not. Source: the schema, <tt class="docutils literal">BaseTimeDataType</tt>'s
+annotation.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">time-operand</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

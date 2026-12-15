@@ -2490,8 +2490,49 @@ fn a_type_without_a_data_encoding() {
     // A time type without an Encoding is refused there (contradictory 12).
     let t = r#"<ParameterRefEntry parameterRef="Tl"/>"#;
     let got = refused(&container(types, params, t, ""), "");
-    assert!(got.contains("(contradictory 12)"), "{got}");
-    xtce::assert_reject_only(&got, "time-no-encoding");
+    assert!(
+        got.contains("(contradictory 12)")
+            && got
+                .contains("--resolve-open time-no-encoding:reject rejects it")
+            && got.contains("its other resolution, invalid"),
+        "{got}"
+    );
+    for flags in ["time-no-encoding:tcsxtce-0", "all:tcsxtce-0"] {
+        let again = refused(&container(types, params, t, ""), flags);
+        assert!(again.contains("(contradictory 12)"), "{again}");
+    }
+}
+
+#[test]
+fn time_no_encoding_invalid_refuses_every_such_type() {
+    // The schema's annotation says a time type must have an Encoding even
+    // when it isn't telemetered (contradictory 12): time-no-encoding:invalid
+    // makes one an issue in the document, laid out in a packet or local.
+    let (types, params) = NO_ENCODING;
+    let a = r#"<ParameterRefEntry parameterRef="A"/>"#;
+    let t = r#"<ParameterRefEntry parameterRef="Tl"/>"#;
+    for entries in [a, t] {
+        let doc = container(types, params, entries, "");
+        let got = invalid_under(&doc, "time-no-encoding:invalid");
+        assert!(
+            got.contains("a time type without an Encoding")
+                && got.contains("time-no-encoding:invalid")
+                && got.contains("(contradictory 12)"),
+            "{got}"
+        );
+    }
+    // A time type with an Encoding is read alike.
+    let encoded = types.replace(
+        r#"<AbsoluteTimeParameterType name="T"/>"#,
+        r#"<AbsoluteTimeParameterType name="T"><Encoding>
+        <IntegerDataEncoding sizeInBits="32"/></Encoding>
+        <ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>
+        </AbsoluteTimeParameterType>"#,
+    );
+    generated(
+        &container(&encoded, params, a, ""),
+        "time-no-encoding:invalid",
+    );
 }
 
 /// A container P of T, a time held as one byte that algorithms Untick and

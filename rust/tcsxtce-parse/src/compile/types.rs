@@ -1870,8 +1870,21 @@ impl Compiler<'_> {
         let (enc, rt) = t.time();
         let Some(enc) = enc else {
             // The schema says a time type "must have a data encoding set"
-            // (contradictory 12): refused where a packet lays it out, and
-            // left for there while every type is checked.
+            // (contradictory 12): under time-no-encoding:invalid an issue
+            // in the document wherever the type is, used or not; else
+            // refused where a packet lays it out, and left for there while
+            // every type is checked.
+            if self.resolve.is("time-no-encoding", "invalid") {
+                return invalid(format!(
+                    "{where_}: a time type without an Encoding, which the \
+                     schema's annotation says a time type must have even \
+                     when it \"is not telemetered\", as --resolve-open \
+                     time-no-encoding:invalid reads it (contradictory \
+                     12): give the type an Encoding, or give \
+                     time-no-encoding:reject to take it where no packet \
+                     lays it out"
+                ));
+            }
             return crate::resolve::rejected(
                 "time-no-encoding",
                 where_,
