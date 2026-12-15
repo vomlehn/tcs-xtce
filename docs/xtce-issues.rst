@@ -3880,7 +3880,9 @@ Locations:
   ``AliasSet`` (line 2468), without an annotation; ``AliasSetType``
   (line 2320); ``NameReferenceType`` (line 2759).
 * 660.1-G-2: 3.4.2.5, "AliasSet Element", p. 3-5, its note, as
-  `contradictory 70`_ quotes it.
+  `contradictory 70`_ quotes it: "Aliases are not visible to
+  NameReferences", which, if it holds of a path's steps too, makes such
+  a step name nothing.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 70 in the manual

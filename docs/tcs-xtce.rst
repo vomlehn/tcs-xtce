@@ -6275,13 +6275,18 @@ Alarms, algorithms and names
 70. .. _reading-undefined-70:
 
     **A SpaceSystem's alias as a step of a reference path**
-    (`undefined 70`_). tcs-xtce rejects a reference whose path has a step
-    that names no SpaceSystem but is the alias of one at that place,
-    written alone or after its ``nameSpace`` and ``:``, naming the
-    SpaceSystem; name it by its name instead. Otherwise a SpaceSystem's
-    ``AliasSet`` is ignored: a step that is no SpaceSystem's name or alias
-    names nothing, as before. ``--resolve-open system-alias-path`` has
-    only ``reject`` for now.
+    (`undefined 70`_). By default tcs-xtce rejects as unsupported a
+    reference whose path has a step that names no SpaceSystem but is the
+    alias of one at that place, written alone or after its
+    ``nameSpace`` and ``:``, naming the SpaceSystem; name it by its name
+    instead (``--resolve-open system-alias-path:reject``, as tcs-xtce 0
+    did, which ``system-alias-path:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    too). Under ``system-alias-path:not-visible`` such a step names
+    nothing, as the Green Book's note at 3.4.2.5 (p. 3-5) says, "Aliases
+    are not visible to NameReferences", so the reference is unresolved, an
+    issue in the document, which ``--skip-unsupported`` doesn't skip.
+    Otherwise a SpaceSystem's ``AliasSet`` is ignored: a step that is no
+    SpaceSystem's name or alias names nothing, as before.
 
 77. .. _reading-undefined-77:
 
@@ -9359,6 +9364,11 @@ The issues, each with its resolutions, the default first:
      - A reference whose path uses a SpaceSystem's alias as a step is
        rejected, as XTCE doesn't say whether a step may be one
        (`undefined 70`_).
+   * -
+     - ``not-visible``
+     - Such a step names nothing, so the reference is unresolved, an
+       issue in the document. Source: the Green Book, 3.4.2.5, its note
+       (p. 3-5).
    * - ``telemetry-command-container``
      - ``reject``
      - A telemetry ``ContainerRefEntry`` or ``BaseContainer`` that names a

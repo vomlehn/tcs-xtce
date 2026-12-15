@@ -6446,13 +6446,18 @@ through an alias's namespace (<tt class="docutils literal"><span class="pre">--r
 is not implemented, as its name isn't known until it is resolved.</p>
 </li>
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). tcs-xtce rejects a reference whose path has a step
-that names no SpaceSystem but is the alias of one at that place,
-written alone or after its <tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt>, naming the
-SpaceSystem; name it by its name instead. Otherwise a SpaceSystem's
-<tt class="docutils literal">AliasSet</tt> is ignored: a step that is no SpaceSystem's name or alias
-names nothing, as before. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path</span></tt> has
-only <tt class="docutils literal">reject</tt> for now.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). By default tcs-xtce rejects as unsupported a
+reference whose path has a step that names no SpaceSystem but is the
+alias of one at that place, written alone or after its
+<tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt>, naming the SpaceSystem; name it by its name
+instead (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path:reject</span></tt>, as tcs-xtce 0
+did, which <tt class="docutils literal"><span class="pre">system-alias-path:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too). Under <tt class="docutils literal"><span class="pre">system-alias-path:not-visible</span></tt> such a step names
+nothing, as the Green Book's note at 3.4.2.5 (p. 3-5) says, &quot;Aliases
+are not visible to NameReferences&quot;, so the reference is unresolved, an
+issue in the document, which <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> doesn't skip.
+Otherwise a SpaceSystem's <tt class="docutils literal">AliasSet</tt> is ignored: a step that is no
+SpaceSystem's name or alias names nothing, as before.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="77">
@@ -9499,6 +9504,12 @@ Source: tcs-xtce's own, after the attribute's name.</td>
 <td>A reference whose path uses a SpaceSystem's alias as a step is
 rejected, as XTCE doesn't say whether a step may be one
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-visible</span></tt></td>
+<td>Such a step names nothing, so the reference is unresolved, an
+issue in the document. Source: the Green Book, 3.4.2.5, its note
+(p. 3-5).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">telemetry-command-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

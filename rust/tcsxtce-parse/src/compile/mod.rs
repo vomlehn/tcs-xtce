@@ -1931,8 +1931,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Rejected, under `--resolve-open system-alias-path:reject`, the one
-    /// resolution, for a step that is a SpaceSystem's alias.
+    /// Rejected, under `--resolve-open system-alias-path:reject`, for a
+    /// step that is a SpaceSystem's alias; under `not-visible` the step
+    /// is left to be unresolved.
     fn refuse_system_alias_step(
         &self,
         r: &str,
@@ -1940,7 +1941,12 @@ impl<'a> Compiler<'a> {
         upward_names: bool,
         what: &str,
     ) -> Result<()> {
-        if self.system_aliases.is_empty() {
+        // Under system-alias-path:not-visible an alias names nothing, as
+        // the Green Book's note at 3.4.2.5 says, so the step is left to
+        // be unresolved, an issue in the document.
+        if self.system_aliases.is_empty()
+            || self.resolve.is("system-alias-path", "not-visible")
+        {
             return Ok(());
         }
         let upward_paths = self.resolve.departs("name-path").is_some();
