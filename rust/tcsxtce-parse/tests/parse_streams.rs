@@ -499,3 +499,40 @@ fn a_custom_stream_fed_by_another_and_its_own_input_is_refused() {
         assert!(got.contains("stream-sources:reject rejects it"), "{got}");
     }
 }
+
+#[test]
+fn a_sync_pattern_or_mask_is_hexadecimal_digits_alone() {
+    // xs:hexBinary has no sign and no `_`, which Python's int(s, 16)
+    // takes; the space around it the schema's whiteSpace collapse
+    // removes, and the 0x tcs-xtce always took, are taken.
+    for pattern in ["1A_CF", "-1ACF", "+1ACF", "1A CF", "0x_1ACF"] {
+        assert_invalid(
+            &stream_mission(&fixed(
+                &format!(r#"pattern="{pattern}" patternLengthInBits="16""#),
+                "",
+                "",
+                64,
+            )),
+            "is not hexadecimal: the schema gives it as xs:hexBinary",
+        );
+    }
+    assert_invalid(
+        &stream_mission(&fixed(
+            r#"pattern="1ACF" patternLengthInBits="16" mask="F_F""#,
+            "",
+            "",
+            64,
+        )),
+        "mask 'F_F' is not hexadecimal",
+    );
+    for pattern in [" 1ACF ", "0x1ACF", "1acf"] {
+        let m = compile(&stream_mission(&fixed(
+            &format!(r#"pattern="{pattern}" patternLengthInBits="16""#),
+            "",
+            "",
+            64,
+        )));
+        let got = format!("{:X}", only(&m).pattern);
+        assert_eq!(got, "1ACF", "{pattern:?}");
+    }
+}

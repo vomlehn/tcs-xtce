@@ -27,7 +27,11 @@ pub struct StreamRefs {
     pub encoded: Option<String>,
 }
 
-/// Reads hexadecimal as Python's `int(s, 16)` does.
+/// Reads a sync pattern's or mask's xs:hexBinary: hexadecimal digits
+/// only, after the space before and after them that the schema's
+/// whiteSpace `collapse` removes. A `0x` before them is taken too, as
+/// tcs-xtce always has; a sign, a `_` or a space between digits, which
+/// Python's `int(s, 16)` takes, are not.
 ///
 /// # Arguments
 ///
@@ -41,17 +45,19 @@ pub struct StreamRefs {
 ///
 /// # Errors
 ///
-/// Unsupported, if it isn't hexadecimal.
+/// Invalid, if it isn't hexadecimal digits.
 fn hex(s: &str, what: &str, where_: &str) -> Result<BigInt> {
     let t = s.trim();
     let body = t
         .strip_prefix("0x")
         .or_else(|| t.strip_prefix("0X"))
         .unwrap_or(t);
-    match crate::pyparse::big_int(body, 16) {
+    match super::plain_digits(body, 16) {
         Some(v) => Ok(v),
         None => invalid(format!(
-            "{where_}: {what} {} is not hexadecimal",
+            "{where_}: {what} {} is not hexadecimal: the schema gives it \
+             as xs:hexBinary, hexadecimal digits (0-9, a-f, A-F) only, such \
+             as 1ACFFC1D; remove any sign, `_` or space between them",
             crate::pyfmt::repr(s)
         )),
     }

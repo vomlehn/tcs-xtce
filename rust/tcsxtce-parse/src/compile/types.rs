@@ -5052,11 +5052,13 @@ fn schema_float_size(format: &str, bits: i64) -> bool {
 ///
 /// # Errors
 ///
-/// Unsupported, if a byte order list doesn't give each byte once, or the
-/// value is more than a byte but not whole bytes, and little endian or
-/// least significant bit first, which XTCE leaves undefined, unless
-/// `--resolve-open little-endian:spp` (for most significant bit first)
-/// or `lsb-partial` (for least significant bit first) reads it.
+/// Invalid, if the byte order is neither keyword nor a list of decimal
+/// places separated by commas alone, or a list doesn't give each byte
+/// once. Unsupported, if the value is more than a byte but not whole
+/// bytes, and little endian or least significant bit first, which XTCE
+/// leaves undefined, unless `--resolve-open little-endian:spp` (for most
+/// significant bit first) or `lsb-partial` (for least significant bit
+/// first) reads it.
 pub fn byte_order(
     e: EncRef<'_>,
     bits: i64,
@@ -5065,7 +5067,9 @@ pub fn byte_order(
 ) -> Result<(bool, Order)> {
     let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
         && resolve.departs("bit-order").is_none();
-    let bo = e.byte_order().unwrap_or("mostSignificantByteFirst").trim();
+    // As written: the schema's ByteOrderType is a string, whose space is
+    // kept, not removed.
+    let bo = e.byte_order().unwrap_or("mostSignificantByteFirst");
     if bo == "leastSignificantByteFirst"
         && resolve.departs("little-endian").is_some()
     {
@@ -5152,11 +5156,26 @@ pub fn byte_order(
             g(bits as f64 / 8.0)
         ))
     };
-    let sig: Option<Vec<i64>> =
-        bo.split(',').map(crate::pyparse::int).collect();
-    let Some(sig) = sig else {
-        return refuse();
-    };
+    // The schema's ByteOrderArbitraryType: decimal places 0 to 15, with
+    // no leading zeros, separated by commas alone.
+    let mut sig = Vec::new();
+    for place in bo.split(',') {
+        let v = super::plain_digits(place, 10)
+            .filter(|_| place == "0" || !place.starts_with('0'))
+            .and_then(|v| i64::try_from(v).ok());
+        let Some(v) = v else {
+            return invalid(format!(
+                "{where_}: byteOrder {} has {}, which is not a byte's \
+                 place: write mostSignificantByteFirst, \
+                 leastSignificantByteFirst, or each place as a decimal \
+                 number counting from 0, with no sign, space, `_` or leading \
+                 zero, separated by commas alone, such as 0,1,2,3",
+                repr(bo),
+                repr(place)
+            ));
+        };
+        sig.push(v);
+    }
     let n = bits / 8;
     let mut sorted = sig.clone();
     sorted.sort();

@@ -365,6 +365,24 @@ fn orders() {
         let got = invalid(&typed(&int_type(attrs, ""), "T"));
         assert!(got.contains("does not give each of the"), "{attrs}: {got}");
     }
+    // The schema's ByteOrderArbitraryType: decimal places alone, separated
+    // by commas alone, without the sign, space, `_` or leading zero
+    // Python's int() takes. 1_0 would be place 10 of 12 bytes.
+    let twelve = "0,1,2,3,4,5,6,7,8,9,1_0,11";
+    for (bits, order, place) in [
+        (16, "1, 0", "' 0'"),
+        (16, "+1,0", "'+1'"),
+        (16, "01,0", "'01'"),
+        (16, "1,0 ", "'0 '"),
+        (96, twelve, "'1_0'"),
+    ] {
+        let attrs = format!(r#"sizeInBits="{bits}" byteOrder="{order}""#);
+        let got = invalid(&typed(&int_type(&attrs, ""), "T"));
+        assert!(
+            got.contains(&format!("has {place}, which is not a byte's place")),
+            "{attrs}: {got}"
+        );
+    }
 }
 
 #[test]

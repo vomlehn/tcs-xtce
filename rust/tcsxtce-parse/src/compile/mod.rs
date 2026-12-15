@@ -369,6 +369,27 @@ pub fn child(path: &[String], name: &str) -> Key {
     k
 }
 
+/// Reads an unsigned integer written only in the digits of a base, as
+/// XML Schema's forms of a number write one, and nothing else: no sign,
+/// prefix, space or `_`, which Python's `int()` takes and
+/// [`crate::pyparse::big_int`] does too.
+///
+/// # Arguments
+///
+/// * `s`     - The text.
+/// * `radix` - The base: 2, 8, 10 or 16.
+///
+/// # Returns
+///
+/// The integer, or `None` if the text is empty or has anything but the
+/// base's digits.
+pub(crate) fn plain_digits(s: &str, radix: u32) -> Option<num_bigint::BigInt> {
+    if s.is_empty() || !s.chars().all(|c| c.is_digit(radix)) {
+        return None;
+    }
+    num_bigint::BigInt::parse_bytes(s.as_bytes(), radix)
+}
+
 /// Checks a name against the schema's `NameType`, whose pattern
 /// `[^.\[\]:/ \t]+`, on a `normalizedString`, allows every character
 /// but `.`, `[`, `]`, `:`, `/` and white space, and at least one.

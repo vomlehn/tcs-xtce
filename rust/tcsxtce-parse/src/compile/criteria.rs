@@ -1612,10 +1612,9 @@ fn xs_integer(
             _ => 0,
         };
         if radix != 0 {
-            let digits = &b[2..];
-            if !digits.iter().all(|c| (*c as char).is_digit(radix)) {
+            let Some(v) = super::plain_digits(&s[2..], radix) else {
                 return Ok(None);
-            }
+            };
             if resolve.is("integer-prefix", "reject") {
                 return crate::resolve::rejected(
                     "integer-prefix",
@@ -1630,14 +1629,14 @@ fn xs_integer(
                     ),
                 );
             }
-            return Ok(BigInt::parse_bytes(digits, radix));
+            return Ok(Some(v));
         }
     }
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
-    if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit()) {
+    let Some(v) = super::plain_digits(body, 10) else {
         return Ok(None);
-    }
-    Ok(crate::pyparse::big_int(s, 10))
+    };
+    Ok(Some(if s.starts_with('-') { -v } else { v }))
 }
 
 /// The seconds of each of an xs:duration's parts but seconds: XTCE leaves
