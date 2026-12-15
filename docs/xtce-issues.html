@@ -1562,6 +1562,11 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-81">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-82">82</a></td>
+<td>Which of an alarm's contexts gives its level</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-82">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -6420,6 +6425,57 @@ child gets the parent's content if it is not specified.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-81">contradictory 81 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-82-which-of-an-alarm-s-contexts-gives-its-level">
+<span id="contradictory-82"></span><h3>Contradictory 82: Which of an alarm's contexts gives its level</h3>
+<p>A parameter type's alarm may have several <tt class="docutils literal">ContextAlarm</tt> elements and a
+<tt class="docutils literal">DefaultAlarm</tt>. The Green Book says three things of which gives the
+level:</p>
+<ul class="simple">
+<li>The first context whose <tt class="docutils literal">ContextMatch</tt> holds: &quot;The first context to
+evaluate to 'true' is used to indicate which alarm to process&quot;, and
+the schema has the contexts processed &quot;in list order&quot;.</li>
+<li>All contexts whose <tt class="docutils literal">ContextMatch</tt> holds: &quot;they all must be evaluated
+to determine if they are active&quot;, which says nothing of how their
+levels combine.</li>
+<li>A context whose <tt class="docutils literal">ContextMatch</tt> holds but that finds nothing wrong
+passes on to the next and the default: &quot;if none of them are active or
+in the alarm state, the default alarm should be considered next&quot;.</li>
+</ul>
+<p>They differ where two contexts' <tt class="docutils literal">ContextMatch</tt> hold at once, and, for
+the third, where a context's holds and its own alarm raises no level
+while a later context's or the default's would.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: in list order: <tt class="docutils literal">NumericContextAlarmListType</tt> (line
+1021), annotation (line 1023): &quot;Process the contexts in list order.&quot;;
+the same of <tt class="docutils literal">EnumerationContextAlarmListType</tt> (annotation, line 964),
+<tt class="docutils literal">BinaryContextAlarmListType</tt> (line 5878),
+<tt class="docutils literal">BooleanContextAlarmListType</tt> (line 5908),
+<tt class="docutils literal">StringContextAlarmListType</tt> (line 6257) and
+<tt class="docutils literal">TimeContextAlarmListType</tt> (line 6301).</li>
+<li>XTCE 1.2 schema: the same of <tt class="docutils literal">EnumerationContextAlarmListType</tt>
+(annotation, line 927), <tt class="docutils literal">NumericContextAlarmListType</tt> (line 986),
+<tt class="docutils literal">BinaryContextAlarmListType</tt> (line 5495) and
+<tt class="docutils literal">StringContextAlarmListType</tt> (line 5839); its
+<tt class="docutils literal">BooleanContextAlarmListType</tt> (line 5519) and
+<tt class="docutils literal">TimeContextAlarmListType</tt> (line 5873) say nothing of it.</li>
+<li>XTCE 1.2 and 1.1 specifications: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed.</li>
+<li>660.1-G-2: first: 4.3.2.3.2, DefaultAlarm and ContextAlarmList, p.
+4-46: &quot;ContextAlarms are defined for certain contexts and take
+precedence over the DefaultAlarm. The first context to evaluate to
+'true' is used to indicate which alarm to process.&quot;; all: 4.3.2.3.4,
+ContextAlarmList, p. 4-53: &quot;There can be any number of these since it
+is a list, and they all must be evaluated to determine if they are
+active.&quot;; passing on: the same, p. 4-53: &quot;Finally if none of them are
+active or in the alarm state, the default alarm should be considered
+next.&quot;, and p. 4-54: &quot;it is something like a chain of if-then-else
+statements&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-82">contradictory 82 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">

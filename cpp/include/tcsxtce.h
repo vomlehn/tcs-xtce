@@ -2599,6 +2599,9 @@ enum {
 	XTCE_PK_OP_MIN,
 	/* the larger of a and b */
 	XTCE_PK_OP_MAX,
+	/* a modulo b, with the sign of a, as C's fmod: % under
+	 * --resolve-open modulo-sign:truncated */
+	XTCE_PK_OP_REM,
 };
 
 /** Truncates a double to a 64-bit integer.

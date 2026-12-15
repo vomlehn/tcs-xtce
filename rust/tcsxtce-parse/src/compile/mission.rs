@@ -23,7 +23,7 @@ use crate::model::{
     Encoding, Expr, Hook, Input, Item, Kind, Lit, Local, Mission, Node, Result,
     SiteStep, Spec, Term, VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
-use crate::model::{Dfa, Key, Member, PathStep, Records};
+use crate::model::{Criterion, Dfa, Key, Member, PathStep, Records};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
@@ -737,7 +737,15 @@ impl<'a> Compiler<'a> {
                 let mo = &m.math_operation;
                 self.resolve_param(&mo.output_parameter_ref, &path)?;
                 let where_ = format!("MathAlgorithm {}", qname(key));
-                self.math_operation(&triggered_items(mo), &path, &where_)?;
+                let m =
+                    self.math_operation(&triggered_items(mo), &path, &where_)?;
+                if self.resolve.is("modulo-sign", "reject") {
+                    super::types::reject_modulo(
+                        &m.expr,
+                        super::types::Sign::Unknown,
+                        &where_,
+                    )?;
+                }
             }
             x::AlgorithmSetChoice::CustomAlgorithm(c) => {
                 for o in c
@@ -1640,12 +1648,125 @@ impl<'a> Compiler<'a> {
             let d = self.bound_def(d, a, own, scope, known, where_)?;
             contexts.push((AlarmContext::Bound(terms), d));
         }
+        if self.resolve.is("context-alarms", "reject") {
+            self.reject_context_alarms(&contexts, default.is_some(), where_)?;
+        }
         Ok(Alarm {
             path: a.path.clone(),
             default,
             contexts,
             note: String::new(),
             key: String::new(),
+        })
+    }
+
+    /// Refuses, under `--resolve-open context-alarms:reject`, an alarm
+    /// whose level the readings of contradictory 82 may give differently:
+    /// one with two contexts whose criteria may hold at once, which
+    /// `first-active` and `most-severe` read differently, or one with a
+    /// context and a DefaultAlarm, which `fall-through` reads differently
+    /// from both when the context's criteria hold and it raises nothing.
+    /// Two contexts can't both hold where each compares the same value
+    /// with a constant by `==`, the constants differing, or one by `==`
+    /// and the other by `!=` with the same constant; any others may.
+    ///
+    /// # Arguments
+    ///
+    /// * `contexts`    - The alarm's contexts, bound.
+    /// * `has_default` - Whether it has a DefaultAlarm.
+    /// * `where_`      - Names the alarm, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag, for an alarm the readings differ on.
+    fn reject_context_alarms(
+        &self,
+        contexts: &[(AlarmContext, AlarmDef)],
+        has_default: bool,
+        where_: &str,
+    ) -> Result<()> {
+        let terms: Vec<&[Term]> = contexts
+            .iter()
+            .filter_map(|(c, _)| match c {
+                AlarmContext::Bound(t) => Some(t.as_slice()),
+                AlarmContext::Unbound(_) => None,
+            })
+            .collect();
+        if !terms.is_empty() && has_default {
+            return crate::resolve::rejected(
+                "context-alarms",
+                where_,
+                "it has a ContextAlarm and a DefaultAlarm, and when the \
+                 context's criteria hold and its own alarm finds nothing \
+                 wrong, one reading uses the context alone and another goes \
+                 on to the default (contradictory 82)",
+            );
+        }
+        for (i, a) in terms.iter().enumerate() {
+            for (j, b) in terms.iter().enumerate().skip(i + 1) {
+                if !self.exclusive(a, b) {
+                    return crate::resolve::rejected(
+                        "context-alarms",
+                        where_,
+                        &format!(
+                            "the criteria of its context alarms {} and {} \
+                             may hold at once, and one reading uses the \
+                             first, another the most severe level of both, \
+                             and another goes on to the next when the first \
+                             finds nothing wrong (contradictory 82); \
+                             criteria that compare one parameter with \
+                             different values by == can't hold at once",
+                            i + 1,
+                            j + 1
+                        ),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Says whether two sets of criteria, each holding when all its terms
+    /// do, can't hold at once: a comparison in each of the same value
+    /// with a constant of the same kind, by `==` with different
+    /// constants, or by `==` and `!=` with the same constant.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The first's terms.
+    /// * `b` - The second's.
+    ///
+    /// # Returns
+    ///
+    /// Whether they are known to exclude each other.
+    fn exclusive(&self, a: &[Term], b: &[Term]) -> bool {
+        let consts = |t: &[Term]| -> Vec<&Criterion> {
+            t.iter()
+                .filter_map(|t| match t {
+                    Term::Criterion(c) => Some(c.get(&self.recs)),
+                    _ => None,
+                })
+                .filter(|c| {
+                    c.other.is_none() && matches!(c.op.as_str(), "==" | "!=")
+                })
+                .collect()
+        };
+        let (ca, cb) = (consts(a), consts(b));
+        ca.iter().any(|x| {
+            cb.iter().any(|y| {
+                let (Some(u), Some(v)) = (&x.value, &y.value) else {
+                    return false;
+                };
+                let same = x.local == y.local
+                    && x.path == y.path
+                    && x.raw == y.raw
+                    && std::mem::discriminant(u) == std::mem::discriminant(v);
+                same && match (x.op.as_str(), y.op.as_str()) {
+                    ("==", "==") => u != v,
+                    ("!=", "!=") => false,
+                    _ => u == v,
+                }
+            })
         })
     }
 

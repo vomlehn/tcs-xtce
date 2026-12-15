@@ -1964,7 +1964,8 @@ Calibrators
    ``spline_inverse(y, points, extrapolate, field)``. ``math(op, a, b)``
    (Rust, with a ``MathOperator``), ``xtce_pk_math`` (C, with an
    ``XTCE_PK_OP_`` code) and ``math_op(op, a, b)`` (Python, with the XTCE
-   operator) apply a ``MathOperationCalibrator`` operator; Python's
+   operator) apply a ``MathOperationCalibrator`` operator, ``%`` read as
+   truncated being ``Rem``, ``XTCE_PK_OP_REM`` and ``"rem"``; Python's
    ``not_invertible(field)`` raises ``NotInvertible``.
    ``round_to_int(y, lo, lim, field, mode)`` rounds a calibrated value
    as ``mode`` says and fails with ``OutOfRange`` unless ``lo <= result <
@@ -2997,7 +2998,9 @@ Calibrators
    operator is supported, with the operands from the bottom of the stack
    first:
 
-   * ``+ - * /``, ``%`` (the modulo, with the sign of the divisor),
+   * ``+ - * /``, ``%`` (the modulo, with the sign of the divisor under
+     ``--resolve-open modulo-sign:floored`` and of the dividend under
+     ``modulo-sign:truncated``; see `reading-contradictory-30`_),
      ``div`` (the Euclidean quotient of two operands: the schema's
      notation shows one, but a quotient needs two), ``^`` (``x1**x2``),
      ``y^x`` (``x2**x1``), ``abs``, ``int`` (the integer part), ``min`` and
@@ -3896,9 +3899,12 @@ Indirect entries
    ``MAX_BYTES`` counts the largest of them.
 
 Alarms
-   A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The first
-   ``ContextAlarm`` whose ``ContextMatch`` holds picks its definition,
-   else the ``DefaultAlarm`` applies; the level is the most severe of
+   A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The
+   ``ContextAlarm`` elements whose ``ContextMatch`` holds pick a
+   definition, as ``--resolve-open context-alarms`` reads them (the
+   first, by default refused where the readings differ; see
+   `contradictory 82`_), else the ``DefaultAlarm`` applies; the level a
+   definition gives is the most severe of
    what the definition says (a definition with ranges, labels or
    patterns and also ``AlarmConditions`` or a ``CustomAlarm`` only under
    ``--resolve-open alarm-kinds:most-severe``, as XTCE doesn't say how
@@ -3931,7 +3937,9 @@ Alarms
      type's labels is an error in the documents, as XTCE asks for that
      check (see below).
    * ``StringAlarmList``: the level of the first ``matchPattern`` that the
-     whole string matches, else ``defaultAlarmLevel``. Patterns use
+     whole string matches (``--resolve-open alarm-match:whole``), or a
+     part of it (``alarm-match:search``), else ``defaultAlarmLevel`` (see
+     `reading-undefined-40`_). Patterns use
      Python's syntax (as Java's mostly does), without backreferences or
      lookarounds; ``\d``, ``\w`` and ``\s`` are ASCII. The generator
      compiles each to an automaton, so no runtime needs a regular
@@ -6112,11 +6120,33 @@ Alarms, algorithms and names
 40. .. _reading-undefined-40:
 
     **The regular expressions of string alarms** (`undefined 40`_).
-    tcs-xtce: Python's syntax, matching the whole string, without
-    backreferences, lookarounds and other assertions, POSIX and Unicode
-    classes, a class inside a class, class operations, and flags other
-    than ``(?i)`` at the start, which are rejected, naming what was found
-    (``--resolve-open alarm-pattern:reject``, its only resolution).
+    tcs-xtce: Python's syntax, without backreferences, lookarounds and
+    other assertions, POSIX and Unicode classes, a class inside a class,
+    class operations, and flags other than ``(?i)`` at the start, which
+    are rejected, naming what was found (``--resolve-open
+    alarm-pattern:reject``, its only resolution).
+
+    Whether a pattern must match the whole string or may match a part of
+    it is read two ways. Under ``--resolve-open alarm-match:whole``,
+    tcs-xtce 0's reading, tcs-xtce's own, as XML Schema's patterns are
+    read, the whole string must match. Under ``alarm-match:search`` a
+    part of it may, as Python's ``re.search`` finds one: the pattern may
+    start anywhere unless it begins with ``^``, and end anywhere unless it
+    ends with ``$``, which also matches before a newline that ends the
+    string, as ``restriction-pattern:search`` reads a
+    ``restrictionPattern``. The Element Description's example supports
+    it (660.1-G-2, 4.3.2.4.2.9.4, p. 4-74): a string type restricted to
+    "strings that start with 'REDALERT'" has a critical alarm with
+    ``matchPattern="SHIELDS DOWN TO"``, which can be raised only if a
+    pattern may match a part of the string.
+
+    By default tcs-xtce refuses as unsupported a string alarm whose
+    ``matchPattern`` matches some string in part and not as a whole
+    (``--resolve-open alarm-match:reject``), which it finds by comparing
+    the two automata: nearly every pattern does, even ``^ERR$``, which
+    under ``search`` also matches ``"ERR\n"``; ``[\s\S]*`` doesn't. The
+    reading of tcs-xtce 0 is ``alarm-match:whole``, which
+    ``alarm-match:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 41. .. _reading-undefined-41:
 
     **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
@@ -7367,8 +7397,37 @@ Alarms, algorithms and names
 
     **The math operators** (`contradictory 30`_). tcs-xtce: ``!`` and
     ``~`` take one operand, ``~`` gives the 64-bit complement, ``over``
-    follows its notation, ``div`` takes two operands, and ``%`` takes the
-    sign of the divisor (see Calibrators under `Supported XTCE`_).
+    follows its notation, and ``div`` takes two operands (see Calibrators
+    under `Supported XTCE`_). The operators' number of operands and
+    ``over`` have each no reasonable reading but one, so they have no
+    ``--resolve-open`` resolution: a logical or bitwise not has one
+    operand and a quotient two, whatever the notation shows, as an
+    operator of another number computes nothing those names say; and
+    ``over``'s notation, ``(x1 x2 -- x1 x2 x1)``, is what an operator of
+    that name does in stack languages such as Forth, while its words,
+    "Duplicate top item on the stack", are ``dup``'s.
+
+    The sign of ``%``'s result is read two ways. The schema calls it "the
+    modulo" and says "Implementations should verify modulo versus
+    remainder behavior" (XTCE 1.3 schema, ``MathOperatorsType``, lines
+    5001 and 5002). Under ``--resolve-open modulo-sign:floored``, tcs-xtce
+    0's reading, tcs-xtce's own, the result takes the sign of the
+    divisor, as a modulo does in mathematics and Python: ``7 % -3`` is
+    ``-2``. Under ``modulo-sign:truncated``, tcs-xtce's own too, it
+    takes the sign of the dividend, as a remainder does in C (``fmod``)
+    and Rust: ``7 % -3`` is ``1``. The two agree where the operands are
+    of one sign.
+
+    By default tcs-xtce refuses as unsupported a ``%`` whose operands
+    may be of different signs (``--resolve-open modulo-sign:reject``).
+    It knows an operand's sign before any packet is read only for a
+    constant, a raw value whose encoding is unsigned, and what operators
+    such as ``abs`` keep of their operands' signs: a parameter's value,
+    or a signed or float raw value, may be of either sign, so a ``%`` of
+    one is refused. A ``%`` in a ``ParameterToSet``'s ``Derivation``,
+    which tcs-xtce reports and doesn't compute, isn't. The reading of
+    tcs-xtce 0 is ``modulo-sign:floored``, which ``modulo-sign:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
 31. .. _reading-contradictory-31:
 
     **What a math algorithm is** (`contradictory 31`_). tcs-xtce follows
@@ -7466,9 +7525,30 @@ Alarms, algorithms and names
 71. .. _reading-contradictory-71:
 
     ``spanOfInterestInSamples`` **for a change per second** (`contradictory
-    71`_). tcs-xtce follows the schema: a change per second also waits for
-    ``spanOfInterestInSamples``; a ``spanOfInterestInSeconds`` drops the alarm
-    (see `Not implemented`_).
+    71`_). Under ``--resolve-open change-rate-span:samples``, tcs-xtce 0's
+    reading, tcs-xtce follows the schema, whose ``ChangeAlarmRangesType``
+    says "The alarm also requires the spanOfInterest in both samples and
+    seconds to have passed before it is to trigger" (XTCE 1.3 schema, line
+    5920): a change per second, ``changeType="changePerSecond"`` or by
+    default, is the change since the sample ``spanOfInterestInSamples``
+    before, and raises nothing until there is one. A
+    ``spanOfInterestInSeconds`` other than 0 is refused as unsupported
+    (see `Not implemented`_); ``--skip-unsupported`` leaves out that
+    field's alarm and lists it with what was skipped.
+
+    The Element Description's reading, that ``spanOfInterestInSamples``
+    "should be ignored if changeType is set to 'changePerSecond'" and
+    that ``spanOfInterestInSeconds`` "must be set to a positive value"
+    then (660.1-G-2, 4.3.2.3.7.3.4 and 4.3.2.3.7.3.5, p. 4-61), isn't
+    offered: it needs spans in seconds, which are among what tcs-xtce
+    doesn't implement, so its cost is too high.
+
+    By default tcs-xtce refuses as unsupported every
+    ``ChangeAlarmRanges`` of a change per second, which the readings
+    differ on whatever its spans (``--resolve-open
+    change-rate-span:reject``); a change per sample is taken. The reading
+    of tcs-xtce 0 is ``change-rate-span:samples``, which
+    ``change-rate-span:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 72. .. _reading-contradictory-72:
 
     **Argument types and command parameter types of one name** (`contradictory
@@ -7486,6 +7566,42 @@ Alarms, algorithms and names
     unsupported (``--resolve-open fixed-string:reject``); the reading above is
     ``fixed-string:field``, which ``fixed-string:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
+
+82. .. _reading-contradictory-82:
+
+    **Which of an alarm's contexts gives its level** (`contradictory
+    82`_). Under ``--resolve-open context-alarms:first-active``,
+    tcs-xtce 0's reading, the first ``ContextAlarm`` whose
+    ``ContextMatch`` holds gives the level, and the ``DefaultAlarm`` only
+    when none holds, as the Green Book's 4.3.2.3.2 (p. 4-46) says, "The
+    first context to evaluate to 'true' is used", and as the schema has
+    the contexts processed "in list order". Under
+    ``context-alarms:most-severe`` the level is the most severe that any
+    context whose ``ContextMatch`` holds gives, as the Green Book's
+    4.3.2.3.4 (p. 4-53) has them "all ... evaluated to determine if they
+    are active"; the default applies only when none holds. Under
+    ``context-alarms:fall-through``, when a context whose
+    ``ContextMatch`` holds raises no level, the next such context is
+    tried, and then the default, as the same 4.3.2.3.4 goes on: "if none
+    of them are active or in the alarm state, the default alarm should be
+    considered next". A monitored parameter's ``minViolations`` and
+    ``minConformance`` are those of the definition whose level is given:
+    under ``most-severe``, the first of those giving the most severe
+    level; under ``fall-through``, the last one tried.
+
+    By default tcs-xtce refuses as unsupported an alarm the readings may
+    give different levels (``--resolve-open context-alarms:reject``): one
+    with a ``ContextAlarm`` and a ``DefaultAlarm``, as
+    ``fall-through`` alone goes on to the default when the context raises
+    nothing, and one with two ``ContextAlarm`` elements whose
+    ``ContextMatch`` may hold at once. Two can't hold at once, and are
+    accepted, when each compares the same parameter with a constant of
+    the same kind, by ``==`` with different constants or by ``==`` and
+    ``!=`` with the same one, as contexts chosen by a mode do; tcs-xtce
+    looks no further, so other criteria that exclude each other are
+    refused too. The reading of tcs-xtce 0 is
+    ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
 
 .. _undefined 1: xtce-issues.html#undefined-1
 .. _undefined 2: xtce-issues.html#undefined-2
@@ -7673,6 +7789,7 @@ Alarms, algorithms and names
 .. _contradictory 79: xtce-issues.html#contradictory-79
 .. _contradictory 80: xtce-issues.html#contradictory-80
 .. _contradictory 81: xtce-issues.html#contradictory-81
+.. _contradictory 82: xtce-issues.html#contradictory-82
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -7829,6 +7946,20 @@ The issues, each with its resolutions, the default first:
        once, higher or lower, without counting ``minViolations`` again. It
        was the default before 1.0; ``tcsxtce-0`` takes it. Source:
        tcs-xtce's own.
+   * - ``alarm-match``
+     - ``reject``
+     - A string alarm's ``matchPattern`` that matches some string in part
+       and not as a whole is refused as unsupported, as XTCE doesn't say
+       which a pattern must match (`undefined 40`_).
+   * -
+     - ``whole``
+     - The whole string must match. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as XML Schema
+       reads a pattern.
+   * -
+     - ``search``
+     - A part of the string may match, as Python's ``re.search`` finds
+       one. Source: the Green Book's example, 4.3.2.4.2.9.4 (p. 4-74).
    * - ``alarm-nesting``
      - ``reject``
      - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say: with
@@ -8136,6 +8267,19 @@ The issues, each with its resolutions, the default first:
        calibrator computes it. It was the default before 1.0;
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as the schema's
        "the calibrator's value only" names neither value.
+   * - ``change-rate-span``
+     - ``reject``
+     - A ``ChangeAlarmRanges`` of a change per second is refused as
+       unsupported, as the schema waits for ``spanOfInterestInSamples``
+       and the Element Description ignores it (`contradictory 71`_). The
+       Element Description's reading isn't offered: it needs spans in
+       seconds, which tcs-xtce doesn't implement, so it would cost too
+       much (see `reading-contradictory-71`_).
+   * -
+     - ``samples``
+     - The change is taken since the sample ``spanOfInterestInSamples``
+       before. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema.
    * - ``change-rate-text``
      - ``reject``
      - ``ChangePerSecondAlarmRanges`` on a time held as text is refused as
@@ -8319,6 +8463,28 @@ The issues, each with its resolutions, the default first:
      - ``json-equal``
      - ``==`` and ``!=`` with a value written as a JSON ``initialValue`` is:
        equal when every element and member is.
+   * - ``context-alarms``
+     - ``reject``
+     - An alarm with a ``ContextAlarm`` and a ``DefaultAlarm``, or with
+       two ``ContextAlarm`` elements whose ``ContextMatch`` may hold at
+       once, is rejected, as the readings may give it different levels
+       (`contradictory 82`_).
+   * -
+     - ``first-active``
+     - The first context whose ``ContextMatch`` holds gives the level,
+       else the default. Source: the Green Book, 4.3.2.3.2 (p. 4-46),
+       and the schema's "in list order". It was the default before 1.0;
+       ``tcsxtce-0`` takes it.
+   * -
+     - ``most-severe``
+     - The most severe level of all contexts whose ``ContextMatch``
+       holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
+       4-53).
+   * -
+     - ``fall-through``
+     - The first context whose ``ContextMatch`` holds and that raises a
+       level gives it; when none does, the default. Source: the Green
+       Book, 4.3.2.3.4 (p. 4-53).
    * - ``crc-direction``
      - ``reject``
      - A CRC with both a ``direction`` and ``reflectData="true"`` is rejected;
@@ -8727,6 +8893,22 @@ The issues, each with its resolutions, the default first:
        before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as no
        document says how an octet holding fields of both bit orders is
        numbered.
+   * - ``modulo-sign``
+     - ``reject``
+     - A ``%`` whose operands may be of different signs is refused as
+       unsupported, as the schema leaves the sign of its result open
+       (`contradictory 30`_). Only a constant, a raw value whose encoding
+       is unsigned, and what operators keep of their operands' signs are
+       known before a packet is read.
+   * -
+     - ``floored``
+     - The result takes the sign of the divisor. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as a modulo
+       is in mathematics.
+   * -
+     - ``truncated``
+     - The result takes the sign of the dividend, as C's ``fmod`` gives
+       it. Source: tcs-xtce's own, as a remainder is in C.
    * - ``multi-range-outside``
      - ``reject``
      - An ``AlarmMultiRanges`` that leaves a value its type can hold in no range

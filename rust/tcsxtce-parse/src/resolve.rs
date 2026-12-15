@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 146] = [
+pub const ISSUES: [Issue; 150] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -136,6 +136,15 @@ pub const ISSUES: [Issue; 146] = [
         "alarm-level-change",
         &["reject", "immediate"],
         &["immediate"],
+        &[],
+    ),
+    // Whether a string alarm's matchPattern matches the whole string or
+    // a part of it (undefined 40): refused where the two differ, or the
+    // whole, as tcs-xtce 0 read it, or a part.
+    was(
+        "alarm-match",
+        &["reject", "whole", "search"],
+        &["whole"],
         &[],
     ),
     was(
@@ -269,6 +278,16 @@ pub const ISSUES: [Issue; 146] = [
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.
     was("calibrator-this", &["reject", "raw"], &["raw"], &[]),
+    // A change per second's spanOfInterestInSamples (contradictory 71):
+    // refused, or waited for, as the schema says and tcs-xtce 0 read it.
+    // The Element Description's reading, which ignores it, needs
+    // spanOfInterestInSeconds, which tcs-xtce doesn't implement.
+    was(
+        "change-rate-span",
+        &["reject", "samples"],
+        &["samples"],
+        &[],
+    ),
     // ChangePerSecondAlarmRanges on a time held as text (undefined
     // 19): refused, the only reading.
     issue("change-rate-text", &["reject"], &[]),
@@ -352,6 +371,16 @@ pub const ISSUES: [Issue; 146] = [
     // A comparison of a whole array or aggregate (undefined 77): refused,
     // or == and != with a value written as a JSON initialValue is.
     issue("compare-whole", &["reject", "json-equal"], &[]),
+    // Which of an alarm's contexts gives its level (contradictory 82):
+    // refused where the readings may differ; the first whose criteria
+    // hold, as tcs-xtce 0 read it; the most severe of all that hold; or
+    // the first that raises a level, going on to the default.
+    was(
+        "context-alarms",
+        &["reject", "first-active", "most-severe", "fall-through"],
+        &["first-active"],
+        &[],
+    ),
     was(
         "crc-direction",
         &["reject", "cancel", "same", "override"],
@@ -504,6 +533,15 @@ pub const ISSUES: [Issue; 146] = [
     // refused, or the byte's bits numbered one way for all of them, as
     // tcs-xtce 0 read it.
     was("mixed-bit-order", &["reject", "shared"], &["shared"], &[]),
+    // The sign of the operator %'s result (contradictory 30): refused
+    // where the operands may be of different signs, or floored, taking
+    // the divisor's, as tcs-xtce 0 read it, or truncated, as C's fmod.
+    was(
+        "modulo-sign",
+        &["reject", "floored", "truncated"],
+        &["floored"],
+        &[],
+    ),
     was(
         "multi-range-outside",
         &[
@@ -1664,12 +1702,13 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 59] = [
+    const OLD_DEFAULTS: [(&str, &str); 63] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
         ("alarm-kinds", "most-severe"),
         ("alarm-level-change", "immediate"),
+        ("alarm-match", "whole"),
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
@@ -1685,12 +1724,14 @@ mod tests {
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
+        ("change-rate-span", "samples"),
         ("change-sign", "signed"),
         ("charset-byte-order", "charset"),
         ("check-size", "low-bits"),
         ("command-base", "xtce"),
         ("command-calibrator", "invert"),
         ("command-criteria", "checked"),
+        ("context-alarms", "first-active"),
         ("crc-direction", "cancel"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
@@ -1702,6 +1743,7 @@ mod tests {
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
         ("mixed-bit-order", "shared"),
+        ("modulo-sign", "floored"),
         ("multi-range-outside", "watch"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),

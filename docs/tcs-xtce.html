@@ -2379,7 +2379,8 @@ whose segments have their own orders) and
 <tt class="docutils literal">spline_inverse(y, points, extrapolate, field)</tt>. <tt class="docutils literal">math(op, a, b)</tt>
 (Rust, with a <tt class="docutils literal">MathOperator</tt>), <tt class="docutils literal">xtce_pk_math</tt> (C, with an
 <tt class="docutils literal">XTCE_PK_OP_</tt> code) and <tt class="docutils literal">math_op(op, a, b)</tt> (Python, with the XTCE
-operator) apply a <tt class="docutils literal">MathOperationCalibrator</tt> operator; Python's
+operator) apply a <tt class="docutils literal">MathOperationCalibrator</tt> operator, <tt class="docutils literal">%</tt> read as
+truncated being <tt class="docutils literal">Rem</tt>, <tt class="docutils literal">XTCE_PK_OP_REM</tt> and <tt class="docutils literal">&quot;rem&quot;</tt>; Python's
 <tt class="docutils literal">not_invertible(field)</tt> raises <tt class="docutils literal">NotInvertible</tt>.
 <tt class="docutils literal">round_to_int(y, lo, lim, field, mode)</tt> rounds a calibrated value
 as <tt class="docutils literal">mode</tt> says and fails with <tt class="docutils literal">OutOfRange</tt> unless <tt class="docutils literal">lo &lt;= result &lt;
@@ -3318,7 +3319,9 @@ and never a string, binary data, an array or an aggregate
 operator is supported, with the operands from the bottom of the stack
 first:</p>
 <ul class="simple">
-<li><tt class="docutils literal">+ - * /</tt>, <tt class="docutils literal">%</tt> (the modulo, with the sign of the divisor),
+<li><tt class="docutils literal">+ - * /</tt>, <tt class="docutils literal">%</tt> (the modulo, with the sign of the divisor under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">modulo-sign:floored</span></tt> and of the dividend under
+<tt class="docutils literal"><span class="pre">modulo-sign:truncated</span></tt>; see <a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>),
 <tt class="docutils literal">div</tt> (the Euclidean quotient of two operands: the schema's
 notation shows one, but a quotient needs two), <tt class="docutils literal">^</tt> (<tt class="docutils literal"><span class="pre">x1**x2</span></tt>),
 <tt class="docutils literal">y^x</tt> (<tt class="docutils literal"><span class="pre">x2**x1</span></tt>), <tt class="docutils literal">abs</tt>, <tt class="docutils literal">int</tt> (the integer part), <tt class="docutils literal">min</tt> and
@@ -4176,9 +4179,12 @@ after it (<tt class="docutils literal">dwell_end2</tt>). Only one of the choices
 <tt class="docutils literal">MAX_BYTES</tt> counts the largest of them.</p>
 </dd>
 <dt>Alarms</dt>
-<dd><p class="first">A parameter type's <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarmList</tt>. The first
-<tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">ContextMatch</tt> holds picks its definition,
-else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level is the most severe of
+<dd><p class="first">A parameter type's <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarmList</tt>. The
+<tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> holds pick a
+definition, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms</span></tt> reads them (the
+first, by default refused where the readings differ; see
+<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level a
+definition gives is the most severe of
 what the definition says (a definition with ranges, labels or
 patterns and also <tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> only under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-kinds:most-severe</span></tt>, as XTCE doesn't say how
@@ -4211,7 +4217,9 @@ normal.</li>
 type's labels is an error in the documents, as XTCE asks for that
 check (see below).</li>
 <li><tt class="docutils literal">StringAlarmList</tt>: the level of the first <tt class="docutils literal">matchPattern</tt> that the
-whole string matches, else <tt class="docutils literal">defaultAlarmLevel</tt>. Patterns use
+whole string matches (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-match:whole</span></tt>), or a
+part of it (<tt class="docutils literal"><span class="pre">alarm-match:search</span></tt>), else <tt class="docutils literal">defaultAlarmLevel</tt> (see
+<a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>). Patterns use
 Python's syntax (as Java's mostly does), without backreferences or
 lookarounds; <tt class="docutils literal">\d</tt>, <tt class="docutils literal">\w</tt> and <tt class="docutils literal">\s</tt> are ASCII. The generator
 compiles each to an automaton, so no runtime needs a regular
@@ -6301,11 +6309,31 @@ entries, as a base's do in telemetry.</p>
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic" start="40">
 <li><p id="reading-undefined-40"><strong>The regular expressions of string alarms</strong> (<a class="reference external" href="xtce-issues.html#undefined-40">undefined 40</a>).
-tcs-xtce: Python's syntax, matching the whole string, without
-backreferences, lookarounds and other assertions, POSIX and Unicode
-classes, a class inside a class, class operations, and flags other
-than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the start, which are rejected, naming what was found
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-pattern:reject</span></tt>, its only resolution).</p>
+tcs-xtce: Python's syntax, without backreferences, lookarounds and
+other assertions, POSIX and Unicode classes, a class inside a class,
+class operations, and flags other than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the start, which
+are rejected, naming what was found (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-pattern:reject</span></tt>, its only resolution).</p>
+<p>Whether a pattern must match the whole string or may match a part of
+it is read two ways. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-match:whole</span></tt>,
+tcs-xtce 0's reading, tcs-xtce's own, as XML Schema's patterns are
+read, the whole string must match. Under <tt class="docutils literal"><span class="pre">alarm-match:search</span></tt> a
+part of it may, as Python's <tt class="docutils literal">re.search</tt> finds one: the pattern may
+start anywhere unless it begins with <tt class="docutils literal">^</tt>, and end anywhere unless it
+ends with <tt class="docutils literal">$</tt>, which also matches before a newline that ends the
+string, as <tt class="docutils literal"><span class="pre">restriction-pattern:search</span></tt> reads a
+<tt class="docutils literal">restrictionPattern</tt>. The Element Description's example supports
+it (660.1-G-2, 4.3.2.4.2.9.4, p. 4-74): a string type restricted to
+&quot;strings that start with 'REDALERT'&quot; has a critical alarm with
+<tt class="docutils literal"><span class="pre">matchPattern=&quot;SHIELDS</span> DOWN TO&quot;</tt>, which can be raised only if a
+pattern may match a part of the string.</p>
+<p>By default tcs-xtce refuses as unsupported a string alarm whose
+<tt class="docutils literal">matchPattern</tt> matches some string in part and not as a whole
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-match:reject</span></tt>), which it finds by comparing
+the two automata: nearly every pattern does, even <tt class="docutils literal">^ERR$</tt>, which
+under <tt class="docutils literal">search</tt> also matches <tt class="docutils literal">&quot;ERR\n&quot;</tt>; <tt class="docutils literal">[\s\S]*</tt> doesn't. The
+reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">alarm-match:whole</span></tt>, which
+<tt class="docutils literal"><span class="pre">alarm-match:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-41"><strong>How kinds of alarm combine</strong> (<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>). tcs-xtce takes the
 most severe level any of them gives, a reading of tcs-xtce's own,
@@ -7440,8 +7468,35 @@ give too.</p>
 </li>
 <li><p id="reading-contradictory-30"><strong>The math operators</strong> (<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>). tcs-xtce: <tt class="docutils literal">!</tt> and
 <tt class="docutils literal">~</tt> take one operand, <tt class="docutils literal">~</tt> gives the 64-bit complement, <tt class="docutils literal">over</tt>
-follows its notation, <tt class="docutils literal">div</tt> takes two operands, and <tt class="docutils literal">%</tt> takes the
-sign of the divisor (see Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+follows its notation, and <tt class="docutils literal">div</tt> takes two operands (see Calibrators
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). The operators' number of operands and
+<tt class="docutils literal">over</tt> have each no reasonable reading but one, so they have no
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> resolution: a logical or bitwise not has one
+operand and a quotient two, whatever the notation shows, as an
+operator of another number computes nothing those names say; and
+<tt class="docutils literal">over</tt>'s notation, <tt class="docutils literal">(x1 x2 <span class="pre">--</span> x1 x2 x1)</tt>, is what an operator of
+that name does in stack languages such as Forth, while its words,
+&quot;Duplicate top item on the stack&quot;, are <tt class="docutils literal">dup</tt>'s.</p>
+<p>The sign of <tt class="docutils literal">%</tt>'s result is read two ways. The schema calls it &quot;the
+modulo&quot; and says &quot;Implementations should verify modulo versus
+remainder behavior&quot; (XTCE 1.3 schema, <tt class="docutils literal">MathOperatorsType</tt>, lines
+5001 and 5002). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">modulo-sign:floored</span></tt>, tcs-xtce
+0's reading, tcs-xtce's own, the result takes the sign of the
+divisor, as a modulo does in mathematics and Python: <tt class="docutils literal">7 % <span class="pre">-3</span></tt> is
+<tt class="docutils literal"><span class="pre">-2</span></tt>. Under <tt class="docutils literal"><span class="pre">modulo-sign:truncated</span></tt>, tcs-xtce's own too, it
+takes the sign of the dividend, as a remainder does in C (<tt class="docutils literal">fmod</tt>)
+and Rust: <tt class="docutils literal">7 % <span class="pre">-3</span></tt> is <tt class="docutils literal">1</tt>. The two agree where the operands are
+of one sign.</p>
+<p>By default tcs-xtce refuses as unsupported a <tt class="docutils literal">%</tt> whose operands
+may be of different signs (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">modulo-sign:reject</span></tt>).
+It knows an operand's sign before any packet is read only for a
+constant, a raw value whose encoding is unsigned, and what operators
+such as <tt class="docutils literal">abs</tt> keep of their operands' signs: a parameter's value,
+or a signed or float raw value, may be of either sign, so a <tt class="docutils literal">%</tt> of
+one is refused. A <tt class="docutils literal">%</tt> in a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>,
+which tcs-xtce reports and doesn't compute, isn't. The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">modulo-sign:floored</span></tt>, which <tt class="docutils literal"><span class="pre">modulo-sign:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-31"><strong>What a math algorithm is</strong> (<a class="reference external" href="xtce-issues.html#contradictory-31">contradictory 31</a>). tcs-xtce follows
 the schema: a whole postfix expression.</p>
@@ -7528,9 +7583,28 @@ reference with <tt class="docutils literal">:</tt> names nothing, which is an is
 <tt class="docutils literal">namespace:alias</tt>.</p>
 </li>
 <li><p id="reading-contradictory-71"><tt class="docutils literal">spanOfInterestInSamples</tt> <strong>for a change per second</strong> (<a class="reference external" href="xtce-issues.html#contradictory-71">contradictory
-71</a>). tcs-xtce follows the schema: a change per second also waits for
-<tt class="docutils literal">spanOfInterestInSamples</tt>; a <tt class="docutils literal">spanOfInterestInSeconds</tt> drops the alarm
-(see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+71</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-span:samples</span></tt>, tcs-xtce 0's
+reading, tcs-xtce follows the schema, whose <tt class="docutils literal">ChangeAlarmRangesType</tt>
+says &quot;The alarm also requires the spanOfInterest in both samples and
+seconds to have passed before it is to trigger&quot; (XTCE 1.3 schema, line
+5920): a change per second, <tt class="docutils literal"><span class="pre">changeType=&quot;changePerSecond&quot;</span></tt> or by
+default, is the change since the sample <tt class="docutils literal">spanOfInterestInSamples</tt>
+before, and raises nothing until there is one. A
+<tt class="docutils literal">spanOfInterestInSeconds</tt> other than 0 is refused as unsupported
+(see <a class="reference internal" href="#not-implemented">Not implemented</a>); <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> leaves out that
+field's alarm and lists it with what was skipped.</p>
+<p>The Element Description's reading, that <tt class="docutils literal">spanOfInterestInSamples</tt>
+&quot;should be ignored if changeType is set to 'changePerSecond'&quot; and
+that <tt class="docutils literal">spanOfInterestInSeconds</tt> &quot;must be set to a positive value&quot;
+then (660.1-G-2, 4.3.2.3.7.3.4 and 4.3.2.3.7.3.5, p. 4-61), isn't
+offered: it needs spans in seconds, which are among what tcs-xtce
+doesn't implement, so its cost is too high.</p>
+<p>By default tcs-xtce refuses as unsupported every
+<tt class="docutils literal">ChangeAlarmRanges</tt> of a change per second, which the readings
+differ on whatever its spans (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-rate-span:reject</span></tt>); a change per sample is taken. The reading
+of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">change-rate-span:samples</span></tt>, which
+<tt class="docutils literal"><span class="pre">change-rate-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-72"><strong>Argument types and command parameter types of one name</strong> (<a class="reference external" href="xtce-issues.html#contradictory-72">contradictory
 72</a>). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
@@ -7545,6 +7619,41 @@ first zero byte, as the schema's default <tt class="docutils literal">Terminatio
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">fixed-string:field</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-string:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+</li>
+</ol>
+<ol class="arabic" start="82">
+<li><p id="reading-contradictory-82"><strong>Which of an alarm's contexts gives its level</strong> (<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory
+82</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:first-active</span></tt>,
+tcs-xtce 0's reading, the first <tt class="docutils literal">ContextAlarm</tt> whose
+<tt class="docutils literal">ContextMatch</tt> holds gives the level, and the <tt class="docutils literal">DefaultAlarm</tt> only
+when none holds, as the Green Book's 4.3.2.3.2 (p. 4-46) says, &quot;The
+first context to evaluate to 'true' is used&quot;, and as the schema has
+the contexts processed &quot;in list order&quot;. Under
+<tt class="docutils literal"><span class="pre">context-alarms:most-severe</span></tt> the level is the most severe that any
+context whose <tt class="docutils literal">ContextMatch</tt> holds gives, as the Green Book's
+4.3.2.3.4 (p. 4-53) has them &quot;all ... evaluated to determine if they
+are active&quot;; the default applies only when none holds. Under
+<tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt>, when a context whose
+<tt class="docutils literal">ContextMatch</tt> holds raises no level, the next such context is
+tried, and then the default, as the same 4.3.2.3.4 goes on: &quot;if none
+of them are active or in the alarm state, the default alarm should be
+considered next&quot;. A monitored parameter's <tt class="docutils literal">minViolations</tt> and
+<tt class="docutils literal">minConformance</tt> are those of the definition whose level is given:
+under <tt class="docutils literal"><span class="pre">most-severe</span></tt>, the first of those giving the most severe
+level; under <tt class="docutils literal"><span class="pre">fall-through</span></tt>, the last one tried.</p>
+<p>By default tcs-xtce refuses as unsupported an alarm the readings may
+give different levels (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:reject</span></tt>): one
+with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, as
+<tt class="docutils literal"><span class="pre">fall-through</span></tt> alone goes on to the default when the context raises
+nothing, and one with two <tt class="docutils literal">ContextAlarm</tt> elements whose
+<tt class="docutils literal">ContextMatch</tt> may hold at once. Two can't hold at once, and are
+accepted, when each compares the same parameter with a constant of
+the same kind, by <tt class="docutils literal">==</tt> with different constants or by <tt class="docutils literal">==</tt> and
+<tt class="docutils literal">!=</tt> with the same one, as contexts chosen by a mode do; tcs-xtce
+looks no further, so other criteria that exclude each other are
+refused too. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 </div>
@@ -7713,6 +7822,23 @@ level is refused as unsupported (<a class="reference external" href="xtce-issues
 once, higher or lower, without counting <tt class="docutils literal">minViolations</tt> again. It
 was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
 tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-match</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A string alarm's <tt class="docutils literal">matchPattern</tt> that matches some string in part
+and not as a whole is refused as unsupported, as XTCE doesn't say
+which a pattern must match (<a class="reference external" href="xtce-issues.html#undefined-40">undefined 40</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">whole</tt></td>
+<td>The whole string must match. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as XML Schema
+reads a pattern.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">search</tt></td>
+<td>A part of the string may match, as Python's <tt class="docutils literal">re.search</tt> finds
+one. Source: the Green Book's example, 4.3.2.4.2.9.4 (p. 4-74).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-nesting</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8076,6 +8202,21 @@ calibrator computes it. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the schema's
 &quot;the calibrator's value only&quot; names neither value.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-rate-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per second is refused as
+unsupported, as the schema waits for <tt class="docutils literal">spanOfInterestInSamples</tt>
+and the Element Description ignores it (<a class="reference external" href="xtce-issues.html#contradictory-71">contradictory 71</a>). The
+Element Description's reading isn't offered: it needs spans in
+seconds, which tcs-xtce doesn't implement, so it would cost too
+much (see <a class="reference internal" href="#reading-contradictory-71">reading-contradictory-71</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">samples</tt></td>
+<td>The change is taken since the sample <tt class="docutils literal">spanOfInterestInSamples</tt>
+before. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-rate-text</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is refused as
@@ -8292,6 +8433,32 @@ as XTCE gives no form for a value to compare it with (<a class="reference extern
 <td><tt class="docutils literal"><span class="pre">json-equal</span></tt></td>
 <td><tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> with a value written as a JSON <tt class="docutils literal">initialValue</tt> is:
 equal when every element and member is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-alarms</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, or with
+two <tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> may hold at
+once, is rejected, as the readings may give it different levels
+(<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-active</span></tt></td>
+<td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds gives the level,
+else the default. Source: the Green Book, 4.3.2.3.2 (p. 4-46),
+and the schema's &quot;in list order&quot;. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
+<td>The most severe level of all contexts whose <tt class="docutils literal">ContextMatch</tt>
+holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
+4-53).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">fall-through</span></tt></td>
+<td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds and that raises a
+level gives it; when none does, the default. Source: the Green
+Book, 4.3.2.3.4 (p. 4-53).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8779,6 +8946,25 @@ them, from its most significant, the first sent. It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as no
 document says how an octet holding fields of both bit orders is
 numbered.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">modulo-sign</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">%</tt> whose operands may be of different signs is refused as
+unsupported, as the schema leaves the sign of its result open
+(<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>). Only a constant, a raw value whose encoding
+is unsigned, and what operators keep of their operands' signs are
+known before a packet is read.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">floored</tt></td>
+<td>The result takes the sign of the divisor. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as a modulo
+is in mathematics.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">truncated</tt></td>
+<td>The result takes the sign of the dividend, as C's <tt class="docutils literal">fmod</tt> gives
+it. Source: tcs-xtce's own, as a remainder is in C.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">multi-range-outside</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

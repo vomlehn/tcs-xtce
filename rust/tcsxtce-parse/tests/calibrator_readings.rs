@@ -373,3 +373,63 @@ fn a_calibrated_valid_range_follows_valid_range_domain() {
     assert_eq!(out(sent(&m, Datum::Float(3.0))), "[0]");
     assert_eq!(out(received(&m, &[3])), "outside");
 }
+
+/// A MathOperationCalibrator giving the raw value modulo a constant.
+///
+/// # Arguments
+///
+/// * `divisor` - The constant.
+///
+/// # Returns
+///
+/// The calibrator.
+fn modulo(divisor: &str) -> String {
+    format!(
+        "<MathOperationCalibrator><ThisParameterOperand/><ValueOperand>\
+         {divisor}</ValueOperand><Operator>%</Operator>\
+         </MathOperationCalibrator>"
+    )
+}
+
+#[test]
+fn modulo_sign_rejects_operands_that_may_differ_in_sign() {
+    // Contradictory 30: floored and truncated agree where the operands
+    // are of one sign. X's raw value is unsigned, so at least zero.
+    let reject = "modulo-sign:reject";
+    assert_rejects(
+        &calibrated(&modulo("-3")),
+        &calibrated(&modulo("3")),
+        reject,
+    );
+    // abs keeps a sign known; a parameter's value may be of either sign.
+    let abs = "<MathOperationCalibrator><ThisParameterOperand/>\
+               <ValueOperand>-3</ValueOperand><Operator>abs</Operator>\
+               <Operator>%</Operator></MathOperationCalibrator>";
+    assert_eq!(resolved(&calibrated(abs), reject), Ok(()));
+    let param = "<MathOperationCalibrator><ParameterInstanceRefOperand \
+                 parameterRef=\"X\"/><ValueOperand>3</ValueOperand>\
+                 <Operator>%</Operator></MathOperationCalibrator>";
+    let got = resolved(&calibrated(param), reject).unwrap_err();
+    assert!(got.contains("may be of either sign"), "{got}");
+    // A signed raw value may be negative.
+    let signed = typed(
+        &format!(
+            r#"<FloatParameterType name="F"><IntegerDataEncoding
+               sizeInBits="8" encoding="twosComplement"><DefaultCalibrator>
+               {}</DefaultCalibrator></IntegerDataEncoding>
+               </FloatParameterType>"#,
+            modulo("3")
+        ),
+        "F",
+    );
+    assert!(resolved(&signed, reject).is_err());
+    // The run-time codec: raw 7 % -3 is -2 floored, 1 truncated.
+    let text = calibrated(&modulo("-3"));
+    for (flags, want) in [
+        ("modulo-sign:floored", "Float(-2.0)"),
+        ("modulo-sign:truncated", "Float(1.0)"),
+    ] {
+        let m = runtime(&text, flags);
+        assert_eq!(decoded(&m, &[7]), Ok(want.into()), "{flags}");
+    }
+}

@@ -4439,6 +4439,10 @@ pub enum MathOperator {
     Ne,
     Min,
     Max,
+    /// `%` read as truncated (`--resolve-open modulo-sign:truncated`), as
+    /// C's `fmod`: the remainder takes the sign of the dividend. `Mod`
+    /// is `%` read as floored, taking the sign of the divisor.
+    Rem,
 }
 
 impl MathOperator {
@@ -4473,7 +4477,8 @@ impl MathOperator {
         )
     }
 
-    /// Looks up a MathOperationCalibrator operator by its XTCE symbol.
+    /// Looks up a MathOperationCalibrator operator by its XTCE symbol, or
+    /// `rem`, the name tcs-xtce gives `%` read as truncated.
     ///
     /// # Arguments
     ///
@@ -4527,6 +4532,7 @@ impl MathOperator {
             "!=" => Ne,
             "min" => Min,
             "max" => Max,
+            "rem" => Rem,
             _ => return None,
         })
     }
@@ -4597,6 +4603,13 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
                 m += b;
             }
             m
+        }
+        Rem => {
+            if b != 0.0 && a.is_finite() {
+                a % b
+            } else {
+                f64::NAN
+            }
         }
         EuclidDiv => {
             if b == 0.0 || !a.is_finite() || !b.is_finite() {

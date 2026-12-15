@@ -13,7 +13,7 @@ use crate::model::{
 };
 use crate::packet::in_band;
 use crate::pyfmt::repr;
-use crate::regex::compile_pattern;
+use crate::regex::{compile_match, same_strings};
 use crate::resolve::{rejected, Resolutions};
 
 /// Gives the index of a concern level.
@@ -763,12 +763,28 @@ impl Compiler<'_> {
                      spanOfInterestInSeconds"
                 ));
             }
+            let per_second = cr
+                .change_type
+                .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond);
+            // A change per second waits for spanOfInterestInSamples under
+            // the schema, and ignores it under the Element Description
+            // (contradictory 71), whatever it is.
+            if per_second && self.resolve.is("change-rate-span", "reject") {
+                return crate::resolve::rejected(
+                    "change-rate-span",
+                    where_,
+                    "ChangeAlarmRanges of a change per second (its \
+                     changeType, changePerSecond, given or by default): the \
+                     schema waits for spanOfInterestInSamples samples before \
+                     judging the change, and the Element Description ignores \
+                     spanOfInterestInSamples for a change per second \
+                     (contradictory 71)",
+                );
+            }
             let absolute = change_sign(cr, &self.resolve, where_)?;
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
-                per_second: cr
-                    .change_type
-                    .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond),
+                per_second,
                 percent: cr.change_basis
                     == Some(x::ChangeBasisType::PercentageChange),
                 samples: cr
@@ -921,7 +937,30 @@ impl Compiler<'_> {
             }
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
-            let dfa = compile_pattern(&sa.match_pattern)?;
+            let p = &sa.match_pattern;
+            let search = self.resolve.is("alarm-match", "search");
+            let dfa = compile_match(p, search)?;
+            // Matching the whole string or a part of it (undefined 40)
+            // differ unless the two automata take the same strings; one
+            // too large to build may differ.
+            if self.resolve.is("alarm-match", "reject")
+                && !compile_match(p, true).is_ok_and(|s| same_strings(&dfa, &s))
+            {
+                return crate::resolve::rejected(
+                    "alarm-match",
+                    where_,
+                    &format!(
+                        "a string alarm's matchPattern, {}, that matches \
+                         some string in part and not as a whole, and XTCE \
+                         doesn't say which a pattern must match (undefined \
+                         40). A pattern matched in part may start anywhere \
+                         unless it begins with ^, and end anywhere unless it \
+                         ends with $, which also matches before a newline \
+                         that ends the string, as Python's $ does",
+                        repr(p)
+                    ),
+                );
+            }
             d.patterns
                 .push((std::sync::Arc::new(dfa), level_of(sa.alarm_level)));
         }

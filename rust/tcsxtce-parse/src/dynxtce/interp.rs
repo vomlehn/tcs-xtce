@@ -1657,6 +1657,14 @@ pub struct Rules {
     /// rather than an absent value being below any value and equal to
     /// another absent one.
     pub absent_false: bool,
+    /// Whether an alarm's level is the most severe of all its contexts
+    /// whose criteria hold, as `context-alarms:most-severe` asks, rather
+    /// than the first's.
+    pub most_severe_contexts: bool,
+    /// Whether an alarm whose context raises nothing goes on to the next
+    /// context whose criteria hold, and then to its default, as
+    /// `context-alarms:fall-through` asks.
+    pub fall_through_contexts: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,

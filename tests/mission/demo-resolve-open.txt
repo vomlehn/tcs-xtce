@@ -6,6 +6,7 @@
 # language that read the mission with the run-time codec, read this file.
 absent-compare:optional
 alarm-bounds:green-book
+alarm-match:whole
 algorithm-names:share
 argument-calibrated:schema
 argument-no-value:zero
@@ -15,14 +16,17 @@ boolean-strings:schema
 boolean-values:either
 calibration-precision:libm
 calibrator-this:raw
+change-rate-span:samples
 change-sign:signed
 check-size:low-bits
 command-calibrator:invert
+context-alarms:first-active
 fixed-string:field
 fixed-value-check:ignore
 included-assignment:checked
 min-conformance:one
 mixed-bit-order:shared
+modulo-sign:floored
 multi-range-outside:watch
 overlap:overwrite
 range-form:outside
