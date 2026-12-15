@@ -204,6 +204,47 @@ const STAGES: [&str; 8] = [
     "Failed",
 ];
 
+/// Combines a meta-command's own verifiers with those found so far, as
+/// `--match-implementation verifier-inheritance:yamcs` copies Yamcs
+/// (5.14.2's `CommandVerificationHandler.collectCmdVerifiers`, with the
+/// stage `XtceStaxReader.readVerifier` gives a verifier: its `name` if it
+/// has one, else its element's stage): going from the root of the
+/// inheritance down, and through each meta-command's verifiers in the
+/// order given, a verifier is kept only if none with the same stage so
+/// named has been kept already. So a base's verifier wins over a derived
+/// meta-command's, and of several Complete verifiers with no names only
+/// the first is kept, against every reading of contradictory 66.
+///
+/// # Arguments
+///
+/// * `found` - The verifiers kept from the bases, nearest the root first.
+/// * `own`   - The meta-command's own, in the order given.
+///
+/// # Returns
+///
+/// The verifiers kept, at most one of each stage so named, in the
+/// schema's order of stages.
+fn first_of_each_stage(
+    found: Vec<Verifier>,
+    own: Vec<Verifier>,
+) -> Vec<Verifier> {
+    let yamcs_stage = |v: &Verifier| {
+        if v.name.is_empty() {
+            v.stage.clone()
+        } else {
+            v.name.clone()
+        }
+    };
+    let mut out = found;
+    for v in own {
+        if !out.iter().any(|w| yamcs_stage(w) == yamcs_stage(&v)) {
+            out.push(v);
+        }
+    }
+    out.sort_by_key(|v| STAGES.iter().position(|s| *s == v.stage));
+    out
+}
+
 impl<'a> Compiler<'a> {
     /// Reads a meta-command's significances and verifiers, with its
     /// bases'.
@@ -256,9 +297,15 @@ impl<'a> Compiler<'a> {
             }
         }
         let mut verifiers: Vec<Verifier> = Vec::new();
+        let first_found =
+            self.resolve.departs("verifier-inheritance").is_some();
         for k in chain.iter().rev() {
             let own = self.own_verifiers(k)?;
-            verifiers = self.inherit_verifiers(key, verifiers, own)?;
+            verifiers = if first_found {
+                first_of_each_stage(verifiers, own)
+            } else {
+                self.inherit_verifiers(key, verifiers, own)?
+            };
         }
         let sending = self.sending(&chain)?;
         Ok((significance, verifiers, sending))

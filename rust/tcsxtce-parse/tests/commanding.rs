@@ -393,6 +393,127 @@ fn execution_verifiers_of_both_follow_the_reading() {
     assert_eq!(order("verifier-inheritance:green-book"), ["Execution:B"]);
 }
 
+/// Reads `Cmd`'s verifiers with `--match-implementation
+/// verifier-inheritance:yamcs`.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// `stage:name` of each verifier kept.
+fn yamcs_verifiers(text: &str) -> Vec<String> {
+    let mut resolve = Resolutions::default();
+    resolve
+        .match_implementations(["verifier-inheritance:yamcs"])
+        .unwrap();
+    let opts = Options {
+        resolve,
+        ..Options::default()
+    };
+    let m = Mission::read_from_opts([text.as_bytes()], &opts).unwrap();
+    let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
+    names(&m, cmd)
+}
+
+/// Makes a verifier with no name, as [`simple`] makes one with a name.
+///
+/// # Arguments
+///
+/// * `stage` - The stage, such as `Complete`.
+/// * `value` - The value of `T` it waits for.
+///
+/// # Returns
+///
+/// The verifier's XML.
+fn unnamed(stage: &str, value: u8) -> String {
+    simple(stage, "X", value).replace(r#" name="X""#, "")
+}
+
+#[test]
+fn yamcs_keeps_the_first_verifier_of_each_stage_from_the_root_down() {
+    // Yamcs's stage is a verifier's name, or its element's stage when it
+    // has none. A base's verifier wins over the derived command's, and
+    // only the first of several unnamed Complete verifiers is kept.
+    let base = set(&format!(
+        "{}{}{}",
+        unnamed("Accepted", 1),
+        unnamed("Complete", 2),
+        unnamed("Complete", 3)
+    ));
+    let cmd = set(&format!(
+        "{}{}{}",
+        unnamed("Accepted", 4),
+        unnamed("Queued", 5),
+        unnamed("Complete", 6)
+    ));
+    let (m, c) = {
+        let mut resolve = Resolutions::default();
+        resolve
+            .match_implementations(["verifier-inheritance:yamcs"])
+            .unwrap();
+        let opts = Options {
+            resolve,
+            ..Options::default()
+        };
+        let text = doc(&base, &cmd);
+        let m = Mission::read_from_opts([text.as_bytes()], &opts).unwrap();
+        let c = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
+        (m, c)
+    };
+    let kept: Vec<(String, String)> = m
+        .verifiers(c)
+        .iter()
+        .map(|v| (v.stage.clone(), v.by.clone()))
+        .collect();
+    let base_ = "/Sat/Base".to_string();
+    assert_eq!(
+        kept,
+        [
+            ("Accepted".to_string(), base_.clone()),
+            ("Queued".to_string(), "/Sat/Sub/Cmd".to_string()),
+            ("Complete".to_string(), base_),
+        ]
+    );
+    // Named verifiers are kept by name: Complete verifiers of different
+    // names all stay, and a name already kept drops the later one, of
+    // whatever stage.
+    let base = set(&format!(
+        "{}{}",
+        simple("Accepted", "Shared", 1),
+        simple("Complete", "C1", 2)
+    ));
+    let cmd = set(&format!(
+        "{}{}",
+        simple("Complete", "C2", 3),
+        simple("Complete", "Shared", 4)
+    ));
+    assert_eq!(
+        yamcs_verifiers(&doc(&base, &cmd)),
+        ["Accepted:Shared", "Complete:C1", "Complete:C2"]
+    );
+    // With no base, a command's own second unnamed Complete verifier
+    // goes too.
+    let own = set(&format!(
+        "{}{}",
+        unnamed("Complete", 1),
+        unnamed("Complete", 2)
+    ));
+    assert_eq!(yamcs_verifiers(&doc("", &own)), ["Complete:"]);
+}
+
+#[test]
+fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
+    let mut resolve =
+        Resolutions::parse(["verifier-inheritance:schema"]).unwrap();
+    let e = resolve
+        .match_implementations(["verifier-inheritance:yamcs"])
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("given to --resolve-open too"), "{e}");
+}
+
 #[test]
 fn significances_are_listed_along_the_chain_its_own_first() {
     let base = r#"<DefaultSignificance consequenceLevel="vital"

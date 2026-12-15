@@ -6685,7 +6685,10 @@ Commands
     combines them as the schema, the specification or the Element
     Description says (see `Resolving open issues: --resolve-open`_).
     Yamcs keeps the base's verifier of a stage and
-    drops the derived command's, against all three, and isn't copied.
+    drops the derived command's, against all three, and keeps only the
+    first of several Complete verifiers with no names, taking a named
+    verifier's stage to be its name;
+    ``--match-implementation verifier-inheritance:yamcs`` copies it.
     tcs-xtce reports transmission constraints and parameters to set as
     data (see Sending a command under `Supported XTCE`_): a meta-command's
     transmission constraints come first, then each base's in turn, as
@@ -8435,6 +8438,24 @@ departure given two implementations that depart differently.
        Yamcs. Without it, the reference names an argument, as XTCE says,
        and one naming a member but no argument of the command is refused,
        naming this option.
+   * - ``verifier-inheritance``
+     - ``yamcs``
+     - Takes a verifier's stage, as Yamcs does, to be its ``name``, or
+       its element's stage where it has no name, and keeps at most one
+       verifier of each: going from the root of the meta-command's
+       inheritance down, and through each meta-command's verifiers in
+       the order given, a verifier is kept only if none of its stage was
+       kept before. So a base's verifier takes the place of a derived
+       meta-command's, and of several Complete verifiers with no names
+       only the first is kept, as Yamcs's code does
+       (``XtceStaxReader.readVerifier`` and
+       ``CommandVerificationHandler.collectCmdVerifiers``, checked at
+       Yamcs 5.14.2). Yamcs's documentation says otherwise, but its code
+       does this. Yamcs's other parts of that step, verifiers that need
+       command attributes and verifiers changed when the command is sent,
+       are Yamcs's own and not copied. Without it, verifiers are combined
+       as ``--resolve-open verifier-inheritance`` says
+       (`reading-contradictory-66`_); the two can't both be given.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -8576,8 +8597,9 @@ page names it.
 
 ``make samples-check`` reads the public documents that page lists, and
 ``tests/external/expected.txt`` records what tcs-xtce makes of each, with
-Yamcs's readings above, ``verifier-inheritance:green-book``, which Yamcs
-documents, and, for the other issues, ``all:tcsxtce-0``.
+Yamcs's readings above, ``--match-implementation
+verifier-inheritance:yamcs``, which copies Yamcs's code, and, for the
+other issues, ``all:tcsxtce-0``.
 
 .. list-table:: What tcs-xtce makes of the public documents' departures
    :header-rows: 1
