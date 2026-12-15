@@ -3025,7 +3025,7 @@ is absent isn't known); and one before an
 places each parameter it may name in another place. XTCE sets no such
 limit.</dd>
 <dt>Checks in raw bits least significant bit first</dt>
-<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw</span></tt>, a checksum field whose bits
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, a checksum field whose bits
 are sent least significant bit first, or that is little-endian in part
 of a byte, is refused as unsupported: tcs-xtce writes a check into a
 field most significant bit first, in whole bytes when little-endian.
@@ -3224,15 +3224,15 @@ argument types, <tt class="docutils literal">ArgumentInstanceRef</tt>, and an op
 <tt class="docutils literal">Count</tt> and <tt class="docutils literal">Offset</tt>, binary <tt class="docutils literal">SizeInBits</tt>, variable string sizes,
 container <tt class="docutils literal">SizeInBits</tt> and locations. It must refer to an integer
 value decoded earlier in the packet, outside any <tt class="docutils literal">IncludeCondition</tt>;
-a float or an enumeration only with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-value:whole</span></tt>
-(<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>), and a value with an <tt class="docutils literal">IncludeCondition</tt> only with
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-absent:runtime-error</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>). Inside
-an aggregate type, it names a parameter or argument, as anywhere else;
-it names an earlier member of the aggregate, or of one around it, only
-in a command, for an array's count, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">member-reference:yamcs</span></tt>. <tt class="docutils literal">DiscreteLookupList</tt> works in the same
-places except aggregate members, with comparisons on values decoded
-earlier. See <a class="reference internal" href="#generated-packet-types">Generated packet types</a> for the checks and bounds.</dd>
+a float or an enumeration only with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-value:whole-number</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>), and a value with an
+<tt class="docutils literal">IncludeCondition</tt> only with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-absent:runtime-error</span></tt>
+(<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>). Inside an aggregate type, it names a parameter or
+argument, as anywhere else; it names an earlier member of the aggregate, or
+of one around it, only in a command, for an array's count, with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">member-reference:yamcs</span></tt>. <tt class="docutils literal">DiscreteLookupList</tt>
+works in the same places except aggregate members, with comparisons on values
+decoded earlier. See <a class="reference internal" href="#generated-packet-types">Generated packet types</a> for the checks and bounds.</dd>
 <dt>Integer encoding</dt>
 <dd><p class="first">1 to 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>); <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">twosComplement</tt>,
 <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt>, in any
@@ -3358,8 +3358,8 @@ byte or less is one group, so its byte order changes nothing; a 3-bit
 <tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. XTCE doesn't
 say whether fields of different bit order may share an octet (<a class="reference external" href="xtce-issues.html#undefined-2">undefined
 2</a>), so by default tcs-xtce refuses a packet where they may; under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">mixed-bit-order:shared</span></tt> they may, as both number its bits
-the same way.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">mixed-bit-order:share-octet</span></tt> they may, as both number its
+bits the same way.</p>
 <p class="last">Yamcs (5.14) and space_packet_parser (6.2) ignore <tt class="docutils literal">bitOrder</tt>, so they
 read <tt class="docutils literal">leastSignificantBitFirst</tt> fields of more than one bit
 differently, and Yamcs reads a little-endian field that isn't whole
@@ -3399,7 +3399,7 @@ for the calibrators above and fails with <tt class="docutils literal">NotInverti
 The assigned demo's <tt class="docutils literal">SetScaled</tt> is read so.</p>
 <p>A spline of order above 1, or whose points' orders differ, is refused
 by default, as XTCE doesn't say how such a curve is drawn
-(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:local</span></tt>, a
+(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:per-segment</span></tt>, a
 spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
 own <tt class="docutils literal">order</tt> to the segment that starts at it. A segment of order 0 is
 flat at its first point; order 1 interpolates linearly; order <em>k</em>
@@ -3530,8 +3530,8 @@ the size of the string itself: decoding keeps every byte of the
 field, zeros too. XTCE doesn't say how a shorter string is
 encoded, so encoding does as Yamcs does: the string, then zeros
 to the end of the field, which decoding then keeps; a longer one
-fails with <tt class="docutils literal">TooLong</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero</span></tt> ends
-such a string at its first zero byte instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
+fails with <tt class="docutils literal">TooLong</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero-terminated</span></tt>
+ends such a string at its first zero byte instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
 issues: --resolve-open</a>). A boolean's two strings must fill the
 field, since decoding must give one of them back;</li>
 <li>a fixed size with a leading size tag;</li>
@@ -3542,7 +3542,7 @@ field, since decoding must give one of them back;</li>
 </ul>
 <p>Sizes must be whole code units. A size tag counts bytes, and the tag
 and terminator count in the string's sizes, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">size-tag-unit:bytes</span></tt> and <tt class="docutils literal"><span class="pre">string-size-includes:inside</span></tt> (see
+<span class="pre">size-tag-unit:bytes</span></tt> and <tt class="docutils literal"><span class="pre">string-size-includes:counted-in</span></tt> (see
 <a class="reference internal" href="#reading-undefined-12">reading-undefined-12</a>). The
 termination character may be several bytes (<tt class="docutils literal">0D0A</tt>, say), found
 only where a code unit starts; it must be a whole number of code
@@ -3676,7 +3676,7 @@ encoding computes it once the packet is written, and decoding
 computes it and fails with
 <tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
 unsigned binary integer, big or little endian in whole bytes, or, with
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw</span></tt>, any value on an
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, any value on an
 <tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
 the check (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>); nothing may take a size from it, and
 only <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:computed</span></tt> lets a criterion read it
@@ -3901,13 +3901,13 @@ fails on invalid data.</p>
 <p class="last">A comparison of a value that may be absent, with a constant or with
 another value of the packet, is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">absent-compare</span></tt> says how (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). Under
-<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>, as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an
+<tt class="docutils literal"><span class="pre">absent-compare:absent-lowest</span></tt>, as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an
 absent value is below every value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any
 constant, and not <tt class="docutils literal">==</tt>, <tt class="docutils literal">&gt;</tt> or <tt class="docutils literal">&gt;=</tt> it; under
 <tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> every comparison with it is false.
 <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpFive</tt> is included when <tt class="docutils literal">CmpOpt</tt> is present and
 5, and <tt class="docutils literal">CmpNotFive</tt> otherwise, as the demo reads it with
-<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>. Values that may be absent can't be used
+<tt class="docutils literal"><span class="pre">absent-compare:absent-lowest</span></tt>. Values that may be absent can't be used
 by a calibrator. Only a plain <tt class="docutils literal">==</tt>
 comparison with a constant fixes a field's value, so derived packets
 chosen by other criteria keep those fields, and encoding checks them.</p>
@@ -4182,7 +4182,7 @@ suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage 
 <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> given
 with a stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema
 says it doesn't apply to, is reported as given, with a warning, under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:warning</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:as-given</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
 The C
 and Python bridges give the same.</dd>
 <dt>Block commands and imported meta-commands</dt>
@@ -5009,9 +5009,9 @@ positive <tt class="docutils literal">instance</tt> (a value yet to come), is no
 that value would come from another packet. Instance 0 is the last
 value decoded, as the Element Description says (3.4.4: &quot;An instance of
 zero means the last decommutated value&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">instance-zero:first</span></tt> makes it the first in the packet, as the schema
-says (&quot;the first value in a container&quot;; <a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). The demo's
-<tt class="docutils literal">History</tt>
+<span class="pre">instance-zero:first-in-packet</span></tt> makes it the first in the packet, as the
+schema says (&quot;the first value in a container&quot;; <a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). The
+demo's <tt class="docutils literal">History</tt>
 holds <tt class="docutils literal">HistVal</tt> twice, and the first decides whether <tt class="docutils literal">HistPrev</tt> is
 there and gives <tt class="docutils literal">HistData</tt>'s size.</dd>
 <dt>Initial values</dt>
@@ -5497,7 +5497,7 @@ default tcs-xtce refuses a packet in which fields of different
 <tt class="docutils literal">bitOrder</tt> may share an octet as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">mixed-bit-order:reject</span></tt>): fields next to each other, across a gap a
 location leaves or a constant, or across an entry that may be absent.
-<tt class="docutils literal"><span class="pre">mixed-bit-order:shared</span></tt> lets them share one, and numbers every
+<tt class="docutils literal"><span class="pre">mixed-bit-order:share-octet</span></tt> lets them share one, and numbers every
 octet's bits one way, from its most significant, the first sent
 (<a class="reference internal" href="#reading-undefined-1">reading-undefined-1</a>), whatever bit order its fields have, so a
 4-bit <tt class="docutils literal">mostSignificantBitFirst</tt> field holding 5 then a 4-bit
@@ -5669,7 +5669,7 @@ may be offered later. By default tcs-xtce refuses a string with a
 byte order, as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:reject</span></tt>);
 <tt class="docutils literal"><span class="pre">size-tag-unit:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">bytes</tt>.</p>
 <p><em>What a string's sizes include.</em> Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">string-size-includes:inside</span></tt>, tcs-xtce 0's reading, tcs-xtce's own,
+<span class="pre">string-size-includes:counted-in</span></tt>, tcs-xtce 0's reading, tcs-xtce's own,
 the size tag and the terminator are inside the fixed size, inside
 <tt class="docutils literal">maxSizeInBits</tt> and inside a size that a <tt class="docutils literal">DynamicValue</tt> or
 <tt class="docutils literal">DiscreteLookupList</tt> gives. By default tcs-xtce refuses a string
@@ -5678,7 +5678,7 @@ with a <tt class="docutils literal">LeadingSize</tt> or a <tt class="docutils li
 has a fixed size or a <tt class="docutils literal">maxSizeInBits</tt> that may or may not count it;
 a fixed string with neither fills its size, whichever the reading.
 <tt class="docutils literal"><span class="pre">string-size-includes:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
-<tt class="docutils literal">inside</tt>.</p>
+<tt class="docutils literal"><span class="pre">counted-in</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). tcs-xtce: an integer boolean is true for any raw
@@ -5942,8 +5942,8 @@ float's bits or as raw bytes. A number held as text is
 <ol class="arabic simple" start="71">
 <li><p id="reading-undefined-71"><strong>A size or count from a value that isn't an integer</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>). tcs-xtce refuses it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">size-value:reject</span></tt>). <tt class="docutils literal"><span class="pre">size-value:whole</span></tt> takes a float's value, or an
-enumeration's integer value, adjusted by the <tt class="docutils literal">LinearAdjustment</tt>, and
+<span class="pre">size-value:reject</span></tt>). <tt class="docutils literal"><span class="pre">size-value:whole-number</span></tt> takes a float's value, or
+an enumeration's integer value, adjusted by the <tt class="docutils literal">LinearAdjustment</tt>, and
 decoding and encoding fail with <tt class="docutils literal">BadSize</tt> unless the result is a
 whole number from 0 to the size's largest, as for an integer. A
 float's largest size comes from its <tt class="docutils literal">ValidRange</tt>, if it has one. A
@@ -6165,14 +6165,14 @@ parameter's name or alias.</p>
 default tcs-xtce refuses a comparison of a value that may be absent,
 with a constant or with another value of the packet, as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-compare:reject</span></tt>), naming the issue.
-<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt> compares as C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt> does,
+<tt class="docutils literal"><span class="pre">absent-compare:absent-lowest</span></tt> compares as C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt> does,
 an absent value below any value and equal to another absent one, and
 <tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> makes any such comparison false, as SQL's
 <tt class="docutils literal">NULL</tt> does, <tt class="docutils literal">!=</tt> too. Under either, the raw text of a boolean
 that may be absent isn't compared with another value. Both are
 tcs-xtce's own readings, after those languages.
 <tt class="docutils literal"><span class="pre">absent-compare:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> read a comparison
-with a constant as <tt class="docutils literal">optional</tt> does, and refuse one with another
+with a constant as <tt class="docutils literal"><span class="pre">absent-lowest</span></tt> does, and refuse one with another
 value, as tcs-xtce 0 did.</p>
 </li>
 <li><p id="reading-undefined-35"><strong>Moved to contradictory 79</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>). See
@@ -6357,7 +6357,7 @@ after the container only is read (see Transform algorithms under <a class="refer
 (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>). tcs-xtce refuses a checksum field that isn't an
 uncalibrated unsigned binary integer, big or little endian in whole
 bytes, most significant bit first, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">check-field:reject</span></tt>), naming the issue. <tt class="docutils literal"><span class="pre">check-field:raw</span></tt> holds the
+<span class="pre">check-field:reject</span></tt>), naming the issue. <tt class="docutils literal"><span class="pre">check-field:raw-bits</span></tt> holds the
 check in the field's raw bits: an unsigned integer of the field's size
 in its byte order, its calibrator, signedness, BCD and kind left aside,
 so the run-time codec gives the field's value as those bits. A field
@@ -7084,7 +7084,7 @@ every reading. Other readings, such as a spline with continuity or a
 least-squares fit, can be added when a document needs one.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">spline-order:local</span></tt>, which <tt class="docutils literal"><span class="pre">spline-order:tcsxtce-0</span></tt> and
+above is <tt class="docutils literal"><span class="pre">spline-order:per-segment</span></tt>, which <tt class="docutils literal"><span class="pre">spline-order:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-7"><strong>An array's</strong> <tt class="docutils literal">StartingIndex</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>). The schema says
@@ -7929,7 +7929,7 @@ pairs it with <tt class="docutils literal">complete</tt>); the schema says it ap
 a meta-command's own or inherited, with such a percentage.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">progress-stage:warning</span></tt>, which
+above is <tt class="docutils literal"><span class="pre">progress-stage:as-given</span></tt>, which
 <tt class="docutils literal"><span class="pre">progress-stage:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-68"><strong>What a verifier's</strong> <tt class="docutils literal">ContainerRef</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#contradictory-68">contradictory 68</a>). No
@@ -8040,8 +8040,8 @@ is <tt class="docutils literal"><span class="pre">change-sign:signed</span></tt>
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-28"><strong>Instance 0</strong> (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). tcs-xtce: the value decoded last
-before the reference; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:first</span></tt> takes the
-first in the packet, as the schema says.</p>
+before the reference; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:first-in-packet</span></tt> takes
+the first in the packet, as the schema says.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt>, which <tt class="docutils literal"><span class="pre">instance-zero:tcsxtce-0</span></tt> and
@@ -8246,8 +8246,8 @@ parameter type may share a name.</p>
 <li><p id="reading-contradictory-73"><strong>A fixed string with neither a terminator nor a size tag</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). tcs-xtce follows the Element Description: the
 string is its whole field, zeros too, and a shorter one is written
-followed by zeros; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero</span></tt> ends it at its
-first zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would.</p>
+followed by zeros; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero-terminated</span></tt> ends it
+at its first zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">fixed-string:field</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-string:tcsxtce-0</span></tt> and
@@ -8409,7 +8409,7 @@ with another value of the packet is refused as unsupported, as
 XTCE doesn't say what it gives (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">optional</tt></td>
+<td><tt class="docutils literal"><span class="pre">absent-lowest</span></tt></td>
 <td>An absent value is below any value and equal to another absent one,
 as C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt> compares. It was the default before 1.0
 for a comparison with a constant; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it there,
@@ -8998,7 +8998,7 @@ refused as unsupported, as XTCE doesn't say how a check is held in
 another (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">raw</tt></td>
+<td><tt class="docutils literal"><span class="pre">raw-bits</span></tt></td>
 <td>The check is the field's raw bits, an unsigned integer of its size
 in its byte order; its calibrator, signedness, BCD and kind are left
 aside, and the field's value is those bits.</td>
@@ -9235,12 +9235,12 @@ so with <tt class="docutils literal">reflectData</tt> the two cancel (<a class="
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">same</tt></td>
+<td><tt class="docutils literal"><span class="pre">reflect-once</span></tt></td>
 <td>The two are two ways to say the same thing: either reflects the
 data, and both together reflect it once.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">override</tt></td>
+<td><tt class="docutils literal"><span class="pre">direction-wins</span></tt></td>
 <td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
 and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 </tr>
@@ -9433,7 +9433,7 @@ string is written followed by zeros, as Yamcs writes it (<a class="reference ext
 73</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">zero</tt></td>
+<td><tt class="docutils literal"><span class="pre">zero-terminated</span></tt></td>
 <td>It ends at its first zero byte, as the schema's default
 <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
 is written followed by a zero.</td>
@@ -9637,7 +9637,7 @@ than once before it is rejected.</td>
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">first</tt></td>
+<td><tt class="docutils literal"><span class="pre">first-in-packet</span></tt></td>
 <td>It is the first in the packet, as the schema has it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">integer-prefix</span></tt></td>
@@ -9754,7 +9754,7 @@ has it.</td>
 octet is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">shared</tt></td>
+<td><tt class="docutils literal"><span class="pre">share-octet</span></tt></td>
 <td>They may share one, whose bits are numbered one way for all of
 them, from its most significant, the first sent. It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as no
@@ -9990,7 +9990,7 @@ ignores <tt class="docutils literal">bitOrder</tt>, which XTCE defines, so a
 refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">warning</tt></td>
+<td><tt class="docutils literal"><span class="pre">as-given</span></tt></td>
 <td>It is reported as given, with a warning. It was the default before
 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element Description
 (4.4.5.3.5.4, p. 4-174).</td>
@@ -10261,7 +10261,7 @@ as unsupported, as XTCE doesn't say what a size that isn't a whole
 number is (<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">whole</tt></td>
+<td><tt class="docutils literal"><span class="pre">whole-number</span></tt></td>
 <td>The float's value, or the enumeration's integer value, adjusted,
 gives the size; decoding and encoding fail with <tt class="docutils literal">BadSize</tt> unless
 it is a whole number from 0 to the size's largest.</td>
@@ -10287,7 +10287,7 @@ SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xt
 points' orders differ, is refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">local</tt></td>
+<td><tt class="docutils literal"><span class="pre">per-segment</span></tt></td>
 <td>Each segment is the polynomial of its order through its first
 point and those after it (or as many before it as the end of the
 points needs), and a point's own <tt class="docutils literal">order</tt> covers the segment that
@@ -10350,7 +10350,7 @@ as unsupported, as its fixed size or <tt class="docutils literal">maxSizeInBits<
 them or not (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">inside</tt></td>
+<td><tt class="docutils literal"><span class="pre">counted-in</span></tt></td>
 <td>The size tag and the terminator count in the fixed size, in
 <tt class="docutils literal">maxSizeInBits</tt> and in a size another value gives. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>

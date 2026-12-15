@@ -641,10 +641,10 @@ print(sat.P(s="AB").to_bytes())
     let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
     assert_eq!(got, [format!("{:?}", Datum::Str("AB\0C"))]);
     // Or ending at the first zero byte, as a TerminationChar of 00.
-    if let Some(got) = in_python(&doc, "fixed-string:zero", script) {
+    if let Some(got) = in_python(&doc, "fixed-string:zero-terminated", script) {
         assert_eq!(got[0], "'AB'");
     }
-    let m = runtime(&doc, "fixed-string:zero");
+    let m = runtime(&doc, "fixed-string:zero-terminated");
     let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
     assert_eq!(got, [format!("{:?}", Datum::Str("AB"))]);
 }
@@ -1532,7 +1532,7 @@ fn instance_zero() {
             parameterRef="N"/><ParameterRefEntry parameterRef="D"/>"#,
         "",
     );
-    for (flags, d) in [("", "aabb"), ("instance-zero:first", "aa")] {
+    for (flags, d) in [("", "aabb"), ("instance-zero:first-in-packet", "aa")] {
         let script = format!(
             "print(sat.P.decode(bytes.fromhex(\"0102{d}\")).d.hex())\n"
         );
@@ -3827,7 +3827,7 @@ fn size_value() {
         "{got}"
     );
     // 2.0 is 2 bytes; 2.5 isn't a size.
-    let flags = "size-value:whole";
+    let flags = "size-value:whole-number";
     let script = r#"p = sat.P.decode(bytes.fromhex("400000000102"))
 print(vals(p))
 print(p.to_bytes().hex())
@@ -3994,7 +3994,7 @@ fn binary_data_least_significant_bit_first() {
 #[test]
 fn absent_compare_optional() {
     // P holds F, B when F is 1, A, then L when B < A and D when B != A.
-    // With absent-compare:optional an absent B is below any A and
+    // With absent-compare:absent-lowest an absent B is below any A and
     // differs from it; the demo checks absent-compare:false.
     let cond = |name: &str, op: &str| {
         format!(
@@ -4023,7 +4023,7 @@ fn absent_compare_optional() {
             + &cond("D", "!=")),
         "",
     );
-    let flags = "absent-compare:optional";
+    let flags = "absent-compare:absent-lowest";
     let script =
         "for h in [\"00050708\", \"0105050708\", \"0103050708\"]:\n    \
                   print(attempt(lambda: vals(sat.P.decode(\

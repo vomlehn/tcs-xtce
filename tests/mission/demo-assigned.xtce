@@ -49,8 +49,8 @@
      (also in the Makefile) orders them. SetDims sends arrays whose
      StartingIndex, or more than one of whose dimensions, other arguments
      give. SetSized sends binary data whose size a float gives, which the
-     resolution size-value:whole (also in the Makefile) takes when it is a
-     whole number. SetOptional sends binary data whose size an argument
+     resolution size-value:whole-number (also in the Makefile) takes when it is
+     a whole number. SetOptional sends binary data whose size an argument
      with an IncludeCondition gives, which the resolution
      size-absent:runtime-error (also in the Makefile) makes an error when
      the argument is absent. SetBatches sends Yamcs's test command
@@ -64,7 +64,7 @@
      searching the aggregates that enclose the array, innermost first.
 
      Telemetry: Raw's checksum field RawSum is a signed byte holding the
-     XOR of RawData, which the resolution check-field:raw (also in the
+     XOR of RawData, which the resolution check-field:raw-bits (also in the
      Makefile) takes in its raw bits. Cut's checksum field CutSum is a
      byte holding the low 8 bits of the sum16 of CutA and CutB, as the
      resolution check-size:low-bits (also in the Makefile) cuts a check

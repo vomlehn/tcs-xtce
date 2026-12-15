@@ -1023,10 +1023,10 @@ fn an_inherited_interlock_scope_is_read_on_request() {
 
 #[test]
 fn a_percentage_for_another_stage_is_warned_of() {
-    // Contradictory 67: under progress-stage:warning.
+    // Contradictory 67: under progress-stage:as-given.
     let cmd = r#"<Interlock scopeToSpaceSystem="/Sat"
         verificationProgressPercentage="100"/>"#;
-    let (m, c) = read(&doc("", cmd), &["progress-stage:warning"]).unwrap();
+    let (m, c) = read(&doc("", cmd), &["progress-stage:as-given"]).unwrap();
     assert_eq!(m.interlock(c).unwrap().percent, Some(100.0));
     let w = m.warnings().join("\n");
     assert!(w.contains("applies only to queued or executing"), "{w}");

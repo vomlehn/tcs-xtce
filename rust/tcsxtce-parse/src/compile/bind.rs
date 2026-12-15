@@ -1638,7 +1638,7 @@ impl Compiler<'_> {
 
     /// Checks that a value can give a size or count, as `--resolve-open
     /// size-value` says: an integer always; a float or an enumeration (by
-    /// its integer value) only under `size-value:whole`, as XTCE doesn't
+    /// its integer value) only under `size-value:whole-number`, as XTCE doesn't
     /// say what a size that isn't a whole number is (undefined 71); and
     /// nothing else, a time included.
     ///

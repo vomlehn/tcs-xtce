@@ -1331,7 +1331,7 @@ fn filled(fl: &crate::model::MemberFill, at: Inner<'_>) -> pk::Result<i64> {
 /// # Arguments
 ///
 /// * `x` - The value: an integer, or under `--resolve-open
-///         size-value:whole` a float or an enumeration.
+///         size-value:whole-number` a float or an enumeration.
 ///
 /// # Returns
 ///
@@ -3377,7 +3377,7 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
     }
     let Some(v) = v else {
         // Absent: false, as absent-compare:false asks, or less than any
-        // value, as absent-compare:optional and tcsxtce-0 ask.
+        // value, as absent-compare:absent-lowest and tcsxtce-0 ask.
         return Ok(!vals.rules().absent_false
             && matches!(c.op.as_str(), "!=" | "<" | "<="));
     };

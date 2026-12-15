@@ -632,8 +632,8 @@ pub fn walk_members(
 /// * `instance` - The instance, 0 or less.
 /// * `where_`   - What refers to it, for error messages.
 /// * `res`      - The resolutions of what XTCE leaves open: with
-///                `instance-zero:first`, 0 is the first in the packet, as
-///                the schema says, not the last, as the Element
+///                `instance-zero:first-in-packet`, 0 is the first in the
+///                packet, as the schema says, not the last, as the Element
 ///                Description (3.4.4) says.
 /// * `recs`     - The records of the model.
 ///
@@ -685,7 +685,7 @@ pub fn instance_of(
             ),
         );
     }
-    if instance == 0 && res.is("instance-zero", "first") {
+    if instance == 0 && res.is("instance-zero", "first-in-packet") {
         return Ok(Some(*found[found.len() - 1]));
     }
     Ok(Some(*found[(-instance) as usize]))

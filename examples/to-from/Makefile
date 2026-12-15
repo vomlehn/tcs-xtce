@@ -41,7 +41,7 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/to-from/$(XML) \
            --source-name examples/to-from/$(XML) \
-           --resolve-open size-tag-unit:bytes,string-size-includes:inside
+           --resolve-open size-tag-unit:bytes,string-size-includes:counted-in
 
 .PHONY: all
 all: run lto

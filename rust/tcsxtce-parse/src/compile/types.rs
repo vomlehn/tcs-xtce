@@ -3854,8 +3854,8 @@ impl Compiler<'_> {
             }
             // Without a TerminationChar the string is the whole field
             // (Green Book 4.3.2.2.5.5.4), unless --resolve-open
-            // fixed-string:zero ends it at a zero byte, as the schema's
-            // default TerminationChar, 00, would.
+            // fixed-string:zero-terminated ends it at a zero byte, as the
+            // schema's default TerminationChar, 00, would.
             let t = match f.termination_char.as_deref() {
                 None if self.resolve.is("fixed-string", "reject") => {
                     return rejected(

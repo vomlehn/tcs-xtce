@@ -6,7 +6,7 @@
 
 #[path = "mission/demo_assigned.rs"]
 mod demo_assigned;
-/// The same codecs, generated with `absent-compare:optional` in place of
+/// The same codecs, generated with `absent-compare:absent-lowest` in place of
 /// `absent-compare:false`.
 #[path = "mission/demo_assigned_optional.rs"]
 mod demo_assigned_optional;
@@ -495,7 +495,7 @@ fn starting_indexes_and_dimensions_from_arguments() {
 
 #[test]
 fn a_size_from_a_float() {
-    // size-value:whole: 2.0 is 2 bytes; 2.5 isn't a size.
+    // size-value:whole-number: 2.0 is 2 bytes; 2.5 isn't a size.
     let p = SetSized {
         size: 2.0,
         data_: vec![0xab, 0xcd],
@@ -611,7 +611,7 @@ fn yamcs_count_from_an_enclosing_aggregate() {
 
 #[test]
 fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
-    // check-field:raw: RawSum's raw bits are the XOR of RawData.
+    // check-field:raw-bits: RawSum's raw bits are the XOR of RawData.
     let p = Raw { raw_data: 0xf0 };
     assert_eq!(p.to_bytes().unwrap(), [0xf0, 0xf0]);
     assert_eq!(Raw::decode(&[0xf0, 0xf0]).unwrap(), p);
@@ -837,7 +837,7 @@ fn a_criterion_on_a_checksum_field_reads_the_value_computed() {
 
 #[test]
 fn an_absent_value_is_below_any_other() {
-    // absent-compare:optional: AbsOpt absent is below AbsRef, and differs
+    // absent-compare:absent-lowest: AbsOpt absent is below AbsRef, and differs
     // from it and from the constant 9.
     use demo_assigned_optional::Absent;
     let none = Absent {

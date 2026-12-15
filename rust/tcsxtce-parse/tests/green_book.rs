@@ -550,7 +550,7 @@ fn instance_zero() {
     );
     let data = [1, 2, 0xaa, 0xbb];
     assert_eq!(again(&read(&doc, ""), &data), data);
-    let first = read(&doc, "instance-zero:first");
+    let first = read(&doc, "instance-zero:first-in-packet");
     assert_eq!(again(&first, &data), [1, 2, 0xaa]);
 }
 

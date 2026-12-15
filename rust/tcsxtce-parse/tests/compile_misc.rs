@@ -1596,8 +1596,16 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
         ("", false, false, false),
     ] {
         assert_eq!(reflects(attrs, "crc-direction:cancel"), cancel, "{attrs}");
-        assert_eq!(reflects(attrs, "crc-direction:same"), same, "{attrs}");
-        assert_eq!(reflects(attrs, "crc-direction:override"), over, "{attrs}");
+        assert_eq!(
+            reflects(attrs, "crc-direction:reflect-once"),
+            same,
+            "{attrs}"
+        );
+        assert_eq!(
+            reflects(attrs, "crc-direction:direction-wins"),
+            over,
+            "{attrs}"
+        );
     }
 }
 

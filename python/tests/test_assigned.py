@@ -594,7 +594,7 @@ class AssignedTest(unittest.TestCase):
             self.assertEqual(e.exception.kind, "BadSize")
 
     def test_a_size_from_a_float(self):
-        # size-value:whole: 2.0 is 2 bytes; 2.5 isn't a size.
+        # size-value:whole-number: 2.0 is 2 bytes; 2.5 isn't a size.
         p = asg.SetSized(size=2.0, data_=bytes([0xab, 0xcd]))
         want = bytes([0x40, 0, 0, 0, 0xab, 0xcd])
         self.assertEqual(p.to_bytes(), want)
@@ -653,7 +653,7 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(e.exception.kind, "BadSize")
 
     def test_a_signed_checksum_field_holds_the_check_in_its_raw_bits(self):
-        # check-field:raw: RawSum's raw bits are the XOR of RawData.
+        # check-field:raw-bits: RawSum's raw bits are the XOR of RawData.
         p = asg.Raw(raw_data=0xf0)
         self.assertEqual(p.to_bytes(), bytes([0xf0, 0xf0]))
         self.assertEqual(asg.Raw.decode(bytes([0xf0, 0xf0])), p)

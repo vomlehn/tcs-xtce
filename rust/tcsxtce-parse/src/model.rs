@@ -448,7 +448,7 @@ pub struct DynSize {
     /// that the packet can hold.
     pub max: i64,
     /// Bound to an integer of more than 64 bits, or under `--resolve-open
-    /// size-value:whole` to a float or an enumeration: its type, which
+    /// size-value:whole-number` to a float or an enumeration: its type, which
     /// says how the value is made a double.
     pub wide_type: Option<Arc<VType>>,
     /// A RepeatEntry Count, which XTCE says "must be positive": 0 fails

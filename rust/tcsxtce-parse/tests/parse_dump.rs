@@ -342,7 +342,7 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
     (&["examples/housekeeping/housekeeping.xtce"], Some("")),
     (
         &["examples/simple-string/simple_string.xtce"],
-        Some("string-size-includes:inside"),
+        Some("string-size-includes:counted-in"),
     ),
     (
         &[
@@ -354,13 +354,13 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
     ),
     (
         &["examples/to-from/to_from.xtce"],
-        Some("size-tag-unit:bytes,string-size-includes:inside"),
+        Some("size-tag-unit:bytes,string-size-includes:counted-in"),
     ),
     (
         &["examples/variable-array/variable_array.xtce"],
         Some(
             "repeat-count:count-all,valid-range:runtime-error,\
-             size-tag-unit:bytes,string-size-includes:inside",
+             size-tag-unit:bytes,string-size-includes:counted-in",
         ),
     ),
 ];

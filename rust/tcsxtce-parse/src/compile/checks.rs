@@ -242,9 +242,9 @@ impl<'a> Compiler<'a> {
                     );
                 }
                 let reflect = match self.resolve.get("crc-direction") {
-                    "same" => reflect || lsb,
-                    "override" if c.direction.is_some() => lsb,
-                    "override" => reflect,
+                    "reflect-once" => reflect || lsb,
+                    "direction-wins" if c.direction.is_some() => lsb,
+                    "direction-wins" => reflect,
                     _ => reflect != lsb,
                 };
                 Spec::Crc(
@@ -547,7 +547,7 @@ impl<'a> Compiler<'a> {
 
     /// Reads a checksum field that isn't an uncalibrated unsigned binary
     /// integer, most significant bit first, as `--resolve-open
-    /// check-field:raw` asks: as its raw bits, an unsigned integer of its
+    /// check-field:raw-bits` asks: as its raw bits, an unsigned integer of its
     /// size in its byte order, its calibrator, signedness and kind left
     /// aside (undefined 75).
     ///
@@ -564,7 +564,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported: under `check-field:reject`, naming the issue; under
-    /// `check-field:raw`, for a field without an integer encoding, one
+    /// `check-field:raw-bits`, for a field without an integer encoding, one
     /// whose bits are least significant first or not whole bytes
     /// little-endian, which tcs-xtce doesn't write a check into, or one
     /// with alarms, which would read the raw bits.
@@ -590,7 +590,7 @@ impl<'a> Compiler<'a> {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has no IntegerDataEncoding, \
                  so it has no raw bits in a byte order for --resolve-open \
-                 check-field:raw to hold the check in"
+                 check-field:raw-bits to hold the check in"
             ));
         };
         if !plain_order(e) {
@@ -603,7 +603,8 @@ impl<'a> Compiler<'a> {
         if vt.alarm.is_some() {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has alarms, which \
-                 --resolve-open check-field:raw would apply to its raw bits"
+                 --resolve-open check-field:raw-bits would apply to its \
+                 raw bits"
             ));
         }
         let enc = IntEnc {

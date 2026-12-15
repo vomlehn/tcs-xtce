@@ -2684,7 +2684,7 @@ Locations from the next entry
    limit.
 
 Checks in raw bits least significant bit first
-   Under ``--resolve-open check-field:raw``, a checksum field whose bits
+   Under ``--resolve-open check-field:raw-bits``, a checksum field whose bits
    are sent least significant bit first, or that is little-endian in part
    of a byte, is refused as unsupported: tcs-xtce writes a check into a
    field most significant bit first, in whole bytes when little-endian.
@@ -2895,15 +2895,15 @@ Sizes and counts from other fields
    ``Count`` and ``Offset``, binary ``SizeInBits``, variable string sizes,
    container ``SizeInBits`` and locations. It must refer to an integer
    value decoded earlier in the packet, outside any ``IncludeCondition``;
-   a float or an enumeration only with ``--resolve-open size-value:whole``
-   (`undefined 71`_), and a value with an ``IncludeCondition`` only with
-   ``--resolve-open size-absent:runtime-error`` (`undefined 72`_). Inside
-   an aggregate type, it names a parameter or argument, as anywhere else;
-   it names an earlier member of the aggregate, or of one around it, only
-   in a command, for an array's count, with ``--match-implementation
-   member-reference:yamcs``. ``DiscreteLookupList`` works in the same
-   places except aggregate members, with comparisons on values decoded
-   earlier. See `Generated packet types`_ for the checks and bounds.
+   a float or an enumeration only with ``--resolve-open
+   size-value:whole-number`` (`undefined 71`_), and a value with an
+   ``IncludeCondition`` only with ``--resolve-open size-absent:runtime-error``
+   (`undefined 72`_). Inside an aggregate type, it names a parameter or
+   argument, as anywhere else; it names an earlier member of the aggregate, or
+   of one around it, only in a command, for an array's count, with
+   ``--match-implementation member-reference:yamcs``. ``DiscreteLookupList``
+   works in the same places except aggregate members, with comparisons on values
+   decoded earlier. See `Generated packet types`_ for the checks and bounds.
 
 Integer encoding
    1 to 128 bits (see `Limitations`_); ``unsigned``, ``twosComplement``,
@@ -3037,8 +3037,8 @@ Bit and byte order
    ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. XTCE doesn't
    say whether fields of different bit order may share an octet (`undefined
    2`_), so by default tcs-xtce refuses a packet where they may; under
-   ``--resolve-open mixed-bit-order:shared`` they may, as both number its bits
-   the same way.
+   ``--resolve-open mixed-bit-order:share-octet`` they may, as both number its
+   bits the same way.
 
    Yamcs (5.14) and space_packet_parser (6.2) ignore ``bitOrder``, so they
    read ``leastSignificantBitFirst`` fields of more than one bit
@@ -3081,7 +3081,7 @@ Calibrators
 
    A spline of order above 1, or whose points' orders differ, is refused
    by default, as XTCE doesn't say how such a curve is drawn
-   (`ambiguous 6`_); under ``--resolve-open spline-order:local``, a
+   (`ambiguous 6`_); under ``--resolve-open spline-order:per-segment``, a
    spline's ``order`` applies to every segment, and a ``SplinePoint``'s
    own ``order`` to the segment that starts at it. A segment of order 0 is
    flat at its first point; order 1 interpolates linearly; order *k*
@@ -3216,8 +3216,8 @@ Strings
      field, zeros too. XTCE doesn't say how a shorter string is
      encoded, so encoding does as Yamcs does: the string, then zeros
      to the end of the field, which decoding then keeps; a longer one
-     fails with ``TooLong``. ``--resolve-open fixed-string:zero`` ends
-     such a string at its first zero byte instead (see `Resolving open
+     fails with ``TooLong``. ``--resolve-open fixed-string:zero-terminated``
+     ends such a string at its first zero byte instead (see `Resolving open
      issues: --resolve-open`_). A boolean's two strings must fill the
      field, since decoding must give one of them back;
    * a fixed size with a leading size tag;
@@ -3228,7 +3228,7 @@ Strings
 
    Sizes must be whole code units. A size tag counts bytes, and the tag
    and terminator count in the string's sizes, under ``--resolve-open
-   size-tag-unit:bytes`` and ``string-size-includes:inside`` (see
+   size-tag-unit:bytes`` and ``string-size-includes:counted-in`` (see
    `reading-undefined-12`_). The
    termination character may be several bytes (``0D0A``, say), found
    only where a code unit starts; it must be a whole number of code
@@ -3370,7 +3370,7 @@ Error detection
    computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, or, with
-   ``--resolve-open check-field:raw``, any value on an
+   ``--resolve-open check-field:raw-bits``, any value on an
    ``IntegerDataEncoding`` most significant bit first, whose raw bits hold
    the check (`undefined 75`_); nothing may take a size from it, and
    only ``--resolve-open check-criteria:computed`` lets a criterion read it
@@ -3607,13 +3607,13 @@ Criteria
    A comparison of a value that may be absent, with a constant or with
    another value of the packet, is refused unless ``--resolve-open
    absent-compare`` says how (`undefined 34`_). Under
-   ``absent-compare:optional``, as with C++'s ``std::optional``, an
+   ``absent-compare:absent-lowest``, as with C++'s ``std::optional``, an
    absent value is below every value: it is ``!=``, ``<`` and ``<=`` any
    constant, and not ``==``, ``>`` or ``>=`` it; under
    ``absent-compare:false`` every comparison with it is false.
    ``Compared``'s ``CmpFive`` is included when ``CmpOpt`` is present and
    5, and ``CmpNotFive`` otherwise, as the demo reads it with
-   ``absent-compare:optional``. Values that may be absent can't be used
+   ``absent-compare:absent-lowest``. Values that may be absent can't be used
    by a calibrator. Only a plain ``==``
    comparison with a constant fixes a field's value, so derived packets
    chosen by other criteria keep those fields, and encoding checks them.
@@ -3899,7 +3899,7 @@ Sending a command
    `reading-undefined-57`_). A ``verificationProgressPercentage`` given
    with a stage other than ``queued`` or ``executing``, which the schema
    says it doesn't apply to, is reported as given, with a warning, under
-   ``--resolve-open progress-stage:warning`` (see `contradictory 67`_).
+   ``--resolve-open progress-stage:as-given`` (see `contradictory 67`_).
    The C
    and Python bridges give the same.
 
@@ -4730,9 +4730,9 @@ Instances
    that value would come from another packet. Instance 0 is the last
    value decoded, as the Element Description says (3.4.4: "An instance of
    zero means the last decommutated value"); ``--resolve-open
-   instance-zero:first`` makes it the first in the packet, as the schema
-   says ("the first value in a container"; `contradictory 28`_). The demo's
-   ``History``
+   instance-zero:first-in-packet`` makes it the first in the packet, as the
+   schema says ("the first value in a container"; `contradictory 28`_). The
+   demo's ``History``
    holds ``HistVal`` twice, and the first decides whether ``HistPrev`` is
    there and gives ``HistData``'s size.
 
@@ -5237,7 +5237,7 @@ Bit layout
    ``bitOrder`` may share an octet as unsupported (``--resolve-open
    mixed-bit-order:reject``): fields next to each other, across a gap a
    location leaves or a constant, or across an entry that may be absent.
-   ``mixed-bit-order:shared`` lets them share one, and numbers every
+   ``mixed-bit-order:share-octet`` lets them share one, and numbers every
    octet's bits one way, from its most significant, the first sent
    (`reading-undefined-1`_), whatever bit order its fields have, so a
    4-bit ``mostSignificantBitFirst`` field holding 5 then a 4-bit
@@ -5425,7 +5425,7 @@ Types and encodings
     ``size-tag-unit:tcsxtce-0`` and ``all:tcsxtce-0`` give ``bytes``.
 
     *What a string's sizes include.* Under ``--resolve-open
-    string-size-includes:inside``, tcs-xtce 0's reading, tcs-xtce's own,
+    string-size-includes:counted-in``, tcs-xtce 0's reading, tcs-xtce's own,
     the size tag and the terminator are inside the fixed size, inside
     ``maxSizeInBits`` and inside a size that a ``DynamicValue`` or
     ``DiscreteLookupList`` gives. By default tcs-xtce refuses a string
@@ -5434,7 +5434,7 @@ Types and encodings
     has a fixed size or a ``maxSizeInBits`` that may or may not count it;
     a fixed string with neither fills its size, whichever the reading.
     ``string-size-includes:tcsxtce-0`` and ``all:tcsxtce-0`` give
-    ``inside``.
+    ``counted-in``.
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
@@ -5716,8 +5716,8 @@ Types and encodings
 
     **A size or count from a value that isn't an integer**
     (`undefined 71`_). tcs-xtce refuses it by default (``--resolve-open
-    size-value:reject``). ``size-value:whole`` takes a float's value, or an
-    enumeration's integer value, adjusted by the ``LinearAdjustment``, and
+    size-value:reject``). ``size-value:whole-number`` takes a float's value, or
+    an enumeration's integer value, adjusted by the ``LinearAdjustment``, and
     decoding and encoding fail with ``BadSize`` unless the result is a
     whole number from 0 to the size's largest, as for an integer. A
     float's largest size comes from its ``ValidRange``, if it has one. A
@@ -5957,14 +5957,14 @@ Containers and streams
     default tcs-xtce refuses a comparison of a value that may be absent,
     with a constant or with another value of the packet, as unsupported
     (``--resolve-open absent-compare:reject``), naming the issue.
-    ``absent-compare:optional`` compares as C++'s ``std::optional`` does,
+    ``absent-compare:absent-lowest`` compares as C++'s ``std::optional`` does,
     an absent value below any value and equal to another absent one, and
     ``absent-compare:false`` makes any such comparison false, as SQL's
     ``NULL`` does, ``!=`` too. Under either, the raw text of a boolean
     that may be absent isn't compared with another value. Both are
     tcs-xtce's own readings, after those languages.
     ``absent-compare:tcsxtce-0`` and ``all:tcsxtce-0`` read a comparison
-    with a constant as ``optional`` does, and refuse one with another
+    with a constant as ``absent-lowest`` does, and refuse one with another
     value, as tcs-xtce 0 did.
 35. .. _reading-undefined-35:
 
@@ -6160,7 +6160,7 @@ Containers and streams
     (`undefined 75`_). tcs-xtce refuses a checksum field that isn't an
     uncalibrated unsigned binary integer, big or little endian in whole
     bytes, most significant bit first, by default (``--resolve-open
-    check-field:reject``), naming the issue. ``check-field:raw`` holds the
+    check-field:reject``), naming the issue. ``check-field:raw-bits`` holds the
     check in the field's raw bits: an unsigned integer of the field's size
     in its byte order, its calibrator, signedness, BCD and kind left aside,
     so the run-time codec gives the field's value as those bits. A field
@@ -6946,7 +6946,7 @@ Types and encodings
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open spline-order:reject``); the reading
-   above is ``spline-order:local``, which ``spline-order:tcsxtce-0`` and
+   above is ``spline-order:per-segment``, which ``spline-order:tcsxtce-0`` and
    ``all:tcsxtce-0`` give too.
 7. .. _reading-ambiguous-7:
 
@@ -7871,7 +7871,7 @@ Commands
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open progress-stage:reject``); the reading
-    above is ``progress-stage:warning``, which
+    above is ``progress-stage:as-given``, which
     ``progress-stage:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 68. .. _reading-contradictory-68:
 
@@ -7991,8 +7991,8 @@ Alarms, algorithms and names
 28. .. _reading-contradictory-28:
 
     **Instance 0** (`contradictory 28`_). tcs-xtce: the value decoded last
-    before the reference; ``--resolve-open instance-zero:first`` takes the
-    first in the packet, as the schema says.
+    before the reference; ``--resolve-open instance-zero:first-in-packet`` takes
+    the first in the packet, as the schema says.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open instance-zero:reject``); the reading above is
@@ -8222,8 +8222,8 @@ Alarms, algorithms and names
     **A fixed string with neither a terminator nor a size tag**
     (`contradictory 73`_). tcs-xtce follows the Element Description: the
     string is its whole field, zeros too, and a shorter one is written
-    followed by zeros; ``--resolve-open fixed-string:zero`` ends it at its
-    first zero byte, as the schema's default ``TerminationChar`` would.
+    followed by zeros; ``--resolve-open fixed-string:zero-terminated`` ends it
+    at its first zero byte, as the schema's default ``TerminationChar`` would.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open fixed-string:reject``); the reading above is
@@ -8583,7 +8583,7 @@ The issues, each with its resolutions, the default first:
        with another value of the packet is refused as unsupported, as
        XTCE doesn't say what it gives (`undefined 34`_).
    * -
-     - ``optional``
+     - ``absent-lowest``
      - An absent value is below any value and equal to another absent one,
        as C++'s ``std::optional`` compares. It was the default before 1.0
        for a comparison with a constant; ``tcsxtce-0`` takes it there,
@@ -9080,7 +9080,7 @@ The issues, each with its resolutions, the default first:
        refused as unsupported, as XTCE doesn't say how a check is held in
        another (`undefined 75`_).
    * -
-     - ``raw``
+     - ``raw-bits``
      - The check is the field's raw bits, an unsigned integer of its size
        in its byte order; its calibrator, signedness, BCD and kind are left
        aside, and the field's value is those bits.
@@ -9281,11 +9281,11 @@ The issues, each with its resolutions, the default first:
        so with ``reflectData`` the two cancel (`undefined 51`_). It was the
        default before 1.0; ``tcsxtce-0`` takes it.
    * -
-     - ``same``
+     - ``reflect-once``
      - The two are two ways to say the same thing: either reflects the
        data, and both together reflect it once.
    * -
-     - ``override``
+     - ``direction-wins``
      - A ``direction`` given decides alone whether the data is reflected,
        and ``reflectData`` is used only without one.
    * - ``derived-match``
@@ -9448,7 +9448,7 @@ The issues, each with its resolutions, the default first:
        string is written followed by zeros, as Yamcs writes it (`contradictory
        73`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
-     - ``zero``
+     - ``zero-terminated``
      - It ends at its first zero byte, as the schema's default
        ``TerminationChar``, ``00``, would make it, and a shorter string
        is written followed by a zero.
@@ -9619,7 +9619,7 @@ The issues, each with its resolutions, the default first:
        (`contradictory 28`_). It was the default before 1.0;
        ``tcsxtce-0`` takes it.
    * -
-     - ``first``
+     - ``first-in-packet``
      - It is the first in the packet, as the schema has it.
    * - ``integer-prefix``
      - ``reject``
@@ -9717,7 +9717,7 @@ The issues, each with its resolutions, the default first:
      - A packet in which fields of different ``bitOrder`` may share an
        octet is refused as unsupported (`undefined 2`_).
    * -
-     - ``shared``
+     - ``share-octet``
      - They may share one, whose bits are numbered one way for all of
        them, from its most significant, the first sent. It was the default
        before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as no
@@ -9915,7 +9915,7 @@ The issues, each with its resolutions, the default first:
        ``verificationToWaitFor`` other than ``queued`` or ``executing`` is
        refused as unsupported (`contradictory 67`_).
    * -
-     - ``warning``
+     - ``as-given``
      - It is reported as given, with a warning. It was the default before
        1.0; ``tcsxtce-0`` takes it. Source: the Element Description
        (4.4.5.3.5.4, p. 4-174).
@@ -10140,7 +10140,7 @@ The issues, each with its resolutions, the default first:
        as unsupported, as XTCE doesn't say what a size that isn't a whole
        number is (`undefined 71`_).
    * -
-     - ``whole``
+     - ``whole-number``
      - The float's value, or the enumeration's integer value, adjusted,
        gives the size; decoding and encoding fail with ``BadSize`` unless
        it is a whole number from 0 to the size's largest.
@@ -10161,7 +10161,7 @@ The issues, each with its resolutions, the default first:
      - A spline calibrator with a segment of order above 1, or whose
        points' orders differ, is refused as unsupported (`ambiguous 6`_).
    * -
-     - ``local``
+     - ``per-segment``
      - Each segment is the polynomial of its order through its first
        point and those after it (or as many before it as the end of the
        points needs), and a point's own ``order`` covers the segment that
@@ -10215,7 +10215,7 @@ The issues, each with its resolutions, the default first:
        as unsupported, as its fixed size or ``maxSizeInBits`` may count
        them or not (`undefined 12`_).
    * -
-     - ``inside``
+     - ``counted-in``
      - The size tag and the terminator count in the fixed size, in
        ``maxSizeInBits`` and in a size another value gives. It was the
        default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.

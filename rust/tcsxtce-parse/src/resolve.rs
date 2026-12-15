@@ -104,8 +104,8 @@ pub const ISSUES: [Issue; 167] = [
     // with another value, which tcsxtce-0 still does.
     was(
         "absent-compare",
-        &["reject", "optional", "false"],
-        &["optional"],
+        &["reject", "absent-lowest", "false"],
+        &["absent-lowest"],
         &[],
     ),
     // An aggregate's member of an array type, which the schema allows
@@ -351,7 +351,7 @@ pub const ISSUES: [Issue; 167] = [
     // A checksum field that isn't an uncalibrated unsigned binary integer
     // in whole bytes, most significant bit first (undefined 75): refused,
     // or the check held in the field's raw bits.
-    issue("check-field", &["reject", "raw"], &[]),
+    issue("check-field", &["reject", "raw-bits"], &[]),
     // A check from outside a transformed container, on a field inside it,
     // that covers the container's bytes (undefined 74): refused, the only
     // reading so far.
@@ -440,7 +440,7 @@ pub const ISSUES: [Issue; 167] = [
     ),
     was(
         "crc-direction",
-        &["reject", "cancel", "same", "override"],
+        &["reject", "cancel", "reflect-once", "direction-wins"],
         &["cancel"],
         &[],
     ),
@@ -488,7 +488,7 @@ pub const ISSUES: [Issue; 167] = [
     issue("external-algorithms", &["reject", "name"], &[]),
     was(
         "fixed-string",
-        &["reject", "field", "zero"],
+        &["reject", "field", "zero-terminated"],
         &["field"],
         &[],
     ),
@@ -569,7 +569,7 @@ pub const ISSUES: [Issue; 167] = [
     issue("initial-binary-size", &["reject", "current"], &[]),
     was(
         "instance-zero",
-        &["reject", "last", "first"],
+        &["reject", "last", "first-in-packet"],
         &["last"],
         &[],
     ),
@@ -623,7 +623,12 @@ pub const ISSUES: [Issue; 167] = [
     // Fields of different bitOrder that may share a byte (undefined 2):
     // refused, or the byte's bits numbered one way for all of them, as
     // tcs-xtce 0 read it.
-    was("mixed-bit-order", &["reject", "shared"], &["shared"], &[]),
+    was(
+        "mixed-bit-order",
+        &["reject", "share-octet"],
+        &["share-octet"],
+        &[],
+    ),
     // The sign of the operator %'s result (contradictory 30): refused
     // where the operands may be of different signs, or floored, taking
     // the divisor's, as tcs-xtce 0 read it, or truncated, as C's fmod.
@@ -714,7 +719,12 @@ pub const ISSUES: [Issue; 167] = [
     // An Interlock's verificationProgressPercentage with a stage other than
     // queued or executing (contradictory 67): refused, or taken with a
     // warning, as tcs-xtce 0 read it.
-    was("progress-stage", &["reject", "warning"], &["warning"], &[]),
+    was(
+        "progress-stage",
+        &["reject", "as-given"],
+        &["as-given"],
+        &[],
+    ),
     was(
         "range-form",
         &["reject", "outside", "inside"],
@@ -816,7 +826,7 @@ pub const ISSUES: [Issue; 167] = [
     // A size or count from a value that isn't an integer (undefined 71):
     // refused, or taken when it is a whole number, decoding and encoding
     // failing with BadSize otherwise.
-    issue("size-value", &["reject", "whole"], &[]),
+    issue("size-value", &["reject", "whole-number"], &[]),
     // Which SpaceSystem an inherited Significance without
     // spaceSystemAtRisk puts at risk (undefined 54): refused where the
     // base is in another SpaceSystem, or the base's or the derived
@@ -829,7 +839,12 @@ pub const ISSUES: [Issue; 167] = [
     // A spline calibrator's order above 1, or points' orders that differ
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
-    was("spline-order", &["reject", "local"], &["local"], &[]),
+    was(
+        "spline-order",
+        &["reject", "per-segment"],
+        &["per-segment"],
+        &[],
+    ),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -853,8 +868,8 @@ pub const ISSUES: [Issue; 167] = [
     // tcs-xtce 0 read it.
     was(
         "string-size-includes",
-        &["reject", "inside"],
-        &["inside"],
+        &["reject", "counted-in"],
+        &["counted-in"],
         &[],
     ),
     was(
@@ -1967,7 +1982,7 @@ mod tests {
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
     const OLD_DEFAULTS: [(&str, &str); 76] = [
-        ("absent-compare", "optional"),
+        ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),
@@ -2015,13 +2030,13 @@ mod tests {
         ("message-container", "with-base"),
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
-        ("mixed-bit-order", "shared"),
+        ("mixed-bit-order", "share-octet"),
         ("modulo-sign", "floored"),
         ("multi-range-outside", "watch"),
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),
-        ("progress-stage", "warning"),
+        ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
         ("segment-order", "msb-first"),
@@ -2030,10 +2045,10 @@ mod tests {
         ("significance-inheritance", "override"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
-        ("spline-order", "local"),
+        ("spline-order", "per-segment"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
-        ("string-size-includes", "inside"),
+        ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
         ("transform-check", "before"),

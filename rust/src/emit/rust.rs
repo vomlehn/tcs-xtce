@@ -2787,7 +2787,7 @@ impl<'m> Cx<'m> {
     /// Writes the comparison of two values of which one or both may be
     /// absent: as `--resolve-open absent-compare` says, false when either
     /// is absent (`false`), or with an absent value below any value and
-    /// equal to another absent one (`optional`), as Rust's `Option` and
+    /// equal to another absent one (`absent-lowest`), as Rust's `Option` and
     /// C++'s `std::optional` compare.
     ///
     /// # Arguments

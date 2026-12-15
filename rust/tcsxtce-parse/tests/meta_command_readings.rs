@@ -256,7 +256,7 @@ fn progress_at_other_stages_follows_progress_stage() {
     assert!(got.contains("verificationToWaitFor complete"), "{got}");
     assert!(got.contains("(contradictory 67)"), "{got}");
     // warning: taken as given.
-    let m = runtime(&text, "progress-stage:warning");
+    let m = runtime(&text, "progress-stage:as-given");
     let d = m.meta_command(m.top(), "/Sat/D").unwrap();
     let il = m.interlock(d).unwrap();
     assert_eq!(

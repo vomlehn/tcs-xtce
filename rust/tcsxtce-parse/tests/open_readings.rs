@@ -798,7 +798,7 @@ fn fields_of_different_bit_order_in_one_byte_follow_mixed_bit_order() {
     }
     // shared numbers the byte's bits one way, from its most significant:
     // A, 5, is 0101, then X, 3, least significant bit first, 1100.
-    let m = runtime(&mixed(4, "", 0, 4), "mixed-bit-order:shared");
+    let m = runtime(&mixed(4, "", 0, 4), "mixed-bit-order:share-octet");
     assert_eq!(decoded(&m, &[0x5c]), Ok("Int(3)".into()));
 }
 

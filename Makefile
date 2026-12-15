@@ -146,7 +146,7 @@ PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # partial-bit-order:octet-groups, for least significant bit first values of 12
 # bits; partial-byte-order:padded-bytes-reversed, for a little-endian integer of
 # 70 bits; time-scale-order:after-transform, for a transformed time with a scale
-# and offset; size-value:whole, for a size from a float; and
+# and offset; size-value:whole-number, for a size from a float; and
 # size-absent:runtime-error, for a size from an argument with an
 # IncludeCondition; and more, each described in the mission. The readings
 # tcs-xtce 0 took by default for the other issues it reaches, which reject would
@@ -159,8 +159,9 @@ ASG_OPTS := tests/mission/demo-assigned.options
 ASG_RES  := $(strip $(file <$(ASG_OPTS)))
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_RES)
 # The same, but reading a comparison with an absent value as
-# absent-compare:optional does, for the generated Rust to be run with it.
-ASG_ORES := $(subst absent-compare:false,absent-compare:optional,$(ASG_RES))
+# absent-compare:absent-lowest does, for the generated Rust to be run with it.
+ASG_ORES := $(subst absent-compare:false,absent-compare:absent-lowest, \
+            $(ASG_RES))
 ASG_OPT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_ORES)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             rust/tests/mission/demo_assigned_optional.rs \

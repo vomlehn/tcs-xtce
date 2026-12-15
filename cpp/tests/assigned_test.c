@@ -591,8 +591,8 @@ static void dynamic_dims(void) {
 	      == XTCE_PK_BAD_SIZE);
 }
 
-/** Checks a size from a float under size-value:whole: 2.0 is 2 bytes, and
- * 2.5 isn't a size. */
+/** Checks a size from a float under size-value:whole-number: 2.0 is 2 bytes,
+ * and 2.5 isn't a size. */
 static void float_sized(void) {
 	uint8_t buf[asg_SetSized_MAX_BYTES];
 	const uint8_t want[] = {0x40, 0, 0, 0, 0xab, 0xcd};
@@ -711,7 +711,7 @@ static void yamcs_group(void) {
 	      == XTCE_PK_BAD_SIZE);
 }
 
-/** Checks a signed checksum field, whose raw bits check-field:raw takes as
+/** Checks a signed checksum field, whose raw bits check-field:raw-bits takes as
  * the XOR of RawData. */
 static void raw_check(void) {
 	static uint8_t buf[asg_Raw_MAX_BYTES];

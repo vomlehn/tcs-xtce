@@ -2155,7 +2155,7 @@ pub fn hex_items(b: &[u8]) -> String {
 
 /// Says what `<absent value> op <constant>` gives, as `--resolve-open
 /// absent-compare` says: false, under `false`; or as with `std::optional`
-/// in C++, an absent value less than any, under `optional`, which
+/// in C++, an absent value less than any, under `absent-lowest`, which
 /// `tcsxtce-0` gives too.
 ///
 /// # Arguments

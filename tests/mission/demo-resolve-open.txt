@@ -4,7 +4,7 @@
 # One issue:reading per line, joined with commas wherever they are given;
 # lines starting with # are comments. The Makefile, and the tests of every
 # language that read the mission with the run-time codec, read this file.
-absent-compare:optional
+absent-compare:absent-lowest
 alarm-bounds:bound-in-alarm
 alarm-kinds:most-severe
 alarm-match:whole
@@ -30,7 +30,7 @@ fixed-string:field
 fixed-value-check:ignore
 included-assignment:checked
 min-conformance:one
-mixed-bit-order:shared
+mixed-bit-order:share-octet
 modulo-sign:floored
 multi-range-outside:watch
 overlap:overwrite
@@ -39,10 +39,10 @@ repeat-count:count-all
 calibrated-rounding:half-up
 segment-order:msb-first
 size-tag-unit:bytes
-spline-order:local
+spline-order:per-segment
 starting-index:offset
 string-bit-order:per-byte
-string-size-includes:inside
+string-size-includes:counted-in
 string-sizes:tag-or-terminator
 sync-check:consecutive
 transform-check:before
