@@ -3250,9 +3250,11 @@ Yamcs's layout for such little-endian values (that of C bit fields on
 a little-endian machine) moves them off the bits their location gives;
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">little-endian:yamcs</span></tt> copies it. A value of a
 byte or less is one group, so its byte order changes nothing; a 3-bit
-<tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. Fields
-of either bit order may share an octet, since both number its bits the
-same way.</p>
+<tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. XTCE
+doesn't say whether fields of different bit order may share an octet
+(<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>), so by default tcs-xtce refuses a packet where they
+may; under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">mixed-bit-order:shared</span></tt> they may, as both
+number its bits the same way.</p>
 <p class="last">Yamcs (5.14) and space_packet_parser (6.2) ignore <tt class="docutils literal">bitOrder</tt>, so they
 read <tt class="docutils literal">leastSignificantBitFirst</tt> fields of more than one bit
 differently, and Yamcs reads a little-endian field that isn't whole
@@ -5245,8 +5247,22 @@ acting on it is the commanding system's work.</p>
 <li><p id="reading-undefined-1"><strong>Where bit 0 is</strong> (<a class="reference external" href="xtce-issues.html#undefined-1">undefined 1</a>). tcs-xtce: the first bit sent, the
 most significant bit of the first octet, as CCSDS and Yamcs have it.</p>
 </li>
-<li><p id="reading-undefined-2"><strong>Fields of different bit order in one octet</strong> (<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>).
-tcs-xtce numbers every octet's bits one way, so they may share one.</p>
+<li><p id="reading-undefined-2"><strong>Fields of different bit order in one octet</strong> (<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>). By
+default tcs-xtce refuses a packet in which fields of different
+<tt class="docutils literal">bitOrder</tt> may share an octet as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">mixed-bit-order:reject</span></tt>): fields next to each other, across a gap a
+location leaves or a constant, or across an entry that may be absent.
+<tt class="docutils literal"><span class="pre">mixed-bit-order:shared</span></tt> lets them share one, and numbers every
+octet's bits one way, from its most significant, the first sent
+(<a class="reference internal" href="#reading-undefined-1">reading-undefined-1</a>), whatever bit order its fields have, so a
+4-bit <tt class="docutils literal">mostSignificantBitFirst</tt> field holding 5 then a 4-bit
+<tt class="docutils literal">leastSignificantBitFirst</tt> one holding 3 are the octet <tt class="docutils literal">5C</tt>;
+<tt class="docutils literal"><span class="pre">mixed-bit-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. It is
+tcs-xtce's own reading: the Element Description says what <tt class="docutils literal">bitOrder</tt>
+means for one value (4.3.2.2.5.2, p. 4-24), and nothing says how an
+octet that holds two is numbered. Bits that belong to no field,
+or to a <tt class="docutils literal">FixedValueEntry</tt>, which has no <tt class="docutils literal">bitOrder</tt>, share an octet
+with a field of either order.</p>
 </li>
 <li><p id="reading-undefined-3"><tt class="docutils literal">byteOrder</tt> <strong>for sizes that aren't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>).
 tcs-xtce: a value of a byte or less has no byte order; a larger one
@@ -8005,6 +8021,19 @@ It was the default before 1.0; <tt class="docutils literal"><span class="pre">tc
 <td>It leaves it after as many as its <tt class="docutils literal">minViolations</tt>, as the
 schema's annotation says, and as XTCE 1.2, which has no default,
 has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">mixed-bit-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A packet in which fields of different <tt class="docutils literal">bitOrder</tt> may share an
+octet is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">shared</tt></td>
+<td>They may share one, whose bits are numbered one way for all of
+them, from its most significant, the first sent. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as no
+document says how an octet holding fields of both bit orders is
+numbered.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">multi-range-outside</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

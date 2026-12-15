@@ -9,7 +9,8 @@
 //! whole bytes (`lsb-partial`), what bitOrder reverses in one that is
 //! (`bit-order-scope`), a least significant bit first string or binary
 //! data (`string-bit-order`), binary data that isn't whole bytes
-//! (`binary-partial`) and a little-endian value of more than 64
+//! (`binary-partial`), fields of different bitOrder in one byte
+//! (`mixed-bit-order`) and a little-endian value of more than 64
 //! bits read as space_packet_parser does (`little-endian:spp`): each
 //! default refusal, and each other reading's effect on the run-time codec.
 //! Points with no reading to choose are checked to be refused, naming
@@ -770,6 +771,82 @@ fn a_least_significant_bit_first_size_tag_follows_bit_order_scope() {
         assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");
         assert_eq!(encoded(&m, Datum::Str("A")), Ok(want.to_vec()));
     }
+}
+
+/// A mission whose container P has A, an unsigned integer most
+/// significant bit first, then some entries, then X, an unsigned integer
+/// least significant bit first, at a location.
+///
+/// # Arguments
+///
+/// * `a`       - A's size in bits.
+/// * `between` - The entries between them.
+/// * `gap`     - The bits between the entry before X and X.
+/// * `x`       - X's size in bits.
+///
+/// # Returns
+///
+/// The document.
+fn mixed(a: u32, between: &str, gap: u32, x: u32) -> String {
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet>
+             <IntegerParameterType name="M" signed="false">
+               <IntegerDataEncoding sizeInBits="{a}"/></IntegerParameterType>
+             <IntegerParameterType name="L" signed="false">
+               <IntegerDataEncoding sizeInBits="{x}"
+                 bitOrder="leastSignificantBitFirst"/></IntegerParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="A" parameterTypeRef="M"/>
+             <Parameter name="X" parameterTypeRef="L"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>{between}
+             <ParameterRefEntry parameterRef="X"><LocationInContainerInBits
+               referenceLocation="previousEntry"><FixedValue>{gap}
+               </FixedValue></LocationInContainerInBits></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn fields_of_different_bit_order_in_one_byte_follow_mixed_bit_order() {
+    // Undefined 2: A and X share a byte, next to each other, across a gap,
+    // or with X more than a byte.
+    for (a, gap, x, res) in [
+        (4, 0, 4, "mixed-bit-order:reject"),
+        (2, 2, 4, "mixed-bit-order:reject"),
+        (4, 0, 12, "mixed-bit-order:reject,lsb-partial:groups"),
+    ] {
+        let text = mixed(a, "", gap, x);
+        let got = resolved(&text, res).unwrap_err();
+        assert!(got.contains("mixed-bit-order:reject rejects it"), "{got}");
+        assert!(got.contains("A and X have different bitOrder"), "{got}");
+        assert!(got.contains("(undefined 2)"), "{got}");
+    }
+    assert_rejected(&mixed(4, "", 0, 4), "mixed-bit-order:reject");
+    // Fields that meet at a byte boundary share none, even across a gap.
+    for (a, gap, x) in [(8, 0, 8), (4, 4, 8), (16, 0, 4)] {
+        let text = mixed(a, "", gap, x);
+        assert_eq!(resolved(&text, "mixed-bit-order:reject"), Ok(()));
+    }
+    // shared numbers the byte's bits one way, from its most significant:
+    // A, 5, is 0101, then X, 3, least significant bit first, 1100.
+    let m = runtime(&mixed(4, "", 0, 4), "mixed-bit-order:shared");
+    assert_eq!(decoded(&m, &[0x5c]), Ok("Int(3)".into()));
+}
+
+#[test]
+fn fields_of_different_bit_order_that_may_share_a_byte_are_found() {
+    // A second A, present when the first is 1, ends the byte, but X shares
+    // it with the first A when the second is absent.
+    let opt = r#"<ParameterRefEntry parameterRef="A"><IncludeCondition>
+        <Comparison parameterRef="A" value="1"/></IncludeCondition>
+        </ParameterRefEntry>"#;
+    let text = mixed(4, opt, 0, 4);
+    let got = resolved(&text, "mixed-bit-order:reject").unwrap_err();
+    assert!(got.contains("A and X have different bitOrder"), "{got}");
 }
 
 /// A mission whose parameter X is a 70-bit unsigned integer, least

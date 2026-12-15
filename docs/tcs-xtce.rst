@@ -2926,9 +2926,11 @@ Bit and byte order
    a little-endian machine) moves them off the bits their location gives;
    ``--match-implementation little-endian:yamcs`` copies it. A value of a
    byte or less is one group, so its byte order changes nothing; a 3-bit
-   ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. Fields
-   of either bit order may share an octet, since both number its bits the
-   same way.
+   ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. XTCE
+   doesn't say whether fields of different bit order may share an octet
+   (`undefined 2`_), so by default tcs-xtce refuses a packet where they
+   may; under ``--resolve-open mixed-bit-order:shared`` they may, as both
+   number its bits the same way.
 
    Yamcs (5.14) and space_packet_parser (6.2) ignore ``bitOrder``, so they
    read ``leastSignificantBitFirst`` fields of more than one bit
@@ -4984,8 +4986,22 @@ Bit layout
    most significant bit of the first octet, as CCSDS and Yamcs have it.
 2. .. _reading-undefined-2:
 
-   **Fields of different bit order in one octet** (`undefined 2`_).
-   tcs-xtce numbers every octet's bits one way, so they may share one.
+   **Fields of different bit order in one octet** (`undefined 2`_). By
+   default tcs-xtce refuses a packet in which fields of different
+   ``bitOrder`` may share an octet as unsupported (``--resolve-open
+   mixed-bit-order:reject``): fields next to each other, across a gap a
+   location leaves or a constant, or across an entry that may be absent.
+   ``mixed-bit-order:shared`` lets them share one, and numbers every
+   octet's bits one way, from its most significant, the first sent
+   (`reading-undefined-1`_), whatever bit order its fields have, so a
+   4-bit ``mostSignificantBitFirst`` field holding 5 then a 4-bit
+   ``leastSignificantBitFirst`` one holding 3 are the octet ``5C``;
+   ``mixed-bit-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it too. It is
+   tcs-xtce's own reading: the Element Description says what ``bitOrder``
+   means for one value (4.3.2.2.5.2, p. 4-24), and nothing says how an
+   octet that holds two is numbered. Bits that belong to no field,
+   or to a ``FixedValueEntry``, which has no ``bitOrder``, share an octet
+   with a field of either order.
 3. .. _reading-undefined-3:
 
    ``byteOrder`` **for sizes that aren't whole bytes** (`undefined 3`_).
@@ -7959,6 +7975,17 @@ The issues, each with its resolutions, the default first:
      - It leaves it after as many as its ``minViolations``, as the
        schema's annotation says, and as XTCE 1.2, which has no default,
        has it.
+   * - ``mixed-bit-order``
+     - ``reject``
+     - A packet in which fields of different ``bitOrder`` may share an
+       octet is refused as unsupported (`undefined 2`_).
+   * -
+     - ``shared``
+     - They may share one, whose bits are numbered one way for all of
+       them, from its most significant, the first sent. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as no
+       document says how an octet holding fields of both bit orders is
+       numbered.
    * - ``multi-range-outside``
      - ``reject``
      - An ``AlarmMultiRanges`` that leaves a value its type can hold in no range

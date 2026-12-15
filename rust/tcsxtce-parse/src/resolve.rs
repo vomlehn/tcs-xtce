@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 117] = [
+pub const ISSUES: [Issue; 118] = [
     // A comparison of a value that may be absent with another value of
     // the packet (undefined 34): refused, absent below every value as
     // with a constant, or false.
@@ -365,6 +365,10 @@ pub const ISSUES: [Issue; 117] = [
         &["one"],
         &[],
     ),
+    // Fields of different bitOrder that may share a byte (undefined 2):
+    // refused, or the byte's bits numbered one way for all of them, as
+    // tcs-xtce 0 read it.
+    was("mixed-bit-order", &["reject", "shared"], &["shared"], &[]),
     was(
         "multi-range-outside",
         &[
@@ -1379,7 +1383,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 35] = [
+    const OLD_DEFAULTS: [(&str, &str); 36] = [
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
         ("alarm-nesting", "most-severe"),
@@ -1402,6 +1406,7 @@ mod tests {
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
         ("min-conformance", "one"),
+        ("mixed-bit-order", "shared"),
         ("multi-range-outside", "watch"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),

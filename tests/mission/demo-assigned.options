@@ -11,6 +11,7 @@
 --resolve-open lsb-partial:groups
 --resolve-open binary-partial:right-aligned
 --resolve-open string-bit-order:per-byte
+--resolve-open mixed-bit-order:shared
 --resolve-open little-endian:spp
 --resolve-open time-scale-order:after-transform
 --resolve-open size-value:whole
