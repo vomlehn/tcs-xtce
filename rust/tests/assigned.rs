@@ -622,6 +622,22 @@ fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
 }
 
 #[test]
+fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
+    // check-size:low-bits: CutSum is the low byte of the sum16 of CutA and
+    // CutB, 0xF0 + 0x20 = 0x110.
+    let p = Cut {
+        cut_a: 0xf0,
+        cut_b: 0x20,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0xf0, 0x20, 0x10]);
+    assert_eq!(Cut::decode(&[0xf0, 0x20, 0x10]).unwrap(), p);
+    assert!(matches!(
+        Cut::decode(&[0xf0, 0x20, 0x11]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
 fn a_base_size_is_shared_with_derived_packets() {
     // inherited-size:shared: Hdr's 32 bits size its own packet and Kid's.
     let hdr = Hdr { hdr_i: 2 };

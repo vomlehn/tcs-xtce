@@ -3540,9 +3540,10 @@ unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
 the check (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>); nothing may take a size from it, and
 only <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:computed</span></tt> lets a criterion read it
-(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). A value wider than its field (a 16-bit CRC in an 8-bit
-field, say) is unsupported, since XTCE doesn't say how it would fit;
-a wider field holds the value with zeros above it. A check digit
+(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). A value wider or narrower than its field (a 16-bit
+CRC in an 8-bit field, say) is refused, since XTCE doesn't say how it
+would fit, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:low-bits</span></tt> holds its low
+bits in the field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>). A check digit
 (<tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt>, <tt class="docutils literal">damm</tt>) needs 4 bits, a parity bit 1, and a
 <tt class="docutils literal">custom</tt> checksum's size is the application's.
 For a check in a base container, the field may be in that container
@@ -4957,10 +4958,7 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dt>Medium priority</dt>
 <dd>None left.</dd>
 <dt>Low priority</dt>
-<dd><ul class="first last simple">
-<li>A check value wider than its field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</li>
-</ul>
-</dd>
+<dd>None left.</dd>
 </dl>
 </div>
 <div class="section" id="not-planned">
@@ -5665,12 +5663,14 @@ container's start to <tt class="docutils literal">bitsFromReference</tt> bits be
 Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
-tcs-xtce: the field holds the value's low bits, with zeros above them;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:reject</span></tt> refuses such a field.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt>, which <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+By default tcs-xtce refuses a CRC's or checksum's field that is larger
+or smaller than its value as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-size:reject</span></tt>). <tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt> holds the value's low
+bits in the field: a smaller value with zeros above it, and a larger
+one cut to the field's size, as CRC tools hold a truncated CRC, and
+a decoded field is checked against those bits of the value computed.
+<tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too; tcs-xtce 0
+refused a larger value. It is tcs-xtce's own reading.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -7501,14 +7501,15 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-74">
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A CRC's or checksum's field larger than its value is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</td>
+<td>A CRC's or checksum's field larger or smaller than its value is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
-<td>A CRC's or checksum's value smaller than its field is held in the field's
-low bits, with zeros above them (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>). It was the default
-before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>The field holds the value's low bits: a smaller value with zeros
+above it, a larger one cut to the field's size, as CRC tools hold
+a truncated CRC. It was the default before 1.0, for a smaller
+value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -728,6 +728,24 @@ static void raw_check(void) {
 	      == XTCE_PK_BAD_CHECKSUM);
 }
 
+/** Checks a checksum field narrower than its check, which
+ * check-size:low-bits holds the low 8 bits of the sum16 of CutA and CutB
+ * in: 0xF0 + 0x20 is 0x110. */
+static void cut_check(void) {
+	static uint8_t buf[asg_Cut_MAX_BYTES];
+	const uint8_t want[] = {0xf0, 0x20, 0x10};
+	const uint8_t bad[] = {0xf0, 0x20, 0x11};
+	asg_Cut p = {.cut_a = 0xf0, .cut_b = 0x20}, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	CHECK(asg_Cut_encode(&p, buf, sizeof buf, &len, &err) == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_Cut_decode(&back, want, sizeof want, &err) == XTCE_PK_OK);
+	CHECK(back.cut_a == 0xf0 && back.cut_b == 0x20);
+	CHECK(asg_Cut_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
 /** Checks an indirect entry chosen by a boolean, whose strings name
  * PickTemp and PickVolt, as indirect-boolean:string reads them. */
 static void boolean_pick(void) {
@@ -1526,6 +1544,7 @@ int main(void) {
 	yamcs_batches();
 	yamcs_group();
 	raw_check();
+	cut_check();
 	boolean_pick();
 	absent_compare();
 	whole_compare();

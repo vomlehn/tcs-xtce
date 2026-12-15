@@ -339,27 +339,27 @@ impl<'a> Compiler<'a> {
                 E::XOR(_) => "XOR",
                 E::Parity(_) => "Parity",
             };
-            // Nothing says how a smaller value fills its field
-            // (undefined 26): its low bits, or refused.
-            if bits < vt.enc.bits() && self.resolve.is("check-size", "reject") {
+            // Nothing says how a value of another size than its field's
+            // fills it (undefined 26): refused, or its low bits, the
+            // field's zero-extended or the value's cut, as CRC tools hold
+            // a truncated CRC.
+            let field = vt.enc.bits();
+            if bits != field && self.resolve.is("check-size", "reject") {
+                let (size, fill) = if bits < field {
+                    ("smaller than", "fills")
+                } else {
+                    ("larger than", "is cut to")
+                };
                 return crate::resolve::rejected(
                     "check-size",
                     where_,
                     &format!(
-                        "the {bits}-bit value of its {what} is smaller than \
-                         its {}-bit field {lname}, and XTCE doesn't say how \
-                         it fills the field (undefined 26); make the field \
-                         {bits} bits",
-                        vt.enc.bits()
+                        "the {bits}-bit value of its {what} is {size} its \
+                         {field}-bit field {lname}, and XTCE doesn't say \
+                         how it {fill} the field (undefined 26); make the \
+                         field {bits} bits"
                     ),
                 );
-            }
-            if bits > vt.enc.bits() {
-                return unsupported(format!(
-                    "{where_}: the {bits}-bit value of its {what} doesn't fit \
-                     its {}-bit field {lname}",
-                    vt.enc.bits()
-                ));
             }
         }
         local.get_mut(&mut self.recs).checksum = true;

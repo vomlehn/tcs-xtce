@@ -661,6 +661,16 @@ class AssignedTest(unittest.TestCase):
             asg.Raw.decode(bytes([0xf0, 0x0f]))
         self.assertEqual(e.exception.kind, "BadChecksum")
 
+    def test_a_check_wider_than_its_field_is_cut_to_its_low_bits(self):
+        # check-size:low-bits: CutSum is the low byte of the sum16 of CutA
+        # and CutB, 0xF0 + 0x20 = 0x110.
+        p = asg.Cut(cut_a=0xf0, cut_b=0x20)
+        self.assertEqual(p.to_bytes(), bytes([0xf0, 0x20, 0x10]))
+        self.assertEqual(asg.Cut.decode(bytes([0xf0, 0x20, 0x10])), p)
+        with self.assertRaises(PacketError) as e:
+            asg.Cut.decode(bytes([0xf0, 0x20, 0x11]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
     def test_a_boolean_names_the_parameter_an_indirect_entry_holds(self):
         # indirect-boolean:string: true is PickTemp, false PickVolt.
         temp = asg.Picked(pick_sel=True, pick_temp=0x42)

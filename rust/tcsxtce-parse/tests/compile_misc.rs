@@ -1021,33 +1021,6 @@ fn error_detection_rejected() {
             ),
             "a 65-bit CRC",
         ),
-        // A value wider than its field: neither XTCE nor the Green Book
-        // says how it would fit.
-        (
-            checked_mission(
-                r#"<CRC width="16" parameterRef="K">
-                <Polynomial>1021</Polynomial></CRC>"#,
-                "",
-                "U8",
-            ),
-            "the 16-bit value of its CRC doesn't fit its 8-bit field K",
-        ),
-        (
-            checked_mission(
-                r#"<Checksum name="fletcher16" parameterRef="K"/>"#,
-                "",
-                "U8",
-            ),
-            "the 16-bit value of its Checksum doesn't fit its 8-bit field",
-        ),
-        (
-            checked_mission(
-                r#"<Checksum name="adler32" parameterRef="K"/>"#,
-                "",
-                "U16",
-            ),
-            "the 32-bit value of its Checksum doesn't fit its 16-bit field",
-        ),
         // A field in segments: its value would have to be written into
         // each segment's bits after the bits it covers are known.
         (
@@ -1065,6 +1038,40 @@ fn error_detection_rejected() {
         let wrong = why.contains("is not in container")
             || why.contains("already a packet length");
         assert_refused_as(&text, why, wrong);
+    }
+}
+
+#[test]
+fn a_check_larger_than_its_field_is_refused_on_request() {
+    // Nothing says how a larger value fills its field (undefined 26):
+    // check-size:reject refuses it, low-bits cuts it to its low bits.
+    for (edc, what, field, ctype) in [
+        (
+            r#"<CRC width="16" parameterRef="K">
+            <Polynomial>1021</Polynomial></CRC>"#,
+            "the 16-bit value of its CRC",
+            8,
+            "U8",
+        ),
+        (
+            r#"<Checksum name="fletcher16" parameterRef="K"/>"#,
+            "the 16-bit value of its Checksum",
+            8,
+            "U8",
+        ),
+        (
+            r#"<Checksum name="adler32" parameterRef="K"/>"#,
+            "the 32-bit value of its Checksum",
+            16,
+            "U16",
+        ),
+    ] {
+        let text = checked_mission(edc, "", ctype);
+        let got = resolved(&text, "check-size:reject").unwrap_err();
+        let want = format!("{what} is larger than its {field}-bit field K");
+        assert!(got.contains(&want), "{got}");
+        assert_default_rejects(&text, "check-size");
+        assert_eq!(resolved(&text, "check-size:low-bits"), Ok(()));
     }
 }
 

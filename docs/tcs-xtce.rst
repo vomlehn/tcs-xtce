@@ -3230,9 +3230,10 @@ Error detection
    ``IntegerDataEncoding`` most significant bit first, whose raw bits hold
    the check (`undefined 75`_); nothing may take a size from it, and
    only ``--resolve-open check-criteria:computed`` lets a criterion read it
-   (`undefined 31`_). A value wider than its field (a 16-bit CRC in an 8-bit
-   field, say) is unsupported, since XTCE doesn't say how it would fit;
-   a wider field holds the value with zeros above it. A check digit
+   (`undefined 31`_). A value wider or narrower than its field (a 16-bit
+   CRC in an 8-bit field, say) is refused, since XTCE doesn't say how it
+   would fit, unless ``--resolve-open check-size:low-bits`` holds its low
+   bits in the field (`undefined 26`_). A check digit
    (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
    ``custom`` checksum's size is the application's.
    For a check in a base container, the field may be in that container
@@ -4686,7 +4687,7 @@ Medium priority
    None left.
 
 Low priority
-   * A check value wider than its field (`undefined 26`_).
+   None left.
 
 Not planned
 ~~~~~~~~~~~
@@ -5435,13 +5436,14 @@ Containers and streams
 26. .. _reading-undefined-26:
 
     **A check value of another size than its field** (`undefined 26`_).
-    tcs-xtce: the field holds the value's low bits, with zeros above them;
-    ``--resolve-open check-size:reject`` refuses such a field.
-
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open check-size:reject``); the reading above is
-    ``check-size:low-bits``, which ``check-size:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    By default tcs-xtce refuses a CRC's or checksum's field that is larger
+    or smaller than its value as unsupported (``--resolve-open
+    check-size:reject``). ``check-size:low-bits`` holds the value's low
+    bits in the field: a smaller value with zeros above it, and a larger
+    one cut to the field's size, as CRC tools hold a truncated CRC, and
+    a decoded field is checked against those bits of the value computed.
+    ``check-size:tcsxtce-0`` and ``all:tcsxtce-0`` give it too; tcs-xtce 0
+    refused a larger value. It is tcs-xtce's own reading.
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
@@ -7539,13 +7541,14 @@ The issues, each with its resolutions, the default first:
        `reading-undefined-74`_ for why).
    * - ``check-size``
      - ``reject``
-     - A CRC's or checksum's field larger than its value is refused as
-       unsupported (`undefined 26`_).
+     - A CRC's or checksum's field larger or smaller than its value is
+       refused as unsupported (`undefined 26`_).
    * -
      - ``low-bits``
-     - A CRC's or checksum's value smaller than its field is held in the field's
-       low bits, with zeros above them (`undefined 26`_). It was the default
-       before 1.0; ``tcsxtce-0`` takes it.
+     - The field holds the value's low bits: a smaller value with zeros
+       above it, a larger one cut to the field's size, as CRC tools hold
+       a truncated CRC. It was the default before 1.0, for a smaller
+       value; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``command-base``
      - ``reject``
      - A ``CommandContainer`` without a ``BaseContainer`` in a meta- command

@@ -61,7 +61,10 @@
 
      Telemetry: Raw's checksum field RawSum is a signed byte holding the
      XOR of RawData, which the resolution check-field:raw (also in the
-     Makefile) takes in its raw bits. Picked's IndirectParameterRefEntry
+     Makefile) takes in its raw bits. Cut's checksum field CutSum is a
+     byte holding the low 8 bits of the sum16 of CutA and CutB, as the
+     resolution check-size:low-bits (also in the Makefile) cuts a check
+     wider than its field. Picked's IndirectParameterRefEntry
      is chosen by the boolean PickSel, whose oneStringValue and
      zeroStringValue name PickTemp and PickVolt, as the resolution
      indirect-boolean:string reads them. Absent includes AbsLow when
@@ -258,6 +261,9 @@
     <ParameterSet>
       <Parameter name="RawData" parameterTypeRef="U8"/>
       <Parameter name="RawSum" parameterTypeRef="S8"/>
+      <Parameter name="CutA" parameterTypeRef="U8"/>
+      <Parameter name="CutB" parameterTypeRef="U8"/>
+      <Parameter name="CutSum" parameterTypeRef="U8"/>
       <Parameter name="PickSel" parameterTypeRef="Pick"/>
       <Parameter name="PickTemp" parameterTypeRef="U8"/>
       <Parameter name="PickVolt" parameterTypeRef="U16"/>
@@ -341,6 +347,18 @@
         <EntryList>
           <ParameterRefEntry parameterRef="RawData"/>
           <ParameterRefEntry parameterRef="RawSum"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Cut">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum16" parameterRef="CutSum"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="CutA"/>
+          <ParameterRefEntry parameterRef="CutB"/>
+          <ParameterRefEntry parameterRef="CutSum"/>
         </EntryList>
       </SequenceContainer>
       <SequenceContainer name="Picked">
