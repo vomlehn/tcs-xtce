@@ -114,6 +114,11 @@ struct App {
     /// The files opened or saved most recently, which File > Open Recent
     /// offers, as the settings file last gave them.
     recent: Vec<PathBuf>,
+    /// The readings the parser is given, as Tools > Readings shows them:
+    /// the command line's for this run, or the kept ones.
+    readings: settings::Readings,
+    /// Tools > Readings' dialog, while it is open.
+    readings_dialog: Option<ReadingsDialog>,
     /// What Edit > Find was last asked to find, which Find next finds
     /// again: the editor's, not a window's, so that it can be looked for
     /// in each document of a mission in turn.
@@ -259,13 +264,16 @@ type Shared = Rc<RefCell<App>>;
 ///
 /// # Arguments
 ///
-/// * `files` - The files to open, the documents of one mission.
+/// * `opening` - The files to open, the documents of one mission, and
+///               any readings the command line gives in place of the
+///               kept ones.
 ///
 /// # Errors
 ///
-/// Says why the windows could not be made.
-pub fn run(files: &[String]) -> Result<(), String> {
-    let app = start(files, settings::path());
+/// Says why the windows could not be made, or the readings the command
+/// line gives are not ones the parser takes.
+pub fn run(opening: &crate::cli::Opening) -> Result<(), String> {
+    let app = start(opening, settings::path())?;
     app.borrow_mut().clip.use_system = true;
     // Once a second: files changed on disk, and autosave or the recovery
     // copy once the person has paused.
@@ -286,22 +294,46 @@ pub fn run(files: &[String]) -> Result<(), String> {
 ///
 /// # Arguments
 ///
-/// * `files`         - The files to open, the documents of one mission.
+/// * `opening`       - The files to open, the documents of one mission,
+///                     and any readings given in place of the kept ones.
 /// * `settings_file` - Where the settings are kept, or `None` where they
 ///                     cannot be: see [`settings`].
 ///
 /// # Returns
 ///
 /// The editor.
-fn start(files: &[String], settings_file: Option<PathBuf>) -> Shared {
+///
+/// # Errors
+///
+/// The parser's message, if the readings the command line gives are not
+/// ones it takes.
+fn start(
+    opening: &crate::cli::Opening,
+    settings_file: Option<PathBuf>,
+) -> Result<Shared, String> {
     let kept = settings::load(settings_file.as_deref());
+    let readings = opening.readings(&kept.readings)?;
+    // Kept readings the parser would refuse are kept as they are, and
+    // said to be wrong, so that the person sees what to put right.
+    let wrong = readings.resolutions().err().map(|e| {
+        format!(
+            "The readings kept in the settings are not ones tcs-xtce \
+             takes: {e}.  Correct them in Tools > Readings."
+        )
+    });
+    // References are resolved by the readings, or, where the parser would
+    // refuse them, by its defaults, every issue reject.
+    let mut session = Session::new();
+    session.set_resolutions(readings.resolutions().unwrap_or_default());
     let app: Shared = Rc::new(RefCell::new(App {
-        session: Session::new(),
+        session,
         wins: Vec::new(),
         last_key: 0,
         autosave: kept.autosave,
         settings_file,
         recent: kept.recent,
+        readings,
+        readings_dialog: None,
         finding: String::new(),
         last_change: Instant::now(),
         texts: Vec::new(),
@@ -322,10 +354,13 @@ fn start(files: &[String], settings_file: Option<PathBuf>) -> Shared {
     // An empty window first, which the first document opened takes, so
     // that a question about a download has the editor behind it.
     new_window(&app, None);
-    for f in files {
+    for f in &opening.files {
         open_path(&app, PathBuf::from(f), None);
     }
-    app
+    if let Some(w) = wrong {
+        status_all(&app.borrow(), &w);
+    }
+    Ok(app)
 }
 
 /// Does what the editor does once a second.
@@ -627,6 +662,7 @@ fn connect(app: &Shared, window: &DocWindow, key: u64) {
     on!(on_show_tester, show_tester);
     on!(on_compare, compare);
     on!(on_digest, digest);
+    on!(on_show_readings, show_readings);
     on!(on_spec, spec);
     on!(on_pick_problem, pick_problem, id);
     let app2 = app.clone();
@@ -3549,7 +3585,92 @@ fn mission(a: &App) -> Result<codec::Written, String> {
         .collect();
     let refs: Vec<(&str, &crate::tree::Document)> =
         docs.iter().map(|(n, d)| (n.as_str(), *d)).collect();
-    codec::write(&refs)
+    codec::write(&refs, &a.readings)
+}
+
+/// Shows Tools > Readings: the readings the parser is given, to see and
+/// change.  OK takes them if the parser would, keeps them in the settings
+/// and closes the dialog; if it would not, the dialog stays open and says
+/// why.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `key` - The window's key, whose status line says what happened.
+fn show_readings(app: &Shared, key: u64) {
+    if let Some(d) = &app.borrow().readings_dialog {
+        let _ = d.show();
+        return;
+    }
+    let d = ReadingsDialog::new().expect("the dialog can be made");
+    {
+        let a = app.borrow();
+        d.set_resolve_open(a.readings.resolve_open.join("\n").into());
+        d.set_match_implementation(
+            a.readings.match_implementation.join("\n").into(),
+        );
+    }
+    let a2 = app.clone();
+    let weak = d.as_weak();
+    d.on_done(move |ok| {
+        let Some(d) = weak.upgrade() else {
+            return;
+        };
+        if ok {
+            let resolve = d.get_resolve_open();
+            let matched = d.get_match_implementation();
+            match settings::Readings::parse(
+                [resolve.as_str()],
+                [matched.as_str()],
+            ) {
+                Ok(r) => {
+                    let msg = set_readings(&a2, r);
+                    status_of(&a2, key, &msg);
+                }
+                Err(e) => {
+                    d.set_error(e.into());
+                    return;
+                }
+            }
+        }
+        let _ = d.hide();
+        a2.borrow_mut().readings_dialog = None;
+    });
+    let _ = d.show();
+    app.borrow_mut().readings_dialog = Some(d);
+}
+
+/// Puts readings the parser takes in effect, and keeps them in the
+/// settings.
+///
+/// # Arguments
+///
+/// * `app`      - The editor.
+/// * `readings` - The readings.
+///
+/// # Returns
+///
+/// What to say in the status line.
+fn set_readings(app: &Shared, readings: settings::Readings) -> String {
+    let mut a = app.borrow_mut();
+    a.readings = readings.clone();
+    // Taken only once the parser takes them, so they resolve.
+    a.session
+        .set_resolutions(readings.resolutions().unwrap_or_default());
+    let n = readings.resolve_open.len() + readings.match_implementation.len();
+    let msg = match keep(&mut a, |s| s.readings = readings) {
+        Ok(()) if n == 0 => {
+            "No readings: tcs-xtce refuses what XTCE leaves open".to_string()
+        }
+        Ok(()) if n == 1 => "1 reading is given to tcs-xtce".to_string(),
+        Ok(()) => format!("{n} readings are given to tcs-xtce"),
+        Err(e) => {
+            format!("The readings are in effect, but could not be kept: {e}")
+        }
+    };
+    drop(a);
+    refresh_all(app);
+    msg
 }
 
 /// Shows each packet's layout, as the parser lays it out.
@@ -3987,7 +4108,11 @@ mod tests {
         }
         // Settings of their own, so that the tests neither read nor write
         // the person's.
-        let app = start(&paths, Some(dir.path().join("settings")));
+        let opening = crate::cli::Opening {
+            files: paths,
+            ..Default::default()
+        };
+        let app = start(&opening, Some(dir.path().join("settings"))).unwrap();
         app.borrow_mut().session.state_dir = Some(dir.path().join("state"));
         (app, dir)
     }
@@ -5011,6 +5136,64 @@ mod tests {
         let q = answer(&app, 1);
         assert!(q.contains("not saved"), "{q}");
         assert!(app.borrow().wins.is_empty());
+    }
+
+    /// Readings on the command line that the parser would refuse stop the
+    /// editor starting; kept ones it would refuse are said to be wrong,
+    /// and how to correct them.
+    #[test]
+    fn readings_the_parser_refuses_are_said_to_be_wrong() {
+        i_slint_backend_testing::init_no_event_loop();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings");
+        let given = crate::cli::Opening {
+            resolve_open: Some(vec!["name-scope:sideways".into()]),
+            ..Default::default()
+        };
+        let e = start(&given, Some(file.clone())).err().unwrap();
+        assert!(e.contains("no resolution 'sideways'"), "{e}");
+        std::fs::write(&file, "resolve-open=name-scope:sideways\n").unwrap();
+        let app = start(&crate::cli::Opening::default(), Some(file)).unwrap();
+        let status = win(&app, 0).get_status().to_string();
+        assert!(status.contains("Tools > Readings"), "{status}");
+        assert!(status.contains("sideways"), "{status}");
+    }
+
+    /// Tools > Readings refuses what the parser would, saying why, and
+    /// takes and keeps what it would, which the packet layout then uses.
+    #[test]
+    fn readings_are_set_in_their_dialog_and_kept() {
+        let (app, dir) = editor(&["examples/housekeeping/housekeeping.xtce"]);
+        let w = win(&app, 0);
+        // With none, the calibrated values are refused, naming the flag.
+        w.invoke_show_layout();
+        assert!(
+            w.get_status()
+                .contains("--resolve-open calibrated-rounding"),
+            "{}",
+            w.get_status()
+        );
+        w.invoke_show_readings();
+        let d = app
+            .borrow()
+            .readings_dialog
+            .as_ref()
+            .unwrap()
+            .clone_strong();
+        assert_eq!(d.get_resolve_open(), "");
+        d.set_resolve_open("calibrated-rounding:sideways".into());
+        d.invoke_done(true);
+        assert!(d.get_error().contains("sideways"), "{}", d.get_error());
+        assert!(app.borrow().readings_dialog.is_some());
+        assert!(app.borrow().readings.resolve_open.is_empty());
+        d.set_resolve_open("calibrated-rounding:half-up\n".into());
+        d.invoke_done(true);
+        assert!(app.borrow().readings_dialog.is_none());
+        assert!(w.get_status().contains("1 reading"), "{}", w.get_status());
+        let kept = settings::load(Some(&dir.path().join("settings")));
+        assert_eq!(kept.readings.resolve_open, ["calibrated-rounding:half-up"]);
+        w.invoke_show_layout();
+        assert!(app.borrow().layouts.len() == 1, "{}", w.get_status());
     }
 
     #[test]

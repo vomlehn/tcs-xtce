@@ -1025,7 +1025,7 @@ pub fn paste_changes(
         let docs: Vec<&Document> = (0..s.docs.len())
             .map(|i| if i == d { &doc } else { &s.docs[i].doc })
             .collect();
-        let after = Index::of(&docs);
+        let after = Index::of(&docs, &s.index.resolve);
         for n in notes {
             let Some(id) = every.get(n.at).copied() else {
                 continue;
@@ -1237,7 +1237,7 @@ pub fn move_changes(
         let docs: Vec<&Document> = (0..s.docs.len())
             .map(|i| scratch.get(&i).unwrap_or(&s.docs[i].doc))
             .collect();
-        let after = Index::of(&docs);
+        let after = Index::of(&docs, &s.index.resolve);
         for (rl, attr, dl) in resolved(&s.index) {
             let (rl, dl) = (moved(rl), moved(dl));
             let Some(r) =
@@ -1644,6 +1644,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut s = Session::new();
         s.state_dir = Some(dir.path().join("state"));
+        // r names d in the SpaceSystem enclosing its own, which only
+        // name-scope:upward reads (contradictory 29).
+        s.set_resolutions(
+            tcsxtce_parse::resolve::Resolutions::parse(["name-scope:upward"])
+                .unwrap(),
+        );
         for (name, text) in [("a.xtce", &a), ("b.xtce", &b)] {
             let path = dir.path().join(name);
             std::fs::write(&path, text).unwrap();

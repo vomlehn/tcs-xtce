@@ -145,9 +145,11 @@ the TCS ground programs' are.  Its parts, each a module of the
 
 ``refs``
    The references between definitions, resolved by the parser's rule
-   (``candidates`` in ``tcsxtce_parse::compile``), so the editor and the
-   parser agree about what a mission means; its tests hold it to the
-   shipped missions, which the parser builds.
+   (``scoped`` in ``tcsxtce_parse::compile``, which the parser's
+   references and its run-time lookups use too) under the readings the
+   parser is given, so the editor and the parser agree about what a
+   mission means and what it refuses; its tests hold it to the shipped
+   missions, which the parser builds.
 
 ``convert``
    A version at a time.  The rules were made by comparing the three
@@ -178,9 +180,11 @@ the TCS ground programs' are.  Its parts, each a module of the
 ``settings``, ``find`` and ``help``
    What the File, Edit and Help menus need apart from the windows, each
    tested on its own: the settings file, which holds whether autosave is
-   on and the recent files File > Open Recent offers, read again before
-   every change and written whole, so that two editors running at once
-   add to each other's list; the element Find selects next, in the
+   on, the recent files File > Open Recent offers and the readings
+   Tools > Readings gives the parser, checked by the parser's own
+   reading of its flags (``Resolutions`` in ``tcsxtce_parse::resolve``),
+   read again before every change and written whole, so that two editors
+   running at once add to each other's list; the element Find selects next, in the
    outline's order, coming round to the top; and which copy of the
    manual Help opens, the one on this machine before the one on the web.
 

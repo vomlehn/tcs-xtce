@@ -245,24 +245,6 @@ fn own_ancillary_text(name: &str, within: &[String]) -> String {
     )
 }
 
-/// Lists the keys a reference may name, in the order they are tried, as
-/// the defaults resolve them: an absolute path names one; an unqualified
-/// name is looked for in the SpaceSystem it is written in, then in each
-/// one that encloses it; a relative path names what it points to from
-/// that SpaceSystem.
-///
-/// # Arguments
-///
-/// * `r`   - The reference, trimmed.
-/// * `cur` - The key of the SpaceSystem it is written in.
-///
-/// # Returns
-///
-/// The keys, the first to try first.
-pub fn candidates(r: &str, cur: &[String]) -> Vec<Key> {
-    candidates_with(r, cur, true, false)
-}
-
 /// Lists the keys a reference may name, in the order they are tried:
 /// an absolute path names one; an unqualified name is looked for in the
 /// SpaceSystem it is written in, then, if `upward_names`, in each one that
@@ -322,6 +304,156 @@ pub fn candidates_with(
         }
     }
     out
+}
+
+/// What looking a reference up under `--resolve-open name-scope`
+/// (contradictory 29) and `path-scope` (undefined 91) finds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scoped<T> {
+    /// It names this, as the readings resolve it.
+    Found(T),
+    /// It names this only from a SpaceSystem enclosing the one it is
+    /// written in, which the issue's `reject` reading refuses, since the
+    /// readings differ on it.
+    Refused {
+        /// The issue that refuses it: `name-scope` for an unqualified
+        /// name, `path-scope` for a relative path.
+        tag: &'static str,
+        /// The keys tried, the last the one it was found at: one SpaceSystem
+        /// up from the reference's for each before it.
+        tried: Vec<Key>,
+        /// What it names there.
+        value: T,
+    },
+    /// It names nothing.
+    Missing(
+        /// The keys tried, in order.
+        Vec<Key>,
+    ),
+}
+
+/// Looks a reference up as the parser does, under the readings of
+/// `--resolve-open name-scope` (contradictory 29) and `path-scope`
+/// (undefined 91): an unqualified name is looked for in each SpaceSystem
+/// enclosing the one it is written in too, unless `name-scope` is
+/// `local`, and a relative path not starting with `.` or `..` from each
+/// enclosing SpaceSystem, unless `path-scope` is `exact`; under `reject`,
+/// either found only so is refused.  The parser's references, its
+/// run-time lookups and the editor's all look up through this, so that
+/// they agree.
+///
+/// # Arguments
+///
+/// * `r`          - The reference, trimmed.
+/// * `cur`        - The key of the SpaceSystem it is written in.
+/// * `name_scope` - The reading of `name-scope`: `reject`, `upward` or
+///                  `local`.
+/// * `path_scope` - The reading of `path-scope`: `reject`, `exact` or
+///                  `upward`.
+/// * `found`      - Gives what a key names, if anything.
+///
+/// # Returns
+///
+/// What the first key that names something names, whether the readings
+/// refuse it, or that none names anything.
+pub fn scoped<T>(
+    r: &str,
+    cur: &[String],
+    name_scope: &str,
+    path_scope: &str,
+    mut found: impl FnMut(&Key) -> Option<T>,
+) -> Scoped<T> {
+    let upward_names = name_scope != "local";
+    let upward_paths = path_scope != "exact";
+    let unqualified = !r.contains('/');
+    let tries = candidates_with(r, cur, upward_names, upward_paths);
+    for (i, key) in tries.iter().enumerate() {
+        let Some(value) = found(key) else {
+            continue;
+        };
+        let tag = match unqualified {
+            _ if i == 0 => None,
+            true if name_scope == "reject" => Some("name-scope"),
+            false if path_scope == "reject" => Some("path-scope"),
+            _ => None,
+        };
+        return match tag {
+            Some(tag) => Scoped::Refused {
+                tag,
+                tried: tries[..=i].to_vec(),
+                value,
+            },
+            None => Scoped::Found(value),
+        };
+    }
+    Scoped::Missing(tries)
+}
+
+/// Words the refusal of a reference [`scoped`] gives, for the parser's
+/// message and the editor's alike.
+///
+/// # Arguments
+///
+/// * `tag`   - The issue that refuses it, as [`Scoped::Refused`] gives it.
+/// * `what`  - What it names, such as `parameter`, for the message.
+/// * `r`     - The reference.
+/// * `cur`   - The key of the SpaceSystem it is written in.
+/// * `tried` - The keys tried, as [`Scoped::Refused`] gives them: one
+///             SpaceSystem up from `cur` for each before the last; used
+///             only for `path-scope`.
+/// * `key`   - The key of what it names.
+///
+/// # Returns
+///
+/// The message, naming the flag that relaxes it.
+///
+/// # Panics
+///
+/// If `tag` isn't `name-scope` or `path-scope`, or is `path-scope` and
+/// `tried` is empty.
+pub fn scope_refusal(
+    tag: &str,
+    what: &str,
+    r: &str,
+    cur: &[String],
+    tried: &[Key],
+    key: &[String],
+) -> String {
+    let where_ = format!("{what} reference {} in {}", repr(r), qname(cur));
+    match tag {
+        "name-scope" => crate::resolve::rejection(
+            tag,
+            &where_,
+            &format!(
+                "it names {} in an enclosing SpaceSystem, which one reading \
+                 looks in and another doesn't (contradictory 29)",
+                qname(key)
+            ),
+        ),
+        "path-scope" => {
+            // The i-th SpaceSystem up from cur, or the top of the tree,
+            // above every root, for the last.
+            let i = tried.len().checked_sub(1).expect("a key tried");
+            let from = if i < cur.len() {
+                format!("SpaceSystem {}", qname(&cur[..cur.len() - i]))
+            } else {
+                "the top of the tree".to_string()
+            };
+            crate::resolve::rejection(
+                tag,
+                &where_,
+                &format!(
+                    "from {} it names nothing, but from {from}, which \
+                     encloses it, it names {}; one reading looks for a \
+                     relative path from each enclosing SpaceSystem and \
+                     another doesn't (undefined 91)",
+                    qname(cur),
+                    qname(key)
+                ),
+            )
+        }
+        _ => panic!("{tag} is not a scope issue"),
+    }
 }
 
 /// Writes a key as a qualified name.
@@ -1997,66 +2129,17 @@ impl<'a> Compiler<'a> {
         // names an alias (contradictory 70).
         let aliased = self.resolve.is("alias-refs", "namespace");
         let reject = self.resolve.is("name-scope", "reject");
-        // Whether a relative path is looked for from each enclosing
-        // SpaceSystem too, as Yamcs does (undefined 91); under reject it
-        // is, to refuse one found only so.
-        let path_reject = self.resolve.is("path-scope", "reject");
-        let upward_paths = self.upward_paths();
         let unqualified = !r.contains('/');
-        let path_above = |i: usize, key: &Key| -> Result<Key> {
-            // The i-th SpaceSystem up from cur, or the top of the tree,
-            // above every root, for the last.
-            let from = if i < cur.len() {
-                format!("SpaceSystem {}", qname(&cur[..cur.len() - i]))
-            } else {
-                "the top of the tree".to_string()
-            };
-            crate::resolve::rejected(
-                "path-scope",
-                &format!("{what} reference {} in {}", repr(r), qname(cur)),
-                &format!(
-                    "from {} it names nothing, but from {from}, which \
-                     encloses it, it names {}; one reading looks for a \
-                     relative path from each enclosing SpaceSystem and \
-                     another doesn't (undefined 91)",
-                    qname(cur),
-                    qname(key)
-                ),
-            )
-        };
-        let enclosing = |key: &Key| -> Result<Key> {
-            crate::resolve::rejected(
-                "name-scope",
-                &format!("{what} reference {} in {}", repr(r), qname(cur)),
-                &format!(
-                    "it names {} in an enclosing SpaceSystem, which one \
-                     reading looks in and another doesn't \
-                     (contradictory 29)",
-                    qname(key)
-                ),
-            )
-        };
-        for (i, key) in
-            candidates_with(r, cur, upward_names || reject, upward_paths)
-                .into_iter()
-                .enumerate()
-        {
-            if has(&key) && i > 0 && reject && unqualified {
-                return enclosing(&key);
+        // What a key names: itself, if it names one, or else the one an
+        // alias it ends in names.  An alias found only in an enclosing
+        // SpaceSystem is refused as a name is (contradictory 29, undefined
+        // 91), which scoped does for either.
+        let found = |key: &Key| -> Option<Result<Key>> {
+            if has(key) {
+                return Some(Ok(key.clone()));
             }
-            if has(&key) && i > 0 && path_reject && !unqualified {
-                return path_above(i, &key);
-            }
-            if has(&key) {
-                return Ok(key);
-            }
-            let Some((last, parent)) = key.split_last() else {
-                continue;
-            };
-            let Some((ns, alias)) = last.rsplit_once(':').filter(|_| aliased)
-            else {
-                continue;
-            };
+            let (last, parent) = key.split_last()?;
+            let (ns, alias) = last.rsplit_once(':').filter(|_| aliased)?;
             let found: Vec<&Key> = self
                 .aliases
                 .get(&(parent.to_vec(), ns.to_string(), alias.to_string()))
@@ -2065,31 +2148,33 @@ impl<'a> Compiler<'a> {
                 .filter(|k| has(k))
                 .collect();
             match found[..] {
-                [] => {}
-                // An alias found only in an enclosing SpaceSystem is
-                // refused under name-scope:reject, as a name is, since
-                // name-scope:local wouldn't find it (contradictory 29).
-                [k] if i > 0 && reject && unqualified => return enclosing(k),
-                [k] if i > 0 && path_reject && !unqualified => {
-                    return path_above(i, k)
-                }
-                [k] => return Ok(k.clone()),
-                _ => {
-                    return invalid(format!(
-                        "{what} reference {} in {} names {} through alias \
-                         {} of namespace {}: name one of them",
-                        repr(r),
-                        qname(cur),
-                        found
-                            .iter()
-                            .map(|k| qname(k))
-                            .collect::<Vec<_>>()
-                            .join(" and "),
-                        repr(alias),
-                        repr(ns)
-                    ))
-                }
+                [] => None,
+                [k] => Some(Ok(k.clone())),
+                _ => Some(invalid(format!(
+                    "{what} reference {} in {} names {} through alias {} of \
+                     namespace {}: name one of them",
+                    repr(r),
+                    qname(cur),
+                    found
+                        .iter()
+                        .map(|k| qname(k))
+                        .collect::<Vec<_>>()
+                        .join(" and "),
+                    repr(alias),
+                    repr(ns)
+                ))),
             }
+        };
+        let name_scope = self.resolve.get("name-scope");
+        let path_scope = self.resolve.get("path-scope");
+        match scoped(r, cur, name_scope, path_scope, found) {
+            Scoped::Found(k) => return k,
+            Scoped::Refused { tag, tried, value } => {
+                return crate::model::unsupported(scope_refusal(
+                    tag, what, r, cur, &tried, &value?,
+                ));
+            }
+            Scoped::Missing(_) => {}
         }
         if what == "SpaceSystem" && unqualified {
             // A SpaceSystem the search looks in may have the name itself;
@@ -2130,7 +2215,14 @@ impl<'a> Compiler<'a> {
                     );
                 }
                 if reject && i < cur.len() {
-                    return enclosing(&key);
+                    return crate::model::unsupported(scope_refusal(
+                        "name-scope",
+                        what,
+                        r,
+                        cur,
+                        &[],
+                        &key,
+                    ));
                 }
                 return Ok(key);
             }

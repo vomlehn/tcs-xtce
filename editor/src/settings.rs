@@ -1,17 +1,23 @@
-//! The editor's settings, kept between runs: whether autosave is on, and
-//! the files opened or saved most recently, which File > Open Recent
-//! offers.
+//! The editor's settings, kept between runs: whether autosave is on, the
+//! files opened or saved most recently, which File > Open Recent offers,
+//! and the readings the tcs-xtce parser is given, which Tools > Readings
+//! shows.
 //!
 //! They are kept in one file, `~/.tcs/tcs-xtcee/settings` -- in `~/.tcs`,
 //! which holds every TCS program's settings, each in a directory of its
 //! own, as tcspecial's `tcsos::home` says -- a line each: `autosave=on` or
 //! `autosave=off`, and `recent=` and a path for each recent file, the most
-//! recent first.  Every change reads the file again, changes it and writes
+//! recent first, and `resolve-open=` and `match-implementation=` and an
+//! item of the parser's flag of that name, such as
+//! `resolve-open=calibrated-rounding:half-up`, for each reading.  Every
+//! change reads the file again, changes it and writes
 //! it whole, as [`crate::save`] writes, so that two editors running at
 //! once each add to what the other kept rather than putting back what they
 //! read when they started.
 
 use std::path::{Path, PathBuf};
+
+use tcsxtce_parse::resolve::Resolutions;
 
 /// How many files File > Open Recent offers.
 pub const RECENT_MAX: usize = 10;
@@ -24,22 +30,133 @@ pub struct Settings {
     /// The files opened or saved most recently, absolute, the most recent
     /// first, none twice and no more than [`RECENT_MAX`].
     pub recent: Vec<PathBuf>,
+    /// The readings the parser is given, as kept; none before any are.
+    pub readings: Readings,
 }
 
 impl Default for Settings {
-    /// The settings before any are kept: autosave on, and no recent files.
+    /// The settings before any are kept: autosave on, no recent files and
+    /// no readings.
     fn default() -> Settings {
         Settings {
             autosave: true,
             recent: Vec::new(),
+            readings: Readings::default(),
         }
+    }
+}
+
+/// How the tcs-xtce parser is told to read what XTCE leaves open, and
+/// which other implementations to match where they depart from XTCE: the
+/// items of its `--resolve-open` and `--match-implementation` flags, which
+/// it is given whenever the editor runs it, and by which the editor
+/// resolves references.  With none, every issue is read as `reject`, as
+/// the parser reads it with no flags.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Readings {
+    /// The `--resolve-open` items, each `issue:reading`, in the order
+    /// given, a later one for an issue winning.
+    pub resolve_open: Vec<String>,
+    /// The `--match-implementation` items, each
+    /// `departure:implementation`, in the order given.
+    pub match_implementation: Vec<String>,
+}
+
+impl Readings {
+    /// Reads readings as the parser's flags are written: each text a
+    /// comma-separated list of items, as one flag's value, or one item a
+    /// line, as Tools > Readings shows them.  Blank items are passed
+    /// over, as the parser passes them over.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolve_open`         - The `--resolve-open` texts.
+    /// * `match_implementation` - The `--match-implementation` texts.
+    ///
+    /// # Returns
+    ///
+    /// The readings, one item each.
+    ///
+    /// # Errors
+    ///
+    /// The parser's own message, if it would refuse them: an item not of
+    /// the form, an unknown issue, reading, departure or implementation,
+    /// or a departure given to both flags.
+    pub fn parse<'s>(
+        resolve_open: impl IntoIterator<Item = &'s str>,
+        match_implementation: impl IntoIterator<Item = &'s str>,
+    ) -> Result<Readings, String> {
+        /// Splits texts into their items, trimmed, as the parser does.
+        ///
+        /// # Arguments
+        ///
+        /// * `texts` - The texts.
+        ///
+        /// # Returns
+        ///
+        /// The items, none blank.
+        fn items<'s>(texts: impl IntoIterator<Item = &'s str>) -> Vec<String> {
+            texts
+                .into_iter()
+                .flat_map(|t| t.split([',', '\n']))
+                .map(str::trim)
+                .filter(|i| !i.is_empty())
+                .map(String::from)
+                .collect()
+        }
+        let r = Readings {
+            resolve_open: items(resolve_open),
+            match_implementation: items(match_implementation),
+        };
+        r.resolutions()?;
+        Ok(r)
+    }
+
+    /// Gives the resolutions the parser reads these with, through the
+    /// parser's own reading of its flags.
+    ///
+    /// # Returns
+    ///
+    /// The resolutions.
+    ///
+    /// # Errors
+    ///
+    /// The parser's message, if it would refuse them.
+    pub fn resolutions(&self) -> Result<Resolutions, String> {
+        let mut r =
+            Resolutions::parse(self.resolve_open.iter().map(String::as_str))
+                .map_err(|e| e.to_string())?;
+        r.match_implementations(
+            self.match_implementation.iter().map(String::as_str),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(r)
+    }
+
+    /// Gives the parser's flags that give it these readings.
+    ///
+    /// # Returns
+    ///
+    /// The arguments, a flag and its item for each item.
+    pub fn args(&self) -> Vec<String> {
+        let flag = |f: &str, items: &[String]| -> Vec<String> {
+            items
+                .iter()
+                .flat_map(|i| [f.to_string(), i.clone()])
+                .collect()
+        };
+        let mut args = flag("--resolve-open", &self.resolve_open);
+        args.extend(flag("--match-implementation", &self.match_implementation));
+        args
     }
 }
 
 impl Settings {
     /// Reads settings from the text of a settings file.  A line it does
     /// not know is passed over, so that a file written by a newer editor
-    /// still gives what this one knows.
+    /// still gives what this one knows.  A reading is kept as written,
+    /// whether or not the parser would take it: [`Readings::resolutions`]
+    /// says, where it is used, what is wrong with it.
     ///
     /// # Arguments
     ///
@@ -58,6 +175,10 @@ impl Settings {
                 // Through remember, from the least recent, so that a list
                 // edited by hand is held to the same rules.
                 s.recent.push(PathBuf::from(p));
+            } else if let Some(r) = line.strip_prefix("resolve-open=") {
+                s.readings.resolve_open.push(r.to_string());
+            } else if let Some(m) = line.strip_prefix("match-implementation=") {
+                s.readings.match_implementation.push(m.to_string());
             }
         }
         let listed = std::mem::take(&mut s.recent);
@@ -80,6 +201,12 @@ impl Settings {
             text.push_str("recent=");
             text.push_str(&p.to_string_lossy());
             text.push('\n');
+        }
+        for r in &self.readings.resolve_open {
+            text.push_str(&format!("resolve-open={r}\n"));
+        }
+        for m in &self.readings.match_implementation {
+            text.push_str(&format!("match-implementation={m}\n"));
         }
         text
     }
@@ -316,5 +443,94 @@ mod tests {
         assert_eq!(got.recent, vec![p("b"), p("a")]);
         update(Some(&file), |s| s.recent.clear()).unwrap();
         assert!(load(Some(&file)).recent.is_empty());
+    }
+
+    /// Readings are kept a line each and read back as they were.
+    #[test]
+    fn readings_are_kept_and_read_back() {
+        let s = Settings {
+            readings: Readings::parse(
+                ["calibrated-rounding:half-up, name-scope:local"],
+                ["element-namespace:yamcs"],
+            )
+            .unwrap(),
+            ..Settings::default()
+        };
+        assert_eq!(
+            s.readings.resolve_open,
+            vec!["calibrated-rounding:half-up", "name-scope:local"]
+        );
+        let text = s.format();
+        assert!(text.contains("resolve-open=name-scope:local\n"), "{text}");
+        assert!(
+            text.contains("match-implementation=element-namespace:yamcs\n"),
+            "{text}"
+        );
+        assert_eq!(Settings::parse(&text), s);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings");
+        update(Some(&file), |k| k.readings = s.readings.clone()).unwrap();
+        assert_eq!(load(Some(&file)).readings, s.readings);
+    }
+
+    /// With no readings, the parser's defaults: every issue `reject`.
+    #[test]
+    fn no_readings_reject_every_issue() {
+        let r = Settings::default().readings.resolutions().unwrap();
+        assert!(r.is("calibrated-rounding", "reject"));
+        assert!(r.is("name-scope", "reject"));
+        assert!(Settings::default().readings.args().is_empty());
+    }
+
+    /// Readings are given to the parser as its flags.
+    #[test]
+    fn readings_become_the_parser_flags() {
+        let r = Readings::parse(
+            ["calibrated-rounding:half-up\nname-scope:local"],
+            ["element-namespace:yamcs"],
+        )
+        .unwrap();
+        assert_eq!(
+            r.args(),
+            vec![
+                "--resolve-open",
+                "calibrated-rounding:half-up",
+                "--resolve-open",
+                "name-scope:local",
+                "--match-implementation",
+                "element-namespace:yamcs",
+            ]
+        );
+    }
+
+    /// What the parser refuses is refused with its own message, which
+    /// names the flag and what it takes.
+    #[test]
+    fn readings_the_parser_refuses_are_refused() {
+        let cases: [(&str, &str, &str); 5] = [
+            ("no-such-issue:reject", "", "no issue 'no-such-issue'"),
+            (
+                "calibrated-rounding:sideways",
+                "",
+                "no resolution 'sideways'",
+            ),
+            ("calibrated-rounding", "", "is not issue:resolution"),
+            ("", "no-such-departure:yamcs", "no departure"),
+            ("", "element-namespace:nobody", "no implementation 'nobody'"),
+        ];
+        for (open, matched, says) in cases {
+            let e = Readings::parse([open], [matched]).unwrap_err();
+            assert!(e.contains(says), "{open} {matched}: {e}");
+            let flag = if open.is_empty() {
+                "--match-implementation"
+            } else {
+                "--resolve-open"
+            };
+            assert!(e.starts_with(flag), "{e}");
+        }
+        // A reading kept by hand that the parser refuses is kept as it
+        // is, and refused where it is used.
+        let s = Settings::parse("resolve-open=calibrated-rounding:sideways\n");
+        assert!(s.readings.resolutions().is_err());
     }
 }

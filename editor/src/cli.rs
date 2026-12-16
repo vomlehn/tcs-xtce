@@ -6,12 +6,18 @@ use std::process::ExitCode;
 use crate::convert::{convert, Answers};
 use crate::fetch::Missing;
 use crate::schema::Version;
+use crate::settings::Readings;
 use crate::tree::Document;
 use crate::validate::{check, Severity};
 
 /// What `tcs-xtcee --help` prints.
 const USAGE: &str = "\
-usage: tcs-xtcee [FILE...]             open the files in the editor
+usage: tcs-xtcee [--resolve-open ISSUE:READING[,...]]...
+                 [--match-implementation DEPARTURE:IMPLEMENTATION[,...]]...
+                 [FILE...]             open the files in the editor,
+                                       giving the tcs-xtce parser these
+                                       readings for this run in place of
+                                       those Tools > Readings keeps
        tcs-xtcee check FILE...         check each file against its XTCE
                                        version's schema
        tcs-xtcee --check FILE...       read each file as the editor opens
@@ -50,6 +56,111 @@ pub fn is_command(args: &[String]) -> bool {
         args.iter().map(String::as_str).find(|a| *a != "--download"),
         Some("check" | "--check" | "convert" | "sample" | "-h" | "--help")
     )
+}
+
+/// What a command line that opens the editor gives: its files, and the
+/// readings given in place of the kept ones, each flag's in place of the
+/// kept items of that flag.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Opening {
+    /// The files to open, the documents of one mission.
+    pub files: Vec<String>,
+    /// The `--resolve-open` values, if any were given.
+    pub resolve_open: Option<Vec<String>>,
+    /// The `--match-implementation` values, if any were given.
+    pub match_implementation: Option<Vec<String>>,
+}
+
+impl Opening {
+    /// Reads a command line that opens the editor.  A flag's value is the
+    /// next argument, or follows `=` in the same one, as tcs-xtce takes
+    /// it; after `--`, every argument is a file.
+    ///
+    /// # Arguments
+    ///
+    /// * `args` - The arguments, without the program's name.
+    ///
+    /// # Returns
+    ///
+    /// What they give.
+    ///
+    /// # Errors
+    ///
+    /// Says what is wrong: a flag with no value, or one the editor does
+    /// not know.
+    pub fn parse(args: &[String]) -> Result<Opening, String> {
+        let mut o = Opening::default();
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            if a == "--" {
+                o.files.extend(it.by_ref().cloned());
+                break;
+            }
+            let (flag, inline) = match a.split_once('=') {
+                Some((f, v)) if f.starts_with("--") => (f, Some(v)),
+                _ => (a.as_str(), None),
+            };
+            let list = match flag {
+                "--resolve-open" => &mut o.resolve_open,
+                "--match-implementation" => &mut o.match_implementation,
+                f if f.starts_with('-') && f.len() > 1 => {
+                    return Err(format!(
+                        "{a} is not an option tcs-xtcee knows; \
+                         tcs-xtcee --help lists them (give -- before a \
+                         file whose name starts with -)"
+                    ));
+                }
+                _ => {
+                    o.files.push(a.clone());
+                    continue;
+                }
+            };
+            let Some(v) =
+                inline.map(String::from).or_else(|| it.next().cloned())
+            else {
+                return Err(format!(
+                    "{flag} needs a value, such as {flag} {}",
+                    if flag == "--resolve-open" {
+                        "calibrated-rounding:half-up"
+                    } else {
+                        "DEPARTURE:IMPLEMENTATION"
+                    }
+                ));
+            };
+            list.get_or_insert_with(Vec::new).push(v);
+        }
+        Ok(o)
+    }
+
+    /// Gives the readings in effect: each flag's items as the command line
+    /// gives them, or, where it gives none, as kept.
+    ///
+    /// # Arguments
+    ///
+    /// * `kept` - The readings kept in the settings.
+    ///
+    /// # Returns
+    ///
+    /// The readings.
+    ///
+    /// # Errors
+    ///
+    /// The parser's message, if the command line gives readings and those
+    /// in effect are not ones it takes.
+    pub fn readings(&self, kept: &Readings) -> Result<Readings, String> {
+        if self.resolve_open.is_none() && self.match_implementation.is_none() {
+            return Ok(kept.clone());
+        }
+        let pick = |given: &Option<Vec<String>>, kept: &[String]| {
+            given.clone().unwrap_or_else(|| kept.to_vec())
+        };
+        let r = pick(&self.resolve_open, &kept.resolve_open);
+        let m = pick(&self.match_implementation, &kept.match_implementation);
+        Readings::parse(
+            r.iter().map(String::as_str),
+            m.iter().map(String::as_str),
+        )
+    }
 }
 
 /// Runs the command a command line gives.
@@ -384,5 +495,72 @@ mod tests {
                 ExitCode::FAILURE
             );
         }
+    }
+
+    /// Makes arguments from words.
+    ///
+    /// # Arguments
+    ///
+    /// * `words` - The words.
+    ///
+    /// # Returns
+    ///
+    /// The arguments.
+    fn args(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| w.to_string()).collect()
+    }
+
+    /// The readings flags are read in both of tcs-xtce's forms, among the
+    /// files, and `--` ends them.
+    #[test]
+    fn reads_the_readings_flags() {
+        let o = Opening::parse(&args(&[
+            "a.xtce",
+            "--resolve-open",
+            "calibrated-rounding:half-up",
+            "--resolve-open=name-scope:upward,path-scope:exact",
+            "--match-implementation=x:y",
+            "--",
+            "--b.xtce",
+        ]))
+        .unwrap();
+        assert_eq!(o.files, args(&["a.xtce", "--b.xtce"]));
+        assert_eq!(
+            o.resolve_open,
+            Some(args(&[
+                "calibrated-rounding:half-up",
+                "name-scope:upward,path-scope:exact"
+            ]))
+        );
+        assert_eq!(o.match_implementation, Some(args(&["x:y"])));
+        let e = Opening::parse(&args(&["--resolve-open"])).unwrap_err();
+        assert!(e.contains("needs a value"), "{e}");
+        let e = Opening::parse(&args(&["--resolveopen=a:b"])).unwrap_err();
+        assert!(e.contains("not an option"), "{e}");
+    }
+
+    /// Readings on the command line take the place of the kept ones, flag
+    /// by flag, and are refused as the parser refuses them.
+    #[test]
+    fn command_line_readings_replace_the_kept_ones() {
+        let kept =
+            Readings::parse(["name-scope:local"], ["element-namespace:yamcs"])
+                .unwrap();
+        let none = Opening::default();
+        assert_eq!(none.readings(&kept).unwrap(), kept);
+        let given = Opening {
+            resolve_open: Some(args(&["calibrated-rounding:half-up"])),
+            ..Opening::default()
+        };
+        let r = given.readings(&kept).unwrap();
+        assert_eq!(r.resolve_open, args(&["calibrated-rounding:half-up"]));
+        assert_eq!(r.match_implementation, kept.match_implementation);
+        let wrong = Opening {
+            resolve_open: Some(args(&["calibrated-rounding:sideways"])),
+            ..Opening::default()
+        };
+        let e = wrong.readings(&kept).unwrap_err();
+        assert!(e.contains("--resolve-open"), "{e}");
+        assert!(e.contains("sideways"), "{e}");
     }
 }

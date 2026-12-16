@@ -24,6 +24,7 @@ use std::process::Command;
 
 use crate::convert::{convert, Answers};
 use crate::schema::Version;
+use crate::settings::Readings;
 use crate::tree::Document;
 
 /// The program the tester runs with the generated codecs.  It is given the
@@ -130,9 +131,8 @@ pub struct Written {
     dir: tempfile::TempDir,
     /// The documents' files, in the mission's order.
     pub files: Vec<PathBuf>,
-    /// The `--resolve-open` readings the parser reads them with; none for
-    /// its defaults.
-    pub resolve_open: Vec<String>,
+    /// The readings the parser reads them with; none for its defaults.
+    pub readings: Readings,
 }
 
 impl Written {
@@ -145,9 +145,7 @@ impl Written {
     fn args(&self) -> Vec<String> {
         let mut args: Vec<String> =
             self.files.iter().map(|f| f.display().to_string()).collect();
-        for r in &self.resolve_open {
-            args.extend(["--resolve-open".into(), r.clone()]);
-        }
+        args.extend(self.readings.args());
         args
     }
 }
@@ -156,7 +154,9 @@ impl Written {
 ///
 /// # Arguments
 ///
-/// * `docs` - The documents and their file names, in the mission's order.
+/// * `docs`     - The documents and their file names, in the mission's
+///                order.
+/// * `readings` - The readings the parser is to read them with.
 ///
 /// # Returns
 ///
@@ -166,7 +166,10 @@ impl Written {
 ///
 /// Says why, if one cannot be converted to 1.3 without more information,
 /// or the files cannot be written.
-pub fn write(docs: &[(&str, &Document)]) -> Result<Written, String> {
+pub fn write(
+    docs: &[(&str, &Document)],
+    readings: &Readings,
+) -> Result<Written, String> {
     let dir = tempfile::Builder::new()
         .prefix("tcs-xtcee-")
         .tempdir()
@@ -199,7 +202,7 @@ pub fn write(docs: &[(&str, &Document)]) -> Result<Written, String> {
     Ok(Written {
         dir,
         files,
-        resolve_open: Vec::new(),
+        readings: readings.clone(),
     })
 }
 
@@ -529,10 +532,11 @@ mod tests {
     #[test]
     fn asks_the_parser() {
         let d = shipped("examples/housekeeping/housekeeping.xtce");
-        let mut m = write(&[("housekeeping.xtce", &d)]).unwrap();
         // Its calibrated values are rounded as its Makefile reads them
         // (undefined 14).
-        m.resolve_open.push("calibrated-rounding:half-up".into());
+        let half_up =
+            Readings::parse(["calibrated-rounding:half-up"], []).unwrap();
+        let m = write(&[("housekeeping.xtce", &d)], &half_up).unwrap();
         compile(&m).unwrap();
         let r = size_report(&m).unwrap();
         let l = layouts(&r);
@@ -553,5 +557,21 @@ mod tests {
         let text = t.decode("/Housekeeping/Status", &hex).unwrap();
         assert!(text.contains("28"), "{text}");
         assert!(t.decode("/Housekeeping/Status", "00").is_err());
+    }
+
+    /// A mission with calibrated integers is refused with no readings,
+    /// naming the flag, and compiles once the readings say how to round
+    /// them.
+    #[test]
+    fn a_calibrated_mission_compiles_once_its_rounding_is_read() {
+        let d = shipped("examples/housekeeping/housekeeping.xtce");
+        let none =
+            write(&[("housekeeping.xtce", &d)], &Readings::default()).unwrap();
+        let e = compile(&none).unwrap_err();
+        assert!(e.contains("--resolve-open calibrated-rounding"), "{e}");
+        let half_up =
+            Readings::parse(["calibrated-rounding:half-up"], []).unwrap();
+        let m = write(&[("housekeeping.xtce", &d)], &half_up).unwrap();
+        compile(&m).unwrap();
     }
 }

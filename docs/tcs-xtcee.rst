@@ -112,9 +112,11 @@ Each window shows:
   is required and what it is when not given.  Each element's and
   comment's row starts with a grip, six dots, by which it is dragged
   (`Dragging rows`_);
-* the problems: every schema error, and, as warnings, every reference
-  that names nothing in the open documents and every two definitions of
-  one name.  Picking one selects the element it is about;
+* the problems: every schema error; as an error, every reference whose
+  meaning the readings refuse (`Readings`_); and, as warnings, every
+  reference that names nothing in the open documents and every two
+  definitions of one name.  Picking one selects the element it is
+  about;
 * a Source tab, where the document's text can be edited and applied as
   a whole.
 
@@ -647,7 +649,8 @@ three seconds after it.
 With autosave on, a changed document is then written to its file.
 File > Autosave turns it off and on, and the setting is kept in
 ``~/.tcs/tcs-xtcee/settings``, where every TCS program keeps its own, with
-the list File > Open Recent offers (`Opening again, and leaving`_).  With it
+the list File > Open Recent offers (`Opening again, and leaving`_) and the
+readings Tools > Readings gives the parser (`Readings`_).  With it
 off, a changed document that has not been saved is kept in a recovery
 copy in ``~/.local/state/tcs-xtcee/`` (``$XDG_STATE_HOME`` if set), so
 that a crash loses at most the last seconds; the next time the document
@@ -781,8 +784,65 @@ Tools > Specification of this element
    element where the PDF viewer can (Evince can), asking first to
    download it the first time (`OMG's files`_).
 
+Tools > Readings
+   Shows and changes the readings the parser is given (`Readings`_).
+
 A mission in XTCE 1.1 or 1.2 is converted to 1.3 in memory for the
 parser's tools, which read 1.3; its files are not changed.
+
+Readings
+--------
+
+XTCE leaves some things open, and the tcs-xtce parser refuses what
+relies on one of them unless it is told how to read it, with
+``--resolve-open ISSUE:READING``; it copies another implementation's
+departure from XTCE only when asked to, with ``--match-implementation
+DEPARTURE:IMPLEMENTATION`` (`Resolving open issues
+<tcs-xtce.html#resolving-open-issues-resolve-open>`__, `Matching other
+implementations
+<tcs-xtce.html#matching-other-implementations-match-implementation>`__).
+The editor gives the parser the readings Tools > Readings shows,
+whenever it runs it: for Packet layout, and for Encode and decode.  A
+mission whose calibrated values are held as integers, for example, is
+refused until the readings say how to round them, such as
+``calibrated-rounding:half-up``.
+
+Tools > Readings shows the items of each flag, one a line, to change.
+OK takes them if the parser would, and keeps them in the settings file
+(`Saving, autosave and recovery`_), a line each, as
+``resolve-open=calibrated-rounding:half-up`` or
+``match-implementation=DEPARTURE:IMPLEMENTATION``; if the parser would
+not, the dialog stays open and says why under the items, marked **E**
+and in orange, with the parser's own message: an item not written
+``ISSUE:READING``, an issue or reading the parser does not know, or a
+departure given to both flags.  Cancel leaves the readings as they
+were.  With none, the default, every issue is read as ``reject``, as the
+parser reads it given no flags.
+
+The readings decide what a reference names, too, as the parser resolves
+it.  Whether an unqualified name is looked for in each SpaceSystem that
+encloses the reference's, as well as in its own, is ``name-scope``
+(``upward`` looks there, ``local`` doesn't); whether a relative path is
+looked for from each of them is ``path-scope`` (``upward`` does,
+``exact`` doesn't).  Under ``reject``, the default for both, a
+reference that names something only from an enclosing SpaceSystem is
+an error, marked **E**, with the parser's message naming the flag that
+relaxes it, and Find usages does not count it.
+
+The command line can give readings for one run, in place of the kept
+ones, in the parser's own syntax:
+
+.. code-block:: sh
+
+   tcs-xtcee --resolve-open calibrated-rounding:half-up FILE...
+   tcs-xtcee --resolve-open=name-scope:upward,path-scope:exact FILE...
+
+Each flag may be given more than once, and its items, given on the
+command line, take the place of the kept items of that flag; the kept
+ones are not changed.  The editor does not start if the parser would
+refuse them, and says why.  Kept readings the parser would refuse, as
+from a settings file edited by hand, are kept as they are, and the
+status line says what is wrong with them.
 
 Help
 ====
