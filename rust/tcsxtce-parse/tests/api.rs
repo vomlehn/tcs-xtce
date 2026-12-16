@@ -1268,7 +1268,11 @@ const RAW_U128: &str = r#"
 #[test]
 fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     let text = xtce::mission(RAW_U128, "");
-    let r = Resolutions::parse(["wide-calibration:double"]).unwrap();
+    let r = Resolutions::parse([
+        "wide-calibration:double",
+        "calibrated-rounding:half-up",
+    ])
+    .unwrap();
     let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
     // Peek's checksum is 7; it keeps the input it was given.
     let seen = std::sync::Arc::new(std::sync::Mutex::new(None));

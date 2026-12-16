@@ -892,7 +892,9 @@ class GivenInputsTest(unittest.TestCase):
             '<ParameterRefEntry parameterRef="U"/><ParameterRefEntry '
             'parameterRef="S"/></EntryList></SequenceContainer></ContainerSet>'
             '</TelemetryMetaData></SpaceSystem>').encode()
-        m = Mission([doc], resolve_open=["wide-calibration:double"])
+        m = Mission([doc],
+                    resolve_open=["wide-calibration:double",
+                                  "calibrated-rounding:half-up"])
         seen = []
         m.set_algorithm("Peek", lambda d, s, e, u: seen.append(u) or 7)
         p = m.container(m.top, "/Sat/P")

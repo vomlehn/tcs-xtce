@@ -9013,10 +9013,12 @@ The issues, each with its resolutions, the default first:
        own. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``calibrated-rounding``
      - ``reject``
-     - A float held as an integer without a calibrator is rejected; so is a
-       calibrated integer whose value can be negative, worked out exactly for a
-       polynomial calibrator over the raw values, and assumed of any other
-       calibrator.
+     - A float held as an integer, with a calibrator or without one, is
+       rejected; so is a calibrated integer whose value can be negative,
+       worked out exactly for a polynomial calibrator over the raw values,
+       and assumed of any other calibrator; and one whose raw value, through
+       the inverse of its calibrator, can be negative, where it is made 0
+       for an unsigned encoding or isn't whole.
    * -
      - ``half-up``
      - A value through a calibrator is rounded half up, with negatives 0 for an

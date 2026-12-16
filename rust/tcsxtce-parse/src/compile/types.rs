@@ -640,11 +640,65 @@ fn poly_of_raw(cal: &Calibrator) -> Option<Polynomial> {
     }
 }
 
+/// Gives the polynomial of the engineering value that a calibrator's
+/// inverse is, which encoding rounds into the raw value: the inverse of a
+/// polynomial of degree 1, or the curve of a calibrator read from the
+/// engineering value to the raw value (`command-calibrator:direct`).
+///
+/// # Arguments
+///
+/// * `cal` - The calibrator.
+///
+/// # Returns
+///
+/// The polynomial, or `None` if the calibrator isn't one, or can't be
+/// inverted, so that nothing is encoded through it.
+fn poly_of_eng(cal: &Calibrator) -> Option<Polynomial> {
+    match cal {
+        Calibrator::Poly(p) if p.invertible() => Some(Polynomial {
+            terms: vec![(-p.intercept() / p.slope(), 0), (1.0 / p.slope(), 1)],
+        }),
+        Calibrator::Direct(d) => match &*d.curve {
+            Calibrator::Poly(p) => Some(p.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Says whether the readings of undefined 14 can round apart the raw value
+/// encoding makes of an integer engineering value: where it can be
+/// negative, which one reading makes 0 for an unsigned encoding, and,
+/// for a signed one, where it can also be other than whole, which one
+/// reading rounds half up and another half away from zero.
+///
+/// # Arguments
+///
+/// * `q`   - The polynomial of the engineering value that gives the raw
+///           value.
+/// * `e`   - The integer encoding.
+/// * `elo` - The least engineering value.
+/// * `ehi` - The greatest engineering value.
+///
+/// # Returns
+///
+/// Whether they can.
+fn raw_rounded_apart(q: &Polynomial, e: &IntEnc, elo: f64, ehi: f64) -> bool {
+    let negative = !matches!(poly_min(q, elo, ehi), Some(m) if m >= 0.0);
+    // A polynomial with whole coefficients gives a whole value of one.
+    let whole = q.terms.iter().all(|(k, x)| *x >= 0 && k.fract() == 0.0);
+    negative && (!e.signed() || !whole)
+}
+
 /// Rejects, as `calibrated-rounding:reject` asks, a type whose values the
-/// readings of undefined 14 round differently: a float held as an integer
-/// without a calibrator, rounded towards zero by one and half away from zero by
-/// the other; a calibrated integer whose calibrated value can be
-/// negative, worked out exactly for a polynomial calibrator.
+/// readings of undefined 14 round differently: a float held as an integer,
+/// rounded towards zero by one and half away from zero by the other
+/// without a calibrator, and with one half up, negatives made 0 for an
+/// unsigned encoding, by one and half away from zero by the other; a
+/// calibrated integer whose calibrated value can be negative, worked out
+/// exactly for a polynomial calibrator, or whose raw value, through the
+/// calibrator's inverse, can be negative where one reading makes it 0 and
+/// another doesn't, or rounds a value that isn't whole apart.
 ///
 /// # Arguments
 ///
@@ -664,13 +718,31 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
             "a float held as an integer is rounded towards zero by one \
              reading and half away from zero by another",
         ),
+        ("float", Some(_)) => Some(
+            "a float held as an integer through a calibrator is rounded \
+             into its raw value half up, a negative value made 0 for an \
+             unsigned encoding, by one reading and half away from zero by \
+             another",
+        ),
         ("int", Some(c @ (Calibrator::Poly(_) | Calibrator::Direct(_))))
             if poly_of_raw(c).is_some() =>
         {
             let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
             let p = poly_of_raw(c).expect("a polynomial");
+            let (elo, elim) = eng_limits(vt);
+            let ehi = elim - 1;
             match poly_min(&p, f(&lo), f(&hi)) {
-                Some(m) if m >= 0.0 => None,
+                Some(m) if m >= 0.0 => match poly_of_eng(c) {
+                    Some(q) if raw_rounded_apart(&q, e, f(&elo), f(&ehi)) => {
+                        Some(
+                            "its raw value, through the inverse of its \
+                             calibrator, can be negative, which one reading \
+                             rounds half up, making it 0 for an unsigned \
+                             encoding, and another half away from zero",
+                        )
+                    }
+                    _ => None,
+                },
                 _ => Some(
                     "its calibrated value can be negative, which one \
                      reading rounds half up, making it 0 for an unsigned \

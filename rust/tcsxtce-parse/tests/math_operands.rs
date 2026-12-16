@@ -214,8 +214,9 @@ fn a_checksum_field_is_an_operand_as_received() {
     // ThisParameterOperand is Y's raw value (calibrator-this:raw).
     let m = Mission::read_from_with(
         [checksum_operand_doc().as_bytes()],
-        &Resolutions::parse(["calibrator-this:raw,check-span:to-field"])
-            .unwrap(),
+        &Resolutions::parse(["calibrator-this:raw,check-span:to-field,\
+             calibrated-rounding:half-up"])
+        .unwrap(),
     )
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());

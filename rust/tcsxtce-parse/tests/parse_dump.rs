@@ -339,7 +339,10 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
         &["examples/enum-labels/modes.xtce"],
         Some("unlisted-enum:runtime-error"),
     ),
-    (&["examples/housekeeping/housekeeping.xtce"], Some("")),
+    (
+        &["examples/housekeeping/housekeeping.xtce"],
+        Some("calibrated-rounding:half-up"),
+    ),
     (
         &["examples/simple-string/simple_string.xtce"],
         Some("string-size-includes:counted-in"),

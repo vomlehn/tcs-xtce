@@ -263,7 +263,11 @@ fn raw_values_pack_without_allocating() {
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
     );
-    let r = Resolutions::parse(["wide-calibration:double"]).unwrap();
+    let r = Resolutions::parse([
+        "wide-calibration:double",
+        "calibrated-rounding:half-up",
+    ])
+    .unwrap();
     let m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let slot = |name| m.entry(p, name).unwrap();
