@@ -7047,8 +7047,9 @@ packet is sent in the same whole bytes either way. The reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt>, which
 <tt class="docutils literal"><span class="pre">binary-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Yamcs reads
 and writes only the whole bytes of such a size, rounded down, which
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">binary-span:yamcs</span></tt> copies (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching
-other implementations: --match-implementation</a>).</p>
+loses the value's last bits, so <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">binary-span:yamcs</span></tt> refuses such data rather than copy it (see
+<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
 </li>
 </ol>
 </div>
@@ -11090,17 +11091,26 @@ given.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
-<td>Reads and writes binary data of a fixed size that isn't whole
-bytes as its whole bytes alone, its <tt class="docutils literal">SizeInBits</tt> divided by 8 and
-rounded down, as Yamcs does; the next entry starts after them. So a
-12-bit value is one byte, and the 4 bits after it belong to the
-next entry. Its value is whole bytes, so <tt class="docutils literal"><span class="pre">binary-partial</span></tt> doesn't
-arise. Checked in Yamcs's <tt class="docutils literal">DataEncodingDecoder.extractRawBinary</tt>
-and <tt class="docutils literal">DataEncodingEncoder.encodeRawBinary</tt>, at Yamcs
-5.14.3-SNAPSHOT (commit 36b935a, December 2026). Yamcs's other
-ways there are not copied: it refuses binary data that doesn't
-start on a byte boundary, and when encoding it cuts a value longer
-than the field and fills a shorter one out with zeros. Without it,
+<td>Yamcs reads and writes binary data of a fixed size that isn't
+whole bytes as its whole bytes alone, its <tt class="docutils literal">SizeInBits</tt> divided
+by 8 and rounded down, the next entry starting after them, so a
+12-bit value keeps only its first byte, and one of fewer than 8
+bits none. That loses the value's last bits without saying so,
+and tcs-xtce never copies behaviour that silently loses data, so
+under this departure such data is refused as unsupported, even
+though Yamcs takes it: make its <tt class="docutils literal">SizeInBits</tt> a multiple of 8, or
+leave the departure off. Where <tt class="docutils literal">SizeInBits</tt> is whole bytes,
+Yamcs loses nothing, and reads it as every reading of
+<a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a> does. So the departure changes nothing that is
+taken; it is kept to name Yamcs's behaviour, and to refuse what
+copying it would lose. Data whose size another value gives is not
+affected. Checked in Yamcs's
+<tt class="docutils literal">DataEncodingDecoder.extractRawBinary</tt> and
+<tt class="docutils literal">DataEncodingEncoder.encodeRawBinary</tt>, at Yamcs 5.14.3-SNAPSHOT
+(commit 36b935a, December 2026). Yamcs's other ways there are not
+copied: it refuses binary data that doesn't start on a byte
+boundary, and when encoding it cuts a value longer than the field
+and fills a shorter one out with zeros. Without it,
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span</span></tt> says how many bits such data
 occupies (<a class="reference internal" href="#reading-incomplete-6">reading-incomplete-6</a>); the two can't both be given.</td>
 </tr>
@@ -11177,9 +11187,10 @@ page names it.</p>
 </tr>
 <tr><td>Strings and binary on byte boundaries; a size tag's byte order</td>
 <td>Places strings and binary anywhere, and doesn't copy the size
-tag's order. Copies its reading of binary data that isn't whole
-bytes as its whole bytes alone, rounded down, with
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">binary-span:yamcs</span></tt>.</td>
+tag's order. Doesn't copy its reading of binary data that isn't
+whole bytes as its whole bytes alone, rounded down, which loses
+the value's last bits; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">binary-span:yamcs</span></tt> refuses such data instead.</td>
 </tr>
 <tr><td>Character sets and byte order marks</td>
 <td>Takes Yamcs's reading of the open point, which of the mark and

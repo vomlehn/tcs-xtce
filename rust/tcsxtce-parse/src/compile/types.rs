@@ -4177,8 +4177,9 @@ impl Compiler<'_> {
     /// Unsupported, if its size is -1, which XTCE gives no meaning
     /// (undefined 52), unless `negative-size:rest-of-packet` reads it as Yamcs
     /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
-    /// reads it (undefined 5) or `--match-implementation binary-span:yamcs`
-    /// rounds it down to whole bytes; invalid if it is otherwise negative.
+    /// reads it (undefined 5), or under `--match-implementation
+    /// binary-span:yamcs`, where Yamcs would lose its last bits; invalid if
+    /// it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -4222,10 +4223,20 @@ impl Compiler<'_> {
                 {
                     // --match-implementation binary-span:yamcs: Yamcs
                     // reads and writes the size's whole bytes alone,
-                    // rounded down, and the next entry starts after them;
-                    // so the value is whole bytes, and binary-partial
-                    // doesn't arise.
-                    return Ok(BinaryEnc::new(bits / 8 * 8));
+                    // rounded down, which drops the value's last bits.
+                    // tcs-xtce never copies what loses data silently, so
+                    // only whole bytes, where Yamcs loses nothing, are
+                    // taken.
+                    return unsupported(format!(
+                        "{where_}: binary data of {bits} bits, not whole \
+                         bytes, under --match-implementation \
+                         binary-span:yamcs, which copies Yamcs; but Yamcs \
+                         reads and writes only SizeInBits/8 whole bytes, \
+                         rounded down, which would lose the value's last \
+                         {} bits, so tcs-xtce refuses it: make SizeInBits \
+                         a multiple of 8, or leave the departure off",
+                        bits % 8
+                    ));
                 }
                 if bits % 8 != 0 && self.resolve.is("binary-partial", "reject")
                 {

@@ -1266,19 +1266,19 @@ fn binary_span_places_what_follows() {
 }
 
 #[test]
-fn binary_span_copies_yamcs_on_request() {
+fn binary_span_yamcs_refuses_what_it_would_lose() {
     // --match-implementation binary-span:yamcs: Yamcs reads and writes
-    // the 12 bits' whole byte alone, and Y follows it.
+    // the 12 bits' whole byte alone, AB, losing the last 4 bits, C, so
+    // the run-time codec refuses the value rather than copy it.
     let text = spanned(true, "");
     let mut r =
         tcsxtce_parse::resolve::Resolutions::parse([xtce::TCSXTCE_0]).unwrap();
     r.match_implementations(["binary-span:yamcs"]).unwrap();
-    let m =
+    let got =
         tcsxtce_parse::dynxtce::Mission::read_from_with([text.as_bytes()], &r)
-            .unwrap();
-    let got = unpacked_xy(&m, &[0xab, 0xc0, 0x5d]);
-    assert_eq!(got, Ok(("Binary([171])".into(), "Int(192)".into())));
-    assert_eq!(packed_xy(&m, &[0xab], 0x5d), [0xab, 0x5d]);
+            .map(|m| m.unsupported().join("\n"))
+            .unwrap_or_else(|e| e.to_string());
+    assert!(got.contains("would lose the value's last 4 bits"), "{got}");
 }
 
 #[test]
