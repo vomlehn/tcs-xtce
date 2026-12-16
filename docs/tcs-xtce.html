@@ -5183,10 +5183,11 @@ core; cost: small.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-context-count:count-per-context</span></tt>, a reading
 of <a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a> in which each alarm definition counts only
 the samples it judges, as the Green Book's 4.3.2.3.4 (p. 4-53) gives
-each context alarm a state of its own. It waits on a decision:
-whether a context's run pauses or starts again while another context
-applies. Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses an alarm
-the readings differ on and <tt class="docutils literal"><span class="pre">one-count</span></tt> keeps one count per
+each context alarm a state of its own. With it comes <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-run:reject|pause|reset</span></tt>, default <tt class="docutils literal">reject</tt>, for whether a
+context's run pauses or starts again while another context applies
+(<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses
+an alarm the readings differ on and <tt class="docutils literal"><span class="pre">one-count</span></tt> keeps one count per
 parameter. Evidence: none; not core; cost: small.</li>
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
 neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
@@ -6883,6 +6884,26 @@ such as <tt class="docutils literal">/T</tt>. tcs-xtce 0 left such a reference u
 in the document, which <tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
 give too; that isn't a reading of its own, as it differs from
 <tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="89">
+<li><p id="reading-undefined-89"><strong>A context's run of alarm samples while another context applies</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). tcs-xtce has no reading yet. The issue arises
+only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-context-count:count-per-context</span></tt>,
+a reading of <a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a> that is not implemented (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>); it comes with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-run:reject|pause|reset</span></tt>. By default,
+<tt class="docutils literal"><span class="pre">context-run:reject</span></tt>, an alarm is to be refused as unsupported
+where it has more than one definition (two or more <tt class="docutils literal">ContextAlarm</tt>
+elements, or a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>) and any of
+them has <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> above 1, as only
+there do the readings differ: a definition whose counts are all 1
+never has a run longer than one sample. Under <tt class="docutils literal"><span class="pre">context-run:pause</span></tt>
+a definition's run keeps its count while another definition judges
+the samples, and goes on from it when its context applies again;
+under <tt class="docutils literal"><span class="pre">context-run:reset</span></tt> it starts again from zero each time its
+context applies again. Both are tcs-xtce's own readings, as XTCE
+says nothing of it.</p>
 </li>
 </ol>
 </div>

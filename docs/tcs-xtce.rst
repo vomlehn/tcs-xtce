@@ -4912,10 +4912,11 @@ Low priority
    * ``--resolve-open alarm-context-count:count-per-context``, a reading
      of `contradictory 83`_ in which each alarm definition counts only
      the samples it judges, as the Green Book's 4.3.2.3.4 (p. 4-53) gives
-     each context alarm a state of its own. It waits on a decision:
-     whether a context's run pauses or starts again while another context
-     applies. Until then, ``alarm-context-count:reject`` refuses an alarm
-     the readings differ on and ``one-count`` keeps one count per
+     each context alarm a state of its own. With it comes ``--resolve-open
+     context-run:reject|pause|reset``, default ``reject``, for whether a
+     context's run pauses or starts again while another context applies
+     (`undefined 89`_). Until then, ``alarm-context-count:reject`` refuses
+     an alarm the readings differ on and ``one-count`` keeps one count per
      parameter. Evidence: none; not core; cost: small.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
@@ -6731,6 +6732,26 @@ Alarms, algorithms and names
     give too; that isn't a reading of its own, as it differs from
     ``reject`` only in the kind of refusal.
 
+89. .. _reading-undefined-89:
+
+    **A context's run of alarm samples while another context applies**
+    (`undefined 89`_). tcs-xtce has no reading yet. The issue arises
+    only under ``--resolve-open alarm-context-count:count-per-context``,
+    a reading of `contradictory 83`_ that is not implemented (see `Not
+    implemented`_); it comes with ``--resolve-open
+    context-run:reject|pause|reset``. By default,
+    ``context-run:reject``, an alarm is to be refused as unsupported
+    where it has more than one definition (two or more ``ContextAlarm``
+    elements, or a ``ContextAlarm`` and a ``DefaultAlarm``) and any of
+    them has ``minViolations`` or ``minConformance`` above 1, as only
+    there do the readings differ: a definition whose counts are all 1
+    never has a run longer than one sample. Under ``context-run:pause``
+    a definition's run keeps its count while another definition judges
+    the samples, and goes on from it when its context applies again;
+    under ``context-run:reset`` it starts again from zero each time its
+    context applies again. Both are tcs-xtce's own readings, as XTCE
+    says nothing of it.
+
 Incomplete
 ----------
 
@@ -8366,6 +8387,7 @@ Alarms, algorithms and names
 .. _undefined 86: xtce-issues.html#undefined-86
 .. _undefined 87: xtce-issues.html#undefined-87
 .. _undefined 88: xtce-issues.html#undefined-88
+.. _undefined 89: xtce-issues.html#undefined-89
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
