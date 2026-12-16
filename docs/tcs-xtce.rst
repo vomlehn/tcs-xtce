@@ -11677,7 +11677,8 @@ Requirements
   ``make size-report``, which compares their sizes; any clang no newer than the
   LLVM of rustc (``rustc -vV``), since rustc's own linker joins the two;
 * ``rst2html`` (python3-docutils) and ``pandoc`` for the pages ``make test``
-  checks;
+  checks, and Doxygen for the C and C++ program documentation, which
+  ``make test`` makes to check that no documentation tool warns;
 * a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,
   0.15.0 or later, beside this one: ``make test``'s page and name checks,
   installing and packaging all use it;
@@ -11740,6 +11741,7 @@ Building
    make samples-check         # check against public XTCE documents
    make fmt                   # format the Rust and Python code
    make html                  # remake the HTML pages of the documents
+   make doc-check             # fail where rustdoc, Doxygen or pydoc warns
    make clean                 # remove what was built
 
 If the build stops, `Building tcs-xtce from source

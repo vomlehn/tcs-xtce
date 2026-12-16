@@ -38,7 +38,8 @@ index.html: README.md
 .PHONY: embedded-docs
 embedded-docs:
 	rm -rf rust/target/doc $(DOC_DIR)/rust-ccsds
-	cd rust && $(CARGO) doc --no-deps --lib --target-dir target
+	cd rust && RUSTDOCFLAGS="$$RUSTDOCFLAGS -D warnings" \
+	    $(CARGO) doc --no-deps --lib --target-dir target
 	mkdir -p $(DOC_DIR)
 	cp -R rust/target/doc $(DOC_DIR)/rust-ccsds
 

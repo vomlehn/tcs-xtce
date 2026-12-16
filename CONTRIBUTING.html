@@ -344,8 +344,13 @@ in Python. <code>tests/doc_headers.py</code> (part of
 <code>make test</code>, or <code>make doc-headers</code> alone) gives
 the exact formats and the exemptions, such as tests and trait
 implementations, and names each function whose header is missing or
-wrong. The generators write such a header for every function they
-emit.</p>
+wrong. The generators write such a header for every function they emit.
+<code>make doc-check</code> (part of <code>make test</code>) makes the
+program documentation from these comments with rustdoc, Doxygen and
+pydoc and fails on any warning they give, such as a link to an item that
+isn’t there, or a public item’s documentation linking a private one,
+which the published pages leave out: say what the private item does in
+words instead.</p>
 <p><strong>C and C++ headers are named with their library’s
 prefix</strong>, <code>tcsxtce</code> (the packet runtime,
 <code>libtcsxtce</code>, and <code>libtcsxtce-parse</code>, which share

@@ -99,6 +99,11 @@ and `@return` in C and C++, and PEP 257 docstrings in Google's style
 gives the exact formats and the exemptions, such as tests and trait
 implementations, and names each function whose header is missing or
 wrong. The generators write such a header for every function they emit.
+`make doc-check` (part of `make test`) makes the program documentation
+from these comments with rustdoc, Doxygen and pydoc and fails on any
+warning they give, such as a link to an item that isn't there, or a
+public item's documentation linking a private one, which the published
+pages leave out: say what the private item does in words instead.
 
 **C and C++ headers are named with their library's prefix**, `tcsxtce`
 (the packet runtime, `libtcsxtce`, and `libtcsxtce-parse`, which share
