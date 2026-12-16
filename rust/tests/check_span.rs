@@ -160,8 +160,11 @@ fn reject_refuses_where_the_readings_differ() {
 /// The mission.
 fn runtime(flags: &str) -> dynxtce::Mission {
     let r = Resolutions::parse(flags.split(',')).unwrap();
-    dynxtce::Mission::read_from_with([doc().as_bytes()], &r)
-        .unwrap_or_else(|e| panic!("{flags}: {e}"))
+    dynxtce::Mission::read_from_with(
+        [("check-span.xtce", doc().as_bytes())],
+        &r,
+    )
+    .unwrap_or_else(|e| panic!("{flags}: {e}"))
 }
 
 /// Decodes each packet with the run-time codec, checks its values and

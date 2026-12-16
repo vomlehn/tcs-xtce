@@ -610,7 +610,7 @@ fn two_sums(s: &str) -> String {
 fn exclude_field_refuses_what_it_cant_leave_out() {
     let refused = |text: &str, flags: &[&'static str]| {
         let r = Resolutions::parse(flags.iter().copied()).unwrap();
-        match Mission::read_from_with([text.as_bytes()], &r) {
+        match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
             Ok(_) => panic!("{flags:?}: read"),
             Err(e) => e.to_string(),
         }
