@@ -500,9 +500,11 @@ come from this editor has no notes, and is pasted as it is.</p>
 </dd>
 <dt><tt class="docutils literal">refs</tt></dt>
 <dd>The references between definitions, resolved by the parser's rule
-(<tt class="docutils literal">candidates</tt> in <tt class="docutils literal"><span class="pre">tcsxtce_parse::compile</span></tt>), so the editor and the
-parser agree about what a mission means; its tests hold it to the
-shipped missions, which the parser builds.</dd>
+(<tt class="docutils literal">scoped</tt> in <tt class="docutils literal"><span class="pre">tcsxtce_parse::compile</span></tt>, which the parser's
+references and its run-time lookups use too) under the readings the
+parser is given, so the editor and the parser agree about what a
+mission means and what it refuses; its tests hold it to the shipped
+missions, which the parser builds.</dd>
 <dt><tt class="docutils literal">convert</tt></dt>
 <dd>A version at a time.  The rules were made by comparing the three
 schemas element by element and attribute by attribute -- 1,330

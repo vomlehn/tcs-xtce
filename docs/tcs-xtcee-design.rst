@@ -145,9 +145,11 @@ the TCS ground programs' are.  Its parts, each a module of the
 
 ``refs``
    The references between definitions, resolved by the parser's rule
-   (``candidates`` in ``tcsxtce_parse::compile``), so the editor and the
-   parser agree about what a mission means; its tests hold it to the
-   shipped missions, which the parser builds.
+   (``scoped`` in ``tcsxtce_parse::compile``, which the parser's
+   references and its run-time lookups use too) under the readings the
+   parser is given, so the editor and the parser agree about what a
+   mission means and what it refuses; its tests hold it to the shipped
+   missions, which the parser builds.
 
 ``convert``
    A version at a time.  The rules were made by comparing the three

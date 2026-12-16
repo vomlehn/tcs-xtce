@@ -112,9 +112,11 @@ Each window shows:
   is required and what it is when not given.  Each element's and
   comment's row starts with a grip, six dots, by which it is dragged
   (`Dragging rows`_);
-* the problems: every schema error, and, as warnings, every reference
-  that names nothing in the open documents and every two definitions of
-  one name.  Picking one selects the element it is about;
+* the problems: every schema error; as an error, every reference whose
+  meaning the readings refuse (`Readings`_); and, as warnings, every
+  reference that names nothing in the open documents and every two
+  definitions of one name.  Picking one selects the element it is
+  about;
 * a Source tab, where the document's text can be edited and applied as
   a whole.
 
@@ -816,6 +818,16 @@ and in orange, with the parser's own message: an item not written
 departure given to both flags.  Cancel leaves the readings as they
 were.  With none, the default, every issue is read as ``reject``, as the
 parser reads it given no flags.
+
+The readings decide what a reference names, too, as the parser resolves
+it.  Whether an unqualified name is looked for in each SpaceSystem that
+encloses the reference's, as well as in its own, is ``name-scope``
+(``upward`` looks there, ``local`` doesn't); whether a relative path is
+looked for from each of them is ``path-scope`` (``upward`` does,
+``exact`` doesn't).  Under ``reject``, the default for both, a
+reference that names something only from an enclosing SpaceSystem is
+an error, marked **E**, with the parser's message naming the flag that
+relaxes it, and Find usages does not count it.
 
 The command line can give readings for one run, in place of the kept
 ones, in the parser's own syntax:

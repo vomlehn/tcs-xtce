@@ -34,6 +34,7 @@ use crate::refs::{Index, Loc};
 use crate::save::save;
 use crate::tree::{Document, Id, Node, DOCUMENT};
 use crate::validate::{check, Problem, Report, Severity};
+use tcsxtce_parse::resolve::Resolutions;
 
 /// One step of a document's history.
 #[derive(Debug, Clone)]
@@ -632,7 +633,18 @@ impl Session {
     /// Makes the index of references again.
     fn reindex(&mut self) {
         let docs: Vec<&Document> = self.docs.iter().map(|o| &o.doc).collect();
-        self.index = Index::of(&docs);
+        self.index = Index::of(&docs, &self.index.resolve);
+    }
+
+    /// Resolves the references by other readings, as the parser is given
+    /// them, and makes the index again.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolve` - The readings.
+    pub fn set_resolutions(&mut self, resolve: Resolutions) {
+        self.index.resolve = resolve;
+        self.reindex();
     }
 
     /// Everything wrong with a document: its schema errors, and the

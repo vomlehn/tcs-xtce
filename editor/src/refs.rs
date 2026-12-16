@@ -9,10 +9,16 @@
 //! is `PUS`.
 //!
 //! How a reference finds what it names is the parser's rule,
-//! [`tcsxtce_parse::compile::candidates`], which the editor uses so that
-//! it and the parser agree about what a document means: an absolute path
+//! [`tcsxtce_parse::compile::scoped`], which the editor uses so that it
+//! and the parser agree about what a document means: an absolute path
 //! from a root, a relative path with `.` and `..`, or a name looked up in
-//! the reference's SpaceSystem and then in each one enclosing it.
+//! the reference's SpaceSystem, under the readings the parser is given
+//! (Tools > Readings).  XTCE leaves open whether an unqualified name is
+//! looked for in each SpaceSystem enclosing the reference's too
+//! (`--resolve-open name-scope`, contradictory 29), and whether a relative
+//! path is (`path-scope`, undefined 91); under `reject`, the default, one
+//! found only so is an error, as the parser refuses it, with the
+//! parser's message naming the flag.
 //!
 //! The schema cannot say whether a reference names anything, so one that
 //! names nothing is a warning, not an error: a mission's documents may be
@@ -20,7 +26,8 @@
 
 use std::collections::HashMap;
 
-use tcsxtce_parse::compile::candidates;
+use tcsxtce_parse::compile::{scope_refusal, scoped, Scoped};
+use tcsxtce_parse::resolve::Resolutions;
 
 use crate::tree::{Document, Element, Id};
 use crate::validate::{Problem, Severity};
@@ -149,11 +156,19 @@ pub struct Ref {
     pub space: Vec<String>,
     /// The definition it names, by its index in [`Index::defs`], if any.
     pub target: Option<usize>,
+    /// Why the readings refuse what it names, if they do: it names a
+    /// definition only from a SpaceSystem enclosing its own, which
+    /// `--resolve-open name-scope:reject` or `path-scope:reject` refuses.
+    /// The parser's message, naming the flag.
+    pub refused: Option<String>,
 }
 
 /// Every definition and reference in a mission.
 #[derive(Debug, Clone, Default)]
 pub struct Index {
+    /// The readings references are resolved by, as the parser is given
+    /// them; the parser's defaults, every issue `reject`, by default.
+    pub resolve: Resolutions,
     /// The definitions, in document order.
     pub defs: Vec<Def>,
     /// Each definition's index in `defs`, by its kind and key.
@@ -171,21 +186,42 @@ impl Index {
     ///
     /// # Arguments
     ///
-    /// * `docs` - The documents, in the order the mission lists them.
+    /// * `docs`    - The documents, in the order the mission lists them.
+    /// * `resolve` - The readings the parser is given, by which the
+    ///               references are resolved.
     ///
     /// # Returns
     ///
     /// The index, every reference resolved where it can be.
-    pub fn of(docs: &[&Document]) -> Index {
-        let mut ix = Index::default();
+    pub fn of(docs: &[&Document], resolve: &Resolutions) -> Index {
+        let mut ix = Index {
+            resolve: resolve.clone(),
+            ..Index::default()
+        };
         for (d, doc) in docs.iter().enumerate() {
             let root = doc.root();
             ix.space(d, root, &mut Vec::new(), false);
         }
         for i in 0..ix.refs.len() {
             let r = &ix.refs[i];
-            let t = ix.resolve(&r.text, &r.space, r.kind);
-            ix.refs[i].target = t;
+            let (target, refused) = match ix.lookup(&r.text, &r.space, r.kind) {
+                Scoped::Found(t) => (Some(t), None),
+                Scoped::Refused { tag, tried, value } => {
+                    let text = base_of(r.text.trim(), r.kind);
+                    let why = scope_refusal(
+                        tag,
+                        r.kind.word(),
+                        text,
+                        &r.space,
+                        &tried,
+                        &ix.defs[value].key,
+                    );
+                    (None, Some(why))
+                }
+                Scoped::Missing(_) => (None, None),
+            };
+            ix.refs[i].target = target;
+            ix.refs[i].refused = refused;
         }
         ix
     }
@@ -269,6 +305,7 @@ impl Index {
                     kind,
                     space: path.clone(),
                     target: None,
+                    refused: None,
                 });
             }
         }
@@ -285,6 +322,7 @@ impl Index {
                 kind: Kind::MetaCommand,
                 space: path.clone(),
                 target: None,
+                refused: None,
             });
         }
         for c in e.elements() {
@@ -321,7 +359,7 @@ impl Index {
         }
     }
 
-    /// Finds what a reference names, by the parser's rule.
+    /// Looks a reference up by the parser's rule, under the readings.
     ///
     /// # Arguments
     ///
@@ -331,17 +369,47 @@ impl Index {
     ///
     /// # Returns
     ///
-    /// The definition's index in [`Index::defs`], or `None`.
+    /// The definition's index in [`Index::defs`], whether the readings
+    /// refuse it, or that it names nothing.
+    fn lookup(
+        &self,
+        text: &str,
+        space: &[String],
+        kind: Kind,
+    ) -> Scoped<usize> {
+        let text = base_of(text.trim(), kind);
+        scoped(
+            text,
+            space,
+            self.resolve.get("name-scope"),
+            self.resolve.get("path-scope"),
+            |key| self.by_key.get(&(kind, key.clone())).copied(),
+        )
+    }
+
+    /// Finds what a reference names, by the parser's rule, under the
+    /// readings.
+    ///
+    /// # Arguments
+    ///
+    /// * `text`  - The reference.
+    /// * `space` - The SpaceSystem it is written in.
+    /// * `kind`  - What kind of definition it names.
+    ///
+    /// # Returns
+    ///
+    /// The definition's index in [`Index::defs`], or `None` if it names
+    /// nothing or the readings refuse what it names.
     pub fn resolve(
         &self,
         text: &str,
         space: &[String],
         kind: Kind,
     ) -> Option<usize> {
-        let text = base_of(text.trim(), kind);
-        candidates(text, space)
-            .into_iter()
-            .find_map(|key| self.by_key.get(&(kind, key)).copied())
+        match self.lookup(text, space, kind) {
+            Scoped::Found(t) => Some(t),
+            _ => None,
+        }
     }
 
     /// The references that name a definition.
@@ -370,8 +438,10 @@ impl Index {
         self.defs.iter().position(|d| d.loc == loc)
     }
 
-    /// The warnings about one document's references and definitions:
-    /// references that name nothing, and two definitions of one name.
+    /// The problems with one document's references and definitions:
+    /// as errors, references whose meaning the readings refuse; as
+    /// warnings, references that name nothing, and two definitions of one
+    /// name.
     ///
     /// # Arguments
     ///
@@ -383,6 +453,15 @@ impl Index {
     pub fn problems(&self, doc: usize) -> Vec<Problem> {
         let mut out = Vec::new();
         for r in self.refs.iter().filter(|r| r.loc.doc == doc) {
+            if let Some(why) = &r.refused {
+                out.push(Problem {
+                    id: r.loc.id,
+                    attr: r.attr.clone(),
+                    severity: Severity::Error,
+                    message: why.clone(),
+                });
+                continue;
+            }
             let member = r.kind == Kind::Parameter
                 && self.members.contains(base_of(&r.text, r.kind));
             if r.target.is_none() && !r.text.is_empty() && !member {
@@ -483,7 +562,7 @@ mod tests {
         let docs: Vec<Document> =
             texts.iter().map(|t| Document::parse(t).unwrap()).collect();
         let refs: Vec<&Document> = docs.iter().collect();
-        let ix = Index::of(&refs);
+        let ix = Index::of(&refs, &Resolutions::default());
         (docs, ix)
     }
 
@@ -565,12 +644,118 @@ mod tests {
                 })
                 .collect();
             let refs: Vec<&Document> = docs.iter().collect();
-            let ix = Index::of(&refs);
+            let ix = Index::of(&refs, &Resolutions::default());
             assert!(!ix.refs.is_empty());
             for (d, name) in set.iter().enumerate() {
                 let p = ix.problems(d);
                 assert!(p.is_empty(), "{name}: {p:?}");
             }
         }
+    }
+
+    /// A mission whose `/S/In` names `d`, in `/S`, unqualified, and
+    /// `X/t`, in `/S/X`, by a relative path, both found only from the
+    /// SpaceSystem enclosing it, indexed under some readings.
+    ///
+    /// # Arguments
+    ///
+    /// * `readings` - The `--resolve-open` items.
+    ///
+    /// # Returns
+    ///
+    /// The index.
+    fn scoped(readings: &[&str]) -> Index {
+        let doc = Document::parse(
+            "<SpaceSystem name=\"S\"><TelemetryMetaData><ParameterTypeSet>\
+             <IntegerParameterType name=\"d\"/></ParameterTypeSet>\
+             </TelemetryMetaData>\
+             <SpaceSystem name=\"X\"><TelemetryMetaData><ParameterTypeSet>\
+             <IntegerParameterType name=\"t\"/></ParameterTypeSet>\
+             </TelemetryMetaData></SpaceSystem>\
+             <SpaceSystem name=\"In\"><TelemetryMetaData><ParameterSet>\
+             <Parameter name=\"a\" parameterTypeRef=\"d\"/>\
+             <Parameter name=\"b\" parameterTypeRef=\"X/t\"/>\
+             </ParameterSet></TelemetryMetaData></SpaceSystem>\
+             </SpaceSystem>",
+        )
+        .unwrap();
+        let r = Resolutions::parse(readings.iter().copied()).unwrap();
+        Index::of(&[&doc], &r)
+    }
+
+    /// What each reference names, by its definition's key.
+    ///
+    /// # Arguments
+    ///
+    /// * `ix` - The index.
+    ///
+    /// # Returns
+    ///
+    /// For each reference, its target's key joined by `/`, if any.
+    fn targets(ix: &Index) -> Vec<Option<String>> {
+        ix.refs
+            .iter()
+            .map(|r| r.target.map(|t| ix.defs[t].key.join("/")))
+            .collect()
+    }
+
+    /// Under reject, the default, a name or path found only from an
+    /// enclosing SpaceSystem names nothing and is an error, with the
+    /// parser's message naming the flag.
+    #[test]
+    fn reject_refuses_what_is_found_only_from_an_enclosing_space_system() {
+        let ix = scoped(&[]);
+        assert_eq!(targets(&ix), [None, None]);
+        let p = ix.problems(0);
+        assert_eq!(p.len(), 2, "{p:?}");
+        assert!(p.iter().all(|p| p.severity == Severity::Error), "{p:?}");
+        assert!(
+            p[0].message.contains("--resolve-open name-scope:reject"),
+            "{}",
+            p[0].message
+        );
+        assert!(p[0].message.contains("/S/d"), "{}", p[0].message);
+        assert!(
+            p[1].message.contains("--resolve-open path-scope:reject"),
+            "{}",
+            p[1].message
+        );
+        assert!(p[1].message.contains("/S/X/t"), "{}", p[1].message);
+    }
+
+    /// Under upward, each is found in the enclosing SpaceSystem.
+    #[test]
+    fn upward_finds_them_in_the_enclosing_space_system() {
+        let ix = scoped(&["name-scope:upward", "path-scope:upward"]);
+        assert_eq!(
+            targets(&ix),
+            [Some("S/d".to_string()), Some("S/X/t".to_string())]
+        );
+        assert!(ix.problems(0).is_empty(), "{:?}", ix.problems(0));
+    }
+
+    /// Under name-scope:local and path-scope:exact, each is looked for
+    /// only from its own SpaceSystem, so names nothing: a warning.
+    #[test]
+    fn local_and_exact_look_only_where_they_are_written() {
+        let ix = scoped(&["name-scope:local", "path-scope:exact"]);
+        assert_eq!(targets(&ix), [None, None]);
+        let p = ix.problems(0);
+        assert_eq!(p.len(), 2, "{p:?}");
+        assert!(p.iter().all(|p| p.severity == Severity::Warning), "{p:?}");
+        assert!(p[0].message.contains("names no"), "{}", p[0].message);
+    }
+
+    /// The readings are kept apart: an issue's reading changes only the
+    /// references it is about.
+    #[test]
+    fn each_reading_changes_only_its_own_references() {
+        let ix = scoped(&["name-scope:upward"]);
+        assert_eq!(targets(&ix), [Some("S/d".to_string()), None]);
+        let p = ix.problems(0);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(p[0].message.contains("path-scope"), "{}", p[0].message);
+        let ix = scoped(&["path-scope:upward"]);
+        assert_eq!(targets(&ix), [None, Some("S/X/t".to_string())]);
     }
 }

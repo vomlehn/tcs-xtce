@@ -49,7 +49,7 @@ use std::sync::Arc;
 use crate::compile::commands::mc_node_key;
 use crate::compile::types::member_path;
 use crate::compile::{
-    candidates_with, qname, Compiler, SourceDocument, TypeTable,
+    qname, scoped, Compiler, Scoped, SourceDocument, TypeTable,
 };
 use crate::dump::Shared;
 use crate::model::Records;
@@ -2294,33 +2294,6 @@ impl Mission {
         Ok(&self.spaces[base.index])
     }
 
-    /// Lists the keys a path from a base may name, as the documents' own
-    /// references are resolved: an unqualified name is looked for in each
-    /// enclosing SpaceSystem too under the `--resolve-open name-scope` the
-    /// mission was read with, unless that is `local` (contradictory 29),
-    /// and a relative path is under its `path-scope`, unless that is
-    /// `exact` (undefined 91); from the top, a relative path means what it
-    /// means as an absolute one.
-    ///
-    /// # Arguments
-    ///
-    /// * `base` - The key of the base SpaceSystem.
-    /// * `path` - The path.
-    ///
-    /// # Returns
-    ///
-    /// The keys, the first to try first.
-    fn tries(&self, base: &Key, path: &str) -> Vec<Key> {
-        let p = path.trim();
-        let names = self.reading("name-scope") != "local";
-        let paths = self.reading("path-scope") != "exact";
-        if base.is_empty() && !p.starts_with('/') {
-            candidates_with(&format!("/{p}"), base, names, paths)
-        } else {
-            candidates_with(p, base, names, paths)
-        }
-    }
-
     /// Gives the `--resolve-open` reading of an issue the mission was
     /// read with.
     ///
@@ -2363,20 +2336,30 @@ impl Mission {
         what: &'static str,
         found: impl Fn(&Key) -> Option<T>,
     ) -> Result<T, LookupError> {
-        let tries = self.tries(base, path);
-        let unqualified = !path.trim().contains('/');
-        for (i, k) in tries.iter().enumerate() {
-            let Some(t) = found(k) else {
-                continue;
-            };
-            // Under name-scope:reject an unqualified name, and under
-            // path-scope:reject a relative path, found only from a
-            // SpaceSystem enclosing the base is refused, as reading the
-            // documents refuses one (contradictory 29, undefined 91).
-            let refusal = match unqualified {
-                _ if i == 0 => None,
-                true if self.reading("name-scope") == "reject" => Some((
-                    "name-scope",
+        // From the top, a relative path means what it means as an
+        // absolute one.  Otherwise it is looked up as the documents' own
+        // references are, under the readings of name-scope (contradictory
+        // 29) and path-scope (undefined 91) the mission was read with.
+        let p = path.trim();
+        let r = if base.is_empty() && !p.starts_with('/') {
+            format!("/{p}")
+        } else {
+            p.to_string()
+        };
+        let names = self.reading("name-scope");
+        let paths = self.reading("path-scope");
+        let (tag, tried) = match scoped(&r, base, names, paths, found) {
+            Scoped::Found(t) => return Ok(t),
+            Scoped::Refused { tag, tried, .. } => (Some(tag), tried),
+            Scoped::Missing(tried) => (None, tried),
+        };
+        // An unqualified name, or a relative path, found only from a
+        // SpaceSystem enclosing the base is refused under the issue's
+        // reject, as reading the documents refuses one.
+        let reason = tag.map(|tag| {
+            let k = tried.last().expect("the key found");
+            let (where_, why) = if tag == "name-scope" {
+                (
                     format!("the name from {}", qname(base)),
                     format!(
                         "it names {} in an enclosing SpaceSystem, which \
@@ -2384,9 +2367,9 @@ impl Mission {
                          (contradictory 29)",
                         qname(k)
                     ),
-                )),
-                false if self.reading("path-scope") == "reject" => Some((
-                    "path-scope",
+                )
+            } else {
+                (
                     format!("the path from {}", qname(base)),
                     format!(
                         "it names nothing there, but from a SpaceSystem \
@@ -2395,24 +2378,15 @@ impl Mission {
                          SpaceSystem and another doesn't (undefined 91)",
                         qname(k)
                     ),
-                )),
-                _ => None,
+                )
             };
-            if let Some((tag, where_, why)) = refusal {
-                return Err(LookupError {
-                    what,
-                    path: path.to_string(),
-                    tried: tries[..=i].iter().map(|k| qname(k)).collect(),
-                    reason: Some(crate::resolve::rejection(tag, &where_, &why)),
-                });
-            }
-            return Ok(t);
-        }
+            crate::resolve::rejection(tag, &where_, &why)
+        });
         Err(LookupError {
             what,
             path: path.to_string(),
-            tried: tries.iter().map(|k| qname(k)).collect(),
-            reason: None,
+            tried: tried.iter().map(|k| qname(k)).collect(),
+            reason,
         })
     }
 

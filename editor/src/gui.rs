@@ -321,8 +321,12 @@ fn start(
              takes: {e}.  Correct them in Tools > Readings."
         )
     });
+    // References are resolved by the readings, or, where the parser would
+    // refuse them, by its defaults, every issue reject.
+    let mut session = Session::new();
+    session.set_resolutions(readings.resolutions().unwrap_or_default());
     let app: Shared = Rc::new(RefCell::new(App {
-        session: Session::new(),
+        session,
         wins: Vec::new(),
         last_key: 0,
         autosave: kept.autosave,
@@ -3650,6 +3654,9 @@ fn show_readings(app: &Shared, key: u64) {
 fn set_readings(app: &Shared, readings: settings::Readings) -> String {
     let mut a = app.borrow_mut();
     a.readings = readings.clone();
+    // Taken only once the parser takes them, so they resolve.
+    a.session
+        .set_resolutions(readings.resolutions().unwrap_or_default());
     let n = readings.resolve_open.len() + readings.match_implementation.len();
     let msg = match keep(&mut a, |s| s.readings = readings) {
         Ok(()) if n == 0 => {
