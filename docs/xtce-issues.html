@@ -6931,7 +6931,10 @@ disagrees with its raw encoding under the Element Description's rule,
 such as <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> with <tt class="docutils literal">twosComplement</tt>, is refused),
 <tt class="docutils literal"><span class="pre">keep-raw</span></tt> (<tt class="docutils literal">signed</tt> is only a hint, and the value is the
 encoding's: an 8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1) and <tt class="docutils literal">wrap</tt> (the
-type's sign governs: the same <tt class="docutils literal">FF</tt> is 255). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in
+type's sign governs: the raw bits are read as unsigned for an unsigned
+type and as two's complement for a signed one, so that the same <tt class="docutils literal">FF</tt>
+is 255 for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt>, and an <tt class="docutils literal">unsigned</tt> encoding's <tt class="docutils literal">FF</tt> is
+-1 for <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in
 the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-55-a-utf-16-example-without-room-for-its-mark">

@@ -7030,7 +7030,10 @@ disagrees with its raw encoding under the Element Description's rule,
 such as ``signed="false"`` with ``twosComplement``, is refused),
 ``keep-raw`` (``signed`` is only a hint, and the value is the
 encoding's: an 8-bit ``twosComplement`` ``FF`` is -1) and ``wrap`` (the
-type's sign governs: the same ``FF`` is 255). See `Not implemented in
+type's sign governs: the raw bits are read as unsigned for an unsigned
+type and as two's complement for a signed one, so that the same ``FF``
+is 255 for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is
+-1 for ``signed="true"``). See `Not implemented in
 the manual <tcs-xtce.html#not-implemented>`__.
 
 .. _contradictory 55:

@@ -5297,7 +5297,10 @@ with its raw encoding under the Element Description's rule, such as
 <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> with <tt class="docutils literal">twosComplement</tt>; <tt class="docutils literal"><span class="pre">keep-raw</span></tt> would take
 <tt class="docutils literal">signed</tt> as only a hint and the value as the encoding's, so that an
 8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1; and <tt class="docutils literal">wrap</tt> would let the
-type's sign govern, so that it is 255. Until then, an uncalibrated
+type's sign govern, reading the raw bits as unsigned for an unsigned
+type and as two's complement for a signed one, so that <tt class="docutils literal">FF</tt> is 255
+for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt>, and an <tt class="docutils literal">unsigned</tt> encoding's <tt class="docutils literal">FF</tt> is -1
+for <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>. Until then, an uncalibrated
 value is the encoding's, as under <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, and <tt class="docutils literal">signed</tt> gives
 the range of a calibrated one (see <a class="reference internal" href="#reading-contradictory-54">reading-contradictory-54</a>).
 Evidence: none refused now, though under <tt class="docutils literal">reject</tt> 21 of the public

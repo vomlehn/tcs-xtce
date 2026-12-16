@@ -5029,7 +5029,10 @@ High priority
      ``signed="false"`` with ``twosComplement``; ``keep-raw`` would take
      ``signed`` as only a hint and the value as the encoding's, so that an
      8-bit ``twosComplement`` ``FF`` is -1; and ``wrap`` would let the
-     type's sign govern, so that it is 255. Until then, an uncalibrated
+     type's sign govern, reading the raw bits as unsigned for an unsigned
+     type and as two's complement for a signed one, so that ``FF`` is 255
+     for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is -1
+     for ``signed="true"``. Until then, an uncalibrated
      value is the encoding's, as under ``keep-raw``, and ``signed`` gives
      the range of a calibrated one (see `reading-contradictory-54`_).
      Evidence: none refused now, though under ``reject`` 21 of the public
