@@ -7418,7 +7418,18 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). tcs-xtce
-ignores its <tt class="docutils literal">bitOrder</tt> and byte order.</p>
+reads only XTCE 1.3, whose <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> has no
+<tt class="docutils literal">bitOrder</tt> or <tt class="docutils literal">byteOrder</tt>: it refuses either as an unexpected
+attribute, even where <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt>
+reads an earlier version's elements, and refuses a document of XTCE 1.1
+or 1.2 otherwise, naming the converter, tcs-xtcee. Converting to 1.3,
+tcs-xtcee drops a <tt class="docutils literal">SequenceContainer</tt>'s <tt class="docutils literal">bitOrder</tt> and byte order
+(an XTCE 1.1 <tt class="docutils literal">ByteOrderList</tt> becoming <tt class="docutils literal">byteOrder</tt> first) where they
+are the defaults, <tt class="docutils literal">mostSignificantBitFirst</tt> and
+<tt class="docutils literal">mostSignificantByteFirst</tt>; any other it records as lost, which XTCE
+1.3 can't say, and refuses to convert without <tt class="docutils literal"><span class="pre">--allow-loss</span></tt>, with
+which it drops it (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
+manual).</p>
 </li>
 <li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). tcs-xtce reads
 the <tt class="docutils literal">byteOrder</tt> attribute, as XTCE 1.3 has it.</p>
