@@ -3164,8 +3164,10 @@ Rounding to an integer
    through the inverse calibrator into an integer encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
    -2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-   as Yamcs's ``NumericCalibratorProc`` does. A float encoded in an
-   integer encoding without a calibrator is truncated towards zero (2.7
+   as Yamcs's ``NumericCalibratorProc`` does; a time's units, ``scale``
+   and ``offset`` count as a calibrator here. A float, or a time in
+   seconds, encoded in an integer encoding without a calibrator is
+   truncated towards zero (2.7
    is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
    ``--resolve-open calibrated-rounding:half-away`` rounds every one half away
    from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
@@ -5544,17 +5546,21 @@ Types and encodings
     even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
     4.3.3); and ``calibrated-rounding:toward-zero`` towards zero, as C
     converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-    for every value that isn't whole: 2.5 is 3 under ``half-up`` and
-    ``half-away``, and 2 under ``half-even`` and ``toward-zero``.
+    for every value that isn't whole: 2.5 is 3 under ``half-away``, and
+    under ``half-up`` through a calibrator, and 2 under ``half-even`` and
+    ``toward-zero``, and under ``half-up`` without a calibrator.
 
     By default tcs-xtce refuses as unsupported every type that may have to
     make a value that isn't whole into an integer (``--resolve-open
     calibrated-rounding:reject``): an integer type with a calibrator,
     whose calibrated value decoding rounds and whose raw value encoding
     rounds through the inverse; a float type held in an integer encoding,
-    with a calibrator or without one, whose raw value encoding rounds; and
-    an algorithm's integer or enumerated output under ``--resolve-open
-    algorithm-output:typed``. The reading of tcs-xtce 0 is
+    with a calibrator or without one, whose raw value encoding rounds; a
+    time type held in an integer encoding, whose value, seconds, need not
+    be whole, and which encoding rounds to the count its units,
+    ``scale``, ``offset`` or calibrator give, or to whole seconds without
+    them; and an algorithm's integer or enumerated output under
+    ``--resolve-open algorithm-output:typed``. The reading of tcs-xtce 0 is
     ``calibrated-rounding:half-up``, which ``calibrated-rounding:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
 15. .. _reading-undefined-15:
@@ -9249,8 +9255,9 @@ The issues, each with its resolutions, the default first:
      - A type that may have to make a value that isn't whole into an
        integer is rejected, as the readings round it apart (2.5 is 3, 3, 2
        and 2 under ``half-up``, ``half-away``, ``half-even`` and
-       ``toward-zero``): an integer type with a calibrator, and a float type
-       held in an integer encoding, with a calibrator or without one. So
+       ``toward-zero``, though 2 under ``half-up`` without a calibrator):
+       an integer type with a calibrator, and a float or time type held in
+       an integer encoding, with a calibrator or without one. So
        are an algorithm's integer and enumerated outputs under
        ``--resolve-open algorithm-output:typed``.
    * -

@@ -527,7 +527,9 @@ fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
 /// 2 half to even and towards zero): an integer type with a calibrator,
 /// whose calibrated value decoding rounds, and whose raw value encoding
 /// rounds through the inverse; and a float type held as an integer, with
-/// a calibrator or without one, whose raw value encoding rounds.
+/// a calibrator or without one, whose raw value encoding rounds, a time
+/// type held as an integer among them, its value being seconds that need
+/// not be whole.
 ///
 /// # Arguments
 ///
@@ -539,7 +541,18 @@ fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
 /// Invalid, if it is rejected.
 fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
     let int_enc = matches!(vt.enc, Encoding::Int(_));
+    let time = vt.absolute_time || vt.relative_time;
     let why = match (vt.kind.as_str(), &vt.calibrator) {
+        // A time's units, scale and offset are its calibrator.
+        ("float", Some(_)) if int_enc && time => {
+            "a time held as an integer through its units, scale, offset or \
+             calibrator rounds the count they give for its seconds to an \
+             integer"
+        }
+        ("float", None) if int_enc && time => {
+            "a time held as an integer count of seconds rounds a time that \
+             isn't a whole number of seconds to an integer"
+        }
         ("int", Some(_)) => {
             "an integer type with a calibrator rounds its calibrated value, \
              and the raw value its inverse gives, to integers"
@@ -553,14 +566,22 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
         }
         _ => return Ok(()),
     };
+    // half-up rounds half up only through a calibrator, and towards zero
+    // without one.
+    let apart = if vt.calibrator.is_some() {
+        "2.5 is 3 half up (half-up) and half away from zero (half-away), \
+         and 2 half to even (half-even) and towards zero (toward-zero)"
+    } else {
+        "2.5 is 3 half away from zero (half-away), and 2 half to even \
+         (half-even), towards zero (toward-zero) and under half-up, which \
+         rounds towards zero where no calibrator gives the value"
+    };
     rejected(
         "calibrated-rounding",
         where_,
         &format!(
             "{why}, which the readings round apart where it isn't whole: \
-             2.5 is 3 half up (half-up) and half away from zero \
-             (half-away), and 2 half to even (half-even) and towards zero \
-             (toward-zero) (undefined 14)"
+             {apart} (undefined 14)"
         ),
     )
 }
@@ -2171,6 +2192,9 @@ impl Compiler<'_> {
                 vt.doc = format!("{what} time, seconds {ref_}");
                 vt.absolute_time = base == "AbsoluteTime";
                 vt.relative_time = base == "RelativeTime";
+                // Its seconds go through the rounding an integer
+                // encoding takes, as a float's do.
+                reject_runtime_checks(&vt, &self.resolve, where_)?;
                 Ok(vt)
             }
         }
