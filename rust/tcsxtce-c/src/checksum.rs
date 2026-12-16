@@ -116,18 +116,50 @@ fn algorithm(s: &xtce_pk_checksum_spec) -> Option<Checksum> {
 ///
 /// # Errors
 ///
-/// `InvalidValue` for a Luhn, Verhoeff or Damm digit that isn't decimal,
-/// and `NoAlgorithm` for a custom checksum with no function or a kind no
-/// runtime has.
+/// As [`compute_skip`].
 pub fn compute(
     s: &xtce_pk_checksum_spec,
     data: &[u8],
     start: usize,
     end: usize,
 ) -> Result<u64> {
+    compute_skip(s, data, start, end, 0, 0)
+}
+
+/// Computes the checksum a C spec gives over bits of a packet less a hole
+/// in them, as [`packet::checksum_skip`] does.
+///
+/// # Arguments
+///
+/// * `s`         - The spec.
+/// * `data`      - The packet.
+/// * `start`     - The first bit the checksum covers.
+/// * `end`       - The bit past the last it covers.
+/// * `skip`      - The first bit of the hole.
+/// * `skip_bits` - The bits of the hole; 0 for none.
+///
+/// # Returns
+///
+/// The checksum.
+///
+/// # Errors
+///
+/// `InvalidValue` for a Luhn, Verhoeff or Damm digit that isn't decimal,
+/// and `NoAlgorithm` for a custom checksum with no function or with a
+/// hole, or a kind no runtime has.
+pub fn compute_skip(
+    s: &xtce_pk_checksum_spec,
+    data: &[u8],
+    start: usize,
+    end: usize,
+    skip: usize,
+    skip_bits: usize,
+) -> Result<u64> {
     match (algorithm(s), s.custom) {
-        (Some(a), _) => packet::checksum(&a, data, start, end, FIELD),
-        (None, Some(f)) if s.kind == XTCE_PK_CUSTOM => {
+        (Some(a), _) => {
+            packet::checksum_skip(&a, data, start, end, skip, skip_bits, FIELD)
+        }
+        (None, Some(f)) if s.kind == XTCE_PK_CUSTOM && skip_bits == 0 => {
             Ok(flat::custom_checksum(
                 |d: &[u8], a, b| f(d.as_ptr(), a, b),
                 data,

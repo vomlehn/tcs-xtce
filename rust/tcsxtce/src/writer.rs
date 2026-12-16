@@ -13,7 +13,7 @@ use core::ops::DerefMut;
 use crate::buffer::Buffer;
 use crate::flat::swap_bytes;
 use crate::packet::{
-    checksum, group_shift, mask, position, segment_bits,
+    checksum, checksum_skip, group_shift, mask, position, segment_bits,
     swap_bytes_padded_wide, BinaryToFn, ByteOrder, Checksum, PacketError,
     Result, TimeToFn, MAX_INT_BITS,
 };
@@ -1193,6 +1193,45 @@ impl<S: Sink> Writer<S> {
         field: &'static str,
     ) -> Result<()> {
         let v = checksum(spec, &self.buf[..self.len], start, end, field)?;
+        self.patch(at, bits, le, v & mask(bits))
+    }
+
+    /// Fills in a checksum field with the low bits of the checksum of the
+    /// bits written from `start` to `end`, less those from `skip` for
+    /// `skip_bits`, as [`checksum_skip`] gives it: those of the field
+    /// itself under `--resolve-open check-span:exclude-field`.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`      - The checksum algorithm.
+    /// * `start`     - Where the checked data starts, in bits.
+    /// * `end`       - Where it ends, in bits.
+    /// * `skip`      - The first bit of the hole.
+    /// * `skip_bits` - The bits of the hole.
+    /// * `at`        - The checksum field's position in bits.
+    /// * `bits`      - The checksum field's size in bits.
+    /// * `le`        - Whether the field is little endian.
+    /// * `field`     - The checksum field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// The errors of computing the checksum (see [`checksum_skip`]), and
+    /// `NoSpace` if the buffer can't hold the field.
+    #[allow(clippy::too_many_arguments)] // what generated code passes
+    pub fn patch_checksum_skip(
+        &mut self,
+        spec: &Checksum,
+        start: usize,
+        end: usize,
+        skip: usize,
+        skip_bits: usize,
+        at: usize,
+        bits: u32,
+        le: bool,
+        field: &'static str,
+    ) -> Result<()> {
+        let data = &self.buf[..self.len];
+        let v = checksum_skip(spec, data, start, end, skip, skip_bits, field)?;
         self.patch(at, bits, le, v & mask(bits))
     }
 

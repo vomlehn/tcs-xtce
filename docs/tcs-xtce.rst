@@ -2739,6 +2739,15 @@ Checksum fields in segments
    bits before the first segment, from the container's start. XTCE sets
    no such limit.
 
+Checks that leave out their field
+   Under ``--resolve-open check-span:exclude-field``, a check whose bits
+   lie on both sides of its field is refused as unsupported when it is a
+   custom checksum, whose function is given one range of bits; when its
+   field is split into segments or is in transformed data, where the
+   field's bits on the wire aren't the value's; and when its bits may
+   hold another check's field after its own, as encoding computes the
+   checks in the order of their fields. XTCE sets no such limit.
+
 Locations from the next entry
    An entry located from the next entry goes back from that entry's
    place when it is located from its container's start or end; tcs-xtce
@@ -3470,7 +3479,11 @@ Error detection
    field, or to the end of the container if the field comes before them;
    with ``reference="end"``, from the start of the container to
    ``bitsFromReference`` bits before its end, as for a checksum in the
-   container's last bits. The container's start and end are those of the
+   container's last bits. Under ``check-span:exclude-field`` they run
+   instead to the end of the container, from ``bitsFromReference`` bits
+   after its start with ``reference="start"`` and from its start with
+   ``reference="end"``, leaving out the field's own bits. The container's
+   start and end are those of the
    packet for a packet or base container (the packet ends with its last
    byte), and those of the included entries for an included container.
    A base container of a container included once covers that container
@@ -5038,6 +5051,13 @@ Low priority
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
      warning. Evidence: none; not core; cost: small.
+   * ``--resolve-open check-span:zero-field``, a reading of `undefined
+     25`_ in which an error check covers the bits to the container's end
+     with its field's own counted as zeros, as the IPv4, UDP and TCP
+     checksums do (RFC 791, RFC 768, RFC 793). No XTCE document mentions
+     it. Until then, ``check-span:reject`` refuses a check the readings
+     differ on, and ``to-field`` and ``exclude-field`` read it as they
+     say. Evidence: none; core; cost: small.
    * Under ``--resolve-open xinclude:xml``, the parts of XInclude other
      than ``parse="xml"`` of a whole local file (`incomplete 5`_):
      ``parse="text"``, ``xpointer``, ``xi:fallback``, ``accept`` and
@@ -5970,26 +5990,45 @@ Containers and streams
     Error detection under `Supported XTCE`_). The field is never among the
     bits.
 
+    Under ``check-span:exclude-field``, the bits run to the container's
+    end and leave out the field's own: with ``reference="start"``, from
+    ``bitsFromReference`` bits after the container's start; with
+    ``reference="end"``, from the container's start. The bits after the
+    field follow those before it as though it weren't there. Its source
+    is the Element Description's rule for a parity in an encoding
+    (660.1-G-2, 4.3.2.2.5.3, p. 4-25), which "calculates from the location
+    (reference, bitsFromReference) to the last bit of the item, not
+    including the parity bit itself", and makes a CRC's reference
+    "similar". Read literally with ``reference="end"``, it would count
+    back ``bitsFromReference`` bits from the end and run from there to the
+    end: a CRC in a container's last 16 bits, with a
+    ``bitsFromReference`` of 16, would cover only its own bits, and so,
+    leaving them out, nothing. That literal reading isn't taken, as it would usually
+    cover nothing; with ``reference="end"`` the bits are the whole
+    container, less the field. A check this reading gives bits on both
+    sides of its field is refused as unsupported where tcs-xtce can't
+    take them (see `Limitations`_): a custom checksum, a field split into
+    segments or in transformed data, and a check whose bits hold another
+    check's field after its own. Where the two readings give the same
+    bits, a check is taken as under ``to-field``.
+
     By default tcs-xtce refuses as unsupported a check the readings may
     give different bits (``--resolve-open check-span:reject``): with
     ``reference="start"``, one whose field may have bits after it in the
-    container the check covers, which ``to-field`` leaves out and the
-    Element Description's rule for a parity in an encoding (660.1-G-2,
-    4.3.2.2.5.3, p. 4-25), "to the last bit of the item, not including
-    the parity bit itself", takes in; with
-    ``reference="end"``, one whose field isn't surely the container's
-    last ``bitsFromReference`` bits, where the bits up to the field and
-    those up to ``bitsFromReference`` bits before the end part. A field
-    last in its container, with ``reference="end"`` a
-    ``bitsFromReference`` of its size, is taken. The reading of tcs-xtce
-    0 is ``check-span:to-field``, which ``check-span:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    container the check covers, which ``to-field`` leaves out and
+    ``exclude-field`` takes in; with ``reference="end"``, one whose field
+    isn't surely the container's last ``bitsFromReference`` bits, where
+    the bits up to ``bitsFromReference`` bits before the end and those to
+    the end less the field part. A packet ends with its last byte, so
+    padding to it, after a packet whose bits may not fill its last byte,
+    counts as bits after the field. A field last in its container, with
+    ``reference="end"`` a ``bitsFromReference`` of its size, is taken. The
+    reading of tcs-xtce 0 is ``check-span:to-field``, which
+    ``check-span:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
-    The parity rule isn't offered as a reading: the Element Description
-    gives it only for a parity in an encoding, whose item is a single
-    value, and leaves a container's checks "similar". Taking the field
-    into the bits isn't offered either, as a CRC or checksum can't cover
-    its own value.
+    Counting the field's bits as zeros, as the IPv4, UDP and TCP
+    checksums do (RFC 791, RFC 768, RFC 793), isn't offered yet: no XTCE
+    document mentions it (see `Not implemented`_).
 26. .. _reading-undefined-26:
 
     **A check value of another size than its field** (`undefined 26`_).
@@ -6350,7 +6389,10 @@ Containers and streams
     ``segmented-check:first-segment`` takes the field's first segment in
     the packet as its place: a check with ``reference="start"`` covers
     the bits from the container's start to that segment, which leaves
-    every segment out, and the value is assembled from the segments as
+    every segment out, as ``check-span:to-field`` reads where a check
+    stops (`reading-undefined-25`_; bits after the first segment make
+    ``check-span:reject`` refuse it, and ``exclude-field`` refuses it as
+    unsupported), and the value is assembled from the segments as
     any segmented value is, by ``segment-order``. Encoding computes it
     once the packet is written and puts each part in its segment;
     decoding checks the value assembled. Other forms are refused as
@@ -9471,7 +9513,15 @@ The issues, each with its resolutions, the default first:
      - An error check with ``reference="start"`` whose field may have bits
        after it in what the check covers, or with ``reference="end"``
        whose field isn't surely the last ``bitsFromReference`` bits, is
-       refused as unsupported (`undefined 25`_).
+       refused as unsupported (`undefined 25`_). Padding to a packet's
+       last byte counts as bits after the field.
+   * -
+     - ``exclude-field``
+     - The bits to the end of the container, less the field's own: with
+       ``reference="start"`` from ``bitsFromReference`` after the start,
+       and with ``reference="end"`` from the start. Source: the Element
+       Description's parity (660.1-G-2, 4.3.2.2.5.3, p. 4-25), its
+       ``reference="end"`` taken to mean the whole container.
    * -
      - ``to-field``
      - With ``reference="start"``, the bits from ``bitsFromReference``

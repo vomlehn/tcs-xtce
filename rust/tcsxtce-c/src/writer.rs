@@ -895,6 +895,57 @@ pub fn xtce_pk_patch_checksum<'a>(
     w.run(f, |x| x.patch(at, bits, le, sum & packet::mask(bits)))
 }
 
+/// Fills in a checksum field: the low `bits` bits of the checksum of the
+/// bits from `start` to `end` less those from `skip` for `skip_bits`, such
+/// as the field's own, as `--resolve-open check-span:exclude-field` reads
+/// what a check covers.  The position is kept.
+///
+/// # Arguments
+///
+/// * `w`         - The writer.
+/// * `spec`      - The algorithm and its parameters; not
+///                 `XTCE_PK_CUSTOM`.
+/// * `start`     - The first bit the checksum covers.
+/// * `end`       - The bit past the last it covers.
+/// * `skip`      - The first bit of the hole.
+/// * `skip_bits` - The bits of the hole.
+/// * `at`        - The bit the checksum field starts at.
+/// * `bits`      - The checksum field's size in bits.
+/// * `le`        - Whether the checksum field is little endian.
+/// * `f`         - The checksum field, for the error.
+///
+/// # Returns
+///
+/// 0, or an error from `xtce_pk_checksum` or `xtce_pk_write_be_or_le`;
+/// `XTCE_PK_NO_ALGORITHM` for `XTCE_PK_CUSTOM` with a hole.
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
+#[ffi_export]
+pub fn xtce_pk_patch_checksum_skip<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    spec: &xtce_pk_checksum_spec,
+    start: usize,
+    end: usize,
+    skip: usize,
+    skip_bits: usize,
+    at: usize,
+    bits: c_uint,
+    le: bool,
+    f: Name,
+) -> c_int {
+    let mut sum = 0;
+    let code = checksum::answer(
+        spec,
+        checksum::compute_skip(spec, &w.buf[..], start, end, skip, skip_bits),
+        f,
+        w.err.as_deref_mut(),
+        &mut sum,
+    );
+    if code != 0 {
+        return code;
+    }
+    w.run(f, |x| x.patch(at, bits, le, sum & packet::mask(bits)))
+}
+
 /// Fills in a checksum field with a custom checksum given `ctx`, as
 /// `xtce_pk_patch_checksum` does one of kind `XTCE_PK_CUSTOM`.  The
 /// position is kept.

@@ -3526,7 +3526,9 @@ fn sum_hook(c: &Check) -> Option<Shared<Hook>> {
     }
 }
 
-/// Gives the bits a check covers, as the generated code works them out.
+/// Gives the bits a check covers, as the generated code works them out;
+/// a check that is `exclude` leaves out its field's bits too, which
+/// [`hole`] gives.
 ///
 /// # Arguments
 ///
@@ -3562,7 +3564,10 @@ fn region(
         Some(m) => marks[m as usize],
         None => end,
     };
-    let last = if let Some(stop) = c.stop {
+    let last = if c.exclude {
+        // To the end, less the field (check-span:exclude-field).
+        last
+    } else if let Some(stop) = c.stop {
         // The bits end before the transformed container with the field.
         marks[stop as usize].saturating_sub(c.stop_back as usize)
     } else if c.late.is_some() {
@@ -3579,6 +3584,26 @@ fn region(
         last
     };
     (start, last)
+}
+
+/// Gives the bits a check leaves out of those [`region`] gives: its
+/// field's, when it is `exclude`, and otherwise none.
+///
+/// # Arguments
+///
+/// * `c`    - The check.
+/// * `pos`  - The position of its field.
+/// * `bits` - The size of its field in bits.
+///
+/// # Returns
+///
+/// The first bit left out and how many are.
+fn hole(c: &Check, pos: usize, bits: u32) -> (usize, usize) {
+    if c.exclude {
+        (pos, bits as usize)
+    } else {
+        (0, 0)
+    }
 }
 
 /// Checks that one copy of a repeated container meets the container's
@@ -4690,6 +4715,7 @@ impl Dec<'_, '_, '_> {
         }
         let pos = self.ws.sums[l.id as usize];
         let (start, end) = region(c, &self.ws.marks, pos, self.r.packet_end());
+        let (skip, skip_bits) = hole(c, pos, e.bits as u32);
         let x = call_hook(
             &sum_hook(c),
             &c.inputs,
@@ -4698,8 +4724,9 @@ impl Dec<'_, '_, '_> {
             pick!(ChecksumIn),
             |r, g, i| Ok(r.checksum_by(|d, s, e| g(i, d, s, e), start, end)),
             |r| {
-                Ok(checksum_spec(&c.spec, &self.ws.vals)
-                    .and_then(|k| r.checksum(&k.0, start, end, F)))
+                Ok(checksum_spec(&c.spec, &self.ws.vals).and_then(|k| {
+                    r.checksum_skip(&k.0, start, end, skip, skip_bits, F)
+                }))
             },
         )
         .and_then(|x| x)
@@ -6772,6 +6799,7 @@ impl Enc<'_, '_> {
         }
         let (start, end) = region(c, &self.ws.marks, at_, self.w.packet_end());
         let (bits, le) = (e.bits as u32, matches!(e.order, Order::Le));
+        let (skip, skip_bits) = hole(c, at_, bits);
         let vals = &self.ws.vals;
         let w = &mut self.w;
         call_hook(
@@ -6786,7 +6814,9 @@ impl Enc<'_, '_> {
             },
             |w| {
                 Ok(checksum_spec(&c.spec, vals).and_then(|k| {
-                    w.patch_checksum(&k.0, start, end, at_, bits, le, F)
+                    w.patch_checksum_skip(
+                        &k.0, start, end, skip, skip_bits, at_, bits, le, F,
+                    )
                 }))
             },
         )
