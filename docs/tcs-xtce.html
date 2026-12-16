@@ -1153,10 +1153,12 @@ with where the definition it is in starts: the file, then the line and
 column of its start tag, as an error reading the XML gives them, such as
 <tt class="docutils literal">app.xtce: 12:5: container /app/Status: ...</tt>. The definition is the
 container, meta-command, message, stream, algorithm, parameter or type
-that holds the problem, not the element inside it; the run-time codec,
-which reads documents rather than files, names them <tt class="docutils literal">document 1</tt>,
-<tt class="docutils literal">document 2</tt> and so on, and says where the containers and
-meta-commands it can't run are too. A problem in a type that a container
+that holds the problem, not the element inside it. The run-time codec
+reads documents rather than files, and names each as its caller does: by
+its file's path, as <tt class="docutils literal">standard input</tt>, or by a name of the caller's
+own; a caller with only the documents' text has them named
+<tt class="docutils literal">document 1</tt>, <tt class="docutils literal">document 2</tt> and so on. It says where the containers
+and meta-commands it can't run are too. A problem in a type that a container
 uses, and an alarm, alarm context or validity condition a packet can't
 evaluate, is placed at the container. A name that isn't an XTCE name is
 placed at the element that has it. A name given twice where XTCE allows
@@ -1169,6 +1171,71 @@ rather than read, have no places.</p>
 <p>Issues are their own class of error
 everywhere: <tt class="docutils literal"><span class="pre">Error::Invalid</span></tt> in Rust, <tt class="docutils literal">XTCE_DYN_ERROR_MODEL_INVALID</tt>
 in C and <tt class="docutils literal">InvalidError</tt>, a <tt class="docutils literal">ValueError</tt>, in Python.</p>
+<div class="section" id="where-an-issue-is-as-numbers">
+<h3>Where an issue is, as numbers</h3>
+<p>A program that reads a mission with the run-time codec gets where each
+issue is as numbers and names as well as in the message, so that it can
+point at the place itself, as an editor does:</p>
+<ul class="simple">
+<li>the document it is in, by its place in the order the documents were
+given, from 0;</li>
+<li>the name of the file it is in: the document's own name, or, for a
+place in a file an <tt class="docutils literal">xi:include</tt> put in place, that file's;</li>
+<li>its line and column, from 1, the column counting characters, not
+bytes, as an error reading the XML counts them.</li>
+</ul>
+<p>Every error that reading a mission gives carries these, for each issue
+it lists: one that can't be read, what isn't supported, an issue and a
+loop. An issue that isn't in one document, such as an argument that
+isn't usable, has no document; one about a document as a whole, such as
+one that couldn't be read at all, has no line and column. The message
+keeps the form it always had, <tt class="docutils literal">NAME: LINE:COLUMN: ...</tt>, as compilers
+write theirs.</p>
+<dl class="docutils">
+<dt>Rust</dt>
+<dd><tt class="docutils literal"><span class="pre">Mission::read_from</span></tt>, <tt class="docutils literal">read_from_with</tt> and <tt class="docutils literal">read_from_opts</tt> take
+each document as a pair of its name and its reader, the name
+anything that becomes a <tt class="docutils literal">DocumentName</tt>: a <tt class="docutils literal">&amp;str</tt> or <tt class="docutils literal">String</tt> of
+the caller's own, <tt class="docutils literal"><span class="pre">DocumentName::file(path)</span></tt> for a file, or
+<tt class="docutils literal"><span class="pre">DocumentName::standard_input()</span></tt>; <tt class="docutils literal"><span class="pre">dynxtce::numbered(readers)</span></tt>
+names readers alone <tt class="docutils literal">document 1</tt> and so on.
+<tt class="docutils literal"><span class="pre">Mission::from_documents</span></tt>, <tt class="docutils literal">from_documents_with</tt> and
+<tt class="docutils literal">from_documents_opts</tt> take <tt class="docutils literal"><span class="pre">&amp;[(DocumentName,</span> Document)]</tt>. Each
+<tt class="docutils literal">Error</tt> variant -- <tt class="docutils literal">Read</tt>, <tt class="docutils literal">Unsupported</tt>, <tt class="docutils literal">Invalid</tt> and
+<tt class="docutils literal">Cycle</tt> -- holds a <tt class="docutils literal">Reason</tt>, whose <tt class="docutils literal">issues()</tt> (also
+<tt class="docutils literal"><span class="pre">Error::issues()</span></tt>) lists each <tt class="docutils literal">Issue</tt>: its <tt class="docutils literal">location</tt>, an
+<tt class="docutils literal">Option&lt;Location&gt;</tt> of <tt class="docutils literal">document</tt>, <tt class="docutils literal">name</tt> and <tt class="docutils literal">position</tt>, an
+<tt class="docutils literal">Option&lt;Position&gt;</tt> of <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt>, and its
+<tt class="docutils literal">message</tt>, without where. <tt class="docutils literal"><span class="pre">Reason::heading()</span></tt> gives the heading of
+a list, such as <tt class="docutils literal">issues in the XTCE documents:</tt>, and <tt class="docutils literal">None</tt> for
+one issue alone.</dd>
+<dt>C</dt>
+<dd>Each document is an <tt class="docutils literal">xtce_dyn_document</tt>, its <tt class="docutils literal">name</tt> (NULL to
+number it) and <tt class="docutils literal">text</tt>, which <tt class="docutils literal">XTCE_DYN_DOC(name, p, n)</tt> makes.
+The <tt class="docutils literal">xtce_dyn_result</tt> of a mission that couldn't be read holds the
+first issue's <tt class="docutils literal">document</tt> (<tt class="docutils literal">SIZE_MAX</tt> for none), <tt class="docutils literal">line</tt> and
+<tt class="docutils literal">column</tt> (0 for none), and the number of <tt class="docutils literal">issues</tt>; the read
+functions' last argument, an <tt class="docutils literal">xtce_dyn_read_error **</tt>, if not NULL,
+is given every issue, which <tt class="docutils literal">xtce_dyn_read_error_issue</tt> (an
+<tt class="docutils literal">xtce_dyn_issue</tt> of the three numbers), <tt class="docutils literal">xtce_dyn_read_error_name</tt>,
+<tt class="docutils literal">xtce_dyn_read_error_message</tt> and <tt class="docutils literal">xtce_dyn_read_error_text</tt> (the
+whole message) give one by one, into the caller's buffer for text;
+<tt class="docutils literal">xtce_dyn_read_error_free</tt> frees it. No call keeps an error for a
+later one to ask about.</dd>
+<dt>C++</dt>
+<dd><tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span> resolve, dynamic, matched, names)</tt>
+names the documents by <tt class="docutils literal">names</tt>, one for each, or numbers them; its
+<tt class="docutils literal"><span class="pre">std::expected</span></tt> error, a <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt>, gives <tt class="docutils literal">document()</tt>,
+<tt class="docutils literal">name()</tt>, <tt class="docutils literal">line()</tt>, <tt class="docutils literal">column()</tt> and <tt class="docutils literal">issues()</tt>, a vector of
+<tt class="docutils literal"><span class="pre">tcsxtce::Issue</span></tt>.</dd>
+<dt>Python</dt>
+<dd><tt class="docutils literal">Mission(docs, <span class="pre">names=[...])</span></tt> names the documents, one name for each,
+or numbers them. The exception reading raises, <tt class="docutils literal">InvalidError</tt> or
+<tt class="docutils literal">ValueError</tt>, carries <tt class="docutils literal">document</tt>, <tt class="docutils literal">name</tt>, <tt class="docutils literal">line</tt> and
+<tt class="docutils literal">column</tt>, its first issue's, each <tt class="docutils literal">None</tt> where it isn't known, and
+<tt class="docutils literal">issues</tt>, a list of <tt class="docutils literal">Issue</tt>, each with those and its <tt class="docutils literal">message</tt>.</dd>
+</dl>
+</div>
 </div>
 <div class="section" id="code-without-dynamic-allocation">
 <h2><a class="toc-backref" href="#toc-entry-16">Code without dynamic allocation</a></h2>

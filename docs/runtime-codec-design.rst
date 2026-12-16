@@ -504,10 +504,10 @@ Nothing allocates once a mission's stores, scratches, monitors, streams
 and value spaces are made, unless the mission is read with dynamic
 allocations, a designation made when it is set up and off by default:
 
-- Rust: ``Mission::read_from_opts(readers, &Options { resolve,
+- Rust: ``Mission::read_from_opts(docs, &Options { resolve,
   dynamic_allocations: true })``, or ``Mission::from_documents_opts``;
   ``Options`` has a ``Default``.
-- C: ``xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)``
+- C: ``xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, err)``
   with the ``XTCE_DYN_DYNAMIC_ALLOCATIONS`` flag; a flag it doesn't know
   gives ``XTCE_DYN_ERROR_FLAGS``.
 - C++: ``tcsxtce::Mission::make(docs, resolve,
@@ -574,17 +574,23 @@ The interface
 
     impl Mission {
         // Read and resolve one or more documents
-        pub fn read_from<I, R>(readers: I) -> Result<Mission, Error>
-        where I: IntoIterator<Item = R>, R: std::io::Read;
-        pub fn from_documents(docs: &[Document]) -> Result<Mission, Error>;
+        // Each document with the name messages give it: a file's path,
+        // standard input or the caller's own (DocumentName); numbered()
+        // names readers alone "document 1" and so on
+        pub fn read_from<I, N, R>(docs: I) -> Result<Mission, Error>
+        where I: IntoIterator<Item = (N, R)>, N: Into<DocumentName>,
+              R: std::io::Read;
+        pub fn from_documents(docs: &[(DocumentName, Document)])
+            -> Result<Mission, Error>;
         // The same, resolving what XTCE leaves open as --resolve-open
         // does (Resolutions::parse reads its values; the manual's "Where
         // XTCE is undefined, incomplete, ambiguous or contradictory"
         // lists them)
-        pub fn read_from_with<I, R>(readers: I, resolve: &Resolutions)
+        pub fn read_from_with<I, N, R>(docs: I, resolve: &Resolutions)
             -> Result<Mission, Error>
-        where I: IntoIterator<Item = R>, R: std::io::Read;
-        pub fn from_documents_with(docs: &[Document],
+        where I: IntoIterator<Item = (N, R)>, N: Into<DocumentName>,
+              R: std::io::Read;
+        pub fn from_documents_with(docs: &[(DocumentName, Document)],
             resolve: &Resolutions) -> Result<Mission, Error>;
 
         // Look up, by XTCE path from a base SpaceSystem
@@ -865,8 +871,11 @@ it:
   every lookup -- by path or name, and of a stream -- takes an optional
   buffer, ``why``, and ``why_len``, into which a failure writes its
   whole message, naming the path and the places tried, as snprintf
-  does, with the bytes the whole takes; ``xtce_dyn_mission_read`` fills
-  an optional ``xtce_parse_error`` with the reader's words. A call that
+  does, with the bytes the whole takes. Reading a mission gives the first
+  issue's document, line and column in the result, and, where the caller
+  asks for it, an ``xtce_dyn_read_error`` holding every issue, where each
+  is and the reader's words, which the caller reads into its own buffers
+  and frees. A call that
   writes text gives the bytes the whole text takes, so that a caller
   can measure it with no room and then make room once:
   ``xtce_dyn_algorithm`` through ``name_len`` and ``kind_len``, the
@@ -983,7 +992,9 @@ it:
   that called it), and failures are raised as ``LookupError``,
   ``PacketError``, ``UnsupportedError``, ``InvalidError`` (a
   ``ValueError``, for documents with an issue in them) and
-  ``SetError``. A ``Type``,
+  ``SetError``; a mission that can't be read raises an exception that
+  carries where each issue is, as ``document``, ``name``, ``line``,
+  ``column`` and ``issues``. A ``Type``,
   from ``Mission.slot_type``, is a handle as a ``Slot`` is, and
   ``kind``, ``time``, ``labels``, ``calibrated`` and ``valid_range`` take
   either. An enumeration's value is its label, a ``str``, from
