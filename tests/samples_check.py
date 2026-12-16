@@ -20,10 +20,12 @@ which for each document checks that
 Documents from Yamcs projects are compiled as standard XTCE, with the
 default resolutions: what they use of Yamcs's extensions to XTCE (a
 binary size of -1, _yamcs_ignore, P/member references) is reported
-unsupported, and a relative path names exactly what it points to, not
-what Yamcs finds searching upward.  A document that a mission in
-tests/external/missions.txt builds on others is compiled with the
-documents listed before it there, which it refers to, rather than alone.
+unsupported.  Where XTCE leaves a point open they are read as Yamcs
+reads it, so a relative path is looked for from each enclosing
+SpaceSystem too (--resolve-open path-scope:upward).  A document that a
+mission in tests/external/missions.txt builds on others is compiled with
+the documents listed before it there, which it refers to, rather than
+alone.
 Few of the documents are in XTCE 1.3's namespace, which the parser
 requires by default; each is parsed with ``--match-implementation
 element-namespace:yamcs``, which reads elements by their names alone, so
@@ -384,11 +386,11 @@ def bases(name: str) -> list[str]:
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
 # them under "Documents written for other implementations".
-YAMCS_READINGS = ["alarm-bounds:bound-normal",
-                  "base-type-merge:replace-or-merge",
-                  "utf-byte-order:always-big-endian",
-                  "command-container-base:extend", "fixed-value-short:reject",
-                  "negative-size:rest-of-packet", "calibrated-rounding:half-up"]
+YAMCS_READINGS = [
+    "alarm-bounds:bound-normal", "base-type-merge:replace-or-merge",
+    "utf-byte-order:always-big-endian", "command-container-base:extend",
+    "fixed-value-short:reject", "negative-size:rest-of-packet",
+    "calibrated-rounding:half-up", "path-scope:upward"]
 
 
 def local(msg: str, paths: list[Path]) -> str:

@@ -993,15 +993,18 @@ is one such mission):</p>
 <ul class="simple">
 <li>An absolute reference, such as <tt class="docutils literal"><span class="pre">/PUS/pus-tm</span></tt>, starts with the name of a
 document's root SpaceSystem.</li>
-<li>A relative path, such as <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>, names exactly what
-it points to from the SpaceSystem it appears in, as XTCE and the
-Element Description (3.3.1 b: &quot;a qualified NameReference refers to an
-item specifically pointed to by the path&quot;) say. Yamcs also looks one
+<li>A relative path, such as <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>, names what it
+points to from the SpaceSystem it appears in. Yamcs also looks one
 that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>,
 up from each enclosing SpaceSystem, to the top of the tree, which
-documents written for it rely on; tcs-xtce doesn't, as it departs
-from XTCE, so such a document needs <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>
-or an absolute path.</li>
+documents written for it rely on; XTCE doesn't say whether it is
+(<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default tcs-xtce refuses such a path where only
+that search finds what it names; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt>
+searches as Yamcs does, and <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> names only what the
+path points to, as the Element Description (3.3.1 b: &quot;a qualified
+NameReference refers to an item specifically pointed to by the path&quot;)
+says. A path that starts with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, or an absolute path,
+names the same under every reading.</li>
 <li>An unqualified name is looked up in the SpaceSystem it appears in and
 then in each enclosing one, as the Element Description (3.3.1 a)
 says; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt> looks in that SpaceSystem
@@ -5090,9 +5093,11 @@ with one.</p>
 <dt>Name references</dt>
 <dd><p class="first">Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
 and unqualified names. An unqualified name is looked up from the
-current SpaceSystem, then from each enclosing one; a relative path
-names exactly what it points to (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt>
-changes the first; see <a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>). References may cross
+current SpaceSystem, then from each enclosing one (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">name-scope:local</span></tt> looks in the current one alone; see <a class="reference external" href="xtce-issues.html#contradictory-29">contradictory
+29</a>); a relative path names what it points to from the current
+SpaceSystem (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt> looks for it from
+each enclosing one too; see <a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). References may cross
 documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</p>
 <p class="last">Names must be unique where XTCE 1.3's <tt class="docutils literal">xs:key</tt> constraints say: two
 parameter types, parameters, algorithms or streams of one name in a
@@ -6943,6 +6948,30 @@ context applies again. Both are tcs-xtce's own readings, as XTCE
 says nothing of it.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="91">
+<li><p id="reading-undefined-91"><strong>A relative path not found from its own SpaceSystem</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:reject</span></tt>,
+tcs-xtce refuses as unsupported a relative path that doesn't start
+with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal">Bus/Voltage</tt>, where it names nothing
+from the SpaceSystem the reference is in but names something from
+one that encloses it, or from the top of the tree, above every
+document's root, as only there do the readings differ. A path that
+names something from its own SpaceSystem is taken, and one that
+names nothing from anywhere is an unresolved reference, an issue in
+the document, under every reading. Under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> it
+names only what it points to from its own SpaceSystem, as the Element
+Description says (&quot;a qualified NameReference refers to an item
+specifically pointed to by the path&quot;); tcs-xtce 0 read it so, which
+<tt class="docutils literal"><span class="pre">path-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under
+<tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is looked for from the SpaceSystem the
+reference is in, then from each that encloses it in turn, nearest
+first, and last from the top of the tree, as Yamcs does (its
+<tt class="docutils literal">ReferenceFinder</tt>), the first that names something winning. The
+run-time codec's lookups by path (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the
+like) follow the reading the mission was read with, and under
+<tt class="docutils literal">reject</tt> refuse such a path with a <tt class="docutils literal">LookupError</tt> that says why.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="incomplete">
@@ -7357,18 +7386,37 @@ alone, as the external algorithms are for other ground systems.</p>
 <h3>Bit layout</h3>
 <ol class="arabic">
 <li><p id="reading-contradictory-1"><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>
-(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). tcs-xtce: a contrary <tt class="docutils literal">byteOrder</tt> draws a
-warning and the character set's order is used (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">charset-byte-order:attribute-wins</span></tt> uses <tt class="docutils literal">byteOrder</tt>'s instead, and
-<tt class="docutils literal"><span class="pre">charset-byte-order:reject</span></tt> refuses the document); <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
-<tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their mark, in the order <tt class="docutils literal">byteOrder</tt>
-gives (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:always-big-endian</span></tt> writes them big
-endian), read in the order the mark gives, and refused without one.</p>
-<p>By default tcs-xtce refuses a document that relies on either point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:reject</span></tt> and
-<tt class="docutils literal"><span class="pre">charset-byte-order:reject</span></tt>); the readings above are
-<tt class="docutils literal"><span class="pre">utf-byte-order:follow-byte-order</span></tt> and <tt class="docutils literal"><span class="pre">charset-byte-order:charset-wins</span></tt>,
-which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their
+mark, in the order <tt class="docutils literal">byteOrder</tt> gives (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">utf-byte-order:always-big-endian</span></tt> writes them big endian), read in the
+order the mark gives, and refused without one.</p>
+<p>A character set with a byte order of its own, <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>,
+<tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt>, conflicts with a
+<tt class="docutils literal">byteOrder</tt> that gives the other order, and, as the XTCE 1.2 and 1.3
+schemas give <tt class="docutils literal">byteOrder</tt> the default <tt class="docutils literal">mostSignificantByteFirst</tt>,
+<tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> conflict with an absent one too. By
+default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">charset-byte-order:reject</span></tt>, tcs-xtce refuses
+such an encoding as unsupported. The other readings each draw a
+warning:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">charset-byte-order:charset-wins</span></tt>: the character set's order is
+used, whether <tt class="docutils literal">byteOrder</tt> is written or is the default. Source: the
+schema's annotations of <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> and the like (&quot;will always be
+represented as little endian&quot;). tcs-xtce 0 read it so, which
+<tt class="docutils literal"><span class="pre">charset-byte-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too,
+without the warning where <tt class="docutils literal">byteOrder</tt> is absent, as tcs-xtce 0
+gave none there.</li>
+<li><tt class="docutils literal"><span class="pre">charset-byte-order:attribute-wins</span></tt>: <tt class="docutils literal">byteOrder</tt>'s order is used,
+the default <tt class="docutils literal">mostSignificantByteFirst</tt> where it is absent. Source:
+the schema's <tt class="docutils literal">byteOrder</tt> and its default.</li>
+<li><tt class="docutils literal"><span class="pre">charset-byte-order:written-wins</span></tt>: a <tt class="docutils literal">byteOrder</tt> written in the
+document wins over the character set's order, and the character
+set's order wins over the schema's default. Source: tcs-xtce's own.</li>
+</ul>
+<p>By default tcs-xtce refuses a document that relies on the mark as
+unsupported too (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">utf-byte-order:follow-byte-order</span></tt>, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). tcs-xtce
 ignores its <tt class="docutils literal">bitOrder</tt> and byte order.</p>
@@ -8105,12 +8153,17 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt>, which <tt class="docutils literal"><span class="pre">instance-zero:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-contradictory-29"><strong>Unqualified names and relative paths</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
+<li><p id="reading-contradictory-29"><strong>Where an unqualified name is looked for</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
 tcs-xtce searches upward for an unqualified name, as the Element
 Description says (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt> looks in its
-SpaceSystem alone, as the schema says), and takes a relative path to
-name exactly what it points to, as the Element Description says (see
-<a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</p>
+SpaceSystem alone, as the schema says). An unqualified
+<tt class="docutils literal">namespace:alias</tt> reference, read so under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alias-refs:namespace</span></tt>, is a name too, and is looked for in the same
+places. The run-time codec's lookups of an unqualified name
+(<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) follow the reading the mission
+was read with, and under <tt class="docutils literal">reject</tt> refuse one found only in an
+enclosing SpaceSystem with a <tt class="docutils literal">LookupError</tt> that says why. Where a
+relative path is looked for is <a class="reference internal" href="#reading-undefined-91">reading-undefined-91</a>.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt>, which <tt class="docutils literal"><span class="pre">name-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
@@ -9003,17 +9056,26 @@ as unsupported. Source: the schema's <tt class="docutils literal">ChangeAlarmRan
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
-<tt class="docutils literal">byteOrder</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).</td>
+<tt class="docutils literal">byteOrder</tt>, or its default, <tt class="docutils literal">mostSignificantByteFirst</tt>, where
+it is absent, is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">charset-wins</span></tt></td>
-<td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
-<tt class="docutils literal">byteOrder</tt> keeps its own, with a warning (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). It was
-the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>Such a character set keeps its own byte order, with a warning.
+Source: the schema's annotations of the character sets. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, without the warning
+where <tt class="docutils literal">byteOrder</tt> is absent.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">attribute-wins</span></tt></td>
-<td><tt class="docutils literal">byteOrder</tt> wins, with a warning.</td>
+<td><tt class="docutils literal">byteOrder</tt> wins, or its default where it is absent, with a
+warning. Source: the schema's <tt class="docutils literal">byteOrder</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">written-wins</span></tt></td>
+<td>A <tt class="docutils literal">byteOrder</tt> written in the document wins, and the character
+set's own order wins over the default, with a warning. Source:
+tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-after-transform</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10039,6 +10101,24 @@ or <tt class="docutils literal">leastSignificantBitFirst</tt>; an explicit
 only with each other (see <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). Values of up to
 64 bits.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">path-scope</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A relative path that names nothing from the SpaceSystem the
+reference is in, but something from one that encloses it, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">exact</tt></td>
+<td>It names only what it points to from the SpaceSystem the reference
+is in. Source: the Element Description, 3.3.1 b. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">upward</tt></td>
+<td>It is looked for from the SpaceSystem the reference is in, then
+from each enclosing one in turn, as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> looks for
+an unqualified name. Source: Yamcs.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">progress-stage</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">Interlock</tt> with a <tt class="docutils literal">verificationProgressPercentage</tt> and a
@@ -10810,12 +10890,6 @@ endian without one.</td>
 <td>Leaves a command container's <tt class="docutils literal">SizeInBits</tt> out: the command is as
 long as its entries.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">name-path</span></tt></td>
-<td><tt class="docutils literal">yamcs</tt></td>
-<td>Looks for a relative path that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>
-from the SpaceSystem the reference is in, then from each one that
-encloses it, up to the top, at run time too.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">system-parameters</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>A verifier's or a significance's reference to a name under
@@ -10916,7 +10990,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 --resolve-open=alarm-bounds:bound-normal,base-type-merge:replace-or-merge
 --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
 --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
---resolve-open=calibrated-rounding:half-up
+--resolve-open=calibrated-rounding:half-up,path-scope:upward
 </pre>
 <p>and space_packet_parser's with
 <tt class="docutils literal"><span class="pre">partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins</span></tt>.
@@ -10926,7 +11000,7 @@ for Yamcs, every departure it copies:</p>
 <pre class="literal-block">
 --match-implementation=element-namespace:yamcs,bit-order:yamcs
 --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
---match-implementation=container-size:yamcs,name-path:yamcs
+--match-implementation=container-size:yamcs
 </pre>
 <p>and for space_packet_parser,
 <tt class="docutils literal"><span class="pre">bit-order:spp,utf-byte-order:spp</span></tt>. Nor does
@@ -11015,10 +11089,8 @@ with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span 
 Yamcs's readings (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>).</td>
 </tr>
 <tr><td>Relative paths searched upward</td>
-<td>Follows the Element Description, so a document written for Yamcs
-needs an absolute path or one from the SpaceSystem the reference
-is in; copies this with <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">name-path:yamcs</span></tt>.</td>
+<td>Takes Yamcs's reading of <a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">path-scope:upward</span></tt>.</td>
 </tr>
 <tr><td>A meta-command always extends its base's container</td>
 <td>Takes Yamcs's reading of the first of the points of

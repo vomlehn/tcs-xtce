@@ -269,6 +269,32 @@ class DynamicTest(unittest.TestCase):
                     leap_seconds=published.replace("3692217600      37",
                                                    "3692217600      38"))
 
+    def test_a_name_is_looked_up_as_name_scope_says(self):
+        # X is in /Sat; it is looked up by its name from /Sat/Sub, as
+        # --resolve-open name-scope says (contradictory 29).
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="U8"/></ParameterSet>'
+               b'</TelemetryMetaData><SpaceSystem name="Sub"/></SpaceSystem>')
+        m = Mission([doc], resolve_open=["name-scope:upward"])
+        sub = m.space_system(m.top, "Sat/Sub")
+        self.assertEqual(m.path_of(m.parameter(sub, "X")), "/Sat/X")
+        m = Mission([doc])
+        sub = m.space_system(m.top, "Sat/Sub")
+        with self.assertRaisesRegex(LookupError,
+                                    "it names /Sat/X in an enclosing "
+                                    "SpaceSystem.*--resolve-open "
+                                    "name-scope:reject rejects it"):
+            m.parameter(sub, "X")
+        m = Mission([doc], resolve_open=["name-scope:local"])
+        sub = m.space_system(m.top, "Sat/Sub")
+        with self.assertRaisesRegex(LookupError,
+                                    "^no parameter X: looked for /Sat/Sub/X$"):
+            m.parameter(sub, "X")
+
     def test_an_issue_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'

@@ -1018,6 +1018,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-89">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-91">91</a></td>
+<td>A relative path not found from its own SpaceSystem</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-91">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1338,7 +1343,7 @@ number leads to the issue itself.</p>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-28">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#contradictory-29">29</a></td>
-<td>Unqualified names and relative paths</td>
+<td>Where an unqualified name is looked for</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-29">reading</a></td>
 </tr>
@@ -4570,6 +4575,61 @@ next.&quot;, nothing on a run while another context applies.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-89">undefined 89 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-91-a-relative-path-not-found-from-its-own-spacesystem">
+<span id="undefined-91"></span><h3>Undefined 91: A relative path not found from its own SpaceSystem</h3>
+<p>A relative path, a reference with a <tt class="docutils literal">/</tt> that doesn't start with one,
+such as <tt class="docutils literal">Bus/Voltage</tt>, is a path of SpaceSystem names from the
+SpaceSystem the reference is in. Where it names nothing from there,
+nothing normative says whether it is looked for from each enclosing
+SpaceSystem in turn, as the Element Description and the XTCE 1.1 schema
+have an unqualified name looked for (<a class="reference internal" href="#contradictory-29">contradictory 29</a>). The schemas
+say only that the path's characters have a meaning similar to a file
+system's, and that every reference must name something. The Element
+Description says &quot;a qualified NameReference refers to an item
+specifically pointed to by the path&quot;, which reads as the path from the
+reference's own SpaceSystem alone; but it is an informative report, and
+says too that its rules &quot;differ in some aspects to file paths&quot;. Yamcs
+looks for such a path from each enclosing SpaceSystem in turn, nearest
+first, up to the top of the tree. The readings differ only on a path
+that names nothing from its own SpaceSystem and something from one that
+encloses it. A path that starts with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is not in question:
+its first step names the SpaceSystem the reference is in or the one
+above it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1, &quot;The Root Object - The
+SpaceSystem&quot;, p. 5, says only that the '/' &quot;is used as the SpaceSystem
+separator (Unix and HTTP style)&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NameReferenceWithPathType</tt> (line 5358) and
+<tt class="docutils literal">ExpandedNameReferenceWithPathType</tt> (line 5366), their annotations
+(lines 5360 and 5368): &quot;The path portion is similar to the directory
+path used in file system names and the path characters have similar
+meaning (e.g., SimpleSat/Bus/EPDS/BatteryOne/Voltage). There are three
+overall forms for name references:  absolute path, relative path and
+just the name.&quot; and &quot;All name references must resolve to a named item
+(i.e. no dangling name references).&quot;; nothing on where a relative path
+is looked for from.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">NameReferenceType</tt> (line 5011), its
+annotation (line 5013), with &quot;It is illegal for a name reference to
+point to no item&quot; for the last.</li>
+<li>XTCE 1.1 specification: not addressed; 7.1, &quot;The Root Object - The
+SpaceSystem&quot;, p. 5, as in 1.3.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">NameReferenceType</tt> (line 2759), its annotation
+(line 2761): &quot;The use of an unqualified name will search for an item in
+the current SpaceSystem first, then if none is found, in progressively
+higher SpaceSystems.&quot;; nothing on a relative path.</li>
+<li>660.1-G-2: 3.3.1, &quot;General&quot;, p. 3-2: &quot;The rules governing
+NameReferences are as follows and differ in some aspects to file
+paths&quot;, and &quot;If a NameReference consists of the name of the item and a
+path, it is a qualified NameReference; a qualified NameReference refers
+to an item specifically pointed to by the path. The path is formed
+using SpaceSystem names and some optional reserved special characters.
+The path form may be relative or absolute.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-91">undefined 91 in the manual</a>.</p>
+</div>
 </div>
 </div>
 <div class="section" id="incomplete">
@@ -5502,10 +5562,15 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
 and a string's encoding also has a <tt class="docutils literal">byteOrder</tt>, which may give the other;
 the Element Description says this &quot;may conflict with the byteOrder
-attribute which should elicit at least a warning&quot;. Likewise &quot;With UTF-16,
-encoded bits must be prepended with a Byte Order Mark&quot;, and the same of
-<tt class="docutils literal"><span class="pre">UTF-32</span></tt>, whose mark gives the order too and may differ from
-<tt class="docutils literal">byteOrder</tt>. Nothing says which wins.</p>
+attribute which should elicit at least a warning&quot;. In XTCE 1.2 and 1.3
+<tt class="docutils literal">byteOrder</tt> has a default, <tt class="docutils literal">mostSignificantByteFirst</tt>, so an encoding
+without one has that byte order, and <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> without
+one conflicts with it too. Likewise &quot;With UTF-16, encoded bits must be
+prepended with a Byte Order Mark&quot;, and the same of <tt class="docutils literal"><span class="pre">UTF-32</span></tt>, whose mark
+gives the order too and may differ from <tt class="docutils literal">byteOrder</tt>. Nothing says which
+wins. XTCE 1.1 has no <tt class="docutils literal">byteOrder</tt> attribute, and its <tt class="docutils literal">encoding</tt> has
+no character set with a byte order of its own, so the conflict can't
+arise in it.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;, p.
@@ -5516,16 +5581,21 @@ This mark indicates whether the data is encoded in big or little
 endian.&quot;; <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> (lines 4400 and 4402): &quot;will always be represented
 as little endian&quot;; likewise <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt> (line 4405), <tt class="docutils literal"><span class="pre">UTF-32</span></tt> (line
 4410), <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> (line 4415) and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> (line 4420);
-<tt class="docutils literal">DataEncodingType</tt>'s <tt class="docutils literal">byteOrder</tt> (line 3992).</li>
+<tt class="docutils literal">DataEncodingType</tt>'s <tt class="docutils literal">byteOrder</tt> (line 3992), with
+<tt class="docutils literal"><span class="pre">default=&quot;mostSignificantByteFirst&quot;</span></tt>, so an encoding without one has
+that order.</li>
 <li>XTCE 1.2 specification: as XTCE 1.3, p. 7.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">StringEncodingType</tt> (line 4117), <tt class="docutils literal"><span class="pre">UTF-16</span></tt>
 (lines 4126 and 4128) to <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> (lines 4151 and 4153);
-<tt class="docutils literal">byteOrder</tt> (line 3760).</li>
+<tt class="docutils literal">byteOrder</tt> (line 3760), with the same default.</li>
 <li>XTCE 1.1 specification: not addressed; 7.1.2.1, &quot;ParameterTypeSet&quot;, p.
 9: &quot;UTF-8 or UTF-16&quot;.</li>
 <li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">StringDataEncodingType</tt>'s
 <tt class="docutils literal">encoding</tt> (line 2271) is <tt class="docutils literal"><span class="pre">UTF-8</span></tt> or <tt class="docutils literal"><span class="pre">UTF-16</span></tt> with no mention of
-a mark, and the byte order is the <tt class="docutils literal">ByteOrderList</tt> element (line 2153).</li>
+a mark, and the byte order is the <tt class="docutils literal">ByteOrderList</tt> element (line 2153),
+whose annotation (line 2155) says &quot;If not included, it is assumed that
+the most significant byte is first, least significant byte last.&quot;; it
+has no <tt class="docutils literal">byteOrder</tt> attribute.</li>
 <li>660.1-G-2: 4.3.2.2.5.5.2, &quot;encoding Attribute&quot;, p. 4-28: &quot;Where the byte
 order is applicable, it may conflict with the byteOrder attribute which
 should elicit at least a warning in any implementation.&quot;; 4.3.2.4.2.7.2,
@@ -8070,15 +8140,13 @@ instance)&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-28">contradictory 28 in the manual</a>.</p>
 </div>
-<div class="section" id="contradictory-29-unqualified-names-and-relative-paths">
-<span id="contradictory-29"></span><h3>Contradictory 29: Unqualified names and relative paths</h3>
+<div class="section" id="contradictory-29-where-an-unqualified-name-is-looked-for">
+<span id="contradictory-29"></span><h3>Contradictory 29: Where an unqualified name is looked for</h3>
 <p>The XTCE 1.2 and 1.3 schemas say an unqualified name refers to an item in
 the <tt class="docutils literal">SpaceSystem</tt> the reference is used in. The Element Description, and
 the XTCE 1.1 schema, say it is looked for there first and then in each
-<tt class="docutils literal">SpaceSystem</tt> above. The Element Description also says a qualified name
-(a path, relative or absolute) refers to exactly the item the path points
-to; the schemas don't say whether a relative path is searched for upward
-too.</p>
+<tt class="docutils literal">SpaceSystem</tt> above. Whether a relative path is looked for from each
+<tt class="docutils literal">SpaceSystem</tt> above too is <a class="reference internal" href="#undefined-91">undefined 91</a>.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1, &quot;The Root Object - The
@@ -8099,8 +8167,7 @@ none is found, in progressively higher SpaceSystems.&quot;</li>
 <li>660.1-G-2: 3.3.1, &quot;General&quot;, p. 3-2: &quot;Unqualified NameReferences refer
 first to an item in the local SpaceSystem. If the name does not exist,
 then all SpaceSystems in the SpaceSystem tree above it will be
-searched&quot;, and &quot;a qualified NameReference refers to an item
-specifically pointed to by the path&quot;.</li>
+searched&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-29">contradictory 29 in the manual</a>.</p>

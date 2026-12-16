@@ -521,6 +521,10 @@ number leads to the issue itself.
      - A context's run of alarm samples while another context applies
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-89>`__
+   * - `91 <undefined 91_>`__
+     - A relative path not found from its own SpaceSystem
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-91>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -761,7 +765,7 @@ number leads to the issue itself.
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-contradictory-28>`__
    * - `29 <contradictory 29_>`__
-     - Unqualified names and relative paths
+     - Where an unqualified name is looked for
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-contradictory-29>`__
    * - `30 <contradictory 30_>`__
@@ -4380,6 +4384,66 @@ Locations:
 tcs-xtce's reading: `undefined 89 in the manual
 <tcs-xtce.html#reading-undefined-89>`__.
 
+.. _undefined 91:
+
+Undefined 91: A relative path not found from its own SpaceSystem
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A relative path, a reference with a ``/`` that doesn't start with one,
+such as ``Bus/Voltage``, is a path of SpaceSystem names from the
+SpaceSystem the reference is in. Where it names nothing from there,
+nothing normative says whether it is looked for from each enclosing
+SpaceSystem in turn, as the Element Description and the XTCE 1.1 schema
+have an unqualified name looked for (`contradictory 29`_). The schemas
+say only that the path's characters have a meaning similar to a file
+system's, and that every reference must name something. The Element
+Description says "a qualified NameReference refers to an item
+specifically pointed to by the path", which reads as the path from the
+reference's own SpaceSystem alone; but it is an informative report, and
+says too that its rules "differ in some aspects to file paths". Yamcs
+looks for such a path from each enclosing SpaceSystem in turn, nearest
+first, up to the top of the tree. The readings differ only on a path
+that names nothing from its own SpaceSystem and something from one that
+encloses it. A path that starts with ``.`` or ``..`` is not in question:
+its first step names the SpaceSystem the reference is in or the one
+above it.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1, "The Root Object - The
+  SpaceSystem", p. 5, says only that the '/' "is used as the SpaceSystem
+  separator (Unix and HTTP style)".
+* XTCE 1.3 schema: ``NameReferenceWithPathType`` (line 5358) and
+  ``ExpandedNameReferenceWithPathType`` (line 5366), their annotations
+  (lines 5360 and 5368): "The path portion is similar to the directory
+  path used in file system names and the path characters have similar
+  meaning (e.g., SimpleSat/Bus/EPDS/BatteryOne/Voltage). There are three
+  overall forms for name references:  absolute path, relative path and
+  just the name." and "All name references must resolve to a named item
+  (i.e. no dangling name references)."; nothing on where a relative path
+  is looked for from.
+* XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.
+* XTCE 1.2 schema: the same, ``NameReferenceType`` (line 5011), its
+  annotation (line 5013), with "It is illegal for a name reference to
+  point to no item" for the last.
+* XTCE 1.1 specification: not addressed; 7.1, "The Root Object - The
+  SpaceSystem", p. 5, as in 1.3.
+* XTCE 1.1 schema: ``NameReferenceType`` (line 2759), its annotation
+  (line 2761): "The use of an unqualified name will search for an item in
+  the current SpaceSystem first, then if none is found, in progressively
+  higher SpaceSystems."; nothing on a relative path.
+* 660.1-G-2: 3.3.1, "General", p. 3-2: "The rules governing
+  NameReferences are as follows and differ in some aspects to file
+  paths", and "If a NameReference consists of the name of the item and a
+  path, it is a qualified NameReference; a qualified NameReference refers
+  to an item specifically pointed to by the path. The path is formed
+  using SpaceSystem names and some optional reserved special characters.
+  The path form may be relative or absolute."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 91 in the manual
+<tcs-xtce.html#reading-undefined-91>`__.
+
 Incomplete
 ==========
 
@@ -5441,10 +5505,15 @@ Contradictory 1: A character set's own byte order and ``byteOrder``
 ``UTF-16LE``, ``UTF-16BE``, ``UTF-32LE`` and ``UTF-32BE`` fix a byte order,
 and a string's encoding also has a ``byteOrder``, which may give the other;
 the Element Description says this "may conflict with the byteOrder
-attribute which should elicit at least a warning". Likewise "With UTF-16,
-encoded bits must be prepended with a Byte Order Mark", and the same of
-``UTF-32``, whose mark gives the order too and may differ from
-``byteOrder``. Nothing says which wins.
+attribute which should elicit at least a warning". In XTCE 1.2 and 1.3
+``byteOrder`` has a default, ``mostSignificantByteFirst``, so an encoding
+without one has that byte order, and ``UTF-16LE`` or ``UTF-32LE`` without
+one conflicts with it too. Likewise "With UTF-16, encoded bits must be
+prepended with a Byte Order Mark", and the same of ``UTF-32``, whose mark
+gives the order too and may differ from ``byteOrder``. Nothing says which
+wins. XTCE 1.1 has no ``byteOrder`` attribute, and its ``encoding`` has
+no character set with a byte order of its own, so the conflict can't
+arise in it.
 
 Locations:
 
@@ -5456,16 +5525,21 @@ Locations:
   endian."; ``UTF-16LE`` (lines 4400 and 4402): "will always be represented
   as little endian"; likewise ``UTF-16BE`` (line 4405), ``UTF-32`` (line
   4410), ``UTF-32LE`` (line 4415) and ``UTF-32BE`` (line 4420);
-  ``DataEncodingType``'s ``byteOrder`` (line 3992).
+  ``DataEncodingType``'s ``byteOrder`` (line 3992), with
+  ``default="mostSignificantByteFirst"``, so an encoding without one has
+  that order.
 * XTCE 1.2 specification: as XTCE 1.3, p. 7.
 * XTCE 1.2 schema: the same, ``StringEncodingType`` (line 4117), ``UTF-16``
   (lines 4126 and 4128) to ``UTF-32BE`` (lines 4151 and 4153);
-  ``byteOrder`` (line 3760).
+  ``byteOrder`` (line 3760), with the same default.
 * XTCE 1.1 specification: not addressed; 7.1.2.1, "ParameterTypeSet", p.
   9: "UTF-8 or UTF-16".
 * XTCE 1.1 schema: not addressed; ``StringDataEncodingType``'s
   ``encoding`` (line 2271) is ``UTF-8`` or ``UTF-16`` with no mention of
-  a mark, and the byte order is the ``ByteOrderList`` element (line 2153).
+  a mark, and the byte order is the ``ByteOrderList`` element (line 2153),
+  whose annotation (line 2155) says "If not included, it is assumed that
+  the most significant byte is first, least significant byte last."; it
+  has no ``byteOrder`` attribute.
 * 660.1-G-2: 4.3.2.2.5.5.2, "encoding Attribute", p. 4-28: "Where the byte
   order is applicable, it may conflict with the byteOrder attribute which
   should elicit at least a warning in any implementation."; 4.3.2.4.2.7.2,
@@ -8353,16 +8427,14 @@ tcs-xtce's reading: `contradictory 28 in the manual
 
 .. _contradictory 29:
 
-Contradictory 29: Unqualified names and relative paths
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Contradictory 29: Where an unqualified name is looked for
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The XTCE 1.2 and 1.3 schemas say an unqualified name refers to an item in
 the ``SpaceSystem`` the reference is used in. The Element Description, and
 the XTCE 1.1 schema, say it is looked for there first and then in each
-``SpaceSystem`` above. The Element Description also says a qualified name
-(a path, relative or absolute) refers to exactly the item the path points
-to; the schemas don't say whether a relative path is searched for upward
-too.
+``SpaceSystem`` above. Whether a relative path is looked for from each
+``SpaceSystem`` above too is `undefined 91`_.
 
 Locations:
 
@@ -8384,8 +8456,7 @@ Locations:
 * 660.1-G-2: 3.3.1, "General", p. 3-2: "Unqualified NameReferences refer
   first to an item in the local SpaceSystem. If the name does not exist,
   then all SpaceSystems in the SpaceSystem tree above it will be
-  searched", and "a qualified NameReference refers to an item
-  specifically pointed to by the path".
+  searched".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 29 in the manual

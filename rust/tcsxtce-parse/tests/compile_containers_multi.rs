@@ -6,12 +6,12 @@
 
 mod xtce;
 
-use tcsxtce_parse::model::{walk, Item, Lit, Mission, Node};
+use tcsxtce_parse::model::{walk, Error, Item, Lit, Mission, Node};
 use xtce::{
     app_doc, assert_invalid, assert_invalid_all, assert_loop, command,
     command_with, compile, compile_all, compile_with, field_names, field_vt,
-    fixed_values, header_doc, mission, node, space, texts, typed, types_doc,
-    Options, U8_ARG,
+    fixed_values, header_doc, mission, node, space, texts, try_compile_with,
+    typed, types_doc, Options, U8_ARG,
 };
 
 // --- documents ----------------------------------------------------------
@@ -109,10 +109,11 @@ fn one_document_is_the_same_as_before() {
 fn paths_name_exactly_what_they_point_to() {
     // "a qualified NameReference refers to an item specifically pointed to
     // by the path" (Element Description, 3.3.1 b): from /app, hdr/Packet
-    // is /app/hdr/Packet, not /hdr/Packet. Yamcs looks for it from each
-    // enclosing SpaceSystem too, as yamcs-cfs's cfs-ccsds/cfs-cmd is, and
-    // so finds /hdr/Packet, which --match-implementation name-path:yamcs
-    // copies.
+    // is /app/hdr/Packet, not /hdr/Packet, under --resolve-open
+    // path-scope:exact, which tcs-xtce 0's defaults give. Yamcs looks for
+    // it from each enclosing SpaceSystem too, as yamcs-cfs's
+    // cfs-ccsds/cfs-cmd is, and so finds /hdr/Packet, which
+    // path-scope:upward does too (undefined 91).
     let app = app_doc().replace(
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="hdr/Packet""#,
@@ -123,10 +124,22 @@ fn paths_name_exactly_what_they_point_to() {
     );
     let m = compile_with(
         &[&types_doc(), &header_doc(), &app],
-        &Options::matching("name-path:yamcs"),
+        &Options::resolving("path-scope:upward"),
     );
     let status = keyed(&m, "/app/Status");
     assert_eq!(status.base.unwrap().get(&m.recs).key, "/hdr/Packet");
+    // The readings differ on it, so by default it is refused.
+    match try_compile_with(
+        &[&types_doc(), &header_doc(), &app],
+        &Options::current(""),
+    ) {
+        Err(Error::Unsupported(m)) => assert!(
+            m.contains("--resolve-open path-scope:reject rejects it")
+                && m.contains("from /app it names nothing"),
+            "{m}"
+        ),
+        other => panic!("by default: {other:?}"),
+    }
 }
 
 #[test]

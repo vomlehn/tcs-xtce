@@ -1948,12 +1948,26 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Says whether a relative path that doesn't start with `.` or `..`
+    /// is looked for from each SpaceSystem enclosing the one it is in, as
+    /// `--resolve-open path-scope:upward` says, and as `path-scope:reject`
+    /// does to find what only that search finds (undefined 91).
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn upward_paths(&self) -> bool {
+        !self.resolve.is("path-scope", "exact")
+    }
+
     /// Resolves an XTCE name reference relative to a SpaceSystem.
     ///
     /// Absolute paths start with `/` and the name of a document's root.
-    /// Relative paths may use `.` and `..`. An unqualified name, or a
-    /// relative path that doesn't start with `.` or `..`, is looked up from
-    /// `cur` and then from each enclosing SpaceSystem, as Yamcs does.
+    /// Relative paths may use `.` and `..`. An unqualified name is looked
+    /// up from `cur` and then from each enclosing SpaceSystem, as
+    /// `--resolve-open name-scope` says (contradictory 29); a relative path
+    /// that doesn't start with `.` or `..` is too, as `--resolve-open
+    /// path-scope` says (undefined 91).
     ///
     /// # Arguments
     ///
@@ -1983,10 +1997,33 @@ impl<'a> Compiler<'a> {
         // names an alias (contradictory 70).
         let aliased = self.resolve.is("alias-refs", "namespace");
         let reject = self.resolve.is("name-scope", "reject");
-        // `--match-implementation name-path:yamcs` looks for a relative
-        // path from each enclosing SpaceSystem too, as Yamcs does.
-        let upward_paths = self.resolve.departs("name-path").is_some();
+        // Whether a relative path is looked for from each enclosing
+        // SpaceSystem too, as Yamcs does (undefined 91); under reject it
+        // is, to refuse one found only so.
+        let path_reject = self.resolve.is("path-scope", "reject");
+        let upward_paths = self.upward_paths();
         let unqualified = !r.contains('/');
+        let path_above = |i: usize, key: &Key| -> Result<Key> {
+            // The i-th SpaceSystem up from cur, or the top of the tree,
+            // above every root, for the last.
+            let from = if i < cur.len() {
+                format!("SpaceSystem {}", qname(&cur[..cur.len() - i]))
+            } else {
+                "the top of the tree".to_string()
+            };
+            crate::resolve::rejected(
+                "path-scope",
+                &format!("{what} reference {} in {}", repr(r), qname(cur)),
+                &format!(
+                    "from {} it names nothing, but from {from}, which \
+                     encloses it, it names {}; one reading looks for a \
+                     relative path from each enclosing SpaceSystem and \
+                     another doesn't (undefined 91)",
+                    qname(cur),
+                    qname(key)
+                ),
+            )
+        };
         let enclosing = |key: &Key| -> Result<Key> {
             crate::resolve::rejected(
                 "name-scope",
@@ -2007,6 +2044,9 @@ impl<'a> Compiler<'a> {
             if has(&key) && i > 0 && reject && unqualified {
                 return enclosing(&key);
             }
+            if has(&key) && i > 0 && path_reject && !unqualified {
+                return path_above(i, &key);
+            }
             if has(&key) {
                 return Ok(key);
             }
@@ -2026,6 +2066,13 @@ impl<'a> Compiler<'a> {
                 .collect();
             match found[..] {
                 [] => {}
+                // An alias found only in an enclosing SpaceSystem is
+                // refused under name-scope:reject, as a name is, since
+                // name-scope:local wouldn't find it (contradictory 29).
+                [k] if i > 0 && reject && unqualified => return enclosing(k),
+                [k] if i > 0 && path_reject && !unqualified => {
+                    return path_above(i, k)
+                }
                 [k] => return Ok(k.clone()),
                 _ => {
                     return invalid(format!(
@@ -2137,7 +2184,7 @@ impl<'a> Compiler<'a> {
         {
             return Ok(());
         }
-        let upward_paths = self.resolve.departs("name-path").is_some();
+        let upward_paths = self.upward_paths();
         for key in candidates_with(r, cur, upward_names, upward_paths) {
             // The steps that should be SpaceSystems: all but the last,
             // and the last too where a SpaceSystem is what is named.

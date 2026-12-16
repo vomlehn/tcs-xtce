@@ -410,22 +410,202 @@ fn names_and_paths() {
     assert!(refusal(&nested("Sat/X"), "")
         .contains("unresolved parameter reference 'Sat/X'"));
     // Yamcs looks for Sat/X from /Sat and from the top too, which finds
-    // /Sat/X; --match-implementation name-path:yamcs copies it.
-    let mut r = Resolutions::parse(["name-scope:upward"]).unwrap();
-    r.match_implementations(["name-path:yamcs"]).unwrap();
+    // /Sat/X; --resolve-open path-scope:upward reads it so (undefined 91).
+    let r =
+        Resolutions::parse(["name-scope:upward,path-scope:upward"]).unwrap();
     let m = Mission::read_from_with([nested("Sat/X").as_bytes()], &r);
     assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
     // At run time too, a relative path is looked for upward with it.
     let m = Mission::read_from_with([nested("X").as_bytes()], &r).unwrap();
     let sub = m.space_system(m.top(), "Sat/Sub").unwrap();
     assert!(m.parameter(sub, "Sat/X").is_ok());
-    let plain = Mission::read_from_with(
+    let exact = Mission::read_from_with(
+        [nested("X").as_bytes()],
+        &Resolutions::parse(["name-scope:upward,path-scope:exact"]).unwrap(),
+    )
+    .unwrap();
+    let sub = exact.space_system(exact.top(), "Sat/Sub").unwrap();
+    let e = exact.parameter(sub, "Sat/X").unwrap_err();
+    assert_eq!(e.reason, None, "{e}");
+    // By default, path-scope:reject, the run time refuses it, as the
+    // readings differ on it, and takes one found from the base.
+    let reject = Mission::read_from_with(
         [nested("X").as_bytes()],
         &Resolutions::parse(["name-scope:upward"]).unwrap(),
     )
     .unwrap();
-    let sub = plain.space_system(plain.top(), "Sat/Sub").unwrap();
-    assert!(plain.parameter(sub, "Sat/X").is_err());
+    let sub = reject.space_system(reject.top(), "Sat/Sub").unwrap();
+    let e = reject.parameter(sub, "Sat/X").unwrap_err().to_string();
+    assert!(
+        e.contains("--resolve-open path-scope:reject rejects it"),
+        "{e}"
+    );
+    assert!(e.contains("it names /Sat/X"), "{e}");
+    assert!(reject.parameter(sub, "../X").is_ok());
+}
+
+#[test]
+fn run_time_names_follow_name_scope() {
+    // An unqualified name looked up at run time is looked for where the
+    // mission's --resolve-open name-scope says, as the documents' own
+    // references are (contradictory 29). Each mission is read from a
+    // document whose own reference is a path, so it reads under every
+    // reading.
+    let read = |flags: &str| {
+        let r = Resolutions::parse([flags]).unwrap();
+        let m = Mission::read_from_with([nested("../X").as_bytes()], &r)
+            .unwrap_or_else(|e| panic!("{flags}: {e}"));
+        assert_eq!(m.unsupported().join("\n"), "", "{flags}");
+        m
+    };
+    // upward finds X in /Sat from /Sat/Sub/Deep.
+    let m = read("name-scope:upward");
+    let deep = m.space_system(m.top(), "Sat/Sub/Deep").unwrap();
+    assert!(m.parameter(deep, "X").is_ok());
+    // reject, the default, refuses it, naming the flag; one in the base
+    // is still found.
+    let m = read("");
+    let deep = m.space_system(m.top(), "Sat/Sub/Deep").unwrap();
+    let e = m.parameter(deep, "X").unwrap_err();
+    let reason = e.reason.clone().unwrap_or_default();
+    assert!(
+        reason.contains("--resolve-open name-scope:reject rejects it"),
+        "{e}"
+    );
+    assert!(reason.contains("it names /Sat/X in an enclosing"), "{e}");
+    assert!(reason.contains("contradictory 29"), "{e}");
+    let sat = m.space_system(m.top(), "Sat").unwrap();
+    assert!(m.parameter(sat, "X").is_ok());
+    // local doesn't look above the base.
+    let m = read("name-scope:local");
+    let deep = m.space_system(m.top(), "Sat/Sub/Deep").unwrap();
+    let e = m.parameter(deep, "X").unwrap_err();
+    assert_eq!(e.reason, None, "{e}");
+    assert_eq!(e.tried, ["/Sat/Sub/Deep/X"], "{e}");
+}
+
+/// A mission in which a relative path from /Sat/A/B, `ref_`, may name
+/// parameters of several SpaceSystems: /Sat/A/A/X, of 16 bits, and
+/// /Sat/A/X and /Sat/X/Y, of 8 bits; its container P, in /Sat, holds
+/// what `ref_` names through B's container Q.
+///
+/// # Arguments
+///
+/// * `ref_` - Q's ParameterRefEntry's parameterRef.
+///
+/// # Returns
+///
+/// The document.
+fn paths(ref_: &str) -> String {
+    let u = |name: &str, bits: u32| {
+        format!(
+            r#"<IntegerParameterType name="{name}" signed="false">
+               <IntegerDataEncoding sizeInBits="{bits}"/>
+               </IntegerParameterType>"#
+        )
+    };
+    let set = |ty: &str, params: &str| {
+        format!(
+            r#"<TelemetryMetaData><ParameterTypeSet>{ty}</ParameterTypeSet>
+               <ParameterSet>{params}</ParameterSet></TelemetryMetaData>"#
+        )
+    };
+    let x = r#"<Parameter name="X" parameterTypeRef="T"/>"#;
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData><ContainerSet>
+             <SequenceContainer name="P"><EntryList>
+               <ContainerRefEntry containerRef="A/B/Q"/></EntryList>
+             </SequenceContainer></ContainerSet></TelemetryMetaData>
+           <SpaceSystem name="X">{}</SpaceSystem>
+           <SpaceSystem name="A">{}
+             <SpaceSystem name="A">{}</SpaceSystem>
+             <SpaceSystem name="B"><TelemetryMetaData><ContainerSet>
+               <SequenceContainer name="Q"><EntryList>
+                 <ParameterRefEntry parameterRef="{ref_}"/></EntryList>
+               </SequenceContainer></ContainerSet></TelemetryMetaData>
+             </SpaceSystem></SpaceSystem></SpaceSystem>"#,
+        set(&u("T", 8), r#"<Parameter name="Y" parameterTypeRef="T"/>"#),
+        set(&u("T", 8), x),
+        set(&u("T", 16), x),
+    )
+}
+
+/// Reads a mission of [`paths`] and gives which parameter a packet of P
+/// sets.
+///
+/// # Arguments
+///
+/// * `ref_`  - The relative path.
+/// * `flags` - A `--resolve-open` value on top of this version's
+///             defaults.
+///
+/// # Returns
+///
+/// The parameter's path, or why the mission can't be read.
+fn path_names(ref_: &str, flags: &str) -> String {
+    let r = Resolutions::parse([flags]).unwrap();
+    let m = match Mission::read_from_with([paths(ref_).as_bytes()], &r) {
+        Ok(m) => m,
+        Err(e) => return e.to_string(),
+    };
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &[0x12, 0x34], &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    ["/Sat/A/A/X", "/Sat/A/X", "/Sat/X/Y"]
+        .into_iter()
+        .filter(|n| {
+            let x = m.parameter(m.top(), n).unwrap();
+            store.get(x).is_some()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn relative_paths_are_searched_as_path_scope_says() {
+    // From /Sat/A/B, A/X names /Sat/A/B/A/X, which isn't there; looked
+    // for upward, it is /Sat/A/A/X from /Sat/A, the nearest, before
+    // /Sat/A/X from /Sat (undefined 91).
+    let reject = path_names("A/X", "");
+    assert!(
+        reject.contains("--resolve-open path-scope:reject rejects it")
+            && reject.contains("from /Sat/A/B it names nothing")
+            && reject.contains("SpaceSystem /Sat/A, which encloses it")
+            && reject.contains("it names /Sat/A/A/X")
+            && reject.contains("exact, upward")
+            && reject.contains("path-scope:tcsxtce-0 or all:tcsxtce-0"),
+        "{reject}"
+    );
+    assert_eq!(path_names("A/X", "path-scope:upward"), "/Sat/A/A/X");
+    // Found only from the top of the tree, above every root.
+    assert!(path_names("Sat/X/Y", "")
+        .contains("from the top of the tree, which encloses it"));
+    assert_eq!(path_names("Sat/X/Y", "path-scope:upward"), "/Sat/X/Y");
+    // Under exact, as tcs-xtce 0 read it, it names only what it points
+    // to from /Sat/A/B, nothing, the ordinary error.
+    for flags in ["path-scope:exact", "path-scope:tcsxtce-0"] {
+        let got = path_names("A/X", flags);
+        assert!(
+            got.contains("unresolved parameter reference 'A/X' in /Sat/A/B")
+                && !got.contains("path-scope"),
+            "{flags}: {got}"
+        );
+    }
+    // A path found from its own SpaceSystem is the same under every
+    // reading, so reject takes it; one found nowhere names nothing.
+    for flags in ["", "path-scope:exact", "path-scope:upward"] {
+        assert_eq!(path_names("../A/X", flags), "/Sat/A/A/X", "{flags}");
+        assert_eq!(path_names("../../X/Y", flags), "/Sat/X/Y", "{flags}");
+        let got = path_names("Z/X", flags);
+        assert!(
+            got.contains("unresolved parameter reference 'Z/X'")
+                && !got.contains("path-scope"),
+            "{flags}: {got}"
+        );
+    }
 }
 
 /// An 8-bit unsigned parameter type, U8.

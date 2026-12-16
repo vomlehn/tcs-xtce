@@ -4,7 +4,7 @@
 use std::fs::File;
 use std::path::PathBuf;
 
-use tcsxtce_parse::dynxtce::{Datum, Error, Mission};
+use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
 
 mod demo;
 
@@ -14,10 +14,35 @@ mod demo;
 ///
 /// The mission.
 fn demo() -> Mission {
+    read_demo(demo::resolutions())
+}
+
+/// Reads the demo mission with its readings and
+/// `--resolve-open name-scope:upward`, so that a name looked up at run
+/// time is looked for in each SpaceSystem enclosing the base too
+/// (contradictory 29).
+///
+/// # Returns
+///
+/// The mission.
+fn demo_upward() -> Mission {
+    let r = format!("{},name-scope:upward", demo::readings());
+    read_demo(Resolutions::parse([r.as_str()]).unwrap())
+}
+
+/// Reads the demo mission.
+///
+/// # Arguments
+///
+/// * `r` - The readings to read it with.
+///
+/// # Returns
+///
+/// The mission.
+fn read_demo(r: Resolutions) -> Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    Mission::read_from_with([File::open(path).unwrap()], &demo::resolutions())
-        .unwrap()
+    Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
 }
 
 #[test]
@@ -38,7 +63,8 @@ fn space_systems_are_found_from_any_base() {
 
 #[test]
 fn containers_and_meta_commands_are_found() {
-    let m = demo();
+    // SetMode is in /Demo, looked up from /Demo/Power.
+    let m = demo_upward();
     let demo = m.space_system(m.top(), "Demo").unwrap();
     let power = m.space_system(demo, "Power").unwrap();
     let block = m.container(power, "PowerBlock").unwrap();
@@ -57,13 +83,13 @@ fn containers_and_meta_commands_are_found() {
 
 #[test]
 fn parameters_members_and_elements_are_slots() {
-    let m = demo();
+    let m = demo_upward();
     let demo = m.space_system(m.top(), "Demo").unwrap();
     let power = m.space_system(demo, "Power").unwrap();
     let v = m.parameter(power, "BatteryVoltage").unwrap();
     assert_eq!(m.path_of_slot(v), "/Demo/Power/BatteryVoltage");
-    // An unqualified name is looked for in the base, then in each
-    // SpaceSystem that encloses it.
+    // An unqualified name is looked for in the base, then, under
+    // name-scope:upward, in each SpaceSystem that encloses it.
     let g = m.parameter(power, "Probes[1].Gain0").unwrap();
     assert_eq!(m.path_of_slot(g), "/Demo/Probes[1].Gain0");
     assert_eq!(m.slot_type(g).kind(), "int");

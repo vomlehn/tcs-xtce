@@ -199,13 +199,15 @@ Instance 0
 Relative paths searched upward
    A relative path that doesn't start with ``.`` or ``..`` is looked up
    from the SpaceSystem it is in, then from each enclosing one, as an
-   unqualified name is (``ReferenceFinder``), where the Element
-   Description (3.3.1 b) says "a qualified NameReference refers to an
-   item specifically pointed to by the path" (`contradictory 29
-   <xtce-issues.html#contradictory-29>`__ is only about unqualified
-   names). A document written for Yamcs therefore needs an absolute path,
-   or one from the SpaceSystem the reference is in, for any other reader
-   that follows the Element Description.
+   unqualified name is (``ReferenceFinder``). The Element Description
+   (3.3.1 b) says "a qualified NameReference refers to an item
+   specifically pointed to by the path", but it is informative, and the
+   specification and schemas don't say where a relative path is looked
+   for from, so this is one reading of `undefined 91
+   <xtce-issues.html#undefined-91>`__. A document written for Yamcs
+   therefore needs an absolute path, or one from the SpaceSystem the
+   reference is in, for any other reader that takes the Element
+   Description's reading.
 
 A meta-command always extends its base's container
    A meta-command with a ``BaseMetaCommand`` always extends its base's

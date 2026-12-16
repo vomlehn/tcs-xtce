@@ -452,10 +452,10 @@ fn interop_13(doc: &str) -> String {
 const YAMCS: &str =
     "fixed-value-short:reject,base-type-merge:replace-or-merge,\
                      alarm-bounds:bound-normal,command-container-base:extend,\
-                     calibrated-rounding:half-up,\
+                     calibrated-rounding:half-up,path-scope:upward,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      partial-byte-order:yamcs,utf-byte-order:yamcs,\
-                     container-size:yamcs,name-path:yamcs";
+                     container-size:yamcs";
 
 #[test]
 fn yamcs() {
@@ -749,6 +749,74 @@ fn charset_byte_order() {
     }
     refused(&doc, "charset-byte-order:reject");
     assert_default_rejects(&doc, "charset-byte-order");
+    // A written byteOrder wins under written-wins.
+    if let Some(got) =
+        in_python(&doc, "charset-byte-order:written-wins", script)
+    {
+        assert_eq!(got, ["020041"]);
+    }
+}
+
+#[test]
+fn charset_byte_order_over_the_default() {
+    // Without a byteOrder, the schema's default, mostSignificantByteFirst,
+    // contradicts UTF-16LE and UTF-32LE too (contradictory 1).
+    let script = "print(sat.P(s=\"A\").to_bytes().hex())\n";
+    for (cs, own, msb) in [
+        ("UTF-16LE", "024100", "020041"),
+        ("UTF-32LE", "0441000000", "0400000041"),
+    ] {
+        let doc = string_doc(cs, "");
+        let m = refused(&doc, "charset-byte-order:reject");
+        assert!(
+            m.contains(&format!("encoding {cs} with no byteOrder"))
+                && m.contains("schema default is mostSignificantByteFirst"),
+            "{m}"
+        );
+        assert_default_rejects(&doc, "charset-byte-order");
+        // The character set's own order, under charset-wins and
+        // written-wins, as nothing is written; the default under
+        // attribute-wins. Each with a warning.
+        for (flags, want, says) in [
+            ("charset-byte-order:charset-wins", own, "own byte order"),
+            ("charset-byte-order:written-wins", own, "own byte order"),
+            (
+                "charset-byte-order:attribute-wins",
+                msb,
+                "default byteOrder",
+            ),
+        ] {
+            let m = generated(&doc, flags);
+            assert!(
+                m.warnings.iter().any(|w| w.contains(says)),
+                "{flags}: {:?}",
+                m.warnings
+            );
+            if let Some(got) = in_python(&doc, flags, script) {
+                assert_eq!(got, [want], "{cs} {flags}");
+            }
+        }
+        // tcs-xtce 0 took its own order without a warning, as its pin
+        // does still.
+        let m = generated(&doc, "charset-byte-order:tcsxtce-0");
+        assert!(
+            !m.warnings.iter().any(|w| w.contains("byte order")),
+            "{:?}",
+            m.warnings
+        );
+        if let Some(got) =
+            in_python(&doc, "charset-byte-order:tcsxtce-0", script)
+        {
+            assert_eq!(got, [own], "{cs}");
+        }
+    }
+    // A big-endian character set agrees with the default, so nothing is
+    // refused or warned of.
+    for cs in ["UTF-16BE", "UTF-32BE"] {
+        let doc = string_doc(cs, "");
+        let m = generated(&doc, "charset-byte-order:reject");
+        assert!(m.warnings.is_empty(), "{cs}: {:?}", m.warnings);
+    }
 }
 
 /// A document with one meta-command, C, of one 8-bit argument A.

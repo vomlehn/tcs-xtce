@@ -906,6 +906,65 @@ static void run_issue(void)
 	      != NULL, "the issue says where its container is");
 }
 
+/** Looks a name up from a SpaceSystem below the one that has it, as each
+ * --resolve-open name-scope reading says (contradictory 29): upward finds
+ * it, reject, the default, refuses it, saying why, and local doesn't find
+ * it. */
+static void run_name_scope(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet></TelemetryMetaData>"
+		"<SpaceSystem name=\"Sub\"/></SpaceSystem>";
+	static const char *const scopes[] = {
+		"name-scope:upward", "", "name-scope:local",
+	};
+	xtce_bytes_ref docs[1];
+	size_t i;
+
+	docs[0] = XTCE_REF(doc, sizeof doc - 1);
+	for (i = 0; i < sizeof scopes / sizeof scopes[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_space sub;
+		xtce_dyn_slot slot;
+		xtce_dyn_result r;
+		char why[512];
+		size_t len = 0;
+		const char *resolve = *scopes[i] ? scopes[i] : NULL;
+
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m,
+							NULL),
+			NULL, scopes[i]))
+			continue;
+		ok(xtce_dyn_space_system(m, xtce_dyn_top(m), "Sat/Sub", &sub,
+					 NULL, 0, NULL),
+		   m, "Sat/Sub");
+		r = xtce_dyn_parameter(m, sub, "X", &slot, why, sizeof why,
+				       &len);
+		if (i == 0)
+			check(r.status == XTCE_DYN_STATUS_OK,
+			      "upward finds a name in an enclosing one");
+		else if (i == 1)
+			check(r.status == XTCE_DYN_STATUS_LOOKUP
+			      && r.error == XTCE_DYN_ERROR_UNUSABLE
+			      && strstr(why, "--resolve-open name-scope:reject "
+					"rejects it") != NULL
+			      && strstr(why, "contradictory 29") != NULL,
+			      why);
+		else
+			check(r.status == XTCE_DYN_STATUS_LOOKUP
+			      && r.error == XTCE_DYN_ERROR_NOT_FOUND
+			      && strstr(why, "looked for /Sat/Sub/X") != NULL,
+			      why);
+		xtce_dyn_mission_free(m);
+	}
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -3106,14 +3165,14 @@ int main(int argc, char **argv)
 		xtce_dyn_mission *mm = NULL;
 
 		check(ok(xtce_dyn_mission_read_match(docs, 1, readings,
-						     "name-path:yamcs", 0,
+						     "container-size:yamcs", 0,
 						     NULL, &mm, NULL),
 			 NULL, "read matching Yamcs")
 		      && mm != NULL, "a mission");
 		xtce_dyn_mission_free(mm);
 		mm = NULL;
 		r = xtce_dyn_mission_read_match(docs, 1, readings,
-						"name-path:spp",
+						"container-size:spp",
 						0, NULL, &mm, &why);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_MATCH && mm == NULL
@@ -3123,6 +3182,7 @@ int main(int argc, char **argv)
 	}
 	run_unlisted(docs, readings);
 	run_issue();
+	run_name_scope();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");

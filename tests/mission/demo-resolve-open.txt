@@ -20,6 +20,7 @@ calibration-precision:libm
 calibrator-this:raw
 change-rate-span:samples
 change-sign:signed
+charset-byte-order:charset-wins
 check-size:low-bits
 check-span:to-field
 message-container:with-base
