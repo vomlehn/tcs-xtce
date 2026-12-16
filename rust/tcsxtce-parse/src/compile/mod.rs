@@ -2066,6 +2066,10 @@ impl<'a> Compiler<'a> {
                 .collect();
             match found[..] {
                 [] => {}
+                // An alias found only in an enclosing SpaceSystem is
+                // refused under name-scope:reject, as a name is, since
+                // name-scope:local wouldn't find it (contradictory 29).
+                [k] if i > 0 && reject && unqualified => return enclosing(k),
                 [k] if i > 0 && path_reject && !unqualified => {
                     return path_above(i, k)
                 }

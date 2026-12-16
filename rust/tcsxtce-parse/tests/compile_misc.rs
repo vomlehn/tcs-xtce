@@ -20,7 +20,7 @@ use xtce::{
     assert_reject_only, assert_rejected, command, command_with, compile,
     compile_with, decoded, field_vt, invalid, last_vt, mission, node,
     param_refs, resolved, runtime, try_compile_with, typed, unsupported,
-    Options, U8_ARG,
+    Options, NS, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -1670,4 +1670,54 @@ fn a_reference_names_an_alias_on_request() {
     );
     let got = try_compile_with(&[&twice], &opts).unwrap_err().to_string();
     assert!(got.contains("name one of them"), "{got}");
+}
+
+#[test]
+fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
+    // An unqualified namespace:alias reference is a name, so where it is
+    // looked for is contradictory 29 too: refused under reject, which
+    // refuses one found only in an enclosing SpaceSystem, found under
+    // upward and not found under local.
+    let text = format!(
+        r#"<SpaceSystem xmlns="{NS}" name="Sat">
+          <TelemetryMetaData><ParameterTypeSet>
+            <IntegerParameterType name="U8" signed="false">
+              <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          </ParameterTypeSet><ParameterSet>
+            <Parameter name="Temp" parameterTypeRef="U8">
+              <AliasSet><Alias nameSpace="ops" alias="T1"/></AliasSet>
+            </Parameter>
+          </ParameterSet></TelemetryMetaData>
+          <SpaceSystem name="Sub"><TelemetryMetaData><ContainerSet>
+            <SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="ops:T1"/>
+            </EntryList></SequenceContainer>
+          </ContainerSet></TelemetryMetaData></SpaceSystem>
+        </SpaceSystem>"#
+    );
+    let read = |scope: &'static str| {
+        let opts = Options {
+            resolve: vec!["alias-refs:namespace", scope],
+            ..Options::default()
+        };
+        try_compile_with(&[&text], &opts)
+    };
+    let got = read("name-scope:reject").unwrap_err().to_string();
+    assert!(
+        got.contains(
+            "parameter reference 'ops:T1' in /Sat/Sub: it names /Sat/Temp \
+             in an enclosing SpaceSystem"
+        ),
+        "{got}"
+    );
+    assert!(got.contains("contradictory 29"), "{got}");
+    assert!(got.contains("name-scope:reject rejects it"), "{got}");
+    let m = read("name-scope:upward").unwrap();
+    let n = node(&m, "P");
+    assert_eq!(n.fields[0].1.get(&m.recs).key, "/Sat/Temp");
+    let got = read("name-scope:local").unwrap_err().to_string();
+    assert!(
+        got.contains("unresolved parameter reference 'ops:T1' in /Sat/Sub"),
+        "{got}"
+    );
 }

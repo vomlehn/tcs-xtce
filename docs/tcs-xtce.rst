@@ -8109,8 +8109,11 @@ Alarms, algorithms and names
     **Where an unqualified name is looked for** (`contradictory 29`_).
     tcs-xtce searches upward for an unqualified name, as the Element
     Description says (``--resolve-open name-scope:local`` looks in its
-    SpaceSystem alone, as the schema says). Where a relative path is
-    looked for is `reading-undefined-91`_.
+    SpaceSystem alone, as the schema says). An unqualified
+    ``namespace:alias`` reference, read so under ``--resolve-open
+    alias-refs:namespace``, is a name too, and is looked for in the same
+    places. Where a relative path is looked for is
+    `reading-undefined-91`_.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open name-scope:reject``); the reading above is

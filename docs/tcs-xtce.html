@@ -8119,8 +8119,11 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <li><p id="reading-contradictory-29"><strong>Where an unqualified name is looked for</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
 tcs-xtce searches upward for an unqualified name, as the Element
 Description says (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt> looks in its
-SpaceSystem alone, as the schema says). Where a relative path is
-looked for is <a class="reference internal" href="#reading-undefined-91">reading-undefined-91</a>.</p>
+SpaceSystem alone, as the schema says). An unqualified
+<tt class="docutils literal">namespace:alias</tt> reference, read so under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alias-refs:namespace</span></tt>, is a name too, and is looked for in the same
+places. Where a relative path is looked for is
+<a class="reference internal" href="#reading-undefined-91">reading-undefined-91</a>.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt>, which <tt class="docutils literal"><span class="pre">name-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
