@@ -884,6 +884,7 @@ export component DocWindow inherits Window {
     callback show-tester();
     callback compare();
     callback digest();
+    callback show-readings();
     callback spec();
     callback pick-problem(int);
 
@@ -1243,6 +1244,12 @@ export component DocWindow inherits Window {
                 activated => { root.compare(); }
             }
             MenuItem { title: "Digest"; activated => { root.digest(); } }
+            // How the tcs-xtce parser reads what XTCE leaves open, which
+            // the tools above and the references' lookup follow.
+            MenuItem {
+                title: "Readings...";
+                activated => { root.show-readings(); }
+            }
             MenuItem {
                 title: "Specification of this element";
                 enabled: root.has-element;
@@ -1955,6 +1962,60 @@ export component InputDialog inherits Window {
             alignment: end;
             Button { text: "OK"; clicked => { root.done(true, field.text); } }
             Button { text: "Cancel"; clicked => { root.done(false, ""); } }
+        }
+    }
+}
+
+// The readings the tcs-xtce parser is given, an item of its flag a line:
+// what XTCE leaves open, and the other implementations to match.  What
+// the parser would refuse is said below them, marked E as the problems
+// are, and they are not taken until it is put right.
+export component ReadingsDialog inherits Window {
+    in-out property <string> resolve-open;
+    in-out property <string> match-implementation;
+    in property <string> error;
+    callback done(bool);
+    title: "Readings for tcs-xtce";
+    background: Palette.window;
+    preferred-width: 640px;
+    preferred-height: 480px;
+    VerticalBox {
+        Text {
+            text: "How the tcs-xtce parser reads what XTCE leaves open, "
+                + "as its --resolve-open flag says, and which other "
+                + "implementations it matches, as --match-implementation "
+                + "says.  With none, it refuses what XTCE leaves open.  "
+                + "The tcs-xtce manual lists the issues and their readings.";
+            wrap: word-wrap;
+        }
+        Text { text: "--resolve-open, one ISSUE:READING a line:"; }
+        TextEdit {
+            text <=> root.resolve-open;
+            font-family: "monospace";
+            vertical-stretch: 2;
+        }
+        Text {
+            text: "--match-implementation, one "
+                + "DEPARTURE:IMPLEMENTATION a line:";
+        }
+        TextEdit {
+            text <=> root.match-implementation;
+            font-family: "monospace";
+            vertical-stretch: 1;
+        }
+        if root.error != "": HorizontalLayout {
+            spacing: 6px;
+            Mark { mark: "error"; y: 1px; }
+            Text {
+                text: "Error: " + root.error;
+                color: Palette.error-text;
+                wrap: word-wrap;
+            }
+        }
+        HorizontalBox {
+            alignment: end;
+            Button { text: "OK"; clicked => { root.done(true); } }
+            Button { text: "Cancel"; clicked => { root.done(false); } }
         }
     }
 }

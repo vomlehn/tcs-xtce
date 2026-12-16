@@ -391,13 +391,16 @@ ul.auto-toc {
 </ul>
 </li>
 <li><a class="reference internal" href="#converting-between-versions" id="toc-entry-18">Converting between versions</a></li>
-<li><a class="reference internal" href="#tools" id="toc-entry-19">Tools</a></li>
-<li><a class="reference internal" href="#help" id="toc-entry-20">Help</a></li>
-<li><a class="reference internal" href="#keys" id="toc-entry-21">Keys</a></li>
-<li><a class="reference internal" href="#from-the-command-line" id="toc-entry-22">From the command line</a></li>
-<li><a class="reference internal" href="#testing" id="toc-entry-23">Testing</a></li>
-<li><a class="reference internal" href="#license" id="toc-entry-24">License</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-25">See Also</a></li>
+<li><a class="reference internal" href="#tools" id="toc-entry-19">Tools</a><ul>
+<li><a class="reference internal" href="#readings" id="toc-entry-20">Readings</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#help" id="toc-entry-21">Help</a></li>
+<li><a class="reference internal" href="#keys" id="toc-entry-22">Keys</a></li>
+<li><a class="reference internal" href="#from-the-command-line" id="toc-entry-23">From the command line</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-24">Testing</a></li>
+<li><a class="reference internal" href="#license" id="toc-entry-25">License</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-26">See Also</a></li>
 </ul>
 </div>
 <div class="admonition note">
@@ -894,7 +897,8 @@ three seconds after it.</p>
 <p>With autosave on, a changed document is then written to its file.
 File &gt; Autosave turns it off and on, and the setting is kept in
 <tt class="docutils literal"><span class="pre">~/.tcs/tcs-xtcee/settings</span></tt>, where every TCS program keeps its own, with
-the list File &gt; Open Recent offers (<a class="reference internal" href="#opening-again-and-leaving">Opening again, and leaving</a>).  With it
+the list File &gt; Open Recent offers (<a class="reference internal" href="#opening-again-and-leaving">Opening again, and leaving</a>) and the
+readings Tools &gt; Readings gives the parser (<a class="reference internal" href="#readings">Readings</a>).  With it
 off, a changed document that has not been saved is kept in a recovery
 copy in <tt class="docutils literal"><span class="pre">~/.local/state/tcs-xtcee/</span></tt> (<tt class="docutils literal">$XDG_STATE_HOME</tt> if set), so
 that a crash loses at most the last seconds; the next time the document
@@ -1005,12 +1009,51 @@ unordered sets are ignored, as the digest ignores them.</dd>
 <dd>Opens the version's specification, searching it for the selected
 element where the PDF viewer can (Evince can), asking first to
 download it the first time (<a class="reference internal" href="#omg-s-files">OMG's files</a>).</dd>
+<dt>Tools &gt; Readings</dt>
+<dd>Shows and changes the readings the parser is given (<a class="reference internal" href="#readings">Readings</a>).</dd>
 </dl>
 <p>A mission in XTCE 1.1 or 1.2 is converted to 1.3 in memory for the
 parser's tools, which read 1.3; its files are not changed.</p>
+<div class="section" id="readings">
+<h2><a class="toc-backref" href="#toc-entry-20">Readings</a></h2>
+<p>XTCE leaves some things open, and the tcs-xtce parser refuses what
+relies on one of them unless it is told how to read it, with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> ISSUE:READING</tt>; it copies another implementation's
+departure from XTCE only when asked to, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+DEPARTURE:IMPLEMENTATION</tt> (<a class="reference external" href="tcs-xtce.html#resolving-open-issues-resolve-open">Resolving open issues</a>, <a class="reference external" href="tcs-xtce.html#matching-other-implementations-match-implementation">Matching other
+implementations</a>).
+The editor gives the parser the readings Tools &gt; Readings shows,
+whenever it runs it: for Packet layout, and for Encode and decode.  A
+mission whose calibrated values are held as integers, for example, is
+refused until the readings say how to round them, such as
+<tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>.</p>
+<p>Tools &gt; Readings shows the items of each flag, one a line, to change.
+OK takes them if the parser would, and keeps them in the settings file
+(<a class="reference internal" href="#saving-autosave-and-recovery">Saving, autosave and recovery</a>), a line each, as
+<tt class="docutils literal"><span class="pre">resolve-open=calibrated-rounding:half-up</span></tt> or
+<tt class="docutils literal"><span class="pre">match-implementation=DEPARTURE:IMPLEMENTATION</span></tt>; if the parser would
+not, the dialog stays open and says why under the items, marked <strong>E</strong>
+and in orange, with the parser's own message: an item not written
+<tt class="docutils literal">ISSUE:READING</tt>, an issue or reading the parser does not know, or a
+departure given to both flags.  Cancel leaves the readings as they
+were.  With none, the default, every issue is read as <tt class="docutils literal">reject</tt>, as the
+parser reads it given no flags.</p>
+<p>The command line can give readings for one run, in place of the kept
+ones, in the parser's own syntax:</p>
+<pre class="code sh literal-block">
+tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="whitespace"> </span>calibrated-rounding:half-up<span class="whitespace"> </span>FILE...<span class="whitespace">
+</span>tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="operator">=</span>name-scope:upward,path-scope:exact<span class="whitespace"> </span>FILE...
+</pre>
+<p>Each flag may be given more than once, and its items, given on the
+command line, take the place of the kept items of that flag; the kept
+ones are not changed.  The editor does not start if the parser would
+refuse them, and says why.  Kept readings the parser would refuse, as
+from a settings file edited by hand, are kept as they are, and the
+status line says what is wrong with them.</p>
+</div>
 </div>
 <div class="section" id="help">
-<h1><a class="toc-backref" href="#toc-entry-20">Help</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-21">Help</a></h1>
 <dl class="docutils">
 <dt>Help &gt; tcs-xtcee manual</dt>
 <dd>Opens this manual in the desktop's browser, with <tt class="docutils literal"><span class="pre">xdg-open</span></tt>: the
@@ -1024,7 +1067,7 @@ line says which.</dd>
 </dl>
 </div>
 <div class="section" id="keys">
-<h1><a class="toc-backref" href="#toc-entry-21">Keys</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-22">Keys</a></h1>
 <p>The menus' keys, written beside their items:</p>
 <table border="1" class="docutils">
 <caption>The menus' keys</caption>
@@ -1085,7 +1128,7 @@ does nothing where its item is greyed.  In a field, Enter sets it
 (<a class="reference internal" href="#editing-a-value">Editing a value</a>).</p>
 </div>
 <div class="section" id="from-the-command-line">
-<h1><a class="toc-backref" href="#toc-entry-22">From the command line</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-23">From the command line</a></h1>
 <p>The schema checking and the converting run without the windows, for a
 Makefile or a CI job:</p>
 <pre class="code sh literal-block">
@@ -1115,7 +1158,7 @@ installation check runs (<tt class="docutils literal"><span class="pre">/opt/tcs
 schema has been downloaded yet and nothing may be.</p>
 </div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-23">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-24">Testing</a></h1>
 <p><tt class="docutils literal">make test</tt> in the tcs-xtce checkout runs the editor's tests with the
 rest (<tt class="docutils literal">make <span class="pre">test-editor</span></tt> runs them alone): its documents, schemas,
 checker, conversions and windows, the windows drawn without a display.
@@ -1124,14 +1167,14 @@ documents of every version, converts each to every other, and has
 <tt class="docutils literal">xmllint</tt> judge every document made.</p>
 </div>
 <div class="section" id="license">
-<h1><a class="toc-backref" href="#toc-entry-24">License</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-25">License</a></h1>
 <p>tcs-xtcee is part of tcs-xtce, and is licensed as it is: under either of
 the Apache License, Version 2.0 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or
 <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT license
 (<tt class="docutils literal"><span class="pre">LICENSE-MIT</span></tt>, or <a class="reference external" href="http://opensource.org/licenses/MIT">http://opensource.org/licenses/MIT</a>), at your option.</p>
 </div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-25">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-26">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="manual.html">The tcs-xtce manuals</a></dt>
 <dd>What each of tcs-xtce's manuals covers.</dd>

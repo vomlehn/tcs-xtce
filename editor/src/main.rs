@@ -15,7 +15,14 @@ fn main() -> ExitCode {
     if tcs_xtcee::cli::is_command(&args) {
         return tcs_xtcee::cli::run(&args);
     }
-    match tcs_xtcee::gui::run(&args) {
+    let opening = match tcs_xtcee::cli::Opening::parse(&args) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("tcs-xtcee: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match tcs_xtcee::gui::run(&opening) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("tcs-xtcee: {e}");

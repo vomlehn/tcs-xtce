@@ -325,7 +325,11 @@ fn open(
     }
     let to = dir.join(from.file_name().unwrap());
     std::fs::write(&to, text).expect("the copy is written");
-    let app = start(&[to.display().to_string()], settings::path());
+    let opening = crate::cli::Opening {
+        files: vec![to.display().to_string()],
+        ..Default::default()
+    };
+    let app = start(&opening, settings::path()).expect("the editor starts");
     let w = app.borrow().wins[0].window.clone_strong();
     w.window().set_size(slint::PhysicalSize::new(WIDTH, HEIGHT));
     (app, w)
@@ -358,7 +362,11 @@ fn open_all(dir: &Path, examples: &[&str]) -> (Shared, Vec<DocWindow>) {
         std::fs::copy(&from, &to).expect("the copy is written");
         paths.push(to.display().to_string());
     }
-    let app = start(&paths, settings::path());
+    let opening = crate::cli::Opening {
+        files: paths,
+        ..Default::default()
+    };
+    let app = start(&opening, settings::path()).expect("the editor starts");
     let wins: Vec<DocWindow> = app
         .borrow()
         .wins

@@ -529,9 +529,11 @@ for the tests, from the content automata.</dd>
 <dt><tt class="docutils literal">settings</tt>, <tt class="docutils literal">find</tt> and <tt class="docutils literal">help</tt></dt>
 <dd>What the File, Edit and Help menus need apart from the windows, each
 tested on its own: the settings file, which holds whether autosave is
-on and the recent files File &gt; Open Recent offers, read again before
-every change and written whole, so that two editors running at once
-add to each other's list; the element Find selects next, in the
+on, the recent files File &gt; Open Recent offers and the readings
+Tools &gt; Readings gives the parser, checked by the parser's own
+reading of its flags (<tt class="docutils literal">Resolutions</tt> in <tt class="docutils literal"><span class="pre">tcsxtce_parse::resolve</span></tt>),
+read again before every change and written whole, so that two editors
+running at once add to each other's list; the element Find selects next, in the
 outline's order, coming round to the top; and which copy of the
 manual Help opens, the one on this machine before the one on the web.</dd>
 </dl>
