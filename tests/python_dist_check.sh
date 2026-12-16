@@ -8,7 +8,7 @@
 #      runtime, its extension module and its py.typed, and its sdist the
 #      Rust the module is built from, and tcsxtce-parse's wheel holds none
 #      of them, nor the parser, which is Rust alone, nor the binding's
-#      generator; each wheel holds both licence files, as files.
+#      generator; each wheel holds both license files, as files.
 #   2. Installed in a fresh virtual environment, with nothing from the
 #      repository on the path, tcsxtce-parse is a library and installs no
 #      commands, nor can it be run as a module; it reads the demo mission
@@ -44,10 +44,10 @@ fail() {
     exit 1
 }
 
-# Prints the size of the licence file a wheel holds, 0 if none.
+# Prints the size of the license file a wheel holds, 0 if none.
 #   $1  the wheel
-#   $2  the licence file's name
-licence_size() {
+#   $2  the license file's name
+license_size() {
     python3 - "$1" "$2" <<'PY'
 import sys
 import zipfile
@@ -97,9 +97,9 @@ tar tzf "$rt_sdist" | grep -q 'rust/tcsxtce/src/packet\.rs$' ||
 # A link that setuptools copied as a link would be a few bytes, naming a
 # file the wheel does not have.
 for w in "$wheel" "$rt_wheel" "$ccsds_wheel"; do
-    for licence in LICENSE-APACHE LICENSE-MIT; do
-        [ "$(licence_size "$w" "$licence")" -gt 100 ] ||
-            fail "$(basename "$w") has no $licence, or only a link to it"
+    for license in LICENSE-APACHE LICENSE-MIT; do
+        [ "$(license_size "$w" "$license")" -gt 100 ] ||
+            fail "$(basename "$w") has no $license, or only a link to it"
     done
 done
 

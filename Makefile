@@ -1135,7 +1135,7 @@ install-files: $(addprefix install-,$(PACKAGES))
 # header and Python package, their pkg-config files and a README. Each
 # Python package is a distribution of its own, installed with pip:
 # tcsxtce and tcsxtce_parse from the wheels make wheel builds, extension
-# modules and all, and tcsccsds from a copy of its sources, the licence
+# modules and all, and tcsccsds from a copy of its sources, the license
 # files given as the repository's, which the links beside its
 # pyproject.toml name, since a link would not survive the copy.
 # THIRD-PARTY-NOTICES lists the crates compiled into the libraries, from
@@ -1201,7 +1201,7 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 # the rest are not. THIRD-PARTY-NOTICES, which tcs-helpers'
 # third-party-notices.py writes, lists the crates compiled into the three
 # programs, tcs-xtcee from editor/ and tcs-xtce and xtce-digest from
-# rust/'s tcs-xtce, with the licence notices each requires to go with
+# rust/'s tcs-xtce, with the license notices each requires to go with
 # every copy.
 .PHONY: install-tcs-xtce
 install-tcs-xtce: $(INSTALLED_EDITOR) $(INSTALLED_COMMANDS) tcs-helpers
@@ -1289,7 +1289,7 @@ LINKDIR ?= /usr/local/bin
 # the targets stop as the tcs-helpers target says.
 STAGE_TARGET = install-$$package
 # Its programs with windows are built with Slint, whose royalty-free
-# licence asks for its badge where they are downloaded: make
+# license asks for its badge where they are downloaded: make
 # publish-release adds it to the notes of every release (see tcs-helpers'
 # README).
 RELEASE_ATTRIBUTION := slint

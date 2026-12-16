@@ -2,9 +2,9 @@
 # lint-packages` and never shipped. Each filter is a finding that is
 # intended, with why; anything else rpmlint reports is to be fixed.
 
-# Debian's rpmlint, unlike Fedora's, comes with no list of licences it
+# Debian's rpmlint, unlike Fedora's, comes with no list of licenses it
 # knows, and so calls every one invalid. rpmlint splits the SPDX
-# expression "MIT OR Apache-2.0" into its two licences itself; these are
+# expression "MIT OR Apache-2.0" into its two licenses itself; these are
 # the two.
 ValidLicenses = ["MIT", "Apache-2.0"]
 
@@ -28,7 +28,7 @@ Filters = [
 	# Words of the trade that rpmlint's dictionary does not have.
 	" spelling-error \\('(preallocated|config|xtcee|libtcs|tcsxtce|libtcsxtce)',",
 	" spelling-error \\(\"(ccsds|tcsccsds)'s\",",
-	# The licence texts are shipped with the documents and again in each
+	# The license texts are shipped with the documents and again in each
 	# Python package's metadata, where pip puts them.
 	' files-duplicate /opt/tcs/share/doc/tcs-?xtce/LICENSE-[A-Z]+ ',
 	# The Python packages, tcsxtce_parse, tcsxtce and tcsccsds, each have

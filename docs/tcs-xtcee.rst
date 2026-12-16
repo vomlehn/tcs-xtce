@@ -796,7 +796,7 @@ Help > tcs-xtcee manual
    line says which.
 
 Help > About tcs-xtcee
-   Gives the editor's version and its licence (`License`_).
+   Gives the editor's version and its license (`License`_).
 
 Keys
 ====

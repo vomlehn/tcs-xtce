@@ -93,7 +93,7 @@ pub fn manual(whence: &Whence, exists: impl Fn(&Path) -> bool) -> String {
 }
 
 /// What Help > About tcs-xtcee says: the editor's name, version and
-/// licence.
+/// license.
 ///
 /// # Returns
 ///
@@ -177,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn about_gives_the_name_version_and_licence() {
+    fn about_gives_the_name_version_and_license() {
         let text = about();
         let head = format!("tcs-xtcee {}\n", env!("CARGO_PKG_VERSION"));
         assert!(text.starts_with(&head), "{text}");
