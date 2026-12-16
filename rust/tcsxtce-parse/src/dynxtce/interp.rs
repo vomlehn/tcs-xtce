@@ -1910,6 +1910,11 @@ fn read_plain(
                 };
                 if e.partial() {
                     r.binary_reuse(e.bits as usize, b, F)?;
+                    // The rest of its last byte, under
+                    // binary-span:whole-bytes (incomplete 6): unused bits.
+                    if e.pad > 0 {
+                        r.pad(e.pad as usize, F)?;
+                    }
                 } else {
                     r.bytes_reuse(n, b, F)?;
                 }
@@ -6598,7 +6603,12 @@ fn write_plain(
                 None if e.rest => {
                     pk::write_rest(w, data, (e.bits / 8) as usize, F)
                 }
-                None => pk::write_binary_bits(w, data, e.bits as usize, F),
+                None => {
+                    pk::write_binary_bits(w, data, e.bits as usize, F)?;
+                    // The rest of its last byte, under
+                    // binary-span:whole-bytes (incomplete 6): zeros.
+                    w.zeros(e.pad.max(0) as usize)
+                }
             }
         }
         (Encoding::String(e), Val::Int(_) | Val::Float(_)) => {

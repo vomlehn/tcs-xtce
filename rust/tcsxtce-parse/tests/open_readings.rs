@@ -9,8 +9,9 @@
 //! whole bytes (`partial-bit-order`), what bitOrder reverses in one that is
 //! (`bit-order-scope`), a least significant bit first string or binary
 //! data (`string-bit-order`), binary data that isn't whole bytes
-//! (`binary-partial`), fields of different bitOrder in one byte
-//! (`mixed-bit-order`) and a little-endian value of more than 64
+//! (`binary-partial`), how many bits such data occupies (`binary-span`,
+//! and Yamcs's departure from it), fields of different bitOrder in one
+//! byte (`mixed-bit-order`) and a little-endian value of more than 64
 //! bits read as space_packet_parser does
 //! (`partial-byte-order:padded-bytes-reversed`): each default refusal, and each
 //! other reading's effect on the run-time codec. Points with no reading to
@@ -1094,6 +1095,190 @@ fn partial_binary_data_follows_binary_partial() {
     let sent = [0xab, 0xc0];
     assert_eq!(decoded(&m, &sent), Ok("Binary([10, 188])".into()));
     assert_eq!(encoded(&m, Datum::Binary(&[0x0a, 0xbc])), Ok(sent.to_vec()));
+}
+
+/// A mission whose packet P holds X, binary data of 12 bits, then, where
+/// `after` is true, Y, an 8-bit unsigned integer.
+///
+/// # Arguments
+///
+/// * `after`  - Whether Y follows X.
+/// * `binary` - P's BinaryEncoding, or "".
+///
+/// # Returns
+///
+/// The document.
+fn spanned(after: bool, binary: &str) -> String {
+    let y = if after {
+        r#"<ParameterRefEntry parameterRef="Y"/>"#
+    } else {
+        ""
+    };
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet><BinaryParameterType name="B">
+                 <BinaryDataEncoding><SizeInBits><FixedValue>12</FixedValue>
+                 </SizeInBits></BinaryDataEncoding></BinaryParameterType>
+               <IntegerParameterType name="U8" signed="false">
+                 <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+               </ParameterTypeSet><ParameterSet>
+               <Parameter name="X" parameterTypeRef="B"/>
+               <Parameter name="Y" parameterTypeRef="U8"/></ParameterSet>
+               <ContainerSet><SequenceContainer name="P">{binary}<EntryList>
+               <ParameterRefEntry parameterRef="X"/>{y}</EntryList>
+               </SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Decodes packet P of a mission [`spanned`] builds, with Y after X,
+/// with the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// X's and Y's values as Debug text.
+///
+/// # Errors
+///
+/// What decoding says, as text.
+fn unpacked_xy(
+    m: &tcsxtce_parse::dynxtce::Mission,
+    data: &[u8],
+) -> Result<(String, String), String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).map_err(|e| e.to_string())?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let get = |n: &str| {
+        let v = m.parameter(m.top(), n).unwrap();
+        format!("{:?}", store.get(v).unwrap())
+    };
+    Ok((get("/Sat/X"), get("/Sat/Y")))
+}
+
+/// Encodes packet P of a mission [`spanned`] builds, with Y after X, with
+/// the run-time codec.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `x` - X's bytes.
+/// * `y` - Y's value.
+///
+/// # Returns
+///
+/// The packet.
+fn packed_xy(m: &tcsxtce_parse::dynxtce::Mission, x: &[u8], y: i64) -> Vec<u8> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    store
+        .set(m.parameter(m.top(), "/Sat/X").unwrap(), Datum::Binary(x))
+        .unwrap();
+    store
+        .set(
+            m.parameter(m.top(), "/Sat/Y").unwrap(),
+            Datum::Int(y.into()),
+        )
+        .unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+    m.pack(p, &store, &mut out).unwrap().to_vec()
+}
+
+#[test]
+fn binary_span_rejects_only_where_its_readings_differ() {
+    // Incomplete 6: how many bits binary data that isn't whole bytes
+    // occupies. Y after X starts at bit 12 by one reading and 16 by
+    // another.
+    let last = spanned(false, "");
+    xtce::assert_rejects(&spanned(true, ""), &last, "binary-span:reject");
+    let got = resolved(&spanned(true, ""), "binary-span:reject").unwrap_err();
+    assert!(got.contains("X is binary data of a fixed size"), "{got}");
+    assert!(got.contains("(incomplete 6)"), "{got}");
+    assert!(got.contains("exact-bits, whole-bytes"), "{got}");
+    // A SizeInBits on the container measures X, so it is refused even
+    // where X ends the packet.
+    let sized = spanned(
+        false,
+        "<BinaryEncoding><SizeInBits><FixedValue>16</FixedValue>\
+         </SizeInBits></BinaryEncoding>",
+    );
+    let got = resolved(&sized, "binary-span:reject").unwrap_err();
+    assert!(got.contains("its SizeInBits covers X"), "{got}");
+    assert!(got.contains("binary-span:reject rejects it"), "{got}");
+    for flags in ["binary-span:exact-bits", "binary-span:whole-bytes"] {
+        assert_eq!(resolved(&sized, flags), Ok(()), "{flags}");
+    }
+}
+
+#[test]
+fn binary_span_at_the_end_of_a_packet_is_read_alike() {
+    // X ends the packet: both readings send the same two bytes.
+    let text = spanned(false, "");
+    for flags in [
+        "binary-span:reject",
+        "binary-span:exact-bits",
+        "binary-span:whole-bytes",
+    ] {
+        let m = runtime(&text, flags);
+        assert_eq!(decoded(&m, &[0xab, 0xc0]), Ok("Binary([10, 188])".into()));
+        let got = encoded(&m, Datum::Binary(&[0x0a, 0xbc]));
+        assert_eq!(got, Ok(vec![0xab, 0xc0]), "{flags}");
+    }
+}
+
+#[test]
+fn binary_span_places_what_follows() {
+    // X's bits are ABC; Y, 5D, follows at once under exact-bits, and
+    // after the rest of X's last byte under whole-bytes.
+    let text = spanned(true, "");
+    let x = "Binary([10, 188])".to_string();
+    let y = "Int(93)".to_string();
+    for (flags, sent) in [
+        ("binary-span:exact-bits", vec![0xab, 0xc5, 0xd0]),
+        ("binary-span:whole-bytes", vec![0xab, 0xc0, 0x5d]),
+    ] {
+        let m = runtime(&text, flags);
+        assert_eq!(
+            unpacked_xy(&m, &sent),
+            Ok((x.clone(), y.clone())),
+            "{flags}"
+        );
+        assert_eq!(packed_xy(&m, &[0x0a, 0xbc], 0x5d), sent, "{flags}");
+    }
+    // The padding is unused bits: refused under unused-bits:reject,
+    // ignored, or checked under unused-bits:must-be-zero.
+    let got = resolved(&text, "binary-span:whole-bytes,unused-bits:reject");
+    let got = got.unwrap_err();
+    assert!(got.contains("padding after binary data"), "{got}");
+    let m = runtime(&text, "binary-span:whole-bytes");
+    let set = [0xab, 0xc3, 0x5d];
+    assert_eq!(unpacked_xy(&m, &set), Ok((x, y)));
+    let m = runtime(&text, "binary-span:whole-bytes,unused-bits:must-be-zero");
+    let got = unpacked_xy(&m, &set).unwrap_err();
+    assert!(got.contains("no entry occupies") && got.contains("aren't zero"));
+}
+
+#[test]
+fn binary_span_yamcs_refuses_what_it_would_lose() {
+    // --match-implementation binary-span:yamcs: Yamcs reads and writes
+    // the 12 bits' whole byte alone, AB, losing the last 4 bits, C, so
+    // the run-time codec refuses the value rather than copy it.
+    let text = spanned(true, "");
+    let mut r =
+        tcsxtce_parse::resolve::Resolutions::parse([xtce::TCSXTCE_0]).unwrap();
+    r.match_implementations(["binary-span:yamcs"]).unwrap();
+    let got =
+        tcsxtce_parse::dynxtce::Mission::read_from_with([text.as_bytes()], &r)
+            .map(|m| m.unsupported().join("\n"))
+            .unwrap_or_else(|e| e.to_string());
+    assert!(got.contains("would lose the value's last 4 bits"), "{got}");
 }
 
 #[test]

@@ -1029,6 +1029,82 @@ fn prefixed_integers_follow_integer_prefix() {
     }
 }
 
+/// A mission with an integer type U8, an aggregate type Ag of one member
+/// M of U8, parameters X of Ag and Y of U8 in packet P, and a command C of
+/// an argument A of an integer type A8, with an initialValue where `at`
+/// says.
+///
+/// # Arguments
+///
+/// * `at`    - Where the initialValue is: `type` (both integer types),
+///             `member` (M), `parameter` (Y, a parameter of U8, after X in
+///             P) or `argument` (A).
+/// * `value` - The initialValue.
+///
+/// # Returns
+///
+/// The document.
+fn initial_at(at: &str, value: &str) -> String {
+    let iv = |here: &str| {
+        if here == at {
+            format!(r#" initialValue="{value}""#)
+        } else {
+            String::new()
+        }
+    };
+    let (t, m, p, a) =
+        (iv("type"), iv("member"), iv("parameter"), iv("argument"));
+    mission(
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="U8"
+                signed="false"{t}><IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType><AggregateParameterType name="Ag">
+              <MemberList><Member name="M" typeRef="U8"{m}/></MemberList>
+              </AggregateParameterType></ParameterTypeSet><ParameterSet>
+              <Parameter name="X" parameterTypeRef="Ag"/>
+              <Parameter name="Y" parameterTypeRef="U8"{p}/></ParameterSet>
+              <ContainerSet><SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="X"/>
+              <ParameterRefEntry parameterRef="Y"/></EntryList>
+              </SequenceContainer></ContainerSet>"#
+        ),
+        &format!(
+            r#"<ArgumentTypeSet><IntegerArgumentType name="A8"
+                signed="false"{t}><IntegerDataEncoding sizeInBits="8"/>
+              </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>
+              <MetaCommand name="C"><ArgumentList><Argument name="A"
+                argumentTypeRef="A8"{a}/></ArgumentList><CommandContainer
+                name="CC"><EntryList><ArgumentRefEntry argumentRef="A"/>
+              </EntryList></CommandContainer></MetaCommand>
+              </MetaCommandSet>"#
+        ),
+    )
+}
+
+#[test]
+fn prefixed_initial_values_follow_integer_prefix() {
+    // Contradictory 46: a parameter's, an argument's and a member's
+    // initialValue, xs:string in XTCE 1.3, follow integer-prefix as a
+    // comparison's value does; an integer type's own is an xs:long, which
+    // takes no prefix under any reading.
+    for at in ["member", "parameter", "argument"] {
+        let text = initial_at(at, "0x1F");
+        let got = xtce::resolved(&text, "integer-prefix:reject").unwrap_err();
+        assert!(
+            got.contains("integer '0x1F' has a 0x prefix"),
+            "{at}: {got}"
+        );
+        assert!(got.contains("integer-prefix:reject rejects it"), "{at}");
+        let ok = xtce::resolved(&text, "integer-prefix:prefixed");
+        assert_eq!(ok, Ok(()), "{at}");
+    }
+    // The reader refuses it before any reading applies.
+    let text = initial_at("type", "0x1F");
+    let got = Document::from_bytes(text.as_bytes()).unwrap_err();
+    assert!(got.to_string().contains("invalid i64 \"0x1F\""), "{got}");
+    assert_eq!(xtce::resolved(&initial_at("type", "31"), ""), Ok(()));
+}
+
 /// Compiles a container P whose second entry, B, has a location.
 ///
 /// # Arguments

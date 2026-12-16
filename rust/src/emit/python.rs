@@ -1108,7 +1108,13 @@ impl<'m> Cx<'m> {
                         "r.bytes(r.rest_bytes({}, {f}), {f})",
                         e.bits / 8
                     ),
-                    // A value that isn't whole bytes is read by its bits.
+                    // A value that isn't whole bytes is read by its bits,
+                    // then the rest of its last byte under
+                    // binary-span:whole-bytes (incomplete 6), unused bits.
+                    None if e.partial() && e.pad > 0 => format!(
+                        "(r.binary({}, {f}), r.pad({}, {f}))[0]",
+                        e.bits, e.pad
+                    ),
                     None if e.partial() => format!("r.binary({}, {f})", e.bits),
                     None => format!("r.bytes({}, {f})", e.bits / 8),
                 };
@@ -2812,6 +2818,14 @@ impl<'m> PythonEmitter<'m> {
                 }
                 let stmt = cx.write_stmt(vt, x, f, r);
                 self.line(&stmt, depth);
+                // The rest of the last byte of binary data that isn't
+                // whole bytes, under binary-span:whole-bytes (incomplete
+                // 6): zeros.
+                if let Encoding::Binary(e) = &vt.enc {
+                    if e.partial() && e.pad > 0 {
+                        self.line(&format!("w.zeros({})", e.pad), depth);
+                    }
+                }
             }
         }
     }

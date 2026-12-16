@@ -349,6 +349,25 @@ fn each_kind_of_verifier_is_reported_as_data() {
 }
 
 #[test]
+fn a_verifiers_past_instance_follows_instance_past() {
+    // Undefined 90: a verifier's condition on instance -1 of T is
+    // reported as written under in-packet, as tcs-xtce 0 did, and
+    // refused under reject.
+    let text = doc(
+        "",
+        &set(r#"
+      <CompleteVerifier name="Done"><Comparison parameterRef="/Sat/T"
+          instance="-1" value="9"/>
+        <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>"#),
+    );
+    let (m, cmd) = read(&text, &["instance-past:in-packet"]).unwrap();
+    assert_eq!(names(&m, cmd), ["Complete:Done"]);
+    let got = read(&text, &["instance-past:reject"]).unwrap_err();
+    assert!(got.contains("instance-past:reject rejects it"), "{got}");
+    assert!(got.contains("(undefined 90)"), "{got}");
+}
+
+#[test]
 fn a_verifier_of_one_stage_replaces_its_bases() {
     let base = set(&simple("Accepted", "Old", 1));
     let cmd = set(&simple("Accepted", "New", 2));

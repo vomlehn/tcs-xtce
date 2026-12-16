@@ -734,6 +734,55 @@ fn instance_zero() {
     assert_eq!(again(&first, &data), [1, 2, 0xaa]);
 }
 
+/// A document whose packet P holds N twice, then D, binary data of as
+/// many bytes as an instance of N says.
+///
+/// # Arguments
+///
+/// * `instance` - The instance of N D's size is from.
+///
+/// # Returns
+///
+/// The document.
+fn sized_by_instance(instance: i64) -> String {
+    container(
+        &format!(
+            r#"{U8}<BinaryParameterType name="B"><BinaryDataEncoding>
+               <SizeInBits><DynamicValue>
+                 <ParameterInstanceRef parameterRef="N"
+                   instance="{instance}"/>
+                 <LinearAdjustment slope="8"/></DynamicValue></SizeInBits>
+               </BinaryDataEncoding></BinaryParameterType>"#
+        ),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+           <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+           <ParameterRefEntry parameterRef="N"/>
+           <ParameterRefEntry parameterRef="D"/>"#,
+    )
+}
+
+#[test]
+fn instance_past() {
+    // Undefined 90: instance -1 of N is the N before the last in the
+    // packet under in-packet, as tcs-xtce 0 read it; reject refuses any
+    // negative instance.
+    let doc = sized_by_instance(-1);
+    let data = [1, 2, 0xaa, 0xbb];
+    let m = read(&doc, "instance-past:in-packet");
+    assert_eq!(again(&m, &data), [1, 2, 0xaa]);
+    let got = refusal(&doc, "instance-past:reject");
+    assert!(got.contains("instance-past:reject rejects it"), "{got}");
+    assert!(got.contains("(undefined 90)"), "{got}");
+    assert!(got.contains("its other resolution, in-packet"), "{got}");
+    // A positive instance, a value yet to come, is refused under every
+    // reading.
+    for flags in ["instance-past:reject", "instance-past:in-packet"] {
+        let got = refusal(&sized_by_instance(1), flags);
+        assert!(got.contains("a value yet to come"), "{flags}: {got}");
+    }
+}
+
 #[test]
 fn dynamic_container_matching_is_refused() {
     // Main includes abstract Abs, from which CA derives: the Element
@@ -1032,5 +1081,11 @@ fn reject_takes_only_documents_the_readings_agree_on() {
         &sized(&format!("{n}{n}")),
         &sized(n),
         "instance-zero:reject",
+    );
+    // A negative instance (undefined 90).
+    assert_rejects(
+        &sized_by_instance(-1),
+        &sized_by_instance(0),
+        "instance-past:reject",
     );
 }

@@ -1763,6 +1763,13 @@ impl<'m> Cx<'m> {
                     None => (e.bits / 8).to_string(),
                 };
                 let b = format!("r.{read}({n}, {f})?");
+                // The rest of its last byte, under binary-span:whole-bytes
+                // (incomplete 6): unused bits.
+                let b = if e.pad > 0 && !e.variable() {
+                    format!("{{ let b = {b}; r.pad({}, {f})?; b }}", e.pad)
+                } else {
+                    b
+                };
                 if vt.kind != "string" {
                     return b;
                 }
@@ -2562,6 +2569,15 @@ impl<'m> Cx<'m> {
             }
             Encoding::Binary(e) if e.rest => {
                 format!("pk::write_rest(w, {data}, {}, {f})?;", e.bits / 8)
+            }
+            Encoding::Binary(e) if e.partial() && e.pad > 0 => {
+                // The rest of its last byte, under binary-span:whole-bytes
+                // (incomplete 6): zeros.
+                format!(
+                    "{{ pk::write_binary_bits(w, {data}, {}, {f})?; \
+                     w.zeros({})?; }}",
+                    e.bits, e.pad
+                )
             }
             Encoding::Binary(e) if e.partial() => {
                 format!("pk::write_binary_bits(w, {data}, {}, {f})?;", e.bits)

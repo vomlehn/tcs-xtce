@@ -15,8 +15,8 @@ use super::checks::edc_items;
 use super::commands::{and_text, asserted};
 use super::criteria::{set_inputs, ArgKey, CritRef, XRef};
 use super::layout::{
-    check_aligned, copy_alignment, fixed_bits, max_bits, measure, span_of,
-    static_end,
+    check_aligned, copy_alignment, fixed_bits, max_bits, measure,
+    partial_binary_in, span_of, static_end,
 };
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, AlgorithmDef, Bin, Compiler, Included};
@@ -1555,7 +1555,14 @@ impl<'a> Compiler<'a> {
                 None => {
                     let local = self.param_local(pref, path)?;
                     self.segmented.insert(local.get(&self.recs).id);
-                    let total = fixed_bits(&local.get(&self.recs).vt().clone());
+                    let vt = local.get(&self.recs).vt().clone();
+                    // The segments hold the value's bits, not the padding
+                    // binary-span:whole-bytes puts after it when it is
+                    // laid out whole (incomplete 6).
+                    let total = match &vt.enc {
+                        Encoding::Binary(b) if !b.variable() => Some(b.bits),
+                        _ => fixed_bits(&vt),
+                    };
                     segs.groups.push((r.clone(), local, total, Vec::new()));
                     segs.groups.len() - 1
                 }
@@ -2547,6 +2554,22 @@ impl<'a> Compiler<'a> {
         let Some(sib) = &be.size_in_bits else {
             return Ok(Vec::new());
         };
+        if self.resolve.is("binary-span", "reject") {
+            // The size measures the entries, which binary-span's readings
+            // lay out to different lengths (incomplete 6).
+            if let Some(name) = partial_binary_in(items, &self.recs) {
+                return crate::resolve::rejected(
+                    "binary-span",
+                    where_,
+                    &format!(
+                        "its SizeInBits covers {name}, binary data of a \
+                         fixed size that isn't whole bytes, which ends after \
+                         its SizeInBits by one reading and after the whole \
+                         bytes that hold it by another (incomplete 6)"
+                    ),
+                );
+            }
+        }
         let size = self.int_value(
             IntValueRef::P(sib),
             path,

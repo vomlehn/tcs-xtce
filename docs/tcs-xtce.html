@@ -4158,8 +4158,10 @@ SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-
 written, after checking that it fits the parameter's type; a
 duration as its <tt class="docutils literal">xs:duration</tt>. A parameter, container or
 SpaceSystem named that doesn't exist, a value that doesn't fit, a
-positive <tt class="docutils literal">instance</tt> (a value yet to come), or a percentage or
-change from a value that isn't a number, is refused. An algorithm's
+positive <tt class="docutils literal">instance</tt> (a value yet to come), a negative one unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:in-packet</span></tt> reports it as written
+(<a class="reference internal" href="#reading-undefined-90">reading-undefined-90</a>), or a percentage or change from a value that
+isn't a number, is refused. An algorithm's
 inputs, here and in a context's or a transmission constraint's
 condition, are those of its <tt class="docutils literal">InputSet</tt>, in order: a parameter it
 reads (an <tt class="docutils literal">InputParameterInstanceRef</tt>, named by its <tt class="docutils literal">inputName</tt>,
@@ -5014,7 +5016,9 @@ base lays out values or has criteria (see <a class="reference internal" href="#r
 <dd>A <tt class="docutils literal">ParameterInstanceRef</tt> (in a criterion, a size, a location or a
 calibrator) names the value of a parameter decoded last before it, its
 <tt class="docutils literal">instance</tt> 0. A negative <tt class="docutils literal">instance</tt> looks further back: -1 is the
-value decoded before that one, in the same packet. A packet that
+value decoded before that one, in the same packet, under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:in-packet</span></tt>; by default a negative
+<tt class="docutils literal">instance</tt> is refused (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). A packet that
 doesn't hold the value that many times before the reference, or a
 positive <tt class="docutils literal">instance</tt> (a value yet to come), is not supported, since
 that value would come from another packet. Instance 0 is the last
@@ -5224,6 +5228,14 @@ context's run pauses or starts again while another context applies
 (<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses
 an alarm the readings differ on and <tt class="docutils literal"><span class="pre">one-count</span></tt> keeps one count per
 parameter. Evidence: none; not core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:history</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a> in which a negative <tt class="docutils literal">instance</tt> is a value of the
+parameter received before, in an earlier packet. It needs each such
+parameter's recent values kept, as many as its most negative
+<tt class="docutils literal">instance</tt> asks, in room sized when the mission is read. Until
+then, <tt class="docutils literal"><span class="pre">instance-past:reject</span></tt> refuses a negative <tt class="docutils literal">instance</tt> and
+<tt class="docutils literal"><span class="pre">in-packet</span></tt> reads it within the packet. Evidence: none; not core;
+cost: medium.</li>
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
 neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
 unsupported, or, with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, left out with a
@@ -5266,10 +5278,11 @@ supplies the function (see Custom algorithms).</li>
 <tt class="docutils literal">DecodingAlgorithm</tt>), are read and not acted on: when, in what
 order and on which thread algorithms run is the work of the system
 running them.</li>
-<li>Instances of values in other packets, and a size, count or
-calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a value yet to come
-(a positive <tt class="docutils literal">instance</tt>), or to an instance the packet doesn't
-hold before it.</li>
+<li>Instances of values in other packets, but for the reading of a
+negative <tt class="docutils literal">instance</tt> listed under <a class="reference internal" href="#not-implemented">Not implemented</a>, and a size,
+count or calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a value yet
+to come (a positive <tt class="docutils literal">instance</tt>), or to an instance the packet
+doesn't hold before it.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">EncodingAlgorithm</tt> is not used: streams
 only find frames.</li>
@@ -6973,7 +6986,7 @@ give too; that isn't a reading of its own, as it differs from
 <tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="89">
+<ol class="arabic" start="89">
 <li><p id="reading-undefined-89"><strong>A context's run of alarm samples while another context applies</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). tcs-xtce has no reading yet. The issue arises
 only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-context-count:count-per-context</span></tt>,
@@ -6992,8 +7005,31 @@ under <tt class="docutils literal"><span class="pre">context-run:reset</span></t
 context applies again. Both are tcs-xtce's own readings, as XTCE
 says nothing of it.</p>
 </li>
-</ol>
-<ol class="arabic simple" start="91">
+<li><p id="reading-undefined-90"><strong>What a negative</strong> <tt class="docutils literal">instance</tt> <strong>refers to</strong> (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>).
+Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:in-packet</span></tt>, tcs-xtce 0's
+reading, tcs-xtce's own, a negative <tt class="docutils literal">instance</tt> is an earlier value
+of the parameter in the same packet: -1 is the value decoded before
+instance 0 (which <tt class="docutils literal"><span class="pre">instance-zero</span></tt> places, <a class="reference internal" href="#reading-contradictory-28">reading-contradictory-28</a>),
+-2 the one before that, and so on, wherever a <tt class="docutils literal">ParameterInstanceRef</tt>
+is read in a packet (a criterion, a size, a count, a location, a
+calibrator's context); a packet that doesn't hold the value that many
+times before the reference is refused as unsupported. A
+<tt class="docutils literal">ParameterInstanceRef</tt> that a meta-command's verifiers,
+significances, constraints or conditions hold, outside any packet, is
+reported with its <tt class="docutils literal">instance</tt> as written, as tcs-xtce 0 reported it,
+for the system that runs them. <tt class="docutils literal"><span class="pre">instance-past:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give this reading too.</p>
+<p>By default tcs-xtce refuses every negative <tt class="docutils literal">instance</tt> as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:reject</span></tt>), as the readings differ on
+each: the Element Description's &quot;recorded values in the past&quot;
+(3.4.4, p. 3-18) may as well be values received in earlier packets.
+That reading, <tt class="docutils literal"><span class="pre">instance-past:history</span></tt>, is not implemented (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>). A positive <tt class="docutils literal">instance</tt>, a value yet to come, is
+refused as unsupported under every reading, the only choice: no
+reading is reasonable for a codec, as decoding a packet can't wait for
+a value that a later packet brings, and the Element Description says
+such an instance &quot;is not recommended&quot;.</p>
+</li>
 <li><p id="reading-undefined-91"><strong>A relative path not found from its own SpaceSystem</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:reject</span></tt>,
 tcs-xtce refuses as unsupported a relative path that doesn't start
@@ -7023,6 +7059,45 @@ like) follow the reading the mission was read with, and under
 <h2><a class="toc-backref" href="#toc-entry-46">Incomplete</a></h2>
 <p>Points found before incomplete issues had a kind of their own are among
 the undefined ones, such as <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>.</p>
+<div class="section" id="bit-layout-1">
+<h3>Bit layout</h3>
+<ol class="arabic" start="6">
+<li><p id="reading-incomplete-6"><strong>How many bits binary data that isn't whole bytes occupies</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span:exact-bits</span></tt>,
+tcs-xtce 0's reading, binary data of a fixed size that isn't whole
+bytes occupies its <tt class="docutils literal">SizeInBits</tt> exactly, and the next entry follows
+at once, as the schema's words read most plainly: <tt class="docutils literal">SizeInBits</tt> is
+the &quot;Number of bits this value occupies on the stream&quot; (XTCE 1.3
+schema, <tt class="docutils literal">BinaryDataEncodingType</tt>, lines 3863 and 3865), and an entry
+&quot;follows contiguously from the last occupied bit of the previous entry&quot;
+(<tt class="docutils literal">LocationInContainerInBitsType</tt>, lines 585 and 587). Under
+<tt class="docutils literal"><span class="pre">binary-span:whole-bytes</span></tt>, tcs-xtce's own reading, it occupies its
+<tt class="docutils literal">SizeInBits</tt> rounded up to whole bytes: its own bits, then padding to
+the end of its last byte, which encoding fills with zeros and which
+<tt class="docutils literal"><span class="pre">unused-bits</span></tt> governs as it does other bits no entry occupies (see
+<a class="reference internal" href="#reading-undefined-6">reading-undefined-6</a>). So 12 bits <tt class="docutils literal">ABC</tt> and then an 8-bit <tt class="docutils literal">5D</tt>
+are <tt class="docutils literal">AB C5 D0</tt> under <tt class="docutils literal"><span class="pre">exact-bits</span></tt> and <tt class="docutils literal">AB C0 5D</tt> under
+<tt class="docutils literal"><span class="pre">whole-bytes</span></tt>. How the value's bits map to its bytes is
+<a class="reference external" href="xtce-issues.html#undefined-5">undefined 5</a>, which <tt class="docutils literal"><span class="pre">binary-partial</span></tt> reads. The generated code of
+every language and the run-time codec read it alike, in arrays and
+aggregates too.</p>
+<p>By default tcs-xtce refuses such data as unsupported where the
+readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span:reject</span></tt>): where
+anything but criteria follows it in its packet, an element or member
+of the same value included; where the packet's last entry is placed
+from its end; where it is in transformed data, whose size the
+transform measures; and where a container's <tt class="docutils literal">SizeInBits</tt> covers it.
+Data that ends its packet, with nothing measuring it, is taken, as the
+packet is sent in the same whole bytes either way. The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt>, which
+<tt class="docutils literal"><span class="pre">binary-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Yamcs reads
+and writes only the whole bytes of such a size, rounded down, which
+loses the value's last bits, so <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">binary-span:yamcs</span></tt> refuses such data rather than copy it (see
+<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
+</li>
+</ol>
+</div>
 <div class="section" id="types-and-encodings-1">
 <h3>Types and encodings</h3>
 <ol class="arabic">
@@ -7134,7 +7209,7 @@ differs from <tt class="docutils literal">reject</tt> only in the kind of refusa
 </div>
 <div class="section" id="ambiguous">
 <h2><a class="toc-backref" href="#toc-entry-47">Ambiguous</a></h2>
-<div class="section" id="bit-layout-1">
+<div class="section" id="bit-layout-2">
 <h3>Bit layout</h3>
 <ol class="arabic">
 <li><p id="reading-ambiguous-1"><strong>What</strong> <tt class="docutils literal">bitOrder</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a>). tcs-xtce follows the
@@ -7429,7 +7504,7 @@ alone, as the external algorithms are for other ground systems.</p>
 </div>
 <div class="section" id="contradictory">
 <h2><a class="toc-backref" href="#toc-entry-48">Contradictory</a></h2>
-<div class="section" id="bit-layout-2">
+<div class="section" id="bit-layout-3">
 <h3>Bit layout</h3>
 <ol class="arabic">
 <li><p id="reading-contradictory-1"><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>
@@ -7527,7 +7602,11 @@ A format with another of those sizes, such as a 16-bit
 <tt class="docutils literal">IEEE754</tt>, is refused as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">float-format-size:reject</span></tt>, its only resolution), whatever the other
 options: no reasonable reading exists, as none of XTCE's documents
-lays it out. Of the sizes
+lays it out. That holds for a 64-bit <tt class="docutils literal">MILSTD_1750A</tt> too, though the
+Element Description says &quot;Setting the value to 'non-32' is a workaround
+for the MIL-1750A 48 bits&quot; (4.3.2.2.5.7.3, p. 4-36), which could be
+read as a 48-bit value described as a 64-bit field: no document says
+where its 48 bits lie within the 64. Of the sizes
 it lays out, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-size:reject</span></tt>) it
 refuses those the 1.3 schema's annotations on
 <tt class="docutils literal">FloatEncodingSizeInBitsType</tt> say are &quot;only valid&quot; for other
@@ -7928,7 +8007,9 @@ included (see Include conditions under <a class="reference internal" href="#supp
 </ol>
 <ol class="arabic simple" start="48">
 <li><p id="reading-contradictory-48"><strong>Slips in the Element Description</strong> (<a class="reference external" href="xtce-issues.html#contradictory-48">contradictory 48</a>). No
-reading needed: editorial.</p>
+reading needed: editorial. tcs-xtce reads <tt class="docutils literal">signMagnitude</tt>, which
+the Element Description's list of integer encodings leaves out, as
+the schemas define it.</p>
 </li>
 </ol>
 <ol class="arabic" start="58">
@@ -8372,8 +8453,11 @@ XTCE 1.1 and 1.2 did and the Element Description recommends
 <tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
 <tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
 (<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), in a comparison's <tt class="docutils literal">value</tt>, an argument's
-assignment and an <tt class="docutils literal">initialValue</tt> alike (see Criteria under
-<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+assignment and a parameter's, argument's or member's
+<tt class="docutils literal">initialValue</tt> alike (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). An
+integer type's own <tt class="docutils literal">initialValue</tt> is an <tt class="docutils literal">xs:long</tt> in the XTCE 1.3
+schema (lines 3605 and 3652), so a prefix there is refused as
+invalid under every reading.</p>
 <p>By default tcs-xtce refuses as unsupported an integer written with a
 <tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or <tt class="docutils literal">0b</tt> prefix, in either case (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">integer-prefix:reject</span></tt>); the reading of tcs-xtce 0 is
@@ -8896,6 +8980,28 @@ data is still refused, a limitation of tcs-xtce's own. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own,
 agreeing with the schema's rule for a binary <tt class="docutils literal">initialValue</tt>,
 &quot;Extra bits are truncated from the MSB (leftmost)&quot;.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Binary data of a fixed size that isn't whole bytes is refused as
+unsupported where anything but criteria follows it in its packet,
+the packet's last entry is placed from its end, it is in
+transformed data, or a container's <tt class="docutils literal">SizeInBits</tt> covers it, as
+XTCE doesn't say whether it occupies the rest of its last byte
+(<a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a>). Data that ends its packet is taken.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">exact-bits</span></tt></td>
+<td>It occupies its <tt class="docutils literal">SizeInBits</tt> exactly, and the next entry follows
+at once. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's <tt class="docutils literal">SizeInBits</tt>, &quot;Number of bits this value
+occupies on the stream&quot;, and <tt class="docutils literal">LocationInContainerInBitsType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-bytes</span></tt></td>
+<td>It occupies its <tt class="docutils literal">SizeInBits</tt> rounded up to whole bytes, its own
+bits first, then padding: zeros when encoding, unused bits when
+decoding, which <tt class="docutils literal"><span class="pre">unused-bits</span></tt> governs. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bit-order-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9810,6 +9916,19 @@ the most significant end (<a class="reference external" href="xtce-issues.html#i
 are set, its own <tt class="docutils literal">initialValue</tt>, keeping its last bytes; or kept
 whole where encoding computes the size from its length (see
 <a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">instance-past</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ParameterInstanceRef</tt> of a negative <tt class="docutils literal">instance</tt> is refused as
+unsupported, as XTCE doesn't say what a recorded value in the past
+is (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">in-packet</span></tt></td>
+<td>It is an earlier value of the parameter in the same packet; outside
+a packet, in a meta-command's verifiers and conditions, it is
+reported as written. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">instance-zero</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -11071,6 +11190,31 @@ Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 these forms (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>); the two can't both be
 given.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Yamcs reads and writes binary data of a fixed size that isn't
+whole bytes as its whole bytes alone, its <tt class="docutils literal">SizeInBits</tt> divided
+by 8 and rounded down, the next entry starting after them, so a
+12-bit value keeps only its first byte, and one of fewer than 8
+bits none. That loses the value's last bits without saying so,
+and tcs-xtce never copies behaviour that silently loses data, so
+under this departure such data is refused as unsupported, even
+though Yamcs takes it: make its <tt class="docutils literal">SizeInBits</tt> a multiple of 8, or
+leave the departure off. Where <tt class="docutils literal">SizeInBits</tt> is whole bytes,
+Yamcs loses nothing, and reads it as every reading of
+<a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a> does. So the departure changes nothing that is
+taken; it is kept to name Yamcs's behaviour, and to refuse what
+copying it would lose. Data whose size another value gives is not
+affected. Checked in Yamcs's
+<tt class="docutils literal">DataEncodingDecoder.extractRawBinary</tt> and
+<tt class="docutils literal">DataEncodingEncoder.encodeRawBinary</tt>, at Yamcs 5.14.3-SNAPSHOT
+(commit 36b935a, December 2026). Yamcs's other ways there are not
+copied: it refuses binary data that doesn't start on a byte
+boundary, and when encoding it cuts a value longer than the field
+and fills a shorter one out with zeros. Without it,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span</span></tt> says how many bits such data
+occupies (<a class="reference internal" href="#reading-incomplete-6">reading-incomplete-6</a>); the two can't both be given.</td>
+</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -11146,7 +11290,10 @@ share a byte.</td>
 </tr>
 <tr><td>Strings and binary on byte boundaries; a size tag's byte order</td>
 <td>Places strings and binary anywhere, and doesn't copy the size
-tag's order.</td>
+tag's order. Doesn't copy its reading of binary data that isn't
+whole bytes as its whole bytes alone, rounded down, which loses
+the value's last bits; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">binary-span:yamcs</span></tt> refuses such data instead.</td>
 </tr>
 <tr><td>Character sets and byte order marks</td>
 <td>Takes Yamcs's reading of the open point, which of the mark and

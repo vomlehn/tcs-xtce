@@ -622,6 +622,43 @@ pub fn walk_members(
     Ok((path, vt))
 }
 
+/// Refuses a reference to a negative instance of a parameter, as
+/// `--resolve-open instance-past:reject` asks (undefined 90): nothing
+/// says what such a recorded value is, an earlier one in the same packet
+/// or one received before.
+///
+/// # Arguments
+///
+/// * `instance` - The instance.
+/// * `name`     - The parameter, as the reference names it.
+/// * `where_`   - What refers to it, for error messages.
+/// * `res`      - The resolutions of what XTCE leaves open.
+///
+/// # Errors
+///
+/// Unsupported, if the instance is negative and `instance-past` is
+/// `reject`.
+pub fn check_past(
+    instance: i64,
+    name: &str,
+    where_: &str,
+    res: &crate::resolve::Resolutions,
+) -> Result<()> {
+    if instance < 0 && res.is("instance-past", "reject") {
+        return crate::resolve::rejected(
+            "instance-past",
+            where_,
+            &format!(
+                "instance {instance} of {name}, a recorded value in the \
+                 past, which is an earlier value in the same packet by \
+                 one reading and a value received before by another \
+                 (undefined 90)"
+            ),
+        );
+    }
+    Ok(())
+}
+
 /// Finds the value of a scope that a reference's instance names: 0 is
 /// the one decoded last, -1 the one before it, and so on.
 ///
@@ -643,7 +680,8 @@ pub fn walk_members(
 ///
 /// # Errors
 ///
-/// Unsupported, if the instance is positive, or before the first.
+/// Unsupported, if the instance is positive, or before the first; or
+/// negative, under `instance-past:reject` (see [`check_past`]).
 pub fn instance_of(
     scope: &[Shared<Local>],
     key: &str,
@@ -657,6 +695,7 @@ pub fn instance_of(
             "{where_}: instance {instance} of {key}, a value yet to come"
         ));
     }
+    check_past(instance, key, where_, res)?;
     let found: Vec<&Shared<Local>> = scope
         .iter()
         .rev()

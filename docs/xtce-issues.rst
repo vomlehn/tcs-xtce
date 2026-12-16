@@ -521,6 +521,10 @@ number leads to the issue itself.
      - A context's run of alarm samples while another context applies
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-89>`__
+   * - `90 <undefined 90_>`__
+     - What a negative ``instance`` refers to
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-90>`__
    * - `91 <undefined 91_>`__
      - A relative path not found from its own SpaceSystem
      - Alarms, algorithms and names
@@ -554,6 +558,10 @@ number leads to the issue itself.
      - XInclude
      - Documents
      - `reading <tcs-xtce.html#reading-incomplete-5>`__
+   * - `6 <incomplete 6_>`__
+     - How many bits binary data that isn't whole bytes occupies
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-incomplete-6>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -4394,6 +4402,46 @@ Locations:
 tcs-xtce's reading: `undefined 89 in the manual
 <tcs-xtce.html#reading-undefined-89>`__.
 
+.. _undefined 90:
+
+Undefined 90: What a negative ``instance`` refers to
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``ParameterInstanceRef``'s ``instance`` counts from instance 0, which
+is itself read two ways (`contradictory 28`_). The schema says only that
+"a negative value for count is backward in time", and the Element
+Description that negative instances "reference recorded values in the
+past". Nothing says what a recorded value is: an earlier value of the
+parameter in the same packet, which is all a codec has while it decodes
+one, or one received before, in an earlier packet, which needs the
+parameter's past values kept. Nor does anything say what it is while a
+container is being identified, before the packet's values are known. A
+positive ``instance``, "forward in time", is a value yet to come; the
+Element Description says it "can be specified ... but this is not
+recommended". OpenC3 COSMOS 7.6.0 doesn't read ``instance`` at all.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ParameterInstanceRefType`` (line 1033), its
+  annotation (line 1035): "A positive value for instance is forward in
+  time, a negative value for count is backward in time"; ``instance``
+  (line 1039).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same annotation, ``ParameterInstanceRefType``
+  (lines 996 and 998), ``instance`` (line 1002).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same annotation, ``ParameterInstanceRefType``
+  (lines 674 and 676), ``instance`` (line 680).
+* 660.1-G-2: 3.4.4, "ParameterInstanceReferences", p. 3-18: "Negative
+  instances reference recorded values in the past (back in time)" and
+  "Positive instances can be specified (representing recorded values
+  forward in time), but this is not recommended."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 90 in the manual
+<tcs-xtce.html#reading-undefined-90>`__.
+
 .. _undefined 91:
 
 Undefined 91: A relative path not found from its own SpaceSystem
@@ -4456,6 +4504,55 @@ tcs-xtce's reading: `undefined 91 in the manual
 
 Incomplete
 ==========
+
+Bit layout
+----------
+
+.. _incomplete 6:
+
+Incomplete 6: How many bits binary data that isn't whole bytes occupies
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A binary encoding's ``SizeInBits`` is the "Number of bits this value
+occupies on the stream", and an entry with no location "follows
+contiguously from the last occupied bit of the previous entry". That is
+said of the value's bits, but a binary value is whole bytes: its
+``initialValue`` is ``hexBinary``. Where ``SizeInBits`` isn't a multiple
+of 8, nothing says whether the bits that fill out the value's last byte
+are occupied too; how the value's bits map to its bytes is itself open
+(`undefined 5`_). The value may occupy exactly ``SizeInBits`` bits, the
+next entry following at once; or the whole bytes that hold it,
+``SizeInBits`` rounded up, the bits after its own being padding. The two
+differ wherever anything follows the value in its packet, or anything
+measures the packet's or a container's size over it; where the value ends
+its packet, the packet is sent in the same whole bytes either way.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 7: "BinaryDataEncoding: specifies the bit order, the size in bits".
+* XTCE 1.3 schema: ``BinaryDataEncodingType``'s ``SizeInBits`` (lines
+  3863 and 3865): "Number of bits this value occupies on the stream being
+  encoded/decoded"; ``LocationInContainerInBitsType`` (lines 585 and
+  587): "zero (0) is the default which means it follows contiguously from
+  the last occupied bit of the previous entry"; ``BinaryDataType``'s
+  ``initialValue`` (lines 3363 and 3365), of type ``hexBinary``.
+* XTCE 1.2 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 7: the same words.
+* XTCE 1.2 schema: the same, ``SizeInBits`` (lines 3702 and 3704) and
+  ``LocationInContainerInBitsType`` (lines 548 and 550).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``BinaryDataEncodingType``'s ``SizeInBits`` (line
+  2289), no annotation; ``LocationInContainerInBits`` (lines 361 and
+  363): "If no LocationInContainer value is given, the entry is assumed
+  to begin immediately after the previous entry."
+* 660.1-G-2: not addressed; 4.3.2.4.5.3.2, "BinaryDataEncoding—SizeInBits
+  Element", p. 4-90: "SizeInBits is used to specify the length using
+  FixedValue, DynamicValue, or DiscreteLookup."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 6 in the manual
+<tcs-xtce.html#reading-incomplete-6>`__.
 
 Types and encodings
 -------------------
@@ -5767,7 +5864,14 @@ as 32 bits with ancillary data saying "interpret as 80". Nothing says
 which 80-bit layout is meant, or which 64-bit DEC format. Some pairs of
 format and size have no layout in any of the documents: a 16-bit
 ``MILSTD_1750A``, the schema's "vendor specific" variation, a 48-bit
-``DEC``, a 64-bit ``TI``, a 40-bit ``IEEE754``, and the like.
+``DEC``, a 64-bit ``TI``, a 40-bit ``IEEE754``, and the like. The
+Element Description also says "Setting the value to 'non-32' is a
+workaround for the MIL-1750A 48 bits", which could be read as describing
+a 48-bit ``MILSTD_1750A`` value as a 64-bit field, though nothing says
+where its 48 bits lie within the 64. The schema says ``IEEE754`` and
+``IEEE754_1985`` are "allowed in this case and the interpretation is the
+same" only at 32, 64 and 128 bits; at 16 bits and at 80, where the two
+formats' standards differ, it says nothing of the kind.
 
 Locations:
 
@@ -5778,10 +5882,14 @@ Locations:
   (line 4064) of ``FloatEncodingType`` (line 4122), six formats;
   ``sizeInBits`` (lines 4069 and 4071): "Not every number of bits is valid
   for each encoding method."; ``FloatEncodingSizeInBitsType`` (line 4083):
-  16 (lines 4085 and 4087), 32 (line 4090), 40 (line 4095, "TI"), 48 (line
-  4100, "MILSTD_1750A"), 64 (line 4105, "IEEE754_1985, IEEE754, DEC, and
-  IBM"), 80 (lines 4110 and 4112) and 128 (lines 4115 and 4117). No layout
-  is named for 80 bits or for ``DEC``.
+  16 (lines 4085 and 4087), 32 (line 4090), 40 (line 4095, "TI"), 48
+  (lines 4100 and 4102, "48 bit encoding size is only valid in the case of
+  MILSTD_1750A"), 64 (line 4105, "IEEE754_1985, IEEE754, DEC, and IBM"), 80
+  (lines 4110 and 4112) and 128 (lines 4115 and 4117). No layout is named
+  for 80 bits or for ``DEC``. At 32, 64 and 128 bits alone (lines 4092,
+  4107 and 4117): "The IEEE754 enumeration and the IEEE754_1985
+  enumeration are allowed in this case and the interpretation is the
+  same."
 * XTCE 1.2 specification: as XTCE 1.3, p. 7.
 * XTCE 1.2 schema: the same, ``FloatDataEncodingType`` (line 3810),
   ``FloatEncodingSizeInBitsType`` (lines 3847 to 3881),
@@ -5796,7 +5904,8 @@ Locations:
   "encoding Attribute", p. 4-36: "Both IEEE-754 and MIL-1750A are supported.
   If another floating-point format is needed, BinaryEncoding is used";
   4.3.2.2.5.7.3, "sizeInBits Attribute", p. 4-36: "The sizeInBits attribute
-  supports sizes 32, 64, or 128 bits."; 4.3.2.5.2, "Uncalibrated
+  supports sizes 32, 64, or 128 bits. Setting the value to 'non-32' is a
+  workaround for the MIL-1750A 48 bits."; 4.3.2.5.2, "Uncalibrated
   ParameterTypes", Table 4-8, "Settings for Uncalibrated
   FloatParameterType", p. 4-113: a 128-bit float in 32 bits, ancillary data
   ``@name="IEEE754_1985_EXTENDED"``, "interpret as 80". Also 4.3.2.4.6.3,
@@ -7555,6 +7664,9 @@ or the schema, in small ways:
   (``ParametersToSuspendAlarmsOnSet``).
 * 3.4.3.2.6 says "For BinaryType, '0x' and '0o' and '0b' are placed before
   the value"; only ``0b`` is ``BinaryType``'s.
+* 4.3.2.2.5.6.2 lists an integer's encodings as unsigned,
+  twosComplement, onesComplement, "Binary Coded Decimal (BCD)" and
+  packedBCD, leaving out ``signMagnitude``, which every schema defines.
 * 4.3.2.4.1 says "XTCE has ten ParameterTypes" and names nine, String twice,
   leaving out the two time types its 4.3.2.4.8 and 4.3.2.4.9 describe.
 * 4.3.4.8.2 says "All the items in EntryList are 'RefEntry'-named items",
@@ -7578,7 +7690,11 @@ or the schema, in small ways:
 Locations:
 
 * XTCE 1.3, 1.2 and 1.1 specifications: not addressed.
-* XTCE 1.3, 1.2 and 1.1 schemas: not addressed, but for the names they give.
+* XTCE 1.3, 1.2 and 1.1 schemas: not addressed, but for the names they
+  give and ``signMagnitude``: ``IntegerEncodingType`` (XTCE 1.3, line
+  4175, ``signMagnitude`` at line 4178; XTCE 1.2, line 3939, at line
+  3942), and ``IntegerDataEncodingType``'s ``encoding`` (XTCE 1.1, line
+  2187, at line 2191).
 * 660.1-G-2:
 
   * 4.3.4.8.5.2, Dynamic Container Matching, p. 4-143: "Subsection 5.4.4
@@ -7604,6 +7720,10 @@ Locations:
     p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;
   * 3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
     4-135.
+  * 4.3.2.2.5.6.2, encoding Attribute, p. 4-33: "Choose one of the
+    following for the encoding attribute:", then a list of "unsigned
+    (default)", "twosComplement", "onesComplement", "Binary Coded Decimal
+    (BCD)" and "packedBCD".
   * 3.3.1, General, p. 3-2: "(See annex B for proper 'keys' enforced by
     the XTCE1.1 standard.)"; Annex B, Keys, p. B-1: "The following keys
     properly enforce XTCE1.2's @name uniqueness policy. These have been
@@ -8786,7 +8906,12 @@ of the schema's own ``HexadecimalType``, ``OctalType`` and
 ``BinaryType``, which XTCE 1.3 still defines. So ``0x1F`` is a valid
 constant under XTCE 1.1, 1.2 and the Element Description, and not under
 XTCE 1.3's wording. None says whether a sign may precede the prefix. The
-same change was made to integer types' ``initialValue``. The Element
+same change was made to integer types' ``initialValue``. Within the
+XTCE 1.2 schema itself, an integer argument type's ``initialValue`` is a
+``FixedIntegerValueType``, which takes the prefixes, while an integer
+parameter type's is an ``xs:long``, which doesn't, under the same
+annotation inviting them: a prefixed parameter ``initialValue`` is
+invited by the annotation and refused by its type. The Element
 Description also writes a ``ParameterToSet``'s ``NewValue``, an
 ``xs:integer`` in XTCE 1.2 and 1.3 alike, in hexadecimal.
 
@@ -8809,9 +8934,11 @@ Locations:
   0x (hexadecimal), 0o (octal), or 0b (binary)."; its ``value`` (lines
   4421 and 4423): "integer=xs:integer"; ``ArgumentComparisonType`` (line
   1331); ``FixedIntegerValueType`` (line 4551); ``IntegerDataType``'s
-  ``initialValue`` (lines 3499 and 3501): "binary, octal, or hexadecimal
-  values may be given by preceding value with 0[b|B], 0[o|O|, 0[x|X]
-  respectively."
+  ``initialValue`` (lines 3499 and 3501), an ``xs:long``: "binary, octal,
+  or hexadecimal values may be given by preceding value with 0[b|B],
+  0[o|O|, 0[x|X] respectively."; ``ArgumentIntegerDataType``'s
+  ``initialValue`` (lines 3452 and 3454), a ``FixedIntegerValueType``,
+  with the same annotation.
 * XTCE 1.1 specification: Annex A.2, Schema Text, p. 63,
   ``ComparisonType``: "Numerical values are assumed to be base 10 unless
   proceeded by 0x (hexadecimal), 0o (octal), or 0b (binary)."

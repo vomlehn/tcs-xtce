@@ -2914,6 +2914,14 @@ impl Compiler<'_> {
                  value yet to come"
             ));
         }
+        if let R::P(p) = &r {
+            super::criteria::check_past(
+                instance,
+                p.parameter_ref.trim(),
+                where_,
+                &self.resolve,
+            )?;
+        }
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {
@@ -4043,7 +4051,9 @@ impl Compiler<'_> {
     /// Unsupported, if its size is -1, which XTCE gives no meaning
     /// (undefined 52), unless `negative-size:rest-of-packet` reads it as Yamcs
     /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
-    /// reads it (undefined 5); invalid if it is otherwise negative.
+    /// reads it (undefined 5), or under `--match-implementation
+    /// binary-span:yamcs`, where Yamcs would lose its last bits; invalid if
+    /// it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -4082,6 +4092,26 @@ impl Compiler<'_> {
             ),
             IntValue::Int(n) => {
                 let bits = size(n, "binary", where_)?;
+                if bits % 8 != 0
+                    && self.resolve.departs("binary-span").is_some()
+                {
+                    // --match-implementation binary-span:yamcs: Yamcs
+                    // reads and writes the size's whole bytes alone,
+                    // rounded down, which drops the value's last bits.
+                    // tcs-xtce never copies what loses data silently, so
+                    // only whole bytes, where Yamcs loses nothing, are
+                    // taken.
+                    return unsupported(format!(
+                        "{where_}: binary data of {bits} bits, not whole \
+                         bytes, under --match-implementation \
+                         binary-span:yamcs, which copies Yamcs; but Yamcs \
+                         reads and writes only SizeInBits/8 whole bytes, \
+                         rounded down, which would lose the value's last \
+                         {} bits, so tcs-xtce refuses it: make SizeInBits \
+                         a multiple of 8, or leave the departure off",
+                        bits % 8
+                    ));
+                }
                 if bits % 8 != 0 && self.resolve.is("binary-partial", "reject")
                 {
                     return crate::resolve::rejected(
@@ -4096,8 +4126,17 @@ impl Compiler<'_> {
                     );
                 }
                 // Otherwise held right-aligned, as binary-partial:
-                // right-aligned says (undefined 5).
-                Ok(BinaryEnc::new(bits))
+                // right-aligned says (undefined 5). It occupies its bits
+                // alone, the next entry following at once, under
+                // binary-span:exact-bits, and under reject, which
+                // refuses where the readings differ when the packet is
+                // laid out; under whole-bytes, the rest of its last byte
+                // too (incomplete 6).
+                let mut b = BinaryEnc::new(bits);
+                if self.resolve.is("binary-span", "whole-bytes") {
+                    b.pad = (8 - bits % 8) % 8;
+                }
+                Ok(b)
             }
         }
     }

@@ -1005,6 +1005,94 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
     }
 }
 
+#[test]
+fn binary_span() {
+    // Incomplete 6 in generated code: X, binary data of 12 bits ABC, then
+    // Y, 5D, at once under exact-bits, and after the rest of X's last byte
+    // under whole-bytes.
+    let doc = container(
+        &(r#"<BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+            <FixedValue>12</FixedValue></SizeInBits></BinaryDataEncoding>
+            </BinaryParameterType>"#
+            .to_string()
+            + &u(8)),
+        r#"<Parameter name="X" parameterTypeRef="B"/><Parameter name="Y"
+            parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/><ParameterRefEntry
+            parameterRef="Y"/>"#,
+        "",
+    );
+    for (flags, sent, x, y) in [
+        ("binary-span:exact-bits", "abc5d0", "0abc", "5d"),
+        ("binary-span:whole-bytes", "abc05d", "0abc", "5d"),
+    ] {
+        let script = format!(
+            r#"p = sat.P.decode(bytes.fromhex("{sent}"))
+print(p.x.hex(), f"{{p.y:x}}")
+print(sat.P(x=bytes.fromhex("{x}"), y=0x{y}).to_bytes().hex())
+"#
+        );
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, [format!("{x} {y}"), sent.to_string()], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let got = unpacked(
+            &m,
+            "/Sat/P",
+            &unhex(sent),
+            &["/Sat/Y".to_string()],
+            debug,
+        );
+        assert_eq!(got, Ok(vec![format!("Int({})", 0x5d)]), "{flags}");
+        let m = generated(&doc, flags);
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        let pads = code.contains("xtce_pk_read_pad(r, 4,")
+            && code.contains("xtce_pk_write_zeros(w, 4)");
+        assert_eq!(pads, flags.ends_with("whole-bytes"), "{flags}: C");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let code = rust::emit(&m, "test.xtce", true);
+        let pads = code.contains("r.pad(4,") && code.contains("w.zeros(4)?");
+        assert_eq!(pads, flags.ends_with("whole-bytes"), "{flags}: Rust");
+    }
+    let got = refused(&doc, "binary-span:reject");
+    assert!(got.contains("(incomplete 6)"), "{got}");
+    assert_default_rejects(&doc, "binary-span");
+    // --match-implementation binary-span:yamcs would read and write X's
+    // whole byte alone, AB 5D, as Yamcs does, losing X's last 4 bits, C;
+    // so it is refused, saying why.
+    let got = refused(&doc, "binary-span:yamcs");
+    for says in [
+        "binary data of 12 bits",
+        "--match-implementation binary-span:yamcs",
+        "only SizeInBits/8 whole bytes, rounded down",
+        "would lose the value's last 4 bits",
+        "make SizeInBits a multiple of 8",
+        "leave the departure off",
+    ] {
+        assert!(got.contains(says), "{says}: {got}");
+    }
+    // Where SizeInBits is whole bytes Yamcs loses nothing, and the
+    // departure reads and writes it as every reading does: X ABCD, then
+    // Y 5D.
+    let whole = doc
+        .replace("<FixedValue>12</FixedValue>", "<FixedValue>16</FixedValue>");
+    let flags = "binary-span:yamcs";
+    let script = r#"p = sat.P.decode(bytes.fromhex("abcd5d"))
+print(p.x.hex(), f"{p.y:x}")
+print(sat.P(x=bytes.fromhex("abcd"), y=0x5d).to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&whole, flags, script) {
+        assert_eq!(got, ["abcd 5d", "abcd5d"]);
+    }
+    let m = runtime(&whole, flags);
+    let names = ["/Sat/X".to_string(), "/Sat/Y".to_string()];
+    let got = unpacked(&m, "/Sat/P", &unhex("abcd5d"), &names, debug);
+    let x = format!("{:?}", Datum::Binary(&[0xab, 0xcd]));
+    assert_eq!(got, Ok(vec![x, "Int(93)".into()]));
+}
+
 /// A command C: an 8-bit argument N, then an 8-bit FixedValueEntry A5
 /// repeated N times, 4 bits apart.
 ///

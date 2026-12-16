@@ -3874,8 +3874,10 @@ Verifiers and significance
    written, after checking that it fits the parameter's type; a
    duration as its ``xs:duration``. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
-   positive ``instance`` (a value yet to come), or a percentage or
-   change from a value that isn't a number, is refused. An algorithm's
+   positive ``instance`` (a value yet to come), a negative one unless
+   ``--resolve-open instance-past:in-packet`` reports it as written
+   (`reading-undefined-90`_), or a percentage or change from a value that
+   isn't a number, is refused. An algorithm's
    inputs, here and in a context's or a transmission constraint's
    condition, are those of its ``InputSet``, in order: a parameter it
    reads (an ``InputParameterInstanceRef``, named by its ``inputName``,
@@ -4735,7 +4737,9 @@ Instances
    A ``ParameterInstanceRef`` (in a criterion, a size, a location or a
    calibrator) names the value of a parameter decoded last before it, its
    ``instance`` 0. A negative ``instance`` looks further back: -1 is the
-   value decoded before that one, in the same packet. A packet that
+   value decoded before that one, in the same packet, under
+   ``--resolve-open instance-past:in-packet``; by default a negative
+   ``instance`` is refused (`undefined 90`_). A packet that
    doesn't hold the value that many times before the reference, or a
    positive ``instance`` (a value yet to come), is not supported, since
    that value would come from another packet. Instance 0 is the last
@@ -4953,6 +4957,14 @@ Low priority
      (`undefined 89`_). Until then, ``alarm-context-count:reject`` refuses
      an alarm the readings differ on and ``one-count`` keeps one count per
      parameter. Evidence: none; not core; cost: small.
+   * ``--resolve-open instance-past:history``, a reading of
+     `undefined 90`_ in which a negative ``instance`` is a value of the
+     parameter received before, in an earlier packet. It needs each such
+     parameter's recent values kept, as many as its most negative
+     ``instance`` asks, in room sized when the mission is read. Until
+     then, ``instance-past:reject`` refuses a negative ``instance`` and
+     ``in-packet`` reads it within the packet. Evidence: none; not core;
+     cost: medium.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -4992,10 +5004,11 @@ Not a codec's work
      ``DecodingAlgorithm``), are read and not acted on: when, in what
      order and on which thread algorithms run is the work of the system
      running them.
-   * Instances of values in other packets, and a size, count or
-     calibrator from a ``ParameterInstanceRef`` to a value yet to come
-     (a positive ``instance``), or to an instance the packet doesn't
-     hold before it.
+   * Instances of values in other packets, but for the reading of a
+     negative ``instance`` listed under `Not implemented`_, and a size,
+     count or calibrator from a ``ParameterInstanceRef`` to a value yet
+     to come (a positive ``instance``), or to an instance the packet
+     doesn't hold before it.
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
@@ -6838,6 +6851,33 @@ Alarms, algorithms and names
     under ``context-run:reset`` it starts again from zero each time its
     context applies again. Both are tcs-xtce's own readings, as XTCE
     says nothing of it.
+90. .. _reading-undefined-90:
+
+    **What a negative** ``instance`` **refers to** (`undefined 90`_).
+    Under ``--resolve-open instance-past:in-packet``, tcs-xtce 0's
+    reading, tcs-xtce's own, a negative ``instance`` is an earlier value
+    of the parameter in the same packet: -1 is the value decoded before
+    instance 0 (which ``instance-zero`` places, `reading-contradictory-28`_),
+    -2 the one before that, and so on, wherever a ``ParameterInstanceRef``
+    is read in a packet (a criterion, a size, a count, a location, a
+    calibrator's context); a packet that doesn't hold the value that many
+    times before the reference is refused as unsupported. A
+    ``ParameterInstanceRef`` that a meta-command's verifiers,
+    significances, constraints or conditions hold, outside any packet, is
+    reported with its ``instance`` as written, as tcs-xtce 0 reported it,
+    for the system that runs them. ``instance-past:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give this reading too.
+
+    By default tcs-xtce refuses every negative ``instance`` as unsupported
+    (``--resolve-open instance-past:reject``), as the readings differ on
+    each: the Element Description's "recorded values in the past"
+    (3.4.4, p. 3-18) may as well be values received in earlier packets.
+    That reading, ``instance-past:history``, is not implemented (see `Not
+    implemented`_). A positive ``instance``, a value yet to come, is
+    refused as unsupported under every reading, the only choice: no
+    reading is reasonable for a codec, as decoding a packet can't wait for
+    a value that a later packet brings, and the Element Description says
+    such an instance "is not recommended".
 
 91. .. _reading-undefined-91:
 
@@ -6868,6 +6908,46 @@ Incomplete
 
 Points found before incomplete issues had a kind of their own are among
 the undefined ones, such as `reading-undefined-57`_.
+
+Bit layout
+~~~~~~~~~~
+
+6. .. _reading-incomplete-6:
+
+   **How many bits binary data that isn't whole bytes occupies**
+   (`incomplete 6`_). Under ``--resolve-open binary-span:exact-bits``,
+   tcs-xtce 0's reading, binary data of a fixed size that isn't whole
+   bytes occupies its ``SizeInBits`` exactly, and the next entry follows
+   at once, as the schema's words read most plainly: ``SizeInBits`` is
+   the "Number of bits this value occupies on the stream" (XTCE 1.3
+   schema, ``BinaryDataEncodingType``, lines 3863 and 3865), and an entry
+   "follows contiguously from the last occupied bit of the previous entry"
+   (``LocationInContainerInBitsType``, lines 585 and 587). Under
+   ``binary-span:whole-bytes``, tcs-xtce's own reading, it occupies its
+   ``SizeInBits`` rounded up to whole bytes: its own bits, then padding to
+   the end of its last byte, which encoding fills with zeros and which
+   ``unused-bits`` governs as it does other bits no entry occupies (see
+   `reading-undefined-6`_). So 12 bits ``ABC`` and then an 8-bit ``5D``
+   are ``AB C5 D0`` under ``exact-bits`` and ``AB C0 5D`` under
+   ``whole-bytes``. How the value's bits map to its bytes is
+   `undefined 5`_, which ``binary-partial`` reads. The generated code of
+   every language and the run-time codec read it alike, in arrays and
+   aggregates too.
+
+   By default tcs-xtce refuses such data as unsupported where the
+   readings differ (``--resolve-open binary-span:reject``): where
+   anything but criteria follows it in its packet, an element or member
+   of the same value included; where the packet's last entry is placed
+   from its end; where it is in transformed data, whose size the
+   transform measures; and where a container's ``SizeInBits`` covers it.
+   Data that ends its packet, with nothing measuring it, is taken, as the
+   packet is sent in the same whole bytes either way. The reading of
+   tcs-xtce 0 is ``binary-span:exact-bits``, which
+   ``binary-span:tcsxtce-0`` and ``all:tcsxtce-0`` give too. Yamcs reads
+   and writes only the whole bytes of such a size, rounded down, which
+   loses the value's last bits, so ``--match-implementation
+   binary-span:yamcs`` refuses such data rather than copy it (see
+   `Matching other implementations: --match-implementation`_).
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
@@ -7412,7 +7492,11 @@ Types and encodings
    ``IEEE754``, is refused as unsupported (``--resolve-open
    float-format-size:reject``, its only resolution), whatever the other
    options: no reasonable reading exists, as none of XTCE's documents
-   lays it out. Of the sizes
+   lays it out. That holds for a 64-bit ``MILSTD_1750A`` too, though the
+   Element Description says "Setting the value to 'non-32' is a workaround
+   for the MIL-1750A 48 bits" (4.3.2.2.5.7.3, p. 4-36), which could be
+   read as a 48-bit value described as a 64-bit field: no document says
+   where its 48 bits lie within the 64. Of the sizes
    it lays out, by default (``--resolve-open float-size:reject``) it
    refuses those the 1.3 schema's annotations on
    ``FloatEncodingSizeInBitsType`` say are "only valid" for other
@@ -7855,7 +7939,9 @@ Containers and streams
 48. .. _reading-contradictory-48:
 
     **Slips in the Element Description** (`contradictory 48`_). No
-    reading needed: editorial.
+    reading needed: editorial. tcs-xtce reads ``signMagnitude``, which
+    the Element Description's list of integer encodings leaves out, as
+    the schemas define it.
 
 58. .. _reading-contradictory-58:
 
@@ -8342,8 +8428,11 @@ Alarms, algorithms and names
     ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
     ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
     (``-0x1F`` is refused), in a comparison's ``value``, an argument's
-    assignment and an ``initialValue`` alike (see Criteria under
-    `Supported XTCE`_).
+    assignment and a parameter's, argument's or member's
+    ``initialValue`` alike (see Criteria under `Supported XTCE`_). An
+    integer type's own ``initialValue`` is an ``xs:long`` in the XTCE 1.3
+    schema (lines 3605 and 3652), so a prefix there is refused as
+    invalid under every reading.
 
     By default tcs-xtce refuses as unsupported an integer written with a
     ``0x``, ``0o`` or ``0b`` prefix, in either case (``--resolve-open
@@ -8545,12 +8634,15 @@ Alarms, algorithms and names
 .. _undefined 87: xtce-issues.html#undefined-87
 .. _undefined 88: xtce-issues.html#undefined-88
 .. _undefined 89: xtce-issues.html#undefined-89
+.. _undefined 90: xtce-issues.html#undefined-90
+
 .. _undefined 91: xtce-issues.html#undefined-91
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
 .. _incomplete 4: xtce-issues.html#incomplete-4
 .. _incomplete 5: xtce-issues.html#incomplete-5
+.. _incomplete 6: xtce-issues.html#incomplete-6
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -9022,6 +9114,25 @@ The issues, each with its resolutions, the default first:
        default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own,
        agreeing with the schema's rule for a binary ``initialValue``,
        "Extra bits are truncated from the MSB (leftmost)".
+   * - ``binary-span``
+     - ``reject``
+     - Binary data of a fixed size that isn't whole bytes is refused as
+       unsupported where anything but criteria follows it in its packet,
+       the packet's last entry is placed from its end, it is in
+       transformed data, or a container's ``SizeInBits`` covers it, as
+       XTCE doesn't say whether it occupies the rest of its last byte
+       (`incomplete 6`_). Data that ends its packet is taken.
+   * -
+     - ``exact-bits``
+     - It occupies its ``SizeInBits`` exactly, and the next entry follows
+       at once. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``SizeInBits``, "Number of bits this value
+       occupies on the stream", and ``LocationInContainerInBitsType``.
+   * -
+     - ``whole-bytes``
+     - It occupies its ``SizeInBits`` rounded up to whole bytes, its own
+       bits first, then padding: zeros when encoding, unused bits when
+       decoding, which ``unused-bits`` governs. Source: tcs-xtce's own.
    * - ``bit-order-scope``
      - ``reject``
      - A ``leastSignificantBitFirst`` value of more than a byte that is
@@ -9794,6 +9905,17 @@ The issues, each with its resolutions, the default first:
        are set, its own ``initialValue``, keeping its last bytes; or kept
        whole where encoding computes the size from its length (see
        `reading-incomplete-1`_).
+   * - ``instance-past``
+     - ``reject``
+     - A ``ParameterInstanceRef`` of a negative ``instance`` is refused as
+       unsupported, as XTCE doesn't say what a recorded value in the past
+       is (`undefined 90`_).
+   * -
+     - ``in-packet``
+     - It is an earlier value of the parameter in the same packet; outside
+       a packet, in a meta-command's verifiers and conditions, it is
+       reported as written. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
    * - ``instance-zero``
      - ``reject``
      - A ``ParameterInstanceRef`` of instance 0 to a value the packet holds more
@@ -10861,6 +10983,30 @@ that depart differently.
        Without it, ``--resolve-open json-initial`` says what becomes of
        these forms (`reading-undefined-53`_); the two can't both be
        given.
+   * - ``binary-span``
+     - ``yamcs``
+     - Yamcs reads and writes binary data of a fixed size that isn't
+       whole bytes as its whole bytes alone, its ``SizeInBits`` divided
+       by 8 and rounded down, the next entry starting after them, so a
+       12-bit value keeps only its first byte, and one of fewer than 8
+       bits none. That loses the value's last bits without saying so,
+       and tcs-xtce never copies behaviour that silently loses data, so
+       under this departure such data is refused as unsupported, even
+       though Yamcs takes it: make its ``SizeInBits`` a multiple of 8, or
+       leave the departure off. Where ``SizeInBits`` is whole bytes,
+       Yamcs loses nothing, and reads it as every reading of
+       `incomplete 6`_ does. So the departure changes nothing that is
+       taken; it is kept to name Yamcs's behaviour, and to refuse what
+       copying it would lose. Data whose size another value gives is not
+       affected. Checked in Yamcs's
+       ``DataEncodingDecoder.extractRawBinary`` and
+       ``DataEncodingEncoder.encodeRawBinary``, at Yamcs 5.14.3-SNAPSHOT
+       (commit 36b935a, December 2026). Yamcs's other ways there are not
+       copied: it refuses binary data that doesn't start on a byte
+       boundary, and when encoding it cuts a value longer than the field
+       and fills a shorter one out with zeros. Without it,
+       ``--resolve-open binary-span`` says how many bits such data
+       occupies (`reading-incomplete-6`_); the two can't both be given.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -10928,7 +11074,10 @@ page names it.
        share a byte.
    * - Strings and binary on byte boundaries; a size tag's byte order
      - Places strings and binary anywhere, and doesn't copy the size
-       tag's order.
+       tag's order. Doesn't copy its reading of binary data that isn't
+       whole bytes as its whole bytes alone, rounded down, which loses
+       the value's last bits; ``--match-implementation
+       binary-span:yamcs`` refuses such data instead.
    * - Character sets and byte order marks
      - Takes Yamcs's reading of the open point, which of the mark and
        ``byteOrder`` wins (`contradictory 1`_), with ``--resolve-open

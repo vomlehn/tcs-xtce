@@ -13,6 +13,7 @@ argument-calibrated:as-parameter
 argument-no-value:zero
 array-order:row-major
 binary-partial:right-aligned
+binary-span:exact-bits
 boolean-strings:capitalized
 boolean-values:either
 calendar-units:mean
@@ -30,6 +31,7 @@ context-alarms:first-active
 fixed-string:field
 fixed-value-check:ignore
 included-assignment:checked
+instance-past:in-packet
 min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored

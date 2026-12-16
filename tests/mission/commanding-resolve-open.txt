@@ -8,6 +8,7 @@
 argument-no-value:zero
 base-assignments:optional
 fixed-value-check:ignore
+instance-past:in-packet
 sending-inheritance:inherit
 significance-inheritance:override
 unlisted-enum:runtime-error
