@@ -160,11 +160,11 @@ ASG_RES  := $(strip $(file <$(ASG_OPTS)))
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_RES)
 # The same, but reading a comparison with an absent value as
 # absent-compare:absent-lowest does, for the generated Rust to be run with it.
-ASG_ORES := $(subst absent-compare:false,absent-compare:absent-lowest, \
+ASG_LRES := $(subst absent-compare:false,absent-compare:absent-lowest, \
             $(ASG_RES))
-ASG_OPT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_ORES)
+ASG_LOW  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_LRES)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
-            rust/tests/mission/demo_assigned_optional.rs \
+            rust/tests/mission/demo_assigned_absent_lowest.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py
 # A mission whose entries are located from the next entry, which tcs-xtce
@@ -301,7 +301,7 @@ $(PKT_GEN) &: $(MISSION) $(DEMO_RES_FILE) $(TCS_XTCE)
 
 $(ASG_GEN) &: $(ASG) $(ASG_OPTS) $(TCS_XTCE)
 	$(ASG_PKT) rust/tests/mission/demo_assigned.rs --lang rust
-	$(ASG_OPT) rust/tests/mission/demo_assigned_optional.rs --lang rust
+	$(ASG_LOW) rust/tests/mission/demo_assigned_absent_lowest.rs --lang rust
 	$(ASG_PKT) cpp/tests/mission/demo_assigned.h --lang c
 	$(ASG_PKT) python/tests/mission/demo_assigned.py --lang python
 	@touch $(ASG_GEN)

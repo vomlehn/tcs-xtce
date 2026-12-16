@@ -8,8 +8,8 @@
 mod demo_assigned;
 /// The same codecs, generated with `absent-compare:absent-lowest` in place of
 /// `absent-compare:false`.
-#[path = "mission/demo_assigned_optional.rs"]
-mod demo_assigned_optional;
+#[path = "mission/demo_assigned_absent_lowest.rs"]
+mod demo_assigned_absent_lowest;
 
 use demo_assigned::*;
 use tcsxtce::packet::{Packet, PacketError};
@@ -839,7 +839,7 @@ fn a_criterion_on_a_checksum_field_reads_the_value_computed() {
 fn an_absent_value_is_below_any_other() {
     // absent-compare:absent-lowest: AbsOpt absent is below AbsRef, and differs
     // from it and from the constant 9.
-    use demo_assigned_optional::Absent;
+    use demo_assigned_absent_lowest::Absent;
     let none = Absent {
         abs_flag: 0,
         abs_opt: None,
