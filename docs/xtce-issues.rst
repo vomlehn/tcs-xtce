@@ -3197,8 +3197,9 @@ tcs-xtce's reading: none yet. Planned, and not yet implemented, is
 (decoding fails where the packet is longer than the container) and
 ``ignore-trailing`` (the octets after the container are ignored). It
 has no ``reject``, as any document can meet a longer packet. Once it is
-built, ``runtime-error`` will be the default, replacing what tcs-xtce
-does now, which is to ignore those octets (see `Known limitations in
+built, ``runtime-error`` will be the default, and ``ignore-trailing``
+selectable, replacing what tcs-xtce does now, which is to ignore those
+octets (see `Known limitations in
 the manual <tcs-xtce.html#known-limitations>`__). See `Not implemented
 in the manual <tcs-xtce.html#not-implemented>`__.
 
@@ -7094,8 +7095,11 @@ encoding's: an 8-bit ``twosComplement`` ``FF`` is -1) and ``wrap`` (the
 type's sign governs: the raw bits are read as unsigned for an unsigned
 type and as two's complement for a signed one, so that the same ``FF``
 is 255 for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is
--1 for ``signed="true"``). See `Not implemented in
-the manual <tcs-xtce.html#not-implemented>`__.
+-1 for ``signed="true"``). Its default will be ``keep-raw``, with
+``reject`` and ``wrap`` selectable: an exception, approved by the user,
+to the rule that the most restrictive reading is the default, as
+``keep-raw`` is the schema's reading and what tcs-xtce does now. See
+`Not implemented in the manual <tcs-xtce.html#not-implemented>`__.
 
 .. _contradictory 55:
 
@@ -8390,6 +8394,16 @@ Locations:
 
 tcs-xtce's reading: `contradictory 64 in the manual
 <tcs-xtce.html#reading-contradictory-64>`__.
+
+Planned, and not yet implemented, is ``--resolve-open
+constraint-sense``, with the resolutions ``reject`` (a meta-command
+that has a ``TransmissionConstraint`` is refused), ``block-when-true``
+(the command is held while the condition is true, as the specification
+and the schema say) and ``send-when-true`` (it is held until the
+condition is true, as the Element Description says, and as Yamcs does).
+tcs-xtce never acts on a constraint; the name would let it report which
+reading an application should apply. See `Not implemented in the manual
+<tcs-xtce.html#not-implemented>`__.
 
 .. _contradictory 65:
 

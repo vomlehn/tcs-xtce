@@ -236,6 +236,17 @@ A meta-command always extends its base's container
    inherited only through that ``BaseContainer`` (`contradictory 25
    <xtce-issues.html#contradictory-25>`__).
 
+A transmission constraint holds a command until it is true
+   A command with a ``TransmissionConstraint`` is held until the
+   constraint's condition is true, and fails if its ``timeOut`` passes
+   first (``CommandQueueManager.TransmissionConstraintChecker.check``,
+   checked at Yamcs 5.14.3-SNAPSHOT, commit 36b935a, December 2026):
+   the Element Description's reading of `contradictory 64
+   <xtce-issues.html#contradictory-64>`__. The specification and the
+   schema say the constraint may block the command while its condition
+   is true. tcs-xtce plans to report either as ``--resolve-open
+   constraint-sense``.
+
 A base meta-command's verifier of a stage is kept
    When Yamcs verifies a command, ``CommandVerificationHandler`` collects
    the base meta-command's verifiers first, then adds each of the

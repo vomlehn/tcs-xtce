@@ -3561,8 +3561,9 @@ lengths of the DataEncodings&quot;), and nothing of a packet that is longer.</li
 (decoding fails where the packet is longer than the container) and
 <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt> (the octets after the container are ignored). It
 has no <tt class="docutils literal">reject</tt>, as any document can meet a longer packet. Once it is
-built, <tt class="docutils literal"><span class="pre">runtime-error</span></tt> will be the default, replacing what tcs-xtce
-does now, which is to ignore those octets (see <a class="reference external" href="tcs-xtce.html#known-limitations">Known limitations in
+built, <tt class="docutils literal"><span class="pre">runtime-error</span></tt> will be the default, and <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt>
+selectable, replacing what tcs-xtce does now, which is to ignore those
+octets (see <a class="reference external" href="tcs-xtce.html#known-limitations">Known limitations in
 the manual</a>). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented
 in the manual</a>.</p>
 </div>
@@ -6993,8 +6994,11 @@ encoding's: an 8-bit <tt class="docutils literal">twosComplement</tt> <tt class=
 type's sign governs: the raw bits are read as unsigned for an unsigned
 type and as two's complement for a signed one, so that the same <tt class="docutils literal">FF</tt>
 is 255 for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt>, and an <tt class="docutils literal">unsigned</tt> encoding's <tt class="docutils literal">FF</tt> is
--1 for <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in
-the manual</a>.</p>
+-1 for <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>). Its default will be <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, with
+<tt class="docutils literal">reject</tt> and <tt class="docutils literal">wrap</tt> selectable: an exception, approved by the user,
+to the rule that the most restrictive reading is the default, as
+<tt class="docutils literal"><span class="pre">keep-raw</span></tt> is the schema's reading and what tcs-xtce does now. See
+<a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-55-a-utf-16-example-without-room-for-its-mark">
 <span id="contradictory-55"></span><h3>Contradictory 55: A <tt class="docutils literal"><span class="pre">UTF-16</span></tt> example without room for its mark</h3>
@@ -8139,6 +8143,14 @@ as quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 25.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-64">contradictory 64 in the manual</a>.</p>
+<p>Planned, and not yet implemented, is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constraint-sense</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (a meta-command
+that has a <tt class="docutils literal">TransmissionConstraint</tt> is refused), <tt class="docutils literal"><span class="pre">block-when-true</span></tt>
+(the command is held while the condition is true, as the specification
+and the schema say) and <tt class="docutils literal"><span class="pre">send-when-true</span></tt> (it is held until the
+condition is true, as the Element Description says, and as Yamcs does).
+tcs-xtce never acts on a constraint; the name would let it report which
+reading an application should apply. See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-65-a-transmission-constraint-s-timeout">
 <span id="contradictory-65"></span><h3>Contradictory 65: A transmission constraint's <tt class="docutils literal">timeOut</tt></h3>

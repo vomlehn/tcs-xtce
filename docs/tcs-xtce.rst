@@ -5006,9 +5006,9 @@ High priority
      ``ignore-trailing`` would ignore the octets after it. It would have
      no ``reject``, as any document can meet a longer packet. Once it is
      built, ``runtime-error`` will be the default, replacing today's
-     leniency: until then, decoding ignores those octets, as
-     ``ignore-trailing`` would (see `Known limitations`_). Evidence:
-     none; core; cost: small.
+     leniency, and ``ignore-trailing`` selectable: until then, decoding
+     ignores those octets, as ``ignore-trailing`` would (see `Known
+     limitations`_). Evidence: none; core; cost: small.
    * ``--resolve-open check-encode``, for `undefined 93`_, who fills in
      an error check's field when encoding: ``reject`` would refuse to
      encode a container with an error check that names its field,
@@ -5049,10 +5049,13 @@ High priority
      type's sign govern, reading the raw bits as unsigned for an unsigned
      type and as two's complement for a signed one, so that ``FF`` is 255
      for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is -1
-     for ``signed="true"``. Until then, an uncalibrated value is the
-     encoding's, as under ``keep-raw``, and ``signed`` gives the range of
-     a calibrated one (see `reading-contradictory-54`_). Evidence: none;
-     core; cost: small.
+     for ``signed="true"``. Its default would be ``keep-raw``, with
+     ``reject`` and ``wrap`` selectable: an exception, approved by the
+     user, to the rule that the most restrictive reading is the default,
+     as ``keep-raw`` is the schema's reading and what tcs-xtce does now.
+     Until then, an uncalibrated value is the encoding's, as under
+     ``keep-raw``, and ``signed`` gives the range of a calibrated one (see
+     `reading-contradictory-54`_). Evidence: none; core; cost: small.
    * ``--resolve-open derived-encoding``, beside ``base-type-merge`` for
      `contradictory 9`_, for a data encoding under
      ``base-type-merge:table-rules``: ``reject`` would refuse a derived
@@ -5103,6 +5106,20 @@ Medium priority
      none; core; cost: small.
 
 Low priority
+   * ``--resolve-open constraint-sense``, for `contradictory 64`_, which
+     way a transmission constraint works: ``reject`` would refuse a
+     meta-command that has a ``TransmissionConstraint``,
+     ``block-when-true`` would report that the command is held while the
+     condition is true, as the specification and the schema say, and
+     ``send-when-true`` that it is held until the condition is true, as
+     the Element Description says and Yamcs does (see `Issues with other
+     XTCE implementations <xtce-implementation-issues.html#yamcs>`__).
+     tcs-xtce never acts on a constraint; the name would let it report
+     which reading an application should apply. Until then, it reports
+     the condition alone
+     (see `reading-contradictory-64`_). Evidence: weak (one Yamcs test
+     document, refused as schema-invalid, has a constraint); not core;
+     cost: small.
    * ``--resolve-open alarm-context-count:count-per-context``, a reading
      of `contradictory 83`_ in which each alarm definition counts only
      the samples it judges, as the Green Book's 4.3.2.3.4 (p. 4-53) gives
@@ -8296,6 +8313,10 @@ Commands
     as data and never acts on it (see Sending a command under `Supported
     XTCE`_), so the application decides whether a true condition allows
     sending or blocks it.
+
+    ``--resolve-open constraint-sense``, which would let tcs-xtce report
+    the reading an application should apply, is planned though not yet
+    implemented (see `Not implemented`_).
 65. .. _reading-contradictory-65:
 
     **A transmission constraint's** ``timeOut`` (`contradictory 65`_). No
