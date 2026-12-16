@@ -298,6 +298,29 @@ fn resolve_open() {
 }
 
 #[test]
+fn allow_behaviour() {
+    // Kinds, given more than once, and all; in a build with the
+    // behaviour feature, the demo's calibrators are read either way.
+    let demo = demo();
+    for given in [
+        &["--allow-behaviour=calibrators,alarms"][..],
+        &["--allow-behaviour", "verifiers", "--allow-behaviour=all"],
+    ] {
+        let mut args = vec![demo.as_str(), "-", "--lang", "rust"];
+        args.extend(given);
+        let (status, _, err) = tcs_xtce(&args);
+        assert_eq!(status, 0, "{err}");
+    }
+    for bad in ["alarm", "alarms,", "alarms, verifiers"] {
+        let arg = format!("--allow-behaviour={bad}");
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", &arg]);
+        assert_eq!(status, 2);
+        assert!(err.contains("is not a kind of behaviour"), "{err}");
+        assert!(err.contains("alarms, algorithms, calibrators"), "{err}");
+    }
+}
+
+#[test]
 fn output_is_not_a_document() {
     // Forgetting OUTPUT must not overwrite the last document.
     let demo = demo();

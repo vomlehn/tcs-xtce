@@ -1279,6 +1279,9 @@ impl Mission {
             resolve,
             dynamic_allocations,
             leap_seconds,
+            // This library is built with the behaviour feature, which
+            // evaluates every kind whatever is allowed.
+            allow_behaviour: tcsxtce_parse::behaviour::Allowed::NONE,
         };
         let names: Vec<xd::DocumentName> = match names {
             None => (0..texts.len()).map(xd::DocumentName::numbered).collect(),
