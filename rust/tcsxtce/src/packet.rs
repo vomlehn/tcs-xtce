@@ -4627,8 +4627,8 @@ pub enum MathOperator {
 
 impl MathOperator {
     /// Tells whether the operator is an elementary function, which
-    /// [`math`] computes with libm and [`correctly_rounded`] with
-    /// CORE-MATH.
+    /// [`math`] computes with libm and `correctly_rounded`, built with the
+    /// `coremath-c` feature, with CORE-MATH.
     ///
     /// # Returns
     ///
@@ -5635,7 +5635,10 @@ pub fn read_string_to(
 ///
 /// # Errors
 ///
-/// As [`read_wire`]'s.
+/// `Truncated` if the packet ends first; `TooLong` if the size tag or
+/// the bytes before the terminator pass the field's size or `b`'s
+/// capacity; and `BadSize` if the terminator of a variable-size string
+/// is longer than [`MAX_TERMINATOR`].
 pub fn read_wire_to(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -6043,7 +6046,9 @@ fn decode_text<S: ByteSink>(
 ///
 /// # Errors
 ///
-/// As [`decode_into`]'s.
+/// `InvalidString` if the bytes are not valid in `cs`, or a UTF-16 or
+/// UTF-32 string has no byte order mark, and `TooLong` if `out` can't
+/// hold the UTF-8.
 pub fn decode_to(
     cs: Charset,
     b: &[u8],

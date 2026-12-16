@@ -701,8 +701,11 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the value isn't an array, or the subset has another
-    /// number of dimensions or lies outside it; and as
-    /// [`Self::subset_initial`]'s, for a value with an initialValue.
+    /// number of dimensions or lies outside it, or another value gives
+    /// the whole array's size. For a value with an initialValue, Invalid
+    /// as `subset-initial:reject` rejects it, or as
+    /// `initial-array-count:reject` rejects one whose part's size another
+    /// value gives.
     pub fn subset(
         &mut self,
         local: Shared<Local>,
@@ -1797,7 +1800,13 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// As [`Compiler::place_before`].
+    /// Invalid, if an entry after one located from it gives another
+    /// distance from it; Unsupported, if an entry's size depends on
+    /// IncludeConditions or transformed data and only decoding it tells
+    /// its size, the entry after it gives its own distance from it as
+    /// well where values give one of them, it is located from the end of
+    /// a packet whose size varies and has an IncludeCondition, or it is
+    /// an IndirectParameterRefEntry located from its container's end.
     pub fn next_seek(
         items: &mut Vec<Item>,
         out: &mut Vec<Item>,

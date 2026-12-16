@@ -2365,7 +2365,7 @@ impl<'a> Compiler<'a> {
 
     /// Resolves a reference to a parameter, finding a parameter that a
     /// ParameterRef includes in a SpaceSystem as though it were declared
-    /// there (see [`Compiler::import_parameters`]).
+    /// there, as `--resolve-open parameter-set-ref:alias` has it do.
     ///
     /// # Arguments
     ///

@@ -4,7 +4,7 @@
 //!
 //! Each function here is one of the header's, with C linkage, defined by
 //! calling the Rust runtime: [`tcsxtce::packet`], [`tcsxtce::flat`] and
-//! [`tcsxtce::bn`].  This crate holds no logic of its own beyond turning
+//! [`tcsxtce::writer`].  This crate holds no logic of its own beyond turning
 //! C's arguments into Rust's and Rust's results back into C's: where C
 //! needs something the Rust runtime lacks, it is added to the Rust
 //! runtime.

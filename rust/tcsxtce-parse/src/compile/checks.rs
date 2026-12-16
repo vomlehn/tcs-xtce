@@ -124,9 +124,8 @@ impl<'a> Compiler<'a> {
     /// * `container` - The name of the container it belongs to.
     /// * `where_`    - What it is in, for error messages.
     /// * `ends`      - Whether it is checked when the packet ends, where
-    ///                 [`Compiler::check_inputs`] binds a custom
-    ///                 checksum's inputs; one checked where a container
-    ///                 ends can't have any.
+    ///                 a custom checksum's inputs are bound; one checked
+    ///                 where a container ends can't have any.
     ///
     /// # Returns
     ///

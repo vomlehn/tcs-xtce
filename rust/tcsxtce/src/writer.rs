@@ -579,8 +579,9 @@ impl<S: Sink> Writer<S> {
     }
 
     /// Writes a string's size tag in the writer's bit order, as
-    /// [`BitReader::tag_ordered`] reads it: a tag of more than a byte has
-    /// its 8-bit groups combined least significant first when `little`.
+    /// [`crate::packet::BitReader::tag_ordered`] reads it: a tag of more
+    /// than a byte has its 8-bit groups combined least significant first
+    /// when `little`.
     ///
     /// # Arguments
     ///

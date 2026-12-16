@@ -173,7 +173,7 @@ fn is_double(text: &[u8]) -> bool {
 }
 
 /// Reads a number written in the lexical form of XML Schema 1.0's
-/// `xs:double` (see [`is_double`]), rounded to the nearest double.
+/// `xs:double`, rounded to the nearest double.
 ///
 /// # Arguments
 ///
