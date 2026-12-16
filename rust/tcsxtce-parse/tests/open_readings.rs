@@ -21,8 +21,8 @@ mod xtce;
 use tcsxtce_parse::dynxtce::{Datum, SetError};
 use tcsxtce_parse::regex::{compile_pattern, compile_restriction};
 use xtce::{
-    assert_reject_only, assert_rejected, decoded, encoded, resolved, runtime,
-    typed,
+    assert_reject_only, assert_rejected, decoded, encoded, resolved,
+    round_trip, runtime, typed,
 };
 
 /// A mission whose parameter X is a string of a 32-bit size tag and up to
@@ -872,6 +872,171 @@ fn space_packet_parsers_layout_needs_its_bit_order() {
     }
 }
 
+/// A mission whose parameter X is an unsigned integer, least significant
+/// byte first, of a size and bitOrder.
+///
+/// # Arguments
+///
+/// * `bits`      - Its size in bits.
+/// * `bit_order` - The bitOrder attribute, as written, or "" for none.
+///
+/// # Returns
+///
+/// The document.
+fn le_sized(bits: u32, bit_order: &str) -> String {
+    typed(
+        &format!(
+            r#"<IntegerParameterType name="W" sizeInBits="128"
+               signed="false"><IntegerDataEncoding sizeInBits="{bits}"
+               byteOrder="leastSignificantByteFirst"{bit_order}/>
+               </IntegerParameterType>"#
+        ),
+        "W",
+    )
+}
+
+/// The bitOrder attribute giving least significant bit first.
+const LSB_ATTR: &str = r#" bitOrder="leastSignificantBitFirst""#;
+
+/// The bitOrder attribute giving most significant bit first.
+const MSB_ATTR: &str = r#" bitOrder="mostSignificantBitFirst""#;
+
+#[test]
+fn lsb_first_fill_lays_out_c_bit_fields() {
+    // Each octet's bits numbered from its least significant end, the
+    // value's filling them from its least significant bit up: 0xABC is
+    // BC, then A in the low half of the next octet. No bitOrder is taken
+    // as agreeing, and so is leastSignificantBitFirst.
+    for attr in ["", LSB_ATTR] {
+        let m =
+            runtime(&le_sized(12, attr), "partial-byte-order:lsb-first-fill");
+        assert_eq!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
+        assert_eq!(decoded(&m, &[0xbc, 0x0a]), Ok("Int(2748)".into()));
+    }
+}
+
+/// A mission whose packet P holds H, a byte, then X and Y, 12-bit
+/// little-endian integers, and then Z, a byte, so that Y starts half way
+/// through an octet and Z follows it.
+///
+/// # Returns
+///
+/// The document.
+fn bit_fields() -> String {
+    xtce::mission(
+        r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+             <IntegerParameterType name="U12" signed="false">
+               <IntegerDataEncoding sizeInBits="12"
+                 byteOrder="leastSignificantByteFirst"/>
+             </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet>
+             <Parameter name="H" parameterTypeRef="U8"/>
+             <Parameter name="X" parameterTypeRef="U12"/>
+             <Parameter name="Y" parameterTypeRef="U12"/>
+             <Parameter name="Z" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="H"/>
+             <ParameterRefEntry parameterRef="X"/>
+             <ParameterRefEntry parameterRef="Y"/>
+             <ParameterRefEntry parameterRef="Z"/>
+           </EntryList></SequenceContainer></ContainerSet>"#,
+        "",
+    )
+}
+
+#[test]
+fn lsb_first_fill_fills_on_from_a_bit_offset() {
+    // As struct { uint32_t h:8, x:12, y:12; } then a byte z on a
+    // little-endian machine: H 0x11, X 0xABC, Y 0xDEF, Z 0x22.
+    let m = runtime(&bit_fields(), "partial-byte-order:lsb-first-fill");
+    let p = [0x11, 0xbc, 0xfa, 0xde, 0x22];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.to_vec()));
+    let node = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(node, &p, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let got: Vec<String> = ["H", "X", "Y", "Z"]
+        .iter()
+        .map(|n| {
+            let id = m.parameter(m.top(), &format!("/Sat/{n}")).unwrap();
+            format!("{:?}", store.get(id).unwrap())
+        })
+        .collect();
+    assert_eq!(got, ["Int(17)", "Int(2748)", "Int(3567)", "Int(34)"]);
+}
+
+#[test]
+fn lsb_first_fill_refuses_most_significant_bit_first() {
+    // An explicit mostSignificantBitFirst contradicts the reading's
+    // numbering of each octet's bits from its least significant end.
+    let got =
+        resolved(&le_sized(12, MSB_ATTR), "partial-byte-order:lsb-first-fill")
+            .unwrap_err();
+    for says in [
+        "bitOrder mostSignificantBitFirst",
+        "numbers the bits of each octet from its least significant end",
+        "contradicts",
+        "remove the bitOrder",
+        "padded-bytes-reversed",
+    ] {
+        assert!(got.contains(says), "{says}: {got}");
+    }
+}
+
+#[test]
+fn lsb_first_fill_and_partial_bit_order_conflict() {
+    // partial-bit-order reads a leastSignificantBitFirst value too, and
+    // lays it out otherwise, so giving both is refused for one; a value
+    // with no bitOrder is lsb-first-fill's alone.
+    let text = le_sized(12, LSB_ATTR);
+    for other in ["whole-value", "octet-groups"] {
+        let flags: &'static str = match other {
+            "whole-value" => concat!(
+                "partial-byte-order:lsb-first-fill,",
+                "partial-bit-order:whole-value"
+            ),
+            _ => concat!(
+                "partial-byte-order:lsb-first-fill,",
+                "partial-bit-order:octet-groups"
+            ),
+        };
+        let got = resolved(&text, flags).unwrap_err();
+        assert!(got.contains(&format!("partial-bit-order:{other}")), "{got}");
+        assert!(got.contains("lay out differently"), "{got}");
+        // The layouts do differ: partial-bit-order's isn't BC 0A.
+        let m = runtime(&text, flags.split(',').nth(1).unwrap());
+        assert_ne!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
+        let m = runtime(&le_sized(12, ""), flags);
+        assert_eq!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
+    }
+}
+
+#[test]
+fn lsb_first_fill_takes_at_most_64_bits() {
+    let got = resolved(&le_sized(70, ""), "partial-byte-order:lsb-first-fill")
+        .unwrap_err();
+    assert!(got.contains("takes at most 64 bits"), "{got}");
+    let m = runtime(&le_sized(60, ""), "partial-byte-order:lsb-first-fill");
+    let v: i128 = 0x0abc_def0_1234_5678;
+    let want = [0x78, 0x56, 0x34, 0x12, 0xf0, 0xde, 0xbc, 0x0a];
+    assert_eq!(encoded(&m, Datum::Int(v)), Ok(want.to_vec()));
+}
+
+#[test]
+fn partial_byte_order_reject_still_refuses() {
+    for attr in ["", LSB_ATTR, MSB_ATTR] {
+        let got = resolved(&le_sized(12, attr), "partial-byte-order:reject");
+        let got = got.unwrap_err();
+        assert!(got.contains("(undefined 3)"), "{attr}: {got}");
+        if attr != LSB_ATTR {
+            assert!(got.contains("lsb-first-fill"), "{got}");
+        }
+    }
+}
+
 #[test]
 fn transformed_binary_data_must_be_most_significant_bit_first_and_bytes() {
     // Undefined 30: whether an algorithm takes bytes as sent or reversed,
@@ -942,4 +1107,73 @@ fn a_string_held_as_partial_binary_data_is_refused() {
     assert!(got.contains("(undefined 5)"), "{got}");
     let got = resolved(&text, "binary-partial:right-aligned").unwrap_err();
     assert!(got.contains("a limitation of its own"), "{got}");
+}
+
+/// A mission whose packet P holds X, a 12-bit little-endian integer, with
+/// something before and after it.
+///
+/// # Arguments
+///
+/// * `before` - The entries before X.
+/// * `after`  - The entries after X.
+///
+/// # Returns
+///
+/// The document.
+fn shared(before: &str, after: &str) -> String {
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet>
+             <IntegerParameterType name="U4" signed="false">
+               <IntegerDataEncoding sizeInBits="4"/></IntegerParameterType>
+             <IntegerParameterType name="U12" signed="false">
+               <IntegerDataEncoding sizeInBits="12"
+                 byteOrder="leastSignificantByteFirst"/>
+             </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet>
+             <Parameter name="B" parameterTypeRef="U4"/>
+             <Parameter name="X" parameterTypeRef="U12"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             {before}<ParameterRefEntry parameterRef="X"/>{after}
+           </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn lsb_first_fill_shares_octets_only_with_its_own() {
+    // X's bits fill its octets from their least significant end, where
+    // anything else is placed from the most significant: X 0xABC and a
+    // 4-bit B 5 after it would both be in the low half of the second
+    // octet, and so are refused, as is anything else sharing an octet.
+    let b = r#"<ParameterRefEntry parameterRef="B"/>"#;
+    for (before, after, names) in [("", b, "X and B"), (b, "", "B and X")] {
+        let text = shared(before, after);
+        let got =
+            resolved(&text, "partial-byte-order:lsb-first-fill").unwrap_err();
+        assert!(
+            got.contains(&format!("{names} may share an octet")),
+            "{got}"
+        );
+        assert!(got.contains("may overwrite"), "{got}");
+    }
+    // Bits no entry occupies, a gap or after the end, are checked where
+    // the stream places them under unused-bits:must-be-zero, which may be
+    // where X's are, and so are refused; unchecked, they are left alone.
+    let gap = r#"<ParameterRefEntry parameterRef="B">
+                 <LocationInContainerInBits referenceLocation="previousEntry">
+                   <FixedValue>4</FixedValue></LocationInContainerInBits>
+               </ParameterRefEntry>"#;
+    let zero = "partial-byte-order:lsb-first-fill,unused-bits:must-be-zero";
+    let unchecked = "partial-byte-order:lsb-first-fill,unused-bits:unchecked";
+    for after in ["", gap] {
+        let text = shared("", after);
+        let got = resolved(&text, zero).unwrap_err();
+        assert!(got.contains("bits checked may be X's"), "{got}");
+        let m = runtime(&text, unchecked);
+        let p = [0xbc, 0x0a, 0x50];
+        let p = &p[..if after.is_empty() { 2 } else { 3 }];
+        assert_eq!(round_trip(&m, "/Sat/P", false, p), Ok(p.to_vec()));
+    }
 }

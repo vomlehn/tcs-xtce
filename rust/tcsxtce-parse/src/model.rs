@@ -218,9 +218,11 @@ pub enum Order {
     /// Each whole byte's significance, from an XTCE byte order list.
     List(Vec<i64>),
     /// Little endian as Yamcs lays it out, for `--match-implementation
-    /// partial-byte-order:yamcs`: bit `i` of the value is bit `p + i` of the
-    /// packet, counted from the least significant end of each byte, as C
-    /// bit fields are on a little-endian machine: `"le-yamcs"`.
+    /// partial-byte-order:yamcs` and `--resolve-open
+    /// partial-byte-order:lsb-first-fill`: bit `i` of the value is bit
+    /// `p + i` of the packet, counted from the least significant end of
+    /// each byte, as C bit fields are on a little-endian machine:
+    /// `"le-yamcs"`.
     LeYamcs,
     /// Little endian, for a value of more than a byte that isn't whole
     /// bytes, as space_packet_parser reads it, for `--resolve-open

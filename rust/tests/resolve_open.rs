@@ -515,6 +515,84 @@ fn spp_layout_needs_most_significant_bit_first() {
     assert!(got.contains("which ignores bitOrder"), "{got}");
 }
 
+#[test]
+fn lsb_first_fill() {
+    // Undefined 3 read as C bit fields are laid out on a little-endian
+    // machine: H a byte, then X 0xABC and Y 0xDEF, 12 bits each, filling
+    // octets from their least significant bit, then Z a byte.
+    let doc = container(
+        &format!(
+            r#"{}<IntegerParameterType name="U12" signed="false">
+               <IntegerDataEncoding sizeInBits="12"
+               byteOrder="leastSignificantByteFirst"/>
+               </IntegerParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="H" parameterTypeRef="U8"/>
+           <Parameter name="X" parameterTypeRef="U12"/>
+           <Parameter name="Y" parameterTypeRef="U12"/>
+           <Parameter name="Z" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="H"/>
+           <ParameterRefEntry parameterRef="X"/>
+           <ParameterRefEntry parameterRef="Y"/>
+           <ParameterRefEntry parameterRef="Z"/>"#,
+        "",
+    );
+    let flags = "partial-byte-order:lsb-first-fill";
+    let script = r#"p = sat.P(h=0x11, x=0xabc, y=0xdef, z=0x22)
+print(p.to_bytes().hex())
+print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["11bcfade22", "11 abc def 22"]);
+    }
+    let m = runtime(&doc, flags);
+    let names: Vec<String> = ["H", "X", "Y", "Z"]
+        .iter()
+        .map(|n| format!("/Sat/{n}"))
+        .collect();
+    let got = unpacked(&m, "/Sat/P", &unhex("11bcfade22"), &names, debug);
+    assert_eq!(
+        got.unwrap(),
+        ["Int(17)", "Int(2748)", "Int(3567)", "Int(34)"]
+    );
+    // The generated Rust and C read and write it with the run-time
+    // library's Yamcs layout, the same one.
+    let g = generated(&doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("r.le_yamcs(12, "), "{rs}");
+    assert!(rs.contains("w.le_yamcs(12, "), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("xtce_pk_read_le_yamcs(r, 12, "), "{cs}");
+    assert!(cs.contains("xtce_pk_write_le_yamcs(w, 12, "), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // Under reject, as by default, the value is refused.
+    let got = refused(&doc, "partial-byte-order:reject");
+    assert!(got.contains("(undefined 3)"), "{got}");
+    assert!(got.contains("lsb-first-fill"), "{got}");
+    // An explicit mostSignificantBitFirst contradicts the reading, unless
+    // a departure ignores bitOrder.
+    let msb = doc.replace(
+        r#"byteOrder="leastSignificantByteFirst""#,
+        r#"byteOrder="leastSignificantByteFirst"
+           bitOrder="mostSignificantBitFirst""#,
+    );
+    let got = refused(&msb, flags);
+    assert!(got.contains("an explicit mostSignificantBitFirst"), "{got}");
+    generated(&msb, "partial-byte-order:lsb-first-fill,bit-order:yamcs");
+    // The departure copying Yamcs's layout and the reading are not given
+    // together.
+    let o = options("partial-byte-order:lsb-first-fill");
+    let mut r = Resolutions::parse(o.resolve).unwrap();
+    let got = r.match_implementations(["partial-byte-order:yamcs"]);
+    assert!(
+        format!("{got:?}").contains("given to --resolve-open too"),
+        "{got:?}"
+    );
+}
+
 /// A container with one string of a character set, after an 8-bit size
 /// tag.
 ///

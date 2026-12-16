@@ -3029,10 +3029,14 @@ Bit and byte order
    ``C4 8`` either way, and ``48 C`` under ``octet-groups`` and
    ``mostSignificantByteFirst``. ``--resolve-open
    partial-byte-order:padded-bytes-reversed`` reads a
-   ``leastSignificantByteFirst`` one as space_packet_parser does. Yamcs's layout
-   for such little-endian values (that of C bit fields on a little-endian
-   machine) moves them off the bits their location gives;
-   ``--match-implementation partial-byte-order:yamcs`` copies it. A value of a
+   ``leastSignificantByteFirst`` one as space_packet_parser does, and
+   ``partial-byte-order:lsb-first-fill`` lays one out as C bit fields are on a
+   little-endian machine, if its ``bitOrder`` is absent or
+   ``leastSignificantBitFirst``: a 12-bit value holding ``0xABC`` is ``BC 0A``
+   (see `reading-undefined-3`_). Yamcs's layout for every little-endian value
+   is that one too, whatever ``bitOrder`` says, which moves such a value off
+   the bits its location gives; ``--match-implementation
+   partial-byte-order:yamcs`` copies it. A value of a
    byte or less is one group, so its byte order changes nothing; a 3-bit
    ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. XTCE doesn't
    say whether fields of different bit order may share an octet (`undefined
@@ -5265,8 +5269,41 @@ Bit layout
    significant bit first, little-endian one as space_packet_parser does, of up
    to 128 bits; a least significant bit first one only with
    ``--match-implementation bit-order:spp`` too, as space_packet_parser
-   ignores ``bitOrder``. Binary data of more than a byte that isn't whole
-   bytes, least significant bit first, is refused as unsupported
+   ignores ``bitOrder``. ``--resolve-open partial-byte-order:lsb-first-fill``
+   reads a little-endian one by tcs-xtce's own reading, the layout of C bit
+   fields on a little-endian machine: each octet's bits are numbered from
+   its least significant end, and the value's bits fill them from its least
+   significant bit up, on into the next octet, so a 12-bit value holding
+   ``0xABC`` at the start of an octet is ``BC 0A``, the next such value
+   starting at bit 4 of the second octet, counted from its least
+   significant end. It
+   is the layout ``--match-implementation partial-byte-order:yamcs``
+   copies, but the departure ignores ``bitOrder`` entirely, and the reading
+   doesn't. The reading numbers bits within each octet, which is the other
+   reading of what ``bitOrder`` means (`ambiguous 1`_), not the one
+   tcs-xtce takes elsewhere (`reading-ambiguous-1`_), where ``bitOrder``
+   gives the order bits are sent in, and it sits uneasily with
+   ``bitOrder``'s default, ``mostSignificantBitFirst``. So it reads only a
+   value whose ``bitOrder`` is absent, taken as agreeing with it rather than
+   as the schema's default, or ``leastSignificantBitFirst``; one with an
+   explicit ``mostSignificantBitFirst`` is refused as unsupported, as that
+   contradicts it, unless ``--match-implementation bit-order``, which
+   ignores ``bitOrder``, is given too. A ``leastSignificantBitFirst`` one is read by
+   ``partial-bit-order`` too, which lays it out otherwise (its least
+   significant bit is sent first, at the most significant end of its octet),
+   so under ``lsb-first-fill`` it is refused as unsupported unless
+   ``partial-bit-order`` is ``reject``, naming both. Values of up to 64
+   bits, as for the departure; a longer one is refused as unsupported.
+   Such values may share octets with each other, as C bit fields do, but
+   not with anything else: another field, padding or a fixed value is
+   placed from an octet's most significant bit, and the two could
+   overwrite each other's bits, so a packet where they may share one is
+   refused as unsupported; a run of such values starts and ends on an
+   octet boundary. Under ``unused-bits:must-be-zero``, a packet with such
+   a value and bits no entry occupies is refused too, as those bits are
+   checked where the stream places them, where the value's may be.
+   Binary data of more than a byte that isn't whole bytes, least
+   significant bit first, is refused as unsupported
    (``--resolve-open partial-bit-order-binary:reject``, its only resolution),
    whatever ``partial-bit-order`` says: no reasonable reading exists, as both
    of ``partial-bit-order``'s readings are of integers, and binary data has no
@@ -9915,6 +9952,18 @@ The issues, each with its resolutions, the default first:
        ignores ``bitOrder``, which XTCE defines, so a
        ``leastSignificantBitFirst`` one is refused unless
        ``--match-implementation bit-order:spp`` is given too.
+   * -
+     - ``lsb-first-fill``
+     - It is laid out as C bit fields are on a little-endian machine: each
+       octet's bits numbered from its least significant end, the value's
+       bits filling them from its least significant bit up, so a 12-bit
+       field holding ``0xABC`` is ``BC 0A``. Its ``bitOrder`` must be absent
+       or ``leastSignificantBitFirst``; an explicit
+       ``mostSignificantBitFirst`` is refused, and so is a
+       ``leastSignificantBitFirst`` one unless ``partial-bit-order`` is
+       ``reject``, as it lays one out otherwise. Such values share octets
+       only with each other (see `reading-undefined-3`_). Values of up to
+       64 bits.
    * - ``progress-stage``
      - ``reject``
      - An ``Interlock`` with a ``verificationProgressPercentage`` and a
@@ -10514,7 +10563,9 @@ a departure goes against what XTCE says. A tag given to both, as
 partial-byte-order:padded-bytes-reversed`` reads `undefined 3`_ as
 space_packet_parser does, and ``--match-implementation
 partial-byte-order:yamcs`` copies Yamcs's departure from XTCE for every
-little-endian value), is an error, as is a departure given two implementations
+little-endian value; ``--resolve-open partial-byte-order:lsb-first-fill``
+gives the departure's layout, but only where ``bitOrder`` allows it), is an
+error, as is a departure given two implementations
 that depart differently.
 
 .. list-table:: The departures --match-implementation copies

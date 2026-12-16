@@ -586,7 +586,8 @@ impl Reader {
     }
 
     /// Reads a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation partial-byte-order:yamcs`.
+    /// `--match-implementation partial-byte-order:yamcs` and `--resolve-open
+    /// partial-byte-order:lsb-first-fill`.
     ///
     /// # Arguments
     ///
