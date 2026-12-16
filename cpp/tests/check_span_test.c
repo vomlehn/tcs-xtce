@@ -87,7 +87,13 @@ static void packet(uint16_t sum, bool last, uint8_t out[6]) {
 		      == XTCE_PK_BAD_CHECKSUM);                             \
 	} while (0)
 
-int main(void) {
+/**
+ * Runs the check-span tests on the generated C under exclude-field.
+ *
+ * @return 0 if every check held, 1 if not.
+ */
+int main(void)
+{
 	static const uint8_t all[] = {'1', '2', '3', '4'};
 	uint8_t want[6];
 	/* CRC-16/CCITT-FALSE's check value, of "123456789". */
