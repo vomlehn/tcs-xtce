@@ -5196,6 +5196,16 @@ parameter's last value across packets, the store a history reading
 of <tt class="docutils literal"><span class="pre">instance-past</span></tt> would need too. Until then, such an
 <tt class="docutils literal">IncludeCondition</tt> is refused under every resolution of
 <tt class="docutils literal"><span class="pre">forward-condition</span></tt>. Evidence: none; core; cost: medium.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size:own-packet</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>: a concrete base container's <tt class="docutils literal">SizeInBits</tt> gives its
+own packet alone, padded to it when no derived container matches,
+and each derived container's packet takes the size of its entries.
+It sits uneasily with the Element Description's Table 4-19 (p.
+4-153), under which a derived container without a <tt class="docutils literal">BinaryEncoding</tt>
+&quot;gets parent's content if specified&quot;, the base's size; under
+<tt class="docutils literal"><span class="pre">own-packet</span></tt> it would not. Until then, <tt class="docutils literal"><span class="pre">inherited-size:reject</span></tt>
+refuses such a container and <tt class="docutils literal">shared</tt> shares the size. Evidence:
+none; core; cost: small.</li>
 </ul>
 </dd>
 <dt>Low priority</dt>
@@ -7245,7 +7255,9 @@ size that others derive from is rejected by default (<tt class="docutils literal
 share it with theirs; <tt class="docutils literal"><span class="pre">inherited-size:shared</span></tt> shares it: its own
 packet is padded to the size when no derived container matches, and
 each derived container's packet is padded to it too, its entries
-having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A third
+reading, <tt class="docutils literal"><span class="pre">inherited-size:own-packet</span></tt>, in which the size is its own
+packet's alone, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 <li><p id="reading-ambiguous-10"><strong>The Verify and Check states</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). The schema's
 <tt class="docutils literal">SyncStrategyType</tt> has the state machine stay in Verify &quot;until a

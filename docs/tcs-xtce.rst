@@ -4927,6 +4927,16 @@ Medium priority
      of ``instance-past`` would need too. Until then, such an
      ``IncludeCondition`` is refused under every resolution of
      ``forward-condition``. Evidence: none; core; cost: medium.
+   * ``--resolve-open inherited-size:own-packet``, a reading of
+     `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
+     own packet alone, padded to it when no derived container matches,
+     and each derived container's packet takes the size of its entries.
+     It sits uneasily with the Element Description's Table 4-19 (p.
+     4-153), under which a derived container without a ``BinaryEncoding``
+     "gets parent's content if specified", the base's size; under
+     ``own-packet`` it would not. Until then, ``inherited-size:reject``
+     refuses such a container and ``shared`` shares the size. Evidence:
+     none; core; cost: small.
 
 Low priority
    * ``--resolve-open alarm-context-count:count-per-context``, a reading
@@ -7111,7 +7121,9 @@ Containers and streams
    share it with theirs; ``inherited-size:shared`` shares it: its own
    packet is padded to the size when no derived container matches, and
    each derived container's packet is padded to it too, its entries
-   having to fit (see Containers under `Supported XTCE`_).
+   having to fit (see Containers under `Supported XTCE`_). A third
+   reading, ``inherited-size:own-packet``, in which the size is its own
+   packet's alone, is planned (see `Not implemented`_).
 10. .. _reading-ambiguous-10:
 
     **The Verify and Check states** (`ambiguous 10`_). The schema's
