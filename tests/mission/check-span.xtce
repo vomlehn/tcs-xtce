@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Error checks whose field has bits after it, for the readings of where
+     a check stops (undefined 25), the resolve-open check-span. The
+     Makefile generates its Rust with check-span:exclude-field and with
+     check-span:to-field, and its C with exclude-field;
+     rust/tests/check_span.rs tests them, and generates its Python and
+     reads it into the run-time codec itself.
+
+     Each container holds A, B, C and D, one byte each, and a CRC-16
+     (CCITT-FALSE: polynomial 1021, initial remainder FFFF) of two bytes.
+     StartMid's CRC, Crc1, is between B and C, with reference="start";
+     SkipMid's, Crc2, is there too, with bitsFromReference="8"; EndMid's,
+     Crc3, is there too, with reference="end" and bitsFromReference="16".
+     StartLast's and EndLast's, Crc4 and Crc5, are last, where the
+     readings agree. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Span">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="U8"/>
+      <Parameter name="D" parameterTypeRef="U8"/>
+      <Parameter name="Crc1" parameterTypeRef="U16"/>
+      <Parameter name="Crc2" parameterTypeRef="U16"/>
+      <Parameter name="Crc3" parameterTypeRef="U16"/>
+      <Parameter name="Crc4" parameterTypeRef="U16"/>
+      <Parameter name="Crc5" parameterTypeRef="U16"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="StartMid">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Crc1" reference="start">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="Crc1"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SkipMid">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Crc2" reference="start"
+                 bitsFromReference="8">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="Crc2"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="EndMid">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Crc3" reference="end"
+                 bitsFromReference="16">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="Crc3"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="StartLast">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Crc4" reference="start">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Crc4"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="EndLast">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Crc5" reference="end"
+                 bitsFromReference="16">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Crc5"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

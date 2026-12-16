@@ -1187,6 +1187,43 @@ pub fn xtce_pk_read_checksum<'a>(
     checksum::answer(spec, got, f, r.err.as_deref_mut(), out)
 }
 
+/// Computes the checksum `spec` of bits of the packet read less a hole in
+/// them, such as the checksum's own field, as `--resolve-open
+/// check-span:exclude-field` reads what a check covers.
+///
+/// # Arguments
+///
+/// * `r`         - The reader.
+/// * `spec`      - The algorithm and its parameters; not
+///                 `XTCE_PK_CUSTOM`.
+/// * `start`     - The first bit the checksum covers.
+/// * `end`       - The bit past the last it covers.
+/// * `skip`      - The first bit of the hole.
+/// * `skip_bits` - The bits of the hole.
+/// * `f`         - The checksum field, for the error.
+/// * `out`       - Filled in with the checksum.
+///
+/// # Returns
+///
+/// 0, or an error from `xtce_pk_checksum`; `XTCE_PK_NO_ALGORITHM` for
+/// `XTCE_PK_CUSTOM` with a hole.
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
+#[ffi_export]
+pub fn xtce_pk_read_checksum_skip<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    spec: &xtce_pk_checksum_spec,
+    start: usize,
+    end: usize,
+    skip: usize,
+    skip_bits: usize,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    let data = r.data.as_slice();
+    let got = checksum::compute_skip(spec, data, start, end, skip, skip_bits);
+    checksum::answer(spec, got, f, r.err.as_deref_mut(), out)
+}
+
 /// Computes a custom checksum given `ctx` of bits of the packet read, as
 /// `xtce_pk_read_checksum` does one of kind `XTCE_PK_CUSTOM`.
 ///

@@ -1410,6 +1410,37 @@ impl<'a> BitReader<'a> {
         checksum(spec, self.data, start, end, field)
     }
 
+    /// The checksum `spec` of the bits from `start` to `end` less those
+    /// from `skip` for `skip_bits`, as [`checksum_skip`] gives it.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`      - The algorithm.
+    /// * `start`     - The first bit it covers.
+    /// * `end`       - The bit after the last.
+    /// * `skip`      - The first bit of the hole, such as the field's.
+    /// * `skip_bits` - The bits of the hole.
+    /// * `field`     - The checksum field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The checksum.
+    ///
+    /// # Errors
+    ///
+    /// As [`checksum_skip`].
+    pub fn checksum_skip(
+        &self,
+        spec: &Checksum,
+        start: usize,
+        end: usize,
+        skip: usize,
+        skip_bits: usize,
+        field: &'static str,
+    ) -> Result<u64> {
+        checksum_skip(spec, self.data, start, end, skip, skip_bits, field)
+    }
+
     /// The custom checksum `f` of the bits from `start` to `end`, as
     /// [`BitReader::checksum`] gives a [`Checksum::Custom`], for any
     /// function or closure, such as one that gives an algorithm its
@@ -2435,29 +2466,88 @@ fn bit_at(data: &[u8], q: usize) -> u64 {
     ((data[q / 8] >> (7 - q % 8)) & 1) as u64
 }
 
-/// Calls a function with each word of a range of bits; a last partial
-/// word is padded with zero bits.
+/// The bits a checksum covers: a range of a packet's bits, less those
+/// of a hole in it, such as the checksum's own field. The bits are taken
+/// in order, as though the hole weren't there.
+#[derive(Debug, Clone, Copy)]
+struct Covered<'a> {
+    /// The bytes the bits are in, most significant bit first.
+    data: &'a [u8],
+    /// The first bit.
+    start: usize,
+    /// Where the hole starts, within the range.
+    hole: usize,
+    /// The bits of the hole, all within the range.
+    skip: usize,
+    /// How many bits are covered.
+    len: usize,
+}
+
+impl<'a> Covered<'a> {
+    /// Gives the bits from `start` to `end`, less those from `skip` for
+    /// `skip_bits`; the part of the hole outside the range is ignored.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`      - The bytes the bits are in.
+    /// * `start`     - The first bit.
+    /// * `end`       - The bit after the last; before `start` means none.
+    /// * `skip`      - The first bit of the hole.
+    /// * `skip_bits` - The bits of the hole; 0 for none.
+    ///
+    /// # Returns
+    ///
+    /// The bits covered.
+    fn new(
+        data: &'a [u8],
+        start: usize,
+        end: usize,
+        skip: usize,
+        skip_bits: usize,
+    ) -> Self {
+        let end = end.max(start);
+        let hole = skip.clamp(start, end);
+        let stop = skip.saturating_add(skip_bits).clamp(start, end);
+        let skip = stop.saturating_sub(hole);
+        Self {
+            data,
+            start,
+            hole,
+            skip,
+            len: end - start - skip,
+        }
+    }
+
+    /// The `i`th bit covered.
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - Which bit, counted from 0; less than `len`.
+    ///
+    /// # Returns
+    ///
+    /// The bit, 0 or 1.
+    fn bit(&self, i: usize) -> u64 {
+        let q = self.start + i;
+        bit_at(self.data, if q >= self.hole { q + self.skip } else { q })
+    }
+}
+
+/// Calls a function with each word of the bits a checksum covers; a last
+/// partial word is padded with zero bits.
 ///
 /// # Arguments
 ///
-/// * `data`  - The bytes the bits are in, most significant bit first.
-/// * `start` - The first bit.
-/// * `end`   - The bit after the last.
+/// * `bits`  - The bits.
 /// * `width` - The word size in bits, 1 to 64.
 /// * `f`     - Called with each word and how many of its bits are data.
-fn for_words(
-    data: &[u8],
-    start: usize,
-    end: usize,
-    width: u32,
-    mut f: impl FnMut(u64, u32),
-) {
-    let mut q = start;
-    while q < end {
-        let n = (end - q).min(width as usize) as u32;
+fn for_words(bits: &Covered<'_>, width: u32, mut f: impl FnMut(u64, u32)) {
+    let mut q = 0;
+    while q < bits.len {
+        let n = (bits.len - q).min(width as usize) as u32;
         let mut w = 0u64;
         for i in 0..n as usize {
-            w = (w << 1) | bit_at(data, q + i);
+            w = (w << 1) | bits.bit(q + i);
         }
         f(w << (width - n), n);
         q += n as usize;
@@ -2482,14 +2572,12 @@ pub fn reflect(v: u64, bits: u32) -> u64 {
     }
 }
 
-/// Calls a function with each decimal digit, one in every 4 bits, of a
-/// range of bits.
+/// Calls a function with each decimal digit, one in every 4 bits, of the
+/// bits a checksum covers.
 ///
 /// # Arguments
 ///
-/// * `data`  - The bytes the digits are in.
-/// * `start` - The first bit.
-/// * `end`   - The bit after the last.
+/// * `bits`  - The bits.
 /// * `field` - The checksum field's name, for errors.
 /// * `f`     - Called with each digit, even one above 9.
 ///
@@ -2497,14 +2585,12 @@ pub fn reflect(v: u64, bits: u32) -> u64 {
 ///
 /// `InvalidValue` if any digit is above 9.
 fn digits(
-    data: &[u8],
-    start: usize,
-    end: usize,
+    bits: &Covered<'_>,
     field: &'static str,
     mut f: impl FnMut(u64),
 ) -> Result<()> {
     let mut bad = false;
-    for_words(data, start, end, 4, |d, _| {
+    for_words(bits, 4, |d, _| {
         bad |= d > 9;
         f(d);
     });
@@ -2539,6 +2625,46 @@ pub fn checksum(
     end: usize,
     field: &'static str,
 ) -> Result<u64> {
+    checksum_skip(spec, data, start, end, 0, 0, field)
+}
+
+/// Computes an XTCE ErrorDetectCorrect algorithm over a range of bits
+/// less a hole in it, such as the check's own field (`--resolve-open
+/// check-span:exclude-field`): the bits after the hole follow those
+/// before it as though it weren't there.
+///
+/// # Arguments
+///
+/// * `spec`      - The algorithm, not [`Checksum::Custom`] unless the
+///                 hole is empty.
+/// * `data`      - The bytes the bits are in.
+/// * `start`     - The first bit.
+/// * `end`       - The bit after the last; before `start` means none.
+/// * `skip`      - The first bit of the hole.
+/// * `skip_bits` - The bits of the hole; the part outside the range is
+///                 ignored, and 0 leaves none.
+/// * `field`     - The checksum field's name, for errors.
+///
+/// # Returns
+///
+/// The checksum.
+///
+/// # Errors
+///
+/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, and
+/// `NoAlgorithm` for a custom checksum with a hole, which it can't be
+/// given.
+#[allow(clippy::too_many_arguments)] // what generated code passes
+pub fn checksum_skip(
+    spec: &Checksum,
+    data: &[u8],
+    start: usize,
+    end: usize,
+    skip: usize,
+    skip_bits: usize,
+    field: &'static str,
+) -> Result<u64> {
+    let cov = Covered::new(data, start, end, skip, skip_bits);
     let end = end.max(start);
     Ok(match *spec {
         Checksum::Crc {
@@ -2551,7 +2677,7 @@ pub fn checksum(
         } => {
             let (top, m) = (1u64 << (width - 1), mask(width));
             let mut reg = init;
-            for_words(data, start, end, 8, |g, n| {
+            for_words(&cov, 8, |g, n| {
                 let g = g >> (8 - n);
                 let g = if reflect_data { reflect(g, n) } else { g };
                 for i in (0..n).rev() {
@@ -2569,12 +2695,12 @@ pub fn checksum(
         }
         Checksum::Sum(bits) => {
             let mut c = 0u64;
-            for_words(data, start, end, 8, |b, _| c = c.wrapping_add(b));
+            for_words(&cov, 8, |b, _| c = c.wrapping_add(b));
             c & mask(bits)
         }
         Checksum::UnixSum => {
             let mut c = 0u64;
-            for_words(data, start, end, 8, |b, _| {
+            for_words(&cov, 8, |b, _| {
                 c = ((c >> 1) + ((c & 1) << 15) + b) & 0xffff;
             });
             c
@@ -2583,7 +2709,7 @@ pub fn checksum(
             let half = bits / 2;
             let m = mask(half);
             let (mut a, mut b) = (0u64, 0u64);
-            for_words(data, start, end, half, |w, _| {
+            for_words(&cov, half, |w, _| {
                 a = (a + w) % m;
                 b = (b + a) % m;
             });
@@ -2591,7 +2717,7 @@ pub fn checksum(
         }
         Checksum::Adler32 => {
             let (mut a, mut b) = (1u64, 0u64);
-            for_words(data, start, end, 8, |w, _| {
+            for_words(&cov, 8, |w, _| {
                 a = (a + w) % 65521;
                 b = (b + a) % 65521;
             });
@@ -2600,9 +2726,9 @@ pub fn checksum(
         Checksum::Luhn => {
             // The digits are counted from the right; there is one in every
             // 4 bits, the last padded.
-            let n = (end - start).div_ceil(4);
+            let n = cov.len.div_ceil(4);
             let (mut k, mut total) = (0usize, 0u64);
-            digits(data, start, end, field, |d| {
+            digits(&cov, field, |d| {
                 let mut d = d;
                 if (n - 1 - k).is_multiple_of(2) {
                     d *= 2;
@@ -2618,13 +2744,13 @@ pub fn checksum(
         Checksum::Verhoeff => {
             // Verhoeff walks the digits from the right, reading each where
             // it lies; a last partial digit is padded.
-            let n = (end - start).div_ceil(4);
+            let n = cov.len.div_ceil(4);
             let mut c = 0usize;
             for i in 0..n {
-                let q = start + 4 * (n - 1 - i);
+                let q = 4 * (n - 1 - i);
                 let mut d = 0usize;
                 for b in 0..4 {
-                    let bit = if q + b < end { bit_at(data, q + b) } else { 0 };
+                    let bit = if q + b < cov.len { cov.bit(q + b) } else { 0 };
                     d = (d << 1) | bit as usize;
                 }
                 if d > 9 {
@@ -2636,22 +2762,23 @@ pub fn checksum(
         }
         Checksum::Damm => {
             let mut c = 0usize;
-            digits(data, start, end, field, |d| {
+            digits(&cov, field, |d| {
                 c = DAMM[c][(d as usize).min(9)] as usize;
             })?;
             c as u64
         }
         Checksum::Xor(bits) => {
             let mut c = 0u64;
-            for_words(data, start, end, bits, |w, _| c ^= w);
+            for_words(&cov, bits, |w, _| c ^= w);
             c
         }
         Checksum::Parity(odd) => {
             let mut ones = odd as u64;
-            for_words(data, start, end, 8, |b, _| {
-                ones += b.count_ones() as u64
-            });
+            for_words(&cov, 8, |b, _| ones += b.count_ones() as u64);
             ones & 1
+        }
+        Checksum::Custom(_) if cov.skip != 0 => {
+            return Err(PacketError::NoAlgorithm { name: field })
         }
         Checksum::Custom(f) => f(data, start, end),
     })
@@ -8061,6 +8188,76 @@ pub fn describe_bytes<W: fmt::Write + ?Sized>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The CRC-16/CCITT-FALSE of bytes, computed bit by bit here rather
+    /// than by the runtime, to check it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bytes` - The bytes.
+    ///
+    /// # Returns
+    ///
+    /// The CRC.
+    fn ccitt(bytes: &[u8]) -> u64 {
+        let mut reg = 0xffffu16;
+        for &b in bytes {
+            reg ^= u16::from(b) << 8;
+            for _ in 0..8 {
+                reg = if reg & 0x8000 != 0 {
+                    (reg << 1) ^ 0x1021
+                } else {
+                    reg << 1
+                };
+            }
+        }
+        u64::from(reg)
+    }
+
+    #[test]
+    fn a_hole_leaves_its_bits_out() {
+        let crc = Checksum::Crc {
+            width: 16,
+            poly: 0x1021,
+            init: 0xffff,
+            final_xor: 0,
+            reflect_data: false,
+            reflect_remainder: false,
+        };
+        // "123456789", with a 16-bit field of junk after the 3.
+        let data = b"123\xAB\xCD456789";
+        let want = ccitt(b"123456789");
+        assert_eq!(want, 0x29b1);
+        let got = checksum_skip(&crc, data, 0, 88, 24, 16, "f");
+        assert_eq!(got, Ok(want));
+        // A hole past the end, or of no bits, leaves nothing out.
+        let plain = &data[..3];
+        let three = ccitt(plain);
+        assert_eq!(checksum_skip(&crc, data, 0, 24, 24, 16, "f"), Ok(three));
+        assert_eq!(checksum_skip(&crc, plain, 0, 24, 8, 0, "f"), Ok(three));
+        // One starting before the range is cut to it.
+        assert_eq!(
+            checksum_skip(&crc, data, 24, 88, 16, 24, "f"),
+            Ok(ccitt(&data[5..]))
+        );
+        // A hole that isn't whole bytes: the words run across it.
+        let sum = Checksum::Sum(8);
+        let odd = [0x0f, 0xf0, 0xff];
+        assert_eq!(checksum_skip(&sum, &odd, 0, 24, 4, 8, "f"), Ok(0xff));
+        // Digits are counted without the hole.
+        let luhn = [0x79, 0x92, 0x73, 0x98, 0xf7, 0x10];
+        let five = [0x79, 0x92, 0x73, 0x98, 0x71];
+        assert_eq!(
+            checksum_skip(&Checksum::Luhn, &luhn, 0, 44, 32, 4, "f"),
+            checksum(&Checksum::Luhn, &five, 0, 40, "f")
+        );
+        // A custom checksum can't be given a hole.
+        let custom = Checksum::Custom(|_, _, _| 0);
+        assert_eq!(
+            checksum_skip(&custom, &odd, 0, 24, 4, 8, "f"),
+            Err(PacketError::NoAlgorithm { name: "f" })
+        );
+    }
 
     #[test]
     fn every_kind_makes_an_error_of_that_kind() {

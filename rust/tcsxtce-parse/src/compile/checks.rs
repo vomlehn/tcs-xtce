@@ -7,7 +7,7 @@ use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
 use super::bind::{checksum_size, plain_order};
-use super::layout::{conds, fixed_bits, max_bits, measure};
+use super::layout::{conds, ends_on_byte, fixed_bits, max_bits, measure};
 use super::mission::item_dyns;
 use super::types::hex_bytes;
 use super::{qname, AlgorithmDef, Bin, Compiler};
@@ -381,6 +381,7 @@ impl<'a> Compiler<'a> {
                 end,
                 skip: bits_from.unwrap_or(0),
                 from_end: reference.map(|r| r.as_str()) == Some("end"),
+                exclude: false,
                 container: container.into(),
                 stop: None,
                 stop_back: 0,
@@ -715,6 +716,7 @@ impl<'a> Compiler<'a> {
         }
         for c in &out {
             self.check_span(node, c, where_)?;
+            self.exclude_limits(node, c, &out, where_)?;
             self.early_check(node, c, &out, where_)?;
             self.segment_parts(node, c, where_)?;
         }
@@ -747,6 +749,21 @@ impl<'a> Compiler<'a> {
         }
         let all: Vec<Shared<Check>> =
             out.iter().chain(&verified).cloned().collect();
+        // The checks made where a container ends, in the copies of
+        // repeated containers too, stop where the others do.
+        let ended: Vec<Shared<Check>> = walk_copies(&items, &self.recs)
+            .into_iter()
+            .filter_map(|i| match i {
+                Item::Verify(v) => Some(v.check),
+                _ => None,
+            })
+            .collect();
+        let every: Vec<Shared<Check>> =
+            out.iter().chain(&ended).cloned().collect();
+        for k in &ended {
+            self.check_span(node, k, where_)?;
+            self.exclude_limits(node, k, &every, where_)?;
+        }
         stale_checks(node, &all, where_, &self.recs)?;
         let fields: Vec<Shared<Local>> =
             all.iter().map(|c| c.get(&self.recs).local).collect();
@@ -996,14 +1013,11 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Refuses, under `--resolve-open check-span:reject`, a check whose
-    /// covered bits the readings of where a check stops (undefined 25)
-    /// may make different: with `reference="start"`, one whose field may
-    /// have bits after it in what the check covers, which `to-field`
-    /// leaves out and the Green Book's rule for a parity, to the last bit
-    /// leaving out the field, takes in; with `reference="end"`, one whose
-    /// field isn't surely the last `bitsFromReference` bits, where
-    /// `to-field`'s end and the field's start part.
+    /// Takes a check under `--resolve-open check-span` (undefined 25)
+    /// where its readings may give it different bits: refuses it under
+    /// `reject`, and marks it `exclude` under `exclude-field`, which
+    /// [`Compiler::exclude_limits`] then checks. Where they can't differ,
+    /// the check is left as `to-field` makes it.
     ///
     /// # Arguments
     ///
@@ -1015,83 +1029,21 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, under `check-span:reject`, for such a check.
     fn check_span(
-        &self,
+        &mut self,
         node: &Shared<Node>,
         c: &Shared<Check>,
         where_: &str,
     ) -> Result<()> {
-        if !self.resolve.is("check-span", "reject") {
+        if self.resolve.is("check-span", "to-field") {
             return Ok(());
         }
-        let (l, start, end, skip, from_end) = {
-            let c = c.get(&self.recs);
-            (c.local, c.start, c.end, c.skip, c.from_end)
-        };
-        let flat = walk(&node.all_items(&self.recs), true, &self.recs);
-        let mark_at = |mid: i64| {
-            flat.iter()
-                .position(|it| matches!(it, Item::Mark(m) if m.id == mid))
-        };
-        let field =
-            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&l));
-        let (Some(at), Some(stop)) = (
-            flat.iter().rposition(field),
-            match end {
-                None => Some(flat.len()),
-                Some(e) => mark_at(e),
-            },
-        ) else {
+        let Some(what) = self.span_differs(node, c) else {
             return Ok(());
         };
-        let after = max_bits(&flat[(at + 1).min(stop)..stop], &self.recs);
-        let name = l.get(&self.recs).name.clone();
-        let bits = fixed_bits(&l.get(&self.recs).vt().clone());
-        let what = if from_end {
-            if after == 0 && bits == Some(skip) {
-                return Ok(());
-            }
-            format!(
-                "its reference is \"end\", and its field {name} is not \
-                 surely the last {skip} bits (bitsFromReference) of what it \
-                 covers, so that the bits from the start to {skip} bits \
-                 before the end, as check-span:to-field reads them, and \
-                 those up to the field differ"
-            )
-        } else {
-            // A field surely ended before the bits start is outside them
-            // either way. Where it is on the wire is that of what holds
-            // it: itself, or the outermost transformed data it is in.
-            let wire = walk(&node.all_items(&self.recs), false, &self.recs);
-            let holds = |it: &Item| match it {
-                Item::Transform(t) => {
-                    walk(&t.get(&self.recs).items, true, &self.recs)
-                        .iter()
-                        .any(field)
-                }
-                it => field(it),
-            };
-            let from = if start == 0 {
-                Some(0)
-            } else {
-                wire.iter()
-                    .position(|it| matches!(it, Item::Mark(m) if m.id == start))
-            };
-            let before = match (from, wire.iter().rposition(holds)) {
-                (Some(f), Some(h)) if f <= h => {
-                    measure(&wire[f..=h], 0, &self.recs).0 <= skip
-                }
-                _ => false,
-            };
-            if after == 0 || before {
-                return Ok(());
-            }
-            format!(
-                "up to {after} bits may follow its field {name} in what it \
-                 covers, which check-span:to-field leaves out and the Green \
-                 Book's rule for a parity, to the last bit leaving out the \
-                 field, takes in"
-            )
-        };
+        if self.resolve.is("check-span", "exclude-field") {
+            c.get_mut(&mut self.recs).exclude = true;
+            return Ok(());
+        }
         crate::resolve::rejected(
             "check-span",
             where_,
@@ -1101,6 +1053,220 @@ impl<'a> Compiler<'a> {
                  checks, with reference=\"end\" bitsFromReference its size"
             ),
         )
+    }
+
+    /// Says how the readings of where a check stops (undefined 25) may
+    /// give a check different bits: `to-field`'s, up to its field with
+    /// `reference="start"` and to `bitsFromReference` bits before the end
+    /// with `reference="end"`, and `exclude-field`'s, to the end leaving
+    /// the field out. With `reference="start"` they differ where bits may
+    /// follow the field in what the check covers; with `reference="end"`,
+    /// where the field isn't surely the last `bitsFromReference` bits.
+    /// The end of a packet is that of its last byte, so padding to it
+    /// counts as bits after the field.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check.
+    ///
+    /// # Returns
+    ///
+    /// How they may differ, for a message, or `None` where they can't.
+    fn span_differs(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+    ) -> Option<String> {
+        let (l, start, end, skip, from_end) = {
+            let c = c.get(&self.recs);
+            (c.local, c.start, c.end, c.skip, c.from_end)
+        };
+        let (flat, at, stop) = self.field_place(node, c)?;
+        let after = max_bits(&flat[(at + 1).min(stop)..stop], &self.recs);
+        // A packet's end is its last byte's: bits that don't fill it are
+        // followed by padding.
+        let padded = end.is_none()
+            && !ends_on_byte(&node.all_items(&self.recs), &self.recs);
+        let name = l.get(&self.recs).name.clone();
+        let bits = fixed_bits(&l.get(&self.recs).vt().clone());
+        let pad = if padded {
+            ", or padding to the packet's last byte"
+        } else {
+            ""
+        };
+        if from_end {
+            if after == 0 && !padded && bits == Some(skip) {
+                return None;
+            }
+            return Some(format!(
+                "its reference is \"end\", and its field {name} is not \
+                 surely the last {skip} bits (bitsFromReference) of what it \
+                 covers{pad}, so that the bits from the start to {skip} bits \
+                 before the end, as check-span:to-field reads them, and \
+                 those to the end less the field, as \
+                 check-span:exclude-field reads them, differ"
+            ));
+        }
+        // A field surely ended before the bits start is outside them
+        // either way. Where it is on the wire is that of what holds it:
+        // itself, or the outermost transformed data it is in.
+        let wire = walk(&node.all_items(&self.recs), false, &self.recs);
+        let field =
+            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&l));
+        let holds = |it: &Item| match it {
+            Item::Transform(t) => {
+                walk(&t.get(&self.recs).items, true, &self.recs)
+                    .iter()
+                    .any(field)
+            }
+            it => field(it),
+        };
+        let from = if start == 0 {
+            Some(0)
+        } else {
+            wire.iter()
+                .position(|it| matches!(it, Item::Mark(m) if m.id == start))
+        };
+        let before = match (from, wire.iter().rposition(holds)) {
+            (Some(f), Some(h)) if f <= h => {
+                measure(&wire[f..=h], 0, &self.recs).0 <= skip
+            }
+            _ => false,
+        };
+        if (after == 0 && !padded) || before {
+            return None;
+        }
+        Some(format!(
+            "up to {after} bits{pad} may follow its field {name} in what it \
+             covers, which check-span:to-field leaves out and \
+             check-span:exclude-field, to the end leaving out the field, \
+             takes in"
+        ))
+    }
+
+    /// Finds where a check's field and the end of what it covers are
+    /// among a packet's items, flattened with the copies of repeated
+    /// containers, for the checks of each copy. A field split into
+    /// segments is where its first segment is
+    /// (`segmented-check:first-segment`).
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check.
+    ///
+    /// # Returns
+    ///
+    /// The items, the field's index among them and the index where what
+    /// the check covers ends, or `None` if either isn't among them.
+    fn field_place(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+    ) -> Option<(Vec<Item>, usize, usize)> {
+        let (l, end) = {
+            let c = c.get(&self.recs);
+            (c.local, c.end)
+        };
+        let flat = walk_copies(&node.all_items(&self.recs), &self.recs);
+        let field =
+            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&l));
+        let segment = |it: &Item| match it {
+            Item::Segment(g) => g.get(&self.recs).local.same(&l),
+            _ => false,
+        };
+        let at = match flat.iter().position(segment) {
+            Some(first) => first,
+            None => flat.iter().rposition(field)?,
+        };
+        let stop = match end {
+            None => flat.len(),
+            Some(e) => flat
+                .iter()
+                .position(|it| matches!(it, Item::Mark(m) if m.id == e))?,
+        };
+        Some((flat, at, stop))
+    }
+
+    /// Refuses, under `--resolve-open check-span:exclude-field`, a check
+    /// marked `exclude` whose bits tcs-xtce can't take with its field left
+    /// out: a custom checksum, whose function is given one range of bits;
+    /// a field split into segments or in transformed data, whose bits on
+    /// the wire aren't the field's; and a check whose bits may hold
+    /// another check's field after its own, which encoding fills in after
+    /// it.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `c`      - The check.
+    /// * `checks` - The packet's checks.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for such a check.
+    fn exclude_limits(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+        checks: &[Shared<Check>],
+        where_: &str,
+    ) -> Result<()> {
+        let k = c.get(&self.recs);
+        if !k.exclude {
+            return Ok(());
+        }
+        let l = k.local;
+        let name = l.get(&self.recs).name.clone();
+        let why = format!(
+            "{where_}: under check-span:exclude-field, the check in field \
+             {name} covers bits on both sides of the field"
+        );
+        let field =
+            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&l));
+        let items = node.all_items(&self.recs);
+        let transformed = walk(&items, true, &self.recs).iter().any(|i| {
+            matches!(i, Item::Transform(t)
+                if walk(&t.get(&self.recs).items, true, &self.recs)
+                    .iter()
+                    .any(field))
+        });
+        let limit = if matches!(k.spec, Spec::Custom(_)) {
+            "a custom checksum, whose function is given one range of bits"
+        } else if self.segmented.contains(&l.get(&self.recs).id) {
+            "its field is split into segments"
+        } else if transformed {
+            "its field is in transformed data, where its bits on the wire \
+             aren't the field's"
+        } else {
+            ""
+        };
+        if !limit.is_empty() {
+            return unsupported(format!(
+                "{why}, and {limit} (see Limitations)"
+            ));
+        }
+        // Encoding computes the checks in the order of their fields, and
+        // so one can't cover another's field after its own.
+        let Some((flat, at, stop)) = self.field_place(node, c) else {
+            return Ok(());
+        };
+        for o in checks.iter().filter(|o| !o.same(c)) {
+            let ol = o.get(&self.recs).local;
+            let later = flat[(at + 1).min(stop)..stop]
+                .iter()
+                .any(|it| matches!(it, Item::Value(v) if v.local.same(&ol)));
+            if later {
+                return unsupported(format!(
+                    "{why}, among them checksum field {}, which encoding \
+                     fills in after it (see Limitations)",
+                    ol.get(&self.recs).name
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Lets a check of a packet cover bytes outside the transformed data

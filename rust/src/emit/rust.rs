@@ -37,12 +37,13 @@ use super::common::{
     mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
     num_lit, num_str, ordering, outward, patched_at, pattern_name, pick_words,
     py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, resolved, rounding, scaled_time, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
-    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
-    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
-    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    region, region_skip, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, stream_inputs_type,
+    string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
+    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -4345,17 +4346,22 @@ impl<'m> RustEmitter<'m> {
     fn verify(&mut self, c: &Check, value: &str, depth: usize) {
         let lc = self.cx.local(&c.local);
         let f = rstr(&lc.name);
-        let (start, end) = self.region(c, "r");
+        let (start, end, skip) = self.region_skip(c, "r");
         let place = |lc: &Shared<Local>| self.cx.v(lc);
-        let x = match self.cx.bound_sum(c, &place) {
-            Some((g, i)) => format!(
+        let spec = checksum_spec(&c.spec, self.cx.recs);
+        let x = match (self.cx.bound_sum(c, &place), skip) {
+            (Some((g, i)), _) => format!(
                 "{{ {g} let i = {i}; r.checksum_by(|d, s, e| g(&i, d, s, e), \
                  {start}, {end}) }}"
             ),
-            None => format!(
-                "r.checksum(&{}, {start}, {end}, {f})?",
-                checksum_spec(&c.spec, self.cx.recs)
+            // Leaving the field out (check-span:exclude-field).
+            (None, Some(p)) => format!(
+                "r.checksum_skip(&{spec}, {start}, {end}, {p}, {}, {f})?",
+                lc.vt().enc.bits()
             ),
+            (None, None) => {
+                format!("r.checksum(&{spec}, {start}, {end}, {f})?")
+            }
         };
         let test = if lc.vt().wide() {
             // A wider field holds the value with zeros above it.
@@ -4427,17 +4433,25 @@ impl<'m> RustEmitter<'m> {
             depth
         };
         let le = tf(crate::emit::common::le(lc.vt()));
-        let s = match self.cx.bound_sum(c, place) {
-            Some((g, i)) => format!(
+        let spec = checksum_spec(&c.spec, self.cx.recs);
+        let name = rstr(&lc.name);
+        let skip = self.region_skip(c, "w").2;
+        let s = match (self.cx.bound_sum(c, place), skip) {
+            (Some((g, i)), _) => format!(
                 "{{ {g} let i = {i}; w.patch_checksum_by(|d, s, e| g(&i, d, \
                  s, e), {start}, {end}, l{}, {e}, {le})?; }}",
                 lc.id
             ),
-            None => format!(
-                "w.patch_checksum(&{}, {start}, {end}, l{}, {e}, {le}, {})?;",
-                checksum_spec(&c.spec, self.cx.recs),
-                lc.id,
-                rstr(&lc.name)
+            // Leaving the field out (check-span:exclude-field).
+            (None, Some(p)) => format!(
+                "w.patch_checksum_skip(&{spec}, {start}, {end}, {p}, {e}, \
+                 l{}, {e}, {le}, {name})?;",
+                lc.id
+            ),
+            (None, None) => format!(
+                "w.patch_checksum(&{spec}, {start}, {end}, l{}, {e}, {le}, \
+                 {name})?;",
+                lc.id
             ),
         };
         self.line(&s, depth);
@@ -4504,6 +4518,30 @@ impl<'m> RustEmitter<'m> {
         let id = self.cx.local(&c.local).id;
         let (start, end) = region(&RustRegion, c, id, rw);
         (format!("({start})"), format!("({end})"))
+    }
+
+    /// Writes the start and end of the bits a check covers, as
+    /// [`RustEmitter::region`] does, and the position of its field when
+    /// its bits are left out of them (`check-span:exclude-field`).
+    ///
+    /// # Arguments
+    ///
+    /// * `c`  - The check.
+    /// * `rw` - `r` when decoding, `w` when encoding, as
+    ///          [`RustEmitter::region`] takes it.
+    ///
+    /// # Returns
+    ///
+    /// The start, end and field position expressions, each in parentheses.
+    fn region_skip(
+        &self,
+        c: &Check,
+        rw: &str,
+    ) -> (String, String, Option<String>) {
+        let id = self.cx.local(&c.local).id;
+        let (start, end, skip) = region_skip(&RustRegion, c, id, rw);
+        let p = |e: String| format!("({e})");
+        (p(start), p(end), skip.map(p))
     }
 
     /// Writes the expression building a packet's struct from its decoded

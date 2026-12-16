@@ -45,12 +45,13 @@ use super::common::{
     invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
     outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, region, resolved, rounding,
-    scaled_time, seek_call, site_level_summary, site_state, size_args,
-    size_span, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
-    string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
-    BoundCall, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    raws_field, raws_read, record_raws, refusal, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_level_summary, site_state,
+    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
+    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -6146,13 +6147,18 @@ impl<'m> CEmitter<'m> {
                 ),
                 d,
             );
-            self.line(
-                &format!(
+            // Leaving the field out (check-span:exclude-field).
+            let call = match self.skip(c, "r") {
+                Some((p, n)) => format!(
+                    "XTCE_PK_TRY(xtce_pk_read_checksum_skip(r, &k, {start}, \
+                     {end}, {p}, {n}, {f}, &c));"
+                ),
+                None => format!(
                     "XTCE_PK_TRY(xtce_pk_read_checksum(r, &k, {start}, \
                      {end}, {f}, &c));"
                 ),
-                d,
-            );
+            };
+            self.line(&call, d);
         }
         let vt = lc.vt();
         if vt.wide() {
@@ -6259,16 +6265,23 @@ impl<'m> CEmitter<'m> {
             self.line("}", depth);
             return;
         }
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_patch_checksum(w, &k, {start}, {end}, \
-                 l{}, {e}, {}, {}));",
+        let le = tf(super::common::le(lc.vt()));
+        // Leaving the field out (check-span:exclude-field).
+        let call = match self.skip(c, "w") {
+            Some((p, n)) => format!(
+                "XTCE_PK_TRY(xtce_pk_patch_checksum_skip(w, &k, {start}, \
+                 {end}, {p}, {n}, l{}, {e}, {le}, {}));",
                 lc.id,
-                tf(super::common::le(lc.vt())),
                 cs(&lc.name)
             ),
-            depth + 1,
-        );
+            None => format!(
+                "XTCE_PK_TRY(xtce_pk_patch_checksum(w, &k, {start}, {end}, \
+                 l{}, {e}, {le}, {}));",
+                lc.id,
+                cs(&lc.name)
+            ),
+        };
+        self.line(&call, depth + 1);
         self.line("}", depth);
     }
 
@@ -6333,6 +6346,25 @@ impl<'m> CEmitter<'m> {
         let id = self.cx.local(&c.local).id;
         let (start, end) = region(&CRegion, c, id, rw);
         (format!("({start})"), end)
+    }
+
+    /// Gives the bits a check leaves out of those it covers: its field's,
+    /// when it is `exclude` (`--resolve-open check-span:exclude-field`).
+    ///
+    /// # Arguments
+    ///
+    /// * `c`  - The check.
+    /// * `rw` - `r` for the reader or `w` for the writer, as
+    ///          [`CEmitter::region`] takes it.
+    ///
+    /// # Returns
+    ///
+    /// The C expression for the field's position and its size in bits,
+    /// or `None` when no bits are left out.
+    fn skip(&self, c: &Check, rw: &str) -> Option<(String, i64)> {
+        let lc = self.cx.local(&c.local);
+        let p = region_skip(&CRegion, c, lc.id, rw).2?;
+        Some((format!("({p})"), lc.vt().enc.bits()))
     }
 
     /// Writes the statements storing the decoded values in a packet's

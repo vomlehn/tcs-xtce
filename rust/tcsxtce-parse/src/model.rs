@@ -3053,6 +3053,11 @@ pub struct Check {
     pub skip: i64,
     /// Whether it covers to the end, skipping `skip` bits before it.
     pub from_end: bool,
+    /// Whether the bits run to the end and leave out the field's own,
+    /// under `--resolve-open check-span:exclude-field` where that and
+    /// `to-field` differ: from `skip` bits after the start, or from the
+    /// start when `from_end`.
+    pub exclude: bool,
     /// The container it belongs to.
     pub container: String,
     /// The Mark where the outermost transformed container holding the
@@ -3077,8 +3082,8 @@ shared_record!(
     Check,
     "Check",
     [
-        spec, local, start, end, skip, from_end, container, stop, stop_back,
-        late, verified, parts, inputs
+        spec, local, start, end, skip, from_end, exclude, container, stop,
+        stop_back, late, verified, parts, inputs
     ]
 );
 
