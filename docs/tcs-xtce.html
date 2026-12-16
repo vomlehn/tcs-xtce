@@ -5279,7 +5279,7 @@ then, decoding ignores them, as <tt class="docutils literal"><span class="pre">i
 an error check's field when encoding: <tt class="docutils literal">reject</tt> would refuse to
 encode a container with an error check that names its field,
 <tt class="docutils literal">compute</tt> would compute the check and write it into the field,
-and <tt class="docutils literal"><span class="pre">caller-value</span></tt> would write the value the program gives. Until
+refusing a value given for it that differs, and <tt class="docutils literal"><span class="pre">caller-value</span></tt> would write the value the program gives. Until
 then, encoding computes it, as <tt class="docutils literal">compute</tt> would (see &quot;Error
 detection&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): the generated code has no field
 for it, and the run-time codec refuses a value the program sets that

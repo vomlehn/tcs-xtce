@@ -5011,7 +5011,7 @@ High priority
      an error check's field when encoding: ``reject`` would refuse to
      encode a container with an error check that names its field,
      ``compute`` would compute the check and write it into the field,
-     and ``caller-value`` would write the value the program gives. Until
+     refusing a value given for it that differs, and ``caller-value`` would write the value the program gives. Until
      then, encoding computes it, as ``compute`` would (see "Error
      detection" under `Supported XTCE`_): the generated code has no field
      for it, and the run-time codec refuses a value the program sets that

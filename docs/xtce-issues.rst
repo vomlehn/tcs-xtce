@@ -3236,7 +3236,8 @@ tcs-xtce's reading: none yet. Planned, and not yet implemented, is
 ``--resolve-open check-encode``, with the resolutions ``reject``
 (encoding a container with an error check that names its field is
 refused), ``compute`` (the encoder computes the check and writes it into
-the field, as tcs-xtce does now) and ``caller-value`` (the field holds
+the field, and refuses a value given for the field that differs, as
+tcs-xtce does now) and ``caller-value`` (the field holds
 the value it is given). See `Not implemented in the manual
 <tcs-xtce.html#not-implemented>`__.
 
