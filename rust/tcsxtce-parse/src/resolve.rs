@@ -607,7 +607,15 @@ pub const ISSUES: [Issue; 167] = [
     // bitOrder leastSignificantBitFirst (undefined 3): refused, the only
     // reading.
     issue("partial-bit-order-binary", &["reject"]),
-    issue("partial-byte-order", &["reject", "padded-bytes-reversed"]),
+    // A leastSignificantByteFirst value of more than a byte that isn't
+    // whole bytes (undefined 3): refused, read as space_packet_parser does,
+    // its bits padded to whole bytes at the most significant end and the
+    // bytes reversed, or filling each octet from its least significant bit,
+    // as C bit fields are on a little-endian machine.
+    issue(
+        "partial-byte-order",
+        &["reject", "padded-bytes-reversed", "lsb-first-fill"],
+    ),
     // An Interlock's verificationProgressPercentage with a stage other than
     // queued or executing (contradictory 67): refused, or taken with a
     // warning, as tcs-xtce 0 read it.

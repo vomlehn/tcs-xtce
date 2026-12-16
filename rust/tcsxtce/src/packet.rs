@@ -1137,9 +1137,10 @@ impl<'a> BitReader<'a> {
     }
 
     /// Reads a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation partial-byte-order:yamcs`: bit `i` of the value
-    /// is bit `p + i` of the packet counted from the least significant end
-    /// of each byte, as C bit fields are on a little-endian machine.
+    /// `--match-implementation partial-byte-order:yamcs` and `--resolve-open
+    /// partial-byte-order:lsb-first-fill`: bit `i` of the value is bit
+    /// `p + i` of the packet counted from the least significant end of each
+    /// byte, as C bit fields are on a little-endian machine.
     ///
     /// # Arguments
     ///

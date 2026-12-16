@@ -3350,10 +3350,14 @@ two readings lay a value out alike: a 12-bit value holding <tt class="docutils l
 <tt class="docutils literal">C4 8</tt> either way, and <tt class="docutils literal">48 C</tt> under <tt class="docutils literal"><span class="pre">octet-groups</span></tt> and
 <tt class="docutils literal">mostSignificantByteFirst</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">partial-byte-order:padded-bytes-reversed</span></tt> reads a
-<tt class="docutils literal">leastSignificantByteFirst</tt> one as space_packet_parser does. Yamcs's layout
-for such little-endian values (that of C bit fields on a little-endian
-machine) moves them off the bits their location gives;
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">partial-byte-order:yamcs</span></tt> copies it. A value of a
+<tt class="docutils literal">leastSignificantByteFirst</tt> one as space_packet_parser does, and
+<tt class="docutils literal"><span class="pre">partial-byte-order:lsb-first-fill</span></tt> lays one out as C bit fields are on a
+little-endian machine, if its <tt class="docutils literal">bitOrder</tt> is absent or
+<tt class="docutils literal">leastSignificantBitFirst</tt>: a 12-bit value holding <tt class="docutils literal">0xABC</tt> is <tt class="docutils literal">BC 0A</tt>
+(see <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). Yamcs's layout for every little-endian value
+is that one too, whatever <tt class="docutils literal">bitOrder</tt> says, which moves such a value off
+the bits its location gives; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">partial-byte-order:yamcs</span></tt> copies it. A value of a
 byte or less is one group, so its byte order changes nothing; a 3-bit
 <tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. XTCE doesn't
 say whether fields of different bit order may share an octet (<a class="reference external" href="xtce-issues.html#undefined-2">undefined
@@ -5524,8 +5528,41 @@ says (see Bit order under <a class="reference internal" href="#supported-xtce">S
 significant bit first, little-endian one as space_packet_parser does, of up
 to 128 bits; a least significant bit first one only with
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too, as space_packet_parser
-ignores <tt class="docutils literal">bitOrder</tt>. Binary data of more than a byte that isn't whole
-bytes, least significant bit first, is refused as unsupported
+ignores <tt class="docutils literal">bitOrder</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:lsb-first-fill</span></tt>
+reads a little-endian one by tcs-xtce's own reading, the layout of C bit
+fields on a little-endian machine: each octet's bits are numbered from
+its least significant end, and the value's bits fill them from its least
+significant bit up, on into the next octet, so a 12-bit value holding
+<tt class="docutils literal">0xABC</tt> at the start of an octet is <tt class="docutils literal">BC 0A</tt>, the next such value
+starting at bit 4 of the second octet, counted from its least
+significant end. It
+is the layout <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">partial-byte-order:yamcs</span></tt>
+copies, but the departure ignores <tt class="docutils literal">bitOrder</tt> entirely, and the reading
+doesn't. The reading numbers bits within each octet, which is the other
+reading of what <tt class="docutils literal">bitOrder</tt> means (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a>), not the one
+tcs-xtce takes elsewhere (<a class="reference internal" href="#reading-ambiguous-1">reading-ambiguous-1</a>), where <tt class="docutils literal">bitOrder</tt>
+gives the order bits are sent in, and it sits uneasily with
+<tt class="docutils literal">bitOrder</tt>'s default, <tt class="docutils literal">mostSignificantBitFirst</tt>. So it reads only a
+value whose <tt class="docutils literal">bitOrder</tt> is absent, taken as agreeing with it rather than
+as the schema's default, or <tt class="docutils literal">leastSignificantBitFirst</tt>; one with an
+explicit <tt class="docutils literal">mostSignificantBitFirst</tt> is refused as unsupported, as that
+contradicts it, unless <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order</span></tt>, which
+ignores <tt class="docutils literal">bitOrder</tt>, is given too. A <tt class="docutils literal">leastSignificantBitFirst</tt> one is read by
+<tt class="docutils literal"><span class="pre">partial-bit-order</span></tt> too, which lays it out otherwise (its least
+significant bit is sent first, at the most significant end of its octet),
+so under <tt class="docutils literal"><span class="pre">lsb-first-fill</span></tt> it is refused as unsupported unless
+<tt class="docutils literal"><span class="pre">partial-bit-order</span></tt> is <tt class="docutils literal">reject</tt>, naming both. Values of up to 64
+bits, as for the departure; a longer one is refused as unsupported.
+Such values may share octets with each other, as C bit fields do, but
+not with anything else: another field, padding or a fixed value is
+placed from an octet's most significant bit, and the two could
+overwrite each other's bits, so a packet where they may share one is
+refused as unsupported; a run of such values starts and ends on an
+octet boundary. Under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>, a packet with such
+a value and bits no entry occupies is refused too, as those bits are
+checked where the stream places them, where the value's may be.
+Binary data of more than a byte that isn't whole bytes, least
+significant bit first, is refused as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-bit-order-binary:reject</span></tt>, its only resolution),
 whatever <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt> says: no reasonable reading exists, as both
 of <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt>'s readings are of integers, and binary data has no
@@ -9989,6 +10026,19 @@ ignores <tt class="docutils literal">bitOrder</tt>, which XTCE defines, so a
 <tt class="docutils literal">leastSignificantBitFirst</tt> one is refused unless
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> is given too.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">lsb-first-fill</span></tt></td>
+<td>It is laid out as C bit fields are on a little-endian machine: each
+octet's bits numbered from its least significant end, the value's
+bits filling them from its least significant bit up, so a 12-bit
+field holding <tt class="docutils literal">0xABC</tt> is <tt class="docutils literal">BC 0A</tt>. Its <tt class="docutils literal">bitOrder</tt> must be absent
+or <tt class="docutils literal">leastSignificantBitFirst</tt>; an explicit
+<tt class="docutils literal">mostSignificantBitFirst</tt> is refused, and so is a
+<tt class="docutils literal">leastSignificantBitFirst</tt> one unless <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt> is
+<tt class="docutils literal">reject</tt>, as it lays one out otherwise. Such values share octets
+only with each other (see <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). Values of up to
+64 bits.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">progress-stage</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">Interlock</tt> with a <tt class="docutils literal">verificationProgressPercentage</tt> and a
@@ -10701,7 +10751,9 @@ a departure goes against what XTCE says. A tag given to both, as
 <span class="pre">partial-byte-order:padded-bytes-reversed</span></tt> reads <a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a> as
 space_packet_parser does, and <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">partial-byte-order:yamcs</span></tt> copies Yamcs's departure from XTCE for every
-little-endian value), is an error, as is a departure given two implementations
+little-endian value; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:lsb-first-fill</span></tt>
+gives the departure's layout, but only where <tt class="docutils literal">bitOrder</tt> allows it), is an
+error, as is a departure given two implementations
 that depart differently.</p>
 <table border="1" class="docutils">
 <caption>The departures --match-implementation copies</caption>

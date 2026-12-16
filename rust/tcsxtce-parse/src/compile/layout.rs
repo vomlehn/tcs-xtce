@@ -7,7 +7,7 @@ use super::types::item_bits;
 use crate::model::Records;
 use crate::model::{
     copy_parts, invalid, unsupported, Choice, Count, DynSize, Encoding, Item,
-    Result, Span, Term, VType,
+    Order, Result, Span, Term, VType,
 };
 
 /// Finds the bits a value of a type always occupies.
@@ -562,17 +562,88 @@ pub fn mixed_bit_order(
     Ok(mix.found)
 }
 
+/// Finds a value laid out as `--resolve-open
+/// partial-byte-order:lsb-first-fill` reads undefined 3, filling each
+/// octet from its least significant bit, that may share an octet with
+/// anything else: another field, a fixed value, padding or a gap. Its bits
+/// are not where its location puts them in the stream, so either may
+/// overwrite the other's. Values laid out so share octets with each other
+/// as C bit fields do.
+///
+/// # Arguments
+///
+/// * `items`  - A packet's items.
+/// * `where_` - What it is, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The first two such things, the earlier first, each named, bits of no
+/// field as "padding, a gap or a fixed value"; or, where none is found,
+/// the name of the first such value the packet may have, the second
+/// `None`.
+///
+/// # Errors
+///
+/// As [`check_aligned`]'s.
+pub fn fill_clash(
+    items: &[Item],
+    where_: &str,
+    recs: &Records,
+) -> Result<Option<(String, Option<String>)>> {
+    let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
+    let mut mix = Mix {
+        fills: true,
+        ..Mix::default()
+    };
+    walk_aligned(items, Some(0), &mut marks, where_, recs, &mut mix)?;
+    let named = |n: String| {
+        if n.is_empty() {
+            "padding, a gap or a fixed value".to_string()
+        } else {
+            n
+        }
+    };
+    if let Some((a, b)) = mix.clash {
+        return Ok(Some((named(a), Some(named(b)))));
+    }
+    Ok(mix.filled.map(|n| (n, None)))
+}
+
+/// Where [`Mix::open`] keeps a value that fills octets from their least
+/// significant bit.
+const FILL: usize = 2;
+
+/// Where [`Mix::open`] keeps bits with no bit order: padding, a gap or a
+/// fixed value.
+const NO_ORDER: usize = 3;
+
 /// What a walk of a packet's items finds of fields of different
-/// `bitOrder` in one byte (undefined 2).
+/// `bitOrder` in one byte (undefined 2), and, where asked, of values
+/// filling octets from their least significant bit that share one with
+/// anything else.
 #[derive(Debug, Clone, Default)]
 struct Mix {
-    /// A field of each bit order, most significant bit first then least,
-    /// that may hold bits of the byte the walk is in; none at a byte
-    /// boundary.
-    open: [Option<String>; 2],
+    /// What may hold bits of the byte the walk is in, none at a byte
+    /// boundary: a field most significant bit first, a field least
+    /// significant bit first, a value filling octets from the least
+    /// significant bit ([`FILL`]), and bits with no bit order
+    /// ([`NO_ORDER`]), "" naming them.
+    open: [Option<String>; 4],
     /// The first two fields of different bit order found that may share a
     /// byte, the earlier first.
     found: Option<(String, String)>,
+    /// Whether values laid out as [`Order::LeYamcs`] are taken as filling
+    /// octets from their least significant bit, and looked for in
+    /// [`Mix::clash`]; otherwise they are most significant bit first, as
+    /// their `lsb` says.
+    fills: bool,
+    /// The first value filling octets from the least significant bit and
+    /// other thing found that may share a byte, the earlier first.
+    clash: Option<(String, String)>,
+    /// The first value filling octets from the least significant bit
+    /// found.
+    filled: Option<String>,
 }
 
 impl Mix {
@@ -587,21 +658,45 @@ impl Mix {
     /// * `lsb`  - Whether it is least significant bit first; `None` for
     ///            bits that have no bit order, such as padding or a
     ///            FixedValueEntry.
-    /// * `name` - Its name, for messages.
+    /// * `fill` - Whether it is laid out as [`Order::LeYamcs`].
+    /// * `name` - Its name, for messages; "" for bits with no bit order.
     fn field(
         &mut self,
         pos: Option<i64>,
         bits: Option<i64>,
         lsb: Option<bool>,
+        fill: bool,
         name: &str,
     ) {
         if bits == Some(0) {
             return;
         }
-        if let Some(l) = lsb {
-            if pos != Some(0) && self.found.is_none() {
+        let kind = match lsb {
+            _ if fill && self.fills => FILL,
+            Some(l) => usize::from(l),
+            None => NO_ORDER,
+        };
+        if kind == FILL && self.filled.is_none() {
+            self.filled = Some(name.to_string());
+        }
+        if pos != Some(0) {
+            if let (Some(l), None, false) = (lsb, &self.found, kind == FILL) {
                 if let Some(other) = &self.open[usize::from(!l)] {
                     self.found = Some((other.clone(), name.to_string()));
+                }
+            }
+            // A value filling octets from their least significant bit
+            // shares one only with others laid out so.
+            let others: &[usize] = if kind == FILL {
+                &[0, 1, NO_ORDER]
+            } else {
+                &[FILL]
+            };
+            if self.fills && self.clash.is_none() {
+                if let Some(other) =
+                    others.iter().find_map(|k| self.open[*k].as_ref())
+                {
+                    self.clash = Some((other.clone(), name.to_string()));
                 }
             }
         }
@@ -609,13 +704,13 @@ impl Mix {
         // field's.
         let fresh = matches!((pos, bits), (Some(p), Some(b)) if p + b >= 8);
         if fresh || pos == Some(0) {
-            self.open = [None, None];
+            self.open = Default::default();
         }
         let end = pos.zip(bits).map(|(p, b)| (p + b).rem_euclid(8));
         if end == Some(0) {
-            self.open = [None, None];
-        } else if let Some(l) = lsb {
-            self.open[usize::from(l)] = Some(name.to_string());
+            self.open = Default::default();
+        } else {
+            self.open[kind] = Some(name.to_string());
         }
     }
 
@@ -625,7 +720,7 @@ impl Mix {
     /// # Arguments
     ///
     /// * `other` - The fields of the other way.
-    fn either(&mut self, other: &[Option<String>; 2]) {
+    fn either(&mut self, other: &[Option<String>; 4]) {
         for (mine, theirs) in self.open.iter_mut().zip(other) {
             if mine.is_none() {
                 mine.clone_from(theirs);
@@ -642,7 +737,7 @@ impl Mix {
     ///           when unknown.
     fn moved(&mut self, pos: Option<i64>) {
         if pos == Some(0) {
-            self.open = [None, None];
+            self.open = Default::default();
         }
     }
 }
@@ -664,6 +759,24 @@ fn lsb_of(e: &Encoding) -> Option<bool> {
         Encoding::String(s) => Some(s.lsb),
         Encoding::Binary(b) => Some(b.lsb),
         _ => None,
+    }
+}
+
+/// Says whether an encoding is laid out as [`Order::LeYamcs`], filling
+/// octets from their least significant bit.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+///
+/// # Returns
+///
+/// Whether it is.
+fn fills(e: &Encoding) -> bool {
+    match e {
+        Encoding::Int(i) => i.order == Order::LeYamcs,
+        Encoding::Float(f) => f.order == Order::LeYamcs,
+        _ => false,
     }
 }
 
@@ -903,7 +1016,7 @@ fn walk_aligned(
 ) -> Result<Option<i64>> {
     let m8 = |v: i64| v.rem_euclid(8);
     let (mut group, mut start) = (0i64, Some(0i64));
-    let mut start_open: [Option<String>; 2] = Default::default();
+    let mut start_open: [Option<String>; 4] = Default::default();
     for it in items {
         if let Item::Cond(c) = it {
             if c.group != 0 {
@@ -966,7 +1079,7 @@ fn walk_aligned(
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
             Item::Fixed(f) if f.varies() => {
-                mix.field(pos, None, None, "");
+                mix.field(pos, None, None, false, "");
                 pos = None;
             }
             Item::Transform(t) => {
@@ -982,12 +1095,14 @@ fn walk_aligned(
                 // A segment of a value read from its segments.
                 let s = s.get(recs);
                 let l = s.local.get(recs);
-                mix.field(pos, Some(s.bits), lsb_of(&l.vt().enc), &l.name);
+                let enc = &l.vt().enc;
+                let (lsb, fill) = (lsb_of(enc), fills(enc));
+                mix.field(pos, Some(s.bits), lsb, fill, &l.name);
                 pos = pos.map(|p| m8(p + s.bits));
             }
             other => {
                 let bits = own_bits(other, recs);
-                mix.field(pos, Some(bits), None, "");
+                mix.field(pos, Some(bits), None, false, "");
                 pos = pos.map(|p| m8(p + bits));
             }
         }
@@ -1073,7 +1188,7 @@ fn advance(
             if let (Count::Int(n), Some(g)) = (&e.count, gap) {
                 for _ in 0..*n {
                     pos = advance(&e.elem, pos, name, where_, recs, mix)?;
-                    mix.field(pos, Some(g), None, "");
+                    mix.field(pos, Some(g), None, false, "");
                     pos = pos.map(|p| m8(p + g));
                 }
                 return Ok(match pos {
@@ -1088,7 +1203,7 @@ fn advance(
             let before = mix.open.clone();
             let first = advance(&e.elem, pos, name, where_, recs, mix)?;
             let next = first.zip(gap).map(|(f, g)| m8(f + g));
-            mix.field(first, gap, None, "");
+            mix.field(first, gap, None, false, "");
             advance(&e.elem, next, name, where_, recs, mix)?;
             mix.either(&before);
             let step = match (first, gap, pos) {
@@ -1124,7 +1239,7 @@ fn advance(
                     _ => 0,
                 },
             };
-            mix.field(pos, fixed_bits(vt), lsb_of(e), name);
+            mix.field(pos, fixed_bits(vt), lsb_of(e), fills(e), name);
             Ok(pos.map(|p| m8(p + bits)))
         }
     }
@@ -1181,6 +1296,9 @@ impl super::Compiler<'_> {
         }
         let items = node.packet_items(&self.recs);
         check_rest_last(&items, where_, &self.recs)?;
+        if self.resolve.is("partial-byte-order", "lsb-first-fill") {
+            self.check_fills(&items, where_)?;
+        }
         if self.resolve.is("overlap", "reject")
             && may_overlap(&items, &self.recs)
         {
@@ -1220,6 +1338,54 @@ impl super::Compiler<'_> {
                 ),
             ),
             None => Ok(()),
+        }
+    }
+}
+
+impl super::Compiler<'_> {
+    /// Refuses a packet where a value laid out as `--resolve-open
+    /// partial-byte-order:lsb-first-fill` reads undefined 3 may share an
+    /// octet with anything not laid out so (see [`fill_clash`]), or, under
+    /// `unused-bits:must-be-zero`, a packet with such a value and bits no
+    /// entry occupies, which would be checked where the stream places
+    /// them, where such a value's bits may be.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The packet's items.
+    /// * `where_` - What it is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it is refused; as [`fill_clash`]'s.
+    fn check_fills(&self, items: &[Item], where_: &str) -> Result<()> {
+        let how = "--resolve-open partial-byte-order:lsb-first-fill fills";
+        match fill_clash(items, where_, &self.recs)? {
+            Some((a, Some(b))) => unsupported(format!(
+                "{where_}: {a} and {b} may share an octet, but {how} each \
+                 octet from its least significant bit, while anything else \
+                 is placed from the octet's most significant bit, so either \
+                 may overwrite the other's bits; such values may share \
+                 octets only with each other: make each run of them start \
+                 and end on an octet boundary, or give partial-byte-order \
+                 another reading"
+            )),
+            Some((a, None))
+                if self.resolve.is("unused-bits", "must-be-zero") =>
+            {
+                match unused_bits(items, &self.recs) {
+                    Some(what) => unsupported(format!(
+                        "{where_}: it may have {what}, bits no entry \
+                         occupies, which unused-bits:must-be-zero checks \
+                         where the stream places them, but {how} octets \
+                         from their least significant bit, so the bits \
+                         checked may be {a}'s: give unused-bits another \
+                         reading, or partial-byte-order another reading"
+                    )),
+                    None => Ok(()),
+                }
+            }
+            _ => Ok(()),
         }
     }
 }
