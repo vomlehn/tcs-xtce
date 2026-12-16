@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 169] = [
+pub const ISSUES: [Issue; 170] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -497,6 +497,10 @@ pub const ISSUES: [Issue; 169] = [
     // 1): refused, or fitted to the size that value has when the initial
     // values are set, or kept whole where encoding computes the size.
     issue("initial-binary-size", &["reject", "current"]),
+    // A ParameterInstanceRef's negative instance (undefined 90): refused,
+    // or an earlier value of the parameter in the same packet, as tcs-xtce
+    // 0 read it. A history of values across packets is planned.
+    was("instance-past", &["reject", "in-packet"], &["in-packet"]),
     was(
         "instance-zero",
         &["reject", "last", "first-in-packet"],
@@ -1816,7 +1820,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 78] = [
+    const OLD_DEFAULTS: [(&str, &str); 79] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1860,6 +1864,7 @@ mod tests {
         ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
         ("included-assignment", "checked"),
+        ("instance-past", "in-packet"),
         ("instance-zero", "last"),
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),

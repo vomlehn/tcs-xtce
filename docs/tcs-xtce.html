@@ -4154,8 +4154,10 @@ SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-
 written, after checking that it fits the parameter's type; a
 duration as its <tt class="docutils literal">xs:duration</tt>. A parameter, container or
 SpaceSystem named that doesn't exist, a value that doesn't fit, a
-positive <tt class="docutils literal">instance</tt> (a value yet to come), or a percentage or
-change from a value that isn't a number, is refused. An algorithm's
+positive <tt class="docutils literal">instance</tt> (a value yet to come), a negative one unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:in-packet</span></tt> reports it as written
+(<a class="reference internal" href="#reading-undefined-90">reading-undefined-90</a>), or a percentage or change from a value that
+isn't a number, is refused. An algorithm's
 inputs, here and in a context's or a transmission constraint's
 condition, are those of its <tt class="docutils literal">InputSet</tt>, in order: a parameter it
 reads (an <tt class="docutils literal">InputParameterInstanceRef</tt>, named by its <tt class="docutils literal">inputName</tt>,
@@ -5010,7 +5012,9 @@ base lays out values or has criteria (see <a class="reference internal" href="#r
 <dd>A <tt class="docutils literal">ParameterInstanceRef</tt> (in a criterion, a size, a location or a
 calibrator) names the value of a parameter decoded last before it, its
 <tt class="docutils literal">instance</tt> 0. A negative <tt class="docutils literal">instance</tt> looks further back: -1 is the
-value decoded before that one, in the same packet. A packet that
+value decoded before that one, in the same packet, under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:in-packet</span></tt>; by default a negative
+<tt class="docutils literal">instance</tt> is refused (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). A packet that
 doesn't hold the value that many times before the reference, or a
 positive <tt class="docutils literal">instance</tt> (a value yet to come), is not supported, since
 that value would come from another packet. Instance 0 is the last
@@ -5198,6 +5202,14 @@ context's run pauses or starts again while another context applies
 (<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses
 an alarm the readings differ on and <tt class="docutils literal"><span class="pre">one-count</span></tt> keeps one count per
 parameter. Evidence: none; not core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:history</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a> in which a negative <tt class="docutils literal">instance</tt> is a value of the
+parameter received before, in an earlier packet. It needs each such
+parameter's recent values kept, as many as its most negative
+<tt class="docutils literal">instance</tt> asks, in room sized when the mission is read. Until
+then, <tt class="docutils literal"><span class="pre">instance-past:reject</span></tt> refuses a negative <tt class="docutils literal">instance</tt> and
+<tt class="docutils literal"><span class="pre">in-packet</span></tt> reads it within the packet. Evidence: none; not core;
+cost: medium.</li>
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
 neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
 unsupported, or, with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, left out with a
@@ -5240,10 +5252,11 @@ supplies the function (see Custom algorithms).</li>
 <tt class="docutils literal">DecodingAlgorithm</tt>), are read and not acted on: when, in what
 order and on which thread algorithms run is the work of the system
 running them.</li>
-<li>Instances of values in other packets, and a size, count or
-calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a value yet to come
-(a positive <tt class="docutils literal">instance</tt>), or to an instance the packet doesn't
-hold before it.</li>
+<li>Instances of values in other packets, but for the reading of a
+negative <tt class="docutils literal">instance</tt> listed under <a class="reference internal" href="#not-implemented">Not implemented</a>, and a size,
+count or calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a value yet
+to come (a positive <tt class="docutils literal">instance</tt>), or to an instance the packet
+doesn't hold before it.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">EncodingAlgorithm</tt> is not used: streams
 only find frames.</li>
@@ -6928,7 +6941,7 @@ give too; that isn't a reading of its own, as it differs from
 <tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="89">
+<ol class="arabic" start="89">
 <li><p id="reading-undefined-89"><strong>A context's run of alarm samples while another context applies</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). tcs-xtce has no reading yet. The issue arises
 only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-context-count:count-per-context</span></tt>,
@@ -6947,8 +6960,31 @@ under <tt class="docutils literal"><span class="pre">context-run:reset</span></t
 context applies again. Both are tcs-xtce's own readings, as XTCE
 says nothing of it.</p>
 </li>
-</ol>
-<ol class="arabic simple" start="91">
+<li><p id="reading-undefined-90"><strong>What a negative</strong> <tt class="docutils literal">instance</tt> <strong>refers to</strong> (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>).
+Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:in-packet</span></tt>, tcs-xtce 0's
+reading, tcs-xtce's own, a negative <tt class="docutils literal">instance</tt> is an earlier value
+of the parameter in the same packet: -1 is the value decoded before
+instance 0 (which <tt class="docutils literal"><span class="pre">instance-zero</span></tt> places, <a class="reference internal" href="#reading-contradictory-28">reading-contradictory-28</a>),
+-2 the one before that, and so on, wherever a <tt class="docutils literal">ParameterInstanceRef</tt>
+is read in a packet (a criterion, a size, a count, a location, a
+calibrator's context); a packet that doesn't hold the value that many
+times before the reference is refused as unsupported. A
+<tt class="docutils literal">ParameterInstanceRef</tt> that a meta-command's verifiers,
+significances, constraints or conditions hold, outside any packet, is
+reported with its <tt class="docutils literal">instance</tt> as written, as tcs-xtce 0 reported it,
+for the system that runs them. <tt class="docutils literal"><span class="pre">instance-past:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give this reading too.</p>
+<p>By default tcs-xtce refuses every negative <tt class="docutils literal">instance</tt> as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:reject</span></tt>), as the readings differ on
+each: the Element Description's &quot;recorded values in the past&quot;
+(3.4.4, p. 3-18) may as well be values received in earlier packets.
+That reading, <tt class="docutils literal"><span class="pre">instance-past:history</span></tt>, is not implemented (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>). A positive <tt class="docutils literal">instance</tt>, a value yet to come, is
+refused as unsupported under every reading, the only choice: no
+reading is reasonable for a codec, as decoding a packet can't wait for
+a value that a later packet brings, and the Element Description says
+such an instance &quot;is not recommended&quot;.</p>
+</li>
 <li><p id="reading-undefined-91"><strong>A relative path not found from its own SpaceSystem</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:reject</span></tt>,
 tcs-xtce refuses as unsupported a relative path that doesn't start
@@ -9793,6 +9829,19 @@ the most significant end (<a class="reference external" href="xtce-issues.html#i
 are set, its own <tt class="docutils literal">initialValue</tt>, keeping its last bytes; or kept
 whole where encoding computes the size from its length (see
 <a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">instance-past</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ParameterInstanceRef</tt> of a negative <tt class="docutils literal">instance</tt> is refused as
+unsupported, as XTCE doesn't say what a recorded value in the past
+is (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">in-packet</span></tt></td>
+<td>It is an earlier value of the parameter in the same packet; outside
+a packet, in a meta-command's verifiers and conditions, it is
+reported as written. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">instance-zero</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

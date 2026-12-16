@@ -1168,7 +1168,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names nothing, or its instance is positive, a value
-    /// yet to come.
+    /// yet to come; unsupported if it is negative, under
+    /// `instance-past:reject`.
     pub(super) fn param_data(
         &mut self,
         r: &str,
@@ -1183,6 +1184,7 @@ impl<'a> Compiler<'a> {
                 r.trim()
             ));
         }
+        super::criteria::check_past(instance, r.trim(), where_, &self.resolve)?;
         // `--match-implementation system-parameters:yamcs`: a name under
         // `/yamcs/` that the documents don't define is one of Yamcs's own
         // system parameters, reported by its name alone.

@@ -3040,6 +3040,14 @@ impl Compiler<'_> {
                  value yet to come"
             ));
         }
+        if let R::P(p) = &r {
+            super::criteria::check_past(
+                instance,
+                p.parameter_ref.trim(),
+                where_,
+                &self.resolve,
+            )?;
+        }
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {

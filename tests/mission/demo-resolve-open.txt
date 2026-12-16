@@ -31,6 +31,7 @@ context-alarms:first-active
 fixed-string:field
 fixed-value-check:ignore
 included-assignment:checked
+instance-past:in-packet
 min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored

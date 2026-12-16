@@ -3870,8 +3870,10 @@ Verifiers and significance
    written, after checking that it fits the parameter's type; a
    duration as its ``xs:duration``. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
-   positive ``instance`` (a value yet to come), or a percentage or
-   change from a value that isn't a number, is refused. An algorithm's
+   positive ``instance`` (a value yet to come), a negative one unless
+   ``--resolve-open instance-past:in-packet`` reports it as written
+   (`reading-undefined-90`_), or a percentage or change from a value that
+   isn't a number, is refused. An algorithm's
    inputs, here and in a context's or a transmission constraint's
    condition, are those of its ``InputSet``, in order: a parameter it
    reads (an ``InputParameterInstanceRef``, named by its ``inputName``,
@@ -4731,7 +4733,9 @@ Instances
    A ``ParameterInstanceRef`` (in a criterion, a size, a location or a
    calibrator) names the value of a parameter decoded last before it, its
    ``instance`` 0. A negative ``instance`` looks further back: -1 is the
-   value decoded before that one, in the same packet. A packet that
+   value decoded before that one, in the same packet, under
+   ``--resolve-open instance-past:in-packet``; by default a negative
+   ``instance`` is refused (`undefined 90`_). A packet that
    doesn't hold the value that many times before the reference, or a
    positive ``instance`` (a value yet to come), is not supported, since
    that value would come from another packet. Instance 0 is the last
@@ -4927,6 +4931,14 @@ Low priority
      (`undefined 89`_). Until then, ``alarm-context-count:reject`` refuses
      an alarm the readings differ on and ``one-count`` keeps one count per
      parameter. Evidence: none; not core; cost: small.
+   * ``--resolve-open instance-past:history``, a reading of
+     `undefined 90`_ in which a negative ``instance`` is a value of the
+     parameter received before, in an earlier packet. It needs each such
+     parameter's recent values kept, as many as its most negative
+     ``instance`` asks, in room sized when the mission is read. Until
+     then, ``instance-past:reject`` refuses a negative ``instance`` and
+     ``in-packet`` reads it within the packet. Evidence: none; not core;
+     cost: medium.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -4966,10 +4978,11 @@ Not a codec's work
      ``DecodingAlgorithm``), are read and not acted on: when, in what
      order and on which thread algorithms run is the work of the system
      running them.
-   * Instances of values in other packets, and a size, count or
-     calibrator from a ``ParameterInstanceRef`` to a value yet to come
-     (a positive ``instance``), or to an instance the packet doesn't
-     hold before it.
+   * Instances of values in other packets, but for the reading of a
+     negative ``instance`` listed under `Not implemented`_, and a size,
+     count or calibrator from a ``ParameterInstanceRef`` to a value yet
+     to come (a positive ``instance``), or to an instance the packet
+     doesn't hold before it.
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
@@ -6793,6 +6806,33 @@ Alarms, algorithms and names
     under ``context-run:reset`` it starts again from zero each time its
     context applies again. Both are tcs-xtce's own readings, as XTCE
     says nothing of it.
+90. .. _reading-undefined-90:
+
+    **What a negative** ``instance`` **refers to** (`undefined 90`_).
+    Under ``--resolve-open instance-past:in-packet``, tcs-xtce 0's
+    reading, tcs-xtce's own, a negative ``instance`` is an earlier value
+    of the parameter in the same packet: -1 is the value decoded before
+    instance 0 (which ``instance-zero`` places, `reading-contradictory-28`_),
+    -2 the one before that, and so on, wherever a ``ParameterInstanceRef``
+    is read in a packet (a criterion, a size, a count, a location, a
+    calibrator's context); a packet that doesn't hold the value that many
+    times before the reference is refused as unsupported. A
+    ``ParameterInstanceRef`` that a meta-command's verifiers,
+    significances, constraints or conditions hold, outside any packet, is
+    reported with its ``instance`` as written, as tcs-xtce 0 reported it,
+    for the system that runs them. ``instance-past:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give this reading too.
+
+    By default tcs-xtce refuses every negative ``instance`` as unsupported
+    (``--resolve-open instance-past:reject``), as the readings differ on
+    each: the Element Description's "recorded values in the past"
+    (3.4.4, p. 3-18) may as well be values received in earlier packets.
+    That reading, ``instance-past:history``, is not implemented (see `Not
+    implemented`_). A positive ``instance``, a value yet to come, is
+    refused as unsupported under every reading, the only choice: no
+    reading is reasonable for a codec, as decoding a packet can't wait for
+    a value that a later packet brings, and the Element Description says
+    such an instance "is not recommended".
 
 91. .. _reading-undefined-91:
 
@@ -8521,6 +8561,8 @@ Alarms, algorithms and names
 .. _undefined 87: xtce-issues.html#undefined-87
 .. _undefined 88: xtce-issues.html#undefined-88
 .. _undefined 89: xtce-issues.html#undefined-89
+.. _undefined 90: xtce-issues.html#undefined-90
+
 .. _undefined 91: xtce-issues.html#undefined-91
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
@@ -9777,6 +9819,17 @@ The issues, each with its resolutions, the default first:
        are set, its own ``initialValue``, keeping its last bytes; or kept
        whole where encoding computes the size from its length (see
        `reading-incomplete-1`_).
+   * - ``instance-past``
+     - ``reject``
+     - A ``ParameterInstanceRef`` of a negative ``instance`` is refused as
+       unsupported, as XTCE doesn't say what a recorded value in the past
+       is (`undefined 90`_).
+   * -
+     - ``in-packet``
+     - It is an earlier value of the parameter in the same packet; outside
+       a packet, in a meta-command's verifiers and conditions, it is
+       reported as written. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
    * - ``instance-zero``
      - ``reject``
      - A ``ParameterInstanceRef`` of instance 0 to a value the packet holds more
