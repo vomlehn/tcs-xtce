@@ -5004,18 +5004,32 @@ High priority
      longer than its container: ``runtime-error`` would make decoding
      fail where the packet goes on after the container ends, and
      ``ignore-trailing`` would ignore the octets after it. It would have
-     no ``reject``, as any document can meet a longer packet. Until
-     then, decoding ignores them, as ``ignore-trailing`` would (see
-     `Known limitations`_). Evidence: none; core; cost: small.
+     no ``reject``, as any document can meet a longer packet. Once it is
+     built, ``runtime-error`` will be the default, replacing today's
+     leniency: until then, decoding ignores those octets, as
+     ``ignore-trailing`` would (see `Known limitations`_). Evidence:
+     none; core; cost: small.
    * ``--resolve-open check-encode``, for `undefined 93`_, who fills in
      an error check's field when encoding: ``reject`` would refuse to
      encode a container with an error check that names its field,
      ``compute`` would compute the check and write it into the field,
-     refusing a value given for it that differs, and ``caller-value`` would write the value the program gives. Until
-     then, encoding computes it, as ``compute`` would (see "Error
+     refusing a value given for it that differs, and ``caller-value``
+     would write the value the program gives. Until then, encoding
+     computes it, as ``compute`` would (see "Error
      detection" under `Supported XTCE`_): the generated code has no field
      for it, and the run-time codec refuses a value the program sets that
      differs from the one it computes. Evidence: none; core; cost: small.
+   * ``--resolve-open restriction-encode``, for `incomplete 7`_,
+     encoding a container whose ``RestrictionCriteria``, its own or a
+     base's, fixes values: ``reject`` would refuse to encode it,
+     ``fill-missing`` would set each fixed value the program doesn't give
+     and refuse one given that differs, and ``must-give`` would need every
+     fixed value given and refuse one that differs. Until then, encoding
+     does as ``fill-missing`` would: the generated code has no field for
+     a value a criterion fixes, and writes it as a constant, and the
+     run-time codec starts each such value at the one fixed and refuses
+     one the program sets that differs. Evidence: none; core; cost:
+     small.
    * ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
      ``InitRemainder`` is applied: ``reject`` would refuse a CRC whose
      ``InitRemainder`` isn't zero, ``direct-register`` would combine each
@@ -5024,20 +5038,21 @@ High priority
      followed by ``width`` zero bits. Until then, every CRC is computed as
      ``direct-register`` would. Evidence: none; core; cost: small.
    * ``--resolve-open signed-encoding``, for `contradictory 54`_:
-     ``reject`` would refuse an integer type whose ``signed`` disagrees
-     with its raw encoding under the Element Description's rule, such as
-     ``signed="false"`` with ``twosComplement``; ``keep-raw`` would take
+     ``reject`` would refuse an integer type where the readings give it
+     different values: where its ``signed`` disagrees with its raw
+     encoding under the Element Description's rule, such as
+     ``signed="false"`` with ``twosComplement``, and a raw value with its
+     top bit set can occur, as only there do ``keep-raw`` and ``wrap``
+     differ; ``keep-raw`` would take
      ``signed`` as only a hint and the value as the encoding's, so that an
      8-bit ``twosComplement`` ``FF`` is -1; and ``wrap`` would let the
      type's sign govern, reading the raw bits as unsigned for an unsigned
      type and as two's complement for a signed one, so that ``FF`` is 255
      for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is -1
-     for ``signed="true"``. Until then, an uncalibrated
-     value is the encoding's, as under ``keep-raw``, and ``signed`` gives
-     the range of a calibrated one (see `reading-contradictory-54`_).
-     Evidence: none refused now, though under ``reject`` 21 of the public
-     documents would be, for uncalibrated types with an ``unsigned``
-     encoding whose ``signed`` is left ``true``; core; cost: small.
+     for ``signed="true"``. Until then, an uncalibrated value is the
+     encoding's, as under ``keep-raw``, and ``signed`` gives the range of
+     a calibrated one (see `reading-contradictory-54`_). Evidence: none;
+     core; cost: small.
    * ``--resolve-open derived-encoding``, beside ``base-type-merge`` for
      `contradictory 9`_, for a data encoding under
      ``base-type-merge:table-rules``: ``reject`` would refuse a derived
@@ -8836,6 +8851,7 @@ Alarms, algorithms and names
 .. _incomplete 4: xtce-issues.html#incomplete-4
 .. _incomplete 5: xtce-issues.html#incomplete-5
 .. _incomplete 6: xtce-issues.html#incomplete-6
+.. _incomplete 7: xtce-issues.html#incomplete-7
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42

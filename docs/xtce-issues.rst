@@ -570,6 +570,10 @@ number leads to the issue itself.
      - How many bits binary data that isn't whole bytes occupies
      - Bit layout
      - `reading <tcs-xtce.html#reading-incomplete-6>`__
+   * - `7 <incomplete 7_>`__
+     - Encoding a container whose ``RestrictionCriteria`` fixes values
+     - Containers and streams
+     - `planned <tcs-xtce.html#not-implemented>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -3192,8 +3196,11 @@ tcs-xtce's reading: none yet. Planned, and not yet implemented, is
 ``--resolve-open trailing-data``, with the resolutions ``runtime-error``
 (decoding fails where the packet is longer than the container) and
 ``ignore-trailing`` (the octets after the container are ignored). It
-has no ``reject``, as any document can meet a longer packet. See `Not
-implemented in the manual <tcs-xtce.html#not-implemented>`__.
+has no ``reject``, as any document can meet a longer packet. Once it is
+built, ``runtime-error`` will be the default, replacing what tcs-xtce
+does now, which is to ignore those octets (see `Known limitations in
+the manual <tcs-xtce.html#known-limitations>`__). See `Not implemented
+in the manual <tcs-xtce.html#not-implemented>`__.
 
 .. _undefined 93:
 
@@ -4804,6 +4811,58 @@ Locations:
 
 tcs-xtce's reading: `incomplete 4 in the manual
 <tcs-xtce.html#reading-incomplete-4>`__.
+
+Containers and streams
+----------------------
+
+.. _incomplete 7:
+
+Incomplete 7: Encoding a container whose ``RestrictionCriteria`` fixes values
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A derived container's ``RestrictionCriteria``, such as an APID compared
+with ``==``, say which packets are that container when decoding. The
+Element Description says what they mean when a command is encoded: they
+are assertions, and the system finds the values that make them true.
+Nothing says the same of a telemetry container that is encoded, nor
+whether a value the program gives that differs from the one fixed is
+refused or replaced, nor whether the program must give each such value.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.3.1, "BaseContainer", p. 9: the
+  criteria identify a container from its base ("a constraint to identify
+  a SequenceContainer subtype"); 6.1.3.2.3, "CommandContainer", p. 15:
+  as for sequence containers, they "constrain the values of one or more
+  entries from the parent Container". Neither says how a container is
+  encoded.
+* XTCE 1.3 schema: ``BaseContainerType``'s ``RestrictionCriteria`` (line
+  447), its annotation (line 449): "the conditions that must evaluate to
+  true in order for this container to be an extension of the parent
+  container".
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.2.3.1, p. 9, and 6.1.3.2.3,
+  p. 15.
+* XTCE 1.2 schema: the same, ``BaseContainerType``'s
+  ``RestrictionCriteria`` (lines 410 and 412).
+* XTCE 1.1 specification: the same, 7.1.2.3.1, "BaseContainer", p. 10,
+  and 7.1.3.2.3, "CommandContainer", p. 16.
+* XTCE 1.1 schema: the ``RestrictionCriteria`` of a ``BaseContainer``
+  (lines 332 and 334, and 1286 and 1288): conditions that "must be true
+  for this Container to be 'this' subContainer type".
+* 660.1-G-2: 4.4.5.2.4.8, "RestrictionCriteria Element", p. 4-168: "In
+  CommandMetaData, RestrictionCriteria are assertions. The system
+  processes the expressions to determine which values will make the
+  expressions true." Nothing of telemetry, or of a value given.
+* 660.0-B-2: as XTCE 1.2, and through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+``--resolve-open restriction-encode``, with the resolutions ``reject``
+(encoding a container whose ``RestrictionCriteria``, its own or a
+base's, fixes a value is refused), ``fill-missing`` (the encoder sets
+each fixed value not given, and refuses one given that differs) and
+``must-give`` (every fixed value must be given, and one that differs is
+refused). tcs-xtce does as ``fill-missing`` would now. See `Not
+implemented in the manual <tcs-xtce.html#not-implemented>`__.
 
 Documents
 ---------
@@ -7025,9 +7084,11 @@ tcs-xtce's reading: `contradictory 54 in the manual
 <tcs-xtce.html#reading-contradictory-54>`__.
 
 Planned, and not yet implemented, is ``--resolve-open signed-encoding``,
-with the resolutions ``reject`` (an integer type whose ``signed``
-disagrees with its raw encoding under the Element Description's rule,
-such as ``signed="false"`` with ``twosComplement``, is refused),
+with the resolutions ``reject`` (an integer type is refused where the
+readings give it different values: where its ``signed`` disagrees with
+its raw encoding under the Element Description's rule, such as
+``signed="false"`` with ``twosComplement``, and a raw value with its top
+bit set can occur, as only there do ``keep-raw`` and ``wrap`` differ),
 ``keep-raw`` (``signed`` is only a hint, and the value is the
 encoding's: an 8-bit ``twosComplement`` ``FF`` is -1) and ``wrap`` (the
 type's sign governs: the raw bits are read as unsigned for an unsigned
