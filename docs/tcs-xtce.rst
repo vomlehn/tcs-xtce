@@ -7353,7 +7353,11 @@ Types and encodings
    ``IEEE754``, is refused as unsupported (``--resolve-open
    float-format-size:reject``, its only resolution), whatever the other
    options: no reasonable reading exists, as none of XTCE's documents
-   lays it out. Of the sizes
+   lays it out. That holds for a 64-bit ``MILSTD_1750A`` too, though the
+   Element Description says "Setting the value to 'non-32' is a workaround
+   for the MIL-1750A 48 bits" (4.3.2.2.5.7.3, p. 4-36), which could be
+   read as a 48-bit value described as a 64-bit field: no document says
+   where its 48 bits lie within the 64. Of the sizes
    it lays out, by default (``--resolve-open float-size:reject``) it
    refuses those the 1.3 schema's annotations on
    ``FloatEncodingSizeInBitsType`` say are "only valid" for other

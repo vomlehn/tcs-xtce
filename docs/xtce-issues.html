@@ -5784,7 +5784,11 @@ as 32 bits with ancillary data saying &quot;interpret as 80&quot;. Nothing says
 which 80-bit layout is meant, or which 64-bit DEC format. Some pairs of
 format and size have no layout in any of the documents: a 16-bit
 <tt class="docutils literal">MILSTD_1750A</tt>, the schema's &quot;vendor specific&quot; variation, a 48-bit
-<tt class="docutils literal">DEC</tt>, a 64-bit <tt class="docutils literal">TI</tt>, a 40-bit <tt class="docutils literal">IEEE754</tt>, and the like.</p>
+<tt class="docutils literal">DEC</tt>, a 64-bit <tt class="docutils literal">TI</tt>, a 40-bit <tt class="docutils literal">IEEE754</tt>, and the like. The
+Element Description also says &quot;Setting the value to 'non-32' is a
+workaround for the MIL-1750A 48 bits&quot;, which could be read as describing
+a 48-bit <tt class="docutils literal">MILSTD_1750A</tt> value as a 64-bit field, though nothing says
+where its 48 bits lie within the 64.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.1, &quot;ParameterTypeSet&quot;, p. 7:
@@ -5794,10 +5798,11 @@ format and size have no layout in any of the documents: a 16-bit
 (line 4064) of <tt class="docutils literal">FloatEncodingType</tt> (line 4122), six formats;
 <tt class="docutils literal">sizeInBits</tt> (lines 4069 and 4071): &quot;Not every number of bits is valid
 for each encoding method.&quot;; <tt class="docutils literal">FloatEncodingSizeInBitsType</tt> (line 4083):
-16 (lines 4085 and 4087), 32 (line 4090), 40 (line 4095, &quot;TI&quot;), 48 (line
-4100, &quot;MILSTD_1750A&quot;), 64 (line 4105, &quot;IEEE754_1985, IEEE754, DEC, and
-IBM&quot;), 80 (lines 4110 and 4112) and 128 (lines 4115 and 4117). No layout
-is named for 80 bits or for <tt class="docutils literal">DEC</tt>.</li>
+16 (lines 4085 and 4087), 32 (line 4090), 40 (line 4095, &quot;TI&quot;), 48
+(lines 4100 and 4102, &quot;48 bit encoding size is only valid in the case of
+MILSTD_1750A&quot;), 64 (line 4105, &quot;IEEE754_1985, IEEE754, DEC, and IBM&quot;), 80
+(lines 4110 and 4112) and 128 (lines 4115 and 4117). No layout is named
+for 80 bits or for <tt class="docutils literal">DEC</tt>.</li>
 <li>XTCE 1.2 specification: as XTCE 1.3, p. 7.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">FloatDataEncodingType</tt> (line 3810),
 <tt class="docutils literal">FloatEncodingSizeInBitsType</tt> (lines 3847 to 3881),
@@ -5812,7 +5817,8 @@ A.2, &quot;Schema Text&quot;, p. 61, reprints the 1.1 schema's two formats.</li>
 &quot;encoding Attribute&quot;, p. 4-36: &quot;Both IEEE-754 and MIL-1750A are supported.
 If another floating-point format is needed, BinaryEncoding is used&quot;;
 4.3.2.2.5.7.3, &quot;sizeInBits Attribute&quot;, p. 4-36: &quot;The sizeInBits attribute
-supports sizes 32, 64, or 128 bits.&quot;; 4.3.2.5.2, &quot;Uncalibrated
+supports sizes 32, 64, or 128 bits. Setting the value to 'non-32' is a
+workaround for the MIL-1750A 48 bits.&quot;; 4.3.2.5.2, &quot;Uncalibrated
 ParameterTypes&quot;, Table 4-8, &quot;Settings for Uncalibrated
 FloatParameterType&quot;, p. 4-113: a 128-bit float in 32 bits, ancillary data
 <tt class="docutils literal"><span class="pre">&#64;name=&quot;IEEE754_1985_EXTENDED&quot;</span></tt>, &quot;interpret as 80&quot;. Also 4.3.2.4.6.3,

@@ -5757,7 +5757,11 @@ as 32 bits with ancillary data saying "interpret as 80". Nothing says
 which 80-bit layout is meant, or which 64-bit DEC format. Some pairs of
 format and size have no layout in any of the documents: a 16-bit
 ``MILSTD_1750A``, the schema's "vendor specific" variation, a 48-bit
-``DEC``, a 64-bit ``TI``, a 40-bit ``IEEE754``, and the like.
+``DEC``, a 64-bit ``TI``, a 40-bit ``IEEE754``, and the like. The
+Element Description also says "Setting the value to 'non-32' is a
+workaround for the MIL-1750A 48 bits", which could be read as describing
+a 48-bit ``MILSTD_1750A`` value as a 64-bit field, though nothing says
+where its 48 bits lie within the 64.
 
 Locations:
 
@@ -5768,10 +5772,11 @@ Locations:
   (line 4064) of ``FloatEncodingType`` (line 4122), six formats;
   ``sizeInBits`` (lines 4069 and 4071): "Not every number of bits is valid
   for each encoding method."; ``FloatEncodingSizeInBitsType`` (line 4083):
-  16 (lines 4085 and 4087), 32 (line 4090), 40 (line 4095, "TI"), 48 (line
-  4100, "MILSTD_1750A"), 64 (line 4105, "IEEE754_1985, IEEE754, DEC, and
-  IBM"), 80 (lines 4110 and 4112) and 128 (lines 4115 and 4117). No layout
-  is named for 80 bits or for ``DEC``.
+  16 (lines 4085 and 4087), 32 (line 4090), 40 (line 4095, "TI"), 48
+  (lines 4100 and 4102, "48 bit encoding size is only valid in the case of
+  MILSTD_1750A"), 64 (line 4105, "IEEE754_1985, IEEE754, DEC, and IBM"), 80
+  (lines 4110 and 4112) and 128 (lines 4115 and 4117). No layout is named
+  for 80 bits or for ``DEC``.
 * XTCE 1.2 specification: as XTCE 1.3, p. 7.
 * XTCE 1.2 schema: the same, ``FloatDataEncodingType`` (line 3810),
   ``FloatEncodingSizeInBitsType`` (lines 3847 to 3881),
@@ -5786,7 +5791,8 @@ Locations:
   "encoding Attribute", p. 4-36: "Both IEEE-754 and MIL-1750A are supported.
   If another floating-point format is needed, BinaryEncoding is used";
   4.3.2.2.5.7.3, "sizeInBits Attribute", p. 4-36: "The sizeInBits attribute
-  supports sizes 32, 64, or 128 bits."; 4.3.2.5.2, "Uncalibrated
+  supports sizes 32, 64, or 128 bits. Setting the value to 'non-32' is a
+  workaround for the MIL-1750A 48 bits."; 4.3.2.5.2, "Uncalibrated
   ParameterTypes", Table 4-8, "Settings for Uncalibrated
   FloatParameterType", p. 4-113: a 128-bit float in 32 bits, ancillary data
   ``@name="IEEE754_1985_EXTENDED"``, "interpret as 80". Also 4.3.2.4.6.3,
