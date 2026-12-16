@@ -9,6 +9,7 @@ mod demo;
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::PathBuf;
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::{self, Decoded, Plan, Workspace};
@@ -151,7 +152,7 @@ fn alarm_text(
 #[test]
 fn vectors_decode_and_encode_as_the_generated_codecs_do() {
     let mut m = Mission::read_from_with(
-        [File::open(mission_file("demo.xtce")).unwrap()],
+        numbered([File::open(mission_file("demo.xtce")).unwrap()]),
         &demo::resolutions(),
     )
     .unwrap();
@@ -253,7 +254,7 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
 #[test]
 fn every_vector_packs_again_from_a_store() {
     let mut m = Mission::read_from_with(
-        [File::open(mission_file("demo.xtce")).unwrap()],
+        numbered([File::open(mission_file("demo.xtce")).unwrap()]),
         &demo::resolutions(),
     )
     .unwrap();

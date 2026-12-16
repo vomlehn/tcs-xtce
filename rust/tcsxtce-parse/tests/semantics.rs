@@ -5,6 +5,7 @@ mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, RunError, SetError};
 use tcsxtce_parse::packet::PacketError;
 use xtce::{mission, typed};
@@ -33,7 +34,8 @@ fn old() -> tcsxtce_parse::dynxtce::Resolutions {
 ///
 /// The mission.
 fn read(text: &str) -> Mission {
-    let m = Mission::read_from_with([text.as_bytes()], &old()).unwrap();
+    let m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &old()).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
 }
@@ -214,7 +216,7 @@ fn a_fixed_string_without_a_terminator_is_its_whole_field() {
 ///
 /// The messages, one a line.
 fn refusal(text: &str) -> String {
-    match Mission::read_from_with([text.as_bytes()], &old()) {
+    match Mission::read_from_with(numbered([text.as_bytes()]), &old()) {
         Ok(m) => m.unsupported().join("\n"),
         Err(e) => e.to_string(),
     }
@@ -557,7 +559,7 @@ fn string_constraints_are_refused_by_default() {
 #[test]
 fn commanding_behaviour_is_reported_without_a_warning() {
     let m = Mission::read_from_with(
-        [mission(
+        numbered([mission(
             "",
             r#"<MetaCommandSet><MetaCommand name="Go">
              <CommandContainer name="GoC"><EntryList/></CommandContainer>
@@ -569,7 +571,7 @@ fn commanding_behaviour_is_reported_without_a_warning() {
              <MetaCommandStep metaCommandRef="Go"/>
            </MetaCommandStepList></BlockMetaCommand></MetaCommandSet>"#,
         )
-        .as_bytes()],
+        .as_bytes()]),
         &old(),
     )
     .unwrap();
@@ -713,10 +715,11 @@ fn a_check_wider_than_its_field_is_refused_on_request() {
         "check-size:reject",
     ])
     .unwrap();
-    let msg = match Mission::read_from_with([text.as_bytes()], &reject) {
-        Ok(m) => m.unsupported().join("\n"),
-        Err(e) => e.to_string(),
-    };
+    let msg =
+        match Mission::read_from_with(numbered([text.as_bytes()]), &reject) {
+            Ok(m) => m.unsupported().join("\n"),
+            Err(e) => e.to_string(),
+        };
     assert!(
         msg.contains(
             "the 16-bit value of its CRC is larger than its 8-bit field K"
@@ -733,7 +736,7 @@ fn a_check_wider_than_its_field_is_refused_on_request() {
         "check-size:low-bits",
     ])
     .unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &low).unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &low).unwrap();
     assert_eq!(m.unsupported().join("\n"), "");
 }
 
@@ -970,7 +973,8 @@ fn a_value_too_large_is_cut_on_request() {
         "compare-range:truncate",
     ])
     .unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    let m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let y = m.parameter(m.top(), "/Sat/Y").unwrap();
@@ -1021,7 +1025,8 @@ fn an_argument_compares_raw_by_default_on_request() {
         let resolve =
             tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0, rule])
                 .unwrap();
-        let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+        let m = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
+            .unwrap();
         assert_eq!(m.unsupported(), Vec::<String>::new());
         let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
         let mut store = m.store();
@@ -1067,7 +1072,8 @@ fn a_float_is_compared_at_its_fields_precision_on_request() {
         let resolve =
             tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0, rule])
                 .unwrap();
-        let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+        let m = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
+            .unwrap();
         assert_eq!(m.unsupported(), Vec::<String>::new());
         let p = m.container(m.top(), "/Sat/P").unwrap();
         let mut scratch = m.scratch();
@@ -1098,7 +1104,8 @@ fn a_label_of_several_values_orders_by_its_first_on_request() {
         "enum-order:first-value",
     ])
     .unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    let m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let x = m.parameter(m.top(), "/Sat/X").unwrap();
@@ -1137,7 +1144,8 @@ fn a_one_bit_twos_complement_integer_holds_0_and_minus_1_on_request() {
         "signed-one-bit:twos",
     ])
     .unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    let m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let x = m.parameter(m.top(), "/Sat/X").unwrap();
@@ -1202,7 +1210,8 @@ fn overlapping_labels_take_the_first_on_request() {
     ])
     .unwrap();
     let m =
-        Mission::read_from_with([OVERLAPPING.as_bytes()], &resolve).unwrap();
+        Mission::read_from_with(numbered([OVERLAPPING.as_bytes()]), &resolve)
+            .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let x = m.parameter(m.top(), "/Sat/X").unwrap();
@@ -1217,7 +1226,7 @@ fn overlapping_labels_take_the_first_on_request() {
     // A value attribute given twice is still refused.
     let twice =
         OVERLAPPING.replace(r#"value="5" maxValue="20""#, r#"value="0""#);
-    let why = Mission::read_from_with([twice.as_bytes()], &resolve)
+    let why = Mission::read_from_with(numbered([twice.as_bytes()]), &resolve)
         .map(|m| m.unsupported().join("\n"))
         .unwrap_or_else(|e| e.to_string());
     assert!(why.contains("cannot be duplicated"), "{why}");

@@ -34,7 +34,8 @@ use crate::xml::XmlElement;
 
 use crate::dump::Shared;
 use crate::model::{
-    invalid, unsupported, Error, Hook, Key, Lit, Node, Result, VType,
+    invalid, unsupported, DocumentName, Error, Hook, Issue, Key, Lit, Location,
+    Node, Position, Reason, Result, VType,
 };
 use crate::pyfmt::repr;
 use crate::xml::{Lines, Pos};
@@ -905,7 +906,7 @@ pub struct Compiler<'a> {
     pub warnings: Vec<String>,
     /// Errors in the documents that `compile` refuses whatever
     /// `skip_unsupported` says, in the order found.
-    pub invalid: Vec<String>,
+    pub invalid: Vec<Issue>,
     /// Each CommandContainer's meta-command.
     pub mc_containers: HashMap<Key, Key>,
     /// The key of every SpaceSystem, for a Significance's
@@ -935,9 +936,9 @@ pub struct Compiler<'a> {
     /// Each document's name and lines, in the order of `roots`, for
     /// saying where in it something is; none, to say nothing of where.
     pub sources: Vec<SourceDocument>,
-    /// Where each node's definition is, as [`Compiler::place`] gives it,
-    /// by the node's index.
-    pub node_at: HashMap<usize, String>,
+    /// Where each node's definition is: its document's place in `roots`
+    /// and where its element starts, by the node's index.
+    pub node_at: HashMap<usize, (Option<usize>, Pos)>,
     /// The nodes compiled so far, by key (a message's after `message`).
     pub nodes: Table<Shared<Node>>,
     /// The nodes in the order they were finished.
@@ -950,7 +951,7 @@ pub struct Compiler<'a> {
     /// segment of, its sizeInBits, and what it is in, for `compile` to
     /// check against the container's size once every container is
     /// compiled.
-    pub container_segments: Vec<(String, Key, i64, String)>,
+    pub container_segments: Vec<(Option<Location>, Key, i64, String)>,
     /// The aggregate of each repeated container compiled so far.
     pub ctypes: HashMap<Key, Arc<VType>>,
     /// The first copy type compiled for each repeated container whose
@@ -1083,7 +1084,7 @@ impl<'a> Compiler<'a> {
         sources: Vec<SourceDocument>,
     ) -> Result<Self> {
         Self::set_up(roots, skip_unsupported, sources).map_err(|e| match e {
-            Error::Invalid(m) => issues_found(&[m.into()]),
+            Error::Invalid(m) => issues_found(&m.into_issues()),
             e => e,
         })
     }
@@ -1254,12 +1255,17 @@ impl<'a> Compiler<'a> {
                 }
             }
             // Listed as compile lists what it can't compile.
-            return unsupported(format!(
-                "unsupported XTCE constructs:\n  {}SpaceSystem {}: {}",
-                self.place(&d.space_system, ss.at),
-                qname(&d.space_system),
-                own_ancillary_text(&d.name, &d.within)
-            ));
+            return Err(Error::Unsupported(Reason::list(
+                UNSUPPORTED_HEADING,
+                vec![Issue::at(
+                    self.place(&d.space_system, ss.at),
+                    format!(
+                        "SpaceSystem {}: {}",
+                        qname(&d.space_system),
+                        own_ancillary_text(&d.name, &d.within)
+                    ),
+                )],
+            )));
         }
         Ok(())
     }
@@ -1291,12 +1297,13 @@ impl<'a> Compiler<'a> {
         if self.resolve.departs("element-namespace").is_some() {
             return Ok(());
         }
-        let found: Vec<String> = self
+        let found: Vec<Issue> = self
             .sources
             .iter()
-            .filter_map(|s| {
+            .enumerate()
+            .filter_map(|(i, s)| {
                 let f = s.foreign.as_ref()?;
-                Some(format!("{}: {}", s.spot(f.offset), f.message()))
+                Some(Issue::at(Some(s.location(i, f.offset)), f.message()))
             })
             .collect();
         if found.is_empty() {
@@ -1306,8 +1313,8 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Says where an element is, as `file: LINE:COLUMN`, the line and
-    /// column of its start tag, as the XML reader's errors give them.
+    /// Says where an element is: its document, and the line and column
+    /// of its start tag, as the XML reader's errors give them.
     ///
     /// # Arguments
     ///
@@ -1316,14 +1323,14 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The text, or nothing when it isn't known.
-    pub fn spot(&self, doc: Option<usize>, at: Pos) -> Option<String> {
-        let src = self.sources.get(doc?)?;
-        Some(src.spot(at.offset()?))
+    /// The place, or nothing when it isn't known.
+    pub fn spot(&self, doc: Option<usize>, at: Pos) -> Option<Location> {
+        let doc = doc?;
+        let src = self.sources.get(doc)?;
+        Some(src.location(doc, at.offset()?))
     }
 
-    /// Says where a definition is, as `file: LINE:COLUMN: `, to put
-    /// before a message.
+    /// Says where a definition is, for an issue about it.
     ///
     /// # Arguments
     ///
@@ -1333,10 +1340,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The text, or nothing when it isn't known.
-    pub fn place(&self, key: &[String], at: Pos) -> String {
+    /// The place, or nothing when it isn't known.
+    pub fn place(&self, key: &[String], at: Pos) -> Option<Location> {
         self.spot(self.doc_of(key), at)
-            .map_or_else(String::new, |s| s + ": ")
     }
 
     /// Makes the issue of a name given twice where XTCE allows it once,
@@ -1358,13 +1364,16 @@ impl<'a> Compiler<'a> {
         second: (Option<usize>, Pos),
         message: &str,
     ) -> Error {
-        let place = self
-            .spot(second.0, second.1)
-            .map_or_else(String::new, |s| s + ": ");
         let other = self
             .spot(first.0, first.1)
             .map_or_else(String::new, |s| format!(" (the other at {s})"));
-        Error::Invalid(format!("{place}{message}{other}").into())
+        Error::Invalid(
+            Issue::at(
+                self.spot(second.0, second.1),
+                format!("{message}{other}"),
+            )
+            .into(),
+        )
     }
 
     /// Notes why a node failed: an issue goes on `invalid`, saying
@@ -1390,12 +1399,16 @@ impl<'a> Compiler<'a> {
     ) -> Result<String> {
         match e {
             Error::Invalid(m) => {
-                let m: String = m.into();
                 let place = self.node_place(node);
-                self.invalid.push(format!("{place}{m}"));
-                Ok(m)
+                let text = m.as_str().to_string();
+                self.invalid.extend(
+                    m.into_issues()
+                        .into_iter()
+                        .map(|i| i.located(place.clone())),
+                );
+                Ok(text)
             }
-            e => self.caught(e),
+            e => self.caught(e).map(|r| r.as_str().to_string()),
         }
     }
 
@@ -1411,7 +1424,11 @@ impl<'a> Compiler<'a> {
     ///
     /// The error, saying where; a Cycle as it was.
     pub fn locate(&self, e: Error, key: &[String], at: Pos) -> Error {
-        prefixed(e, &self.place(key, at))
+        let place = self.place(key, at);
+        match e {
+            e @ Error::Cycle(_) => e,
+            e => e.map_reason(|r| r.located(place)),
+        }
     }
 
     /// Makes the error of a loop in the documents, saying where the
@@ -1427,7 +1444,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The Cycle.
     pub fn cycle(&self, key: &[String], at: Pos, message: &str) -> Error {
-        Error::Cycle(format!("{}{message}", self.place(key, at)))
+        Error::Cycle(Issue::at(self.place(key, at), message).into())
     }
 
     /// Records where the definition of a node is, for what is said of it.
@@ -1443,8 +1460,7 @@ impl<'a> Compiler<'a> {
         key: &[String],
         at: Pos,
     ) {
-        let place = self.place(key, at);
-        self.node_at.insert(node.index(), place);
+        self.node_at.insert(node.index(), (self.doc_of(key), at));
     }
 
     /// Says where the definition of a node is, as [`Compiler::place`]
@@ -1456,9 +1472,29 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The text, or nothing when it isn't known.
-    pub fn node_place(&self, node: &Shared<crate::model::Node>) -> &str {
-        self.node_at.get(&node.index()).map_or("", String::as_str)
+    /// The place, or nothing when it isn't known.
+    pub fn node_place(
+        &self,
+        node: &Shared<crate::model::Node>,
+    ) -> Option<Location> {
+        let &(doc, at) = self.node_at.get(&node.index())?;
+        self.spot(doc, at)
+    }
+
+    /// Says where the definition of each node is, as messages begin with
+    /// it, for what the run-time codec says of a node.
+    ///
+    /// # Returns
+    ///
+    /// The text, `NAME: LINE:COLUMN: `, by the node's index; none for a
+    /// node whose place isn't known.
+    pub fn node_places(&self) -> HashMap<usize, String> {
+        self.node_at
+            .iter()
+            .filter_map(|(&n, &(doc, at))| {
+                Some((n, format!("{}: ", self.spot(doc, at)?)))
+            })
+            .collect()
     }
 
     /// Sorts out an error caught where something the documents name is
@@ -1471,20 +1507,20 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// What an issue or something unsupported says, for what has it.
+    /// What an issue or something unsupported says, with where each is,
+    /// for what has it.
     ///
     /// # Errors
     ///
     /// Cycle, for a loop.
-    pub fn caught(&mut self, e: Error) -> Result<String> {
+    pub fn caught(&mut self, e: Error) -> Result<Reason> {
         match e {
-            Error::Unsupported(m) => Ok(m.into()),
+            Error::Unsupported(m) => Ok(m),
             Error::Invalid(m) => {
-                let m: String = m.into();
-                self.invalid.push(m.clone());
+                self.invalid.extend(m.issues().iter().cloned());
                 Ok(m)
             }
-            e @ Error::Cycle(_) => Err(e),
+            e => Err(e),
         }
     }
 
@@ -1890,16 +1926,19 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             let (path, r, at) = self.mc_refs.get(&last).unwrap().clone();
-            let m = format!(
-                "{}the MetaCommandRef {} in SpaceSystem {} names the \
-                 BlockMetaCommand {}: importing a block is not implemented",
+            let m = Issue::at(
                 self.place(&last, at),
-                repr(r),
-                qname(&path),
-                qname(&next)
+                format!(
+                    "the MetaCommandRef {} in SpaceSystem {} names the \
+                     BlockMetaCommand {}: importing a block is not \
+                     implemented",
+                    repr(r),
+                    qname(&path),
+                    qname(&next)
+                ),
             );
             if !self.skip_unsupported {
-                return unsupported(m);
+                return Err(Error::Unsupported(m.into()));
             }
             self.warn(format!("{m}; it is left out"));
         }
@@ -2745,10 +2784,10 @@ pub fn compile_documents(
 }
 
 /// A document the parser reads, as messages name it.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SourceDocument {
     /// Its name, such as its file's.
-    pub name: String,
+    pub name: DocumentName,
     /// Where each of its lines starts.
     pub lines: Lines,
     /// Its first element outside XTCE 1.3's namespace, if any.
@@ -2770,12 +2809,12 @@ impl SourceDocument {
     ///
     /// The description; its lines are those of the text the bytes decode
     /// to, as reading them found it, or none if they don't decode.
-    pub fn new(name: &str, text: &[u8]) -> SourceDocument {
+    pub fn new(name: DocumentName, text: &[u8]) -> SourceDocument {
         let lines = crate::xml::decode(text)
             .map(|d| Lines::new(d.text()))
             .unwrap_or_else(|_| Lines::new(""));
         SourceDocument {
-            name: name.to_string(),
+            name,
             lines,
             foreign: crate::namespace::first_foreign(text),
             origins: None,
@@ -2794,11 +2833,11 @@ impl SourceDocument {
     /// # Returns
     ///
     /// The description.
-    pub fn of(name: &str, doc: &crate::Document) -> SourceDocument {
+    pub fn of(name: DocumentName, doc: &crate::Document) -> SourceDocument {
         match doc.origins() {
             None => Self::new(name, doc.input().as_ref()),
             Some(o) => SourceDocument {
-                name: name.to_string(),
+                name,
                 lines: Lines::default(),
                 foreign: o.foreign().cloned(),
                 origins: Some(o.clone()),
@@ -2806,67 +2845,77 @@ impl SourceDocument {
         }
     }
 
-    /// Says where a place in the document is, as `file: LINE:COLUMN`, the
-    /// file it came from where includes were put in place.
+    /// Says where a place in the document is: the file it came from,
+    /// where includes were put in place, and its line and column there.
     ///
     /// # Arguments
     ///
-    /// * `offset` - The place, a byte offset into the document as read.
+    /// * `document` - The document's place in the order given, from 0.
+    /// * `offset`   - The place, a byte offset into the document as read.
     ///
     /// # Returns
     ///
-    /// The text.
-    pub fn spot(&self, offset: usize) -> String {
-        match &self.origins {
-            Some(o) => o.spot(offset),
-            None => {
-                let (line, column) = self.lines.at(offset);
-                format!("{}: {line}:{column}", self.name)
+    /// The place.
+    pub fn location(&self, document: usize, offset: usize) -> Location {
+        let (name, (line, column)) = match &self.origins {
+            Some(o) => {
+                let (file, name, at) = o.place(offset);
+                // The top file goes by the name the document was given.
+                (if file == 0 { self.name.clone() } else { name }, at)
             }
+            None => (self.name.clone(), self.lines.at(offset)),
+        };
+        Location {
+            document,
+            name,
+            position: Some(Position { line, column }),
         }
     }
 }
+
+/// The heading of the list of issues an [`Error::Invalid`] refuses the
+/// documents for.
+pub const ISSUES_HEADING: &str = "issues in the XTCE documents:";
+
+/// The heading of the list of what an [`Error::Unsupported`] refuses the
+/// documents for.
+pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 
 /// Makes the error that refuses issues in the documents, listing each
 /// once, in the order found.
 ///
 /// # Arguments
 ///
-/// * `errors` - What each says.
+/// * `errors` - The issues.
 ///
 /// # Returns
 ///
 /// The error.
-pub fn issues_found(errors: &[String]) -> Error {
+pub fn issues_found(errors: &[Issue]) -> Error {
     let mut seen = HashSet::new();
-    let errors: Vec<&str> = errors
+    let errors: Vec<Issue> = errors
         .iter()
-        .map(String::as_str)
-        .filter(|e| seen.insert(*e))
+        .filter(|e| seen.insert(e.to_string()))
+        .cloned()
         .collect();
-    Error::Invalid(
-        format!("issues in the XTCE documents:\n  {}", errors.join("\n  "))
-            .into(),
-    )
+    Error::Invalid(Reason::list(ISSUES_HEADING, errors))
 }
 
-/// Puts a place before what an issue or a refusal says.
+/// Puts text, such as what an issue is in, before what an issue or a
+/// refusal says, after where it is.
 ///
 /// # Arguments
 ///
-/// * `e`     - The error.
-/// * `place` - Where it is, as [`Compiler::place`] gives it.
+/// * `e`    - The error.
+/// * `text` - The text, such as `meta-command /Sat/C: Interlock: `.
 ///
 /// # Returns
 ///
-/// The error, saying where; a Cycle as it was.
-pub fn prefixed(e: Error, place: &str) -> Error {
+/// The error, saying it; a Cycle as it was.
+pub fn prefixed(e: Error, text: &str) -> Error {
     match e {
-        Error::Unsupported(m) => {
-            Error::Unsupported(format!("{place}{m}").into())
-        }
-        Error::Invalid(m) => Error::Invalid(format!("{place}{m}").into()),
-        e => e,
+        e @ Error::Cycle(_) => e,
+        e => e.map_reason(|r| r.prefixed(text)),
     }
 }
 

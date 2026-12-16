@@ -16,7 +16,7 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use tcsxtce_parse::compile::{Compiler, SourceDocument};
 use tcsxtce_parse::leap::LeapTable;
-use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::model::{DocumentName, Mission};
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::{dump, pyfmt, stages, Document};
 
@@ -674,7 +674,10 @@ fn main(
             });
         match read {
             Ok(d) => {
-                sources.push(SourceDocument::of(name, &d));
+                sources.push(SourceDocument::of(
+                    DocumentName::file(std::path::Path::new(name)),
+                    &d,
+                ));
                 docs.push(d)
             }
             Err(e) => return Err(fail(err, &format!("{name}: {e}"))),

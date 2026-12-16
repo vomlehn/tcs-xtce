@@ -5,6 +5,7 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions, RunError};
 
 /// Reads a mission into the run-time codec, its Unxor and Xor transforms
@@ -20,7 +21,8 @@ use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions, RunError};
 /// The mission.
 fn run_time(text: &str, resolve: &[&str]) -> Mission {
     let r = Resolutions::parse(resolve.iter().copied()).unwrap();
-    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let mut m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     // As many bytes as there are room for.
     let xor = |b: &[u8], out: &mut [u8]| {

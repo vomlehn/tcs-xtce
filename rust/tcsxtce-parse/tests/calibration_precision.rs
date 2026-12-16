@@ -4,6 +4,7 @@
 //! which only a build with the coremath-c feature can read.
 
 use tcsxtce::packet::{self as pk, MathOperator};
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 
 /// A mission whose one parameter, X, is an 8-bit raw value calibrated by
@@ -49,7 +50,8 @@ fn read(flags: &str) -> Result<Mission, String> {
         "calibrator-this:raw,calibrated-rounding:half-up",
     ])
     .unwrap();
-    Mission::read_from_with([DOC.as_bytes()], &r).map_err(|e| e.to_string())
+    Mission::read_from_with(numbered([DOC.as_bytes()]), &r)
+        .map_err(|e| e.to_string())
 }
 
 /// Decodes X from each raw value.

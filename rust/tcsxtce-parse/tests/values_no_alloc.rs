@@ -7,6 +7,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::dynxtce::{Datum, Mission};
 
@@ -42,7 +43,7 @@ fn values_encode_and_decode_without_allocating() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
     let m = Mission::read_from_with(
-        [File::open(path).unwrap()],
+        numbered([File::open(path).unwrap()]),
         &demo::resolutions(),
     )
     .unwrap();

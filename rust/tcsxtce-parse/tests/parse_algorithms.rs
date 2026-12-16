@@ -169,7 +169,7 @@ fn algorithms_that_cannot_be_evaluated_are_skipped() {
         assert!(n.algorithms.is_empty(), "{why}: {:?}", n.algorithms);
         assert_eq!(n.dropped.len(), 1, "{why}");
         assert!(
-            n.dropped[0].contains(why),
+            n.dropped[0].message.contains(why),
             "{:?} does not say {why:?}",
             n.dropped[0]
         );

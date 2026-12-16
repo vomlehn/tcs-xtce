@@ -8,8 +8,8 @@ use num_bigint::BigInt;
 use super::{qname, unqname, AlgorithmDef, Compiler};
 use crate::dump::Mut;
 use crate::model::{
-    invalid, stream_chain, stream_loop, unsupported, Error, HookInput, Key,
-    Result, Stream,
+    invalid, stream_chain, stream_loop, unsupported, Error, HookInput, Issue,
+    Key, Location, Result, Stream,
 };
 
 /// What a stream refers to, which `link_streams` resolves once every
@@ -435,9 +435,9 @@ impl Compiler<'_> {
     pub fn link_streams(
         &mut self,
         streams: &[(Mut<Stream>, StreamRefs)],
-        errors: &mut Vec<String>,
+        errors: &mut Vec<Issue>,
     ) -> Result<Vec<Mut<Stream>>> {
-        let mut bad: Vec<(String, String)> = Vec::new();
+        let mut bad: Vec<(String, Vec<Issue>)> = Vec::new();
         // Each StreamRef first, then each CustomStream's streams, so that a
         // CustomStream that decodes into a stream another one feeds is
         // found whatever order they are written in.
@@ -467,9 +467,15 @@ impl Compiler<'_> {
                         return two_sources(&where_, &tk, &key, &fk);
                     }
                     if target.same(st) {
-                        return Err(Error::Cycle(format!(
-                            "{place}{where_}: decodes into itself, a loop"
-                        )));
+                        return Err(Error::Cycle(
+                            Issue::at(
+                                place.clone(),
+                                format!(
+                                    "{where_}: decodes into itself, a loop"
+                                ),
+                            )
+                            .into(),
+                        ));
                     }
                     target.get_mut(&mut self.recs).feeder = Some(*st);
                     let e = refs.encoded.as_deref().unwrap();
@@ -492,13 +498,19 @@ impl Compiler<'_> {
             match linked {
                 Ok(()) => {}
                 Err(e) => {
-                    let m = self.caught(super::prefixed(e, &place))?;
-                    bad.push((key, m));
+                    let e = match e {
+                        // A loop says where it is already.
+                        e @ Error::Cycle(_) => e,
+                        e => e.map_reason(|r| r.located(place)),
+                    };
+                    let m = self.caught(e)?;
+                    bad.push((key, m.into_issues()));
                 }
             }
         }
-        let is_bad =
-            |bad: &[(String, String)], k: &str| bad.iter().any(|b| b.0 == k);
+        let is_bad = |bad: &[(String, Vec<Issue>)], k: &str| {
+            bad.iter().any(|b| b.0 == k)
+        };
         for (st, _) in streams {
             let mut seen: Vec<Mut<Stream>> = Vec::new();
             let mut s = Some(*st);
@@ -506,7 +518,7 @@ impl Compiler<'_> {
                 if let Some(i) = seen.iter().position(|o| o.same(&x)) {
                     let place = self.stream_place(&x.get(&self.recs).key);
                     let m = stream_loop(&seen[i..], &self.recs);
-                    return Err(Error::Cycle(format!("{place}{m}")));
+                    return Err(Error::Cycle(Issue::at(place, m).into()));
                 }
                 let xk = x.get(&self.recs).key.clone();
                 if is_bad(&bad, &xk) && !x.same(st) {
@@ -515,10 +527,13 @@ impl Compiler<'_> {
                         let place = self.stream_place(&sk);
                         bad.push((
                             sk.clone(),
-                            format!(
-                                "{place}stream {sk}: fed by {xk}, which is \
-                                 not supported"
-                            ),
+                            vec![Issue::at(
+                                place,
+                                format!(
+                                    "stream {sk}: fed by {xk}, which is not \
+                                     supported"
+                                ),
+                            )],
                         ));
                     }
                     break;
@@ -527,7 +542,7 @@ impl Compiler<'_> {
                 seen.push(x);
             }
         }
-        errors.extend(bad.iter().map(|b| b.1.clone()));
+        errors.extend(bad.iter().flat_map(|b| b.1.iter().cloned()));
         // Each stream after those that feed it, whose types it holds.
         let mut out: Vec<Mut<Stream>> = Vec::new();
         for (st, _) in streams {
@@ -551,12 +566,11 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The text, or nothing when it isn't known.
-    fn stream_place(&self, qkey: &str) -> String {
+    /// The place, or nothing when it isn't known.
+    fn stream_place(&self, qkey: &str) -> Option<Location> {
         let key = unqname(qkey);
-        self.streams.get(&key).map_or_else(String::new, |(_, s)| {
-            self.place(&key, super::mission::stream_at(s))
-        })
+        let (_, s) = self.streams.get(&key)?;
+        self.place(&key, super::mission::stream_at(s))
     }
 }
 

@@ -21,6 +21,7 @@ use support::{assert_compiles, have_cc, top, unhex};
 use tcs_xtce::emit::{c, python};
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::Mission;
 use xtce::{compile_with, try_compile_with, Options};
@@ -200,7 +201,7 @@ fn the_run_time_codec_lays_the_matches_over_one_another() {
 /// The mission.
 fn runtime() -> dynxtce::Mission {
     let r = Resolutions::parse(FLAGS.split(',')).unwrap();
-    dynxtce::Mission::read_from_with([doc().as_bytes()], &r)
+    dynxtce::Mission::read_from_with(numbered([doc().as_bytes()]), &r)
         .unwrap_or_else(|e| panic!("{FLAGS}: {e}"))
 }
 

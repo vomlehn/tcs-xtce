@@ -22,7 +22,9 @@ pub type Key = Vec<String>;
 pub type Int = BigInt;
 
 /// An error: a construct the parser does not support, an issue in the
-/// documents, or a loop in what it follows.
+/// documents, or a loop in what it follows. Each says where in the
+/// documents it is, where that is known, through its [`Reason`]'s
+/// [`Issue`]s.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
@@ -36,17 +38,353 @@ pub enum Error {
     /// A loop in something the parser follows: a chain of base types,
     /// containers or meta-commands that inherits from itself, or streams
     /// that feed one another. Always fatal.
-    Cycle(String),
+    Cycle(Reason),
 }
 
-/// What an [`Error::Unsupported`] or [`Error::Invalid`] says.
+/// What a document is called in messages: its file's path, standard
+/// input, or a name its reader chose. Copying one copies a reference to
+/// the text, not the text.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DocumentName(
+    /// The name as messages give it.
+    Arc<str>,
+);
+
+impl DocumentName {
+    /// Names a document as its reader chose.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn new(name: &str) -> DocumentName {
+        DocumentName(Arc::from(name))
+    }
+
+    /// Names a document read from a file by the file's path, as given.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn file(path: &std::path::Path) -> DocumentName {
+        DocumentName::new(&path.display().to_string())
+    }
+
+    /// Names a document read from standard input, as a command line's
+    /// `-` reads one.
+    ///
+    /// # Returns
+    ///
+    /// The name, `standard input`.
+    pub fn standard_input() -> DocumentName {
+        DocumentName::new("standard input")
+    }
+
+    /// Names a document by its place in the order given, for a reader
+    /// that has no name of its own to give.
+    ///
+    /// # Arguments
+    ///
+    /// * `index` - Its place, from 0.
+    ///
+    /// # Returns
+    ///
+    /// The name, `document N`, N counted from 1.
+    pub fn numbered(index: usize) -> DocumentName {
+        DocumentName::new(&format!("document {}", index + 1))
+    }
+
+    /// Gives the name as text.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for DocumentName {
+    fn from(name: &str) -> Self {
+        DocumentName::new(name)
+    }
+}
+
+impl From<String> for DocumentName {
+    fn from(name: String) -> Self {
+        DocumentName(Arc::from(name))
+    }
+}
+
+impl From<&String> for DocumentName {
+    fn from(name: &String) -> Self {
+        DocumentName::new(name)
+    }
+}
+
+impl From<&std::path::Path> for DocumentName {
+    fn from(path: &std::path::Path) -> Self {
+        DocumentName::file(path)
+    }
+}
+
+impl From<std::path::PathBuf> for DocumentName {
+    fn from(path: std::path::PathBuf) -> Self {
+        DocumentName::file(&path)
+    }
+}
+
+impl std::fmt::Display for DocumentName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Names each of a set of documents by its place in the order given, for
+/// a caller that has only their readers: `document 1`, `document 2` and
+/// so on, as [`DocumentName::numbered`] names them.
+///
+/// # Arguments
+///
+/// * `readers` - The documents' readers, in the order given.
+///
+/// # Returns
+///
+/// Each reader with its name, as the readers' functions take them.
+pub fn numbered<I: IntoIterator>(
+    readers: I,
+) -> impl Iterator<Item = (DocumentName, I::Item)> {
+    readers
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| (DocumentName::numbered(i), r))
+}
+
+/// A line and column in a document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Position {
+    /// The line, from 1.
+    pub line: usize,
+    /// The column, from 1, counted in characters, as
+    /// [`crate::xml::Lines::at`] counts them.
+    pub column: usize,
+}
+
+/// Where in the documents an issue is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Location {
+    /// The document, by its place in the order given, from 0.
+    pub document: usize,
+    /// The name of the file the place is in: the document's own, or, for a
+    /// place in a file an `xi:include` put in place, that file's.
+    pub name: DocumentName,
+    /// The line and column, or `None` for an issue about the document as
+    /// a whole, such as one that can't be read.
+    pub position: Option<Position>,
+}
+
+impl std::fmt::Display for Location {
+    /// Writes the place as messages give it: `NAME: LINE:COLUMN`, or
+    /// `NAME` alone with no line and column.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.position {
+            Some(p) => write!(f, "{}: {}:{}", self.name, p.line, p.column),
+            None => write!(f, "{}", self.name),
+        }
+    }
+}
+
+/// One thing an error says is wrong, and where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Issue {
+    /// Where it is, or `None` where that isn't known or it is about the
+    /// mission as a whole.
+    pub location: Option<Location>,
+    /// What is wrong, without where.
+    pub message: String,
+}
+
+impl Issue {
+    /// Makes an issue whose place isn't known.
+    ///
+    /// # Arguments
+    ///
+    /// * `message` - What is wrong.
+    ///
+    /// # Returns
+    ///
+    /// The issue.
+    pub fn new(message: impl Into<String>) -> Issue {
+        Issue {
+            location: None,
+            message: message.into(),
+        }
+    }
+
+    /// Makes an issue at a place, if the place is known.
+    ///
+    /// # Arguments
+    ///
+    /// * `location` - Where it is, or `None`.
+    /// * `message`  - What is wrong.
+    ///
+    /// # Returns
+    ///
+    /// The issue.
+    pub fn at(location: Option<Location>, message: impl Into<String>) -> Issue {
+        Issue {
+            location,
+            message: message.into(),
+        }
+    }
+
+    /// Says that the issue is at a place, before what it says. One that
+    /// already says where it is keeps that in its message, after the new
+    /// place, so that the message reads as it did.
+    ///
+    /// # Arguments
+    ///
+    /// * `location` - Where it is, or `None` to leave it as it is.
+    ///
+    /// # Returns
+    ///
+    /// The issue.
+    pub fn located(self, location: Option<Location>) -> Issue {
+        let Some(new) = location else {
+            return self;
+        };
+        let message = match self.location {
+            Some(old) => format!("{old}: {}", self.message),
+            None => self.message,
+        };
+        Issue {
+            location: Some(new),
+            message,
+        }
+    }
+
+    /// Puts text before what the issue says, after where it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text, such as `type /Sat/S: `.
+    ///
+    /// # Returns
+    ///
+    /// The issue.
+    pub fn prefixed(self, text: &str) -> Issue {
+        Issue {
+            location: self.location,
+            message: format!("{text}{}", self.message),
+        }
+    }
+}
+
+impl std::fmt::Display for Issue {
+    /// Writes the issue as messages give it: `NAME: LINE:COLUMN: MESSAGE`,
+    /// with as much of the place as is known.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.location {
+            Some(l) => write!(f, "{l}: {}", self.message),
+            None => f.write_str(&self.message),
+        }
+    }
+}
+
+impl ToTree for Issue {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
+        Tree::Str(self.to_string())
+    }
+}
+
+/// What an [`Error`] says: one issue, or a list of them under a heading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reason {
-    /// What it says.
+    /// The heading of a list, such as `issues in the XTCE documents:`;
+    /// `None` for one issue alone.
+    heading: Option<String>,
+    /// The issues, in the order found; one, for one alone.
+    issues: Vec<Issue>,
+    /// What it says, as [`Reason::render`] writes it.
     text: String,
 }
 
 impl Reason {
+    /// Makes a reason that lists issues under a heading, each on a line of
+    /// its own, indented.
+    ///
+    /// # Arguments
+    ///
+    /// * `heading` - The heading, such as `issues in the XTCE documents:`.
+    /// * `issues`  - The issues.
+    ///
+    /// # Returns
+    ///
+    /// The reason.
+    pub fn list(heading: &str, issues: Vec<Issue>) -> Reason {
+        Reason::of(Some(heading.to_string()), issues)
+    }
+
+    /// Makes a reason of one issue.
+    ///
+    /// # Arguments
+    ///
+    /// * `issue` - The issue.
+    ///
+    /// # Returns
+    ///
+    /// The reason.
+    pub fn one(issue: Issue) -> Reason {
+        Reason::of(None, vec![issue])
+    }
+
+    /// Makes a reason, writing what it says.
+    ///
+    /// # Arguments
+    ///
+    /// * `heading` - The heading of a list, or `None` for one issue.
+    /// * `issues`  - The issues.
+    ///
+    /// # Returns
+    ///
+    /// The reason.
+    fn of(heading: Option<String>, issues: Vec<Issue>) -> Reason {
+        let mut r = Reason {
+            heading,
+            issues,
+            text: String::new(),
+        };
+        r.render();
+        r
+    }
+
+    /// Writes what the reason says from its heading and issues.
+    fn render(&mut self) {
+        self.text = match &self.heading {
+            None => self
+                .issues
+                .iter()
+                .map(Issue::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Some(h) => {
+                let mut t = h.clone();
+                for i in &self.issues {
+                    t.push_str("\n  ");
+                    t.push_str(&i.to_string());
+                }
+                t
+            }
+        };
+    }
+
     /// Gives what it says.
     ///
     /// # Returns
@@ -55,11 +393,83 @@ impl Reason {
     pub fn as_str(&self) -> &str {
         &self.text
     }
+
+    /// Gives the issues it lists, or its one issue.
+    ///
+    /// # Returns
+    ///
+    /// The issues, in the order found.
+    pub fn issues(&self) -> &[Issue] {
+        &self.issues
+    }
+
+    /// Gives the heading of a list.
+    ///
+    /// # Returns
+    ///
+    /// The heading, or `None` for one issue alone.
+    pub fn heading(&self) -> Option<&str> {
+        self.heading.as_deref()
+    }
+
+    /// Takes the issues out.
+    ///
+    /// # Returns
+    ///
+    /// The issues, in the order found.
+    pub fn into_issues(self) -> Vec<Issue> {
+        self.issues
+    }
+
+    /// Says where each issue is, before what it says, as
+    /// [`Issue::located`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `location` - Where it is, or `None` to leave it as it is.
+    ///
+    /// # Returns
+    ///
+    /// The reason.
+    pub fn located(mut self, location: Option<Location>) -> Reason {
+        if location.is_none() {
+            return self;
+        }
+        self.issues = self
+            .issues
+            .into_iter()
+            .map(|i| i.located(location.clone()))
+            .collect();
+        self.render();
+        self
+    }
+
+    /// Puts text before what each issue says, after where it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text, such as `type /Sat/S: `.
+    ///
+    /// # Returns
+    ///
+    /// The reason.
+    pub fn prefixed(mut self, text: &str) -> Reason {
+        self.issues =
+            self.issues.into_iter().map(|i| i.prefixed(text)).collect();
+        self.render();
+        self
+    }
+}
+
+impl From<Issue> for Reason {
+    fn from(issue: Issue) -> Self {
+        Reason::one(issue)
+    }
 }
 
 impl From<String> for Reason {
     fn from(text: String) -> Self {
-        Reason { text }
+        Reason::one(Issue::new(text))
     }
 }
 
@@ -96,9 +506,43 @@ impl Error {
     ///
     /// Its message.
     pub fn message(&self) -> &str {
+        self.reason().as_str()
+    }
+
+    /// Gives what the error says, with where each issue is.
+    ///
+    /// # Returns
+    ///
+    /// Its reason.
+    pub fn reason(&self) -> &Reason {
         match self {
-            Error::Unsupported(m) | Error::Invalid(m) => m.as_str(),
-            Error::Cycle(m) => m,
+            Error::Unsupported(r) | Error::Invalid(r) | Error::Cycle(r) => r,
+        }
+    }
+
+    /// Gives the issues the error lists, or its one issue.
+    ///
+    /// # Returns
+    ///
+    /// The issues, in the order found.
+    pub fn issues(&self) -> &[Issue] {
+        self.reason().issues()
+    }
+
+    /// Changes what the error says, keeping its kind.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What makes the new reason from the old.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    pub fn map_reason(self, f: impl FnOnce(Reason) -> Reason) -> Self {
+        match self {
+            Error::Unsupported(r) => Error::Unsupported(f(r)),
+            Error::Invalid(r) => Error::Invalid(f(r)),
+            Error::Cycle(r) => Error::Cycle(f(r)),
         }
     }
 
@@ -110,14 +554,10 @@ impl Error {
     ///
     /// # Returns
     ///
-    /// The error, of the same kind, its message `where_: message`.
+    /// The error, of the same kind, its message `where_: message`, after
+    /// where in the documents it is.
     pub fn prefixed(self, where_: &str) -> Self {
-        let text = |m: &Reason| Reason::from(format!("{where_}: {m}"));
-        match self {
-            Error::Unsupported(m) => Error::Unsupported(text(&m)),
-            Error::Invalid(m) => Error::Invalid(text(&m)),
-            Error::Cycle(m) => Error::Cycle(format!("{where_}: {m}")),
-        }
+        self.map_reason(|r| r.prefixed(&format!("{where_}: ")))
     }
 
     /// Gives the name of the Python exception the error is.
@@ -3599,7 +4039,7 @@ pub struct Node {
     /// Why the alarms, alarm contexts and ValidityConditions it can't
     /// evaluate were dropped: compiling refuses them unless
     /// `skip_unsupported` is set.
-    pub dropped: Vec<String>,
+    pub dropped: Vec<Issue>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,
     /// The hooks decoding or encoding it calls.
@@ -4496,7 +4936,7 @@ pub fn stream_chain(
     let mut s = Some(*st);
     while let Some(x) = s {
         if let Some(i) = out.iter().position(|o| o.same(&x)) {
-            return Err(Error::Cycle(stream_loop(&out[i..], recs)));
+            return Err(Error::Cycle(stream_loop(&out[i..], recs).into()));
         }
         s = x.get(recs).feeder;
         out.push(x);

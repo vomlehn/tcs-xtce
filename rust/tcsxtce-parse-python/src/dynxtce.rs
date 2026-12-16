@@ -213,6 +213,134 @@ fn lookup_error(e: xd::LookupError) -> PyErr {
     PyLookupError::new_err(e.to_string())
 }
 
+/// One thing reading a mission found wrong, and where it is: an item of
+/// the `issues` of the exception reading raises.
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Issue {
+    /// The document it is in, by its place in the order given, from 0,
+    /// or `None` for an issue in no one document.
+    #[pyo3(get)]
+    document: Option<usize>,
+    /// The name of the file it is in: the document's own, or that of a
+    /// file an `xi:include` put in place; `None` with no document.
+    #[pyo3(get)]
+    name: Option<String>,
+    /// The line it is on, from 1, or `None` where it isn't on one.
+    #[pyo3(get)]
+    line: Option<usize>,
+    /// The column, from 1, counted in characters, or `None` where it
+    /// isn't on a line.
+    #[pyo3(get)]
+    column: Option<usize>,
+    /// What is wrong, without where.
+    #[pyo3(get)]
+    message: String,
+    /// What it says, with where: `NAME: LINE:COLUMN: MESSAGE`.
+    text: String,
+}
+
+#[pymethods]
+impl Issue {
+    /// Gives what the issue says, with where it is.
+    ///
+    /// # Returns
+    ///
+    /// `NAME: LINE:COLUMN: MESSAGE`, with as much of the place as is
+    /// known.
+    fn __str__(&self) -> String {
+        self.text.clone()
+    }
+
+    /// Gives the issue as Python writes it back.
+    ///
+    /// # Returns
+    ///
+    /// `Issue(...)` with its fields.
+    fn __repr__(&self) -> String {
+        format!(
+            "Issue(document={}, name={}, line={}, column={}, message={:?})",
+            opt(self.document),
+            self.name
+                .as_deref()
+                .map_or("None".into(), |n| format!("{n:?}")),
+            opt(self.line),
+            opt(self.column),
+            self.message
+        )
+    }
+}
+
+/// Writes a number that may be absent as Python does.
+///
+/// # Arguments
+///
+/// * `n` - The number, or `None`.
+///
+/// # Returns
+///
+/// It, or `None`.
+fn opt(n: Option<usize>) -> String {
+    n.map_or_else(|| "None".to_string(), |n| n.to_string())
+}
+
+/// Gives an issue to Python.
+///
+/// # Arguments
+///
+/// * `i` - The issue.
+///
+/// # Returns
+///
+/// It.
+fn py_issue(i: &xd::Issue) -> Issue {
+    let at = i.location.as_ref();
+    let pos = at.and_then(|l| l.position);
+    Issue {
+        document: at.map(|l| l.document),
+        name: at.map(|l| l.name.as_str().to_string()),
+        line: pos.map(|p| p.line),
+        column: pos.map(|p| p.column),
+        message: i.message.clone(),
+        text: i.to_string(),
+    }
+}
+
+/// Raises why a mission can't be read, with where: `InvalidError` for an
+/// issue in the documents, `ValueError` for the rest, either carrying
+/// `document`, `name`, `line` and `column`, its first issue's, and
+/// `issues`, a list of every [`Issue`].
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `e`  - Why.
+///
+/// # Returns
+///
+/// The exception, to raise.
+fn read_error(py: Python<'_>, e: &xd::Error) -> PyErr {
+    let err = match e {
+        xd::Error::Invalid(_) => InvalidError::new_err(e.to_string()),
+        _ => PyValueError::new_err(e.to_string()),
+    };
+    let issues: Vec<Issue> = e.issues().iter().map(py_issue).collect();
+    let first = issues.first().cloned();
+    let v = err.value(py);
+    let set = || -> PyResult<()> {
+        v.setattr("document", first.as_ref().and_then(|i| i.document))?;
+        v.setattr("name", first.as_ref().and_then(|i| i.name.clone()))?;
+        v.setattr("line", first.as_ref().and_then(|i| i.line))?;
+        v.setattr("column", first.as_ref().and_then(|i| i.column))?;
+        v.setattr("issues", issues)?;
+        Ok(())
+    };
+    match set() {
+        Ok(()) => err,
+        Err(other) => other,
+    }
+}
+
 /// A SpaceSystem of a mission.
 #[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -1068,6 +1196,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
+    /// * `py`                   - The Python interpreter.
     /// * `docs`                 - Each document's text, as `bytes` or
     ///                            `str`, in the order they build on one
     ///                            another.
@@ -1088,6 +1217,11 @@ impl Mission {
     ///                            from the TAI, GPS or J2000 epochs with, or
     ///                            `None` for the table built in;
     ///                            keyword-only.
+    /// * `names`                - The name messages give each document,
+    ///                            such as its file's path, one for each,
+    ///                            in the same order, or `None` to name
+    ///                            them `document 1` and so on;
+    ///                            keyword-only.
     ///
     /// # Returns
     ///
@@ -1097,17 +1231,22 @@ impl Mission {
     ///
     /// `InvalidError`, a `ValueError`, if the documents have an issue in
     /// them; `ValueError`, if a document can't be read or resolved
-    /// otherwise, or the leap-seconds.list isn't usable.
+    /// otherwise, either carrying `document`, `name`, `line`, `column` and
+    /// `issues`; `ValueError`, if the names aren't one for each document
+    /// or the leap-seconds.list isn't usable.
     #[new]
     #[pyo3(signature = (docs, resolve_open = None, *,
                         match_implementation = None,
-                        dynamic_allocations = false, leap_seconds = None))]
+                        dynamic_allocations = false, leap_seconds = None,
+                        names = None))]
     fn new(
+        py: Python<'_>,
         docs: Vec<Bound<'_, PyAny>>,
         resolve_open: Option<Vec<String>>,
         match_implementation: Option<Vec<String>>,
         dynamic_allocations: bool,
         leap_seconds: Option<String>,
+        names: Option<Vec<String>>,
     ) -> PyResult<Self> {
         let mut resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
@@ -1141,14 +1280,23 @@ impl Mission {
             dynamic_allocations,
             leap_seconds,
         };
-        let m =
-            xd::Mission::read_from_opts(texts.iter().map(|t| &t[..]), &opts)
-                .map_err(|e| match e {
-                    xd::Error::Invalid(_) => {
-                        InvalidError::new_err(e.to_string())
-                    }
-                    e => PyValueError::new_err(e.to_string()),
-                })?;
+        let names: Vec<xd::DocumentName> = match names {
+            None => (0..texts.len()).map(xd::DocumentName::numbered).collect(),
+            Some(n) if n.len() == texts.len() => {
+                n.iter().map(|n| xd::DocumentName::new(n)).collect()
+            }
+            Some(n) => {
+                return Err(PyValueError::new_err(format!(
+                    "{} names were given for {} documents: give one name \
+                     for each document, in the same order, or none",
+                    n.len(),
+                    texts.len()
+                )))
+            }
+        };
+        let docs = names.into_iter().zip(texts.iter().map(|t| &t[..]));
+        let m = xd::Mission::read_from_opts(docs, &opts)
+            .map_err(|e| read_error(py, &e))?;
         Ok(Mission { m: Arc::new(m) })
     }
 
@@ -2814,6 +2962,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Block>()?;
     m.add_class::<Slot>()?;
     m.add_class::<Type>()?;
+    m.add_class::<Issue>()?;
     m.add("PacketError", py.get_type::<PacketError>())?;
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
     m.add("InvalidError", py.get_type::<InvalidError>())?;

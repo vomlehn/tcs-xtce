@@ -12241,6 +12241,10 @@ typedef int32_t xtce_dyn_measured;
 
 /* A mission, which its streams keep alive while they exist. */
 typedef struct xtce_dyn_mission xtce_dyn_mission;
+/* Why a mission couldn't be read: each issue and where it is, and the
+ * whole message.  It is made only when reading fails, and freed with
+ * xtce_dyn_read_error_free; any number of threads may read it at once. */
+typedef struct xtce_dyn_read_error xtce_dyn_read_error;
 /* The current value of every slot of a mission. */
 typedef struct xtce_dyn_store xtce_dyn_store;
 /* A packet decoded and not yet committed. */
@@ -12388,6 +12392,21 @@ typedef struct xtce_dyn_result {
 	/* For such a value, its place among the scalars of the field, or
 	 * of the copy; 0 for the others. */
 	size_t member;
+	/* For a mission that couldn't be read, the document its first
+	 * issue is in, by its place in the order given, from 0; SIZE_MAX
+	 * for an issue in no one document, and for the other errors. */
+	size_t document;
+	/* The line of the document the first issue is on, from 1; 0 where
+	 * it isn't on one. */
+	size_t line;
+	/* The column, from 1, counted in characters; 0 where the issue
+	 * isn't on a line. */
+	size_t column;
+	/* For a mission that couldn't be read, the number of issues its
+	 * xtce_dyn_read_error holds; 0 for the others. */
+	size_t issues;
+	/* Room for what a later version adds; 0. */
+	uint64_t reserved[4];
 } xtce_dyn_result;
 
 /* What an xtce_dyn_result's value is: its `got_kind`. */
@@ -12532,6 +12551,8 @@ typedef struct xtce_dyn_result {
  * last input, a condition's node that isn't an algorithm, a verifier's
  * window of times, or an XTCE_DYN_CHECK_ code that isn't known. */
 #define XTCE_DYN_ERROR_NO_ALGORITHM_INPUT 51
+/* No issue of the xtce_dyn_read_error is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_ISSUE 52
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -12560,8 +12581,8 @@ typedef struct xtce_dyn_result {
  * field or node it is about if the mission is given.  A lookup's or a
  * document's message lacks the path and the reader's words, which the
  * result doesn't hold: the lookups' `why` gives the path and the places
- * tried, and xtce_dyn_mission_read's the reader's words.  It allocates
- * nothing; called as (r, m, buf, len).
+ * tried, and the xtce_dyn_read_error of reading a mission the reader's
+ * words.  It allocates nothing; called as (r, m, buf, len).
  *
  * @param r    The result.
  * @param m    The mission the call was given, or NULL.
@@ -12596,75 +12617,122 @@ size_t xtce_dyn_describe_in(const xtce_dyn_result* r,
 
 /* --- missions --- */
 
+/* A document to read, with the name messages give it. */
+typedef struct xtce_dyn_document {
+	/* Its name, such as its file's path, as UTF-8, or NULL to name it
+	 * "document N", N its place in the order given, from 1. */
+	const char* name;
+	/* Its text. */
+	xtce_bytes_ref text;
+} xtce_dyn_document;
+
+/* The `n` bytes at `p`, which isn't NULL, as a document named `name`, or
+ * NULL to number it. */
+#define XTCE_DYN_DOC(name, p, n) \
+	XTCE_LIT_(xtce_dyn_document, (name), XTCE_REF(p, n))
+
+/* Documents to read: `len` of them at `ptr`, which is never NULL. */
+typedef struct xtce_dyn_documents {
+	/* The first document. */
+	const xtce_dyn_document* ptr;
+	/* How many documents there are. */
+	size_t len;
+} xtce_dyn_documents;
+
+/* Where an issue of an xtce_dyn_read_error is, as
+ * xtce_dyn_read_error_issue gives it. */
+typedef struct xtce_dyn_issue {
+	/* The document it is in, by its place in the order given, from 0;
+	 * SIZE_MAX for an issue in no one document. */
+	size_t document;
+	/* The line it is on, from 1; 0 where it isn't on one. */
+	size_t line;
+	/* The column, from 1, counted in characters; 0 where it isn't on a
+	 * line. */
+	size_t column;
+	/* Room for what a later version adds; 0. */
+	uint64_t reserved[4];
+} xtce_dyn_issue;
+
 /** Reads and resolves a mission from documents in memory; called as
- * (docs, n, out, why), where `docs` is an array of `n` xtce_bytes_ref.
+ * (docs, n, out, err), where `docs` is an array of `n`
+ * xtce_dyn_document.  On failure the result holds the first issue's
+ * document, line and column, and the number of issues; *err, if `err`
+ * isn't NULL, every issue and the whole message.
  *
- * @param docs  The documents, in the order they build on one another.
+ * @param docs  The documents, with their names, in the order they build
+ *              on one another.
  * @param out   Where the mission goes, to free with
  *              xtce_dyn_mission_free; NULL on failure.
- * @param why   Where the reader's whole message goes on failure, which
- *              the result's codes can't hold, or NULL.
- * @return      Success, or XTCE_DYN_STATUS_READ. */
-xtce_dyn_result xtce_dyn_mission_read(xtce_bytes_refs docs,
+ * @param err   Where why it couldn't be read goes on failure, to free
+ *              with xtce_dyn_read_error_free, or NULL; NULL on success.
+ * @return      Success, XTCE_DYN_STATUS_ARGUMENT for a name that isn't
+ *              UTF-8, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read(xtce_dyn_documents docs,
 				      xtce_dyn_mission** out,
-				      xtce_parse_error* why);
-#define xtce_dyn_mission_read(docs, n, out, why)                          \
+				      xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read(docs, n, out, err)                          \
 	xtce_dyn_mission_read(                                            \
-		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)), (out),  \
-		(why))
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),      \
+		(out), (err))
 
 /** Reads and resolves a mission from documents in memory, resolving what
  * XTCE leaves open as --resolve-open does; called as (docs, n, resolve,
- * out, why).
+ * out, err).
  *
- * @param docs     The documents, in the order they build on one another.
+ * @param docs     The documents, with their names, in the order they
+ *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
  *                 `issue:resolution`, or NULL for the defaults.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
- * @param why      Where the reader's whole message goes on failure, which
- *                 the result's codes can't hold, or NULL.
+ * @param err      Where why it couldn't be read goes on failure, to free
+ *                 with xtce_dyn_read_error_free, or NULL; NULL on
+ *                 success.
  * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution that
  *                 isn't known, or XTCE_DYN_STATUS_READ. */
-xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
+xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_dyn_documents docs,
 					       const char* resolve,
 					       xtce_dyn_mission** out,
-					       xtce_parse_error* why);
-#define xtce_dyn_mission_read_resolved(docs, n, resolve, out, why)        \
+					       xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read_resolved(docs, n, resolve, out, err)        \
 	xtce_dyn_mission_read_resolved(                                   \
-		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
-		(resolve), (out), (why))
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),      \
+		(resolve), (out), (err))
 
 /** Reads and resolves a mission from documents in memory, with the
  * designations its setup makes; called as (docs, n, resolve, flags, out,
- * why).
+ * err).
  *
- * @param docs     The documents, in the order they build on one another.
+ * @param docs     The documents, with their names, in the order they
+ *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
  *                 `issue:resolution`, or NULL for the defaults.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
- * @param why      Where the reader's whole message goes on failure, which
- *                 the result's codes can't hold, or NULL.
+ * @param err      Where why it couldn't be read goes on failure, to free
+ *                 with xtce_dyn_read_error_free, or NULL; NULL on
+ *                 success.
  * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
  *                 flag that isn't known, or XTCE_DYN_STATUS_READ. */
-xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
+xtce_dyn_result xtce_dyn_mission_read_opts(xtce_dyn_documents docs,
 					   const char* resolve,
 					   uint32_t flags,
 					   xtce_dyn_mission** out,
-					   xtce_parse_error* why);
-#define xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)     \
+					   xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, err)     \
 	xtce_dyn_mission_read_opts(                                       \
-		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
-		(resolve), (flags), (out), (why))
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),      \
+		(resolve), (flags), (out), (err))
 
 /** Reads and resolves a mission from documents in memory, with the
  * designations its setup makes and the leap seconds that a date and time
  * written for a time counted from the TAI, GPS or J2000 epochs is
- * converted with; called as (docs, n, resolve, flags, leap, out, why).
+ * converted with; called as (docs, n, resolve, flags, leap, out, err).
  *
- * @param docs     The documents, in the order they build on one another.
+ * @param docs     The documents, with their names, in the order they
+ *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
  *                 `issue:resolution`, or NULL for the defaults.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
@@ -12672,29 +12740,31 @@ xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
  *                 IANA publish it, or NULL for the table built in.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
- * @param why      Where the reader's whole message goes on failure, which
- *                 the result's codes can't hold, or NULL.
+ * @param err      Where why it couldn't be read goes on failure, to free
+ *                 with xtce_dyn_read_error_free, or NULL; NULL on
+ *                 success.
  * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
  *                 flag that isn't known or a leap-seconds.list that isn't
  *                 usable (XTCE_DYN_ERROR_LEAP), or XTCE_DYN_STATUS_READ. */
-xtce_dyn_result xtce_dyn_mission_read_leap(xtce_bytes_refs docs,
+xtce_dyn_result xtce_dyn_mission_read_leap(xtce_dyn_documents docs,
 					   const char* resolve,
 					   uint32_t flags,
 					   const char* leap,
 					   xtce_dyn_mission** out,
-					   xtce_parse_error* why);
+					   xtce_dyn_read_error** err);
 #define xtce_dyn_mission_read_leap(docs, n, resolve, flags, leap, out,    \
-				   why)                                   \
+				   err)                                   \
 	xtce_dyn_mission_read_leap(                                       \
-		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
-		(resolve), (flags), (leap), (out), (why))
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),      \
+		(resolve), (flags), (leap), (out), (err))
 
 /** Reads and resolves a mission from documents in memory, as
  * xtce_dyn_mission_read_leap does, copying the departures from XTCE
  * another implementation makes that a --match-implementation value names;
- * called as (docs, n, resolve, matched, flags, leap, out, why).
+ * called as (docs, n, resolve, matched, flags, leap, out, err).
  *
- * @param docs     The documents, in the order they build on one another.
+ * @param docs     The documents, with their names, in the order they
+ *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
  *                 `issue:resolution`, or NULL for the defaults.
  * @param matched  A --match-implementation value: a comma-separated list
@@ -12704,24 +12774,99 @@ xtce_dyn_result xtce_dyn_mission_read_leap(xtce_bytes_refs docs,
  *                 IANA publish it, or NULL for the table built in.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
- * @param why      Where the reader's whole message goes on failure, which
- *                 the result's codes can't hold, or NULL.
+ * @param err      Where why it couldn't be read goes on failure, to free
+ *                 with xtce_dyn_read_error_free, or NULL; NULL on
+ *                 success.
  * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution,
  *                 departure (XTCE_DYN_ERROR_MATCH) or flag that isn't
- *                 known or a leap-seconds.list that isn't usable, or
- *                 XTCE_DYN_STATUS_READ. */
-xtce_dyn_result xtce_dyn_mission_read_match(xtce_bytes_refs docs,
+ *                 known, a name that isn't UTF-8 or a leap-seconds.list
+ *                 that isn't usable, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_match(xtce_dyn_documents docs,
 					    const char* resolve,
 					    const char* matched,
 					    uint32_t flags,
 					    const char* leap,
 					    xtce_dyn_mission** out,
-					    xtce_parse_error* why);
+					    xtce_dyn_read_error** err);
 #define xtce_dyn_mission_read_match(docs, n, resolve, matched, flags, leap, \
-				    out, why)                               \
+				    out, err)                               \
 	xtce_dyn_mission_read_match(                                        \
-		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),          \
-		(resolve), (matched), (flags), (leap), (out), (why))
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
+		(resolve), (matched), (flags), (leap), (out), (err))
+
+/** Gives the number of issues a read error holds.
+ *
+ * @param e  The read error.
+ * @return   The number, at least 1. */
+size_t xtce_dyn_read_error_issues(const xtce_dyn_read_error* e);
+
+/** Gives where an issue of a read error is; called as (e, index, out).
+ *
+ * @param e      The read error.
+ * @param index  The issue's place, from 0; the result's place is issue
+ *               0's.
+ * @param out    Where its document, line and column go.
+ * @return       Success, or XTCE_DYN_STATUS_ARGUMENT and
+ *               XTCE_DYN_ERROR_NO_ISSUE past the last issue, when nothing
+ *               is written. */
+xtce_dyn_result xtce_dyn_read_error_issue(const xtce_dyn_read_error* e,
+					  size_t index, xtce_dyn_issue* out);
+
+/** Writes the name of the file an issue of a read error is in into a
+ * buffer, as snprintf does: the document's name, or for a place in a file
+ * an xi:include put in place, that file's; empty for an issue in no one
+ * document.  Called as (e, index, buf, cap, len).
+ *
+ * @param e      The read error.
+ * @param index  The issue's place, from 0.
+ * @param buf    Where the name goes.
+ * @param len    Where the bytes the whole name takes go, without its NUL,
+ *               or NULL.
+ * @return       Success, or XTCE_DYN_STATUS_ARGUMENT and
+ *               XTCE_DYN_ERROR_NO_ISSUE past the last issue, when nothing
+ *               is written. */
+xtce_dyn_result xtce_dyn_read_error_name(const xtce_dyn_read_error* e,
+					 size_t index, xtce_bytes_mut buf,
+					 size_t* len);
+#define xtce_dyn_read_error_name(e, index, buf, cap, len) \
+	xtce_dyn_read_error_name((e), (index), XTCE_MUTN_(buf, cap), (len))
+
+/** Writes what an issue of a read error says into a buffer, as snprintf
+ * does, without where it is; called as (e, index, buf, cap, len).
+ *
+ * @param e      The read error.
+ * @param index  The issue's place, from 0.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the whole text takes go, without its NUL,
+ *               or NULL.
+ * @return       Success, or XTCE_DYN_STATUS_ARGUMENT and
+ *               XTCE_DYN_ERROR_NO_ISSUE past the last issue, when nothing
+ *               is written. */
+xtce_dyn_result xtce_dyn_read_error_message(const xtce_dyn_read_error* e,
+					    size_t index, xtce_bytes_mut buf,
+					    size_t* len);
+#define xtce_dyn_read_error_message(e, index, buf, cap, len) \
+	xtce_dyn_read_error_message((e), (index), XTCE_MUTN_(buf, cap), (len))
+
+/** Writes the whole of what a read error says into a buffer, as snprintf
+ * does: each issue, "NAME: LINE:COLUMN: MESSAGE" with as much of its
+ * place as is known, under a heading where there are several.  Called as
+ * (e, buf, cap, len).
+ *
+ * @param e    The read error.
+ * @param buf  Where the text goes.
+ * @param len  Where the bytes the whole text takes go, without its NUL,
+ *             or NULL.
+ * @return     Success. */
+xtce_dyn_result xtce_dyn_read_error_text(const xtce_dyn_read_error* e,
+					 xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_read_error_text(e, buf, cap, len) \
+	xtce_dyn_read_error_text((e), XTCE_MUTN_(buf, cap), (len))
+
+/** Frees a read error.
+ *
+ * @param e  The read error, or NULL. */
+void xtce_dyn_read_error_free(xtce_dyn_read_error* e);
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.
@@ -15753,11 +15898,30 @@ std::string text(F f) {
 	return s;
 }
 
+/* One thing reading a mission found wrong, and where it is, as an
+ * xtce_dyn_read_error holds it. */
+struct Issue {
+	/* The document it is in, by its place in the order given, from 0;
+	 * SIZE_MAX for an issue in no one document. */
+	std::size_t document = SIZE_MAX;
+	/* The name of the file it is in: the document's own, or that of a
+	 * file an xi:include put in place; empty with no document. */
+	std::string name;
+	/* The line it is on, from 1; 0 where it isn't on one. */
+	std::size_t line = 0;
+	/* The column, from 1, counted in characters; 0 where it isn't on a
+	 * line. */
+	std::size_t column = 0;
+	/* What is wrong, without where. */
+	std::string message;
+};
+
 /* Why a call failed: the C call's xtce_dyn_result, and, for a lookup
  * or a document that couldn't be read or written, the whole message the
  * call gave, which the result's codes can't hold: the path and the
  * places tried, or what the reader said, with the line and column it
- * is on.  A call that gives only an xtce_parse_error -- reading or
+ * is on; and, for a mission that couldn't be read, each issue and where
+ * it is.  A call that gives only an xtce_parse_error -- reading or
  * writing a tree, or a digest -- fails with XTCE_DYN_STATUS_READ and
  * XTCE_DYN_ERROR_READ, as reading a mission does. */
 class Error {
@@ -15779,6 +15943,40 @@ public:
 		: r_(r), detail_(e.message), line_(e.line),
 		  column_(e.column) {}
 
+	/** Wraps a failure to read a mission.
+	 *
+	 * @param r  The C call's result.
+	 * @param e  Why, as the call gave it, or nullptr. */
+	Error(const xtce_dyn_result& r, const xtce_dyn_read_error* e)
+		: r_(r), line_(r.line), column_(r.column) {
+		if (e == nullptr) return;
+		detail_ = text([&](char* b, std::size_t n) {
+			std::size_t len = 0;
+			xtce_dyn_read_error_text(e, b, n, &len);
+			return len;
+		});
+		std::size_t count = xtce_dyn_read_error_issues(e);
+		for (std::size_t i = 0; i < count; i++) {
+			xtce_dyn_issue at{};
+			xtce_dyn_read_error_issue(e, i, &at);
+			Issue issue;
+			issue.document = at.document;
+			issue.line = at.line;
+			issue.column = at.column;
+			issue.name = text([&](char* b, std::size_t n) {
+				std::size_t len = 0;
+				xtce_dyn_read_error_name(e, i, b, n, &len);
+				return len;
+			});
+			issue.message = text([&](char* b, std::size_t n) {
+				std::size_t len = 0;
+				xtce_dyn_read_error_message(e, i, b, n, &len);
+				return len;
+			});
+			issues_.push_back(std::move(issue));
+		}
+	}
+
 	/** Gives the C call's result.
 	 *
 	 * @return  The result. */
@@ -15793,6 +15991,27 @@ public:
 	 *
 	 * @return  An XTCE_DYN_ERROR_ code. */
 	int error() const noexcept { return r_.error; }
+
+	/** Gives the document a mission's first issue is in.
+	 *
+	 * @return  Its place in the order given, from 0, or SIZE_MAX for
+	 *          an issue in no one document and the other failures. */
+	std::size_t document() const noexcept { return r_.document; }
+
+	/** Gives the name of the file a mission's first issue is in.
+	 *
+	 * @return  The name, or empty when there is none. */
+	std::string_view name() const noexcept {
+		if (issues_.empty()) return {};
+		return issues_.front().name;
+	}
+
+	/** Gives each issue of a mission that couldn't be read, and where
+	 * it is.
+	 *
+	 * @return  The issues, in the order found; none for the other
+	 *          failures. */
+	const std::vector<Issue>& issues() const noexcept { return issues_; }
 
 	/** Gives the line of the document the failure is on.
 	 *
@@ -15839,6 +16058,7 @@ private:
 		r.status = XTCE_DYN_STATUS_READ;
 		r.error = XTCE_DYN_ERROR_READ;
 		r.at = SIZE_MAX;
+		r.document = SIZE_MAX;
 		return r;
 	}
 
@@ -15850,6 +16070,8 @@ private:
 	std::size_t line_ = 0;
 	/* The 1-based column of the document, or 0. */
 	std::size_t column_ = 0;
+	/* Each issue of a mission that couldn't be read, or none. */
+	std::vector<Issue> issues_;
 };
 
 /* What a call that can fail gives: a value, or why there is none. */
@@ -16160,24 +16382,39 @@ public:
 	 *                 may allocate while it runs.
 	 * @param matched  A --match-implementation value, or nullptr for
 	 *                 none.
-	 * @return         The mission, or why it couldn't be read. */
+	 * @param names    The name messages give each document, such as
+	 *                 its file's path, one for each in the same order;
+	 *                 none, or a nullptr, to name it "document N".
+	 * @return         The mission, or why it couldn't be read, with
+	 *                 each issue and where it is. */
 	static Result<Mission>
 	make(std::span<const std::string_view> docs,
 	     const char* resolve = nullptr,
 	     DynamicAllocations dynamic = DynamicAllocations::Off,
-	     const char* matched = nullptr) {
-		Docs d(docs);
+	     const char* matched = nullptr,
+	     std::span<const char* const> names = {}) {
+		std::vector<xtce_dyn_document> d;
+		for (std::size_t i = 0; i < docs.size(); i++)
+			d.push_back(XTCE_DYN_DOC(
+				i < names.size() ? names[i] : nullptr,
+				docs[i].empty() ? "" : docs[i].data(),
+				docs[i].size()));
+		/* The library's slices point somewhere, even when empty. */
+		xtce_dyn_document none = XTCE_DYN_DOC(nullptr, "", 0);
 		xtce_dyn_mission* m = nullptr;
-		xtce_parse_error why{};
+		xtce_dyn_read_error* e = nullptr;
 		std::uint32_t flags =
 			dynamic == DynamicAllocations::On
 				? XTCE_DYN_DYNAMIC_ALLOCATIONS
 				: 0;
 		xtce_dyn_result r = xtce_dyn_mission_read_match(
-			d.data(), d.size(), resolve, matched, flags, nullptr,
-			&m, &why);
-		if (r.status != XTCE_DYN_STATUS_OK)
-			return std::unexpected(Error(why, r));
+			d.empty() ? &none : d.data(), d.size(), resolve,
+			matched, flags, nullptr, &m, &e);
+		if (r.status != XTCE_DYN_STATUS_OK) {
+			Error err(r, e);
+			xtce_dyn_read_error_free(e);
+			return std::unexpected(std::move(err));
+		}
 		return Mission(m);
 	}
 

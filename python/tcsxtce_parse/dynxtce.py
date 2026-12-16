@@ -30,6 +30,23 @@ match_implementation=["element-namespace:yamcs"])`` copies another
 implementation's departures from XTCE as its ``--match-implementation``
 does.
 
+``Mission(docs, names=["sat.xtce"])`` gives each document the name
+messages give it, such as its file's path, one for each document in the
+same order; without it they are ``document 1``, ``document 2`` and so on.
+A mission that can't be read raises ``InvalidError`` for an issue in the
+documents, or ``ValueError`` otherwise, each carrying where its first
+issue is -- ``document`` (its place in the order given, from 0), ``name``,
+``line`` and ``column`` (from 1, counted in characters), each ``None``
+where it isn't known -- and ``issues``, a list of every ``Issue``, each
+with those attributes and its ``message``, without where.  ``str()`` of
+either gives it as ``NAME: LINE:COLUMN: MESSAGE``.
+
+    try:
+        Mission([text], names=["sat.xtce"])
+    except InvalidError as e:
+        for i in e.issues:
+            print(i.name, i.line, i.column, i.message)
+
 ``Mission(docs, leap_seconds=text)`` converts the dates and times
 written for times counted from the TAI, GPS or J2000 epochs with the
 leap seconds of ``text``, a ``leap-seconds.list`` as the IERS, NIST and
@@ -157,6 +174,7 @@ Store = _dynxtce.Store
 Scratch = _dynxtce.Scratch
 Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
+Issue = _dynxtce.Issue
 Space = _dynxtce.Space
 Node = _dynxtce.Node
 Block = _dynxtce.Block
@@ -168,6 +186,6 @@ UnsupportedError = _dynxtce.UnsupportedError
 InvalidError = _dynxtce.InvalidError
 SetError = _dynxtce.SetError
 
-__all__ = ["Block", "Deframer", "InvalidError", "Mission", "Monitor", "Node",
-           "PacketError", "Scratch", "SetError", "Slot", "Space", "Store",
-           "Type", "UnsupportedError", "ValueSpace"]
+__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Mission", "Monitor",
+           "Node", "PacketError", "Scratch", "SetError", "Slot", "Space",
+           "Store", "Type", "UnsupportedError", "ValueSpace"]

@@ -37,6 +37,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::model::DocumentName;
 use crate::namespace::{lookup, push_scope, Foreign};
 use crate::resolve::Resolutions;
 use crate::xml::{decode, unescape, Decoded, Error, Event, Lines, Reader, Tag};
@@ -99,7 +100,7 @@ impl Mode {
 struct Origin {
     /// Its name, as messages give it: the including file's directory
     /// joined with the `href`, or the top file's name as given.
-    name: String,
+    name: DocumentName,
     /// Where each of its lines starts.
     lines: Lines,
     /// The file that includes it and the byte offset of the
@@ -147,8 +148,8 @@ impl Origins {
         (p.file, p.offset + offset.saturating_sub(p.start))
     }
 
-    /// Says where a place in the expanded text is, as `file: LINE:COLUMN`
-    /// in the file it came from.
+    /// Says where a place in the expanded text is in the file it came
+    /// from.
     ///
     /// # Arguments
     ///
@@ -156,12 +157,15 @@ impl Origins {
     ///
     /// # Returns
     ///
-    /// The text.
-    pub fn spot(&self, offset: usize) -> String {
+    /// The file, by its place in the list of files, the top one 0; its
+    /// name; and the line and column there.
+    pub fn place(
+        &self,
+        offset: usize,
+    ) -> (usize, DocumentName, (usize, usize)) {
         let (file, local) = self.locate(offset);
         let f = &self.files[file];
-        let (line, column) = f.lines.at(local);
-        format!("{}: {line}:{column}", f.name)
+        (file, f.name.clone(), f.lines.at(local))
     }
 
     /// Gives the first element outside XTCE 1.3's namespace, as each
@@ -846,7 +850,7 @@ pub fn expand(
         chain: Vec::new(),
     };
     b.origins.files.push(Origin {
-        name: path.display().to_string(),
+        name: DocumentName::file(path),
         lines: Lines::new(doc.text()),
         included_at: None,
     });
@@ -964,7 +968,7 @@ impl Builder {
             let child = self.origins.files.len();
             let decoded = decode(&bytes);
             self.origins.files.push(Origin {
-                name: name.clone(),
+                name: DocumentName::from(name.as_str()),
                 lines: decoded
                     .as_ref()
                     .map_or_else(|_| Lines::new(""), |d| Lines::new(d.text())),

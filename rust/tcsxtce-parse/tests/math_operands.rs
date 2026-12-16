@@ -3,6 +3,7 @@
 
 mod xtce;
 
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 use xtce::{
     assert_invalid, assert_rejects, assert_unsupported, compile, mission,
@@ -213,7 +214,7 @@ fn a_checksum_field_is_an_operand_as_received() {
     // received, which a check that fails doesn't let through. The
     // ThisParameterOperand is Y's raw value (calibrator-this:raw).
     let m = Mission::read_from_with(
-        [checksum_operand_doc().as_bytes()],
+        numbered([checksum_operand_doc().as_bytes()]),
         &Resolutions::parse(["calibrator-this:raw,check-span:to-field,\
              calibrated-rounding:half-up"])
         .unwrap(),

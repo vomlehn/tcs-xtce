@@ -21,9 +21,10 @@ mod streams;
 mod values;
 mod wide;
 pub use crate::model::{
-    AlarmSuspension, AlgorithmInput, BlockStep, Condition, Constraint,
-    Interlock, Operand, ParamRef, ParameterToSet, Percent, Postfix, SetValue,
-    Significance, Verifier, Window,
+    numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
+    Constraint, DocumentName, Interlock, Issue, Location, Operand, ParamRef,
+    ParameterToSet, Percent, Position, Postfix, Reason, SetValue, Significance,
+    Verifier, Window,
 };
 pub use wide::{from_big, from_le_bytes, to_big, WideInt, WIDE_BYTES};
 
@@ -64,35 +65,77 @@ use crate::{Document, SpaceSystemType};
 /// mission that gave it out.
 static NEXT_MISSION: AtomicU64 = AtomicU64::new(1);
 
-/// Why a mission can't be read or resolved.
+/// Why a mission can't be read or resolved. Each kind holds a
+/// [`Reason`]: one [`Issue`], or a list of them, each saying where in the
+/// documents it is, where that is known.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Error {
-    /// A document isn't valid XTCE, or can't be read.
-    Read {
-        /// Which document, from 0, in the order given.
-        document: usize,
-        /// What is wrong, and where.
-        message: String,
-    },
+    /// A document isn't valid XTCE, or can't be read. Its one issue's
+    /// location names the document, and says the line and column where
+    /// the reader stopped, if it got that far.
+    Read(Reason),
     /// The mission uses something that isn't supported.
-    Unsupported(String),
+    Unsupported(Reason),
     /// The documents have an issue in them.
-    Invalid(String),
+    Invalid(Reason),
     /// The documents define something in terms of itself.
-    Cycle(String),
+    Cycle(Reason),
+}
+
+impl Error {
+    /// Gives what the error says, with where each issue is.
+    ///
+    /// # Returns
+    ///
+    /// Its reason.
+    pub fn reason(&self) -> &Reason {
+        match self {
+            Error::Read(r)
+            | Error::Unsupported(r)
+            | Error::Invalid(r)
+            | Error::Cycle(r) => r,
+        }
+    }
+
+    /// Gives the issues the error lists, or its one issue.
+    ///
+    /// # Returns
+    ///
+    /// The issues, in the order found.
+    pub fn issues(&self) -> &[Issue] {
+        self.reason().issues()
+    }
+
+    /// Makes the error of a document that can't be read.
+    ///
+    /// # Arguments
+    ///
+    /// * `document` - The document's place in the order given, from 0.
+    /// * `name`     - Its name.
+    /// * `e`        - What the reader said, at the line and column it
+    ///                stopped at, if it says one.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    fn read(document: usize, name: &DocumentName, e: crate::Error) -> Error {
+        let position = (e.line > 0).then_some(Position {
+            line: e.line,
+            column: e.column,
+        });
+        let location = Location {
+            document,
+            name: name.clone(),
+            position,
+        };
+        Error::Read(Issue::at(Some(location), e.message).into())
+    }
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Read { document, message } => {
-                write!(f, "document {}: {message}", document + 1)
-            }
-            Error::Unsupported(m) | Error::Invalid(m) | Error::Cycle(m) => {
-                f.write_str(m)
-            }
-        }
+        f.write_str(self.reason().as_str())
     }
 }
 
@@ -128,8 +171,8 @@ pub struct Options {
 impl From<ModelError> for Error {
     fn from(e: ModelError) -> Self {
         match e {
-            ModelError::Unsupported(m) => Error::Unsupported(m.into()),
-            ModelError::Invalid(m) => Error::Invalid(m.into()),
+            ModelError::Unsupported(m) => Error::Unsupported(m),
+            ModelError::Invalid(m) => Error::Invalid(m),
             ModelError::Cycle(m) => Error::Cycle(m),
         }
     }
@@ -1551,8 +1594,12 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `readers` - Each document, as anything that reads its text, in the
-    ///               order the mission's documents build on one another.
+    /// * `docs` - Each document, as its name and anything that reads its
+    ///            text, in the order the mission's documents build on one
+    ///            another. Messages give the name: a file's path
+    ///            ([`DocumentName::file`]), standard input
+    ///            ([`DocumentName::standard_input`]) or one of the caller's
+    ///            own; [`numbered`] names readers `document 1` and so on.
     ///
     /// # Returns
     ///
@@ -1561,14 +1608,16 @@ impl Mission {
     /// # Errors
     ///
     /// Read, if a document can't be read or isn't valid XTCE; Unsupported,
-    /// if the mission uses something that isn't supported; Cycle, if it
-    /// defines something in terms of itself.
-    pub fn read_from<I, R>(readers: I) -> Result<Mission, Error>
+    /// if the mission uses something that isn't supported; Invalid, if the
+    /// documents have an issue in them; Cycle, if they define something in
+    /// terms of itself.
+    pub fn read_from<I, N, R>(docs: I) -> Result<Mission, Error>
     where
-        I: IntoIterator<Item = R>,
+        I: IntoIterator<Item = (N, R)>,
+        N: Into<DocumentName>,
         R: std::io::Read,
     {
-        Self::read_from_opts(readers, &Options::default())
+        Self::read_from_opts(docs, &Options::default())
     }
 
     /// Reads and resolves a mission from its documents, resolving what
@@ -1576,8 +1625,8 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `readers` - Each document, as anything that reads its text, in the
-    ///               order the mission's documents build on one another.
+    /// * `docs`    - Each document, as its name and anything that reads
+    ///               its text, as [`Mission::read_from`] takes them.
     /// * `resolve` - How to resolve what XTCE leaves undefined, ambiguous or
     ///               contradictory.
     ///
@@ -1588,19 +1637,20 @@ impl Mission {
     /// # Errors
     ///
     /// As [`Mission::read_from`]'s.
-    pub fn read_from_with<I, R>(
-        readers: I,
+    pub fn read_from_with<I, N, R>(
+        docs: I,
         resolve: &Resolutions,
     ) -> Result<Mission, Error>
     where
-        I: IntoIterator<Item = R>,
+        I: IntoIterator<Item = (N, R)>,
+        N: Into<DocumentName>,
         R: std::io::Read,
     {
         let opts = Options {
             resolve: resolve.clone(),
             ..Options::default()
         };
-        Self::read_from_opts(readers, &opts)
+        Self::read_from_opts(docs, &opts)
     }
 
     /// Reads and resolves a mission from its documents, with the
@@ -1608,9 +1658,9 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `readers` - Each document, as anything that reads its text, in the
-    ///               order the mission's documents build on one another.
-    /// * `opts`    - How to read it.
+    /// * `docs` - Each document, as its name and anything that reads its
+    ///            text, as [`Mission::read_from`] takes them.
+    /// * `opts` - How to read it.
     ///
     /// # Returns
     ///
@@ -1619,16 +1669,18 @@ impl Mission {
     /// # Errors
     ///
     /// As [`Mission::read_from`]'s.
-    pub fn read_from_opts<I, R>(
-        readers: I,
+    pub fn read_from_opts<I, N, R>(
+        docs: I,
         opts: &Options,
     ) -> Result<Mission, Error>
     where
-        I: IntoIterator<Item = R>,
+        I: IntoIterator<Item = (N, R)>,
+        N: Into<DocumentName>,
         R: std::io::Read,
     {
-        let mut docs = Vec::new();
-        for (i, r) in readers.into_iter().enumerate() {
+        let mut read = Vec::new();
+        for (i, (name, r)) in docs.into_iter().enumerate() {
+            let name = name.into();
             let mut d = Document::new(SpaceSystemType::default());
             let mut bytes = crate::Buffer::new();
             // A document given so has no file, so includes are refused
@@ -1637,13 +1689,10 @@ impl Mission {
                 .load_from(r)
                 .map_err(|e| crate::Error::new(format!("read failed: {e}")))
                 .and_then(|_| d.load_at(bytes.as_bytes(), None, &opts.resolve))
-                .map_err(|e| Error::Read {
-                    document: i,
-                    message: e.to_string(),
-                })?;
-            docs.push(d);
+                .map_err(|e| Error::read(i, &name, e))?;
+            read.push((name, d));
         }
-        Self::from_documents_opts(&docs, opts)
+        Self::from_documents_opts(&read, opts)
     }
 
     /// Resolves a mission from documents already read. The mission keeps
@@ -1651,7 +1700,8 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs` - The documents, in the order they build on one another.
+    /// * `docs` - Each document with its name, as [`Mission::read_from`]
+    ///            takes them, in the order they build on one another.
     ///
     /// # Returns
     ///
@@ -1660,8 +1710,11 @@ impl Mission {
     /// # Errors
     ///
     /// Unsupported, if the mission uses something that isn't supported;
-    /// Cycle, if it defines something in terms of itself.
-    pub fn from_documents(docs: &[Document]) -> Result<Mission, Error> {
+    /// Invalid, if the documents have an issue in them; Cycle, if they
+    /// define something in terms of itself.
+    pub fn from_documents(
+        docs: &[(DocumentName, Document)],
+    ) -> Result<Mission, Error> {
         Self::from_documents_with(docs, &Resolutions::default())
     }
 
@@ -1670,7 +1723,8 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs`    - The documents, in the order they build on one another.
+    /// * `docs`    - Each document with its name, in the order they build
+    ///               on one another.
     /// * `resolve` - How to resolve what XTCE leaves undefined, ambiguous or
     ///               contradictory; [`Resolutions::parse`] reads it from
     ///               `--resolve-open` values.
@@ -1683,7 +1737,7 @@ impl Mission {
     ///
     /// As [`Mission::from_documents`]'s.
     pub fn from_documents_with(
-        docs: &[Document],
+        docs: &[(DocumentName, Document)],
         resolve: &Resolutions,
     ) -> Result<Mission, Error> {
         let opts = Options {
@@ -1698,7 +1752,8 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs` - The documents, in the order they build on one another.
+    /// * `docs` - Each document with its name, in the order they build on
+    ///            one another.
     /// * `opts` - How to read it.
     ///
     /// # Returns
@@ -1709,12 +1764,12 @@ impl Mission {
     ///
     /// As [`Mission::read_from_opts`]'s.
     pub fn from_documents_opts(
-        docs: &[Document],
+        docs: &[(DocumentName, Document)],
         opts: &Options,
     ) -> Result<Mission, Error> {
         let resolve = &opts.resolve;
         let roots: Vec<&SpaceSystemType> =
-            docs.iter().map(|d| &d.root).collect();
+            docs.iter().map(|(_, d)| &d.root).collect();
         let mut spaces = vec![Key::new()];
         for r in &roots {
             add_spaces(r, &[], &mut spaces);
@@ -1722,8 +1777,7 @@ impl Mission {
         let digest = Self::digest_of(docs)?;
         let sources = docs
             .iter()
-            .enumerate()
-            .map(|(i, d)| SourceDocument::of(&format!("document {}", i + 1), d))
+            .map(|(name, d)| SourceDocument::of(name.clone(), d))
             .collect();
         let mut c = Compiler::with_sources(roots, false, sources)?;
         c.resolve = resolve.clone();
@@ -1940,7 +1994,7 @@ impl Mission {
             (c.ids + 1) as usize,
             &c.hook_order,
             &c.recs,
-            &c.node_at,
+            &c.node_places(),
         );
         plan.check_unused = c.resolve.is("unused-bits", "must-be-zero");
         plan.check_fixed = c.resolve.is("fixed-value-check", "check");
@@ -2193,7 +2247,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs` - The documents.
+    /// * `docs` - The documents, with their names.
     ///
     /// # Returns
     ///
@@ -2203,13 +2257,10 @@ impl Mission {
     ///
     /// Read, if a document's bytes aren't XML the digest takes, such as
     /// one with a DOCTYPE.
-    fn digest_of(docs: &[Document]) -> Result<[u8; 16], Error> {
+    fn digest_of(docs: &[(DocumentName, Document)]) -> Result<[u8; 16], Error> {
         let mut texts: Vec<Vec<u8>> = Vec::new();
-        for (i, d) in docs.iter().enumerate() {
-            let read = |e: crate::Error| Error::Read {
-                document: i,
-                message: e.to_string(),
-            };
+        for (i, (name, d)) in docs.iter().enumerate() {
+            let read = |e: crate::Error| Error::read(i, name, e);
             if d.input().is_empty() {
                 let mut buf = crate::Buffer::new();
                 crate::to_xml(&d.root, crate::ROOT_ELEMENT, &mut buf, false)
@@ -2219,10 +2270,9 @@ impl Mission {
                 texts.push(d.input().as_bytes().to_vec());
             }
         }
-        crate::digest::digest_set_bytes(&texts).map_err(|e| Error::Read {
-            document: 0,
-            message: e.to_string(),
-        })
+        // Each document was taken alone, so what is left is the set's.
+        crate::digest::digest_set_bytes(&texts)
+            .map_err(|e| Error::Read(Issue::new(e.to_string()).into()))
     }
 
     /// Gives the mission's digest: the MD5 digest of what its documents

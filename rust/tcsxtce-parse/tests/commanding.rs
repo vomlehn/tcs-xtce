@@ -2,6 +2,7 @@
 //! Interlock, parameters to set and alarm suspensions, reported as data by
 //! the run-time codec.
 
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{
     AlgorithmInput, Condition, Mission, NodeId, Operand, Options, ParamRef,
     Percent, Postfix, SetValue, Window,
@@ -166,7 +167,7 @@ fn read(text: &str, resolve: &[&str]) -> Result<(Mission, NodeId), String> {
         resolve: resolutions(resolve),
         ..Options::default()
     };
-    let m = Mission::read_from_opts([text.as_bytes()], &opts)
+    let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
         .map_err(|e| e.to_string())?;
     let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
     Ok((m, cmd))
@@ -461,7 +462,8 @@ fn yamcs_verifiers(text: &str) -> Vec<String> {
         resolve,
         ..Options::default()
     };
-    let m = Mission::read_from_opts([text.as_bytes()], &opts).unwrap();
+    let m =
+        Mission::read_from_opts(numbered([text.as_bytes()]), &opts).unwrap();
     let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
     names(&m, cmd)
 }
@@ -507,7 +509,8 @@ fn yamcs_keeps_the_first_verifier_of_each_stage_from_the_root_down() {
             ..Options::default()
         };
         let text = doc(&base, &cmd);
-        let m = Mission::read_from_opts([text.as_bytes()], &opts).unwrap();
+        let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
+            .unwrap();
         let c = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
         (m, c)
     };
@@ -951,7 +954,8 @@ fn yamcs_system_parameters_are_names_on_request() {
         resolve,
         ..Options::default()
     };
-    let m = Mission::read_from_opts([text.as_bytes()], &opts).unwrap();
+    let m =
+        Mission::read_from_opts(numbered([text.as_bytes()]), &opts).unwrap();
     let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
     assert_eq!(
         m.verifiers(cmd)[0].condition,
@@ -966,10 +970,13 @@ fn yamcs_system_parameters_are_names_on_request() {
     );
     // A name outside /yamcs/ is still unresolved.
     let other = simple("Accepted", "A", 1).replace("/Sat/T", "/Sat/Nope");
-    let e = Mission::read_from_opts([doc("", &set(&other)).as_bytes()], &opts)
-        .err()
-        .unwrap()
-        .to_string();
+    let e = Mission::read_from_opts(
+        numbered([doc("", &set(&other)).as_bytes()]),
+        &opts,
+    )
+    .err()
+    .unwrap()
+    .to_string();
     assert!(e.contains("Nope"), "{e}");
 }
 

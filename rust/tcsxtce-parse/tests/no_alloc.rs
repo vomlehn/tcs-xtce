@@ -17,6 +17,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
@@ -67,7 +68,7 @@ fn mission_file(name: &str) -> PathBuf {
 #[test]
 fn packets_unpack_and_pack_without_allocating() {
     let mut m = Mission::read_from_with(
-        [File::open(mission_file("demo.xtce")).unwrap()],
+        numbered([File::open(mission_file("demo.xtce")).unwrap()]),
         &demo::resolutions(),
     )
     .unwrap();
@@ -268,7 +269,7 @@ fn raw_values_pack_without_allocating() {
         "calibrated-rounding:half-up",
     ])
     .unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let slot = |name| m.entry(p, name).unwrap();
     let (rs, ns, ws, us) = (slot("R"), slot("N"), slot("W"), slot("U"));
@@ -359,7 +360,7 @@ fn many_outputs_derive_without_allocating() {
         ),
         "",
     );
-    let mut m = Mission::read_from([text.as_bytes()]).unwrap();
+    let mut m = Mission::read_from(numbered([text.as_bytes()])).unwrap();
     // Each output j is X + j.
     let many = Algorithm::outputs(|x, out: &mut [f64]| {
         let Some(Datum::Int(v)) = x.get(0) else {
@@ -430,7 +431,7 @@ fn unbounded_values_grow_only_with_dynamic_allocations() {
             ..Options::default()
         };
         Mission::read_from_opts(
-            [File::open(mission_file("unbounded.xtce")).unwrap()],
+            numbered([File::open(mission_file("unbounded.xtce")).unwrap()]),
             &opts,
         )
         .unwrap()
