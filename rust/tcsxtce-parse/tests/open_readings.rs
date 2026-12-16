@@ -9,9 +9,9 @@
 //! whole bytes (`partial-bit-order`), what bitOrder reverses in one that is
 //! (`bit-order-scope`), a least significant bit first string or binary
 //! data (`string-bit-order`), binary data that isn't whole bytes
-//! (`binary-partial`), how many bits such data occupies (`binary-span`,
-//! and Yamcs's departure from it), fields of different bitOrder in one
-//! byte (`mixed-bit-order`) and a little-endian value of more than 64
+//! (`binary-partial`), how many bits such data occupies (`binary-span`),
+//! fields of different bitOrder in one byte (`mixed-bit-order`) and a
+//! little-endian value of more than 64
 //! bits read as space_packet_parser does
 //! (`partial-byte-order:padded-bytes-reversed`): each default refusal, and each
 //! other reading's effect on the run-time codec. Points with no reading to
@@ -1263,22 +1263,6 @@ fn binary_span_places_what_follows() {
     let m = runtime(&text, "binary-span:whole-bytes,unused-bits:must-be-zero");
     let got = unpacked_xy(&m, &set).unwrap_err();
     assert!(got.contains("no entry occupies") && got.contains("aren't zero"));
-}
-
-#[test]
-fn binary_span_yamcs_refuses_what_it_would_lose() {
-    // --match-implementation binary-span:yamcs: Yamcs reads and writes
-    // the 12 bits' whole byte alone, AB, losing the last 4 bits, C, so
-    // the run-time codec refuses the value rather than copy it.
-    let text = spanned(true, "");
-    let mut r =
-        tcsxtce_parse::resolve::Resolutions::parse([xtce::TCSXTCE_0]).unwrap();
-    r.match_implementations(["binary-span:yamcs"]).unwrap();
-    let got =
-        tcsxtce_parse::dynxtce::Mission::read_from_with([text.as_bytes()], &r)
-            .map(|m| m.unsupported().join("\n"))
-            .unwrap_or_else(|e| e.to_string());
-    assert!(got.contains("would lose the value's last 4 bits"), "{got}");
 }
 
 #[test]

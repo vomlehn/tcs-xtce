@@ -3479,8 +3479,10 @@ value through a calibrator, decoded into an integer type or encoded
 through the inverse calibrator into an integer encoding, is rounded
 half up, towards +infinity (Java's <tt class="docutils literal">Math.round</tt>: 2.5 is 3, -2.5 is
 -2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt> does. A float encoded in an
-integer encoding without a calibrator is truncated towards zero (2.7
+as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt> does; a time's units, <tt class="docutils literal">scale</tt>
+and <tt class="docutils literal">offset</tt> count as a calibrator here. A float, or a time in
+seconds, encoded in an integer encoding without a calibrator is
+truncated towards zero (2.7
 is 2, -2.7 is -2), as Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away
 from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
@@ -5785,16 +5787,20 @@ one half away from zero; <tt class="docutils literal"><span class="pre">calibrat
 even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
 4.3.3); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C
 converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-for every value that isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-up</span></tt> and
-<tt class="docutils literal"><span class="pre">half-away</span></tt>, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and <tt class="docutils literal"><span class="pre">toward-zero</span></tt>.</p>
+for every value that isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-away</span></tt>, and
+under <tt class="docutils literal"><span class="pre">half-up</span></tt> through a calibrator, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and
+<tt class="docutils literal"><span class="pre">toward-zero</span></tt>, and under <tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator.</p>
 <p>By default tcs-xtce refuses as unsupported every type that may have to
 make a value that isn't whole into an integer (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">calibrated-rounding:reject</span></tt>): an integer type with a calibrator,
 whose calibrated value decoding rounds and whose raw value encoding
 rounds through the inverse; a float type held in an integer encoding,
-with a calibrator or without one, whose raw value encoding rounds; and
-an algorithm's integer or enumerated output under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">algorithm-output:typed</span></tt>. The reading of tcs-xtce 0 is
+with a calibrator or without one, whose raw value encoding rounds; a
+time type held in an integer encoding, whose value, seconds, need not
+be whole, and which encoding rounds to the count its units,
+<tt class="docutils literal">scale</tt>, <tt class="docutils literal">offset</tt> or calibrator give, or to whole seconds without
+them; and an algorithm's integer or enumerated output under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output:typed</span></tt>. The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, which <tt class="docutils literal"><span class="pre">calibrated-rounding:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
@@ -7090,11 +7096,7 @@ transform measures; and where a container's <tt class="docutils literal">SizeInB
 Data that ends its packet, with nothing measuring it, is taken, as the
 packet is sent in the same whole bytes either way. The reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt>, which
-<tt class="docutils literal"><span class="pre">binary-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Yamcs reads
-and writes only the whole bytes of such a size, rounded down, which
-loses the value's last bits, so <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">binary-span:yamcs</span></tt> refuses such data rather than copy it (see
-<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
+<tt class="docutils literal"><span class="pre">binary-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 </div>
@@ -7546,7 +7548,8 @@ reads only XTCE 1.3, whose <tt class="docutils literal">ContainerBinaryDataEncod
 attribute, even where <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt>
 reads an earlier version's elements, and refuses a document of XTCE 1.1
 or 1.2 otherwise, naming the converter, tcs-xtcee. Converting to 1.3,
-tcs-xtcee drops a <tt class="docutils literal">SequenceContainer</tt>'s <tt class="docutils literal">bitOrder</tt> and byte order
+tcs-xtcee drops the <tt class="docutils literal">bitOrder</tt> and byte order of a
+<tt class="docutils literal">SequenceContainer</tt>'s or a <tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">BinaryEncoding</tt>
 (an XTCE 1.1 <tt class="docutils literal">ByteOrderList</tt> becoming <tt class="docutils literal">byteOrder</tt> first) where they
 are the defaults, <tt class="docutils literal">mostSignificantBitFirst</tt> and
 <tt class="docutils literal">mostSignificantByteFirst</tt>; any other it records as lost, which XTCE
@@ -9138,8 +9141,9 @@ own. It was the default before 1.0; <tt class="docutils literal"><span class="pr
 <td>A type that may have to make a value that isn't whole into an
 integer is rejected, as the readings round it apart (2.5 is 3, 3, 2
 and 2 under <tt class="docutils literal"><span class="pre">half-up</span></tt>, <tt class="docutils literal"><span class="pre">half-away</span></tt>, <tt class="docutils literal"><span class="pre">half-even</span></tt> and
-<tt class="docutils literal"><span class="pre">toward-zero</span></tt>): an integer type with a calibrator, and a float type
-held in an integer encoding, with a calibrator or without one. So
+<tt class="docutils literal"><span class="pre">toward-zero</span></tt>, though 2 under <tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator):
+an integer type with a calibrator, and a float or time type held in
+an integer encoding, with a calibrator or without one. So
 are an algorithm's integer and enumerated outputs under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output:typed</span></tt>.</td>
 </tr>
@@ -11190,31 +11194,6 @@ Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 these forms (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>); the two can't both be
 given.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
-<td><tt class="docutils literal">yamcs</tt></td>
-<td>Yamcs reads and writes binary data of a fixed size that isn't
-whole bytes as its whole bytes alone, its <tt class="docutils literal">SizeInBits</tt> divided
-by 8 and rounded down, the next entry starting after them, so a
-12-bit value keeps only its first byte, and one of fewer than 8
-bits none. That loses the value's last bits without saying so,
-and tcs-xtce never copies behaviour that silently loses data, so
-under this departure such data is refused as unsupported, even
-though Yamcs takes it: make its <tt class="docutils literal">SizeInBits</tt> a multiple of 8, or
-leave the departure off. Where <tt class="docutils literal">SizeInBits</tt> is whole bytes,
-Yamcs loses nothing, and reads it as every reading of
-<a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a> does. So the departure changes nothing that is
-taken; it is kept to name Yamcs's behaviour, and to refuse what
-copying it would lose. Data whose size another value gives is not
-affected. Checked in Yamcs's
-<tt class="docutils literal">DataEncodingDecoder.extractRawBinary</tt> and
-<tt class="docutils literal">DataEncodingEncoder.encodeRawBinary</tt>, at Yamcs 5.14.3-SNAPSHOT
-(commit 36b935a, December 2026). Yamcs's other ways there are not
-copied: it refuses binary data that doesn't start on a byte
-boundary, and when encoding it cuts a value longer than the field
-and fills a shorter one out with zeros. Without it,
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span</span></tt> says how many bits such data
-occupies (<a class="reference internal" href="#reading-incomplete-6">reading-incomplete-6</a>); the two can't both be given.</td>
-</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -11290,10 +11269,12 @@ share a byte.</td>
 </tr>
 <tr><td>Strings and binary on byte boundaries; a size tag's byte order</td>
 <td>Places strings and binary anywhere, and doesn't copy the size
-tag's order. Doesn't copy its reading of binary data that isn't
-whole bytes as its whole bytes alone, rounded down, which loses
-the value's last bits; <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">binary-span:yamcs</span></tt> refuses such data instead.</td>
+tag's order. Yamcs reads binary data of a fixed <tt class="docutils literal">SizeInBits</tt>
+that isn't whole bytes as its <tt class="docutils literal">SizeInBits</tt>/8 whole bytes alone,
+rounded down; tcs-xtce doesn't copy that, as it loses the value's
+last bits. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span:whole-bytes</span></tt> or
+<tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt> are the readings to use for such data
+(<a class="reference internal" href="#reading-incomplete-6">reading-incomplete-6</a>).</td>
 </tr>
 <tr><td>Character sets and byte order marks</td>
 <td>Takes Yamcs's reading of the open point, which of the mark and

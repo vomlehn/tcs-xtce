@@ -527,7 +527,9 @@ fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
 /// 2 half to even and towards zero): an integer type with a calibrator,
 /// whose calibrated value decoding rounds, and whose raw value encoding
 /// rounds through the inverse; and a float type held as an integer, with
-/// a calibrator or without one, whose raw value encoding rounds.
+/// a calibrator or without one, whose raw value encoding rounds, a time
+/// type held as an integer among them, its value being seconds that need
+/// not be whole.
 ///
 /// # Arguments
 ///
@@ -539,7 +541,18 @@ fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
 /// Invalid, if it is rejected.
 fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
     let int_enc = matches!(vt.enc, Encoding::Int(_));
+    let time = vt.absolute_time || vt.relative_time;
     let why = match (vt.kind.as_str(), &vt.calibrator) {
+        // A time's units, scale and offset are its calibrator.
+        ("float", Some(_)) if int_enc && time => {
+            "a time held as an integer through its units, scale, offset or \
+             calibrator rounds the count they give for its seconds to an \
+             integer"
+        }
+        ("float", None) if int_enc && time => {
+            "a time held as an integer count of seconds rounds a time that \
+             isn't a whole number of seconds to an integer"
+        }
         ("int", Some(_)) => {
             "an integer type with a calibrator rounds its calibrated value, \
              and the raw value its inverse gives, to integers"
@@ -553,14 +566,22 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
         }
         _ => return Ok(()),
     };
+    // half-up rounds half up only through a calibrator, and towards zero
+    // without one.
+    let apart = if vt.calibrator.is_some() {
+        "2.5 is 3 half up (half-up) and half away from zero (half-away), \
+         and 2 half to even (half-even) and towards zero (toward-zero)"
+    } else {
+        "2.5 is 3 half away from zero (half-away), and 2 half to even \
+         (half-even), towards zero (toward-zero) and under half-up, which \
+         rounds towards zero where no calibrator gives the value"
+    };
     rejected(
         "calibrated-rounding",
         where_,
         &format!(
             "{why}, which the readings round apart where it isn't whole: \
-             2.5 is 3 half up (half-up) and half away from zero \
-             (half-away), and 2 half to even (half-even) and towards zero \
-             (toward-zero) (undefined 14)"
+             {apart} (undefined 14)"
         ),
     )
 }
@@ -2171,6 +2192,9 @@ impl Compiler<'_> {
                 vt.doc = format!("{what} time, seconds {ref_}");
                 vt.absolute_time = base == "AbsoluteTime";
                 vt.relative_time = base == "RelativeTime";
+                // Its seconds go through the rounding an integer
+                // encoding takes, as a float's do.
+                reject_runtime_checks(&vt, &self.resolve, where_)?;
                 Ok(vt)
             }
         }
@@ -4051,9 +4075,7 @@ impl Compiler<'_> {
     /// Unsupported, if its size is -1, which XTCE gives no meaning
     /// (undefined 52), unless `negative-size:rest-of-packet` reads it as Yamcs
     /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
-    /// reads it (undefined 5), or under `--match-implementation
-    /// binary-span:yamcs`, where Yamcs would lose its last bits; invalid if
-    /// it is otherwise negative.
+    /// reads it (undefined 5); invalid if it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -4092,26 +4114,6 @@ impl Compiler<'_> {
             ),
             IntValue::Int(n) => {
                 let bits = size(n, "binary", where_)?;
-                if bits % 8 != 0
-                    && self.resolve.departs("binary-span").is_some()
-                {
-                    // --match-implementation binary-span:yamcs: Yamcs
-                    // reads and writes the size's whole bytes alone,
-                    // rounded down, which drops the value's last bits.
-                    // tcs-xtce never copies what loses data silently, so
-                    // only whole bytes, where Yamcs loses nothing, are
-                    // taken.
-                    return unsupported(format!(
-                        "{where_}: binary data of {bits} bits, not whole \
-                         bytes, under --match-implementation \
-                         binary-span:yamcs, which copies Yamcs; but Yamcs \
-                         reads and writes only SizeInBits/8 whole bytes, \
-                         rounded down, which would lose the value's last \
-                         {} bits, so tcs-xtce refuses it: make SizeInBits \
-                         a multiple of 8, or leave the departure off",
-                        bits % 8
-                    ));
-                }
                 if bits % 8 != 0 && self.resolve.is("binary-partial", "reject")
                 {
                     return crate::resolve::rejected(

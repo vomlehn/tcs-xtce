@@ -907,7 +907,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 11] = [
+pub const DEPARTURES: [Departure; 10] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -965,13 +965,6 @@ pub const DEPARTURES: [Departure; 11] = [
                     syntax, whose booleans are true and false and whose \
                     numbers are not strings, and values must not exceed \
                     the characteristics of the type",
-    },
-    Departure {
-        tag: "binary-span",
-        implementations: &[("yamcs", "round-down")],
-        statement: "binary data of a fixed size holds every bit of its \
-                    SizeInBits, the \"Number of bits this value occupies \
-                    on the stream\"",
     },
 ];
 

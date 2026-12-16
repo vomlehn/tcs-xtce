@@ -329,6 +329,54 @@ fn rounding_rejects_raw_values_the_readings_round_apart() {
     assert_rejects_types(float, held, reject);
 }
 
+#[test]
+fn rounding_rejects_a_time_held_as_an_integer() {
+    // A time's value is seconds, which need not be whole: an integer
+    // encoding rounds it, through its scale, offset, units or calibrator
+    // or straight, and the readings round apart (undefined 14).
+    let reject = "calibrated-rounding:reject";
+    // An absolute time has a ReferenceTime of its own.
+    let time = |kind: &str, enc: &str, inner: &str| {
+        let rt = if kind.starts_with("Absolute") {
+            "<ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>"
+        } else {
+            ""
+        };
+        format!(
+            r#"<{kind} name="T"><Encoding {enc}>{inner}</Encoding>{rt}
+            </{kind}>"#
+        )
+    };
+    let int = r#"<IntegerDataEncoding sizeInBits="16"/>"#;
+    let float = r#"<FloatDataEncoding sizeInBits="64"/>"#;
+    let cal = r#"<IntegerDataEncoding sizeInBits="16"><DefaultCalibrator>
+        <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+        </PolynomialCalibrator></DefaultCalibrator>
+        </IntegerDataEncoding>"#;
+    for kind in ["RelativeTimeParameterType", "AbsoluteTimeParameterType"] {
+        // Held as a float, nothing is rounded.
+        let held = time(kind, r#"units="seconds""#, float);
+        for (enc, inner) in [
+            (r#"units="seconds" scale="0.5""#, int),
+            (r#"units="seconds" offset="0.25""#, int),
+            (r#"units="milliseconds""#, int),
+            (r#"units="seconds""#, cal),
+            (r#"units="seconds""#, int),
+        ] {
+            assert_rejects_types(&time(kind, enc, inner), &held, reject);
+        }
+    }
+    // Without a calibrator, half-up rounds towards zero, and the
+    // message says so.
+    let plain = time("RelativeTimeParameterType", r#"units="seconds""#, int);
+    let got = resolved(&one_param(&plain, ""), reject).unwrap_err();
+    assert!(got.contains("a whole number of seconds"), "{got}");
+    assert!(
+        got.contains("under half-up, which rounds towards zero"),
+        "{got}"
+    );
+}
+
 /// Builds a mission whose container P holds entries.
 ///
 /// # Arguments
