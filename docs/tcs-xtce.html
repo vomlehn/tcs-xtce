@@ -7546,7 +7546,8 @@ reads only XTCE 1.3, whose <tt class="docutils literal">ContainerBinaryDataEncod
 attribute, even where <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt>
 reads an earlier version's elements, and refuses a document of XTCE 1.1
 or 1.2 otherwise, naming the converter, tcs-xtcee. Converting to 1.3,
-tcs-xtcee drops a <tt class="docutils literal">SequenceContainer</tt>'s <tt class="docutils literal">bitOrder</tt> and byte order
+tcs-xtcee drops the <tt class="docutils literal">bitOrder</tt> and byte order of a
+<tt class="docutils literal">SequenceContainer</tt>'s or a <tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">BinaryEncoding</tt>
 (an XTCE 1.1 <tt class="docutils literal">ByteOrderList</tt> becoming <tt class="docutils literal">byteOrder</tt> first) where they
 are the defaults, <tt class="docutils literal">mostSignificantBitFirst</tt> and
 <tt class="docutils literal">mostSignificantByteFirst</tt>; any other it records as lost, which XTCE

@@ -1321,10 +1321,13 @@ fn rules_up_12_13(
         )));
     }
     // 12-container-binaryencoding: a container's BinaryEncoding
-    // has no bit or byte order in 1.3.
+    // has no bit or byte order in 1.3.  1.2's ContainerType, which
+    // holds it, is the base of a SequenceContainer and of both kinds
+    // of CommandContainer: a MetaCommand's and a CommandContainerSet's.
     if e.local() == "BinaryEncoding"
         && path.len() >= 2
-        && ends_with(&path[..path.len() - 1], &["SequenceContainer"])
+        && (ends_with(&path[..path.len() - 1], &["SequenceContainer"])
+            || ends_with(&path[..path.len() - 1], &["CommandContainer"]))
     {
         for (a, default) in [
             ("bitOrder", "mostSignificantBitFirst"),
@@ -2290,6 +2293,71 @@ mod tests {
                     );
                     assert_eq!(Version::of_document(&out), Ok(to));
                 }
+            }
+        }
+    }
+
+    /// Converts a 1.2 document to 1.3, answering any question with a
+    /// size of 8 bits, and checks that the result is valid 1.3.
+    ///
+    /// # Arguments
+    ///
+    /// * `inside` - What the 1.2 SpaceSystem holds.
+    ///
+    /// # Returns
+    ///
+    /// The conversion's outcome, its document checked.
+    fn up_from_12(inside: &str) -> Outcome {
+        let d = doc(Version::V1_2, inside);
+        assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
+        let mut answers = Answers::new();
+        let mut o = convert(&d, Version::V1_3, &answers);
+        for n in &o.needs {
+            answers.insert(n.key.clone(), "8".to_string());
+        }
+        if !o.needs.is_empty() {
+            o = convert(&d, Version::V1_3, &answers);
+        }
+        let out = o.doc.as_ref().expect("converted");
+        let r = check(out);
+        assert!(!r.has_errors(), "{:?}", r.problems);
+        o
+    }
+
+    #[test]
+    fn drops_a_command_containers_bit_and_byte_order() {
+        // Both kinds of CommandContainer: a MetaCommand's, whose
+        // BinaryEncoding needs a SizeInBits in 1.2, and a
+        // CommandContainerSet's.
+        let enc = |bit: &str| {
+            format!(
+                "<BinaryEncoding bitOrder=\"{bit}\" \
+                 byteOrder=\"mostSignificantByteFirst\">\
+                 <SizeInBits><FixedValue>8</FixedValue></SizeInBits>\
+                 </BinaryEncoding>"
+            )
+        };
+        for bit in ["mostSignificantBitFirst", "leastSignificantBitFirst"] {
+            let inside = format!(
+                "<CommandMetaData><MetaCommandSet>\
+                 <MetaCommand name=\"m\"><CommandContainer name=\"c\">\
+                 {}<EntryList/></CommandContainer></MetaCommand>\
+                 </MetaCommandSet><CommandContainerSet>\
+                 <CommandContainer name=\"s\">{}<EntryList/>\
+                 </CommandContainer></CommandContainerSet>\
+                 </CommandMetaData>",
+                enc(bit),
+                enc(bit)
+            );
+            let o = up_from_12(&inside);
+            let text = o.doc.as_ref().unwrap().write();
+            assert!(!text.contains("bitOrder"), "{text}");
+            assert!(!text.contains("byteOrder"), "{text}");
+            let lost = o.lost.iter().filter(|l| l.contains("@bitOrder"));
+            if bit == "mostSignificantBitFirst" {
+                assert_eq!(lost.count(), 0, "{:?}", o.lost);
+            } else {
+                assert_eq!(lost.count(), 2, "{:?}", o.lost);
             }
         }
     }
