@@ -203,6 +203,19 @@ Instance 0
    everywhere (`contradictory 28 <xtce-issues.html#contradictory-28>`__).
    tcs-xtce offers no resolution that mixes them as Yamcs does.
 
+A derived container's criteria tested before its entries
+   A derived container's ``RestrictionCriteria`` are tested once its
+   base's entries are decoded and before its own are
+   (``SequenceContainerProcessor.extract``). Each value they name is the
+   one decoded in the packet so far, or else the last received in an
+   earlier packet (``MatchCriteriaEvaluatorFactory.resolveParameter``);
+   with neither, the criteria don't match. So criteria on the derived
+   container's own entries are tested against an earlier packet's
+   values, one reading of `contradictory 79
+   <xtce-issues.html#contradictory-79>`__, which tcs-xtce plans as
+   ``--resolve-open forward-condition:history``. Checked at Yamcs
+   5.14.3-SNAPSHOT (commit 36b935a, December 2026).
+
 Relative paths searched upward
    A relative path that doesn't start with ``.`` or ``..`` is looked up
    from the SpaceSystem it is in, then from each enclosing one, as an

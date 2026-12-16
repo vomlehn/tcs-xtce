@@ -4999,6 +4999,54 @@ Low priority
 Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+High priority
+   * ``--resolve-open trailing-data``, for `undefined 92`_, a packet
+     longer than its container: ``runtime-error`` would make decoding
+     fail where the packet goes on after the container ends, and
+     ``ignore-trailing`` would ignore the octets after it. It would have
+     no ``reject``, as any document can meet a longer packet. Until
+     then, decoding ignores them, as ``ignore-trailing`` would (see
+     `Known limitations`_). Evidence: none; core; cost: small.
+   * ``--resolve-open check-encode``, for `undefined 93`_, who fills in
+     an error check's field when encoding: ``reject`` would refuse to
+     encode a container with an error check that names its field,
+     ``compute`` would compute the check and write it into the field,
+     and ``caller-value`` would write the value the program gives. Until
+     then, encoding computes it, as ``compute`` would (see "Error
+     detection" under `Supported XTCE`_): the generated code has no field
+     for it, and the run-time codec refuses a value the program sets that
+     differs from the one it computes. Evidence: none; core; cost: small.
+   * ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
+     ``InitRemainder`` is applied: ``reject`` would refuse a CRC whose
+     ``InitRemainder`` isn't zero, ``direct-register`` would combine each
+     data bit with the bit shifted out of the top of the register, and
+     ``augmented-register`` would shift the data through the register,
+     followed by ``width`` zero bits. Until then, every CRC is computed as
+     ``direct-register`` would. Evidence: none; core; cost: small.
+   * ``--resolve-open signed-encoding``, for `contradictory 54`_:
+     ``reject`` would refuse an integer type whose ``signed`` disagrees
+     with its raw encoding under the Element Description's rule, such as
+     ``signed="false"`` with ``twosComplement``; ``keep-raw`` would take
+     ``signed`` as only a hint and the value as the encoding's, so that an
+     8-bit ``twosComplement`` ``FF`` is -1; and ``wrap`` would let the
+     type's sign govern, so that it is 255. Until then, an uncalibrated
+     value is the encoding's, as under ``keep-raw``, and ``signed`` gives
+     the range of a calibrated one (see `reading-contradictory-54`_).
+     Evidence: none refused now, though under ``reject`` 21 of the public
+     documents would be, for uncalibrated types with an ``unsigned``
+     encoding whose ``signed`` is left ``true``; core; cost: small.
+   * ``--resolve-open derived-encoding``, beside ``base-type-merge`` for
+     `contradictory 9`_, for a data encoding under
+     ``base-type-merge:table-rules``: ``reject`` would refuse a derived
+     type whose data encoding differs from its base type's, apart from
+     its calibrators and transform algorithms, or that gives one where
+     its base type has none; and ``keep-base`` would ignore the derived
+     type's data encoding but for those, using its base type's, and none
+     where its base type has none. Until then, a differing data encoding
+     is replaced by the base type's, with a warning, and one where the
+     base type has none is refused (see Parameter and argument types under
+     `Supported XTCE`_). Evidence: none; core; cost: small.
+
 Medium priority
    * Under ``--resolve-open dynamic-match:first`` and
      ``dynamic-match:overlay``, a repeated ``ContainerRefEntry`` to an
@@ -5017,7 +5065,14 @@ Medium priority
      parameter's last value across packets, the store a history reading
      of ``instance-past`` would need too. Until then, such an
      ``IncludeCondition`` is refused under every resolution of
-     ``forward-condition``. Evidence: none; core; cost: medium.
+     ``forward-condition``. ``history`` would also read a derived
+     container's ``RestrictionCriteria`` on its own entries, coming after
+     ``decode-then-test`` among their resolutions: the criteria would be
+     tested before the derived container's entries are decoded, against
+     the value each names from the last packet that held it, as Yamcs
+     tests them (see `Issues with other XTCE implementations
+     <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
+     cost: medium.
    * ``--resolve-open inherited-size:own-packet``, a reading of
      `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
      own packet alone, padded to it when no derived container matches,
@@ -5216,8 +5271,9 @@ Known limitations
   length fields under `Generated packet types`_). Where a standard
   construct sizes an entry from it, encoding works it out from that
   entry.
-* Decoding ignores bytes after the packet. Spare bits and gaps are
-  written as zeros, so re-encoding a decoded packet can change them.
+* Decoding ignores bytes after the packet (`undefined 92`_; a reading
+  is planned, see `Not implemented`_). Spare bits and gaps are written
+  as zeros, so re-encoding a decoded packet can change them.
 * Binary fields default to empty and must be set to their exact size
   before encoding. Arrays default to empty, and must have the number of
   elements their type gives, even when it is fixed.
@@ -7661,6 +7717,10 @@ Types and encodings
    unsupported (``--resolve-open base-type-merge:reject``); the reading above is
    ``base-type-merge:table-rules``, which ``base-type-merge:tcsxtce-0`` and
    ``all:tcsxtce-0`` give too.
+
+   Under ``table-rules``, a choice of readings for a derived type's data
+   encoding, ``--resolve-open derived-encoding``, is planned though not
+   yet implemented (see `Not implemented`_).
 10. .. _reading-contradictory-10:
 
     **An enumeration's value written as a number** (`contradictory 10`_).
@@ -7800,6 +7860,9 @@ Types and encodings
     raw value is held. This covers ``BCD`` and ``packedBCD`` too: a signed
     type may have a BCD encoding, whose raw digits are unsigned, and a
     calibrator may give it negative values.
+
+    A choice of readings, ``--resolve-open signed-encoding``, is planned
+    though not yet implemented (see `Not implemented`_).
 55. .. _reading-contradictory-55:
 
     **A** ``UTF-16`` **example without room for its mark** (`contradictory
@@ -8122,6 +8185,12 @@ Containers and streams
     container") and its example in 4.3.4.9.3 (p. 4-151) read them (see
     `reading-contradictory-17`_). A value the packet doesn't hold at all
     is refused as unsupported (see `Not implemented`_).
+
+    For such ``RestrictionCriteria``, ``forward-condition:history`` is
+    planned too, though not yet implemented (see `Not implemented`_): the
+    criteria would be tested before the derived container's entries are
+    decoded, against the value each names from the last packet that held
+    it, as Yamcs tests them.
 
 Commands
 ~~~~~~~~
@@ -8756,6 +8825,8 @@ Alarms, algorithms and names
 .. _undefined 90: xtce-issues.html#undefined-90
 
 .. _undefined 91: xtce-issues.html#undefined-91
+.. _undefined 92: xtce-issues.html#undefined-92
+.. _undefined 93: xtce-issues.html#undefined-93
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -8793,6 +8864,7 @@ Alarms, algorithms and names
 .. _ambiguous 18: xtce-issues.html#ambiguous-18
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _ambiguous 20: xtce-issues.html#ambiguous-20
+.. _ambiguous 21: xtce-issues.html#ambiguous-21
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
