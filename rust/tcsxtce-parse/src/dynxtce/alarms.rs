@@ -792,21 +792,14 @@ pub(crate) fn levels(
 ///
 /// The output's value, an enumeration's label borrowed from `form`.
 pub(crate) fn derive(form: &OutForm, x: Option<f64>) -> pk::Derived<'_> {
-    let mode = |half_away: bool| {
-        if half_away {
-            pk::Rounding::HalfAway
-        } else {
-            pk::Rounding::Trunc
-        }
-    };
     match form {
         OutForm::Double => pk::Derived::float(x),
-        OutForm::Int { lo, hi, half_away } => {
-            pk::derive_int(x, *lo, *hi, mode(*half_away))
+        OutForm::Int { lo, hi, rounding } => {
+            pk::derive_int(x, *lo, *hi, *rounding)
         }
-        OutForm::Enum { labels, half_away } => pk::derive_enum(
+        OutForm::Enum { labels, rounding } => pk::derive_enum(
             x,
-            mode(*half_away),
+            *rounding,
             labels
                 .iter()
                 .map(|l| (l.value, l.max_value, l.label.as_str())),

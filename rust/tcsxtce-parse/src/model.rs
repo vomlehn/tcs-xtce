@@ -3202,19 +3202,19 @@ pub enum OutForm {
         lo: f64,
         /// The greatest, as the greatest double that isn't above it.
         hi: f64,
-        /// Whether it is rounded half away from zero, as
-        /// `calibrated-rounding:half-away` says; towards zero otherwise, as
-        /// `calibrated-rounding:half-up` says of a value that no calibrator
-        /// gives.
-        half_away: bool,
+        /// How it is rounded, as `--resolve-open calibrated-rounding`
+        /// says: towards zero under `half-up`, as that reading rounds a
+        /// value that no calibrator gives, and as the reading's name says
+        /// under the others.
+        rounding: crate::packet::Rounding,
     },
     /// An enumeration's value: rounded, then named by the first label that
     /// lists it, and refused at run time if none does.
     Enum {
         /// The enumeration's labels, in the order it lists them.
         labels: Vec<EnumLabel>,
-        /// Whether it is rounded half away from zero, as for `Int`.
-        half_away: bool,
+        /// How it is rounded, as for `Int`.
+        rounding: crate::packet::Rounding,
     },
     /// A boolean: true for any value but 0, and failing for NaN.
     Bool,
@@ -3224,16 +3224,16 @@ impl ToTree for OutForm {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             OutForm::Double => Tree::List(vec![Tree::Str("double".into())]),
-            OutForm::Int { lo, hi, half_away } => Tree::List(vec![
+            OutForm::Int { lo, hi, rounding } => Tree::List(vec![
                 Tree::Str("int".into()),
                 lo.tree(cx),
                 hi.tree(cx),
-                half_away.tree(cx),
+                Tree::Str(format!("{rounding:?}")),
             ]),
-            OutForm::Enum { labels, half_away } => Tree::List(vec![
+            OutForm::Enum { labels, rounding } => Tree::List(vec![
                 Tree::Str("enum".into()),
                 labels.tree(cx),
-                half_away.tree(cx),
+                Tree::Str(format!("{rounding:?}")),
             ]),
             OutForm::Bool => Tree::List(vec![Tree::Str("bool".into())]),
         }

@@ -1609,12 +1609,8 @@ fn put_rounded(
 }
 
 /// Says how a value of a type is rounded to an integer in the packet
-/// being decoded or encoded: with `calibrated-rounding:half-up`, and with
-/// `reject`, the default, which refuses a type whose values the readings
-/// round differently, half up (negatives made 0 for an unsigned integer)
-/// through a calibrator, as Yamcs's `NumericCalibratorProc` does, and
-/// towards zero without one, as its `ArgumentTypeProcessor` does; with
-/// `calibrated-rounding:half-away`, half away from zero.
+/// being decoded or encoded, as `--resolve-open calibrated-rounding`
+/// says (see [`crate::resolve::rounding`]).
 ///
 /// # Arguments
 ///
@@ -1626,13 +1622,7 @@ fn put_rounded(
 ///
 /// The rounding.
 fn round_mode(vt: &VType, vals: &dyn Look) -> pk::Rounding {
-    if vals.rules().half_away {
-        pk::Rounding::HalfAway
-    } else if vt.calibrator.is_some() {
-        pk::Rounding::HalfUp
-    } else {
-        pk::Rounding::Trunc
-    }
+    crate::resolve::rounding(vals.rules().round_all, vt.calibrator.is_some())
 }
 
 // --- decoding ----------------------------------------------------------
@@ -1641,10 +1631,11 @@ fn round_mode(vt: &VType, vals: &dyn Look) -> pk::Rounding {
 /// value by value. The default is each issue's default.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rules {
-    /// Whether values are rounded to integers half away from zero, as
-    /// `calibrated-rounding:half-away` asks, rather than as Yamcs does (see
-    /// `round_mode`).
-    pub half_away: bool,
+    /// The rounding every value made an integer takes, as
+    /// `calibrated-rounding:half-away`, `half-even` and `toward-zero` ask;
+    /// `None` to round as Yamcs does, half up through a calibrator and
+    /// towards zero without one (see [`crate::resolve::rounding`]).
+    pub round_all: Option<pk::Rounding>,
     /// Whether decoding takes a value outside its type's valid ranges,
     /// as `valid-range:accept` asks; encoding refuses one all the same.
     pub accept_out_of_range: bool,

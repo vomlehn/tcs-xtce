@@ -247,7 +247,7 @@ pub const ISSUES: [Issue; 167] = [
     was("calendar-units", &["reject", "mean"], &["mean"]),
     was(
         "calibrated-rounding",
-        &["reject", "half-up", "half-away"],
+        &["reject", "half-up", "half-away", "half-even", "toward-zero"],
         &["half-up"],
     ),
     was(
@@ -1182,6 +1182,58 @@ pub fn rejected_as<T>(
     pinned: bool,
 ) -> Result<T, Error> {
     crate::model::unsupported(rejection_as(tag, where_, what, pinned))
+}
+
+/// Gives the rounding a reading of `--resolve-open calibrated-rounding`
+/// (undefined 14) gives every value it makes an integer: half away from
+/// zero, half to even or towards zero; none under `half-up`, which rounds
+/// half up through a calibrator and towards zero without one, as Yamcs
+/// does, and under `reject`, which refuses where that and the others
+/// differ.
+///
+/// # Arguments
+///
+/// * `reading` - The reading.
+///
+/// # Returns
+///
+/// The rounding, or `None` where it depends on whether a calibrator gives
+/// the value.
+pub fn round_all(reading: &str) -> Option<crate::packet::Rounding> {
+    use crate::packet::Rounding;
+    match reading {
+        "half-away" => Some(Rounding::HalfAway),
+        "half-even" => Some(Rounding::HalfEven),
+        "toward-zero" => Some(Rounding::Trunc),
+        _ => None,
+    }
+}
+
+/// Gives how a value is rounded to an integer under a reading of
+/// `--resolve-open calibrated-rounding` (undefined 14).
+///
+/// # Arguments
+///
+/// * `all`        - The rounding the reading gives every value, as
+///                  [`round_all`] gives it.
+/// * `calibrated` - Whether a calibrator, or its inverse, gives the value.
+///
+/// # Returns
+///
+/// The rounding: `all`, or else half up through a calibrator, negatives
+/// made 0 for an unsigned integer, as Yamcs's `NumericCalibratorProc`
+/// does, and towards zero without one, as its `ArgumentTypeProcessor`
+/// does.
+pub fn rounding(
+    all: Option<crate::packet::Rounding>,
+    calibrated: bool,
+) -> crate::packet::Rounding {
+    use crate::packet::Rounding;
+    match all {
+        Some(r) => r,
+        None if calibrated => Rounding::HalfUp,
+        None => Rounding::Trunc,
+    }
 }
 
 /// How each issue XTCE leaves open is resolved.

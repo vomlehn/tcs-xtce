@@ -259,7 +259,8 @@ fn encoding(enc: &str) -> PyResult<IntEncoding> {
 ///
 /// # Arguments
 ///
-/// * `mode` - `ROUND_HALF_AWAY`, `ROUND_HALF_UP` or `ROUND_TRUNC`.
+/// * `mode` - `ROUND_HALF_AWAY`, `ROUND_HALF_UP`, `ROUND_TRUNC` or
+///            `ROUND_HALF_EVEN`.
 ///
 /// # Returns
 ///
@@ -273,6 +274,7 @@ pub(crate) fn rounding(mode: u8) -> PyResult<Rounding> {
         0 => Ok(Rounding::HalfAway),
         1 => Ok(Rounding::HalfUp),
         2 => Ok(Rounding::Trunc),
+        3 => Ok(Rounding::HalfEven),
         _ => Err(PyValueError::new_err(format!("{mode} is not a rounding"))),
     }
 }
@@ -582,8 +584,8 @@ fn bcd_encode<'py>(
 ///
 /// * `py`       - The Python interpreter.
 /// * `x`        - The value, finite.
-/// * `mode`     - How: `ROUND_HALF_AWAY`, `ROUND_HALF_UP` or
-///                `ROUND_TRUNC`.
+/// * `mode`     - How: `ROUND_HALF_AWAY`, `ROUND_HALF_UP`, `ROUND_TRUNC`
+///                or `ROUND_HALF_EVEN`.
 /// * `unsigned` - Whether the integer is unsigned, which makes a negative
 ///                value 0 with `ROUND_HALF_UP`.
 ///
@@ -935,6 +937,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ROUND_HALF_AWAY", 0u8)?;
     m.add("ROUND_HALF_UP", 1u8)?;
     m.add("ROUND_TRUNC", 2u8)?;
+    m.add("ROUND_HALF_EVEN", 3u8)?;
     m.add_function(wrap_pyfunction!(to_signed, m)?)?;
     m.add_function(wrap_pyfunction!(from_signed, m)?)?;
     m.add_function(wrap_pyfunction!(from_unsigned, m)?)?;

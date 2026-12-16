@@ -3,8 +3,9 @@
 //! given as the double the algorithm computes, or made a value of its
 //! type, in the generated Rust, Python and C and in the run-time codec.
 //! The Makefile generates the Rust of `tests/mission/algorithm-output.xtce`
-//! rounding towards zero (`calibrated-rounding:half-up`) and half away from
-//! zero (`calibrated-rounding:half-away`); its C and Python are generated here.
+//! rounding towards zero (`calibrated-rounding:half-up`), half away from
+//! zero (`calibrated-rounding:half-away`) and half to even
+//! (`calibrated-rounding:half-even`); its C and Python are generated here.
 
 mod support;
 
@@ -16,6 +17,9 @@ mod trunc;
 
 #[path = "mission/algorithm_output_half_away.rs"]
 mod half_away;
+
+#[path = "mission/algorithm_output_half_even.rs"]
+mod half_even;
 
 use std::process::Command;
 use tcsxtce::packet::Packet;
@@ -53,6 +57,16 @@ const HALF_AWAY: [&str; 5] = [
      ao_flag=true, ao_half=50.5",
     "ao_small=error(OutOfRange), ao_ranged=error(OutOfRange), \
      ao_mode=error(InvalidValue), ao_flag=true, ao_half=127.5",
+];
+
+/// What the outputs are for each of [`XS`], rounding half to even.
+const HALF_EVEN: [&str; 5] = [
+    TRUNC[0],
+    TRUNC[1],
+    TRUNC[2],
+    "ao_small=48, ao_ranged=50, ao_mode=error(InvalidValue), ao_flag=true, \
+     ao_half=50.5",
+    TRUNC[4],
 ];
 
 /// What the outputs are for each of [`XS`] under
@@ -181,6 +195,10 @@ fn the_generated_rust_gives_outputs_of_their_types() {
         let got = half_away::P::decode(&[*x]).unwrap().algorithms();
         assert_eq!(got.to_string(), h, "{x}, calibrated-rounding:half-away");
     }
+    for (x, e) in XS.iter().zip(HALF_EVEN) {
+        let got = half_even::P::decode(&[*x]).unwrap().algorithms();
+        assert_eq!(got.to_string(), e, "{x}, calibrated-rounding:half-even");
+    }
 }
 
 #[test]
@@ -191,12 +209,23 @@ fn the_runtime_codec_gives_outputs_of_their_types() {
     let half: &'static str =
         Box::leak(format!("{TYPED},calibrated-rounding:half-away").into());
     assert_eq!(runtime(&document(), half), HALF_AWAY);
+    let even: &'static str =
+        Box::leak(format!("{TYPED},calibrated-rounding:half-even").into());
+    assert_eq!(runtime(&document(), even), HALF_EVEN);
+    let zero: &'static str =
+        Box::leak(format!("{TYPED},calibrated-rounding:toward-zero").into());
+    assert_eq!(runtime(&document(), zero), TRUNC);
     assert_eq!(runtime(&document(), "algorithm-output:double"), DOUBLE);
 }
 
 #[test]
 fn the_generated_python_gives_outputs_of_their_types() {
-    for (rounding, want) in [("half-up", TRUNC), ("half-away", HALF_AWAY)] {
+    for (rounding, want) in [
+        ("half-up", TRUNC),
+        ("half-away", HALF_AWAY),
+        ("half-even", HALF_EVEN),
+        ("toward-zero", TRUNC),
+    ] {
         let readings = format!("{TYPED},calibrated-rounding:{rounding}");
         if let Some(got) = in_python(&document(), &readings) {
             assert_eq!(got, want, "calibrated-rounding:{rounding}");
@@ -215,6 +244,8 @@ fn the_generated_c_compiles_as_c_and_cxx() {
     for readings in [
         format!("{TYPED},calibrated-rounding:half-up"),
         format!("{TYPED},calibrated-rounding:half-away"),
+        format!("{TYPED},calibrated-rounding:half-even"),
+        format!("{TYPED},calibrated-rounding:toward-zero"),
         "algorithm-output:double".to_string(),
     ] {
         let code = generate(&document(), "c", &readings);

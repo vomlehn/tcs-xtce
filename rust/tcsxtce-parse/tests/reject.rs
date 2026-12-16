@@ -270,37 +270,31 @@ fn calibrated(terms: &[(f64, u32)]) -> String {
 }
 
 #[test]
-fn rounding_rejects_only_values_the_readings_round_apart() {
-    // Half up, or half away from zero (undefined 14): alike but for
-    // negative values.
+fn rounding_rejects_values_the_readings_round_apart() {
+    // Half up, half away from zero, half to even or towards zero
+    // (undefined 14): apart for every value that isn't whole, so every
+    // type that may have to make one an integer is refused.
     let reject = "calibrated-rounding:reject";
-    // An unsigned type, whose raw value 2 * value is never negative.
-    let unsigned = |terms: &[(f64, u32)]| {
-        calibrated(terms).replace(r#"signed="true""#, r#"signed="false""#)
-    };
-    assert_rejects_types(
-        &calibrated(&[(-10.0, 0), (1.0, 1)]),
-        &unsigned(&[(0.5, 1)]),
-        reject,
-    );
-    // (x - 100)^2 - 1 is -1 at 100, within the raw values; without the
-    // -1 it is never negative.
-    assert_rejects_types(
-        &calibrated(&[(9999.0, 0), (-200.0, 1), (1.0, 2)]),
-        &calibrated(&[(10000.0, 0), (-200.0, 1), (1.0, 2)]),
-        reject,
-    );
+    let plain = r#"<IntegerParameterType name="T" signed="true"
+        sizeInBits="32"><IntegerDataEncoding sizeInBits="8"/>
+        </IntegerParameterType>"#;
+    // Whatever the calibrated value or the raw value can be: the
+    // calibrated value 10 + raw, never negative, may come from a raw
+    // value encoding rounds.
+    for terms in [
+        &[(-10.0, 0), (1.0, 1)][..],
+        &[(10.0, 0), (1.0, 1)][..],
+        &[(9999.0, 0), (-200.0, 1), (1.0, 2)][..],
+        &[(0.5, 1)][..],
+    ] {
+        assert_rejects_types(&calibrated(terms), plain, reject);
+    }
     // A float held as an integer is truncated, or rounded.
     let float = r#"<FloatParameterType name="T"><IntegerDataEncoding
         sizeInBits="8"/></FloatParameterType>"#;
-    assert_rejected(&one_param(float, ""), reject);
-    // A raw value that can be negative is rounded alike if the
-    // calibrated value can't be.
-    let signed = calibrated(&[(1000.0, 0), (1.0, 1)]).replace(
-        r#"<IntegerDataEncoding sizeInBits="8">"#,
-        r#"<IntegerDataEncoding sizeInBits="8" encoding="twosComplement">"#,
-    );
-    assert_eq!(resolved(&one_param(&signed, ""), reject), Ok(()));
+    let held = r#"<FloatParameterType name="T"><FloatDataEncoding
+        sizeInBits="32"/></FloatParameterType>"#;
+    assert_rejects_types(float, held, reject);
 }
 
 #[test]
@@ -312,28 +306,27 @@ fn rounding_rejects_raw_values_the_readings_round_apart() {
     let reject = "calibrated-rounding:reject";
     // The calibrated value, 10 + raw, is never negative, but the raw
     // value of -5 is.
-    assert_rejected(&one_param(&calibrated(&[(10.0, 0), (1.0, 1)]), ""), reject);
-    // Signed, the raw value of an integer is whole through 1000 + raw,
-    // but not through 1000 + 2 * raw.
-    let signed = |terms: &[(f64, u32)]| {
-        calibrated(terms).replace(
-            r#"<IntegerDataEncoding sizeInBits="8">"#,
-            r#"<IntegerDataEncoding sizeInBits="8"
-            encoding="twosComplement">"#,
-        )
-    };
-    assert_rejects_types(
-        &signed(&[(1000.0, 0), (2.0, 1)]),
-        &signed(&[(1000.0, 0), (1.0, 1)]),
-        reject,
+    let shifted = calibrated(&[(10.0, 0), (1.0, 1)]);
+    assert_rejected(&one_param(&shifted, ""), reject);
+    // Signed, the raw value of an integer isn't whole through 1000 + 2 *
+    // raw.
+    let signed = calibrated(&[(1000.0, 0), (2.0, 1)]).replace(
+        r#"<IntegerDataEncoding sizeInBits="8">"#,
+        r#"<IntegerDataEncoding sizeInBits="8"
+        encoding="twosComplement">"#,
     );
+    assert_rejected(&one_param(&signed, ""), reject);
     // A float held as an integer through a calibrator is rounded into its
     // raw value.
     let float = r#"<FloatParameterType name="T"><IntegerDataEncoding
         sizeInBits="8"><DefaultCalibrator><PolynomialCalibrator>
         <Term coefficient="2" exponent="1"/></PolynomialCalibrator>
         </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>"#;
-    assert_rejected(&one_param(float, ""), reject);
+    let held = r#"<FloatParameterType name="T"><FloatDataEncoding
+        sizeInBits="32"><DefaultCalibrator><PolynomialCalibrator>
+        <Term coefficient="2" exponent="1"/></PolynomialCalibrator>
+        </DefaultCalibrator></FloatDataEncoding></FloatParameterType>"#;
+    assert_rejects_types(float, held, reject);
 }
 
 /// Builds a mission whose container P holds entries.

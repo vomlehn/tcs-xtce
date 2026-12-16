@@ -2035,9 +2035,10 @@ Integers
    ``xtce_pk_int_to_double`` (C/C++) and ``int_to_float`` (Python) convert raw
    values to floats. ``f64_to_int`` / ``double_to_int`` /
    ``float_to_int`` round, in the way their last argument gives (Rust
-   ``Rounding::HalfAway``, ``HalfUp`` or ``Trunc``; C
-   ``XTCE_PK_ROUND_HALF_AWAY``, ``XTCE_PK_ROUND_HALF_UP`` or
-   ``XTCE_PK_ROUND_TRUNC``; Python ``ROUND_HALF_AWAY`` and so on), and
+   ``Rounding::HalfAway``, ``HalfUp``, ``Trunc`` or ``HalfEven``; C
+   ``XTCE_PK_ROUND_HALF_AWAY``, ``XTCE_PK_ROUND_HALF_UP``,
+   ``XTCE_PK_ROUND_TRUNC`` or ``XTCE_PK_ROUND_HALF_EVEN``; Python
+   ``ROUND_HALF_AWAY`` and so on), and
    check the range; ``rounded`` rounds alone.
    ``bcd_decode(raw, bits, packed, field)`` and
    ``bcd_encode(value, bits, packed, field)`` convert BCD and packed BCD;
@@ -3165,7 +3166,10 @@ Rounding to an integer
    is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
    ``--resolve-open calibrated-rounding:half-away`` rounds every one half away
    from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
-   for an unsigned integer out of range.
+   for an unsigned integer out of range; ``calibrated-rounding:half-even``
+   rounds every one half to even, IEEE 754's default (2.5 is 2, 3.5 is 4,
+   -2.5 is -2); and ``calibrated-rounding:toward-zero`` truncates every one
+   towards zero, as C converts a float to an integer (2.7 is 2, -2.7 is -2).
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
@@ -5495,13 +5499,24 @@ Types and encodings
     "Rounding to an integer" under `Supported XTCE`_): through a
     calibrator, half up, with a negative value 0 for an unsigned integer,
     as Java's ``Math.round``; without one, truncated, as a Java cast to
-    ``long``. ``--resolve-open calibrated-rounding:half-away`` rounds half away
-    from zero.
+    ``long``. ``--resolve-open calibrated-rounding:half-away`` rounds every
+    one half away from zero; ``calibrated-rounding:half-even`` half to
+    even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
+    4.3.3); and ``calibrated-rounding:toward-zero`` towards zero, as C
+    converts a float to an integer (ISO C, 6.3.1.4). The readings differ
+    for every value that isn't whole: 2.5 is 3 under ``half-up`` and
+    ``half-away``, and 2 under ``half-even`` and ``toward-zero``.
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open calibrated-rounding:reject``); the reading
-    above is ``calibrated-rounding:half-up``, which
-    ``calibrated-rounding:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    By default tcs-xtce refuses as unsupported every type that may have to
+    make a value that isn't whole into an integer (``--resolve-open
+    calibrated-rounding:reject``): an integer type with a calibrator,
+    whose calibrated value decoding rounds and whose raw value encoding
+    rounds through the inverse; a float type held in an integer encoding,
+    with a calibrator or without one, whose raw value encoding rounds; and
+    an algorithm's integer or enumerated output under ``--resolve-open
+    algorithm-output:typed``. The reading of tcs-xtce 0 is
+    ``calibrated-rounding:half-up``, which ``calibrated-rounding:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
 15. .. _reading-undefined-15:
 
     **Time types: calibrators, epochs and** ``OffsetFrom``
@@ -6599,8 +6614,9 @@ Alarms, algorithms and names
     * an integer's is the double rounded as ``--resolve-open
       calibrated-rounding`` says: towards zero under
       ``calibrated-rounding:half-up``, as that reading takes a value no
-      calibrator gives, and half away from zero under
-      ``calibrated-rounding:half-away``. One its type doesn't hold fails with
+      calibrator gives, and under ``calibrated-rounding:toward-zero``; half
+      away from zero under ``calibrated-rounding:half-away``; and half to
+      even under ``calibrated-rounding:half-even``. One its type doesn't hold fails with
       ``OutOfRange``, and has no value; it is not wrapped. Its type holds
       what its integer encoding holds, or, where it is calibrated, held as
       text or has no encoding, what its own ``sizeInBits`` (default 32)
@@ -9013,12 +9029,13 @@ The issues, each with its resolutions, the default first:
        own. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``calibrated-rounding``
      - ``reject``
-     - A float held as an integer, with a calibrator or without one, is
-       rejected; so is a calibrated integer whose value can be negative,
-       worked out exactly for a polynomial calibrator over the raw values,
-       and assumed of any other calibrator; and one whose raw value, through
-       the inverse of its calibrator, can be negative, where it is made 0
-       for an unsigned encoding or isn't whole.
+     - A type that may have to make a value that isn't whole into an
+       integer is rejected, as the readings round it apart (2.5 is 3, 3, 2
+       and 2 under ``half-up``, ``half-away``, ``half-even`` and
+       ``toward-zero``): an integer type with a calibrator, and a float type
+       held in an integer encoding, with a calibrator or without one. So
+       are an algorithm's integer and enumerated outputs under
+       ``--resolve-open algorithm-output:typed``.
    * -
      - ``half-up``
      - A value through a calibrator is rounded half up, with negatives 0 for an
@@ -9028,6 +9045,14 @@ The issues, each with its resolutions, the default first:
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
+   * -
+     - ``half-even``
+     - Every one is rounded half to even, IEEE 754's default rounding
+       (roundTiesToEven, IEEE 754-2019, 4.3.3). Source: IEEE 754.
+   * -
+     - ``toward-zero``
+     - Every one is truncated towards zero, as C converts a float to an
+       integer (ISO C, 6.3.1.4). Source: ISO C.
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a

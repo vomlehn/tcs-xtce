@@ -1955,16 +1955,18 @@ double xtce_pk_int_to_double(uint64_t raw, unsigned bits, int enc);
 /* How a value is rounded to an integer: half away from zero (tcs-xtce's
  * calibrated-rounding:half-away); half up, towards +infinity, with negatives
  * made 0 for an unsigned integer, as Java's Math.round and Yamcs's calibrators
- * do; or towards zero, as a Java cast does. */
+ * do; towards zero, as a Java or C cast does (calibrated-rounding:toward-zero);
+ * or half to even, IEEE 754's default (calibrated-rounding:half-even). */
 #define XTCE_PK_ROUND_HALF_AWAY 0
 #define XTCE_PK_ROUND_HALF_UP 1
 #define XTCE_PK_ROUND_TRUNC 2
+#define XTCE_PK_ROUND_HALF_EVEN 3
 
 /** Rounds a value to an integer.
  *
  * @param x          The value.
- * @param mode       How: XTCE_PK_ROUND_HALF_AWAY, XTCE_PK_ROUND_HALF_UP or
- *                   XTCE_PK_ROUND_TRUNC.
+ * @param mode       How: XTCE_PK_ROUND_HALF_AWAY, XTCE_PK_ROUND_HALF_UP,
+ *                   XTCE_PK_ROUND_TRUNC or XTCE_PK_ROUND_HALF_EVEN.
  * @param unsigned_  Whether the integer is unsigned, which makes a finite
  *                   negative value 0 with XTCE_PK_ROUND_HALF_UP.
  * @return           The integer, as a double; an infinity or NaN stays

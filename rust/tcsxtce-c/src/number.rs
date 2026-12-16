@@ -24,6 +24,8 @@ pub const XTCE_PK_ROUND_HALF_AWAY: c_int = 0;
 pub const XTCE_PK_ROUND_HALF_UP: c_int = 1;
 /// Rounding towards zero.
 pub const XTCE_PK_ROUND_TRUNC: c_int = 2;
+/// Rounding half to even, IEEE 754's default.
+pub const XTCE_PK_ROUND_HALF_EVEN: c_int = 3;
 
 /// IEEE 754 floats, `XTCE_PK_IEEE`.
 pub const XTCE_PK_IEEE: c_int = 0;
@@ -88,6 +90,7 @@ pub(crate) fn rounding(mode: c_int) -> Rounding {
     match mode {
         XTCE_PK_ROUND_HALF_UP => Rounding::HalfUp,
         XTCE_PK_ROUND_TRUNC => Rounding::Trunc,
+        XTCE_PK_ROUND_HALF_EVEN => Rounding::HalfEven,
         _ => Rounding::HalfAway,
     }
 }

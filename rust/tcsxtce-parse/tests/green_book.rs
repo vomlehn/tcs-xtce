@@ -690,6 +690,38 @@ fn rounding() {
     assert!(got.contains("outside its valid range"), "{got}");
 }
 
+#[test]
+fn rounding_half_even_and_toward_zero() {
+    // Half to even, IEEE 754's default, and towards zero, as C casts a
+    // float to an integer, everywhere: calibrated or not.
+    let even = read(&rounded_doc("true"), "calibrated-rounding:half-even");
+    let zero = read(&rounded_doc("true"), "calibrated-rounding:toward-zero");
+    let int = |v: i128| format!("{:?}", Datum::Int(v));
+    // Raw 5 is 2.5; raw 7 is 3.5; raw -5 is -2.5; raw -1 is -0.5; raw -7
+    // is -3.5.
+    for (raw, e, z) in [
+        (5, 2, 2),
+        (7, 4, 3),
+        (0xfb, -2, -2),
+        (0xff, 0, 0),
+        (0xf9, -4, -3),
+    ] {
+        assert_eq!(decoded_c(&even, raw), int(e), "half-even, {raw:#x}");
+        assert_eq!(decoded_c(&zero, raw), int(z), "toward-zero, {raw:#x}");
+    }
+    // F, a float in an integer encoding without a calibrator.
+    for (f, e, z) in [
+        (2.5, "[06, 02]", "[06, 02]"),
+        (3.5, "[06, 04]", "[06, 03]"),
+        (-2.5, "[06, fe]", "[06, fe]"),
+        (-3.5, "[06, fc]", "[06, fd]"),
+        (2.7, "[06, 03]", "[06, 02]"),
+    ] {
+        assert_eq!(encoded(&even, 3, f), e, "half-even, {f}");
+        assert_eq!(encoded(&zero, 3, f), z, "toward-zero, {f}");
+    }
+}
+
 /// Encodes a lone value of FT, outside any container.
 ///
 /// # Arguments

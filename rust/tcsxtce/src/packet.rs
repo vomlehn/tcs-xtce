@@ -3097,8 +3097,12 @@ pub enum Rounding {
     /// Half up, towards +infinity, with negatives made 0 for an unsigned
     /// integer, as Java's `Math.round` and Yamcs's calibrators do.
     HalfUp,
-    /// Towards zero, as a Java cast does.
+    /// Towards zero, as a Java cast does, and a C cast of a float to an
+    /// integer; tcs-xtce's `calibrated-rounding:toward-zero`.
     Trunc,
+    /// Half to even, IEEE 754's default rounding, tcs-xtce's
+    /// `calibrated-rounding:half-even`.
+    HalfEven,
 }
 
 /// Rounds a value to an integer.
@@ -3117,6 +3121,7 @@ pub fn rounded(x: f64, mode: Rounding, unsigned: bool) -> f64 {
     match mode {
         Rounding::HalfAway => math::round(x),
         Rounding::Trunc => math::trunc(x),
+        Rounding::HalfEven => math::roundeven(x),
         Rounding::HalfUp => {
             if unsigned && x.is_finite() && x < 0.0 {
                 return 0.0;
@@ -8131,6 +8136,11 @@ mod tests {
             (2.7, Trunc, 2.0),
             (-2.7, Trunc, -2.0),
             (-0.5, Trunc, 0.0),
+            (2.5, HalfEven, 2.0),
+            (3.5, HalfEven, 4.0),
+            (-2.5, HalfEven, -2.0),
+            (-0.5, HalfEven, 0.0),
+            (2.7, HalfEven, 3.0),
         ];
         for (x, mode, want) in cases {
             assert_eq!(rounded(x, mode, false), want, "{x} {mode:?}");

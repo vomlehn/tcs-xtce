@@ -2448,9 +2448,10 @@ two's-complement, sign-magnitude and ones'-complement encodings.
 <tt class="docutils literal">xtce_pk_int_to_double</tt> (C/C++) and <tt class="docutils literal">int_to_float</tt> (Python) convert raw
 values to floats. <tt class="docutils literal">f64_to_int</tt> / <tt class="docutils literal">double_to_int</tt> /
 <tt class="docutils literal">float_to_int</tt> round, in the way their last argument gives (Rust
-<tt class="docutils literal"><span class="pre">Rounding::HalfAway</span></tt>, <tt class="docutils literal">HalfUp</tt> or <tt class="docutils literal">Trunc</tt>; C
-<tt class="docutils literal">XTCE_PK_ROUND_HALF_AWAY</tt>, <tt class="docutils literal">XTCE_PK_ROUND_HALF_UP</tt> or
-<tt class="docutils literal">XTCE_PK_ROUND_TRUNC</tt>; Python <tt class="docutils literal">ROUND_HALF_AWAY</tt> and so on), and
+<tt class="docutils literal"><span class="pre">Rounding::HalfAway</span></tt>, <tt class="docutils literal">HalfUp</tt>, <tt class="docutils literal">Trunc</tt> or <tt class="docutils literal">HalfEven</tt>; C
+<tt class="docutils literal">XTCE_PK_ROUND_HALF_AWAY</tt>, <tt class="docutils literal">XTCE_PK_ROUND_HALF_UP</tt>,
+<tt class="docutils literal">XTCE_PK_ROUND_TRUNC</tt> or <tt class="docutils literal">XTCE_PK_ROUND_HALF_EVEN</tt>; Python
+<tt class="docutils literal">ROUND_HALF_AWAY</tt> and so on), and
 check the range; <tt class="docutils literal">rounded</tt> rounds alone.
 <tt class="docutils literal">bcd_decode(raw, bits, packed, field)</tt> and
 <tt class="docutils literal">bcd_encode(value, bits, packed, field)</tt> convert BCD and packed BCD;
@@ -3480,7 +3481,10 @@ integer encoding without a calibrator is truncated towards zero (2.7
 is 2, -2.7 is -2), as Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away
 from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
-for an unsigned integer out of range.
+for an unsigned integer out of range; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt>
+rounds every one half to even, IEEE 754's default (2.5 is 2, 3.5 is 4,
+-2.5 is -2); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> truncates every one
+towards zero, as C converts a float to an integer (2.7 is 2, -2.7 is -2).
 Rounding means a value may not survive encoding: in the demo,
 <tt class="docutils literal">RecordCount</tt> is <tt class="docutils literal"><span class="pre">-4</span> + raw / 2</tt>, so 1 encodes as raw 10 but raw 9
 decodes as 1 too. The type's <tt class="docutils literal">ValidRange</tt> (an argument type's
@@ -5736,12 +5740,23 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a
 calibrator, half up, with a negative value 0 for an unsigned integer,
 as Java's <tt class="docutils literal">Math.round</tt>; without one, truncated, as a Java cast to
-<tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds half away
-from zero.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, which
-<tt class="docutils literal"><span class="pre">calibrated-rounding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every
+one half away from zero; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to
+even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
+4.3.3); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C
+converts a float to an integer (ISO C, 6.3.1.4). The readings differ
+for every value that isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-up</span></tt> and
+<tt class="docutils literal"><span class="pre">half-away</span></tt>, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and <tt class="docutils literal"><span class="pre">toward-zero</span></tt>.</p>
+<p>By default tcs-xtce refuses as unsupported every type that may have to
+make a value that isn't whole into an integer (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibrated-rounding:reject</span></tt>): an integer type with a calibrator,
+whose calibrated value decoding rounds and whose raw value encoding
+rounds through the inverse; a float type held in an integer encoding,
+with a calibrator or without one, whose raw value encoding rounds; and
+an algorithm's integer or enumerated output under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-output:typed</span></tt>. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, which <tt class="docutils literal"><span class="pre">calibrated-rounding:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-15"><strong>Time types: calibrators, epochs and</strong> <tt class="docutils literal">OffsetFrom</tt>
 (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>). tcs-xtce: the calibrator, then <tt class="docutils literal">scale</tt> and
@@ -6763,8 +6778,9 @@ produce them&quot; (660.1-G-2, 5.11, p. 5-30):</p>
 <li>an integer's is the double rounded as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">calibrated-rounding</span></tt> says: towards zero under
 <tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, as that reading takes a value no
-calibrator gives, and half away from zero under
-<tt class="docutils literal"><span class="pre">calibrated-rounding:half-away</span></tt>. One its type doesn't hold fails with
+calibrator gives, and under <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt>; half
+away from zero under <tt class="docutils literal"><span class="pre">calibrated-rounding:half-away</span></tt>; and half to
+even under <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt>. One its type doesn't hold fails with
 <tt class="docutils literal">OutOfRange</tt>, and has no value; it is not wrapped. Its type holds
 what its integer encoding holds, or, where it is calibrated, held as
 text or has no encoding, what its own <tt class="docutils literal">sizeInBits</tt> (default 32)
@@ -8910,12 +8926,13 @@ own. It was the default before 1.0; <tt class="docutils literal"><span class="pr
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A float held as an integer, with a calibrator or without one, is
-rejected; so is a calibrated integer whose value can be negative,
-worked out exactly for a polynomial calibrator over the raw values,
-and assumed of any other calibrator; and one whose raw value, through
-the inverse of its calibrator, can be negative, where it is made 0
-for an unsigned encoding or isn't whole.</td>
+<td>A type that may have to make a value that isn't whole into an
+integer is rejected, as the readings round it apart (2.5 is 3, 3, 2
+and 2 under <tt class="docutils literal"><span class="pre">half-up</span></tt>, <tt class="docutils literal"><span class="pre">half-away</span></tt>, <tt class="docutils literal"><span class="pre">half-even</span></tt> and
+<tt class="docutils literal"><span class="pre">toward-zero</span></tt>): an integer type with a calibrator, and a float type
+held in an integer encoding, with a calibrator or without one. So
+are an algorithm's integer and enumerated outputs under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output:typed</span></tt>.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-up</span></tt></td>
@@ -8927,6 +8944,16 @@ It was the default before 1.0; <tt class="docutils literal"><span class="pre">tc
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
 <td>Every one is rounded half away from zero, as tcs-xtce did before.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">half-even</span></tt></td>
+<td>Every one is rounded half to even, IEEE 754's default rounding
+(roundTiesToEven, IEEE 754-2019, 4.3.3). Source: IEEE 754.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">toward-zero</span></tt></td>
+<td>Every one is truncated towards zero, as C converts a float to an
+integer (ISO C, 6.3.1.4). Source: ISO C.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

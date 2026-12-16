@@ -1947,7 +1947,9 @@ impl Mission {
         plan.pick =
             crate::model::DerivedPick::of(c.resolve.get("derived-match"));
         plan.rules = interp::Rules {
-            half_away: c.resolve.is("calibrated-rounding", "half-away"),
+            round_all: crate::resolve::round_all(
+                c.resolve.get("calibrated-rounding"),
+            ),
             accept_out_of_range: c.resolve.is("valid-range", "accept"),
             accept_unlisted: c.resolve.is("unlisted-enum", "accept"),
             correctly_rounded: c

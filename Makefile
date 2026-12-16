@@ -190,14 +190,15 @@ PICK_GEN  := rust/tests/mission/derived_first.rs \
 # A mission whose algorithms' outputs are of an integer, an enumerated and
 # a boolean type, which --resolve-open algorithm-output:typed makes values
 # of those types (undefined 48). Its Rust is generated rounding towards
-# zero (calibrated-rounding:half-up) and half away from zero, for
-# rust/tests/algorithm_output.rs to run; that test generates its C and
+# zero (calibrated-rounding:half-up), half away from zero and half to even,
+# for rust/tests/algorithm_output.rs to run; that test generates its C and
 # Python itself.
 AO       := tests/mission/algorithm-output.xtce
 # Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34).
 AO_RES   := algorithm-output:typed,valid-range:runtime-error
 AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
-            rust/tests/mission/algorithm_output_half_away.rs
+            rust/tests/mission/algorithm_output_half_away.rs \
+            rust/tests/mission/algorithm_output_half_even.rs
 # The Green Book's pattern with dynamic secondary header matching, read
 # with --resolve-open dynamic-match:overlay and derived-match:first. Its
 # C and Python are generated in rust/tests/dynamic_overlay.rs.
@@ -326,6 +327,9 @@ $(AO_GEN) &: $(AO) $(TCS_XTCE)
 	$(TCS_XTCE) $(AO) --source-name $(AO) \
 		rust/tests/mission/algorithm_output_half_away.rs --lang rust \
 		--resolve-open $(AO_RES),calibrated-rounding:half-away
+	$(TCS_XTCE) $(AO) --source-name $(AO) \
+		rust/tests/mission/algorithm_output_half_even.rs --lang rust \
+		--resolve-open $(AO_RES),calibrated-rounding:half-even
 	@touch $(AO_GEN)
 
 $(OVER_GEN): $(OVER) $(TCS_XTCE)

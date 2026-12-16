@@ -12,7 +12,7 @@
 //! with the coremath-c feature. libm's rounding, which is exact, is used
 //! either way.
 
-pub use libm::{floor, round, trunc};
+pub use libm::{floor, round, roundeven, trunc};
 
 /// The elementary functions of one library, which a calibrator computes
 /// with.

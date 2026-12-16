@@ -2270,7 +2270,8 @@ fn rounded_doc(signed: &str) -> String {
 fn rounding() {
     // As Yamcs does: a calibrated value half up (Math.round), a float into
     // an integer encoding without a calibrator towards zero; or half away
-    // from zero everywhere. Raw 5 is 2.5, fb -2.5, ff -0.5.
+    // from zero, half to even or towards zero everywhere. Raw 5 is 2.5, fb
+    // -2.5, ff -0.5.
     let script = r#"for raw in (0x05, 0xFB, 0xFF):
     print(sat.P.decode(bytes([raw, 0])).c)
 for f in (2.5, -2.5):
@@ -2284,6 +2285,16 @@ for f in (2.5, -2.5):
         (
             "calibrated-rounding:half-away",
             ["3", "-3", "-1", "0603", "06fd"],
+            "error OutOfRange",
+        ),
+        (
+            "calibrated-rounding:half-even",
+            ["2", "-2", "0", "0602", "06fe"],
+            "error OutOfRange",
+        ),
+        (
+            "calibrated-rounding:toward-zero",
+            ["2", "-2", "0", "0602", "06fe"],
             "error OutOfRange",
         ),
     ] {
@@ -2300,13 +2311,23 @@ for f in (2.5, -2.5):
 fn rounding_in_rust_and_c() {
     // The generated Rust and C pass the chosen rounding to their runtimes.
     let doc = rounded_doc("true");
-    let all = ["HalfAway", "HalfUp", "Trunc"];
+    let all = ["HalfAway", "HalfUp", "Trunc", "HalfEven"];
     for (flags, rs_names, c_names) in [
         ("", &["HalfUp", "Trunc"][..], &["HALF_UP", "TRUNC"][..]),
         (
             "calibrated-rounding:half-away",
             &["HalfAway"][..],
             &["HALF_AWAY"][..],
+        ),
+        (
+            "calibrated-rounding:half-even",
+            &["HalfEven"][..],
+            &["HALF_EVEN"][..],
+        ),
+        (
+            "calibrated-rounding:toward-zero",
+            &["Trunc"][..],
+            &["TRUNC"][..],
         ),
     ] {
         let m = generated(&doc, flags);
