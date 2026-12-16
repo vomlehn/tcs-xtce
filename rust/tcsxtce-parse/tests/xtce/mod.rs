@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 use std::sync::Arc;
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::compile::compile_documents;
@@ -1361,8 +1362,9 @@ pub const COUNT_THEN_ARRAY: &str = concat!(
 /// If it can't be read, or has something the codec can't run.
 pub fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
     let resolve = Resolutions::parse([TCSXTCE_0, flags]).unwrap();
-    let m = dynxtce::Mission::read_from_with([text.as_bytes()], &resolve)
-        .unwrap_or_else(|e| panic!("{flags}: {e}"));
+    let m =
+        dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
+            .unwrap_or_else(|e| panic!("{flags}: {e}"));
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
 }

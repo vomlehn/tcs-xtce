@@ -191,7 +191,10 @@ fn read(text: &[u8]) -> repr_c::Box<xtce_dyn_mission> {
 ///
 /// The mission.
 fn read_resolved(text: &[u8], resolve: &CStr) -> repr_c::Box<xtce_dyn_mission> {
-    let docs = [c_slice::Ref::from(text)];
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(text),
+    }];
     made(|o| {
         xtce_dyn_mission_read_resolved(
             c_slice::Ref::from(&docs[..]),
@@ -1031,21 +1034,184 @@ fn a_message_is_cut_short_to_fit() {
 
 #[test]
 fn a_document_that_isnt_xtce_says_why() {
-    let docs = [c_slice::Ref::from(&b"<nothing/>"[..])];
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(&b"<nothing/>"[..]),
+    }];
     let mut m = ManuallyDrop::new(None);
-    let mut why = tcsxtce_parse_c::error::xtce_parse_error {
-        message: [0; tcsxtce_parse_c::error::XTCE_PARSE_MESSAGE_SIZE],
-        line: 0,
-        column: 0,
-    };
+    let mut e = ManuallyDrop::new(None);
     let r = xtce_dyn_mission_read(
         c_slice::Ref::from(&docs[..]),
         (&mut m).into(),
-        Some(&mut why),
+        Some((&mut e).into()),
     );
     assert!(ManuallyDrop::into_inner(m).is_none());
     assert_eq!(r.status, XTCE_DYN_STATUS_READ);
     assert_eq!((r.error, r.n), (XTCE_DYN_ERROR_READ, 0));
+    assert_eq!((r.document, r.issues), (0, 1));
     assert!(msg(&r, None).starts_with("document 1 "));
-    assert_ne!(why.message[0], 0);
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    assert_eq!(name(&e, 0), "document 1");
+    assert!(!text(&e).is_empty());
+    xtce_dyn_read_error_free(Some(e));
+}
+
+/// A document with an issue in each of two containers: each holds a
+/// parameter that doesn't exist. The containers start at lines 3 and 6,
+/// column 3.
+const TWO_ISSUES: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">
+<TelemetryMetaData><ContainerSet>
+  <SequenceContainer name=\"P\"><EntryList>
+  <ParameterRefEntry parameterRef=\"Nope\"/></EntryList>
+  </SequenceContainer>
+  <SequenceContainer name=\"Q\"><EntryList>
+  <ParameterRefEntry parameterRef=\"Gone\"/></EntryList>
+  </SequenceContainer>
+</ContainerSet></TelemetryMetaData></SpaceSystem>
+";
+
+/// Gives the name of the file an issue of a read error is in.
+///
+/// # Arguments
+///
+/// * `e` - The read error.
+/// * `i` - The issue's place.
+///
+/// # Returns
+///
+/// The name.
+fn name(e: &xtce_dyn_read_error, i: usize) -> String {
+    let mut buf = vec![0u8; 256];
+    let mut len = 0;
+    let r = xtce_dyn_read_error_name(
+        e,
+        i,
+        c_slice::Mut::from(&mut buf[..]),
+        Some(&mut len),
+    );
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    String::from_utf8_lossy(&buf[..len]).into_owned()
+}
+
+/// Gives what an issue of a read error says, without where.
+///
+/// # Arguments
+///
+/// * `e` - The read error.
+/// * `i` - The issue's place.
+///
+/// # Returns
+///
+/// The message.
+fn message(e: &xtce_dyn_read_error, i: usize) -> String {
+    let mut buf = vec![0u8; 1024];
+    let mut len = 0;
+    let r = xtce_dyn_read_error_message(
+        e,
+        i,
+        c_slice::Mut::from(&mut buf[..]),
+        Some(&mut len),
+    );
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    String::from_utf8_lossy(&buf[..len]).into_owned()
+}
+
+/// Gives the whole of what a read error says.
+///
+/// # Arguments
+///
+/// * `e` - The read error.
+///
+/// # Returns
+///
+/// The text.
+fn text(e: &xtce_dyn_read_error) -> String {
+    let mut buf = vec![0u8; 4096];
+    let mut len = 0;
+    let r = xtce_dyn_read_error_text(
+        e,
+        c_slice::Mut::from(&mut buf[..]),
+        Some(&mut len),
+    );
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    String::from_utf8_lossy(&buf[..len]).into_owned()
+}
+
+#[test]
+fn every_issue_of_a_document_says_where_it_is() {
+    let docs = [xtce_dyn_document {
+        name: Some(c"sat.xtce".into()),
+        text: c_slice::Ref::from(TWO_ISSUES),
+    }];
+    let mut m = ManuallyDrop::new(None);
+    let mut e = ManuallyDrop::new(None);
+    let r = xtce_dyn_mission_read(
+        c_slice::Ref::from(&docs[..]),
+        (&mut m).into(),
+        Some((&mut e).into()),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_INVALID);
+    assert_eq!((r.document, r.line, r.column), (0, 3, 3));
+    assert_eq!((r.issues, r.reserved), (2, [0; 4]));
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    assert_eq!(xtce_dyn_read_error_issues(&e), 2);
+    let issue = |i| {
+        let mut out = ManuallyDrop::new(xtce_dyn_issue {
+            document: 9,
+            line: 9,
+            column: 9,
+            reserved: [9; 4],
+        });
+        let r = xtce_dyn_read_error_issue(&e, i, (&mut *out).into());
+        (r, ManuallyDrop::into_inner(out))
+    };
+    let (r, first) = issue(0);
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    assert_eq!((first.document, first.line, first.column), (0, 3, 3));
+    assert_eq!(first.reserved, [0; 4]);
+    let (r, second) = issue(1);
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    assert_eq!((second.document, second.line, second.column), (0, 6, 3));
+    let (r, _) = issue(2);
+    assert_eq!(
+        (r.status, r.error),
+        (XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ISSUE)
+    );
+    assert_eq!(name(&e, 1), "sat.xtce");
+    assert!(message(&e, 0).contains("'Nope'"), "{}", message(&e, 0));
+    assert!(message(&e, 1).contains("'Gone'"), "{}", message(&e, 1));
+    let whole = text(&e);
+    assert!(
+        whole.starts_with("issues in the XTCE documents:"),
+        "{whole}"
+    );
+    assert!(whole.contains("\n  sat.xtce: 3:3: "), "{whole}");
+    assert!(whole.contains("\n  sat.xtce: 6:3: "), "{whole}");
+    xtce_dyn_read_error_free(Some(e));
+}
+
+#[test]
+fn an_argument_that_isnt_usable_says_why_in_no_document() {
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(TWO_ISSUES),
+    }];
+    let mut m = ManuallyDrop::new(None);
+    let mut e = ManuallyDrop::new(None);
+    let r = xtce_dyn_mission_read_resolved(
+        c_slice::Ref::from(&docs[..]),
+        Some(c"no-such-issue:nothing".into()),
+        (&mut m).into(),
+        Some((&mut e).into()),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.error, XTCE_DYN_ERROR_RESOLVE);
+    assert_eq!((r.document, r.line, r.column), (usize::MAX, 0, 0));
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    assert_eq!(xtce_dyn_read_error_issues(&e), 1);
+    assert_eq!(name(&e, 0), "");
+    assert!(text(&e).contains("no-such-issue"), "{}", text(&e));
+    xtce_dyn_read_error_free(Some(e));
 }

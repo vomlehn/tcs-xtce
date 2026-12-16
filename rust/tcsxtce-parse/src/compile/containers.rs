@@ -23,6 +23,7 @@ use super::{qname, AlgorithmDef, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
 use crate::model::Choice;
 use crate::model::InitialFill;
+use crate::model::Issue;
 use crate::model::Lit;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
@@ -1430,10 +1431,14 @@ impl<'a> Compiler<'a> {
             let size = pos.max(extent);
             if bits > size {
                 let r = qname(&ckey);
-                self.invalid.push(format!(
-                    "{place}{where_}: a segment of container {r} has {bits} \
-                     bits, but the container has only {size}; give the \
-                     ContainerSegmentRefEntry a sizeInBits of at most {size}"
+                self.invalid.push(Issue::at(
+                    place,
+                    format!(
+                        "{where_}: a segment of container {r} has {bits} \
+                         bits, but the container has only {size}; give the \
+                         ContainerSegmentRefEntry a sizeInBits of at most \
+                         {size}"
+                    ),
                 ));
             }
         }

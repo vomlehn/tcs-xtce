@@ -2,6 +2,7 @@
 //! are refused unless `--match-implementation element-namespace:yamcs`
 //! reads them by their names alone, as Yamcs does.
 
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Mission, Resolutions};
 
 /// XTCE 1.3's namespace.
@@ -45,7 +46,7 @@ fn doc(root: &str, pre: &str) -> String {
 fn read(text: &str, matched: &str) -> Result<(), String> {
     let mut r = Resolutions::default();
     r.match_implementations([matched]).unwrap();
-    Mission::read_from_with([text.as_bytes()], &r)
+    Mission::read_from_with(numbered([text.as_bytes()]), &r)
         .map(|_| ())
         .map_err(|e| e.to_string())
 }

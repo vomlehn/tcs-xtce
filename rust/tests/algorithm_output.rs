@@ -23,6 +23,7 @@ mod half_even;
 
 use std::process::Command;
 use tcsxtce::packet::Packet;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Resolutions};
 
 /// The readings the mission is read with besides `calibrated-rounding`: its
@@ -137,7 +138,7 @@ fn generate(doc: &str, lang: &str, readings: &str) -> String {
 /// If the mission can't be read or a packet unpacked.
 fn runtime(doc: &str, readings: &str) -> Vec<String> {
     let r = Resolutions::parse([readings]).unwrap();
-    let m = dynxtce::Mission::read_from_with([doc.as_bytes()], &r)
+    let m = dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r)
         .unwrap_or_else(|e| panic!("{readings}: {e}"));
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
@@ -277,7 +278,7 @@ fn the_generated_c_compiles_as_c_and_cxx() {
 /// If it is read, or refused other than as unsupported.
 fn refused(text: &str, readings: &str) -> String {
     let r = Resolutions::parse([readings]).unwrap();
-    match dynxtce::Mission::read_from_with([text.as_bytes()], &r) {
+    match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(_) => panic!("{readings}: read"),
         Err(e) => {
             let m = e.to_string();

@@ -1176,6 +1176,43 @@ int main(int argc, char** argv) {
 		auto bad = tcsxtce::Mission::make(junk);
 		check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,
 		      "a document that isn't XTCE");
+		check(!bad && bad.error().document() == 0 &&
+			      bad.error().name() == "document 1",
+		      "a document that isn't XTCE is numbered");
+		// Two issues, each at its container: lines 3 and 6.
+		std::array<std::string_view, 1> two{
+			"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/"
+			"20250214\" name=\"Sat\">\n"
+			"<TelemetryMetaData><ContainerSet>\n"
+			"  <SequenceContainer name=\"P\"><EntryList>\n"
+			"  <ParameterRefEntry parameterRef=\"Nope\"/>"
+			"</EntryList>\n"
+			"  </SequenceContainer>\n"
+			"  <SequenceContainer name=\"Q\"><EntryList>\n"
+			"  <ParameterRefEntry parameterRef=\"Gone\"/>"
+			"</EntryList>\n"
+			"  </SequenceContainer>\n"
+			"</ContainerSet></TelemetryMetaData></SpaceSystem>\n"};
+		std::array<const char*, 1> names{"sat.xtce"};
+		auto issues = tcsxtce::Mission::make(
+			two, nullptr, tcsxtce::DynamicAllocations::Off, nullptr,
+			names);
+		check(!issues &&
+			      issues.error().error() ==
+				      XTCE_DYN_ERROR_MODEL_INVALID &&
+			      issues.error().document() == 0 &&
+			      issues.error().name() == "sat.xtce" &&
+			      issues.error().line() == 3 &&
+			      issues.error().column() == 3,
+		      "an issue says where it is");
+		check(!issues && issues.error().issues().size() == 2 &&
+			      issues.error().issues()[1].line == 6 &&
+			      issues.error().issues()[1].name == "sat.xtce" &&
+			      issues.error().issues()[1].message.find(
+				      "'Gone'") != std::string::npos &&
+			      issues.error().message().find(
+				      "sat.xtce: 6:3: ") != std::string::npos,
+		      "each issue says where it is");
 		auto dynamic = tcsxtce::Mission::make(
 			docs, readings.c_str(),
 			tcsxtce::DynamicAllocations::On);

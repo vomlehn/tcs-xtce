@@ -3,6 +3,7 @@
 //! as the schema or Yamcs does, through the run-time codec.
 
 use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
 
 /// Reads a mission from its document, with resolutions.
@@ -18,7 +19,7 @@ use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
 fn read(text: &str, flags: &str) -> Mission {
     // tcs-xtce 0's defaults, which these tests were written for.
     let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
 }
@@ -36,7 +37,7 @@ fn read(text: &str, flags: &str) -> Mission {
 fn refusal(text: &str, flags: &str) -> String {
     // tcs-xtce 0's defaults, which these tests were written for.
     let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
-    match Mission::read_from_with([text.as_bytes()], &r) {
+    match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(m) => m.unsupported().join("\n"),
         Err(e) => e.to_string(),
     }
@@ -413,14 +414,15 @@ fn names_and_paths() {
     // /Sat/X; --resolve-open path-scope:upward reads it so (undefined 91).
     let r =
         Resolutions::parse(["name-scope:upward,path-scope:upward"]).unwrap();
-    let m = Mission::read_from_with([nested("Sat/X").as_bytes()], &r);
+    let m = Mission::read_from_with(numbered([nested("Sat/X").as_bytes()]), &r);
     assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
     // At run time too, a relative path is looked for upward with it.
-    let m = Mission::read_from_with([nested("X").as_bytes()], &r).unwrap();
+    let m = Mission::read_from_with(numbered([nested("X").as_bytes()]), &r)
+        .unwrap();
     let sub = m.space_system(m.top(), "Sat/Sub").unwrap();
     assert!(m.parameter(sub, "Sat/X").is_ok());
     let exact = Mission::read_from_with(
-        [nested("X").as_bytes()],
+        numbered([nested("X").as_bytes()]),
         &Resolutions::parse(["name-scope:upward,path-scope:exact"]).unwrap(),
     )
     .unwrap();
@@ -430,7 +432,7 @@ fn names_and_paths() {
     // By default, path-scope:reject, the run time refuses it, as the
     // readings differ on it, and takes one found from the base.
     let reject = Mission::read_from_with(
-        [nested("X").as_bytes()],
+        numbered([nested("X").as_bytes()]),
         &Resolutions::parse(["name-scope:upward"]).unwrap(),
     )
     .unwrap();
@@ -453,8 +455,9 @@ fn run_time_names_follow_name_scope() {
     // reading.
     let read = |flags: &str| {
         let r = Resolutions::parse([flags]).unwrap();
-        let m = Mission::read_from_with([nested("../X").as_bytes()], &r)
-            .unwrap_or_else(|e| panic!("{flags}: {e}"));
+        let m =
+            Mission::read_from_with(numbered([nested("../X").as_bytes()]), &r)
+                .unwrap_or_else(|e| panic!("{flags}: {e}"));
         assert_eq!(m.unsupported().join("\n"), "", "{flags}");
         m
     };
@@ -545,10 +548,11 @@ fn paths(ref_: &str) -> String {
 /// The parameter's path, or why the mission can't be read.
 fn path_names(ref_: &str, flags: &str) -> String {
     let r = Resolutions::parse([flags]).unwrap();
-    let m = match Mission::read_from_with([paths(ref_).as_bytes()], &r) {
-        Ok(m) => m,
-        Err(e) => return e.to_string(),
-    };
+    let m =
+        match Mission::read_from_with(numbered([paths(ref_).as_bytes()]), &r) {
+            Ok(m) => m,
+            Err(e) => return e.to_string(),
+        };
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
     m.unpack(p, &[0x12, 0x34], &mut scratch).unwrap();
@@ -1016,7 +1020,10 @@ fn assert_rejects(bad: &str, fine: &str, reject: &str) {
     let tag = reject.strip_suffix(":reject").unwrap();
     let pins = format!("{tag}:tcsxtce-0 or all:tcsxtce-0");
     assert!(got.contains(&pins), "{got}");
-    match Mission::read_from_with([bad.as_bytes()], &Resolutions::default()) {
+    match Mission::read_from_with(
+        numbered([bad.as_bytes()]),
+        &Resolutions::default(),
+    ) {
         Err(Error::Unsupported(_)) => {}
         other => panic!("{tag}: by default {other:?}"),
     }

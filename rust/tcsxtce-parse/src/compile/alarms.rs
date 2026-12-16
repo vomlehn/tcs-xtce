@@ -594,13 +594,18 @@ impl Compiler<'_> {
             Ok(a) => return Some(a),
             // A loop is an error in the documents, not a gap.
             Err(Error::Cycle(m)) => {
-                self.invalid.push(m.clone());
-                m
+                self.invalid.extend(m.issues().iter().cloned());
+                m.into()
             }
             Err(Error::Invalid(m)) => {
                 let place = self.place(path, t.at());
-                self.invalid.push(format!("{place}{m}"));
-                m.into()
+                let text = m.as_str().to_string();
+                self.invalid.extend(
+                    m.into_issues()
+                        .into_iter()
+                        .map(|i| i.located(place.clone())),
+                );
+                text
             }
             Err(Error::Unsupported(m)) => m.into(),
         };

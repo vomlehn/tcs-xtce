@@ -3,6 +3,7 @@
 
 mod xtce;
 
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Mission, Options};
 use tcsxtce_parse::resolve::Resolutions;
 use xtce::{assert_reject_only, assert_rejects, resolved, TCSXTCE_0};
@@ -148,7 +149,8 @@ fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
         resolve: Resolutions::parse(given).unwrap(),
         ..Options::default()
     };
-    Mission::read_from_opts([text.as_bytes()], &opts).map_err(|e| e.to_string())
+    Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
+        .map_err(|e| e.to_string())
 }
 
 /// Reads a document that must be refused.
@@ -296,7 +298,7 @@ fn a_loop_of_meta_command_refs_across_documents_names_its_place() {
     };
     let (a, b) = (space("A", "B", 4), space("B", "A", 0));
     let e = Mission::read_from_with(
-        [a.as_bytes(), b.as_bytes()],
+        numbered([a.as_bytes(), b.as_bytes()]),
         &Resolutions::default(),
     )
     .expect_err("the loop is refused")

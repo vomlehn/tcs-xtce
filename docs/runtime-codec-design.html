@@ -878,10 +878,10 @@ and grows as it needs (see <a class="reference internal" href="#dynamic-allocati
 and value spaces are made, unless the mission is read with dynamic
 allocations, a designation made when it is set up and off by default:</p>
 <ul class="simple">
-<li>Rust: <tt class="docutils literal"><span class="pre">Mission::read_from_opts(readers,</span> &amp;Options { resolve,
+<li>Rust: <tt class="docutils literal"><span class="pre">Mission::read_from_opts(docs,</span> &amp;Options { resolve,
 dynamic_allocations: true })</tt>, or <tt class="docutils literal"><span class="pre">Mission::from_documents_opts</span></tt>;
 <tt class="docutils literal">Options</tt> has a <tt class="docutils literal">Default</tt>.</li>
-<li>C: <tt class="docutils literal">xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)</tt>
+<li>C: <tt class="docutils literal">xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, err)</tt>
 with the <tt class="docutils literal">XTCE_DYN_DYNAMIC_ALLOCATIONS</tt> flag; a flag it doesn't know
 gives <tt class="docutils literal">XTCE_DYN_ERROR_FLAGS</tt>.</li>
 <li>C++: <tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span> resolve,
@@ -944,17 +944,23 @@ leaves every current value as it was.</p>
 <pre class="literal-block">
 impl Mission {
     // Read and resolve one or more documents
-    pub fn read_from&lt;I, R&gt;(readers: I) -&gt; Result&lt;Mission, Error&gt;
-    where I: IntoIterator&lt;Item = R&gt;, R: std::io::Read;
-    pub fn from_documents(docs: &amp;[Document]) -&gt; Result&lt;Mission, Error&gt;;
+    // Each document with the name messages give it: a file's path,
+    // standard input or the caller's own (DocumentName); numbered()
+    // names readers alone &quot;document 1&quot; and so on
+    pub fn read_from&lt;I, N, R&gt;(docs: I) -&gt; Result&lt;Mission, Error&gt;
+    where I: IntoIterator&lt;Item = (N, R)&gt;, N: Into&lt;DocumentName&gt;,
+          R: std::io::Read;
+    pub fn from_documents(docs: &amp;[(DocumentName, Document)])
+        -&gt; Result&lt;Mission, Error&gt;;
     // The same, resolving what XTCE leaves open as --resolve-open
     // does (Resolutions::parse reads its values; the manual's &quot;Where
     // XTCE is undefined, incomplete, ambiguous or contradictory&quot;
     // lists them)
-    pub fn read_from_with&lt;I, R&gt;(readers: I, resolve: &amp;Resolutions)
+    pub fn read_from_with&lt;I, N, R&gt;(docs: I, resolve: &amp;Resolutions)
         -&gt; Result&lt;Mission, Error&gt;
-    where I: IntoIterator&lt;Item = R&gt;, R: std::io::Read;
-    pub fn from_documents_with(docs: &amp;[Document],
+    where I: IntoIterator&lt;Item = (N, R)&gt;, N: Into&lt;DocumentName&gt;,
+          R: std::io::Read;
+    pub fn from_documents_with(docs: &amp;[(DocumentName, Document)],
         resolve: &amp;Resolutions) -&gt; Result&lt;Mission, Error&gt;;
 
     // Look up, by XTCE path from a base SpaceSystem
@@ -1231,8 +1237,11 @@ the result can't hold, the call gives where the caller asks for it:
 every lookup -- by path or name, and of a stream -- takes an optional
 buffer, <tt class="docutils literal">why</tt>, and <tt class="docutils literal">why_len</tt>, into which a failure writes its
 whole message, naming the path and the places tried, as snprintf
-does, with the bytes the whole takes; <tt class="docutils literal">xtce_dyn_mission_read</tt> fills
-an optional <tt class="docutils literal">xtce_parse_error</tt> with the reader's words. A call that
+does, with the bytes the whole takes. Reading a mission gives the first
+issue's document, line and column in the result, and, where the caller
+asks for it, an <tt class="docutils literal">xtce_dyn_read_error</tt> holding every issue, where each
+is and the reader's words, which the caller reads into its own buffers
+and frees. A call that
 writes text gives the bytes the whole text takes, so that a caller
 can measure it with no room and then make room once:
 <tt class="docutils literal">xtce_dyn_algorithm</tt> through <tt class="docutils literal">name_len</tt> and <tt class="docutils literal">kind_len</tt>, the
@@ -1349,7 +1358,9 @@ any callable (an exception one raises is raised from the codec's call
 that called it), and failures are raised as <tt class="docutils literal">LookupError</tt>,
 <tt class="docutils literal">PacketError</tt>, <tt class="docutils literal">UnsupportedError</tt>, <tt class="docutils literal">InvalidError</tt> (a
 <tt class="docutils literal">ValueError</tt>, for documents with an issue in them) and
-<tt class="docutils literal">SetError</tt>. A <tt class="docutils literal">Type</tt>,
+<tt class="docutils literal">SetError</tt>; a mission that can't be read raises an exception that
+carries where each issue is, as <tt class="docutils literal">document</tt>, <tt class="docutils literal">name</tt>, <tt class="docutils literal">line</tt>,
+<tt class="docutils literal">column</tt> and <tt class="docutils literal">issues</tt>. A <tt class="docutils literal">Type</tt>,
 from <tt class="docutils literal">Mission.slot_type</tt>, is a handle as a <tt class="docutils literal">Slot</tt> is, and
 <tt class="docutils literal">kind</tt>, <tt class="docutils literal">time</tt>, <tt class="docutils literal">labels</tt>, <tt class="docutils literal">calibrated</tt> and <tt class="docutils literal">valid_range</tt> take
 either. An enumeration's value is its label, a <tt class="docutils literal">str</tt>, from

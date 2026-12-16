@@ -9,8 +9,9 @@ use includes::{
     at, inc, part, refusals, top, Files, COLUMN, FIRST, PART_FIRST,
 };
 use tcsxtce_parse::compile::{Compiler, SourceDocument};
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Options};
-use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::model::{Error, Mission, Position};
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::Document;
 
@@ -82,11 +83,30 @@ fn refused(f: &Files, name: &str) -> String {
 /// The message of why it can't be read or compiled.
 fn compiled(f: &Files, name: &str) -> Result<Mission, String> {
     let doc = read(f, name, "xinclude:xml")?;
-    let sources = vec![SourceDocument::of(&f.name(name), &doc)];
-    let mut c = Compiler::with_sources(vec![&doc.root], false, sources)
-        .map_err(|e| e.to_string())?;
+    compile(f, name, &doc).map_err(|e| e.to_string())
+}
+
+/// Compiles a document read with its includes put in place, named by its
+/// file.
+///
+/// # Arguments
+///
+/// * `f`    - The files.
+/// * `name` - The top file's name, within them.
+/// * `doc`  - The document, as read.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// Why it can't be compiled.
+fn compile(f: &Files, name: &str, doc: &Document) -> Result<Mission, Error> {
+    let sources = vec![SourceDocument::of(f.name(name).into(), doc)];
+    let mut c = Compiler::with_sources(vec![&doc.root], false, sources)?;
     c.resolve = resolve("xinclude:xml");
-    c.compile().map_err(|e| e.to_string())
+    c.compile()
 }
 
 /// The names of a document's SpaceSystems, depth first.
@@ -193,8 +213,11 @@ fn the_run_time_codec_reads_it_and_digests_it_in_place() {
         resolve: resolve("xinclude:xml"),
         ..Options::default()
     };
-    let m = dynxtce::Mission::from_documents_opts(&[doc], &opts)
-        .unwrap_or_else(|e| panic!("{e}"));
+    let m = dynxtce::Mission::from_documents_opts(
+        &[("top.xtce".into(), doc)],
+        &opts,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
     let want = tcsxtce_parse::digest::digest_bytes(
         &std::fs::read(f.path("inline.xtce")).unwrap(),
     )
@@ -321,6 +344,32 @@ fn a_parser_issue_names_the_included_file_and_line() {
 }
 
 #[test]
+fn a_parser_issue_gives_the_included_file_and_line_as_fields() {
+    let bad = part("B", &["Y"], &[]).replace("/Top/U8", "NoSuch");
+    let f = Files::new(&[
+        ("top.xtce", &top("", &[&inc("b.xtce")])),
+        ("b.xtce", &bad),
+    ]);
+    let doc = read(&f, "top.xtce", "xinclude:xml").unwrap();
+    let e = compile(&f, "top.xtce", &doc).unwrap_err();
+    let i = e
+        .issues()
+        .iter()
+        .find(|i| i.message.contains("'NoSuch'"))
+        .unwrap_or_else(|| panic!("{e}"));
+    let at = i.location.as_ref().expect("a place");
+    assert_eq!(at.document, 0);
+    assert_eq!(at.name.as_str(), f.name("b.xtce"));
+    assert_eq!(
+        at.position,
+        Some(Position {
+            line: 2,
+            column: 36
+        })
+    );
+}
+
+#[test]
 fn an_included_file_s_namespace_is_its_own() {
     let bad = part("B", &["Y"], &[])
         .replace(&format!(" xmlns=\"{}\"", includes::NS), "");
@@ -393,7 +442,7 @@ fn bytes_have_no_directory_to_include_from() {
         resolve: resolve("xinclude:xml"),
         ..Options::default()
     };
-    let e = dynxtce::Mission::read_from_opts([&bytes[..]], &opts)
+    let e = dynxtce::Mission::read_from_opts(numbered([&bytes[..]]), &opts)
         .unwrap_err()
         .to_string();
     assert!(e.contains("given as its bytes"), "{e}");

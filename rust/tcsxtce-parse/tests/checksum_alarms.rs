@@ -2,6 +2,7 @@
 
 mod xtce;
 
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{
     AlarmLevel, Algorithm, Datum, Inputs, Mission, Resolutions,
 };
@@ -75,7 +76,8 @@ fn read(text: &str) -> Mission {
         "range-form:outside,alarm-bounds:bound-in-alarm,check-span:to-field",
     ])
     .unwrap();
-    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let mut m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     if m.algorithms().iter().any(|a| a.0 == "Level") {
         let level = |x: &Inputs<'_>| match x.get(0) {

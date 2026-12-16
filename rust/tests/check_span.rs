@@ -197,7 +197,11 @@ fn to_field_refuses_a_check_that_would_cover_its_own_field() {
     }
     // The run-time codec refuses it too.
     let r = Resolutions::parse(["check-span:to-field"]).unwrap();
-    assert!(dynxtce::Mission::read_from_with([doc().as_bytes()], &r).is_err());
+    assert!(dynxtce::Mission::read_from_with(
+        [("check-span.xtce", doc().as_bytes())],
+        &r
+    )
+    .is_err());
 }
 
 /// Reads the mission into the run-time codec with a reading.
@@ -211,8 +215,11 @@ fn to_field_refuses_a_check_that_would_cover_its_own_field() {
 /// The mission.
 fn runtime(flags: &str) -> dynxtce::Mission {
     let r = Resolutions::parse(flags.split(',')).unwrap();
-    dynxtce::Mission::read_from_with([doc_for(flags).as_bytes()], &r)
-        .unwrap_or_else(|e| panic!("{flags}: {e}"))
+    dynxtce::Mission::read_from_with(
+        [("check-span.xtce", doc_for(flags).as_bytes())],
+        &r,
+    )
+    .unwrap_or_else(|e| panic!("{flags}: {e}"))
 }
 
 /// Decodes each packet with the run-time codec, checks its values and
