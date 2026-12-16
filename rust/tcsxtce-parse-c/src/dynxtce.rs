@@ -46,15 +46,14 @@ use tcsxtce_c::text::{
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, Error as ReadError,
-    InputView, Inputs, LookupError, Measured, Mission, Monitor, NodeId,
-    Options, OwnedDeframer, Place, Resolutions, RunError, Scratch, SetError,
-    Shown, SlotId, Slots, Source, SpaceSystemId, Store, Type, ValueSpace,
-    WideInt, WIDE_BYTES,
+    from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, DocumentName,
+    Error as ReadError, InputView, Inputs, Issue, LookupError, Measured,
+    Mission, Monitor, NodeId, Options, OwnedDeframer, Place, Reason,
+    Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots, Source,
+    SpaceSystemId, Store, Type, ValueSpace, WideInt, WIDE_BYTES,
 };
 
-use crate::error::xtce_parse_error;
-use crate::text::{put, put_chars};
+use crate::text::put;
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::VType;
 
@@ -311,6 +310,21 @@ pub struct xtce_dyn_result {
     /// For such a value, its place among the scalars of the field, or of
     /// the copy; 0 for the others.
     pub member: usize,
+    /// For a mission that couldn't be read, the document its first issue
+    /// is in, by its place in the order given, from 0; `SIZE_MAX` for an
+    /// issue in no one document, and for the other errors.
+    pub document: usize,
+    /// The line of the document the first issue is on, from 1; 0 where
+    /// it isn't on one.
+    pub line: usize,
+    /// The column, from 1, counted in characters; 0 where the issue
+    /// isn't on a line.
+    pub column: usize,
+    /// For a mission that couldn't be read, the number of issues its
+    /// `xtce_dyn_read_error` holds; 0 for the others.
+    pub issues: usize,
+    /// Room for what a later version adds; 0.
+    pub reserved: [u64; 4],
 }
 
 /// The `got_kind` of a result that shows no value.
@@ -514,6 +528,8 @@ pub const XTCE_DYN_ERROR_NO_STEP_ARGUMENT: i32 = 50;
 /// last input, a condition's node that isn't an algorithm, a verifier's
 /// window of times, or an `XTCE_DYN_CHECK_` code that isn't known.
 pub const XTCE_DYN_ERROR_NO_ALGORITHM_INPUT: i32 = 51;
+/// No issue of the `xtce_dyn_read_error` is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_ISSUE: i32 = 52;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -545,7 +561,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 36] = [
+const MESSAGES: [(i32, &str); 37] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -659,6 +675,10 @@ const MESSAGES: [(i32, &str); 36] = [
         "no input of the custom algorithm at the place asked for",
     ),
     (
+        XTCE_DYN_ERROR_NO_ISSUE,
+        "no issue of the read error at the place asked for",
+    ),
+    (
         XTCE_DYN_ERROR_UNKNOWN,
         "an error or value of a kind this interface doesn't know (a newer \
          library)",
@@ -713,6 +733,11 @@ const OK: xtce_dyn_result = xtce_dyn_result {
     field: 0,
     copy: usize::MAX,
     member: 0,
+    document: usize::MAX,
+    line: 0,
+    column: 0,
+    issues: 0,
+    reserved: [0; 4],
 };
 
 /// Makes the result of a failure.
@@ -975,50 +1000,95 @@ fn lookup_error(status: c_int, e: &LookupError) -> xtce_dyn_result {
     }
 }
 
-/// Gives the result of a mission that couldn't be read, and writes the
-/// whole of what the reader says where the caller asked for it.
+/// Gives C the result of a mission that couldn't be read, with its first
+/// issue's place, and, if C asked for it, every issue: once, while
+/// setting up, so it may allocate.
 ///
 /// # Arguments
 ///
 /// * `e`   - Why.
-/// * `why` - Where the reader's message goes, or `None`.
+/// * `err` - Where the read error goes, or `None`.
 ///
 /// # Returns
 ///
 /// The result.
 fn read_error(
     e: &ReadError,
-    why: Option<&mut xtce_parse_error>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
-    explain(why, e);
     let (error, n) = match e {
-        ReadError::Read { document, .. } => (XTCE_DYN_ERROR_READ, *document),
+        ReadError::Read(r) => {
+            let doc = r.issues().first().and_then(|i| i.location.as_ref());
+            (XTCE_DYN_ERROR_READ, doc.map_or(0, |l| l.document))
+        }
         ReadError::Unsupported(_) => (XTCE_DYN_ERROR_MODEL_UNSUPPORTED, 0),
         ReadError::Invalid(_) => (XTCE_DYN_ERROR_MODEL_INVALID, 0),
         ReadError::Cycle(_) => (XTCE_DYN_ERROR_CYCLE, 0),
         // A kind of error added later: its message says what it is.
         _ => (XTCE_DYN_ERROR_MODEL_UNSUPPORTED, 0),
     };
+    let r = e.reason();
+    let first = issue_of(r.issues().first());
+    explain(err, r.clone());
     xtce_dyn_result {
         n,
+        document: first.document,
+        line: first.line,
+        column: first.column,
+        issues: r.issues().len(),
         ..fail(XTCE_DYN_STATUS_READ, error)
     }
 }
 
-/// Writes a message the codes of a result can't hold, as reading gives
-/// it, where the caller asked for it: once, while setting up, so it may
-/// allocate.
+/// Gives C where an issue is.
 ///
 /// # Arguments
 ///
-/// * `why` - Where it goes, or `None`.
-/// * `e`   - What says it.
-fn explain(why: Option<&mut xtce_parse_error>, e: &dyn fmt::Display) {
-    if let Some(w) = why {
-        put_chars(&mut w.message, e.to_string().as_bytes());
-        w.line = 0;
-        w.column = 0;
+/// * `i` - The issue, or `None`.
+///
+/// # Returns
+///
+/// Its document, line and column, `SIZE_MAX`, 0 and 0 for what isn't
+/// known.
+fn issue_of(i: Option<&Issue>) -> xtce_dyn_issue {
+    let at = i.and_then(|i| i.location.as_ref());
+    let pos = at.and_then(|l| l.position);
+    xtce_dyn_issue {
+        document: at.map_or(usize::MAX, |l| l.document),
+        line: pos.map_or(0, |p| p.line),
+        column: pos.map_or(0, |p| p.column),
+        reserved: [0; 4],
     }
+}
+
+/// Gives C what reading a mission said, where the caller asked for it:
+/// once, while setting up, so it may allocate.
+///
+/// # Arguments
+///
+/// * `err` - Where it goes, or `None`.
+/// * `r`   - What says it.
+fn explain(
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+    r: Reason,
+) {
+    if let Some(out) = err {
+        out.write(Some(Box::new(xtce_dyn_read_error { r }).into()));
+    }
+}
+
+/// Makes the read error of an argument that isn't usable, which is in no
+/// document.
+///
+/// # Arguments
+///
+/// * `e` - What says why.
+///
+/// # Returns
+///
+/// What it says, as one issue.
+fn argument(e: &dyn fmt::Display) -> Reason {
+    Reason::one(Issue::new(e.to_string()))
 }
 
 /// Writes a result's message.
@@ -1259,26 +1329,92 @@ fn text(p: Option<char_p::Ref<'_>>) -> Option<&str> {
 
 // --- missions ----------------------------------------------------------
 
+/// A document to read, with the name messages give it.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_document<'a> {
+    /// Its name, such as its file's path, as UTF-8, or NULL to name it
+    /// `document N`, N its place in the order given, from 1.
+    pub name: Option<char_p::Ref<'a>>,
+    /// Its text.
+    pub text: c_slice::Ref<'a, u8>,
+}
+
+/// Why a mission couldn't be read: each issue and where it is, of which
+/// a result holds only the first's place, and the whole message.  It is
+/// made only when reading fails, and freed with
+/// `xtce_dyn_read_error_free`; any number of threads may read it at once.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_read_error {
+    /// What reading said.
+    r: Reason,
+}
+
+/// Where an issue of an `xtce_dyn_read_error` is, as
+/// `xtce_dyn_read_error_issue` gives it.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct xtce_dyn_issue {
+    /// The document it is in, by its place in the order given, from 0;
+    /// `SIZE_MAX` for an issue in no one document.
+    pub document: usize,
+    /// The line it is on, from 1; 0 where it isn't on one.
+    pub line: usize,
+    /// The column, from 1, counted in characters; 0 where it isn't on a
+    /// line.
+    pub column: usize,
+    /// Room for what a later version adds; 0.
+    pub reserved: [u64; 4],
+}
+
 /// Reads and resolves a mission from documents in memory.
 ///
 /// # Arguments
 ///
-/// * `docs` - The documents, in the order they build on one another.
+/// * `docs` - The documents, with their names, in the order they build
+///            on one another.
 /// * `opts` - How to read it.
 /// * `out`  - Where the mission goes; NULL on failure.
-/// * `why`  - Where the reader's message goes on failure, or `None`.
+/// * `err`  - Where why it couldn't be read goes on failure, or `None`.
 ///
 /// # Returns
 ///
-/// Success, or `XTCE_DYN_STATUS_READ`.
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a name that isn't UTF-8, or
+/// `XTCE_DYN_STATUS_READ`.
 fn read(
-    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
     opts: &Options,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
-    why: Option<&mut xtce_parse_error>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
-    let readers = docs.as_slice().iter().map(|d| d.as_slice());
-    match Mission::read_from_opts(readers, opts) {
+    let mut named = Vec::with_capacity(docs.len());
+    for (i, d) in docs.as_slice().iter().enumerate() {
+        let name = match d.name {
+            None => DocumentName::numbered(i),
+            Some(n) => match std::str::from_utf8(n.to_bytes()) {
+                Ok(n) => DocumentName::new(n),
+                Err(_) => {
+                    out.write(None);
+                    explain(
+                        err,
+                        argument(&format!(
+                            "the name of document {} isn't UTF-8",
+                            i + 1
+                        )),
+                    );
+                    return fail(
+                        XTCE_DYN_STATUS_ARGUMENT,
+                        XTCE_DYN_ERROR_NOT_UTF8,
+                    );
+                }
+            },
+        };
+        named.push((name, d.text.as_slice()));
+    }
+    match Mission::read_from_opts(named, opts) {
         Ok(m) => {
             out.write(Some(
                 Box::new(xtce_dyn_mission { m: Arc::new(m) }).into(),
@@ -1287,7 +1423,7 @@ fn read(
         }
         Err(e) => {
             out.write(None);
-            read_error(&e, why)
+            read_error(&e, err)
         }
     }
 }
@@ -1296,22 +1432,27 @@ fn read(
 ///
 /// # Arguments
 ///
-/// * `docs` - The documents, in the order they build on one another.
+/// * `docs` - The documents, with their names, in the order they build
+///            on one another.
 /// * `out`  - Where the mission goes, to free with
 ///            `xtce_dyn_mission_free`; NULL on failure.
-/// * `why`  - Where the reader's whole message goes on failure, which the
-///            result's codes can't hold, or NULL.
+/// * `err`  - Where why it couldn't be read goes on failure, to free with
+///            `xtce_dyn_read_error_free`, or NULL; NULL on success.
 ///
 /// # Returns
 ///
-/// Success, or `XTCE_DYN_STATUS_READ`.
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a name that isn't UTF-8, or
+/// `XTCE_DYN_STATUS_READ`.
 #[ffi_export]
 pub fn xtce_dyn_mission_read(
-    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
-    why: Option<&mut xtce_parse_error>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
-    guard(move || read(docs, &Options::default(), out, why))
+    guard(move || {
+        let err = cleared(err);
+        read(docs, &Options::default(), out, err)
+    })
 }
 
 /// Reads and resolves a mission from documents in memory, resolving what
@@ -1319,13 +1460,15 @@ pub fn xtce_dyn_mission_read(
 ///
 /// # Arguments
 ///
-/// * `docs`    - The documents, in the order they build on one another.
+/// * `docs`    - The documents, with their names, in the order they
+///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
 ///               `issue:resolution`, or NULL for the defaults.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
-/// * `why`     - Where the reader's whole message goes on failure, which
-///               the result's codes can't hold, or NULL.
+/// * `err`     - Where why it couldn't be read goes on failure, to free
+///               with `xtce_dyn_read_error_free`, or NULL; NULL on
+///               success.
 ///
 /// # Returns
 ///
@@ -1333,12 +1476,12 @@ pub fn xtce_dyn_mission_read(
 /// known, or `XTCE_DYN_STATUS_READ`.
 #[ffi_export]
 pub fn xtce_dyn_mission_read_resolved(
-    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
     resolve: Option<char_p::Ref<'_>>,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
-    why: Option<&mut xtce_parse_error>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
-    xtce_dyn_mission_read_opts(docs, resolve, 0, out, why)
+    xtce_dyn_mission_read_opts(docs, resolve, 0, out, err)
 }
 
 /// Reads and resolves a mission from documents in memory, with the
@@ -1346,14 +1489,16 @@ pub fn xtce_dyn_mission_read_resolved(
 ///
 /// # Arguments
 ///
-/// * `docs`    - The documents, in the order they build on one another.
+/// * `docs`    - The documents, with their names, in the order they
+///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
 ///               `issue:resolution`, or NULL for the defaults.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
-/// * `why`     - Where the reader's whole message goes on failure, which
-///               the result's codes can't hold, or NULL.
+/// * `err`     - Where why it couldn't be read goes on failure, to free
+///               with `xtce_dyn_read_error_free`, or NULL; NULL on
+///               success.
 ///
 /// # Returns
 ///
@@ -1361,13 +1506,13 @@ pub fn xtce_dyn_mission_read_resolved(
 /// isn't known, or `XTCE_DYN_STATUS_READ`.
 #[ffi_export]
 pub fn xtce_dyn_mission_read_opts(
-    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
     resolve: Option<char_p::Ref<'_>>,
     flags: u32,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
-    why: Option<&mut xtce_parse_error>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
-    xtce_dyn_mission_read_leap(docs, resolve, flags, None, out, why)
+    xtce_dyn_mission_read_leap(docs, resolve, flags, None, out, err)
 }
 
 /// Gives a C string argument's text.
@@ -1393,7 +1538,8 @@ fn c_text<'s>(s: Option<char_p::Ref<'s>>) -> Option<&'s str> {
 ///
 /// # Arguments
 ///
-/// * `docs`    - The documents, in the order they build on one another.
+/// * `docs`    - The documents, with their names, in the order they
+///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
 ///               `issue:resolution`, or NULL for the defaults.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
@@ -1401,8 +1547,9 @@ fn c_text<'s>(s: Option<char_p::Ref<'s>>) -> Option<&'s str> {
 ///               IANA publish it, or NULL for the table built in.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
-/// * `why`     - Where the reader's whole message goes on failure, which
-///               the result's codes can't hold, or NULL.
+/// * `err`     - Where why it couldn't be read goes on failure, to free
+///               with `xtce_dyn_read_error_free`, or NULL; NULL on
+///               success.
 ///
 /// # Returns
 ///
@@ -1411,14 +1558,33 @@ fn c_text<'s>(s: Option<char_p::Ref<'s>>) -> Option<&'s str> {
 /// `XTCE_DYN_STATUS_READ`.
 #[ffi_export]
 pub fn xtce_dyn_mission_read_leap(
-    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
     resolve: Option<char_p::Ref<'_>>,
     flags: u32,
     leap: Option<char_p::Ref<'_>>,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
-    why: Option<&mut xtce_parse_error>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
-    xtce_dyn_mission_read_match(docs, resolve, None, flags, leap, out, why)
+    xtce_dyn_mission_read_match(docs, resolve, None, flags, leap, out, err)
+}
+
+/// Clears where a read error goes, so that it is NULL unless reading
+/// fails.
+///
+/// # Arguments
+///
+/// * `err` - Where it goes, or `None`.
+///
+/// # Returns
+///
+/// Where it goes, NULL there now.
+fn cleared(
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+) -> Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>> {
+    err.map(|mut e| {
+        e.reborrow().write(None);
+        e
+    })
 }
 
 /// Reads and resolves a mission from documents in memory, as
@@ -1428,7 +1594,8 @@ pub fn xtce_dyn_mission_read_leap(
 ///
 /// # Arguments
 ///
-/// * `docs`    - The documents, in the order they build on one another.
+/// * `docs`    - The documents, with their names, in the order they
+///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
 ///               `issue:resolution`, or NULL for the defaults.
 /// * `matched` - A `--match-implementation` value: a comma-separated list
@@ -1438,25 +1605,27 @@ pub fn xtce_dyn_mission_read_leap(
 ///               IANA publish it, or NULL for the table built in.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
-/// * `why`     - Where the reader's whole message goes on failure, which
-///               the result's codes can't hold, or NULL.
+/// * `err`     - Where why it couldn't be read goes on failure, to free
+///               with `xtce_dyn_read_error_free`, or NULL; NULL on
+///               success.
 ///
 /// # Returns
 ///
 /// Success, `XTCE_DYN_STATUS_ARGUMENT` for a resolution, departure or
-/// flag that isn't known or a leap-seconds.list that isn't usable, or
-/// `XTCE_DYN_STATUS_READ`.
+/// flag that isn't known, a name that isn't UTF-8 or a leap-seconds.list
+/// that isn't usable, or `XTCE_DYN_STATUS_READ`.
 #[ffi_export]
 pub fn xtce_dyn_mission_read_match(
-    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
     resolve: Option<char_p::Ref<'_>>,
     matched: Option<char_p::Ref<'_>>,
     flags: u32,
     leap: Option<char_p::Ref<'_>>,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
-    why: Option<&mut xtce_parse_error>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
     guard(move || {
+        let err = cleared(err);
         if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
@@ -1471,13 +1640,13 @@ pub fn xtce_dyn_mission_read_match(
             Ok(r) => r,
             Err(e) => {
                 out.write(None);
-                explain(why, &e);
+                explain(err, argument(&e));
                 return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
         };
         if let Err(e) = resolve.match_implementations([departs]) {
             out.write(None);
-            explain(why, &e);
+            explain(err, argument(&e));
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
         }
         let leap_seconds = if leap.is_none() {
@@ -1487,7 +1656,7 @@ pub fn xtce_dyn_mission_read_match(
                 Ok(t) => t,
                 Err(e) => {
                     out.write(None);
-                    explain(why, &e);
+                    explain(err, argument(&e));
                     return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_LEAP);
                 }
             }
@@ -1497,8 +1666,162 @@ pub fn xtce_dyn_mission_read_match(
             dynamic_allocations: flags & XTCE_DYN_DYNAMIC_ALLOCATIONS != 0,
             leap_seconds,
         };
-        read(docs, &opts, out, why)
+        read(docs, &opts, out, err)
     })
+}
+
+/// Gives the number of issues a read error holds.
+///
+/// # Arguments
+///
+/// * `e` - The read error.
+///
+/// # Returns
+///
+/// The number, at least 1.
+#[ffi_export]
+pub fn xtce_dyn_read_error_issues(e: &xtce_dyn_read_error) -> usize {
+    e.r.issues().len()
+}
+
+/// Gives the issue of a read error at a place.
+///
+/// # Arguments
+///
+/// * `e`     - The read error.
+/// * `index` - The issue's place, from 0.
+///
+/// # Returns
+///
+/// The issue, or `None` past the last.
+fn issue_at(e: &xtce_dyn_read_error, index: usize) -> Option<&Issue> {
+    e.r.issues().get(index)
+}
+
+/// Gives where an issue of a read error is.
+///
+/// # Arguments
+///
+/// * `e`     - The read error.
+/// * `index` - The issue's place, from 0; the result's place is issue 0.
+/// * `out`   - Where its document, line and column go.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` and `XTCE_DYN_ERROR_NO_ISSUE`
+/// past the last issue, when nothing is written.
+#[ffi_export]
+pub fn xtce_dyn_read_error_issue(
+    e: &xtce_dyn_read_error,
+    index: usize,
+    out: Out<'_, xtce_dyn_issue>,
+) -> xtce_dyn_result {
+    match issue_at(e, index) {
+        Some(i) => {
+            out.write(issue_of(Some(i)));
+            OK
+        }
+        None => fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ISSUE),
+    }
+}
+
+/// Writes the name of the file an issue of a read error is in into a
+/// buffer, as `snprintf` does: the document's name, or for a place in a
+/// file an `xi:include` put in place, that file's; empty for an issue in
+/// no one document.
+///
+/// # Arguments
+///
+/// * `e`     - The read error.
+/// * `index` - The issue's place, from 0.
+/// * `buf`   - Where the name goes.
+/// * `len`   - Where the bytes the whole name takes go, without its NUL,
+///             or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` and `XTCE_DYN_ERROR_NO_ISSUE`
+/// past the last issue, when nothing is written.
+#[ffi_export]
+pub fn xtce_dyn_read_error_name(
+    e: &xtce_dyn_read_error,
+    index: usize,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    match issue_at(e, index) {
+        Some(i) => {
+            let name = i.location.as_ref().map_or("", |l| l.name.as_str());
+            tell(Told::new(buf, len), &name);
+            OK
+        }
+        None => fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ISSUE),
+    }
+}
+
+/// Writes what an issue of a read error says into a buffer, as `snprintf`
+/// does, without where it is.
+///
+/// # Arguments
+///
+/// * `e`     - The read error.
+/// * `index` - The issue's place, from 0.
+/// * `buf`   - Where the text goes.
+/// * `len`   - Where the bytes the whole text takes go, without its NUL,
+///             or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` and `XTCE_DYN_ERROR_NO_ISSUE`
+/// past the last issue, when nothing is written.
+#[ffi_export]
+pub fn xtce_dyn_read_error_message(
+    e: &xtce_dyn_read_error,
+    index: usize,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    match issue_at(e, index) {
+        Some(i) => {
+            tell(Told::new(buf, len), &i.message);
+            OK
+        }
+        None => fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ISSUE),
+    }
+}
+
+/// Writes the whole of what a read error says into a buffer, as
+/// `snprintf` does: each issue, `NAME: LINE:COLUMN: MESSAGE` with as much
+/// of its place as is known, under a heading where there are several.
+///
+/// # Arguments
+///
+/// * `e`   - The read error.
+/// * `buf` - Where the text goes.
+/// * `len` - Where the bytes the whole text takes go, without its NUL, or
+///           NULL.
+///
+/// # Returns
+///
+/// Success.
+#[ffi_export]
+pub fn xtce_dyn_read_error_text(
+    e: &xtce_dyn_read_error,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    tell(Told::new(buf, len), &e.r);
+    OK
+}
+
+/// Frees a read error.
+///
+/// # Arguments
+///
+/// * `e` - The read error, or NULL.
+#[ffi_export]
+pub fn xtce_dyn_read_error_free(e: Option<repr_c::Box<xtce_dyn_read_error>>) {
+    drop(e);
 }
 
 /// Frees a mission; its streams keep what they need until they are

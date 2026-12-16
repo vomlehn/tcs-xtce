@@ -35,6 +35,13 @@
 
 // C names, as the header gives them.
 #![allow(non_camel_case_types)]
+// The run-time codec's functions carry a failure inward as
+// `Result<_, xtce_dyn_result>`, the struct C is given by value, which
+// is past clippy's size for an error since it gained where a read issue
+// is and room for later fields. Boxing it, as the lint suggests, would
+// allocate on every failure, which the codec must not do once it is
+// set up, and making it smaller would take that room from C's ABI.
+#![allow(clippy::result_large_err)]
 #![forbid(unsafe_code)]
 
 /// libtcsxtce, whose functions this library exports too.

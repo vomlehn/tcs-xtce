@@ -3,6 +3,7 @@
 
 use std::fs::File;
 use std::path::PathBuf;
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
 
@@ -42,7 +43,7 @@ fn demo_upward() -> Mission {
 fn read_demo(r: Resolutions) -> Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
+    Mission::read_from_with(numbered([File::open(path).unwrap()]), &r).unwrap()
 }
 
 #[test]
@@ -143,8 +144,10 @@ fn handles_belong_to_their_mission() {
 
 #[test]
 fn a_document_that_is_not_xtce_is_refused() {
-    let e = Mission::read_from([&b"<NotXtce/>"[..]]).unwrap_err();
-    assert!(matches!(e, Error::Read { document: 0, .. }), "{e:?}");
+    let e = Mission::read_from(numbered([&b"<NotXtce/>"[..]])).unwrap_err();
+    assert!(matches!(e, Error::Read(_)), "{e:?}");
+    let at = e.issues()[0].location.as_ref().expect("a document");
+    assert_eq!(at.document, 0, "{e:?}");
 }
 
 #[test]
@@ -180,7 +183,7 @@ fn whole_values_are_runs_of_slots() {
 fn slots_of_no_maximum_size_are_listed() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/unbounded.xtce");
-    let m = Mission::read_from([File::open(path).unwrap()]).unwrap();
+    let m = Mission::read_from(numbered([File::open(path).unwrap()])).unwrap();
     let left: Vec<&str> =
         m.unbounded().iter().map(|&s| m.path_of_slot(s)).collect();
     // Binary data sized by a value with no ValidRange.

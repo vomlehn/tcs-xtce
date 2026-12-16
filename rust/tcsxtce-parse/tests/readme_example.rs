@@ -9,11 +9,15 @@ fn readme_example() -> Result<(), Box<dyn std::error::Error>> {
     // The demo mission reaches points XTCE leaves open, which tcs-xtce
     // rejects by default; it is read as tcs-xtce 0 read them by default.
     let old = Resolutions::parse(["all:tcsxtce-0"])?;
+    // Each document goes with the name messages give it, here its file's.
     let m = Mission::read_from_with(
-        [File::open(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/mission/demo.xtce"
-        ))?],
+        [(
+            "demo.xtce",
+            File::open(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/mission/demo.xtce"
+            ))?,
+        )],
         &old,
     )?;
     let root = m.container(m.top(), "/Demo/CCSDSPacket")?;

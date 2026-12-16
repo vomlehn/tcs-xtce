@@ -735,10 +735,12 @@ with where the definition it is in starts: the file, then the line and
 column of its start tag, as an error reading the XML gives them, such as
 ``app.xtce: 12:5: container /app/Status: ...``. The definition is the
 container, meta-command, message, stream, algorithm, parameter or type
-that holds the problem, not the element inside it; the run-time codec,
-which reads documents rather than files, names them ``document 1``,
-``document 2`` and so on, and says where the containers and
-meta-commands it can't run are too. A problem in a type that a container
+that holds the problem, not the element inside it. The run-time codec
+reads documents rather than files, and names each as its caller does: by
+its file's path, as ``standard input``, or by a name of the caller's
+own; a caller with only the documents' text has them named
+``document 1``, ``document 2`` and so on. It says where the containers
+and meta-commands it can't run are too. A problem in a type that a container
 uses, and an alarm, alarm context or validity condition a packet can't
 evaluate, is placed at the container. A name that isn't an XTCE name is
 placed at the element that has it. A name given twice where XTCE allows
@@ -752,6 +754,71 @@ rather than read, have no places.
 Issues are their own class of error
 everywhere: ``Error::Invalid`` in Rust, ``XTCE_DYN_ERROR_MODEL_INVALID``
 in C and ``InvalidError``, a ``ValueError``, in Python.
+
+Where an issue is, as numbers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A program that reads a mission with the run-time codec gets where each
+issue is as numbers and names as well as in the message, so that it can
+point at the place itself, as an editor does:
+
+* the document it is in, by its place in the order the documents were
+  given, from 0;
+* the name of the file it is in: the document's own name, or, for a
+  place in a file an ``xi:include`` put in place, that file's;
+* its line and column, from 1, the column counting characters, not
+  bytes, as an error reading the XML counts them.
+
+Every error that reading a mission gives carries these, for each issue
+it lists: one that can't be read, what isn't supported, an issue and a
+loop. An issue that isn't in one document, such as an argument that
+isn't usable, has no document; one about a document as a whole, such as
+one that couldn't be read at all, has no line and column. The message
+keeps the form it always had, ``NAME: LINE:COLUMN: ...``, as compilers
+write theirs.
+
+Rust
+   ``Mission::read_from``, ``read_from_with`` and ``read_from_opts`` take
+   each document as a pair of its name and its reader, the name
+   anything that becomes a ``DocumentName``: a ``&str`` or ``String`` of
+   the caller's own, ``DocumentName::file(path)`` for a file, or
+   ``DocumentName::standard_input()``; ``dynxtce::numbered(readers)``
+   names readers alone ``document 1`` and so on.
+   ``Mission::from_documents``, ``from_documents_with`` and
+   ``from_documents_opts`` take ``&[(DocumentName, Document)]``. Each
+   ``Error`` variant -- ``Read``, ``Unsupported``, ``Invalid`` and
+   ``Cycle`` -- holds a ``Reason``, whose ``issues()`` (also
+   ``Error::issues()``) lists each ``Issue``: its ``location``, an
+   ``Option<Location>`` of ``document``, ``name`` and ``position``, an
+   ``Option<Position>`` of ``line`` and ``column``, and its
+   ``message``, without where. ``Reason::heading()`` gives the heading of
+   a list, such as ``issues in the XTCE documents:``, and ``None`` for
+   one issue alone.
+C
+   Each document is an ``xtce_dyn_document``, its ``name`` (NULL to
+   number it) and ``text``, which ``XTCE_DYN_DOC(name, p, n)`` makes.
+   The ``xtce_dyn_result`` of a mission that couldn't be read holds the
+   first issue's ``document`` (``SIZE_MAX`` for none), ``line`` and
+   ``column`` (0 for none), and the number of ``issues``; the read
+   functions' last argument, an ``xtce_dyn_read_error **``, if not NULL,
+   is given every issue, which ``xtce_dyn_read_error_issue`` (an
+   ``xtce_dyn_issue`` of the three numbers), ``xtce_dyn_read_error_name``,
+   ``xtce_dyn_read_error_message`` and ``xtce_dyn_read_error_text`` (the
+   whole message) give one by one, into the caller's buffer for text;
+   ``xtce_dyn_read_error_free`` frees it. No call keeps an error for a
+   later one to ask about.
+C++
+   ``tcsxtce::Mission::make(docs, resolve, dynamic, matched, names)``
+   names the documents by ``names``, one for each, or numbers them; its
+   ``std::expected`` error, a ``tcsxtce::Error``, gives ``document()``,
+   ``name()``, ``line()``, ``column()`` and ``issues()``, a vector of
+   ``tcsxtce::Issue``.
+Python
+   ``Mission(docs, names=[...])`` names the documents, one name for each,
+   or numbers them. The exception reading raises, ``InvalidError`` or
+   ``ValueError``, carries ``document``, ``name``, ``line`` and
+   ``column``, its first issue's, each ``None`` where it isn't known, and
+   ``issues``, a list of ``Issue``, each with those and its ``message``.
 
 
 Code without dynamic allocation

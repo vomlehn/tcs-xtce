@@ -15,13 +15,16 @@ use super::criteria::{
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
-use super::{issues_found, qname, AlgorithmDef, Compiler, TypeTable};
+use super::{
+    issues_found, qname, AlgorithmDef, Compiler, TypeTable, UNSUPPORTED_HEADING,
+};
 use crate::dump::{Dict, Shared};
 use crate::model::{
     copy_parts, invalid, unsupported, walk, walk_copies, Alarm, AlarmContext,
     AlarmCriteria, AlarmDef, AlarmSite, Algorithm, Count, CustomAlarm, DynSize,
-    Encoding, Expr, Hook, Input, Item, Kind, Lit, Local, Mission, Node, Result,
-    SiteStep, Spec, Term, VType, ValueRef, Watched, MAX_ALARM_RANK,
+    Encoding, Expr, Hook, Input, Issue, Item, Kind, Lit, Local, Mission, Node,
+    Reason, Result, SiteStep, Spec, Term, VType, ValueRef, Watched,
+    MAX_ALARM_RANK,
 };
 use crate::model::{Criterion, Dfa, Key, Member, OutForm, PathStep, Records};
 use crate::model::{Error, MAX_FIELD_BITS};
@@ -709,8 +712,12 @@ impl<'a> Compiler<'a> {
     ) -> Result<()> {
         match r {
             Err(Error::Invalid(m)) => {
-                let m = format!("{}{m}", self.place(key, at));
-                self.invalid.push(m)
+                let place = self.place(key, at);
+                self.invalid.extend(
+                    m.into_issues()
+                        .into_iter()
+                        .map(|i| i.located(place.clone())),
+                );
             }
             Err(e @ Error::Cycle(_)) => return Err(e),
             _ => {}
@@ -837,8 +844,8 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
-        let mut roots: Vec<String> = Vec::new();
-        let mut derived: Vec<String> = Vec::new();
+        let mut roots: Vec<Issue> = Vec::new();
+        let mut derived: Vec<Issue> = Vec::new();
         for n in &self.order {
             let n_index = n.index();
             let n = n.get(&self.recs);
@@ -852,8 +859,11 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             if let Some(e) = &n.error {
-                let at = self.node_at.get(&n_index).map_or("", |s| s.as_str());
-                let m = format!("{at}{}: {e}", n.key);
+                let at = self
+                    .node_at
+                    .get(&n_index)
+                    .and_then(|&(doc, at)| self.spot(doc, at));
+                let m = Issue::at(at, format!("{}: {e}", n.key));
                 if e.starts_with("base ") {
                     derived.push(m);
                 } else {
@@ -869,7 +879,7 @@ impl<'a> Compiler<'a> {
                     let at = stream_at(self.streams.get(&key).unwrap().1);
                     let e = self.locate(e, &key, at);
                     let m = self.caught(e)?;
-                    roots.push(m);
+                    roots.extend(m.into_issues());
                 }
             }
         }
@@ -878,7 +888,7 @@ impl<'a> Compiler<'a> {
             // XTCE allows "no dangling name references": an issue.
             if let Some(why) = self.trigger_error(&key) {
                 let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
-                self.invalid.push(format!("{}{why}", self.place(&key, at)));
+                self.invalid.push(Issue::at(self.place(&key, at), why));
             }
         }
         let mut blocks = Vec::new();
@@ -889,7 +899,7 @@ impl<'a> Compiler<'a> {
                     let at = self.blocks.get(&key).unwrap().1.at;
                     let e = self.locate(e, &key, at);
                     let m = self.caught(e)?;
-                    roots.push(m);
+                    roots.extend(m.into_issues());
                 }
             }
         }
@@ -897,19 +907,20 @@ impl<'a> Compiler<'a> {
         if !self.invalid.is_empty() {
             return Err(issues_found(&self.invalid));
         }
-        let mut msgs = roots.clone();
-        msgs.extend(derived.iter().cloned());
+        let mut msgs: Vec<String> =
+            roots.iter().chain(&derived).map(Issue::to_string).collect();
         if !msgs.is_empty() && !self.skip_unsupported {
             if !derived.is_empty() {
-                roots.push(format!(
+                // Not an issue of its own: a count of those left unlisted.
+                roots.push(Issue::new(format!(
                     "and {} containers or meta-commands derived from them",
                     derived.len()
-                ));
+                )));
             }
-            return unsupported(format!(
-                "unsupported XTCE constructs:\n  {}",
-                roots.join("\n  ")
-            ));
+            return Err(Error::Unsupported(Reason::list(
+                UNSUPPORTED_HEADING,
+                roots,
+            )));
         }
         let pos = |n: &Shared<Node>, me: &Self| {
             me.nodes
@@ -1035,17 +1046,17 @@ impl<'a> Compiler<'a> {
         }
         // Criteria a packet can't evaluate are refused, or under
         // skip_unsupported dropped and listed with what was skipped.
-        let dropped: Vec<String> = concrete
+        let dropped: Vec<Issue> = concrete
             .iter()
             .flat_map(|n| n.get(&self.recs).dropped.clone())
             .collect();
         if !dropped.is_empty() && !self.skip_unsupported {
-            return unsupported(format!(
-                "unsupported XTCE constructs:\n  {}",
-                dropped.join("\n  ")
-            ));
+            return Err(Error::Unsupported(Reason::list(
+                UNSUPPORTED_HEADING,
+                dropped,
+            )));
         }
-        msgs.extend(dropped);
+        msgs.extend(dropped.iter().map(Issue::to_string));
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -2030,7 +2041,7 @@ impl<'a> Compiler<'a> {
     /// * `why` - What they are and why they can't be evaluated, which is
     ///           said after where the packet is.
     fn drop_criteria(&mut self, n: &Shared<Node>, why: String) {
-        let why = format!("{}{why}", self.node_place(n));
+        let why = Issue::at(self.node_place(n), why);
         n.get_mut(&mut self.recs).dropped.push(why);
     }
 
@@ -2048,7 +2059,7 @@ impl<'a> Compiler<'a> {
     /// Cycle, for a loop.
     fn drop_error(&mut self, n: &Shared<Node>, e: Error) -> Result<()> {
         let m = self.caught(e)?;
-        n.get_mut(&mut self.recs).dropped.push(m);
+        n.get_mut(&mut self.recs).dropped.extend(m.into_issues());
         Ok(())
     }
 
@@ -2064,7 +2075,11 @@ impl<'a> Compiler<'a> {
     ///
     /// Cycle, for a loop.
     fn drop_failed(&mut self, n: &Shared<Node>, e: Error) -> Result<()> {
-        let e = super::prefixed(e, self.node_place(n));
+        let place = self.node_place(n);
+        let e = match e {
+            e @ Error::Cycle(_) => e,
+            e => e.map_reason(|r| r.located(place)),
+        };
         self.drop_error(n, e)
     }
 

@@ -308,6 +308,53 @@ class DynamicTest(unittest.TestCase):
                                     "reference .Nope."):
             Mission([doc])
 
+    TWO_ISSUES = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+                  b' name="Sat">\n'
+                  b"<TelemetryMetaData><ContainerSet>\n"
+                  b'  <SequenceContainer name="P"><EntryList>\n'
+                  b'  <ParameterRefEntry parameterRef="Nope"/></EntryList>\n'
+                  b"  </SequenceContainer>\n"
+                  b'  <SequenceContainer name="Q"><EntryList>\n'
+                  b'  <ParameterRefEntry parameterRef="Gone"/></EntryList>\n'
+                  b"  </SequenceContainer>\n"
+                  b"</ContainerSet></TelemetryMetaData></SpaceSystem>\n")
+
+    def test_each_issue_says_where_it_is_as_attributes(self):
+        with self.assertRaises(InvalidError) as caught:
+            Mission([self.TWO_ISSUES], names=["sat.xtce"])
+        e = caught.exception
+        self.assertEqual((e.document, e.name, e.line, e.column),
+                         (0, "sat.xtce", 3, 3))
+        self.assertEqual(len(e.issues), 2)
+        first, second = e.issues
+        self.assertEqual((second.document, second.name, second.line,
+                          second.column), (0, "sat.xtce", 6, 3))
+        self.assertIn("'Nope'", first.message)
+        self.assertIn("'Gone'", second.message)
+        self.assertNotIn("sat.xtce", first.message)
+        self.assertTrue(str(second).startswith("sat.xtce: 6:3: "))
+        self.assertIn("\n  sat.xtce: 6:3: ", str(e))
+
+    def test_a_read_error_says_where_it_is_as_attributes(self):
+        with self.assertRaises(ValueError) as caught:
+            Mission([self.TWO_ISSUES, b"<SpaceSystem\n  <"],
+                    names=["a.xtce", "b.xtce"])
+        e = caught.exception
+        self.assertNotIsInstance(e, InvalidError)
+        self.assertEqual((e.document, e.name), (1, "b.xtce"))
+        self.assertIsNotNone(e.line)
+        self.assertEqual(len(e.issues), 1)
+        self.assertTrue(str(e).startswith(f"b.xtce: {e.line}:{e.column}: "))
+
+    def test_documents_without_names_are_numbered(self):
+        with self.assertRaises(InvalidError) as caught:
+            Mission([self.TWO_ISSUES])
+        self.assertEqual(caught.exception.name, "document 1")
+
+    def test_names_are_one_for_each_document(self):
+        with self.assertRaisesRegex(ValueError, "1 names were given for 2"):
+            Mission([self.TWO_ISSUES, self.TWO_ISSUES], names=["a"])
+
     def test_a_name_given_twice_says_where_both_are(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'

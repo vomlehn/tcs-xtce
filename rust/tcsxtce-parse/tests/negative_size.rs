@@ -5,6 +5,7 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Algorithm, Datum, Mission, Resolutions};
 use xtce::{mission, resolved};
 
@@ -54,7 +55,8 @@ fn rest_mission(transform: &str, entries: &[&str]) -> String {
 /// The mission.
 fn yamcs(text: &str) -> Mission {
     let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    let m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
 }
@@ -92,7 +94,7 @@ fn round_trip(m: &Mission, data: &[u8]) -> (i128, Vec<u8>, Vec<u8>) {
 fn a_size_of_minus_one_is_refused_by_default() {
     let text = rest_mission("", &["A", "B"]);
     let resolve = Resolutions::parse(std::iter::empty::<&str>()).unwrap();
-    let e = Mission::read_from_with([text.as_bytes()], &resolve)
+    let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
         .to_string();
     assert!(e.contains("unsupported"), "{e}");
@@ -163,7 +165,7 @@ fn yamcs_still_refuses_an_embedded_command() {
         <AncillaryData name="Yamcs:EmbeddedTc"/></AncillaryDataSet>"#,
     );
     let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
-    let e = Mission::read_from_with([text.as_bytes()], &resolve)
+    let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
         .to_string();
     assert!(e.contains("Yamcs:EmbeddedTc"), "{e}");
@@ -181,7 +183,7 @@ fn yamcs_refuses_the_rest_of_the_packet_in_a_repeated_container() {
         </ContainerSet>"#,
     );
     let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
-    let e = Mission::read_from_with([text.as_bytes()], &resolve)
+    let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
         .to_string();
     assert!(e.contains("a repeated container can't hold"), "{e}");

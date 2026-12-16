@@ -6,6 +6,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, Ordering};
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::Mission;
@@ -46,7 +47,8 @@ static GLOBAL: Counting = Counting;
 ///
 /// * `text` - The mission's document.
 fn read_run_and_drop(text: &[u8]) {
-    let mut m = Mission::read_from_with([text], &demo::resolutions()).unwrap();
+    let mut m = Mission::read_from_with(numbered([text]), &demo::resolutions())
+        .unwrap();
     common::set_algorithms(&mut m);
     let top = m.top();
     let root = m.container(top, "/Demo/CCSDSPacket").unwrap();

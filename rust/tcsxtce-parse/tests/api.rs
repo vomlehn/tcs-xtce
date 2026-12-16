@@ -5,6 +5,7 @@
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
@@ -24,8 +25,11 @@ mod xtce;
 fn demo() -> Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    Mission::read_from_with([File::open(path).unwrap()], &demo::resolutions())
-        .unwrap()
+    Mission::read_from_with(
+        numbered([File::open(path).unwrap()]),
+        &demo::resolutions(),
+    )
+    .unwrap()
 }
 
 /// Reads hexadecimal.
@@ -56,7 +60,7 @@ fn bytes(h: &str) -> Vec<u8> {
 /// The mission.
 fn read_with(doc: &str, readings: &str) -> Mission {
     let r = tcsxtce_parse::dynxtce::Resolutions::parse([readings]).unwrap();
-    Mission::read_from_with([doc.as_bytes()], &r).unwrap()
+    Mission::read_from_with(numbered([doc.as_bytes()]), &r).unwrap()
 }
 
 /// The first housekeeping vector, and the bytes the generated codecs
@@ -1273,7 +1277,8 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
         "calibrated-rounding:half-up",
     ])
     .unwrap();
-    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let mut m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     // Peek's checksum is 7; it keeps the input it was given.
     let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
     let keep = seen.clone();
@@ -1386,7 +1391,7 @@ const HUGE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 
 #[test]
 fn integers_of_128_bits_unpack_and_pack() {
-    let m = Mission::read_from([HUGE.as_bytes()]).unwrap();
+    let m = Mission::read_from(numbered([HUGE.as_bytes()])).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let top = m.top();
     let packet = m.container(top, "/Huge/Packet").unwrap();
@@ -1430,7 +1435,7 @@ fn integers_of_more_than_128_bits_are_refused() {
                 r#"signed="true" sizeInBits="128""#,
                 &format!(r#"signed="true" sizeInBits="{ty}""#),
             );
-        let Err(e) = Mission::read_from([text.as_bytes()]) else {
+        let Err(e) = Mission::read_from(numbered([text.as_bytes()])) else {
             panic!("{enc}/{ty}: not refused")
         };
         let msg = format!("{e:?}");
@@ -1814,7 +1819,7 @@ fn demo_fixed() -> Mission {
         "included-assignment:fixed",
     ])
     .unwrap();
-    Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
+    Mission::read_from_with(numbered([File::open(path).unwrap()]), &r).unwrap()
 }
 
 #[test]
@@ -1935,7 +1940,7 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
 /// The mission.
 fn assigned(path: PathBuf) -> Mission {
     let r = xtce::Options::demo_assigned().resolutions();
-    Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
+    Mission::read_from_with(numbered([File::open(path).unwrap()]), &r).unwrap()
 }
 
 #[test]
@@ -2322,7 +2327,7 @@ fn an_array_without_json_starts_with_its_element_types_values() {
           <ArgumentRefEntry argumentRef="B"/>
         </EntryList></CommandContainer></MetaCommand></MetaCommandSet>
     </CommandMetaData></SpaceSystem>"#;
-    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let m = Mission::read_from(numbered([doc.as_bytes()])).unwrap();
     let cmd = m.meta_command(m.top(), "/Sat/Go").unwrap();
     let store = m.store();
     assert_eq!(pack(&m, cmd, &store).unwrap(), [5, 5, 1, 2]);

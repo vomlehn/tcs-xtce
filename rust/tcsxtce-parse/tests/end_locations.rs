@@ -8,6 +8,7 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Options, RunError};
 use tcsxtce_parse::resolve::Resolutions;
 use xtce::mission;
@@ -172,7 +173,7 @@ fn read(text: &str, resolve: &str) -> Result<Mission, String> {
         resolve: Resolutions::parse(["all:tcsxtce-0", resolve]).unwrap(),
         ..Options::default()
     };
-    let m = Mission::read_from_opts([text.as_bytes()], &opts)
+    let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
         .map_err(|e| e.to_string())?;
     match m.unsupported() {
         u if u.is_empty() => Ok(m),
@@ -278,7 +279,8 @@ fn an_entry_from_the_packets_end_in_a_repeated_container_is_refused() {
     };
     // Refused as invalid, so the mission is not read at all, rather
     // than read with P listed as unsupported.
-    let Err(e) = Mission::read_from_opts([text.as_bytes()], &opts) else {
+    let Err(e) = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
+    else {
         panic!("read, where it should be refused as invalid");
     };
     let e = e.to_string();

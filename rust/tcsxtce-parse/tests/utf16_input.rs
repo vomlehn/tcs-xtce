@@ -8,6 +8,7 @@
 mod demo;
 
 use std::path::PathBuf;
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::compile::Compiler;
 use tcsxtce_parse::digest::digest;
@@ -84,7 +85,7 @@ fn mission(bytes: &[u8]) -> (String, [u8; 16]) {
     let doc = Document::from_bytes(bytes).unwrap_or_else(|e| panic!("{e}"));
     let mut c = Compiler::new(vec![&doc.root], false).unwrap();
     c.resolve = demo::resolutions();
-    let m = Mission::read_from_with([bytes], &demo::resolutions())
+    let m = Mission::read_from_with(numbered([bytes]), &demo::resolutions())
         .unwrap_or_else(|e| panic!("{e}"));
     (dump_mission(&mut c, false), m.digest())
 }

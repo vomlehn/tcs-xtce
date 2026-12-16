@@ -11,6 +11,7 @@ mod xtce;
 
 use std::sync::{Arc, Mutex};
 use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{
     Algorithm, Datum, Mission, Resolutions, RunError,
 };
@@ -161,7 +162,8 @@ fn a_checksum_field_input_is_the_value_received() {
     let text = mission(ECHO, "");
     let r = Resolutions::parse([xtce::TCSXTCE_0, "checksum-input:received"])
         .unwrap();
-    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let mut m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let keep = seen.clone();
     m.set_algorithm(

@@ -5,6 +5,7 @@
 mod xtce;
 
 use std::sync::{Arc, Mutex};
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::dynxtce::{
     Algorithm, InputView, Inputs, Mission, Resolutions,
@@ -144,7 +145,8 @@ fn describe_all(x: &Inputs<'_>) -> String {
 fn inputs_of(hex: &str) -> String {
     let r = Resolutions::parse(["fixed-string:field"]).unwrap();
     let mut m =
-        Mission::read_from_with([mission(DOC, "").as_bytes()], &r).unwrap();
+        Mission::read_from_with(numbered([mission(DOC, "").as_bytes()]), &r)
+            .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let seen = Arc::new(Mutex::new(String::new()));
     let keep = seen.clone();

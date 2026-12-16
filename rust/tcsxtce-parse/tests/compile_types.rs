@@ -7,6 +7,7 @@ mod xtce;
 
 use tcsxtce_parse::compile::criteria::{literal, ValueRules};
 use tcsxtce_parse::compile::{Compiler, TypeTable};
+use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit, Mission};
 use tcsxtce_parse::resolve::Resolutions;
@@ -2030,9 +2031,11 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
     let text = go(&types(JSON_TYPES, "E", &[2]), " initialValue='[1, 2]'");
     let mut r = opts.resolutions();
     r.match_implementations(["json-initial:yamcs"]).unwrap();
-    let rt =
-        tcsxtce_parse::dynxtce::Mission::read_from_with([text.as_bytes()], &r)
-            .unwrap();
+    let rt = tcsxtce_parse::dynxtce::Mission::read_from_with(
+        numbered([text.as_bytes()]),
+        &r,
+    )
+    .unwrap();
     let cmd = rt.meta_command(rt.top(), "/Sat/Go").unwrap();
     let mut store = rt.store();
     let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);

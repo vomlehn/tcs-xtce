@@ -12,6 +12,7 @@ mod xtce;
 
 mod support;
 use support::{assert_compiles, have_cc, unhex};
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
@@ -176,7 +177,7 @@ fn runtime(text: &str, flags: &'static str) -> dynxtce::Mission {
     let given = std::iter::once(xtce::TCSXTCE_0).chain(o.resolve);
     let mut r = Resolutions::parse(given).unwrap();
     r.match_implementations(o.matching).unwrap();
-    dynxtce::Mission::read_from_with([text.as_bytes()], &r)
+    dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r)
         .unwrap_or_else(|e| panic!("{flags}: {e}"))
 }
 
@@ -3032,7 +3033,7 @@ fn subset_initial() {
     // The run-time codec refuses it too.
     let o = options("");
     let r = Resolutions::parse(o.resolve).unwrap();
-    match dynxtce::Mission::read_from_with([doc.as_bytes()], &r) {
+    match dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r) {
         Err(e) => assert!(e.to_string().contains("undefined 66"), "{e}"),
         Ok(_) => panic!("the run-time codec read it"),
     }

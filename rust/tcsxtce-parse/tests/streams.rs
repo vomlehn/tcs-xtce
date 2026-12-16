@@ -5,6 +5,7 @@
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::Arc;
+use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::dynxtce::{Algorithm, Mission};
 
@@ -75,7 +76,7 @@ fn stream_path(name: &str) -> String {
 /// The mission.
 fn mission() -> Mission {
     let mut m = Mission::read_from_with(
-        [File::open(mission_file("demo.xtce")).unwrap()],
+        numbered([File::open(mission_file("demo.xtce")).unwrap()]),
         &demo::resolutions(),
     )
     .unwrap();

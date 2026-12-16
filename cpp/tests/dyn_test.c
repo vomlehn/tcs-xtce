@@ -46,6 +46,25 @@ static int ok(xtce_dyn_result r, const xtce_dyn_mission *m, const char *what)
 	return 0;
 }
 
+/** Says whether the whole message of a read error holds some text, and
+ * frees it.
+ *
+ * @param e     The read error, or NULL.
+ * @param text  The text.
+ * @return      Whether it holds it; 0 for no read error. */
+static int read_error_says(xtce_dyn_read_error *e, const char *text)
+{
+	char buf[4096];
+	int found;
+
+	if (e == NULL)
+		return 0;
+	xtce_dyn_read_error_text(e, buf, sizeof buf, NULL);
+	found = strstr(buf, text) != NULL;
+	xtce_dyn_read_error_free(e);
+	return found;
+}
+
 /** Reads a whole file.
  *
  * @param path  Its path.
@@ -836,7 +855,7 @@ static void set_algorithms(xtce_dyn_mission *m)
  * @param docs      The demo mission's document.
  * @param readings  The readings it is read with, which give
  *                  unlisted-enum:runtime-error. */
-static void run_unlisted(xtce_bytes_ref *docs, const char *readings)
+static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 {
 	static const char *hex =
 		"0904c02a001c0064ff9c02102616c70686100000affec34f2800ffff"
@@ -880,9 +899,10 @@ static void run_unlisted(xtce_bytes_ref *docs, const char *readings)
 	}
 }
 
-/** Reads a mission with an issue in it, a container holding a parameter
- * that doesn't exist, which is refused as one, saying where the container
- * is. */
+/** Reads a mission with an issue in each of two containers, each
+ * holding a parameter that doesn't exist, which are refused as issues,
+ * each saying where its container is: the result the first, at line 3,
+ * column 3, and the read error both, the second at line 6. */
 static void run_issue(void)
 {
 	static const char doc[] =
@@ -892,18 +912,46 @@ static void run_issue(void)
 		"  <SequenceContainer name=\"P\"><EntryList>\n"
 		"  <ParameterRefEntry parameterRef=\"Nope\"/></EntryList>\n"
 		"  </SequenceContainer>\n"
+		"  <SequenceContainer name=\"Q\"><EntryList>\n"
+		"  <ParameterRefEntry parameterRef=\"Gone\"/></EntryList>\n"
+		"  </SequenceContainer>\n"
 		"</ContainerSet></TelemetryMetaData></SpaceSystem>\n";
-	xtce_bytes_ref docs[1];
+	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
-	xtce_parse_error why;
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_issue second;
 	xtce_dyn_result r;
+	char name[64], text[1024];
+	size_t len = 0;
 
-	docs[0] = XTCE_REF(doc, sizeof doc - 1);
+	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, sizeof doc - 1);
 	r = xtce_dyn_mission_read(docs, 1, &m, &why);
-	check(r.error == XTCE_DYN_ERROR_MODEL_INVALID && m == NULL,
-	      "an issue is refused as one");
-	check(strstr(why.message, "document 1: 3:3: unresolved parameter")
-	      != NULL, "the issue says where its container is");
+	check(r.error == XTCE_DYN_ERROR_MODEL_INVALID && m == NULL
+	      && why != NULL, "an issue is refused as one");
+	check(r.document == 0 && r.line == 3 && r.column == 3
+	      && r.issues == 2, "the result says where the first issue is");
+	if (why == NULL)
+		return;
+	check(xtce_dyn_read_error_issues(why) == 2, "two issues");
+	check(ok(xtce_dyn_read_error_issue(why, 1, &second), NULL,
+		 "the second issue")
+	      && second.document == 0 && second.line == 6
+	      && second.column == 3, "the second issue says where it is");
+	r = xtce_dyn_read_error_issue(why, 2, &second);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_ISSUE, "no third issue");
+	check(ok(xtce_dyn_read_error_name(why, 1, name, sizeof name, &len),
+		 NULL, "the second issue's name")
+	      && strcmp(name, "sat.xtce") == 0 && len == strlen(name),
+	      "the issue names its document");
+	check(ok(xtce_dyn_read_error_message(why, 0, text, sizeof text,
+					     NULL),
+		 NULL, "the first issue's message")
+	      && strstr(text, "unresolved parameter") != NULL
+	      && strstr(text, "sat.xtce") == NULL,
+	      "an issue's message says what, not where");
+	check(read_error_says(why, "sat.xtce: 3:3: unresolved parameter"),
+	      "the whole message says where the first container is");
 }
 
 /** Looks a name up from a SpaceSystem below the one that has it, as each
@@ -924,10 +972,10 @@ static void run_name_scope(void)
 	static const char *const scopes[] = {
 		"name-scope:upward", "", "name-scope:local",
 	};
-	xtce_bytes_ref docs[1];
+	xtce_dyn_document docs[1];
 	size_t i;
 
-	docs[0] = XTCE_REF(doc, sizeof doc - 1);
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
 	for (i = 0; i < sizeof scopes / sizeof scopes[0]; i++) {
 		xtce_dyn_mission *m = NULL;
 		xtce_dyn_space sub;
@@ -1402,7 +1450,7 @@ static xtce_dyn_mission *read_assigned(const char *dir)
 	char path[4096], *line, *next;
 	size_t len, olen;
 	unsigned char *doc, *opts;
-	xtce_bytes_ref docs[1];
+	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
 
 	snprintf(path, sizeof path, "%s/demo-assigned.options", dir);
@@ -1437,7 +1485,7 @@ static xtce_dyn_mission *read_assigned(const char *dir)
 			strcat(buf, ",");
 		strcat(buf, value);
 	}
-	docs[0] = XTCE_REF(doc, len);
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
 	ok(xtce_dyn_mission_read_match(docs, 1, resolve, matched, 0, NULL,
 				       &m, NULL), NULL, "demo-assigned");
 	free(opts);
@@ -1652,7 +1700,8 @@ static void run_raw_u128(void)
 	/* 2^127 + 5, least significant byte first, with a zero for its
 	 * sign. */
 	static const uint8_t raw[17] = {5, [15] = 0x80};
-	xtce_bytes_ref docs[1], out;
+	xtce_dyn_document docs[1];
+	xtce_bytes_ref out;
 	xtce_dyn_mission *m = NULL;
 	xtce_dyn_store *store = NULL;
 	xtce_dyn_scratch *scratch = NULL;
@@ -1661,7 +1710,7 @@ static void run_raw_u128(void)
 	xtce_dyn_datum d;
 	bool has = false;
 
-	docs[0] = XTCE_REF(doc, sizeof doc - 1);
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
 	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
 					       "wide-calibration:double,"
 					       "calibrated-rounding:half-up",
@@ -2981,7 +3030,7 @@ static void run_commanding(const char *dir)
 	char path[4096], msg[128], *readings;
 	size_t len, i = 99;
 	unsigned char *doc;
-	xtce_bytes_ref docs[1];
+	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
 	xtce_dyn_node cmd, ack, other = { 0, 0 };
 	xtce_dyn_verifier_info v;
@@ -2993,7 +3042,7 @@ static void run_commanding(const char *dir)
 	check(doc != NULL, path);
 	if (doc == NULL)
 		return;
-	docs[0] = XTCE_REF(doc, len);
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
 	readings = readings_of(dir, "commanding-resolve-open.txt");
 	check(readings != NULL, "commanding.xtce's readings");
 	if (readings == NULL ||
@@ -3077,9 +3126,9 @@ int main(int argc, char **argv)
 	char path[4096];
 	size_t len;
 	unsigned char *doc;
-	xtce_bytes_ref docs[1];
+	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
-	xtce_parse_error why;
+	xtce_dyn_read_error *why = NULL;
 	xtce_dyn_result r;
 	char *readings;
 
@@ -3092,7 +3141,7 @@ int main(int argc, char **argv)
 	check(doc != NULL, path);
 	if (doc == NULL)
 		return 1;
-	docs[0] = XTCE_REF(doc, len);
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
 	readings = readings_of(argv[1], "demo-resolve-open.txt");
 	check(readings != NULL, "the demo's readings");
 	if (readings == NULL)
@@ -3136,7 +3185,7 @@ int main(int argc, char **argv)
 						   &rm, &why);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_RESOLVE && rm == NULL
-		      && strstr(why.message, "no resolution") != NULL,
+		      && read_error_says(why, "no resolution"),
 		      "an unknown resolution");
 	}
 	{
@@ -3157,7 +3206,7 @@ int main(int argc, char **argv)
 					       &lm, &why);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_LEAP && lm == NULL
-		      && strstr(why.message, "hash doesn't match") != NULL,
+		      && read_error_says(why, "hash doesn't match"),
 		      "a damaged leap-seconds.list");
 	}
 	{
@@ -3177,8 +3226,7 @@ int main(int argc, char **argv)
 						0, NULL, &mm, &why);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_MATCH && mm == NULL
-		      && strstr(why.message, "no implementation 'spp'")
-				 != NULL,
+		      && read_error_says(why, "no implementation 'spp'"),
 		      "an unknown implementation");
 	}
 	run_unlisted(docs, readings);
