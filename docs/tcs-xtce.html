@@ -6139,8 +6139,15 @@ hold for it too.</p>
 container's start to the field, or to the container's end if the
 field comes before them; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
 container's start to <tt class="docutils literal">bitsFromReference</tt> bits before its end (see
-Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). The field is never among the
-bits.</p>
+Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). With <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>,
+those bits take in the field itself wherever the field, with what may
+follow it, may be more than the container's last
+<tt class="docutils literal">bitsFromReference</tt> bits. Encoding would then compute the check with
+the field still zero, and decoding with its value in place, so that
+tcs-xtce couldn't read the packets it writes; <tt class="docutils literal"><span class="pre">to-field</span></tt> refuses
+such a check as unsupported, naming <tt class="docutils literal"><span class="pre">exclude-field</span></tt>, which leaves
+the field out. tcs-xtce 0 took it, and its packets failed their own
+check.</p>
 <p>Under <tt class="docutils literal"><span class="pre">check-span:exclude-field</span></tt>, the bits run to the container's
 end and leave out the field's own: with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, from
 <tt class="docutils literal">bitsFromReference</tt> bits after the container's start; with
@@ -6154,8 +6161,8 @@ including the parity bit itself&quot;, and makes a CRC's reference
 back <tt class="docutils literal">bitsFromReference</tt> bits from the end and run from there to the
 end: a CRC in a container's last 16 bits, with a
 <tt class="docutils literal">bitsFromReference</tt> of 16, would cover only its own bits, and so,
-leaving them out, nothing. That literal reading isn't taken, as it would usually
-cover nothing; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> the bits are the whole
+leaving them out, nothing. That literal reading isn't taken, as it
+would usually cover nothing; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> the bits are the whole
 container, less the field. A check this reading gives bits on both
 sides of its field is refused as unsupported where tcs-xtce can't
 take them (see <a class="reference internal" href="#limitations">Limitations</a>): a custom checksum, a field split into
