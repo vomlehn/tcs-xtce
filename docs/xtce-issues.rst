@@ -5858,7 +5858,10 @@ format and size have no layout in any of the documents: a 16-bit
 Element Description also says "Setting the value to 'non-32' is a
 workaround for the MIL-1750A 48 bits", which could be read as describing
 a 48-bit ``MILSTD_1750A`` value as a 64-bit field, though nothing says
-where its 48 bits lie within the 64.
+where its 48 bits lie within the 64. The schema says ``IEEE754`` and
+``IEEE754_1985`` are "allowed in this case and the interpretation is the
+same" only at 32, 64 and 128 bits; at 16 bits and at 80, where the two
+formats' standards differ, it says nothing of the kind.
 
 Locations:
 
@@ -5873,7 +5876,10 @@ Locations:
   (lines 4100 and 4102, "48 bit encoding size is only valid in the case of
   MILSTD_1750A"), 64 (line 4105, "IEEE754_1985, IEEE754, DEC, and IBM"), 80
   (lines 4110 and 4112) and 128 (lines 4115 and 4117). No layout is named
-  for 80 bits or for ``DEC``.
+  for 80 bits or for ``DEC``. At 32, 64 and 128 bits alone (lines 4092,
+  4107 and 4117): "The IEEE754 enumeration and the IEEE754_1985
+  enumeration are allowed in this case and the interpretation is the
+  same."
 * XTCE 1.2 specification: as XTCE 1.3, p. 7.
 * XTCE 1.2 schema: the same, ``FloatDataEncodingType`` (line 3810),
   ``FloatEncodingSizeInBitsType`` (lines 3847 to 3881),
@@ -7648,6 +7654,9 @@ or the schema, in small ways:
   (``ParametersToSuspendAlarmsOnSet``).
 * 3.4.3.2.6 says "For BinaryType, '0x' and '0o' and '0b' are placed before
   the value"; only ``0b`` is ``BinaryType``'s.
+* 4.3.2.2.5.6.2 lists an integer's encodings as unsigned,
+  twosComplement, onesComplement, "Binary Coded Decimal (BCD)" and
+  packedBCD, leaving out ``signMagnitude``, which every schema defines.
 * 4.3.2.4.1 says "XTCE has ten ParameterTypes" and names nine, String twice,
   leaving out the two time types its 4.3.2.4.8 and 4.3.2.4.9 describe.
 * 4.3.4.8.2 says "All the items in EntryList are 'RefEntry'-named items",
@@ -7671,7 +7680,11 @@ or the schema, in small ways:
 Locations:
 
 * XTCE 1.3, 1.2 and 1.1 specifications: not addressed.
-* XTCE 1.3, 1.2 and 1.1 schemas: not addressed, but for the names they give.
+* XTCE 1.3, 1.2 and 1.1 schemas: not addressed, but for the names they
+  give and ``signMagnitude``: ``IntegerEncodingType`` (XTCE 1.3, line
+  4175, ``signMagnitude`` at line 4178; XTCE 1.2, line 3939, at line
+  3942), and ``IntegerDataEncodingType``'s ``encoding`` (XTCE 1.1, line
+  2187, at line 2191).
 * 660.1-G-2:
 
   * 4.3.4.8.5.2, Dynamic Container Matching, p. 4-143: "Subsection 5.4.4
@@ -7697,6 +7710,10 @@ Locations:
     p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;
   * 3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
     4-135.
+  * 4.3.2.2.5.6.2, encoding Attribute, p. 4-33: "Choose one of the
+    following for the encoding attribute:", then a list of "unsigned
+    (default)", "twosComplement", "onesComplement", "Binary Coded Decimal
+    (BCD)" and "packedBCD".
   * 3.3.1, General, p. 3-2: "(See annex B for proper 'keys' enforced by
     the XTCE1.1 standard.)"; Annex B, Keys, p. B-1: "The following keys
     properly enforce XTCE1.2's @name uniqueness policy. These have been
@@ -8879,7 +8896,12 @@ of the schema's own ``HexadecimalType``, ``OctalType`` and
 ``BinaryType``, which XTCE 1.3 still defines. So ``0x1F`` is a valid
 constant under XTCE 1.1, 1.2 and the Element Description, and not under
 XTCE 1.3's wording. None says whether a sign may precede the prefix. The
-same change was made to integer types' ``initialValue``. The Element
+same change was made to integer types' ``initialValue``. Within the
+XTCE 1.2 schema itself, an integer argument type's ``initialValue`` is a
+``FixedIntegerValueType``, which takes the prefixes, while an integer
+parameter type's is an ``xs:long``, which doesn't, under the same
+annotation inviting them: a prefixed parameter ``initialValue`` is
+invited by the annotation and refused by its type. The Element
 Description also writes a ``ParameterToSet``'s ``NewValue``, an
 ``xs:integer`` in XTCE 1.2 and 1.3 alike, in hexadecimal.
 
@@ -8902,9 +8924,11 @@ Locations:
   0x (hexadecimal), 0o (octal), or 0b (binary)."; its ``value`` (lines
   4421 and 4423): "integer=xs:integer"; ``ArgumentComparisonType`` (line
   1331); ``FixedIntegerValueType`` (line 4551); ``IntegerDataType``'s
-  ``initialValue`` (lines 3499 and 3501): "binary, octal, or hexadecimal
-  values may be given by preceding value with 0[b|B], 0[o|O|, 0[x|X]
-  respectively."
+  ``initialValue`` (lines 3499 and 3501), an ``xs:long``: "binary, octal,
+  or hexadecimal values may be given by preceding value with 0[b|B],
+  0[o|O|, 0[x|X] respectively."; ``ArgumentIntegerDataType``'s
+  ``initialValue`` (lines 3452 and 3454), a ``FixedIntegerValueType``,
+  with the same annotation.
 * XTCE 1.1 specification: Annex A.2, Schema Text, p. 63,
   ``ComparisonType``: "Numerical values are assumed to be base 10 unless
   proceeded by 0x (hexadecimal), 0o (octal), or 0b (binary)."
