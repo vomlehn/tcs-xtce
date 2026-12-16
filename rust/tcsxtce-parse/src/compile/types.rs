@@ -5091,8 +5091,11 @@ fn lsb_first_fill(
 /// first), `partial-byte-order:lsb-first-fill` (for little endian with no
 /// bitOrder or least significant bit first) or `partial-bit-order` (for
 /// least significant bit first) reads it; also where
-/// `partial-byte-order:lsb-first-fill` meets a value it can't read, as
-/// [`lsb_first_fill`] says.
+/// `partial-byte-order:lsb-first-fill` meets a value it can't read: one
+/// whose bitOrder is mostSignificantBitFirst, which the layout
+/// contradicts; one whose bitOrder is leastSignificantBitFirst where
+/// `partial-bit-order` reads the value too, laying it out otherwise; or
+/// one of more than 64 bits.
 pub fn byte_order(
     e: EncRef<'_>,
     bits: i64,

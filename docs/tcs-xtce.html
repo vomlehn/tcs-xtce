@@ -12040,7 +12040,9 @@ and fontconfig's headers;</li>
 <tt class="docutils literal">make <span class="pre">size-report</span></tt>, which compares their sizes; any clang no newer than the
 LLVM of rustc (<tt class="docutils literal">rustc <span class="pre">-vV</span></tt>), since rustc's own linker joins the two;</li>
 <li><tt class="docutils literal">rst2html</tt> (python3-docutils) and <tt class="docutils literal">pandoc</tt> for the pages <tt class="docutils literal">make test</tt>
-checks;</li>
+checks, and Doxygen, with Graphviz's <tt class="docutils literal">dot</tt> for its graphs, for the C
+and C++ program documentation, which <tt class="docutils literal">make test</tt> makes to check that
+no documentation tool warns;</li>
 <li>a checkout of <a class="reference external" href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>,
 0.15.0 or later, beside this one: <tt class="docutils literal">make test</tt>'s page and name checks,
 installing and packaging all use it;</li>
@@ -12097,6 +12099,7 @@ make<span class="whitespace"> </span>rust<span class="whitespace"> </span><span 
 </span>make<span class="whitespace"> </span>samples-check<span class="whitespace">         </span><span class="comment single"># check against public XTCE documents
 </span>make<span class="whitespace"> </span>fmt<span class="whitespace">                   </span><span class="comment single"># format the Rust and Python code
 </span>make<span class="whitespace"> </span>html<span class="whitespace">                  </span><span class="comment single"># remake the HTML pages of the documents
+</span>make<span class="whitespace"> </span>doc-check<span class="whitespace">             </span><span class="comment single"># fail where rustdoc, Doxygen or pydoc warns
 </span>make<span class="whitespace"> </span>clean<span class="whitespace">                 </span><span class="comment single"># remove what was built</span>
 </pre>
 <p>If the build stops, <a class="reference external" href="troubleshooting.html#building-tcs-xtce-from-source">Building tcs-xtce from source</a> in Troubleshooting

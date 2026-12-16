@@ -1173,8 +1173,9 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
 ///
 /// Invalid, if the value isn't in its encoding's form or is outside what
 /// the encoding holds; a boolean's text must be one of its two strings,
-/// and a string's bytes UTF-8, as no other decodes. Unsupported, as
-/// [`xs_integer`] says, for an integer in a prefixed form.
+/// and a string's bytes UTF-8, as no other decodes. Unsupported, under
+/// `--resolve-open integer-prefix:reject`, the default, for an integer in
+/// a prefixed form (`0x`, `0o` or `0b`).
 pub fn raw_literal(
     vt: &VType,
     form: &RawForm,
@@ -3874,8 +3875,9 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if a value is of a kind tcs-xtce doesn't pass to a
     /// function, its raw value is one tcs-xtce doesn't keep, or the
-    /// inputs differ from those of the algorithm's first use; what
-    /// [`Compiler::side`] refuses otherwise.
+    /// inputs differ from those of the algorithm's first use, or a value
+    /// isn't decoded before, is an array or aggregate passed other than
+    /// whole, or is a raw value tcs-xtce doesn't keep.
     #[allow(clippy::too_many_arguments)] // the inputs and their context
     pub fn hook_inputs(
         &mut self,

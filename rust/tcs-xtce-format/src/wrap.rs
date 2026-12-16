@@ -1555,7 +1555,7 @@ fn rust_pieces(content: &[char]) -> String {
 /// rustfmt has laid out the code, as a literal deep in the code can, with
 /// backslash-newlines that keep each literal's value.
 ///
-/// [`split_rust_strings`] splits only literals longer than [`RUST_PIECE`],
+/// [`split_rust_strings`] splits only literals longer than a set length,
 /// and only after a `|` or a space; this one splits where a line is too
 /// wide, after a `|`, a space, a `/`, a `.`, a `_`, a `-` or a `:`, so that
 /// a long path such as a container's name fits too. Lines that fit, and

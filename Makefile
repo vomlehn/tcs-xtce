@@ -22,7 +22,11 @@
 #                        the comments in the code: every Rust crate's, the
 #                        C and C++ headers' and the Python packages', in
 #                        docs/api, which the design documents link; only
-#                        this target makes it
+#                        this target makes it; a warning from rustdoc,
+#                        Doxygen or pydoc fails it
+#   make doc-check       fail where a documentation tool warns, making the
+#                        program documentation under target/doc-check
+#                        (part of make test)
 #   make operational-names  fail where operational code is built from
 #                        code with a non-operational name, or a directory
 #                        is in no category of categories.toml
@@ -387,7 +391,7 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
       stream-check digest-check float-check ccsds-check examples \
-      test-editor line-width doc-headers html-check clippy \
+      test-editor line-width doc-headers html-check doc-check clippy \
       operational-names release-set rust-current
 
 # Every non-trivial function, hand-written or generated, has a header that
@@ -830,9 +834,11 @@ html: index.html README-pypi.html CONTRIBUTING.html
 # in DOC_DIR/c/html; and pydoc's of the Python packages, in
 # DOC_DIR/python. Only public items are documented, and no generated
 # code. Made, never committed: the pages change with every change to the
-# code.
+# code. A warning from any of the tools fails it: rustdoc's -D warnings,
+# Doxygen's WARN_AS_ERROR (cpp/Doxyfile) and pydoc-pages.py's own check.
 DOC_DIR   := $(CURDIR)/docs/api
-RUSTDOC   := $(CARGO) doc --no-deps --lib
+RUSTDOC   := RUSTDOCFLAGS="$$RUSTDOCFLAGS -D warnings" \
+             $(CARGO) doc --no-deps --lib
 
 # Makes a workspace's crates' pages in its own target directory, so that
 # it reuses what building the workspace compiled, and copies only the
@@ -868,6 +874,17 @@ embedded-docs-c:
 embedded-docs-python: python
 	$(MAKE) -C python embedded-docs DOC_DIR=$(DOC_DIR)
 	$(MAKE) -C ccsds/python embedded-docs DOC_DIR=$(DOC_DIR)
+
+# Fail where a documentation tool warns, making the pages of make
+# embedded-docs into DOC_CHECK_DIR rather than DOC_DIR: by default a
+# directory under target/, which git ignores, made again by each run.
+# pydoc_pages_test.py checks first that pydoc-pages.py fails as it should.
+DOC_CHECK_DIR ?= $(CURDIR)/target/doc-check
+
+.PHONY: doc-check
+doc-check:
+	$(PYTHON) -I tests/pydoc_pages_test.py
+	$(MAKE) embedded-docs DOC_DIR="$(DOC_CHECK_DIR)"
 
 # The top page, made from README.md: what the project's site gives at its
 # top, which GitHub Pages serves from this directory.

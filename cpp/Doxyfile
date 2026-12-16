@@ -33,3 +33,7 @@ GENERATE_HTML          = YES
 GENERATE_LATEX         = NO
 QUIET                  = YES
 WARN_IF_UNDOCUMENTED   = NO
+# Any warning, such as a broken @ref or a @param naming no parameter,
+# fails the run once every warning is shown, as rustdoc's -D warnings
+# does for the Rust pages.
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
