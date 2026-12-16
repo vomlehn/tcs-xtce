@@ -2489,6 +2489,32 @@ pub fn region(
     id: i64,
     rw: &str,
 ) -> (String, String) {
+    let (start, end, _) = region_skip(s, c, id, rw);
+    (start, end)
+}
+
+/// Gives the start and end of the bits a check covers, as [`region`]
+/// does, and where the field it leaves out of them starts, when it is
+/// `exclude` (`--resolve-open check-span:exclude-field`).
+///
+/// # Arguments
+///
+/// * `s`  - How the language writes them.
+/// * `c`  - The check.
+/// * `id` - The number of the check's field's Local.
+/// * `rw` - `r` when decoding or `w` when encoding, as [`region`] takes
+///          it.
+///
+/// # Returns
+///
+/// The expressions for the start and the end, in bits, and for the
+/// field's position if its bits are left out.
+pub fn region_skip(
+    s: &impl RegionSyntax,
+    c: &Check,
+    id: i64,
+    rw: &str,
+) -> (String, String, Option<String>) {
     // A field split into segments is where its first segment is.
     let pos = match c.parts.first() {
         Some(p) => format!("m{}", p.mark),
@@ -2500,6 +2526,10 @@ pub fn region(
         Some(e) => format!("m{e}"),
         None => s.packet_end(rw),
     };
+    if c.exclude {
+        // To the end, less the field (check-span:exclude-field).
+        return (start, end, Some(pos));
+    }
     let end = if let Some(stop) = c.stop {
         s.minus(&format!("m{stop}"), c.stop_back)
     } else if c.late.is_some() {
@@ -2513,7 +2543,7 @@ pub fn region(
     } else {
         s.pick(&pos, &start, &end)
     };
-    (start, end)
+    (start, end, None)
 }
 
 /// Gives the mask of the bits of a check's field.

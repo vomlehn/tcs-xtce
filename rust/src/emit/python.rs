@@ -32,12 +32,12 @@ use super::common::{
     invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
     lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
     outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, region, resolved, rounding,
-    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
-    size_args, stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
-    unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang, Place,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    raws_field, raws_read, record_raws, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, unscaled_time, validity_inputs, validity_of, Doc, IntRole,
+    Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -1761,6 +1761,27 @@ impl<'m> Cx<'m> {
         (format!("({start})"), format!("({end})"))
     }
 
+    /// Gives the keyword argument that leaves a check's field out of the
+    /// bits it covers, when it is `exclude` (`--resolve-open
+    /// check-span:exclude-field`).
+    ///
+    /// # Arguments
+    ///
+    /// * `c`  - The check.
+    /// * `rw` - `r` when decoding or `w` when encoding, as
+    ///          [`Cx::region`] takes it.
+    ///
+    /// # Returns
+    ///
+    /// `, skip=(position, bits)`, or nothing when no bits are left out.
+    fn skip_arg(&self, c: &Check, rw: &str) -> String {
+        let lc = self.local(&c.local);
+        match region_skip(&PyRegion, c, lc.id, rw).2 {
+            Some(p) => format!(", skip=({p}, {})", lc.vt().enc.bits()),
+            None => String::new(),
+        }
+    }
+
     /// Gives the runtime's string spec of a string type.
     ///
     /// # Arguments
@@ -2993,9 +3014,11 @@ impl<'m> PythonEmitter<'m> {
         let mask = checksum_mask(lc.vt());
         let cx = self.cx;
         let place = |l: &Shared<Local>| cx.v(l);
+        let skip = cx.skip_arg(c, "r");
         self.line(
             &format!(
-                "if r.checksum({}, {start}, {end}, {f}) & 0x{mask} != v{}:",
+                "if r.checksum({}, {start}, {end}, {f}{skip}) & 0x{mask} \
+                 != v{}:",
                 cx.check_spec(c, &place),
                 lc.id
             ),
@@ -3060,12 +3083,13 @@ impl<'m> PythonEmitter<'m> {
         };
         self.line(
             &format!(
-                "w.patch_checksum({}, {start}, {end}, l{}, {}, {}, {})",
+                "w.patch_checksum({}, {start}, {end}, l{}, {}, {}, {}{})",
                 self.cx.check_spec(c, place),
                 lc.id,
                 lc.vt().enc.bits(),
                 pb(le(lc.vt())),
-                pstr(&lc.name)
+                pstr(&lc.name),
+                self.cx.skip_arg(c, "w")
             ),
             depth,
         );

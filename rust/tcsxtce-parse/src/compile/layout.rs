@@ -533,6 +533,24 @@ pub fn check_aligned(
     Ok(())
 }
 
+/// Says whether a packet's items surely end on a byte boundary, so that no
+/// padding to its last byte follows them.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Whether they do; false where that depends on the data.
+pub fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
+    let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
+    let mut mix = Mix::default();
+    let end = walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix);
+    matches!(end, Ok(Some(0)))
+}
+
 /// Finds two fields of different `bitOrder` that may share a byte, which
 /// XTCE doesn't say may happen, nor how such a byte's bits are numbered
 /// (undefined 2).

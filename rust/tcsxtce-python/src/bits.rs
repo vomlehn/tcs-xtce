@@ -153,6 +153,9 @@ impl<'py> Sum<'py> {
     /// * `data`  - The data.
     /// * `start` - The first bit covered.
     /// * `end`   - The bit after the last.
+    /// * `skip`  - The first bit of a hole in them that is left out, and
+    ///             its size in bits, 0 for none (see
+    ///             `pk::checksum_skip`).
     /// * `field` - The checksum field's name, for errors.
     ///
     /// # Returns
@@ -162,19 +165,22 @@ impl<'py> Sum<'py> {
     /// # Errors
     ///
     /// `PacketError`: `InvalidValue` for a non-digit under a decimal
-    /// algorithm, `NoAlgorithm` for a custom one with no function, and
-    /// `Truncated` if the bits run past the data; and what a custom
-    /// function raises.
+    /// algorithm, `NoAlgorithm` for a custom one with no function or with
+    /// a hole, and `Truncated` if the bits run past the data; and what a
+    /// custom function raises.
     pub(crate) fn compute(
         &self,
         data: &[u8],
         start: usize,
         end: usize,
+        skip: (usize, usize),
         field: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let py = field.py();
         match self {
-            Self::Custom(f) if f.is_none() => Err(raise("NoAlgorithm", field)),
+            Self::Custom(f) if f.is_none() || skip.1 != 0 => {
+                Err(raise("NoAlgorithm", field))
+            }
             Self::Custom(f) => {
                 let got = f.call1((PyBytes::new(py, data), start, end))?;
                 py.get_type::<pyo3::types::PyInt>().call1((got,))
@@ -183,8 +189,9 @@ impl<'py> Sum<'py> {
                 if end > start && end > 8 * data.len() {
                     return Err(raise("Truncated", field));
                 }
-                let v =
-                    pk::checksum(spec, data, start, end, F).or_raise(field)?;
+                let (at, bits) = skip;
+                let v = pk::checksum_skip(spec, data, start, end, at, bits, F)
+                    .or_raise(field)?;
                 Ok(v.into_pyobject(py)?.into_any())
             }
         }
@@ -688,6 +695,10 @@ impl Reader {
     /// * `start` - The first bit covered.
     /// * `end`   - The bit after the last.
     /// * `field` - The checksum field's name, for errors.
+    /// * `skip`  - Keyword only: the first bit and the size of bits among
+    ///             them that are left out, such as the field's own under
+    ///             `--resolve-open check-span:exclude-field`; none if
+    ///             omitted.
     ///
     /// # Returns
     ///
@@ -696,14 +707,17 @@ impl Reader {
     /// # Errors
     ///
     /// As `checksum`.
+    #[pyo3(signature = (spec, start, end, field, *, skip = (0, 0)))]
     fn checksum<'py>(
         &self,
         spec: &Bound<'py, PyAny>,
         start: usize,
         end: usize,
         field: &Bound<'py, PyAny>,
+        skip: (usize, usize),
     ) -> PyResult<Bound<'py, PyAny>> {
-        Sum::from_py(spec)?.compute(&self.data[..self.len], start, end, field)
+        let data = &self.data[..self.len];
+        Sum::from_py(spec)?.compute(data, start, end, skip, field)
     }
 
     /// Skips padding, which must be in the packet.
@@ -1553,11 +1567,17 @@ impl Writer {
     ///             it.
     /// * `le`    - Whether it is little endian.
     /// * `field` - Its name, for errors.
+    /// * `skip`  - Keyword only: the first bit and the size of bits among
+    ///             those covered that are left out, such as the field's
+    ///             own under `--resolve-open check-span:exclude-field`;
+    ///             none if omitted.
     ///
     /// # Errors
     ///
     /// As `checksum`.
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
+    #[pyo3(signature = (spec, start, end, at, bits, le, field, *,
+                        skip = (0, 0)))]
     fn patch_checksum(
         &mut self,
         spec: &Bound<'_, PyAny>,
@@ -1567,8 +1587,9 @@ impl Writer {
         bits: u32,
         le: bool,
         field: &Bound<'_, PyAny>,
+        skip: (usize, usize),
     ) -> PyResult<()> {
-        let v = self.checksum_of(spec, start, end, field)?;
+        let v = self.checksum_of(spec, start, end, skip, field)?;
         let v = low_u64(&v, bits.min(64))?;
         self.with(field.py(), |w| w.patch(at, bits, le, v))?
             .or_raise(field)
@@ -1608,7 +1629,7 @@ impl Writer {
         le: bool,
         field: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        let v = self.checksum_of(spec, start, end, field)?;
+        let v = self.checksum_of(spec, start, end, (0, 0), field)?;
         let v = low_u64(&v, total.min(64))?;
         self.with(field.py(), |w| w.patch_part(at, bits, shift, total, le, v))?
             .or_raise(field)
@@ -1773,7 +1794,7 @@ impl Writer {
         cap: usize,
         field: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        let v = self.checksum_of(spec, start, end, field)?;
+        let v = self.checksum_of(spec, start, end, (0, 0), field)?;
         let v = low_u64(&v, bits.min(64))?;
         let plain = bytes_of(plain)?;
         let mut kept = Kept::default();
@@ -1819,6 +1840,7 @@ impl Writer {
     /// * `spec`  - The checksum, as `checksum` takes it.
     /// * `start` - The first bit it covers.
     /// * `end`   - The bit after the last.
+    /// * `skip`  - The first bit and the size of bits among them left out.
     /// * `field` - The checksum field's name, for errors.
     ///
     /// # Returns
@@ -1834,11 +1856,12 @@ impl Writer {
         spec: &Bound<'py, PyAny>,
         start: usize,
         end: usize,
+        skip: (usize, usize),
         field: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let sum = Sum::from_py(spec)?;
         let buf = self.buf.bind(field.py()).try_borrow()?;
-        sum.compute(buf.b.as_bytes(), start, end, field)
+        sum.compute(buf.b.as_bytes(), start, end, skip, field)
     }
 }
 
@@ -1986,7 +2009,7 @@ fn checksum<'py>(
     end: usize,
     field: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    Sum::from_py(spec)?.compute(&bytes_of(data)?, start, end, field)
+    Sum::from_py(spec)?.compute(&bytes_of(data)?, start, end, (0, 0), field)
 }
 
 /// Adds the reader, the writer and their functions to the module.

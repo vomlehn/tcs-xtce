@@ -1667,6 +1667,27 @@ int xtce_pk_read_checksum(xtce_pk_reader* r, const xtce_pk_checksum_spec* spec,
 			  size_t start, size_t end, const char* f,
 			  uint64_t* out);
 
+/** Computes the checksum `spec` of the bits from `start` to `end` of the
+ * packet read, less the `skip_bits` bits from `skip`, such as those of
+ * the checksum's own field (`--resolve-open check-span:exclude-field`).
+ *
+ * @param r          The reader.
+ * @param spec       The algorithm and its parameters; not XTCE_PK_CUSTOM.
+ * @param start      The first bit the checksum covers.
+ * @param end        The bit past the last it covers.
+ * @param skip       The first bit left out.
+ * @param skip_bits  How many bits are left out.
+ * @param f          The checksum field, for the error.
+ * @param out        Filled in with the checksum.
+ * @return           0, or an error from xtce_pk_checksum;
+ *                   XTCE_PK_NO_ALGORITHM for XTCE_PK_CUSTOM with bits
+ *                   left out. */
+int xtce_pk_read_checksum_skip(xtce_pk_reader* r,
+			       const xtce_pk_checksum_spec* spec,
+			       size_t start, size_t end, size_t skip,
+			       size_t skip_bits, const char* f,
+			       uint64_t* out);
+
 /** Computes a custom checksum given `ctx` of the bits from `start` to
  * `end` of the packet read, as xtce_pk_read_checksum does one of kind
  * XTCE_PK_CUSTOM.
@@ -1713,6 +1734,30 @@ int xtce_pk_patch_checksum(xtce_pk_writer* w,
 			   const xtce_pk_checksum_spec* spec, size_t start,
 			   size_t end, size_t at, unsigned bits, bool le,
 			   const char* f);
+
+/** Fills in a checksum field: the checksum of the bits from `start` to
+ * `end` less the `skip_bits` bits from `skip`, such as those of the field
+ * itself (`--resolve-open check-span:exclude-field`), its low `bits`
+ * bits.  The position is kept.
+ *
+ * @param w          The writer.
+ * @param spec       The algorithm and its parameters; not XTCE_PK_CUSTOM.
+ * @param start      The first bit the checksum covers.
+ * @param end        The bit past the last it covers.
+ * @param skip       The first bit left out.
+ * @param skip_bits  How many bits are left out.
+ * @param at         The bit the checksum field starts at.
+ * @param bits       The checksum field's size in bits.
+ * @param le         Whether the checksum field is little endian.
+ * @param f          The checksum field, for the error.
+ * @return           0, or an error from xtce_pk_checksum or
+ *                   xtce_pk_write_be_or_le; XTCE_PK_NO_ALGORITHM for
+ *                   XTCE_PK_CUSTOM with bits left out. */
+int xtce_pk_patch_checksum_skip(xtce_pk_writer* w,
+				const xtce_pk_checksum_spec* spec,
+				size_t start, size_t end, size_t skip,
+				size_t skip_bits, size_t at, unsigned bits,
+				bool le, const char* f);
 
 /** Fills in a checksum field with a custom checksum given `ctx`, as
  * xtce_pk_patch_checksum does one of kind XTCE_PK_CUSTOM.  The position

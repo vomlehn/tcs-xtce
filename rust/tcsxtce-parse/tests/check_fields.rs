@@ -237,7 +237,11 @@ fn a_segmented_checksum_covers_the_bits_before_its_first_segment() {
     // Before, it was refused as unsupported.
     let m = run_time(
         &split_sum(S8, "sum8", 4),
-        &["segmented-check:first-segment", "segment-order:msb-first"],
+        &[
+            "segmented-check:first-segment",
+            "segment-order:msb-first",
+            "check-span:to-field",
+        ],
     );
     // X is 0x5A01; S, the sum of its bytes, 0x5B: 5 in the first segment,
     // B in the second, after Y, 0x33.
@@ -247,7 +251,11 @@ fn a_segmented_checksum_covers_the_bits_before_its_first_segment() {
     // With segment-order:lsb-first, the first segment holds the low bits.
     let m = run_time(
         &split_sum(S8, "sum8", 4),
-        &["segmented-check:first-segment", "segment-order:lsb-first"],
+        &[
+            "segmented-check:first-segment",
+            "segment-order:lsb-first",
+            "check-span:to-field",
+        ],
     );
     let p = [0x5A, 0x01, 0xB3, 0x35];
     assert_eq!(round_trip(&m, &p).unwrap(), p);
@@ -261,6 +269,7 @@ fn a_segmented_little_endian_checksum_is_split_as_encoded() {
             "segmented-check:first-segment",
             "segment-order:msb-first",
             "partial-byte-order:padded-bytes-reversed",
+            "check-span:to-field",
         ],
     );
     // X is 0xF020; S, the sum of its bytes, 0x0110, encoded 10 01: 10 in
@@ -427,7 +436,10 @@ fn check_span_rejects_bits_after_a_checks_field() {
     let got =
         xtce::resolved(&doc(&inside, start), "check-span:reject").unwrap_err();
     assert!(got.contains("(undefined 25)"), "{got}");
-    assert!(got.contains("its other resolution, to-field"), "{got}");
+    assert!(
+        got.contains("its other resolutions, exclude-field, to-field"),
+        "{got}"
+    );
     // From the end, the field must be the last bitsFromReference bits.
     xtce::assert_rejects(
         &doc(&inside, end),
@@ -443,9 +455,200 @@ fn check_span_rejects_bits_after_a_checks_field() {
         xtce::resolved(&doc(&before, skip), "check-span:reject"),
         Ok(())
     );
-    // Under to-field each is taken.
+    // Under to-field and exclude-field each is taken.
     for (o, r) in [(&inside, start), (&inside, end), (&last, wide)] {
         let ok = xtce::resolved(&doc(o, r), "check-span:to-field");
         assert_eq!(ok, Ok(()), "{o} {r}");
+        let ok = xtce::resolved(&doc(o, r), "check-span:exclude-field");
+        assert_eq!(ok, Ok(()), "{o} {r}");
     }
+}
+
+/// A mission whose packet P holds N, of `bits` bits, and then S, an
+/// 8-bit field holding P's sum8, last.
+///
+/// # Arguments
+///
+/// * `bits`      - N's size in bits.
+/// * `reference` - The checksum's reference and bitsFromReference
+///                 attributes.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn short(bits: u32, reference: &str) -> String {
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="N"
+              signed="false"><IntegerDataEncoding sizeInBits="{bits}"/>
+              </IntegerParameterType><IntegerParameterType name="U8"
+              signed="false"><IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType></ParameterTypeSet>
+            <ParameterSet><Parameter name="N" parameterTypeRef="N"/>
+              <Parameter name="S" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><BinaryEncoding>
+              <ErrorDetectCorrect><Checksum name="sum8"
+              parameterRef="S" {reference}/></ErrorDetectCorrect>
+              </BinaryEncoding><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="S"/></EntryList>
+            </SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn check_span_rejects_padding_after_a_checks_field() {
+    // A packet ends with its last byte: after N's 4 bits and S's 8, 4
+    // bits of padding follow S, which to-field leaves out and
+    // exclude-field takes in. Before, reject took the packet, S being
+    // its last entry.
+    let start = r#"reference="start""#;
+    let end = r#"reference="end" bitsFromReference="8""#;
+    for r in [start, end] {
+        xtce::assert_rejects(&short(4, r), &short(8, r), "check-span:reject");
+        let got = xtce::resolved(&short(4, r), "check-span:reject");
+        let got = got.unwrap_err();
+        assert!(got.contains("padding to the packet's last byte"), "{got}");
+        for reading in ["check-span:to-field", "check-span:exclude-field"] {
+            assert_eq!(xtce::resolved(&short(4, r), reading), Ok(()), "{r}");
+        }
+    }
+}
+
+#[test]
+fn check_span_rejects_a_conditional_containers_check() {
+    // A check made where an included container ends, as one included
+    // under a condition is, stops where a packet's does. Before, reject
+    // took it, as it was looked at only in containers included once.
+    let doc = |order: &str| {
+        xtce::mission(
+            &format!(
+                r#"<ParameterTypeSet><IntegerParameterType name="U8"
+                  signed="false"><IntegerDataEncoding sizeInBits="8"/>
+                  </IntegerParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+                  <Parameter name="S" parameterTypeRef="U8"/>
+                  <Parameter name="B" parameterTypeRef="U8"/>
+                  <Parameter name="C" parameterTypeRef="U8"/>
+                </ParameterSet>
+                <ContainerSet>
+                  <SequenceContainer name="I" abstract="true">
+                    <BinaryEncoding><ErrorDetectCorrect>
+                      <Checksum name="sum8" parameterRef="S"/>
+                    </ErrorDetectCorrect></BinaryEncoding>
+                    <EntryList>{order}</EntryList></SequenceContainer>
+                  <SequenceContainer name="P"><EntryList>
+                    <ParameterRefEntry parameterRef="C"/>
+                    <ContainerRefEntry containerRef="I"><IncludeCondition>
+                      <Comparison parameterRef="C" value="1"/>
+                    </IncludeCondition></ContainerRefEntry>
+                  </EntryList></SequenceContainer>
+                </ContainerSet>"#
+            ),
+            "",
+        )
+    };
+    let e = |names: &[&str]| {
+        names
+            .iter()
+            .map(|n| format!(r#"<ParameterRefEntry parameterRef="{n}"/>"#))
+            .collect::<String>()
+    };
+    let inside = doc(&e(&["A", "S", "B"]));
+    let last = doc(&e(&["A", "B", "S"]));
+    xtce::assert_rejects(&inside, &last, "check-span:reject");
+    // Under exclude-field, S covers A and B, from C's end to I's.
+    let m = run_time(&inside, &["check-span:exclude-field"]);
+    let p = [1, 0x10, 0x31, 0x21];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[1, 0x10, 0x30, 0x21])));
+    // Under to-field, A alone.
+    let m = run_time(&inside, &["check-span:to-field"]);
+    let p = [1, 0x10, 0x10, 0x21];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+}
+
+/// A mission whose packet P holds A, S, B and T, one byte each, with a
+/// check in S and one in T.
+///
+/// # Arguments
+///
+/// * `s` - S's check, an ErrorDetectCorrect child.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn two_sums(s: &str) -> String {
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="U8"
+              signed="false"><IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType></ParameterTypeSet>
+            <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+              <Parameter name="S" parameterTypeRef="U8"/>
+              <Parameter name="B" parameterTypeRef="U8"/>
+              <Parameter name="T" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><BinaryEncoding>
+              <ErrorDetectCorrect>{s}
+              <Checksum name="sum8" parameterRef="T"/>
+              </ErrorDetectCorrect></BinaryEncoding><EntryList>
+              <ParameterRefEntry parameterRef="A"/>
+              <ParameterRefEntry parameterRef="S"/>
+              <ParameterRefEntry parameterRef="B"/>
+              <ParameterRefEntry parameterRef="T"/></EntryList>
+            </SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn exclude_field_refuses_what_it_cant_leave_out() {
+    let refused = |text: &str, flags: &[&'static str]| {
+        let r = Resolutions::parse(flags.iter().copied()).unwrap();
+        match Mission::read_from_with([text.as_bytes()], &r) {
+            Ok(_) => panic!("{flags:?}: read"),
+            Err(e) => e.to_string(),
+        }
+    };
+    let x = "check-span:exclude-field";
+    // S covers B and T after it, and T is computed after S.
+    let got = refused(
+        &two_sums(r#"<Checksum name="sum8" parameterRef="S"/>"#),
+        &[x],
+    );
+    assert!(got.contains("among them checksum field T"), "{got}");
+    assert!(got.contains("covers bits on both sides"), "{got}");
+    // A custom checksum's function is given one range.
+    let echo = r#"<Checksum name="custom" parameterRef="S">
+        <InputAlgorithm name="Echo"/></Checksum>"#;
+    let got = refused(&two_sums(echo), &[x]);
+    assert!(got.contains("a custom checksum"), "{got}");
+    // A field split into segments, with Y after its first.
+    let got = refused(
+        &split_sum(S8, "sum8", 4),
+        &[
+            x,
+            "segmented-check:first-segment",
+            "segment-order:msb-first",
+        ],
+    );
+    assert!(got.contains("split into segments"), "{got}");
+    // Under reject, that one is refused too, as Y and the second segment
+    // follow the first. Before, the field was taken to be where its last
+    // segment is, and so last.
+    let got = refused(
+        &split_sum(S8, "sum8", 4),
+        &[
+            "check-span:reject",
+            "segmented-check:first-segment",
+            "segment-order:msb-first",
+        ],
+    );
+    assert!(got.contains("check-span:reject rejects it"), "{got}");
+    // A field in transformed data, F after it.
+    let got = refused(&gated_sum(""), &[x]);
+    assert!(got.contains("in transformed data"), "{got}");
 }
