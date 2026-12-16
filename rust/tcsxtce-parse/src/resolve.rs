@@ -657,16 +657,22 @@ pub const ISSUES: [Issue; 167] = [
     // A checksum field split into ParameterSegmentRefEntry segments
     // (undefined 83): refused, or its bits end at the first segment.
     issue("segmented-check", &["reject", "first-segment"]),
-    // A meta-command whose base gives transmission constraints, an Interlock
-    // or alarm suspensions (undefined 57): refused, or inherited as the
-    // Element Description's Table 4-20 says, as tcs-xtce 0 read it.
     // An unqualified SpaceSystem reference that only the name of a
     // SpaceSystem the search looks in itself matches (undefined 86):
     // refused as unsupported, or that SpaceSystem, counted as a node of
     // the tree searched. tcs-xtce 0 left it unresolved, an issue in the
     // document, which the pin tcsxtce-0 still gives.
     issue("self-name", &["reject", "includes-self"]),
-    was("sending-inheritance", &["reject", "inherit"], &["inherit"]),
+    // A meta-command whose base gives transmission constraints, an Interlock
+    // or alarm suspensions (undefined 57): refused; inherited as the
+    // Element Description's Table 4-20 says, its own constraints first, as
+    // tcs-xtce 0 read it; or so, but with its base's constraints first, as
+    // the schema says.
+    was(
+        "sending-inheritance",
+        &["reject", "inherit", "base-first"],
+        &["inherit"],
+    ),
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"]),

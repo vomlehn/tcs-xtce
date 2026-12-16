@@ -6522,8 +6522,15 @@ base's in turn; its <tt class="docutils literal">Interlock</tt> replaces its bas
 nearest base's when it gives none; and its alarm suspensions come
 first, each replacing a base's for the same parameter. Source: the
 Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
-the specification and the schema say nothing. The readings differ on
-a meta-command any of whose bases gives a
+the specification says nothing. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sending-inheritance:base-first</span></tt> puts each base's transmission
+constraints first instead, the furthest base's first, then the
+meta-command's own, and inherits the rest as <tt class="docutils literal">inherit</tt> does. Source:
+the schema, whose <tt class="docutils literal">TransmissionConstraintListType</tt> says a
+meta-command's constraints are &quot;Appended to the TramsmissionConstraint
+List of the base command. Constraints are checked in order.&quot; (XTCE 1.3
+schema, line 2394; XTCE 1.2, line 2320; XTCE 1.1, line 1013). The
+readings differ on a meta-command any of whose bases gives a
 <tt class="docutils literal">TransmissionConstraintList</tt>, an <tt class="docutils literal">Interlock</tt> or
 <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which another reading may leave
 out or combine otherwise.</p>
@@ -10261,6 +10268,13 @@ alarm suspensions come first, each replacing a base's for the same
 parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
 4-164 and 4-165).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">base-first</span></tt></td>
+<td>As <tt class="docutils literal">inherit</tt>, but each base's transmission constraints come
+first, the furthest base's first, then its own. Source: the
+schema's <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394;
+1.2, line 2320; 1.1, line 1013).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

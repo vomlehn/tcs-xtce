@@ -65,7 +65,15 @@ impl<'a> Compiler<'a> {
             self.reject_sending_inheritance(chain)?;
         }
         let mut out = Sending::default();
-        for k in chain {
+        // The Element Description's Table 4-20 puts a meta-command's own
+        // first; the schema appends them to its base's (undefined 57).
+        let base_first = self.resolve.is("sending-inheritance", "base-first");
+        for i in 0..chain.len() {
+            let k = if base_first {
+                &chain[chain.len() - 1 - i]
+            } else {
+                &chain[i]
+            };
             out.constraints.extend(self.constraints(k)?);
         }
         out.interlock = self.interlock(chain)?;
@@ -89,9 +97,10 @@ impl<'a> Compiler<'a> {
     }
 
     /// Rejects, as `--resolve-open sending-inheritance:reject` asks, a
-    /// meta-command with a base that gives transmission constraints, an
-    /// Interlock or alarm suspensions, which only the Element
-    /// Description's Table 4-20 says it inherits (undefined 57).
+    /// meta-command with a base that gives transmission constraints, which
+    /// the schema appends its own to and the Element Description's Table
+    /// 4-20 puts its own before, or an Interlock or alarm suspensions,
+    /// which only the Element Description says it inherits (undefined 57).
     ///
     /// # Arguments
     ///
@@ -103,12 +112,28 @@ impl<'a> Compiler<'a> {
     fn reject_sending_inheritance(&self, chain: &[Key]) -> Result<()> {
         for k in &chain[1..] {
             let mc = &self.mcs.get(k).unwrap().1;
-            let what = if mc.transmission_constraint_list.is_some() {
-                "a TransmissionConstraintList"
+            let (what, how) = if mc.transmission_constraint_list.is_some() {
+                (
+                    "a TransmissionConstraintList",
+                    "the schema appends a derived meta-command's constraints \
+                     to its base's, and the Element Description's Table 4-20 \
+                     puts them before its base's; the specification says \
+                     nothing",
+                )
             } else if mc.interlock.is_some() {
-                "an Interlock"
+                (
+                    "an Interlock",
+                    "only the Element Description's Table 4-20 says how a \
+                     derived meta-command inherits it; the specification \
+                     and the schema don't",
+                )
             } else if mc.parameters_to_suspend_alarms_on_set.is_some() {
-                "a ParametersToSuspendAlarmsOnSet"
+                (
+                    "a ParametersToSuspendAlarmsOnSet",
+                    "only the Element Description's Table 4-20 says how a \
+                     derived meta-command inherits it; the specification \
+                     and the schema don't",
+                )
             } else {
                 continue;
             };
@@ -116,10 +141,8 @@ impl<'a> Compiler<'a> {
                 "sending-inheritance",
                 &format!("meta-command {}", qname(&chain[0])),
                 &format!(
-                    "its base meta-command {} gives {what}, and only the \
-                     Element Description's Table 4-20 says how a derived \
-                     meta-command inherits it; the specification and the \
-                     schema don't (undefined 57)",
+                    "its base meta-command {} gives {what}, and {how} \
+                     (undefined 57)",
                     qname(k)
                 ),
             );
