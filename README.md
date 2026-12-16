@@ -495,13 +495,13 @@ This covers all of it: the generator, the Rust crate, the C/C++ library,
 the Python package and the editor.
 
 Each package lists the Rust crates compiled into what it installs, with
-their licences and the notices those require: tcs-xtce's programs in
+their licenses and the notices those require: tcs-xtce's programs in
 `/opt/tcs/share/doc/tcs-xtce/THIRD-PARTY-NOTICES`, and tcsxtce's
 libraries and Python extension modules in
 `/opt/tcs/share/doc/tcsxtce/THIRD-PARTY-NOTICES`.
 
 tcs-xtcee, the editor, is built with [Slint](https://slint.dev), under its
-royalty-free licence for desktop applications, which asks for this
+royalty-free license for desktop applications, which asks for this
 attribution:
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)

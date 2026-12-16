@@ -366,7 +366,7 @@ Everything installs under ``/opt/tcs``, the tree the TCS packages share
      - The Python packages ``tcsxtce``, ``tcsxtce_parse`` and
        ``tcsccsds``, for any Python 3.10 or later
    * - ``share/doc/tcs-xtce/``, ``share/examples/tcs-xtce/``
-     - This manual, the design, the README and licences; the examples'
+     - This manual, the design, the README and licenses; the examples'
        sources
 
 Compiling and linking C and C++

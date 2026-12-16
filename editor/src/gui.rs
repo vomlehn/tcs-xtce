@@ -3942,7 +3942,7 @@ fn show_manual(app: &Shared, key: u64) {
     status_of(app, key, &msg);
 }
 
-/// Shows the editor's name, version and licence.
+/// Shows the editor's name, version and license.
 ///
 /// # Arguments
 ///
