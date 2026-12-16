@@ -5562,10 +5562,15 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
 and a string's encoding also has a <tt class="docutils literal">byteOrder</tt>, which may give the other;
 the Element Description says this &quot;may conflict with the byteOrder
-attribute which should elicit at least a warning&quot;. Likewise &quot;With UTF-16,
-encoded bits must be prepended with a Byte Order Mark&quot;, and the same of
-<tt class="docutils literal"><span class="pre">UTF-32</span></tt>, whose mark gives the order too and may differ from
-<tt class="docutils literal">byteOrder</tt>. Nothing says which wins.</p>
+attribute which should elicit at least a warning&quot;. In XTCE 1.2 and 1.3
+<tt class="docutils literal">byteOrder</tt> has a default, <tt class="docutils literal">mostSignificantByteFirst</tt>, so an encoding
+without one has that byte order, and <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> without
+one conflicts with it too. Likewise &quot;With UTF-16, encoded bits must be
+prepended with a Byte Order Mark&quot;, and the same of <tt class="docutils literal"><span class="pre">UTF-32</span></tt>, whose mark
+gives the order too and may differ from <tt class="docutils literal">byteOrder</tt>. Nothing says which
+wins. XTCE 1.1 has no <tt class="docutils literal">byteOrder</tt> attribute, and its <tt class="docutils literal">encoding</tt> has
+no character set with a byte order of its own, so the conflict can't
+arise in it.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;, p.
@@ -5576,16 +5581,21 @@ This mark indicates whether the data is encoded in big or little
 endian.&quot;; <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> (lines 4400 and 4402): &quot;will always be represented
 as little endian&quot;; likewise <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt> (line 4405), <tt class="docutils literal"><span class="pre">UTF-32</span></tt> (line
 4410), <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> (line 4415) and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> (line 4420);
-<tt class="docutils literal">DataEncodingType</tt>'s <tt class="docutils literal">byteOrder</tt> (line 3992).</li>
+<tt class="docutils literal">DataEncodingType</tt>'s <tt class="docutils literal">byteOrder</tt> (line 3992), with
+<tt class="docutils literal"><span class="pre">default=&quot;mostSignificantByteFirst&quot;</span></tt>, so an encoding without one has
+that order.</li>
 <li>XTCE 1.2 specification: as XTCE 1.3, p. 7.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">StringEncodingType</tt> (line 4117), <tt class="docutils literal"><span class="pre">UTF-16</span></tt>
 (lines 4126 and 4128) to <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> (lines 4151 and 4153);
-<tt class="docutils literal">byteOrder</tt> (line 3760).</li>
+<tt class="docutils literal">byteOrder</tt> (line 3760), with the same default.</li>
 <li>XTCE 1.1 specification: not addressed; 7.1.2.1, &quot;ParameterTypeSet&quot;, p.
 9: &quot;UTF-8 or UTF-16&quot;.</li>
 <li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">StringDataEncodingType</tt>'s
 <tt class="docutils literal">encoding</tt> (line 2271) is <tt class="docutils literal"><span class="pre">UTF-8</span></tt> or <tt class="docutils literal"><span class="pre">UTF-16</span></tt> with no mention of
-a mark, and the byte order is the <tt class="docutils literal">ByteOrderList</tt> element (line 2153).</li>
+a mark, and the byte order is the <tt class="docutils literal">ByteOrderList</tt> element (line 2153),
+whose annotation (line 2155) says &quot;If not included, it is assumed that
+the most significant byte is first, least significant byte last.&quot;; it
+has no <tt class="docutils literal">byteOrder</tt> attribute.</li>
 <li>660.1-G-2: 4.3.2.2.5.5.2, &quot;encoding Attribute&quot;, p. 4-28: &quot;Where the byte
 order is applicable, it may conflict with the byteOrder attribute which
 should elicit at least a warning in any implementation.&quot;; 4.3.2.4.2.7.2,

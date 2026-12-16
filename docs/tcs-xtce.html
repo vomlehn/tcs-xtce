@@ -7349,18 +7349,37 @@ alone, as the external algorithms are for other ground systems.</p>
 <h3>Bit layout</h3>
 <ol class="arabic">
 <li><p id="reading-contradictory-1"><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>
-(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). tcs-xtce: a contrary <tt class="docutils literal">byteOrder</tt> draws a
-warning and the character set's order is used (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">charset-byte-order:attribute-wins</span></tt> uses <tt class="docutils literal">byteOrder</tt>'s instead, and
-<tt class="docutils literal"><span class="pre">charset-byte-order:reject</span></tt> refuses the document); <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
-<tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their mark, in the order <tt class="docutils literal">byteOrder</tt>
-gives (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:always-big-endian</span></tt> writes them big
-endian), read in the order the mark gives, and refused without one.</p>
-<p>By default tcs-xtce refuses a document that relies on either point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:reject</span></tt> and
-<tt class="docutils literal"><span class="pre">charset-byte-order:reject</span></tt>); the readings above are
-<tt class="docutils literal"><span class="pre">utf-byte-order:follow-byte-order</span></tt> and <tt class="docutils literal"><span class="pre">charset-byte-order:charset-wins</span></tt>,
-which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their
+mark, in the order <tt class="docutils literal">byteOrder</tt> gives (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">utf-byte-order:always-big-endian</span></tt> writes them big endian), read in the
+order the mark gives, and refused without one.</p>
+<p>A character set with a byte order of its own, <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>,
+<tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt>, conflicts with a
+<tt class="docutils literal">byteOrder</tt> that gives the other order, and, as the XTCE 1.2 and 1.3
+schemas give <tt class="docutils literal">byteOrder</tt> the default <tt class="docutils literal">mostSignificantByteFirst</tt>,
+<tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> conflict with an absent one too. By
+default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">charset-byte-order:reject</span></tt>, tcs-xtce refuses
+such an encoding as unsupported. The other readings each draw a
+warning:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">charset-byte-order:charset-wins</span></tt>: the character set's order is
+used, whether <tt class="docutils literal">byteOrder</tt> is written or is the default. Source: the
+schema's annotations of <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> and the like (&quot;will always be
+represented as little endian&quot;). tcs-xtce 0 read it so, which
+<tt class="docutils literal"><span class="pre">charset-byte-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too,
+without the warning where <tt class="docutils literal">byteOrder</tt> is absent, as tcs-xtce 0
+gave none there.</li>
+<li><tt class="docutils literal"><span class="pre">charset-byte-order:attribute-wins</span></tt>: <tt class="docutils literal">byteOrder</tt>'s order is used,
+the default <tt class="docutils literal">mostSignificantByteFirst</tt> where it is absent. Source:
+the schema's <tt class="docutils literal">byteOrder</tt> and its default.</li>
+<li><tt class="docutils literal"><span class="pre">charset-byte-order:written-wins</span></tt>: a <tt class="docutils literal">byteOrder</tt> written in the
+document wins over the character set's order, and the character
+set's order wins over the schema's default. Source: tcs-xtce's own.</li>
+</ul>
+<p>By default tcs-xtce refuses a document that relies on the mark as
+unsupported too (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">utf-byte-order:follow-byte-order</span></tt>, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). tcs-xtce
 ignores its <tt class="docutils literal">bitOrder</tt> and byte order.</p>
@@ -8994,17 +9013,26 @@ as unsupported. Source: the schema's <tt class="docutils literal">ChangeAlarmRan
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
-<tt class="docutils literal">byteOrder</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).</td>
+<tt class="docutils literal">byteOrder</tt>, or its default, <tt class="docutils literal">mostSignificantByteFirst</tt>, where
+it is absent, is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">charset-wins</span></tt></td>
-<td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
-<tt class="docutils literal">byteOrder</tt> keeps its own, with a warning (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). It was
-the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>Such a character set keeps its own byte order, with a warning.
+Source: the schema's annotations of the character sets. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, without the warning
+where <tt class="docutils literal">byteOrder</tt> is absent.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">attribute-wins</span></tt></td>
-<td><tt class="docutils literal">byteOrder</tt> wins, with a warning.</td>
+<td><tt class="docutils literal">byteOrder</tt> wins, or its default where it is absent, with a
+warning. Source: the schema's <tt class="docutils literal">byteOrder</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">written-wins</span></tt></td>
+<td>A <tt class="docutils literal">byteOrder</tt> written in the document wins, and the character
+set's own order wins over the default, with a warning. Source:
+tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-after-transform</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

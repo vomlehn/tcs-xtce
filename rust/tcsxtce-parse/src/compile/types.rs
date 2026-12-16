@@ -3677,45 +3677,67 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the character set's byte order contradicts
-    /// byteOrder, with `--resolve-open charset-byte-order:reject`.
+    /// byteOrder, or its default, mostSignificantByteFirst, where it is
+    /// absent, with `--resolve-open charset-byte-order:reject`.
     fn charset(&mut self, cs: &str, bo: &str, where_: &str) -> Result<String> {
-        let le = bo == "leastSignificantByteFirst";
-        if (cs.ends_with("LE") && bo == "mostSignificantByteFirst")
+        // Without a byteOrder, an encoding has the schema's default,
+        // mostSignificantByteFirst (XTCE 1.2 and 1.3; XTCE 1.1 has no
+        // character set with a byte order of its own), which UTF-16LE and
+        // UTF-32LE contradict too (contradictory 1).
+        let written = !bo.is_empty();
+        let order = if written {
+            bo
+        } else {
+            "mostSignificantByteFirst"
+        };
+        let le = order == "leastSignificantByteFirst";
+        if (cs.ends_with("LE") && order == "mostSignificantByteFirst")
             || (cs.ends_with("BE") && le)
         {
+            let given = if written {
+                format!("byteOrder {bo}")
+            } else {
+                "no byteOrder, whose schema default is \
+                 mostSignificantByteFirst"
+                    .to_string()
+            };
             // The Green Book (CCSDS 660.1-G-2): such a conflict "should
             // elicit at least a warning".
-            match self.resolve.get("charset-byte-order") {
+            let byte_order_wins = match self.resolve.get("charset-byte-order") {
                 "reject" => {
                     return crate::resolve::rejected(
                         "charset-byte-order",
                         where_,
                         &format!(
-                            "encoding {cs} with byteOrder {bo}, which \
-                         contradict each other, and XTCE doesn't say \
-                         which wins (contradictory 1)"
+                            "encoding {cs} with {given}, whose byte orders \
+                             contradict each other, and XTCE doesn't say \
+                             which wins (contradictory 1)"
                         ),
                     );
                 }
-                "attribute-wins" => {
-                    self.warn(format!(
-                        "{where_}: encoding {cs} with byteOrder {bo}: the \
-                         byteOrder is used"
-                    ));
-                    let base = &cs[..cs.len() - 2];
-                    return Ok(format!(
-                        "{base}{}",
-                        if le { "LE" } else { "BE" }
-                    ));
-                }
-                _ => {
-                    self.warn(format!(
-                        "{where_}: encoding {cs} with byteOrder {bo}: {cs}'s \
-                         own byte order is used"
-                    ));
-                    return Ok(cs.to_string());
-                }
+                "attribute-wins" => true,
+                "written-wins" => written,
+                _ => false,
+            };
+            if byte_order_wins {
+                let which = if written { "the" } else { "the default" };
+                self.warn(format!(
+                    "{where_}: encoding {cs} with {given}: {which} \
+                     byteOrder is used"
+                ));
+                let base = &cs[..cs.len() - 2];
+                return Ok(format!("{base}{}", if le { "LE" } else { "BE" }));
             }
+            // tcs-xtce 0 gave no warning where byteOrder is absent, and
+            // its pin gives none still.
+            let pinned = self.resolve.pinned("charset-byte-order") == Some(0);
+            if written || !pinned {
+                self.warn(format!(
+                    "{where_}: encoding {cs} with {given}: {cs}'s own byte \
+                     order is used"
+                ));
+            }
+            return Ok(cs.to_string());
         }
         if cs != "UTF-16" && cs != "UTF-32" {
             return Ok(cs.to_string());
