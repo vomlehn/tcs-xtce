@@ -3106,14 +3106,14 @@ int main(int argc, char **argv)
 		xtce_dyn_mission *mm = NULL;
 
 		check(ok(xtce_dyn_mission_read_match(docs, 1, readings,
-						     "name-path:yamcs", 0,
+						     "container-size:yamcs", 0,
 						     NULL, &mm, NULL),
 			 NULL, "read matching Yamcs")
 		      && mm != NULL, "a mission");
 		xtce_dyn_mission_free(mm);
 		mm = NULL;
 		r = xtce_dyn_mission_read_match(docs, 1, readings,
-						"name-path:spp",
+						"container-size:spp",
 						0, NULL, &mm, &why);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_MATCH && mm == NULL

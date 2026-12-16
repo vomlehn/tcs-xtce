@@ -2293,9 +2293,11 @@ impl Mission {
     }
 
     /// Lists the keys a path from a base may name, as the documents' own
-    /// references are resolved, with `--match-implementation
-    /// name-path:yamcs` if the mission was read with it; from the top, a
-    /// relative path means what it means as an absolute one.
+    /// references are resolved: a relative path is looked for from each
+    /// enclosing SpaceSystem too under the `--resolve-open path-scope`
+    /// the mission was read with, unless that is `exact` (undefined 91);
+    /// from the top, a relative path means what it means as an absolute
+    /// one.
     ///
     /// # Arguments
     ///
@@ -2307,16 +2309,26 @@ impl Mission {
     /// The keys, the first to try first.
     fn tries(&self, base: &Key, path: &str) -> Vec<Key> {
         let p = path.trim();
-        let upward = self
-            .model
-            .match_named
-            .iter()
-            .any(|m| m.starts_with("name-path:"));
+        let upward = self.path_scope() != "exact";
         if base.is_empty() && !p.starts_with('/') {
             candidates_with(&format!("/{p}"), base, true, upward)
         } else {
             candidates_with(p, base, true, upward)
         }
+    }
+
+    /// Gives the `--resolve-open path-scope` reading the mission was
+    /// read with (undefined 91).
+    ///
+    /// # Returns
+    ///
+    /// `reject`, `exact` or `upward`.
+    fn path_scope(&self) -> &str {
+        self.model
+            .resolve_open
+            .iter()
+            .find_map(|r| r.strip_prefix("path-scope:"))
+            .unwrap_or("reject")
     }
 
     /// Finds the first of the keys a path may name that a table holds.
@@ -2343,8 +2355,33 @@ impl Mission {
         found: impl Fn(&Key) -> Option<T>,
     ) -> Result<T, LookupError> {
         let tries = self.tries(base, path);
-        for k in &tries {
+        for (i, k) in tries.iter().enumerate() {
             if let Some(t) = found(k) {
+                // Under path-scope:reject a relative path found only
+                // from a SpaceSystem enclosing the base is refused, as
+                // reading the documents refuses one (undefined 91).
+                if i > 0
+                    && path.trim().contains('/')
+                    && self.path_scope() == "reject"
+                {
+                    return Err(LookupError {
+                        what,
+                        path: path.to_string(),
+                        tried: tries[..=i].iter().map(|k| qname(k)).collect(),
+                        reason: Some(crate::resolve::rejection(
+                            "path-scope",
+                            &format!("the path from {}", qname(base)),
+                            &format!(
+                                "it names nothing there, but from a \
+                                 SpaceSystem that encloses it, it names \
+                                 {}; one reading looks for a relative path \
+                                 from each enclosing SpaceSystem and \
+                                 another doesn't (undefined 91)",
+                                qname(k)
+                            ),
+                        )),
+                    });
+                }
                 return Ok(t);
             }
         }

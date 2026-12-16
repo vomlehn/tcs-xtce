@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 167] = [
+pub const ISSUES: [Issue; 168] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -616,6 +616,12 @@ pub const ISSUES: [Issue; 167] = [
         "partial-byte-order",
         &["reject", "padded-bytes-reversed", "lsb-first-fill"],
     ),
+    // A relative path not found from the SpaceSystem its reference is in
+    // (undefined 91): refused where it is found from an enclosing one,
+    // naming only what it points to, as tcs-xtce 0 read it and the Element
+    // Description says, or looked for from each enclosing SpaceSystem in
+    // turn, as Yamcs does.
+    was("path-scope", &["reject", "exact", "upward"], &["exact"]),
     // An Interlock's verificationProgressPercentage with a stage other than
     // queued or executing (contradictory 67): refused, or taken with a
     // warning, as tcs-xtce 0 read it.
@@ -877,7 +883,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 11] = [
+pub const DEPARTURES: [Departure; 10] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -902,11 +908,6 @@ pub const DEPARTURES: [Departure; 11] = [
         tag: "container-size",
         implementations: &[("yamcs", "unpadded")],
         statement: "a command container's SizeInBits forces its size",
-    },
-    Departure {
-        tag: "name-path",
-        implementations: &[("yamcs", "upward")],
-        statement: "a relative path names exactly what it points to",
     },
     Departure {
         tag: "system-parameters",
@@ -1794,7 +1795,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 76] = [
+    const OLD_DEFAULTS: [(&str, &str); 77] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1849,6 +1850,7 @@ mod tests {
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),
+        ("path-scope", "exact"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
@@ -1950,13 +1952,13 @@ mod tests {
         assert_eq!(r.departs("bit-order"), None);
         r.match_implementations(["bit-order:yamcs,bit-order:spp"])
             .unwrap();
-        r.match_implementations(["name-path:yamcs"]).unwrap();
+        r.match_implementations(["container-size:yamcs"]).unwrap();
         assert_eq!(r.departs("bit-order"), Some("ignore"));
-        assert_eq!(r.departs("name-path"), Some("upward"));
-        assert_eq!(r.departs("container-size"), None);
+        assert_eq!(r.departs("container-size"), Some("unpadded"));
+        assert_eq!(r.departs("aggregate-array"), None);
         assert_eq!(
             r.matched(),
-            ["bit-order:yamcs", "bit-order:spp", "name-path:yamcs"]
+            ["bit-order:yamcs", "bit-order:spp", "container-size:yamcs"]
         );
         // A departure doesn't change the resolutions.
         assert!(r.changed().is_empty());
@@ -1972,7 +1974,10 @@ mod tests {
                 "something XTCE leaves open",
             ),
             ("", "nothing:yamcs", "no departure 'nothing'"),
-            ("", "name-path:spp", "its implementations are yamcs"),
+            ("", "container-size:spp", "its implementations are yamcs"),
+            // A relative path searched upward is a reading of undefined
+            // 91 now, --resolve-open path-scope:upward, not a departure.
+            ("", "name-path:yamcs", "no departure 'name-path'"),
             (
                 "",
                 "utf-byte-order:yamcs,utf-byte-order:spp",

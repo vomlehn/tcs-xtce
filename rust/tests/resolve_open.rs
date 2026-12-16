@@ -452,10 +452,10 @@ fn interop_13(doc: &str) -> String {
 const YAMCS: &str =
     "fixed-value-short:reject,base-type-merge:replace-or-merge,\
                      alarm-bounds:bound-normal,command-container-base:extend,\
-                     calibrated-rounding:half-up,\
+                     calibrated-rounding:half-up,path-scope:upward,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      partial-byte-order:yamcs,utf-byte-order:yamcs,\
-                     container-size:yamcs,name-path:yamcs";
+                     container-size:yamcs";
 
 #[test]
 fn yamcs() {

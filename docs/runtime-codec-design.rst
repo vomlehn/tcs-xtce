@@ -349,9 +349,10 @@ defaults are filled in and sizes are in bits", as the Python compiler's
    meta-commands, messages, algorithms and streams.
 2. **Resolve references** with the parser's rules: absolute paths from
    a document root, unqualified names from the current SpaceSystem
-   outwards, ``.`` and ``..``, and other relative paths from each
-   ancestor, as Yamcs does. Parameter and argument types stay separate
-   namespaces.
+   outwards, ``.`` and ``..``, and other relative paths from the current
+   SpaceSystem, or from each ancestor too, as Yamcs does, as
+   ``--resolve-open path-scope`` says. Parameter and argument types stay
+   separate namespaces.
 3. **Build types**: encodings, byte orders, calibrators, enumerations,
    arrays and aggregates, and types that inherit from a base type.
 4. **Build containers and meta-commands** into the model's ``Node`` and
@@ -382,7 +383,11 @@ mission gives out, and passes one as the base of every lookup:
   the base; an unqualified name is looked for in the base, then in each
   SpaceSystem that encloses it; a path starting with ``.`` or ``..`` is
   taken from the base only; and any other relative path is looked for
-  from the base, then from each SpaceSystem that encloses it.
+  as the ``--resolve-open path-scope`` the mission was read with says:
+  from the base only under ``exact``, then from each SpaceSystem that
+  encloses it under ``upward``, and under ``reject``, the default, from
+  the base, refusing one found only from an enclosing SpaceSystem with
+  a ``LookupError`` saying why.
 - A lookup that finds nothing returns a ``LookupError`` naming the path
   and each SpaceSystem it was looked for in, in the order they were
   searched, so a program can say exactly why a name wasn't found.

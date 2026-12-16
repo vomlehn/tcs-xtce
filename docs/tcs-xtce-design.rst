@@ -326,8 +326,9 @@ with the Rust binding, into the model in ``model.rs``:
    in the following order:
 
    * absolute paths;
-   * relative paths, from the current SpaceSystem only, as XTCE says
-     (not also from each enclosing one, as Yamcs looks them up);
+   * relative paths, from the current SpaceSystem, and, as
+     ``--resolve-open path-scope`` says, from each enclosing one too, as
+     Yamcs looks them up, or refused where only that search finds them;
    * unqualified names, from the current SpaceSystem, then from each
      enclosing one, as the Element Description says (or, with
      ``name-scope:local``, from the current one only).

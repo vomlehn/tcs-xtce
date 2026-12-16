@@ -565,15 +565,18 @@ is one such mission):
 
 * An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
   document's root SpaceSystem.
-* A relative path, such as ``../cfs-ccsds/cfs-cmd``, names exactly what
-  it points to from the SpaceSystem it appears in, as XTCE and the
-  Element Description (3.3.1 b: "a qualified NameReference refers to an
-  item specifically pointed to by the path") say. Yamcs also looks one
+* A relative path, such as ``../cfs-ccsds/cfs-cmd``, names what it
+  points to from the SpaceSystem it appears in. Yamcs also looks one
   that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
   up from each enclosing SpaceSystem, to the top of the tree, which
-  documents written for it rely on; tcs-xtce doesn't, as it departs
-  from XTCE, so such a document needs ``../cfs-ccsds/cfs-cmd``
-  or an absolute path.
+  documents written for it rely on; XTCE doesn't say whether it is
+  (`undefined 91`_). By default tcs-xtce refuses such a path where only
+  that search finds what it names; ``--resolve-open path-scope:upward``
+  searches as Yamcs does, and ``path-scope:exact`` names only what the
+  path points to, as the Element Description (3.3.1 b: "a qualified
+  NameReference refers to an item specifically pointed to by the path")
+  says. A path that starts with ``.`` or ``..``, or an absolute path,
+  names the same under every reading.
 * An unqualified name is looked up in the SpaceSystem it appears in and
   then in each enclosing one, as the Element Description (3.3.1 a)
   says; ``--resolve-open name-scope:local`` looks in that SpaceSystem
@@ -4816,9 +4819,11 @@ Initial values
 Name references
    Absolute (``/Root/Sub/name``), relative (``Sub/name``, ``../name``),
    and unqualified names. An unqualified name is looked up from the
-   current SpaceSystem, then from each enclosing one; a relative path
-   names exactly what it points to (``--resolve-open name-scope:local``
-   changes the first; see `contradictory 29`_). References may cross
+   current SpaceSystem, then from each enclosing one (``--resolve-open
+   name-scope:local`` looks in the current one alone; see `contradictory
+   29`_); a relative path names what it points to from the current
+   SpaceSystem (``--resolve-open path-scope:upward`` looks for it from
+   each enclosing one too; see `undefined 91`_). References may cross
    documents (see `Missions in several documents`_).
 
    Names must be unique where XTCE 1.3's ``xs:key`` constraints say: two
@@ -6789,6 +6794,30 @@ Alarms, algorithms and names
     context applies again. Both are tcs-xtce's own readings, as XTCE
     says nothing of it.
 
+91. .. _reading-undefined-91:
+
+    **A relative path not found from its own SpaceSystem**
+    (`undefined 91`_). By default, ``--resolve-open path-scope:reject``,
+    tcs-xtce refuses as unsupported a relative path that doesn't start
+    with ``.`` or ``..``, such as ``Bus/Voltage``, where it names nothing
+    from the SpaceSystem the reference is in but names something from
+    one that encloses it, or from the top of the tree, above every
+    document's root, as only there do the readings differ. A path that
+    names something from its own SpaceSystem is taken, and one that
+    names nothing from anywhere is an unresolved reference, an issue in
+    the document, under every reading. Under ``path-scope:exact`` it
+    names only what it points to from its own SpaceSystem, as the Element
+    Description says ("a qualified NameReference refers to an item
+    specifically pointed to by the path"); tcs-xtce 0 read it so, which
+    ``path-scope:tcsxtce-0`` and ``all:tcsxtce-0`` give too. Under
+    ``path-scope:upward`` it is looked for from the SpaceSystem the
+    reference is in, then from each that encloses it in turn, nearest
+    first, and last from the top of the tree, as Yamcs does (its
+    ``ReferenceFinder``), the first that names something winning. The
+    run-time codec's lookups by path (``Mission::parameter`` and the
+    like) follow the reading the mission was read with, and under
+    ``reject`` refuse such a path with a ``LookupError`` that says why.
+
 Incomplete
 ----------
 
@@ -8058,12 +8087,11 @@ Alarms, algorithms and names
     ``all:tcsxtce-0`` give too.
 29. .. _reading-contradictory-29:
 
-    **Unqualified names and relative paths** (`contradictory 29`_).
+    **Where an unqualified name is looked for** (`contradictory 29`_).
     tcs-xtce searches upward for an unqualified name, as the Element
     Description says (``--resolve-open name-scope:local`` looks in its
-    SpaceSystem alone, as the schema says), and takes a relative path to
-    name exactly what it points to, as the Element Description says (see
-    `Missions in several documents`_).
+    SpaceSystem alone, as the schema says). Where a relative path is
+    looked for is `reading-undefined-91`_.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open name-scope:reject``); the reading above is
@@ -8425,6 +8453,7 @@ Alarms, algorithms and names
 .. _undefined 87: xtce-issues.html#undefined-87
 .. _undefined 88: xtce-issues.html#undefined-88
 .. _undefined 89: xtce-issues.html#undefined-89
+.. _undefined 91: xtce-issues.html#undefined-91
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9964,6 +9993,21 @@ The issues, each with its resolutions, the default first:
        ``reject``, as it lays one out otherwise. Such values share octets
        only with each other (see `reading-undefined-3`_). Values of up to
        64 bits.
+   * - ``path-scope``
+     - ``reject``
+     - A relative path that names nothing from the SpaceSystem the
+       reference is in, but something from one that encloses it, is
+       refused as unsupported (`undefined 91`_).
+   * -
+     - ``exact``
+     - It names only what it points to from the SpaceSystem the reference
+       is in. Source: the Element Description, 3.3.1 b. It was the default
+       before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``upward``
+     - It is looked for from the SpaceSystem the reference is in, then
+       from each enclosing one in turn, as ``name-scope:upward`` looks for
+       an unqualified name. Source: Yamcs.
    * - ``progress-stage``
      - ``reject``
      - An ``Interlock`` with a ``verificationProgressPercentage`` and a
@@ -10610,11 +10654,6 @@ that depart differently.
      - ``yamcs``
      - Leaves a command container's ``SizeInBits`` out: the command is as
        long as its entries.
-   * - ``name-path``
-     - ``yamcs``
-     - Looks for a relative path that doesn't start with ``.`` or ``..``
-       from the SpaceSystem the reference is in, then from each one that
-       encloses it, up to the top, at run time too.
    * - ``system-parameters``
      - ``yamcs``
      - A verifier's or a significance's reference to a name under
@@ -10711,7 +10750,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
    --resolve-open=alarm-bounds:bound-normal,base-type-merge:replace-or-merge
    --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
    --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
-   --resolve-open=calibrated-rounding:half-up
+   --resolve-open=calibrated-rounding:half-up,path-scope:upward
 
 and space_packet_parser's with
 ``partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins``.
@@ -10721,7 +10760,7 @@ for Yamcs, every departure it copies::
 
    --match-implementation=element-namespace:yamcs,bit-order:yamcs
    --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
-   --match-implementation=container-size:yamcs,name-path:yamcs
+   --match-implementation=container-size:yamcs
 
 and for space_packet_parser,
 ``bit-order:spp,utf-byte-order:spp``. Nor does
@@ -10791,10 +10830,8 @@ page names it.
      - Neither of the ``instance-zero`` resolutions copies both of
        Yamcs's readings (`contradictory 28`_).
    * - Relative paths searched upward
-     - Follows the Element Description, so a document written for Yamcs
-       needs an absolute path or one from the SpaceSystem the reference
-       is in; copies this with ``--match-implementation
-       name-path:yamcs``.
+     - Takes Yamcs's reading of `undefined 91`_ with ``--resolve-open
+       path-scope:upward``.
    * - A meta-command always extends its base's container
      - Takes Yamcs's reading of the first of the points of
        `contradictory 25`_, a ``CommandContainer`` without a
