@@ -329,9 +329,10 @@ with the Rust binding, into the model in ``model.rs``:
    * relative paths, from the current SpaceSystem, and, as
      ``--resolve-open path-scope`` says, from each enclosing one too, as
      Yamcs looks them up, or refused where only that search finds them;
-   * unqualified names, from the current SpaceSystem, then from each
-     enclosing one, as the Element Description says (or, with
-     ``name-scope:local``, from the current one only).
+   * unqualified names, from the current SpaceSystem, then, as
+     ``--resolve-open name-scope`` says, from each enclosing one, as the
+     Element Description says, or from the current one only, as the
+     schema says, or refused where only the search upward finds them.
 
    The mission is named for its last document, so that the documents it
    builds on can be listed first; otherwise the order of the documents

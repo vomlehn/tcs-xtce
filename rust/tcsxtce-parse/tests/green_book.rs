@@ -444,6 +444,46 @@ fn names_and_paths() {
     assert!(reject.parameter(sub, "../X").is_ok());
 }
 
+#[test]
+fn run_time_names_follow_name_scope() {
+    // An unqualified name looked up at run time is looked for where the
+    // mission's --resolve-open name-scope says, as the documents' own
+    // references are (contradictory 29). Each mission is read from a
+    // document whose own reference is a path, so it reads under every
+    // reading.
+    let read = |flags: &str| {
+        let r = Resolutions::parse([flags]).unwrap();
+        let m = Mission::read_from_with([nested("../X").as_bytes()], &r)
+            .unwrap_or_else(|e| panic!("{flags}: {e}"));
+        assert_eq!(m.unsupported().join("\n"), "", "{flags}");
+        m
+    };
+    // upward finds X in /Sat from /Sat/Sub/Deep.
+    let m = read("name-scope:upward");
+    let deep = m.space_system(m.top(), "Sat/Sub/Deep").unwrap();
+    assert!(m.parameter(deep, "X").is_ok());
+    // reject, the default, refuses it, naming the flag; one in the base
+    // is still found.
+    let m = read("");
+    let deep = m.space_system(m.top(), "Sat/Sub/Deep").unwrap();
+    let e = m.parameter(deep, "X").unwrap_err();
+    let reason = e.reason.clone().unwrap_or_default();
+    assert!(
+        reason.contains("--resolve-open name-scope:reject rejects it"),
+        "{e}"
+    );
+    assert!(reason.contains("it names /Sat/X in an enclosing"), "{e}");
+    assert!(reason.contains("contradictory 29"), "{e}");
+    let sat = m.space_system(m.top(), "Sat").unwrap();
+    assert!(m.parameter(sat, "X").is_ok());
+    // local doesn't look above the base.
+    let m = read("name-scope:local");
+    let deep = m.space_system(m.top(), "Sat/Sub/Deep").unwrap();
+    let e = m.parameter(deep, "X").unwrap_err();
+    assert_eq!(e.reason, None, "{e}");
+    assert_eq!(e.tried, ["/Sat/Sub/Deep/X"], "{e}");
+}
+
 /// A mission in which a relative path from /Sat/A/B, `ref_`, may name
 /// parameters of several SpaceSystems: /Sat/A/A/X, of 16 bits, and
 /// /Sat/A/X and /Sat/X/Y, of 8 bits; its container P, in /Sat, holds

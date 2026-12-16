@@ -711,9 +711,10 @@ in the following order:</p>
 <li>relative paths, from the current SpaceSystem, and, as
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope</span></tt> says, from each enclosing one too, as
 Yamcs looks them up, or refused where only that search finds them;</li>
-<li>unqualified names, from the current SpaceSystem, then from each
-enclosing one, as the Element Description says (or, with
-<tt class="docutils literal"><span class="pre">name-scope:local</span></tt>, from the current one only).</li>
+<li>unqualified names, from the current SpaceSystem, then, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope</span></tt> says, from each enclosing one, as the
+Element Description says, or from the current one only, as the
+schema says, or refused where only the search upward finds them.</li>
 </ul>
 <p>The mission is named for its last document, so that the documents it
 builds on can be listed first; otherwise the order of the documents

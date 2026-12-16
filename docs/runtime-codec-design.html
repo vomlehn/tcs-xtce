@@ -730,10 +730,10 @@ defaults are filled in and sizes are in bits&quot;, as the Python compiler's
 types, parameters, argument types, containers, command containers,
 meta-commands, messages, algorithms and streams.</li>
 <li><strong>Resolve references</strong> with the parser's rules: absolute paths from
-a document root, unqualified names from the current SpaceSystem
-outwards, <tt class="docutils literal">.</tt> and <tt class="docutils literal">..</tt>, and other relative paths from the current
-SpaceSystem, or from each ancestor too, as Yamcs does, as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope</span></tt> says. Parameter and argument types stay
+a document root, unqualified names from the current SpaceSystem, or
+outwards too, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope</span></tt> says, <tt class="docutils literal">.</tt> and <tt class="docutils literal">..</tt>,
+and other relative paths from the current SpaceSystem, or from each
+ancestor too, as Yamcs does, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope</span></tt> says. Parameter and argument types stay
 separate namespaces.</li>
 <li><strong>Build types</strong>: encodings, byte orders, calibrators, enumerations,
 arrays and aggregates, and types that inherit from a base type.</li>
@@ -760,14 +760,18 @@ gives its handle, so a program reaches <tt class="docutils literal">/SC/Tlm</tt>
 <tt class="docutils literal">/SC/Tlm</tt> from any base or as <tt class="docutils literal">Tlm</tt> from <tt class="docutils literal">/SC</tt>.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::container</span></tt>, <tt class="docutils literal">meta_command</tt> and <tt class="docutils literal">parameter</tt> resolve a
 path from a base with the parser's rules: an absolute path ignores
-the base; an unqualified name is looked for in the base, then in each
-SpaceSystem that encloses it; a path starting with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is
-taken from the base only; and any other relative path is looked for
-as the <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope</span></tt> the mission was read with says:
-from the base only under <tt class="docutils literal">exact</tt>, then from each SpaceSystem that
-encloses it under <tt class="docutils literal">upward</tt>, and under <tt class="docutils literal">reject</tt>, the default, from
-the base, refusing one found only from an enclosing SpaceSystem with
-a <tt class="docutils literal">LookupError</tt> saying why.</li>
+the base; an unqualified name is looked for as the <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">name-scope</span></tt> the mission was read with says: in the base only under
+<tt class="docutils literal">local</tt>, then in each SpaceSystem that encloses it under <tt class="docutils literal">upward</tt>,
+and under <tt class="docutils literal">reject</tt>, the default, in the base, refusing one found
+only in an enclosing SpaceSystem with a <tt class="docutils literal">LookupError</tt> saying why; a
+path starting with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is taken from the base only; and
+any other relative path is looked for as the <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">path-scope</span></tt> the mission was read with says: from the base only under
+<tt class="docutils literal">exact</tt>, then from each SpaceSystem that encloses it under
+<tt class="docutils literal">upward</tt>, and under <tt class="docutils literal">reject</tt>, the default, from the base, refusing
+one found only from an enclosing SpaceSystem with a <tt class="docutils literal">LookupError</tt>
+saying why.</li>
 <li>A lookup that finds nothing returns a <tt class="docutils literal">LookupError</tt> naming the path
 and each SpaceSystem it was looked for in, in the order they were
 searched, so a program can say exactly why a name wasn't found.</li>
