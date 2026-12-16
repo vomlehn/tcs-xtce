@@ -4915,6 +4915,18 @@ Medium priority
      derived from it with a ``BinaryEncoding`` (its size, checks or
      transform algorithms), are refused as unsupported. Evidence: none;
      core; cost: small.
+   * ``--resolve-open forward-condition:history``, a reading of
+     `contradictory 79`_ for an ``IncludeCondition`` on a value the packet
+     decodes after it: the condition is tested against the parameter's
+     value from the last packet that held it, as the Green Book reads an
+     instance of zero, "the last decommutated value of the named Parameter
+     (Last Recorded Value)" (660.1-G-2, 3.4.4, p. 3-18), and a reference
+     no entry of the container answers, which "refers to a conceptual
+     received telemetry table" (5.8.3, p. 5-29). It needs a store of each
+     parameter's last value across packets, the store a history reading
+     of ``instance-past`` would need too. Until then, such an
+     ``IncludeCondition`` is refused under every resolution of
+     ``forward-condition``. Evidence: none; core; cost: medium.
 
 Low priority
    * ``--resolve-open alarm-context-count:count-per-context``, a reading
@@ -7807,10 +7819,18 @@ Containers and streams
     tcs-xtce refuses a criterion, an ``IncludeCondition`` or an
     ``IndirectParameterRefEntry`` on a value the telemetry packet decodes
     after it as unsupported (``--resolve-open forward-condition:reject``),
-    citing the Green Book (5.8.4). For an ``IncludeCondition``, an
-    ``IndirectParameterRefEntry`` or a lookup's criteria no reading is
-    reasonable, as the value isn't known when the condition is, and they
-    are refused under every resolution. For a derived container's
+    citing the Green Book (5.8.4). For an ``IndirectParameterRefEntry`` or
+    a lookup's criteria no reading is reasonable, as the value isn't known
+    when the condition is, and they are refused under every resolution.
+    For an ``IncludeCondition`` one is, though not yet implemented (see
+    `Not implemented`_): ``forward-condition:history`` would test it
+    against the parameter's value from the last packet that held it, as
+    the Green Book reads an instance of zero, "the last decommutated value
+    of the named Parameter (Last Recorded Value)" (660.1-G-2, 3.4.4, p.
+    3-18), and a reference no entry of the container answers, which "refers
+    to a conceptual received telemetry table" (5.8.3, p. 5-29). Until it
+    is, such an ``IncludeCondition`` is refused under every resolution. For
+    a derived container's
     ``RestrictionCriteria`` on its own entries, one is:
     ``decode-then-test`` decodes the derived container's entries first,
     then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
@@ -9591,9 +9611,11 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
        a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). For an ``IncludeCondition``,
-       ``IndirectParameterRefEntry`` or a lookup's criteria it is the only
-       reading, as the value isn't known when the condition is.
+       (`contradictory 79`_). For an ``IndirectParameterRefEntry`` or a
+       lookup's criteria it is the only reading, as the value isn't known
+       when the condition is. For an ``IncludeCondition`` it is the only one
+       implemented: ``history``, the parameter's value from the last packet
+       that held it, is planned (see `Not implemented`_).
    * -
      - ``decode-then-test``
      - A derived container's ``RestrictionCriteria`` on its own entries

@@ -5184,6 +5184,18 @@ abstract container that others derive from, and a container
 derived from it with a <tt class="docutils literal">BinaryEncoding</tt> (its size, checks or
 transform algorithms), are refused as unsupported. Evidence: none;
 core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a> for an <tt class="docutils literal">IncludeCondition</tt> on a value the packet
+decodes after it: the condition is tested against the parameter's
+value from the last packet that held it, as the Green Book reads an
+instance of zero, &quot;the last decommutated value of the named Parameter
+(Last Recorded Value)&quot; (660.1-G-2, 3.4.4, p. 3-18), and a reference
+no entry of the container answers, which &quot;refers to a conceptual
+received telemetry table&quot; (5.8.3, p. 5-29). It needs a store of each
+parameter's last value across packets, the store a history reading
+of <tt class="docutils literal"><span class="pre">instance-past</span></tt> would need too. Until then, such an
+<tt class="docutils literal">IncludeCondition</tt> is refused under every resolution of
+<tt class="docutils literal"><span class="pre">forward-condition</span></tt>. Evidence: none; core; cost: medium.</li>
 </ul>
 </dd>
 <dt>Low priority</dt>
@@ -7876,10 +7888,18 @@ tcs-xtce follows the schema: an abstract container is never a packet.</p>
 tcs-xtce refuses a criterion, an <tt class="docutils literal">IncludeCondition</tt> or an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> on a value the telemetry packet decodes
 after it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>),
-citing the Green Book (5.8.4). For an <tt class="docutils literal">IncludeCondition</tt>, an
-<tt class="docutils literal">IndirectParameterRefEntry</tt> or a lookup's criteria no reading is
-reasonable, as the value isn't known when the condition is, and they
-are refused under every resolution. For a derived container's
+citing the Green Book (5.8.4). For an <tt class="docutils literal">IndirectParameterRefEntry</tt> or
+a lookup's criteria no reading is reasonable, as the value isn't known
+when the condition is, and they are refused under every resolution.
+For an <tt class="docutils literal">IncludeCondition</tt> one is, though not yet implemented (see
+<a class="reference internal" href="#not-implemented">Not implemented</a>): <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt> would test it
+against the parameter's value from the last packet that held it, as
+the Green Book reads an instance of zero, &quot;the last decommutated value
+of the named Parameter (Last Recorded Value)&quot; (660.1-G-2, 3.4.4, p.
+3-18), and a reference no entry of the container answers, which &quot;refers
+to a conceptual received telemetry table&quot; (5.8.3, p. 5-29). Until it
+is, such an <tt class="docutils literal">IncludeCondition</tt> is refused under every resolution. For
+a derived container's
 <tt class="docutils literal">RestrictionCriteria</tt> on its own entries, one is:
 <tt class="docutils literal"><span class="pre">decode-then-test</span></tt> decodes the derived container's entries first,
 then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
@@ -9592,9 +9612,11 @@ one it hasn't is an issue (see <a class="reference internal" href="#reading-unde
 <td><tt class="docutils literal">reject</tt></td>
 <td>A criterion, <tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> on
 a value the telemetry packet decodes after it is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an <tt class="docutils literal">IncludeCondition</tt>,
-<tt class="docutils literal">IndirectParameterRefEntry</tt> or a lookup's criteria it is the only
-reading, as the value isn't known when the condition is.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an <tt class="docutils literal">IndirectParameterRefEntry</tt> or a
+lookup's criteria it is the only reading, as the value isn't known
+when the condition is. For an <tt class="docutils literal">IncludeCondition</tt> it is the only one
+implemented: <tt class="docutils literal">history</tt>, the parameter's value from the last packet
+that held it, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">decode-then-test</span></tt></td>
