@@ -245,26 +245,6 @@ fn own_ancillary_text(name: &str, within: &[String]) -> String {
     )
 }
 
-/// Lists the keys a reference may name, in the order they are tried, as
-/// tcs-xtce 0 resolved them by default (`name-scope:upward`,
-/// `path-scope:exact`): an absolute path names one; an unqualified name is
-/// looked for in the SpaceSystem it is written in, then in each one that
-/// encloses it; a relative path names what it points to from that
-/// SpaceSystem.  The parser no longer resolves by these alone: [`scoped`]
-/// looks a reference up under the readings it is given.
-///
-/// # Arguments
-///
-/// * `r`   - The reference, trimmed.
-/// * `cur` - The key of the SpaceSystem it is written in.
-///
-/// # Returns
-///
-/// The keys, the first to try first.
-pub fn candidates(r: &str, cur: &[String]) -> Vec<Key> {
-    candidates_with(r, cur, true, false)
-}
-
 /// Lists the keys a reference may name, in the order they are tried:
 /// an absolute path names one; an unqualified name is looked for in the
 /// SpaceSystem it is written in, then, if `upward_names`, in each one that
