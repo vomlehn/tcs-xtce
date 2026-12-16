@@ -5920,8 +5920,15 @@ Containers and streams
     container's start to the field, or to the container's end if the
     field comes before them; with ``reference="end"``, from the
     container's start to ``bitsFromReference`` bits before its end (see
-    Error detection under `Supported XTCE`_). The field is never among the
-    bits.
+    Error detection under `Supported XTCE`_). With ``reference="end"``,
+    those bits take in the field itself wherever the field, with what may
+    follow it, may be more than the container's last
+    ``bitsFromReference`` bits. Encoding would then compute the check with
+    the field still zero, and decoding with its value in place, so that
+    tcs-xtce couldn't read the packets it writes; ``to-field`` refuses
+    such a check as unsupported, naming ``exclude-field``, which leaves
+    the field out. tcs-xtce 0 took it, and its packets failed their own
+    check.
 
     Under ``check-span:exclude-field``, the bits run to the container's
     end and leave out the field's own: with ``reference="start"``, from
@@ -5936,8 +5943,8 @@ Containers and streams
     back ``bitsFromReference`` bits from the end and run from there to the
     end: a CRC in a container's last 16 bits, with a
     ``bitsFromReference`` of 16, would cover only its own bits, and so,
-    leaving them out, nothing. That literal reading isn't taken, as it would usually
-    cover nothing; with ``reference="end"`` the bits are the whole
+    leaving them out, nothing. That literal reading isn't taken, as it
+    would usually cover nothing; with ``reference="end"`` the bits are the whole
     container, less the field. A check this reading gives bits on both
     sides of its field is refused as unsupported where tcs-xtce can't
     take them (see `Limitations`_): a custom checksum, a field split into

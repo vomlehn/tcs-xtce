@@ -989,7 +989,7 @@ fn checks() {
 
     let m = compile(&checked_mission(
         r#"<Checksum name="fletcher16" parameterRef="K" reference="end"
-        bitsFromReference="8"/>"#,
+        bitsFromReference="16"/>"#,
         "",
         "U16",
     ));
@@ -1003,7 +1003,7 @@ fn checks() {
         "{:?}",
         c.spec
     );
-    assert_eq!((c.skip, c.from_end), (8, true));
+    assert_eq!((c.skip, c.from_end), (16, true));
 
     let m = compile(&checked_mission(
         r#"<XOR parameterRef="K"/><Parity type="Even"/>"#,
