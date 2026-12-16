@@ -521,130 +521,13 @@ fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
     (lo, hi)
 }
 
-/// Evaluates a polynomial.
-///
-/// # Arguments
-///
-/// * `c` - Its coefficients, of x to the power of each index.
-/// * `x` - Where.
-///
-/// # Returns
-///
-/// Its value there.
-fn poly_at(c: &[f64], x: f64) -> f64 {
-    c.iter().rev().fold(0.0, |a, k| a * x + k)
-}
-
-/// Finds a polynomial's real roots within an interval: its critical
-/// points, the roots of its derivative, split the interval into pieces
-/// on each of which it is monotonic, so has at most one root, found by
-/// bisection.
-///
-/// # Arguments
-///
-/// * `c` - Its coefficients, of x to the power of each index.
-/// * `a` - The interval's start.
-/// * `b` - The interval's end.
-///
-/// # Returns
-///
-/// The roots, in order.
-fn poly_roots(c: &[f64], a: f64, b: f64) -> Vec<f64> {
-    let degree = c.iter().rposition(|k| *k != 0.0).unwrap_or(0);
-    if degree == 0 {
-        return Vec::new();
-    }
-    let d: Vec<f64> = (1..=degree).map(|i| c[i] * i as f64).collect();
-    let mut points = vec![a];
-    points.extend(poly_roots(&d, a, b));
-    points.push(b);
-    let mut out = Vec::new();
-    for w in points.windows(2) {
-        let (mut lo, mut hi) = (w[0], w[1]);
-        let (flo, fhi) = (poly_at(c, lo), poly_at(c, hi));
-        if flo == 0.0 {
-            out.push(lo);
-            continue;
-        }
-        if flo.signum() == fhi.signum() {
-            continue;
-        }
-        for _ in 0..200 {
-            let mid = lo + (hi - lo) / 2.0;
-            if mid <= lo || mid >= hi {
-                break;
-            }
-            if poly_at(c, mid).signum() == flo.signum() {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        out.push(hi);
-    }
-    out
-}
-
-/// Finds the least value a polynomial calibrator gives over an interval
-/// of raw values: at an end, or at a critical point within it.
-///
-/// # Arguments
-///
-/// * `p` - The polynomial.
-/// * `a` - The least raw value.
-/// * `b` - The greatest raw value.
-///
-/// # Returns
-///
-/// The least value, or `None` if a term has a negative exponent.
-fn poly_min(p: &Polynomial, a: f64, b: f64) -> Option<f64> {
-    let top = p.terms.iter().map(|t| t.1).max().unwrap_or(0);
-    if p.terms.iter().any(|t| t.1 < 0) || top > 64 {
-        return None;
-    }
-    let mut c = vec![0.0; top as usize + 1];
-    for (k, e) in &p.terms {
-        c[*e as usize] += k;
-    }
-    let d: Vec<f64> = (1..c.len()).map(|i| c[i] * i as f64).collect();
-    let mut at = vec![a, b];
-    at.extend(poly_roots(&d, a, b));
-    at.into_iter().map(|x| poly_at(&c, x)).reduce(f64::min)
-}
-
-/// Gives the polynomial of the raw value that a calibrator is: a
-/// polynomial itself, or a polynomial of degree 1 read from the engineering
-/// value to the raw value (`command-calibrator:direct`), whose inverse is
-/// one.
-///
-/// # Arguments
-///
-/// * `cal` - The calibrator.
-///
-/// # Returns
-///
-/// The polynomial, or `None` if the calibrator isn't one.
-fn poly_of_raw(cal: &Calibrator) -> Option<Polynomial> {
-    match cal {
-        Calibrator::Poly(p) => Some(p.clone()),
-        Calibrator::Direct(d) => match &*d.curve {
-            Calibrator::Poly(p) if p.invertible() => Some(Polynomial {
-                terms: vec![
-                    (-p.intercept() / p.slope(), 0),
-                    (1.0 / p.slope(), 1),
-                ],
-            }),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Rejects, as `calibrated-rounding:reject` asks, a type whose values the
-/// readings of undefined 14 round differently: a float held as an integer
-/// without a calibrator, rounded towards zero by one and half away from zero by
-/// the other; a calibrated integer whose calibrated value can be
-/// negative, worked out exactly for a polynomial calibrator.
+/// Rejects, as `calibrated-rounding:reject` asks, a type that may have to
+/// make a value that isn't whole into an integer, which the readings of
+/// undefined 14 round apart (2.5 is 3 half up and half away from zero, and
+/// 2 half to even and towards zero): an integer type with a calibrator,
+/// whose calibrated value decoding rounds, and whose raw value encoding
+/// rounds through the inverse; and a float type held as an integer, with
+/// a calibrator or without one, whose raw value encoding rounds.
 ///
 /// # Arguments
 ///
@@ -655,44 +538,31 @@ fn poly_of_raw(cal: &Calibrator) -> Option<Polynomial> {
 ///
 /// Invalid, if it is rejected.
 fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
-    let Encoding::Int(e) = &vt.enc else {
-        return Ok(());
-    };
-    let (lo, hi) = int_range(e);
+    let int_enc = matches!(vt.enc, Encoding::Int(_));
     let why = match (vt.kind.as_str(), &vt.calibrator) {
-        ("float", None) => Some(
-            "a float held as an integer is rounded towards zero by one \
-             reading and half away from zero by another",
-        ),
-        ("int", Some(c @ (Calibrator::Poly(_) | Calibrator::Direct(_))))
-            if poly_of_raw(c).is_some() =>
-        {
-            let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
-            let p = poly_of_raw(c).expect("a polynomial");
-            match poly_min(&p, f(&lo), f(&hi)) {
-                Some(m) if m >= 0.0 => None,
-                _ => Some(
-                    "its calibrated value can be negative, which one \
-                     reading rounds half up, making it 0 for an unsigned \
-                     integer, and another half away from zero",
-                ),
-            }
+        ("int", Some(_)) => {
+            "an integer type with a calibrator rounds its calibrated value, \
+             and the raw value its inverse gives, to integers"
         }
-        ("int", Some(_)) => Some(
-            "it is calibrated by other than a polynomial of its raw value, \
-             so its value may be negative, which one reading rounds half \
-             up and another half away from zero",
-        ),
-        _ => None,
+        ("float", Some(_)) if int_enc => {
+            "a float held as an integer through a calibrator rounds the raw \
+             value the calibrator's inverse gives to an integer"
+        }
+        ("float", None) if int_enc => {
+            "a float held as an integer rounds its value to an integer"
+        }
+        _ => return Ok(()),
     };
-    match why {
-        Some(w) => rejected(
-            "calibrated-rounding",
-            where_,
-            &format!("{w} (undefined 14)"),
+    rejected(
+        "calibrated-rounding",
+        where_,
+        &format!(
+            "{why}, which the readings round apart where it isn't whole: \
+             2.5 is 3 half up (half-up) and half away from zero \
+             (half-away), and 2 half to even (half-even) and towards zero \
+             (toward-zero) (undefined 14)"
         ),
-        None => Ok(()),
-    }
+    )
 }
 
 /// Rejects, as `valid-range:reject`, `unlisted-enum:reject` and
@@ -1583,17 +1453,21 @@ impl Compiler<'_> {
                 where_,
                 &format!(
                     "{out}, so --resolve-open algorithm-output:typed rounds \
-                     the double the algorithm computes, which one reading \
-                     rounds towards zero and another half away from zero \
-                     (undefined 14)"
+                     the double the algorithm computes, which the readings \
+                     round apart: 2.5 is 2 towards zero or half to even, \
+                     and 3 half away from zero (undefined 14)"
                 ),
             );
         }
-        let half_away = self.resolve.is("calibrated-rounding", "half-away");
+        // An algorithm's double is no calibrator's.
+        let rounding = crate::resolve::rounding(
+            crate::resolve::round_all(self.resolve.get("calibrated-rounding")),
+            false,
+        );
         if kind == "EnumeratedParameterType" {
             let tw = format!("type {}", qname(&tkey));
             let labels = self.enum_labels(&t, &tw)?;
-            return Ok(OutForm::Enum { labels, half_away });
+            return Ok(OutForm::Enum { labels, rounding });
         }
         let (lo, hi) = self.output_range(&t, &tkey)?;
         if lo.to_i128().is_none() || hi.to_i128().is_none() {
@@ -1609,7 +1483,7 @@ impl Compiler<'_> {
         Ok(OutForm::Int {
             lo: f64_at_least(&lo),
             hi: f64_at_most(&hi),
-            half_away,
+            rounding,
         })
     }
 

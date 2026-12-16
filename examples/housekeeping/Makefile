@@ -32,9 +32,12 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
 # Linked with --gc-sections, which leaves out what the program doesn't
 # call: most of the library.
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
+# Its calibrated values are rounded half up, and its floats in integer
+# encodings truncated, as tcs-xtce 0 did (undefined 14).
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/housekeeping/$(XML) \
-           --source-name examples/housekeeping/$(XML)
+           --source-name examples/housekeeping/$(XML) \
+           --resolve-open calibrated-rounding:half-up
 
 .PHONY: all
 all: run lto

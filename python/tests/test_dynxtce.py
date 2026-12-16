@@ -678,6 +678,23 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "algorithm-output:reject"):
             Mission([doc], resolve_open=["valid-range:runtime-error"])
 
+    def test_algorithm_outputs_round_half_to_even(self):
+        # Undefined 14: calibrated-rounding:half-even rounds 47.5 to 48 and
+        # 50.5 to 50, and toward-zero both down.
+        doc = (MISSION / "algorithm-output.xtce").read_bytes()
+        for rounding, want in [("half-even", (48, 50)),
+                               ("toward-zero", (47, 50))]:
+            m = Mission([doc],
+                        resolve_open=["algorithm-output:typed",
+                                      "calibrated-rounding:" + rounding,
+                                      "valid-range:runtime-error"])
+            p = m.container(m.top, "/Sat/P")
+            scratch = m.scratch()
+            m.unpack(p, bytes([101]), scratch)
+            got = dict(m.derived(scratch))
+            self.assertEqual((got["ao_small"], got["ao_ranged"]), want,
+                             rounding)
+
     def test_value_space_is_reused(self):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")
@@ -918,7 +935,9 @@ class GivenInputsTest(unittest.TestCase):
             '<ParameterRefEntry parameterRef="U"/><ParameterRefEntry '
             'parameterRef="S"/></EntryList></SequenceContainer></ContainerSet>'
             '</TelemetryMetaData></SpaceSystem>').encode()
-        m = Mission([doc], resolve_open=["wide-calibration:double"])
+        m = Mission([doc],
+                    resolve_open=["wide-calibration:double",
+                                  "calibrated-rounding:half-up"])
         seen = []
         m.set_algorithm("Peek", lambda d, s, e, u: seen.append(u) or 7)
         p = m.container(m.top, "/Sat/P")

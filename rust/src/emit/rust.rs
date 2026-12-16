@@ -46,6 +46,24 @@ use super::common::{
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
+/// Names a rounding as generated Rust names it.
+///
+/// # Arguments
+///
+/// * `r` - The rounding.
+///
+/// # Returns
+///
+/// The expression.
+fn rounding_name(r: Rounding) -> &'static str {
+    match r {
+        Rounding::HalfAway => "pk::Rounding::HalfAway",
+        Rounding::HalfUp => "pk::Rounding::HalfUp",
+        Rounding::Trunc => "pk::Rounding::Trunc",
+        Rounding::HalfEven => "pk::Rounding::HalfEven",
+    }
+}
+
 /// Writes the expression that makes the double an algorithm gave what its
 /// output becomes, as `--resolve-open algorithm-output` says.
 ///
@@ -58,22 +76,17 @@ use super::expr::{Amount, Exprs, ValueExprs};
 ///
 /// The expression, a `pk::Derived`.
 fn derive(alg: &Algorithm, x: &str) -> String {
-    let mode = |half_away: bool| {
-        if half_away {
-            "pk::Rounding::HalfAway"
-        } else {
-            "pk::Rounding::Trunc"
-        }
-    };
+    let mode =
+        |r: &tcsxtce_parse::packet::Rounding| rounding_name(Rounding::of(*r));
     match &alg.form {
         OutForm::Double => format!("pk::Derived::float({x})"),
-        OutForm::Int { lo, hi, half_away } => format!(
+        OutForm::Int { lo, hi, rounding } => format!(
             "pk::derive_int({x}, {}, {}, {})",
             flt(*lo),
             flt(*hi),
-            mode(*half_away)
+            mode(rounding)
         ),
-        OutForm::Enum { labels, half_away } => {
+        OutForm::Enum { labels, rounding } => {
             let ls: Vec<String> = labels
                 .iter()
                 .map(|l| {
@@ -87,7 +100,7 @@ fn derive(alg: &Algorithm, x: &str) -> String {
                 .collect();
             format!(
                 "pk::derive_enum({x}, {}, [{}])",
-                mode(*half_away),
+                mode(rounding),
                 ls.join(", ")
             )
         }
@@ -2075,11 +2088,7 @@ impl<'m> Cx<'m> {
     ///
     /// The value's expression.
     fn round_mode(&self, vt: &VType) -> &'static str {
-        match rounding(vt, self.m) {
-            Rounding::HalfAway => "pk::Rounding::HalfAway",
-            Rounding::HalfUp => "pk::Rounding::HalfUp",
-            Rounding::Trunc => "pk::Rounding::Trunc",
-        }
+        rounding_name(rounding(vt, self.m))
     }
 
     /// Writes the statement writing an f64, rounded, as the raw integer

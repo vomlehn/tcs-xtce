@@ -1663,7 +1663,8 @@ static void run_raw_u128(void)
 
 	docs[0] = XTCE_REF(doc, sizeof doc - 1);
 	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-					       "wide-calibration:double",
+					       "wide-calibration:double,"
+					       "calibrated-rounding:half-up",
 					       &m, NULL),
 		NULL, "read the raw U mission"))
 		return;

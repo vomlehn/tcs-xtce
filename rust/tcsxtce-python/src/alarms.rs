@@ -521,7 +521,7 @@ fn derive_float(x: Option<f64>) -> Option<f64> {
 /// * `lo`   - The type's least integer, as the least float not below it.
 /// * `hi`   - Its greatest, as the greatest float not above it.
 /// * `mode` - How the double is rounded: `ROUND_HALF_AWAY`,
-///            `ROUND_HALF_UP` or `ROUND_TRUNC`.
+///            `ROUND_HALF_UP`, `ROUND_TRUNC` or `ROUND_HALF_EVEN`.
 /// * `name` - The output's name.
 ///
 /// # Returns
@@ -551,7 +551,7 @@ fn derive_int<'py>(
 ///
 /// * `x`      - The double, or None when the output has none.
 /// * `mode`   - How the double is rounded: `ROUND_HALF_AWAY`,
-///              `ROUND_HALF_UP` or `ROUND_TRUNC`.
+///              `ROUND_HALF_UP`, `ROUND_TRUNC` or `ROUND_HALF_EVEN`.
 /// * `labels` - The (label, first value, last value) of each label, in
 ///              the order the enumeration lists them.
 /// * `name`   - The output's name.

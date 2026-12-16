@@ -518,13 +518,8 @@ pub fn raw_call(e: &impl RawEnc) -> RawCall {
 }
 
 /// Says how a value of a type is rounded to an integer, as
-/// `--resolve-open calibrated-rounding` chose for the mission: with
-/// `calibrated-rounding:half-up`, and with `reject`, the default, which
-/// refuses a type whose values the readings round differently, half up
-/// with negatives made 0 for an unsigned integer through a calibrator, as
-/// Yamcs's `NumericCalibratorProc` does, and towards zero without one, as
-/// its `ArgumentTypeProcessor` does; with `calibrated-rounding:half-away`,
-/// half away from zero.
+/// `--resolve-open calibrated-rounding` chose for the mission (see
+/// `tcsxtce_parse::resolve::rounding`).
 ///
 /// # Arguments
 ///
@@ -535,17 +530,19 @@ pub fn raw_call(e: &impl RawEnc) -> RawCall {
 ///
 /// How.
 pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
-    if resolved(mission, "calibrated-rounding:half-away") {
-        return Rounding::HalfAway;
-    }
-    if vt.calibrator.is_some() {
-        Rounding::HalfUp
-    } else {
-        Rounding::Trunc
-    }
+    let reading = mission
+        .resolve_open
+        .iter()
+        .find_map(|r| r.strip_prefix("calibrated-rounding:"))
+        .unwrap_or("reject");
+    Rounding::of(tcsxtce_parse::resolve::rounding(
+        tcsxtce_parse::resolve::round_all(reading),
+        vt.calibrator.is_some(),
+    ))
 }
 
-/// How a value is rounded to an integer.
+/// How a value is rounded to an integer, as the runtime's
+/// `tcsxtce::packet::Rounding` has it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rounding {
     /// Half away from zero.
@@ -554,6 +551,35 @@ pub enum Rounding {
     HalfUp,
     /// Towards zero.
     Trunc,
+    /// Half to even.
+    HalfEven,
+}
+
+impl Rounding {
+    /// Gives the rounding the runtime's is.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The runtime's rounding.
+    ///
+    /// # Returns
+    ///
+    /// The rounding.
+    ///
+    /// # Panics
+    ///
+    /// For a rounding the runtime has and the generators don't know, which
+    /// a new one would be until they are taught it.
+    pub fn of(r: tcsxtce_parse::packet::Rounding) -> Rounding {
+        use tcsxtce_parse::packet::Rounding as R;
+        match r {
+            R::HalfAway => Rounding::HalfAway,
+            R::HalfUp => Rounding::HalfUp,
+            R::Trunc => Rounding::Trunc,
+            R::HalfEven => Rounding::HalfEven,
+            _ => panic!("the generators don't know the rounding {r:?}"),
+        }
+    }
 }
 
 /// Gives the engineering bounds a calibrated integer is rounded into.

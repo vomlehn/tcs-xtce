@@ -759,10 +759,24 @@ fn access(x: &str, path: &[PathStep]) -> String {
 ///
 /// The constant's name.
 fn round_mode(vt: &VType, mission: &Mission) -> &'static str {
-    match rounding(vt, mission) {
+    rounding_name(rounding(vt, mission))
+}
+
+/// Names a rounding as generated C names it.
+///
+/// # Arguments
+///
+/// * `r` - The rounding.
+///
+/// # Returns
+///
+/// The constant's name.
+fn rounding_name(r: Rounding) -> &'static str {
+    match r {
         Rounding::HalfAway => "XTCE_PK_ROUND_HALF_AWAY",
         Rounding::HalfUp => "XTCE_PK_ROUND_HALF_UP",
         Rounding::Trunc => "XTCE_PK_ROUND_TRUNC",
+        Rounding::HalfEven => "XTCE_PK_ROUND_HALF_EVEN",
     }
 }
 
@@ -6662,27 +6676,23 @@ impl<'m> CEmitter<'m> {
     /// * `alg` - The algorithm's output.
     /// * `i`   - Its place in `out`.
     fn derive(&mut self, alg: &Algorithm, i: usize) {
-        let mode = |half_away: bool| {
-            if half_away {
-                "XTCE_PK_ROUND_HALF_AWAY"
-            } else {
-                "XTCE_PK_ROUND_TRUNC"
-            }
+        let mode = |r: &tcsxtce_parse::packet::Rounding| {
+            rounding_name(Rounding::of(*r))
         };
         match &alg.form {
             OutForm::Double => {
                 self.line(&format!("xtce_pk_output_float(&out[{i}]);"), 1)
             }
-            OutForm::Int { lo, hi, half_away } => self.line(
+            OutForm::Int { lo, hi, rounding } => self.line(
                 &format!(
                     "xtce_pk_output_int(&out[{i}], {}, {}, {});",
                     flt(*lo),
                     flt(*hi),
-                    mode(*half_away)
+                    mode(rounding)
                 ),
                 1,
             ),
-            OutForm::Enum { labels, half_away } => {
+            OutForm::Enum { labels, rounding } => {
                 self.line("{", 1);
                 self.line("static const xtce_pk_label labels[] = {", 2);
                 for l in labels {
@@ -6704,7 +6714,7 @@ impl<'m> CEmitter<'m> {
                 self.line(
                     &format!(
                         "xtce_pk_output_enum(&out[{i}], {}, labels, {});",
-                        mode(*half_away),
+                        mode(rounding),
                         labels.len().max(1)
                     ),
                     2,

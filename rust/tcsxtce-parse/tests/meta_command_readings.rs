@@ -227,6 +227,44 @@ fn inherited_sending_details_follow_sending_inheritance() {
     assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/Base"));
 }
 
+/// A TransmissionConstraintList of one constraint, that P is a value.
+///
+/// # Arguments
+///
+/// * `value` - The value.
+///
+/// # Returns
+///
+/// Its XML.
+fn constraint(value: u8) -> String {
+    format!(
+        r#"<TransmissionConstraintList><TransmissionConstraint>
+          <Comparison parameterRef="P" value="{value}"/>
+          </TransmissionConstraint></TransmissionConstraintList>"#
+    )
+}
+
+#[test]
+fn inherited_constraints_come_in_the_order_each_reading_says() {
+    // Undefined 57: the Element Description's Table 4-20 puts D's own
+    // constraints before its base's; the schema appends them to its
+    // base's.
+    let text = sending(&constraint(1), &constraint(2));
+    let got = resolved(&text, "sending-inheritance:reject").unwrap_err();
+    assert!(got.contains("gives a TransmissionConstraintList"), "{got}");
+    assert!(got.contains("the schema appends"), "{got}");
+    for (reading, want) in [
+        ("sending-inheritance:inherit", ["/Sat/D", "/Sat/Base"]),
+        ("sending-inheritance:base-first", ["/Sat/Base", "/Sat/D"]),
+    ] {
+        let m = runtime(&text, reading);
+        let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+        let by: Vec<_> =
+            m.constraints(d).iter().map(|c| c.by.as_str()).collect();
+        assert_eq!(by, want, "{reading}");
+    }
+}
+
 /// An Interlock that waits for a stage with a progress percentage.
 ///
 /// # Arguments

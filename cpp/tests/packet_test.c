@@ -210,10 +210,11 @@ static int run_orders(void) {
 	return (int)bad;
 }
 
-/** Checks the runtime's three ways of rounding a value to an integer,
+/** Checks the runtime's four ways of rounding a value to an integer,
  * which --resolve-open calibrated-rounding chooses among: half away from zero;
  * half up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
- * do; and towards zero, as a Java cast does. */
+ * do; towards zero, as a Java or C cast does; and half to even, IEEE 754's
+ * default. */
 static void test_rounding(void) {
 	double v = 0;
 	uint64_t raw = 0;
@@ -228,6 +229,10 @@ static void test_rounding(void) {
 	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC, false) == 2);
 	CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC, false) == -2);
 	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC, false) == 0);
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_EVEN, false) == 2);
+	CHECK(xtce_pk_rounded(3.5, XTCE_PK_ROUND_HALF_EVEN, false) == 4);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_EVEN, false) == -2);
+	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_HALF_EVEN, false) == 3);
 	/* A negative calibrated value of an unsigned type: 0 as Yamcs
 	 * makes it, or out of range. */
 	CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",

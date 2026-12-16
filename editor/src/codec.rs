@@ -130,6 +130,26 @@ pub struct Written {
     dir: tempfile::TempDir,
     /// The documents' files, in the mission's order.
     pub files: Vec<PathBuf>,
+    /// The `--resolve-open` readings the parser reads them with; none for
+    /// its defaults.
+    pub resolve_open: Vec<String>,
+}
+
+impl Written {
+    /// Gives the parser's arguments that read the mission: its files, then
+    /// its readings.
+    ///
+    /// # Returns
+    ///
+    /// The arguments.
+    fn args(&self) -> Vec<String> {
+        let mut args: Vec<String> =
+            self.files.iter().map(|f| f.display().to_string()).collect();
+        for r in &self.resolve_open {
+            args.extend(["--resolve-open".into(), r.clone()]);
+        }
+        args
+    }
 }
 
 /// Writes a mission's documents, in XTCE 1.3, for the parser.
@@ -176,7 +196,11 @@ pub fn write(docs: &[(&str, &Document)]) -> Result<Written, String> {
         std::fs::write(&p, text).map_err(|e| e.to_string())?;
         files.push(p);
     }
-    Ok(Written { dir, files })
+    Ok(Written {
+        dir,
+        files,
+        resolve_open: Vec::new(),
+    })
 }
 
 /// Runs the parser's command line.
@@ -212,8 +236,7 @@ fn run(args: &[String]) -> Result<String, String> {
 ///
 /// What the parser says is wrong.
 pub fn compile(m: &Written) -> Result<(), String> {
-    let mut args: Vec<String> =
-        m.files.iter().map(|f| f.display().to_string()).collect();
+    let mut args = m.args();
     args.extend(["-".into(), "--lang".into(), "python".into()]);
     run(&args).map(|_| ())
 }
@@ -232,8 +255,7 @@ pub fn compile(m: &Written) -> Result<(), String> {
 ///
 /// What the parser says is wrong.
 pub fn size_report(m: &Written) -> Result<String, String> {
-    let mut args: Vec<String> =
-        m.files.iter().map(|f| f.display().to_string()).collect();
+    let mut args = m.args();
     args.extend(["-".into(), "--size-report".into()]);
     run(&args)
 }
@@ -347,8 +369,7 @@ impl Tester {
     ///
     /// What the parser says is wrong.
     pub fn new(m: Written) -> Result<Tester, String> {
-        let mut args: Vec<String> =
-            m.files.iter().map(|f| f.display().to_string()).collect();
+        let mut args = m.args();
         args.push(m.dir.path().join("mission_codecs.py").display().to_string());
         args.extend(["--lang".into(), "python".into()]);
         run(&args)?;
@@ -508,7 +529,10 @@ mod tests {
     #[test]
     fn asks_the_parser() {
         let d = shipped("examples/housekeeping/housekeeping.xtce");
-        let m = write(&[("housekeeping.xtce", &d)]).unwrap();
+        let mut m = write(&[("housekeeping.xtce", &d)]).unwrap();
+        // Its calibrated values are rounded as its Makefile reads them
+        // (undefined 14).
+        m.resolve_open.push("calibrated-rounding:half-up".into());
         compile(&m).unwrap();
         let r = size_report(&m).unwrap();
         let l = layouts(&r);

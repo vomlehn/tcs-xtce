@@ -2038,9 +2038,10 @@ Integers
    ``xtce_pk_int_to_double`` (C/C++) and ``int_to_float`` (Python) convert raw
    values to floats. ``f64_to_int`` / ``double_to_int`` /
    ``float_to_int`` round, in the way their last argument gives (Rust
-   ``Rounding::HalfAway``, ``HalfUp`` or ``Trunc``; C
-   ``XTCE_PK_ROUND_HALF_AWAY``, ``XTCE_PK_ROUND_HALF_UP`` or
-   ``XTCE_PK_ROUND_TRUNC``; Python ``ROUND_HALF_AWAY`` and so on), and
+   ``Rounding::HalfAway``, ``HalfUp``, ``Trunc`` or ``HalfEven``; C
+   ``XTCE_PK_ROUND_HALF_AWAY``, ``XTCE_PK_ROUND_HALF_UP``,
+   ``XTCE_PK_ROUND_TRUNC`` or ``XTCE_PK_ROUND_HALF_EVEN``; Python
+   ``ROUND_HALF_AWAY`` and so on), and
    check the range; ``rounded`` rounds alone.
    ``bcd_decode(raw, bits, packed, field)`` and
    ``bcd_encode(value, bits, packed, field)`` convert BCD and packed BCD;
@@ -3168,7 +3169,10 @@ Rounding to an integer
    is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
    ``--resolve-open calibrated-rounding:half-away`` rounds every one half away
    from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
-   for an unsigned integer out of range.
+   for an unsigned integer out of range; ``calibrated-rounding:half-even``
+   rounds every one half to even, IEEE 754's default (2.5 is 2, 3.5 is 4,
+   -2.5 is -2); and ``calibrated-rounding:toward-zero`` truncates every one
+   towards zero, as C converts a float to an integer (2.7 is 2, -2.7 is -2).
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
@@ -4916,6 +4920,28 @@ Medium priority
      derived from it with a ``BinaryEncoding`` (its size, checks or
      transform algorithms), are refused as unsupported. Evidence: none;
      core; cost: small.
+   * ``--resolve-open forward-condition:history``, a reading of
+     `contradictory 79`_ for an ``IncludeCondition`` on a value the packet
+     decodes after it: the condition is tested against the parameter's
+     value from the last packet that held it, as the Green Book reads an
+     instance of zero, "the last decommutated value of the named Parameter
+     (Last Recorded Value)" (660.1-G-2, 3.4.4, p. 3-18), and a reference
+     no entry of the container answers, which "refers to a conceptual
+     received telemetry table" (5.8.3, p. 5-29). It needs a store of each
+     parameter's last value across packets, the store a history reading
+     of ``instance-past`` would need too. Until then, such an
+     ``IncludeCondition`` is refused under every resolution of
+     ``forward-condition``. Evidence: none; core; cost: medium.
+   * ``--resolve-open inherited-size:own-packet``, a reading of
+     `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
+     own packet alone, padded to it when no derived container matches,
+     and each derived container's packet takes the size of its entries.
+     It sits uneasily with the Element Description's Table 4-19 (p.
+     4-153), under which a derived container without a ``BinaryEncoding``
+     "gets parent's content if specified", the base's size; under
+     ``own-packet`` it would not. Until then, ``inherited-size:reject``
+     refuses such a container and ``shared`` shares the size. Evidence:
+     none; core; cost: small.
 
 Low priority
    * ``--resolve-open alarm-context-count:count-per-context``, a reading
@@ -5500,13 +5526,24 @@ Types and encodings
     "Rounding to an integer" under `Supported XTCE`_): through a
     calibrator, half up, with a negative value 0 for an unsigned integer,
     as Java's ``Math.round``; without one, truncated, as a Java cast to
-    ``long``. ``--resolve-open calibrated-rounding:half-away`` rounds half away
-    from zero.
+    ``long``. ``--resolve-open calibrated-rounding:half-away`` rounds every
+    one half away from zero; ``calibrated-rounding:half-even`` half to
+    even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
+    4.3.3); and ``calibrated-rounding:toward-zero`` towards zero, as C
+    converts a float to an integer (ISO C, 6.3.1.4). The readings differ
+    for every value that isn't whole: 2.5 is 3 under ``half-up`` and
+    ``half-away``, and 2 under ``half-even`` and ``toward-zero``.
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open calibrated-rounding:reject``); the reading
-    above is ``calibrated-rounding:half-up``, which
-    ``calibrated-rounding:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    By default tcs-xtce refuses as unsupported every type that may have to
+    make a value that isn't whole into an integer (``--resolve-open
+    calibrated-rounding:reject``): an integer type with a calibrator,
+    whose calibrated value decoding rounds and whose raw value encoding
+    rounds through the inverse; a float type held in an integer encoding,
+    with a calibrator or without one, whose raw value encoding rounds; and
+    an algorithm's integer or enumerated output under ``--resolve-open
+    algorithm-output:typed``. The reading of tcs-xtce 0 is
+    ``calibrated-rounding:half-up``, which ``calibrated-rounding:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
 15. .. _reading-undefined-15:
 
     **Time types: calibrators, epochs and** ``OffsetFrom``
@@ -6310,8 +6347,15 @@ Commands
     nearest base's when it gives none; and its alarm suspensions come
     first, each replacing a base's for the same parameter. Source: the
     Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
-    the specification and the schema say nothing. The readings differ on
-    a meta-command any of whose bases gives a
+    the specification says nothing. ``--resolve-open
+    sending-inheritance:base-first`` puts each base's transmission
+    constraints first instead, the furthest base's first, then the
+    meta-command's own, and inherits the rest as ``inherit`` does. Source:
+    the schema, whose ``TransmissionConstraintListType`` says a
+    meta-command's constraints are "Appended to the TramsmissionConstraint
+    List of the base command. Constraints are checked in order." (XTCE 1.3
+    schema, line 2394; XTCE 1.2, line 2320; XTCE 1.1, line 1013). The
+    readings differ on a meta-command any of whose bases gives a
     ``TransmissionConstraintList``, an ``Interlock`` or
     ``ParametersToSuspendAlarmsOnSet``, which another reading may leave
     out or combine otherwise.
@@ -6604,8 +6648,9 @@ Alarms, algorithms and names
     * an integer's is the double rounded as ``--resolve-open
       calibrated-rounding`` says: towards zero under
       ``calibrated-rounding:half-up``, as that reading takes a value no
-      calibrator gives, and half away from zero under
-      ``calibrated-rounding:half-away``. One its type doesn't hold fails with
+      calibrator gives, and under ``calibrated-rounding:toward-zero``; half
+      away from zero under ``calibrated-rounding:half-away``; and half to
+      even under ``calibrated-rounding:half-even``. One its type doesn't hold fails with
       ``OutOfRange``, and has no value; it is not wrapped. Its type holds
       what its integer encoding holds, or, where it is calibrated, held as
       text or has no encoding, what its own ``sizeInBits`` (default 32)
@@ -7105,7 +7150,9 @@ Containers and streams
    share it with theirs; ``inherited-size:shared`` shares it: its own
    packet is padded to the size when no derived container matches, and
    each derived container's packet is padded to it too, its entries
-   having to fit (see Containers under `Supported XTCE`_).
+   having to fit (see Containers under `Supported XTCE`_). A third
+   reading, ``inherited-size:own-packet``, in which the size is its own
+   packet's alone, is planned (see `Not implemented`_).
 10. .. _reading-ambiguous-10:
 
     **The Verify and Check states** (`ambiguous 10`_). The schema's
@@ -7299,7 +7346,19 @@ Bit layout
 2. .. _reading-contradictory-2:
 
    **A container's** ``BinaryEncoding`` (`contradictory 2`_). tcs-xtce
-   ignores its ``bitOrder`` and byte order.
+   reads only XTCE 1.3, whose ``ContainerBinaryDataEncodingType`` has no
+   ``bitOrder`` or ``byteOrder``: it refuses either as an unexpected
+   attribute, even where ``--match-implementation element-namespace:yamcs``
+   reads an earlier version's elements, and refuses a document of XTCE 1.1
+   or 1.2 otherwise, naming the converter, tcs-xtcee. Converting to 1.3,
+   tcs-xtcee drops a ``SequenceContainer``'s ``bitOrder`` and byte order
+   (an XTCE 1.1 ``ByteOrderList`` becoming ``byteOrder`` first) where they
+   are the defaults, ``mostSignificantBitFirst`` and
+   ``mostSignificantByteFirst``; any other it records as lost, which XTCE
+   1.3 can't say, and refuses to convert without ``--allow-loss``, with
+   which it drops it (see `converting between versions
+   <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
+   manual).
 3. .. _reading-contradictory-3:
 
    **The form of a byte order list** (`contradictory 3`_). tcs-xtce reads
@@ -7839,10 +7898,18 @@ Containers and streams
     tcs-xtce refuses a criterion, an ``IncludeCondition`` or an
     ``IndirectParameterRefEntry`` on a value the telemetry packet decodes
     after it as unsupported (``--resolve-open forward-condition:reject``),
-    citing the Green Book (5.8.4). For an ``IncludeCondition``, an
-    ``IndirectParameterRefEntry`` or a lookup's criteria no reading is
-    reasonable, as the value isn't known when the condition is, and they
-    are refused under every resolution. For a derived container's
+    citing the Green Book (5.8.4). For an ``IndirectParameterRefEntry`` or
+    a lookup's criteria no reading is reasonable, as the value isn't known
+    when the condition is, and they are refused under every resolution.
+    For an ``IncludeCondition`` one is, though not yet implemented (see
+    `Not implemented`_): ``forward-condition:history`` would test it
+    against the parameter's value from the last packet that held it, as
+    the Green Book reads an instance of zero, "the last decommutated value
+    of the named Parameter (Last Recorded Value)" (660.1-G-2, 3.4.4, p.
+    3-18), and a reference no entry of the container answers, which "refers
+    to a conceptual received telemetry table" (5.8.3, p. 5-29). Until it
+    is, such an ``IncludeCondition`` is refused under every resolution. For
+    a derived container's
     ``RestrictionCriteria`` on its own entries, one is:
     ``decode-then-test`` decodes the derived container's entries first,
     then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
@@ -9067,10 +9134,13 @@ The issues, each with its resolutions, the default first:
        own. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``calibrated-rounding``
      - ``reject``
-     - A float held as an integer without a calibrator is rejected; so is a
-       calibrated integer whose value can be negative, worked out exactly for a
-       polynomial calibrator over the raw values, and assumed of any other
-       calibrator.
+     - A type that may have to make a value that isn't whole into an
+       integer is rejected, as the readings round it apart (2.5 is 3, 3, 2
+       and 2 under ``half-up``, ``half-away``, ``half-even`` and
+       ``toward-zero``): an integer type with a calibrator, and a float type
+       held in an integer encoding, with a calibrator or without one. So
+       are an algorithm's integer and enumerated outputs under
+       ``--resolve-open algorithm-output:typed``.
    * -
      - ``half-up``
      - A value through a calibrator is rounded half up, with negatives 0 for an
@@ -9080,6 +9150,14 @@ The issues, each with its resolutions, the default first:
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
+   * -
+     - ``half-even``
+     - Every one is rounded half to even, IEEE 754's default rounding
+       (roundTiesToEven, IEEE 754-2019, 4.3.3). Source: IEEE 754.
+   * -
+     - ``toward-zero``
+     - Every one is truncated towards zero, as C converts a float to an
+       integer (ISO C, 6.3.1.4). Source: ISO C.
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a
@@ -9626,9 +9704,11 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
        a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). For an ``IncludeCondition``,
-       ``IndirectParameterRefEntry`` or a lookup's criteria it is the only
-       reading, as the value isn't known when the condition is.
+       (`contradictory 79`_). For an ``IndirectParameterRefEntry`` or a
+       lookup's criteria it is the only reading, as the value isn't known
+       when the condition is. For an ``IncludeCondition`` it is the only one
+       implemented: ``history``, the parameter's value from the last packet
+       that held it, is planned (see `Not implemented`_).
    * -
      - ``decode-then-test``
      - A derived container's ``RestrictionCriteria`` on its own entries
@@ -10183,6 +10263,12 @@ The issues, each with its resolutions, the default first:
        parameter. It was the default before 1.0; ``tcsxtce-0`` takes it.
        Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
        4-164 and 4-165).
+   * -
+     - ``base-first``
+     - As ``inherit``, but each base's transmission constraints come
+       first, the furthest base's first, then its own. Source: the
+       schema's ``TransmissionConstraintListType`` (XTCE 1.3, line 2394;
+       1.2, line 2320; 1.1, line 1013).
    * - ``short-flag``
      - ``reject``
      - A ``VariableFrameStream``'s flag of fewer than 2 bits is refused as

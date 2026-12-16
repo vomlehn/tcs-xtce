@@ -46,6 +46,24 @@ use super::Error;
 /// are named, each followed by its place in the mission's `patterns`.
 const PATTERN: &str = "_PATTERN";
 
+/// Names a rounding as generated Python names it.
+///
+/// # Arguments
+///
+/// * `r` - The rounding.
+///
+/// # Returns
+///
+/// The constant's expression.
+fn rounding_name(r: Rounding) -> &'static str {
+    match r {
+        Rounding::HalfAway => "pk.ROUND_HALF_AWAY",
+        Rounding::HalfUp => "pk.ROUND_HALF_UP",
+        Rounding::Trunc => "pk.ROUND_TRUNC",
+        Rounding::HalfEven => "pk.ROUND_HALF_EVEN",
+    }
+}
+
 /// Writes the expression that makes the double an algorithm gave what its
 /// output becomes, as `--resolve-open algorithm-output` says.
 ///
@@ -59,22 +77,17 @@ const PATTERN: &str = "_PATTERN";
 /// The expression of the output's value.
 fn derive(alg: &Algorithm, x: &str) -> String {
     let name = pstr(&alg.name);
-    let mode = |half_away: bool| {
-        if half_away {
-            "pk.ROUND_HALF_AWAY"
-        } else {
-            "pk.ROUND_TRUNC"
-        }
-    };
+    let mode =
+        |r: &tcsxtce_parse::packet::Rounding| rounding_name(Rounding::of(*r));
     match &alg.form {
         OutForm::Double => format!("pk.derive_float({x})"),
-        OutForm::Int { lo, hi, half_away } => format!(
+        OutForm::Int { lo, hi, rounding } => format!(
             "pk.derive_int({x}, {}, {}, {}, {name})",
             flt(*lo),
             flt(*hi),
-            mode(*half_away)
+            mode(rounding)
         ),
-        OutForm::Enum { labels, half_away } => {
+        OutForm::Enum { labels, rounding } => {
             let ls: Vec<String> = labels
                 .iter()
                 .map(|l| {
@@ -88,7 +101,7 @@ fn derive(alg: &Algorithm, x: &str) -> String {
                 .collect();
             format!(
                 "pk.derive_enum({x}, {}, ({},), {name})",
-                mode(*half_away),
+                mode(rounding),
                 ls.join(", ")
             )
         }
@@ -1309,11 +1322,7 @@ impl<'m> Cx<'m> {
     ///
     /// The constant's expression.
     fn round_mode(&self, vt: &VType) -> &'static str {
-        match rounding(vt, self.m) {
-            Rounding::HalfAway => "pk.ROUND_HALF_AWAY",
-            Rounding::HalfUp => "pk.ROUND_HALF_UP",
-            Rounding::Trunc => "pk.ROUND_TRUNC",
-        }
+        rounding_name(rounding(vt, self.m))
     }
 
     /// Gives the statement writing one value with BitWriter `w`.

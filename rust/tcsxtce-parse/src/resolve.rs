@@ -247,7 +247,7 @@ pub const ISSUES: [Issue; 168] = [
     was("calendar-units", &["reject", "mean"], &["mean"]),
     was(
         "calibrated-rounding",
-        &["reject", "half-up", "half-away"],
+        &["reject", "half-up", "half-away", "half-even", "toward-zero"],
         &["half-up"],
     ),
     was(
@@ -667,16 +667,22 @@ pub const ISSUES: [Issue; 168] = [
     // A checksum field split into ParameterSegmentRefEntry segments
     // (undefined 83): refused, or its bits end at the first segment.
     issue("segmented-check", &["reject", "first-segment"]),
-    // A meta-command whose base gives transmission constraints, an Interlock
-    // or alarm suspensions (undefined 57): refused, or inherited as the
-    // Element Description's Table 4-20 says, as tcs-xtce 0 read it.
     // An unqualified SpaceSystem reference that only the name of a
     // SpaceSystem the search looks in itself matches (undefined 86):
     // refused as unsupported, or that SpaceSystem, counted as a node of
     // the tree searched. tcs-xtce 0 left it unresolved, an issue in the
     // document, which the pin tcsxtce-0 still gives.
     issue("self-name", &["reject", "includes-self"]),
-    was("sending-inheritance", &["reject", "inherit"], &["inherit"]),
+    // A meta-command whose base gives transmission constraints, an Interlock
+    // or alarm suspensions (undefined 57): refused; inherited as the
+    // Element Description's Table 4-20 says, its own constraints first, as
+    // tcs-xtce 0 read it; or so, but with its base's constraints first, as
+    // the schema says.
+    was(
+        "sending-inheritance",
+        &["reject", "inherit", "base-first"],
+        &["inherit"],
+    ),
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"]),
@@ -1187,6 +1193,58 @@ pub fn rejected_as<T>(
     pinned: bool,
 ) -> Result<T, Error> {
     crate::model::unsupported(rejection_as(tag, where_, what, pinned))
+}
+
+/// Gives the rounding a reading of `--resolve-open calibrated-rounding`
+/// (undefined 14) gives every value it makes an integer: half away from
+/// zero, half to even or towards zero; none under `half-up`, which rounds
+/// half up through a calibrator and towards zero without one, as Yamcs
+/// does, and under `reject`, which refuses where that and the others
+/// differ.
+///
+/// # Arguments
+///
+/// * `reading` - The reading.
+///
+/// # Returns
+///
+/// The rounding, or `None` where it depends on whether a calibrator gives
+/// the value.
+pub fn round_all(reading: &str) -> Option<crate::packet::Rounding> {
+    use crate::packet::Rounding;
+    match reading {
+        "half-away" => Some(Rounding::HalfAway),
+        "half-even" => Some(Rounding::HalfEven),
+        "toward-zero" => Some(Rounding::Trunc),
+        _ => None,
+    }
+}
+
+/// Gives how a value is rounded to an integer under a reading of
+/// `--resolve-open calibrated-rounding` (undefined 14).
+///
+/// # Arguments
+///
+/// * `all`        - The rounding the reading gives every value, as
+///                  [`round_all`] gives it.
+/// * `calibrated` - Whether a calibrator, or its inverse, gives the value.
+///
+/// # Returns
+///
+/// The rounding: `all`, or else half up through a calibrator, negatives
+/// made 0 for an unsigned integer, as Yamcs's `NumericCalibratorProc`
+/// does, and towards zero without one, as its `ArgumentTypeProcessor`
+/// does.
+pub fn rounding(
+    all: Option<crate::packet::Rounding>,
+    calibrated: bool,
+) -> crate::packet::Rounding {
+    use crate::packet::Rounding;
+    match all {
+        Some(r) => r,
+        None if calibrated => Rounding::HalfUp,
+        None => Rounding::Trunc,
+    }
 }
 
 /// How each issue XTCE leaves open is resolved.

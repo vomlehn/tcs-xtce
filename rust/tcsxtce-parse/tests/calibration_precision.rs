@@ -27,7 +27,8 @@ const DOC: &str = r#"<SpaceSystem
 </SpaceSystem>"#;
 
 /// Reads the mission with resolutions, its ThisParameterOperand read as
-/// the raw value (`calibrator-this:raw`).
+/// the raw value (`calibrator-this:raw`) and its calibrated value rounded
+/// half up (`calibrated-rounding:half-up`).
 ///
 /// # Arguments
 ///
@@ -35,9 +36,19 @@ const DOC: &str = r#"<SpaceSystem
 ///
 /// # Returns
 ///
-/// The mission, or why it could not be read.
+/// The mission.
+///
+/// # Errors
+///
+/// Why it could not be read.
 fn read(flags: &str) -> Result<Mission, String> {
-    let r = Resolutions::parse([flags, "calibrator-this:raw"]).unwrap();
+    // X's calibrated value is rounded half up, as tcs-xtce 0 rounded it
+    // (undefined 14).
+    let r = Resolutions::parse([
+        flags,
+        "calibrator-this:raw,calibrated-rounding:half-up",
+    ])
+    .unwrap();
     Mission::read_from_with([DOC.as_bytes()], &r).map_err(|e| e.to_string())
 }
 

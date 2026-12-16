@@ -23,7 +23,7 @@ core-math = { version = "1.4", optional = true }
 # The elementary functions by default, a port of musl's to Rust, the same
 # on every target; and floor, trunc and round, which core lacks without
 # the standard library, and whose results are exact.
-libm = "0.2"
+libm = "0.2.12"
 
 [features]
 default = ["std"]

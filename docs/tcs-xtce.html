@@ -2451,9 +2451,10 @@ two's-complement, sign-magnitude and ones'-complement encodings.
 <tt class="docutils literal">xtce_pk_int_to_double</tt> (C/C++) and <tt class="docutils literal">int_to_float</tt> (Python) convert raw
 values to floats. <tt class="docutils literal">f64_to_int</tt> / <tt class="docutils literal">double_to_int</tt> /
 <tt class="docutils literal">float_to_int</tt> round, in the way their last argument gives (Rust
-<tt class="docutils literal"><span class="pre">Rounding::HalfAway</span></tt>, <tt class="docutils literal">HalfUp</tt> or <tt class="docutils literal">Trunc</tt>; C
-<tt class="docutils literal">XTCE_PK_ROUND_HALF_AWAY</tt>, <tt class="docutils literal">XTCE_PK_ROUND_HALF_UP</tt> or
-<tt class="docutils literal">XTCE_PK_ROUND_TRUNC</tt>; Python <tt class="docutils literal">ROUND_HALF_AWAY</tt> and so on), and
+<tt class="docutils literal"><span class="pre">Rounding::HalfAway</span></tt>, <tt class="docutils literal">HalfUp</tt>, <tt class="docutils literal">Trunc</tt> or <tt class="docutils literal">HalfEven</tt>; C
+<tt class="docutils literal">XTCE_PK_ROUND_HALF_AWAY</tt>, <tt class="docutils literal">XTCE_PK_ROUND_HALF_UP</tt>,
+<tt class="docutils literal">XTCE_PK_ROUND_TRUNC</tt> or <tt class="docutils literal">XTCE_PK_ROUND_HALF_EVEN</tt>; Python
+<tt class="docutils literal">ROUND_HALF_AWAY</tt> and so on), and
 check the range; <tt class="docutils literal">rounded</tt> rounds alone.
 <tt class="docutils literal">bcd_decode(raw, bits, packed, field)</tt> and
 <tt class="docutils literal">bcd_encode(value, bits, packed, field)</tt> convert BCD and packed BCD;
@@ -3483,7 +3484,10 @@ integer encoding without a calibrator is truncated towards zero (2.7
 is 2, -2.7 is -2), as Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away
 from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
-for an unsigned integer out of range.
+for an unsigned integer out of range; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt>
+rounds every one half to even, IEEE 754's default (2.5 is 2, 3.5 is 4,
+-2.5 is -2); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> truncates every one
+towards zero, as C converts a float to an integer (2.7 is 2, -2.7 is -2).
 Rounding means a value may not survive encoding: in the demo,
 <tt class="docutils literal">RecordCount</tt> is <tt class="docutils literal"><span class="pre">-4</span> + raw / 2</tt>, so 1 encodes as raw 10 but raw 9
 decodes as 1 too. The type's <tt class="docutils literal">ValidRange</tt> (an argument type's
@@ -5185,6 +5189,28 @@ abstract container that others derive from, and a container
 derived from it with a <tt class="docutils literal">BinaryEncoding</tt> (its size, checks or
 transform algorithms), are refused as unsupported. Evidence: none;
 core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a> for an <tt class="docutils literal">IncludeCondition</tt> on a value the packet
+decodes after it: the condition is tested against the parameter's
+value from the last packet that held it, as the Green Book reads an
+instance of zero, &quot;the last decommutated value of the named Parameter
+(Last Recorded Value)&quot; (660.1-G-2, 3.4.4, p. 3-18), and a reference
+no entry of the container answers, which &quot;refers to a conceptual
+received telemetry table&quot; (5.8.3, p. 5-29). It needs a store of each
+parameter's last value across packets, the store a history reading
+of <tt class="docutils literal"><span class="pre">instance-past</span></tt> would need too. Until then, such an
+<tt class="docutils literal">IncludeCondition</tt> is refused under every resolution of
+<tt class="docutils literal"><span class="pre">forward-condition</span></tt>. Evidence: none; core; cost: medium.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size:own-packet</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>: a concrete base container's <tt class="docutils literal">SizeInBits</tt> gives its
+own packet alone, padded to it when no derived container matches,
+and each derived container's packet takes the size of its entries.
+It sits uneasily with the Element Description's Table 4-19 (p.
+4-153), under which a derived container without a <tt class="docutils literal">BinaryEncoding</tt>
+&quot;gets parent's content if specified&quot;, the base's size; under
+<tt class="docutils literal"><span class="pre">own-packet</span></tt> it would not. Until then, <tt class="docutils literal"><span class="pre">inherited-size:reject</span></tt>
+refuses such a container and <tt class="docutils literal">shared</tt> shares the size. Evidence:
+none; core; cost: small.</li>
 </ul>
 </dd>
 <dt>Low priority</dt>
@@ -5741,12 +5767,23 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a
 calibrator, half up, with a negative value 0 for an unsigned integer,
 as Java's <tt class="docutils literal">Math.round</tt>; without one, truncated, as a Java cast to
-<tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds half away
-from zero.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, which
-<tt class="docutils literal"><span class="pre">calibrated-rounding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every
+one half away from zero; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to
+even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
+4.3.3); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C
+converts a float to an integer (ISO C, 6.3.1.4). The readings differ
+for every value that isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-up</span></tt> and
+<tt class="docutils literal"><span class="pre">half-away</span></tt>, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and <tt class="docutils literal"><span class="pre">toward-zero</span></tt>.</p>
+<p>By default tcs-xtce refuses as unsupported every type that may have to
+make a value that isn't whole into an integer (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibrated-rounding:reject</span></tt>): an integer type with a calibrator,
+whose calibrated value decoding rounds and whose raw value encoding
+rounds through the inverse; a float type held in an integer encoding,
+with a calibrator or without one, whose raw value encoding rounds; and
+an algorithm's integer or enumerated output under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-output:typed</span></tt>. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, which <tt class="docutils literal"><span class="pre">calibrated-rounding:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-15"><strong>Time types: calibrators, epochs and</strong> <tt class="docutils literal">OffsetFrom</tt>
 (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>). tcs-xtce: the calibrator, then <tt class="docutils literal">scale</tt> and
@@ -6500,8 +6537,15 @@ base's in turn; its <tt class="docutils literal">Interlock</tt> replaces its bas
 nearest base's when it gives none; and its alarm suspensions come
 first, each replacing a base's for the same parameter. Source: the
 Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
-the specification and the schema say nothing. The readings differ on
-a meta-command any of whose bases gives a
+the specification says nothing. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sending-inheritance:base-first</span></tt> puts each base's transmission
+constraints first instead, the furthest base's first, then the
+meta-command's own, and inherits the rest as <tt class="docutils literal">inherit</tt> does. Source:
+the schema, whose <tt class="docutils literal">TransmissionConstraintListType</tt> says a
+meta-command's constraints are &quot;Appended to the TramsmissionConstraint
+List of the base command. Constraints are checked in order.&quot; (XTCE 1.3
+schema, line 2394; XTCE 1.2, line 2320; XTCE 1.1, line 1013). The
+readings differ on a meta-command any of whose bases gives a
 <tt class="docutils literal">TransmissionConstraintList</tt>, an <tt class="docutils literal">Interlock</tt> or
 <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which another reading may leave
 out or combine otherwise.</p>
@@ -6768,8 +6812,9 @@ produce them&quot; (660.1-G-2, 5.11, p. 5-30):</p>
 <li>an integer's is the double rounded as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">calibrated-rounding</span></tt> says: towards zero under
 <tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, as that reading takes a value no
-calibrator gives, and half away from zero under
-<tt class="docutils literal"><span class="pre">calibrated-rounding:half-away</span></tt>. One its type doesn't hold fails with
+calibrator gives, and under <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt>; half
+away from zero under <tt class="docutils literal"><span class="pre">calibrated-rounding:half-away</span></tt>; and half to
+even under <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt>. One its type doesn't hold fails with
 <tt class="docutils literal">OutOfRange</tt>, and has no value; it is not wrapped. Its type holds
 what its integer encoding holds, or, where it is calibrated, held as
 text or has no encoding, what its own <tt class="docutils literal">sizeInBits</tt> (default 32)
@@ -7239,7 +7284,9 @@ size that others derive from is rejected by default (<tt class="docutils literal
 share it with theirs; <tt class="docutils literal"><span class="pre">inherited-size:shared</span></tt> shares it: its own
 packet is padded to the size when no derived container matches, and
 each derived container's packet is padded to it too, its entries
-having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A third
+reading, <tt class="docutils literal"><span class="pre">inherited-size:own-packet</span></tt>, in which the size is its own
+packet's alone, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 <li><p id="reading-ambiguous-10"><strong>The Verify and Check states</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). The schema's
 <tt class="docutils literal">SyncStrategyType</tt> has the state machine stay in Verify &quot;until a
@@ -7419,7 +7466,18 @@ above is <tt class="docutils literal"><span class="pre">utf-byte-order:follow-by
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). tcs-xtce
-ignores its <tt class="docutils literal">bitOrder</tt> and byte order.</p>
+reads only XTCE 1.3, whose <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> has no
+<tt class="docutils literal">bitOrder</tt> or <tt class="docutils literal">byteOrder</tt>: it refuses either as an unexpected
+attribute, even where <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt>
+reads an earlier version's elements, and refuses a document of XTCE 1.1
+or 1.2 otherwise, naming the converter, tcs-xtcee. Converting to 1.3,
+tcs-xtcee drops a <tt class="docutils literal">SequenceContainer</tt>'s <tt class="docutils literal">bitOrder</tt> and byte order
+(an XTCE 1.1 <tt class="docutils literal">ByteOrderList</tt> becoming <tt class="docutils literal">byteOrder</tt> first) where they
+are the defaults, <tt class="docutils literal">mostSignificantBitFirst</tt> and
+<tt class="docutils literal">mostSignificantByteFirst</tt>; any other it records as lost, which XTCE
+1.3 can't say, and refuses to convert without <tt class="docutils literal"><span class="pre">--allow-loss</span></tt>, with
+which it drops it (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
+manual).</p>
 </li>
 <li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). tcs-xtce reads
 the <tt class="docutils literal">byteOrder</tt> attribute, as XTCE 1.3 has it.</p>
@@ -7908,10 +7966,18 @@ tcs-xtce follows the schema: an abstract container is never a packet.</p>
 tcs-xtce refuses a criterion, an <tt class="docutils literal">IncludeCondition</tt> or an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> on a value the telemetry packet decodes
 after it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>),
-citing the Green Book (5.8.4). For an <tt class="docutils literal">IncludeCondition</tt>, an
-<tt class="docutils literal">IndirectParameterRefEntry</tt> or a lookup's criteria no reading is
-reasonable, as the value isn't known when the condition is, and they
-are refused under every resolution. For a derived container's
+citing the Green Book (5.8.4). For an <tt class="docutils literal">IndirectParameterRefEntry</tt> or
+a lookup's criteria no reading is reasonable, as the value isn't known
+when the condition is, and they are refused under every resolution.
+For an <tt class="docutils literal">IncludeCondition</tt> one is, though not yet implemented (see
+<a class="reference internal" href="#not-implemented">Not implemented</a>): <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt> would test it
+against the parameter's value from the last packet that held it, as
+the Green Book reads an instance of zero, &quot;the last decommutated value
+of the named Parameter (Last Recorded Value)&quot; (660.1-G-2, 3.4.4, p.
+3-18), and a reference no entry of the container answers, which &quot;refers
+to a conceptual received telemetry table&quot; (5.8.3, p. 5-29). Until it
+is, such an <tt class="docutils literal">IncludeCondition</tt> is refused under every resolution. For
+a derived container's
 <tt class="docutils literal">RestrictionCriteria</tt> on its own entries, one is:
 <tt class="docutils literal"><span class="pre">decode-then-test</span></tt> decodes the derived container's entries first,
 then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
@@ -8963,10 +9029,13 @@ own. It was the default before 1.0; <tt class="docutils literal"><span class="pr
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A float held as an integer without a calibrator is rejected; so is a
-calibrated integer whose value can be negative, worked out exactly for a
-polynomial calibrator over the raw values, and assumed of any other
-calibrator.</td>
+<td>A type that may have to make a value that isn't whole into an
+integer is rejected, as the readings round it apart (2.5 is 3, 3, 2
+and 2 under <tt class="docutils literal"><span class="pre">half-up</span></tt>, <tt class="docutils literal"><span class="pre">half-away</span></tt>, <tt class="docutils literal"><span class="pre">half-even</span></tt> and
+<tt class="docutils literal"><span class="pre">toward-zero</span></tt>): an integer type with a calibrator, and a float type
+held in an integer encoding, with a calibrator or without one. So
+are an algorithm's integer and enumerated outputs under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output:typed</span></tt>.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-up</span></tt></td>
@@ -8978,6 +9047,16 @@ It was the default before 1.0; <tt class="docutils literal"><span class="pre">tc
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
 <td>Every one is rounded half away from zero, as tcs-xtce did before.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">half-even</span></tt></td>
+<td>Every one is rounded half to even, IEEE 754's default rounding
+(roundTiesToEven, IEEE 754-2019, 4.3.3). Source: IEEE 754.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">toward-zero</span></tt></td>
+<td>Every one is truncated towards zero, as C converts a float to an
+integer (ISO C, 6.3.1.4). Source: ISO C.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9625,9 +9704,11 @@ one it hasn't is an issue (see <a class="reference internal" href="#reading-unde
 <td><tt class="docutils literal">reject</tt></td>
 <td>A criterion, <tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> on
 a value the telemetry packet decodes after it is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an <tt class="docutils literal">IncludeCondition</tt>,
-<tt class="docutils literal">IndirectParameterRefEntry</tt> or a lookup's criteria it is the only
-reading, as the value isn't known when the condition is.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an <tt class="docutils literal">IndirectParameterRefEntry</tt> or a
+lookup's criteria it is the only reading, as the value isn't known
+when the condition is. For an <tt class="docutils literal">IncludeCondition</tt> it is the only one
+implemented: <tt class="docutils literal">history</tt>, the parameter's value from the last packet
+that held it, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">decode-then-test</span></tt></td>
@@ -10290,6 +10371,13 @@ alarm suspensions come first, each replacing a base's for the same
 parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
 4-164 and 4-165).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">base-first</span></tt></td>
+<td>As <tt class="docutils literal">inherit</tt>, but each base's transmission constraints come
+first, the furthest base's first, then its own. Source: the
+schema's <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394;
+1.2, line 2320; 1.1, line 1013).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
