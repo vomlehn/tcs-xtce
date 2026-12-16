@@ -1059,26 +1059,11 @@ print(sat.P(x=bytes.fromhex("{x}"), y=0x{y}).to_bytes().hex())
     let got = refused(&doc, "binary-span:reject");
     assert!(got.contains("(incomplete 6)"), "{got}");
     assert_default_rejects(&doc, "binary-span");
-    // --match-implementation binary-span:yamcs would read and write X's
-    // whole byte alone, AB 5D, as Yamcs does, losing X's last 4 bits, C;
-    // so it is refused, saying why.
-    let got = refused(&doc, "binary-span:yamcs");
-    for says in [
-        "binary data of 12 bits",
-        "--match-implementation binary-span:yamcs",
-        "only SizeInBits/8 whole bytes, rounded down",
-        "would lose the value's last 4 bits",
-        "make SizeInBits a multiple of 8",
-        "leave the departure off",
-    ] {
-        assert!(got.contains(says), "{says}: {got}");
-    }
-    // Where SizeInBits is whole bytes Yamcs loses nothing, and the
-    // departure reads and writes it as every reading does: X ABCD, then
-    // Y 5D.
+    // Where SizeInBits is whole bytes the readings agree, and reject
+    // takes it as they read and write it: X ABCD, then Y 5D.
     let whole = doc
         .replace("<FixedValue>12</FixedValue>", "<FixedValue>16</FixedValue>");
-    let flags = "binary-span:yamcs";
+    let flags = "binary-span:reject";
     let script = r#"p = sat.P.decode(bytes.fromhex("abcd5d"))
 print(p.x.hex(), f"{p.y:x}")
 print(sat.P(x=bytes.fromhex("abcd"), y=0x5d).to_bytes().hex())

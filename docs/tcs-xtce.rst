@@ -6949,11 +6949,7 @@ Bit layout
    Data that ends its packet, with nothing measuring it, is taken, as the
    packet is sent in the same whole bytes either way. The reading of
    tcs-xtce 0 is ``binary-span:exact-bits``, which
-   ``binary-span:tcsxtce-0`` and ``all:tcsxtce-0`` give too. Yamcs reads
-   and writes only the whole bytes of such a size, rounded down, which
-   loses the value's last bits, so ``--match-implementation
-   binary-span:yamcs`` refuses such data rather than copy it (see
-   `Matching other implementations: --match-implementation`_).
+   ``binary-span:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
@@ -10991,30 +10987,6 @@ that depart differently.
        Without it, ``--resolve-open json-initial`` says what becomes of
        these forms (`reading-undefined-53`_); the two can't both be
        given.
-   * - ``binary-span``
-     - ``yamcs``
-     - Yamcs reads and writes binary data of a fixed size that isn't
-       whole bytes as its whole bytes alone, its ``SizeInBits`` divided
-       by 8 and rounded down, the next entry starting after them, so a
-       12-bit value keeps only its first byte, and one of fewer than 8
-       bits none. That loses the value's last bits without saying so,
-       and tcs-xtce never copies behaviour that silently loses data, so
-       under this departure such data is refused as unsupported, even
-       though Yamcs takes it: make its ``SizeInBits`` a multiple of 8, or
-       leave the departure off. Where ``SizeInBits`` is whole bytes,
-       Yamcs loses nothing, and reads it as every reading of
-       `incomplete 6`_ does. So the departure changes nothing that is
-       taken; it is kept to name Yamcs's behaviour, and to refuse what
-       copying it would lose. Data whose size another value gives is not
-       affected. Checked in Yamcs's
-       ``DataEncodingDecoder.extractRawBinary`` and
-       ``DataEncodingEncoder.encodeRawBinary``, at Yamcs 5.14.3-SNAPSHOT
-       (commit 36b935a, December 2026). Yamcs's other ways there are not
-       copied: it refuses binary data that doesn't start on a byte
-       boundary, and when encoding it cuts a value longer than the field
-       and fills a shorter one out with zeros. Without it,
-       ``--resolve-open binary-span`` says how many bits such data
-       occupies (`reading-incomplete-6`_); the two can't both be given.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -11082,10 +11054,12 @@ page names it.
        share a byte.
    * - Strings and binary on byte boundaries; a size tag's byte order
      - Places strings and binary anywhere, and doesn't copy the size
-       tag's order. Doesn't copy its reading of binary data that isn't
-       whole bytes as its whole bytes alone, rounded down, which loses
-       the value's last bits; ``--match-implementation
-       binary-span:yamcs`` refuses such data instead.
+       tag's order. Yamcs reads binary data of a fixed ``SizeInBits``
+       that isn't whole bytes as its ``SizeInBits``/8 whole bytes alone,
+       rounded down; tcs-xtce doesn't copy that, as it loses the value's
+       last bits. ``--resolve-open binary-span:whole-bytes`` or
+       ``binary-span:exact-bits`` are the readings to use for such data
+       (`reading-incomplete-6`_).
    * - Character sets and byte order marks
      - Takes Yamcs's reading of the open point, which of the mark and
        ``byteOrder`` wins (`contradictory 1`_), with ``--resolve-open
