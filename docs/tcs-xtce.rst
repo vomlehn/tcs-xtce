@@ -6824,6 +6824,45 @@ Incomplete
 Points found before incomplete issues had a kind of their own are among
 the undefined ones, such as `reading-undefined-57`_.
 
+Bit layout
+~~~~~~~~~~
+
+6. .. _reading-incomplete-6:
+
+   **How many bits binary data that isn't whole bytes occupies**
+   (`incomplete 6`_). Under ``--resolve-open binary-span:exact-bits``,
+   tcs-xtce 0's reading, binary data of a fixed size that isn't whole
+   bytes occupies its ``SizeInBits`` exactly, and the next entry follows
+   at once, as the schema's words read most plainly: ``SizeInBits`` is
+   the "Number of bits this value occupies on the stream" (XTCE 1.3
+   schema, ``BinaryDataEncodingType``, lines 3863 and 3865), and an entry
+   "follows contiguously from the last occupied bit of the previous entry"
+   (``LocationInContainerInBitsType``, lines 585 and 587). Under
+   ``binary-span:whole-bytes``, tcs-xtce's own reading, it occupies its
+   ``SizeInBits`` rounded up to whole bytes: its own bits, then padding to
+   the end of its last byte, which encoding fills with zeros and which
+   ``unused-bits`` governs as it does other bits no entry occupies (see
+   `reading-undefined-6`_). So 12 bits ``ABC`` and then an 8-bit ``5D``
+   are ``AB C5 D0`` under ``exact-bits`` and ``AB C0 5D`` under
+   ``whole-bytes``. How the value's bits map to its bytes is
+   `undefined 5`_, which ``binary-partial`` reads. The generated code of
+   every language and the run-time codec read it alike, in arrays and
+   aggregates too.
+
+   By default tcs-xtce refuses such data as unsupported where the
+   readings differ (``--resolve-open binary-span:reject``): where
+   anything but criteria follows it in its packet, an element or member
+   of the same value included; where the packet's last entry is placed
+   from its end; where it is in transformed data, whose size the
+   transform measures; and where a container's ``SizeInBits`` covers it.
+   Data that ends its packet, with nothing measuring it, is taken, as the
+   packet is sent in the same whole bytes either way. The reading of
+   tcs-xtce 0 is ``binary-span:exact-bits``, which
+   ``binary-span:tcsxtce-0`` and ``all:tcsxtce-0`` give too. Yamcs reads
+   and writes only the whole bytes of such a size, rounded down, which
+   ``--match-implementation binary-span:yamcs`` copies (see `Matching
+   other implementations: --match-implementation`_).
+
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
 
@@ -8488,6 +8527,7 @@ Alarms, algorithms and names
 .. _incomplete 3: xtce-issues.html#incomplete-3
 .. _incomplete 4: xtce-issues.html#incomplete-4
 .. _incomplete 5: xtce-issues.html#incomplete-5
+.. _incomplete 6: xtce-issues.html#incomplete-6
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -8959,6 +8999,25 @@ The issues, each with its resolutions, the default first:
        default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own,
        agreeing with the schema's rule for a binary ``initialValue``,
        "Extra bits are truncated from the MSB (leftmost)".
+   * - ``binary-span``
+     - ``reject``
+     - Binary data of a fixed size that isn't whole bytes is refused as
+       unsupported where anything but criteria follows it in its packet,
+       the packet's last entry is placed from its end, it is in
+       transformed data, or a container's ``SizeInBits`` covers it, as
+       XTCE doesn't say whether it occupies the rest of its last byte
+       (`incomplete 6`_). Data that ends its packet is taken.
+   * -
+     - ``exact-bits``
+     - It occupies its ``SizeInBits`` exactly, and the next entry follows
+       at once. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``SizeInBits``, "Number of bits this value
+       occupies on the stream", and ``LocationInContainerInBitsType``.
+   * -
+     - ``whole-bytes``
+     - It occupies its ``SizeInBits`` rounded up to whole bytes, its own
+       bits first, then padding: zeros when encoding, unused bits when
+       decoding, which ``unused-bits`` governs. Source: tcs-xtce's own.
    * - ``bit-order-scope``
      - ``reject``
      - A ``leastSignificantBitFirst`` value of more than a byte that is
@@ -10766,6 +10825,21 @@ that depart differently.
        Without it, ``--resolve-open json-initial`` says what becomes of
        these forms (`reading-undefined-53`_); the two can't both be
        given.
+   * - ``binary-span``
+     - ``yamcs``
+     - Reads and writes binary data of a fixed size that isn't whole
+       bytes as its whole bytes alone, its ``SizeInBits`` divided by 8 and
+       rounded down, as Yamcs does; the next entry starts after them. So a
+       12-bit value is one byte, and the 4 bits after it belong to the
+       next entry. Its value is whole bytes, so ``binary-partial`` doesn't
+       arise. Checked in Yamcs's ``DataEncodingDecoder.extractRawBinary``
+       and ``DataEncodingEncoder.encodeRawBinary``, at Yamcs
+       5.14.3-SNAPSHOT (commit 36b935a, December 2026). Yamcs's other
+       ways there are not copied: it refuses binary data that doesn't
+       start on a byte boundary, and when encoding it cuts a value longer
+       than the field and fills a shorter one out with zeros. Without it,
+       ``--resolve-open binary-span`` says how many bits such data
+       occupies (`reading-incomplete-6`_); the two can't both be given.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -10831,7 +10905,9 @@ page names it.
      - Doesn't copy this.
    * - Strings and binary on byte boundaries; a size tag's byte order
      - Places strings and binary anywhere, and doesn't copy the size
-       tag's order.
+       tag's order. Copies its reading of binary data that isn't whole
+       bytes as its whole bytes alone, rounded down, with
+       ``--match-implementation binary-span:yamcs``.
    * - Character sets and byte order marks
      - Takes Yamcs's reading of the open point, which of the mark and
        ``byteOrder`` wins (`contradictory 1`_), with ``--resolve-open

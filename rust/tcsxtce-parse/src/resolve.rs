@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 168] = [
+pub const ISSUES: [Issue; 169] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -196,6 +196,16 @@ pub const ISSUES: [Issue; 168] = [
         "binary-partial",
         &["reject", "right-aligned"],
         &["right-aligned"],
+    ),
+    // How many bits binary data of a fixed size that isn't whole bytes
+    // occupies (incomplete 6): refused where the readings differ, its
+    // SizeInBits exactly, the next entry following at once, as tcs-xtce 0
+    // read it, or its SizeInBits rounded up to whole bytes, the bits
+    // after the value's padding.
+    was(
+        "binary-span",
+        &["reject", "exact-bits", "whole-bytes"],
+        &["exact-bits"],
     ),
     // What bitOrder leastSignificantBitFirst reverses in a value of more
     // than a byte that is whole bytes (ambiguous 2): refused where the
@@ -887,7 +897,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 10] = [
+pub const DEPARTURES: [Departure; 11] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -945,6 +955,13 @@ pub const DEPARTURES: [Departure; 10] = [
                     syntax, whose booleans are true and false and whose \
                     numbers are not strings, and values must not exceed \
                     the characteristics of the type",
+    },
+    Departure {
+        tag: "binary-span",
+        implementations: &[("yamcs", "round-down")],
+        statement: "binary data of a fixed size holds every bit of its \
+                    SizeInBits, the \"Number of bits this value occupies \
+                    on the stream\"",
     },
 ];
 
@@ -1799,7 +1816,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 77] = [
+    const OLD_DEFAULTS: [(&str, &str); 78] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1816,6 +1833,7 @@ mod tests {
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
         ("binary-partial", "right-aligned"),
+        ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),

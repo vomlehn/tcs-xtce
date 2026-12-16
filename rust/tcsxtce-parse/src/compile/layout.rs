@@ -52,7 +52,7 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
             if e.dyn_.is_some() {
                 None
             } else {
-                Some(e.bits)
+                Some(e.span())
             }
         }
         e => Some(e.bits()),
@@ -780,11 +780,31 @@ fn fills(e: &Encoding) -> bool {
     }
 }
 
+/// Says whether a type holds binary data padded to whole bytes, as
+/// `binary-span:whole-bytes` pads it (incomplete 6).
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it does.
+fn padded(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Binary(e) => e.pad > 0,
+        Encoding::Array(e) => padded(&e.elem),
+        Encoding::Aggregate(e) => e.members.iter().any(|m| padded(&m.vtype)),
+        _ => false,
+    }
+}
+
 /// Finds bits in a packet that may belong to no entry, which decoding
 /// ignores under one reading of undefined 6 and checks are zero under
-/// another: padding, gaps a location may leave, and the bits after the
-/// last entry in its byte. Data a transform algorithm makes is outside
-/// it.
+/// another: padding, the padding after binary data that isn't whole
+/// bytes under `binary-span:whole-bytes`, gaps a location may leave, and
+/// the bits after the last entry in its byte. Data a transform algorithm
+/// makes is outside it.
 ///
 /// # Arguments
 ///
@@ -800,15 +820,25 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
     /// # Arguments
     ///
     /// * `items` - The items.
+    /// * `recs`  - The records of the model.
     ///
     /// # Returns
     ///
     /// What it is, or `None`.
-    fn walk(items: &[Item]) -> Option<&'static str> {
+    fn walk(items: &[Item], recs: &Records) -> Option<&'static str> {
         for it in items {
             let found = match it {
                 Item::Pad(_) | Item::Fill(_) | Item::TailPad(_) => {
                     Some("padding")
+                }
+                Item::Value(v)
+                    if v.local
+                        .get(recs)
+                        .vtype
+                        .as_deref()
+                        .is_some_and(padded) =>
+                {
+                    Some("padding after binary data that isn't whole bytes")
                 }
                 // Only a move back from the previous entry's end, or
                 // none, leaves no gap.
@@ -823,7 +853,7 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
                 Item::EndSeek(_) | Item::NextSeek(_) | Item::TailSeek(_) => {
                     Some("a gap a location may leave")
                 }
-                Item::Cond(c) => walk(&c.items),
+                Item::Cond(c) => walk(&c.items, recs),
                 _ => None,
             };
             if found.is_some() {
@@ -832,7 +862,7 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
         }
         None
     }
-    if let Some(w) = walk(items) {
+    if let Some(w) = walk(items, recs) {
         return Some(w);
     }
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
@@ -841,6 +871,140 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
         Ok(Some(0)) => None,
         _ => Some("bits after the last entry in its byte"),
     }
+}
+
+/// Says where a type holds binary data of a fixed size that isn't whole
+/// bytes, whose span `binary-span` reads (incomplete 6).
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// `None` if it holds none; `Some(true)` if such data are its last bits,
+/// nothing of the value after them; `Some(false)` if more of the value
+/// follows such data.
+fn partial_binary_end(vt: &VType) -> Option<bool> {
+    match &vt.enc {
+        Encoding::Binary(e) if e.partial() => Some(true),
+        Encoding::Array(e) => {
+            let last = partial_binary_end(&e.elem)?;
+            Some(last && matches!(e.count, Count::Int(1)))
+        }
+        Encoding::Aggregate(e) => {
+            let n = e.members.len();
+            let mut out = None;
+            for (i, m) in e.members.iter().enumerate() {
+                if let Some(last) = partial_binary_end(&m.vtype) {
+                    if !last || i + 1 != n {
+                        return Some(false);
+                    }
+                    out = Some(true);
+                }
+            }
+            out
+        }
+        _ => None,
+    }
+}
+
+/// Finds binary data of a fixed size that isn't whole bytes on which
+/// `binary-span`'s readings, its SizeInBits exactly or rounded up to
+/// whole bytes, would lay out the packet differently (incomplete 6):
+/// such data with anything but a Mark or criteria after it in the
+/// packet, or in a packet whose last entry is placed from its end, or in
+/// transformed data, whose size the transform measures. Data that ends
+/// the packet is the same under both, the packet being sent in whole
+/// bytes. A container's SizeInBits that covers such data is refused
+/// where the padding to it is made ([`super::Compiler::size_pad`]).
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The name of the value that holds such data, or `None`.
+pub fn binary_span_differs(items: &[Item], recs: &Records) -> Option<String> {
+    /// Walks items.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `after` - Whether anything is laid out after them, or the
+    ///             packet's end places an entry.
+    /// * `recs`  - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// As [`binary_span_differs`]'s.
+    fn walk(items: &[Item], after: bool, recs: &Records) -> Option<String> {
+        for (i, it) in items.iter().enumerate() {
+            let later = after
+                || items[i + 1..]
+                    .iter()
+                    .any(|x| !matches!(x, Item::Mark(_) | Item::Require(_)));
+            let found = match it {
+                Item::Value(v) if v.assembled == 0 => {
+                    let l = v.local.get(recs);
+                    // A raw segment's field holds bits the segment entry
+                    // gives, not a binary encoding's.
+                    let raw = l.key.contains("#segment");
+                    match l.vtype.as_ref().and_then(|vt| partial_binary_end(vt))
+                    {
+                        Some(last) if !raw && (later || !last) => {
+                            Some(l.name.clone())
+                        }
+                        _ => None,
+                    }
+                }
+                Item::Cond(c) => walk(&c.items, later, recs),
+                Item::Transform(t) => walk(&t.get(recs).items, true, recs),
+                _ => None,
+            };
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+    let from_end = items.iter().any(|it| matches!(it, Item::TailSeek(_)));
+    walk(items, from_end, recs)
+}
+
+/// Says whether items hold binary data of a fixed size that isn't whole
+/// bytes, other than a raw segment's field, whose span `binary-span`
+/// reads (incomplete 6).
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The name of the value that holds such data, or `None`.
+pub fn partial_binary_in(items: &[Item], recs: &Records) -> Option<String> {
+    for it in items {
+        let found = match it {
+            Item::Value(v) if v.assembled == 0 => {
+                let l = v.local.get(recs);
+                let held =
+                    l.vtype.as_ref().and_then(|vt| partial_binary_end(vt));
+                (held.is_some() && !l.key.contains("#segment"))
+                    .then(|| l.name.clone())
+            }
+            Item::Cond(c) => partial_binary_in(&c.items, recs),
+            Item::Transform(t) => partial_binary_in(&t.get(recs).items, recs),
+            _ => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
 }
 
 /// Says whether a packet's entries may overlap: whether a location the
@@ -1273,7 +1437,9 @@ impl super::Compiler<'_> {
     /// Rejects a concrete packet whose entries may overlap, as
     /// `overlap:reject` asks (see [`may_overlap`]), that may have fields
     /// of different bit order in one byte, as `mixed-bit-order:reject`
-    /// asks (see [`mixed_bit_order`]), or that may have bits no entry
+    /// asks (see [`mixed_bit_order`]), whose binary data that isn't whole
+    /// bytes may be laid out two ways, as `binary-span:reject` asks (see
+    /// [`binary_span_differs`]), or that may have bits no entry
     /// occupies, as `unused-bits:reject` asks (see [`unused_bits`]); and
     /// checks that binary data that takes the rest of the packet is its
     /// last entry (see [`check_rest_last`]).
@@ -1320,6 +1486,21 @@ impl super::Compiler<'_> {
                          byte, and XTCE doesn't say whether fields of \
                          different bit order may share one, nor how its \
                          bits are numbered if they do (undefined 2)"
+                    ),
+                );
+            }
+        }
+        if self.resolve.is("binary-span", "reject") {
+            if let Some(name) = binary_span_differs(&items, &self.recs) {
+                return crate::resolve::rejected(
+                    "binary-span",
+                    where_,
+                    &format!(
+                        "{name} is binary data of a fixed size that isn't \
+                         whole bytes with more of the packet after it, which \
+                         starts after its SizeInBits by one reading and \
+                         after the whole bytes that hold it by another \
+                         (incomplete 6)"
                     ),
                 );
             }

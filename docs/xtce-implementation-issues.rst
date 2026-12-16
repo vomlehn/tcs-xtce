@@ -83,6 +83,13 @@ Strings and binary on byte boundaries; a size tag's byte order
    Strings and binary must start on a byte boundary and be whole bytes,
    and a terminator is one byte. A string's size tag is written big
    endian but read in whatever byte order the field before it left.
+   Binary data of a fixed size that isn't whole bytes is taken all the
+   same, and read and written as its whole bytes alone, its
+   ``SizeInBits`` divided by 8 and rounded down, so the next entry starts
+   before the value's last bits, where every reading of `incomplete 6
+   <xtce-issues.html#incomplete-6>`__ has the value occupy at least its
+   ``SizeInBits`` (``DataEncodingDecoder.java``, line 274, and
+   ``DataEncodingEncoder.java``, line 313).
 
 Character sets and byte order marks
    ``byteOrder`` is never read on strings, so the character set alone

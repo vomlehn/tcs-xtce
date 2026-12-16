@@ -651,11 +651,16 @@ pub struct BinaryEnc {
     pub lsb: bool,
     /// The names of its from-binary and to-binary transform algorithms.
     pub transform: Option<(Option<String>, Option<String>)>,
+    /// The bits after a fixed-size value that isn't whole bytes that it
+    /// occupies too, up to a whole byte, under `--resolve-open
+    /// binary-span:whole-bytes` (incomplete 6): zeros when encoding,
+    /// skipped as unused bits when decoding. 0 otherwise.
+    pub pad: i64,
 }
 value_record!(
     BinaryEnc,
     "BinaryEnc",
-    [bits, dyn_ as "dyn", rest, lsb, transform]
+    [bits, dyn_ as "dyn", rest, lsb, transform, pad]
 );
 
 impl BinaryEnc {
@@ -675,7 +680,18 @@ impl BinaryEnc {
             rest: false,
             lsb: false,
             transform: None,
+            pad: 0,
         }
+    }
+
+    /// Gives the bits the value occupies on the wire: its size and the
+    /// padding after it.
+    ///
+    /// # Returns
+    ///
+    /// The bits, or the most it may take.
+    pub fn span(&self) -> i64 {
+        self.bits + self.pad
     }
 
     /// Says whether the number of bytes varies from packet to packet.
@@ -1314,7 +1330,9 @@ impl Encoding {
         }
     }
 
-    /// Gives the bits of the encoding, as the Python's `enc.bits` does.
+    /// Gives the bits of the encoding, as the Python's `enc.bits` does:
+    /// for binary data, the bits it occupies on the wire, its padding
+    /// under `binary-span:whole-bytes` included.
     ///
     /// # Returns
     ///
@@ -1328,7 +1346,7 @@ impl Encoding {
         match self {
             Encoding::Int(e) => e.bits,
             Encoding::Float(e) => e.bits,
-            Encoding::Binary(e) => e.bits,
+            Encoding::Binary(e) => e.span(),
             Encoding::Xform(e) => e.bits(),
             _ => panic!("the encoding has no bits"),
         }

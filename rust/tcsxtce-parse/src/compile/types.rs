@@ -4169,7 +4169,8 @@ impl Compiler<'_> {
     /// Unsupported, if its size is -1, which XTCE gives no meaning
     /// (undefined 52), unless `negative-size:rest-of-packet` reads it as Yamcs
     /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
-    /// reads it (undefined 5); invalid if it is otherwise negative.
+    /// reads it (undefined 5) or `--match-implementation binary-span:yamcs`
+    /// rounds it down to whole bytes; invalid if it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -4208,6 +4209,16 @@ impl Compiler<'_> {
             ),
             IntValue::Int(n) => {
                 let bits = size(n, "binary", where_)?;
+                if bits % 8 != 0
+                    && self.resolve.departs("binary-span").is_some()
+                {
+                    // --match-implementation binary-span:yamcs: Yamcs
+                    // reads and writes the size's whole bytes alone,
+                    // rounded down, and the next entry starts after them;
+                    // so the value is whole bytes, and binary-partial
+                    // doesn't arise.
+                    return Ok(BinaryEnc::new(bits / 8 * 8));
+                }
                 if bits % 8 != 0 && self.resolve.is("binary-partial", "reject")
                 {
                     return crate::resolve::rejected(
@@ -4222,8 +4233,17 @@ impl Compiler<'_> {
                     );
                 }
                 // Otherwise held right-aligned, as binary-partial:
-                // right-aligned says (undefined 5).
-                Ok(BinaryEnc::new(bits))
+                // right-aligned says (undefined 5). It occupies its bits
+                // alone, the next entry following at once, under
+                // binary-span:exact-bits, and under reject, which
+                // refuses where the readings differ when the packet is
+                // laid out; under whole-bytes, the rest of its last byte
+                // too (incomplete 6).
+                let mut b = BinaryEnc::new(bits);
+                if self.resolve.is("binary-span", "whole-bytes") {
+                    b.pad = (8 - bits % 8) % 8;
+                }
+                Ok(b)
             }
         }
     }

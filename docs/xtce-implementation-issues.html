@@ -448,7 +448,13 @@ each other's bits (<a class="reference external" href="xtce-issues.html#undefine
 <dt>Strings and binary on byte boundaries; a size tag's byte order</dt>
 <dd>Strings and binary must start on a byte boundary and be whole bytes,
 and a terminator is one byte. A string's size tag is written big
-endian but read in whatever byte order the field before it left.</dd>
+endian but read in whatever byte order the field before it left.
+Binary data of a fixed size that isn't whole bytes is taken all the
+same, and read and written as its whole bytes alone, its
+<tt class="docutils literal">SizeInBits</tt> divided by 8 and rounded down, so the next entry starts
+before the value's last bits, where every reading of <a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a> has the value occupy at least its
+<tt class="docutils literal">SizeInBits</tt> (<tt class="docutils literal">DataEncodingDecoder.java</tt>, line 274, and
+<tt class="docutils literal">DataEncodingEncoder.java</tt>, line 313).</dd>
 <dt>Character sets and byte order marks</dt>
 <dd><tt class="docutils literal">byteOrder</tt> is never read on strings, so the character set alone
 decides, through Java: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is written with the mark <tt class="docutils literal">FE FF</tt>

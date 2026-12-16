@@ -6978,6 +6978,44 @@ like) follow the reading the mission was read with, and under
 <h2><a class="toc-backref" href="#toc-entry-46">Incomplete</a></h2>
 <p>Points found before incomplete issues had a kind of their own are among
 the undefined ones, such as <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>.</p>
+<div class="section" id="bit-layout-1">
+<h3>Bit layout</h3>
+<ol class="arabic" start="6">
+<li><p id="reading-incomplete-6"><strong>How many bits binary data that isn't whole bytes occupies</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span:exact-bits</span></tt>,
+tcs-xtce 0's reading, binary data of a fixed size that isn't whole
+bytes occupies its <tt class="docutils literal">SizeInBits</tt> exactly, and the next entry follows
+at once, as the schema's words read most plainly: <tt class="docutils literal">SizeInBits</tt> is
+the &quot;Number of bits this value occupies on the stream&quot; (XTCE 1.3
+schema, <tt class="docutils literal">BinaryDataEncodingType</tt>, lines 3863 and 3865), and an entry
+&quot;follows contiguously from the last occupied bit of the previous entry&quot;
+(<tt class="docutils literal">LocationInContainerInBitsType</tt>, lines 585 and 587). Under
+<tt class="docutils literal"><span class="pre">binary-span:whole-bytes</span></tt>, tcs-xtce's own reading, it occupies its
+<tt class="docutils literal">SizeInBits</tt> rounded up to whole bytes: its own bits, then padding to
+the end of its last byte, which encoding fills with zeros and which
+<tt class="docutils literal"><span class="pre">unused-bits</span></tt> governs as it does other bits no entry occupies (see
+<a class="reference internal" href="#reading-undefined-6">reading-undefined-6</a>). So 12 bits <tt class="docutils literal">ABC</tt> and then an 8-bit <tt class="docutils literal">5D</tt>
+are <tt class="docutils literal">AB C5 D0</tt> under <tt class="docutils literal"><span class="pre">exact-bits</span></tt> and <tt class="docutils literal">AB C0 5D</tt> under
+<tt class="docutils literal"><span class="pre">whole-bytes</span></tt>. How the value's bits map to its bytes is
+<a class="reference external" href="xtce-issues.html#undefined-5">undefined 5</a>, which <tt class="docutils literal"><span class="pre">binary-partial</span></tt> reads. The generated code of
+every language and the run-time codec read it alike, in arrays and
+aggregates too.</p>
+<p>By default tcs-xtce refuses such data as unsupported where the
+readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span:reject</span></tt>): where
+anything but criteria follows it in its packet, an element or member
+of the same value included; where the packet's last entry is placed
+from its end; where it is in transformed data, whose size the
+transform measures; and where a container's <tt class="docutils literal">SizeInBits</tt> covers it.
+Data that ends its packet, with nothing measuring it, is taken, as the
+packet is sent in the same whole bytes either way. The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt>, which
+<tt class="docutils literal"><span class="pre">binary-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Yamcs reads
+and writes only the whole bytes of such a size, rounded down, which
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">binary-span:yamcs</span></tt> copies (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching
+other implementations: --match-implementation</a>).</p>
+</li>
+</ol>
+</div>
 <div class="section" id="types-and-encodings-1">
 <h3>Types and encodings</h3>
 <ol class="arabic">
@@ -7089,7 +7127,7 @@ differs from <tt class="docutils literal">reject</tt> only in the kind of refusa
 </div>
 <div class="section" id="ambiguous">
 <h2><a class="toc-backref" href="#toc-entry-47">Ambiguous</a></h2>
-<div class="section" id="bit-layout-1">
+<div class="section" id="bit-layout-2">
 <h3>Bit layout</h3>
 <ol class="arabic">
 <li><p id="reading-ambiguous-1"><strong>What</strong> <tt class="docutils literal">bitOrder</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a>). tcs-xtce follows the
@@ -7382,7 +7420,7 @@ alone, as the external algorithms are for other ground systems.</p>
 </div>
 <div class="section" id="contradictory">
 <h2><a class="toc-backref" href="#toc-entry-48">Contradictory</a></h2>
-<div class="section" id="bit-layout-2">
+<div class="section" id="bit-layout-3">
 <h3>Bit layout</h3>
 <ol class="arabic">
 <li><p id="reading-contradictory-1"><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>
@@ -8834,6 +8872,28 @@ data is still refused, a limitation of tcs-xtce's own. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own,
 agreeing with the schema's rule for a binary <tt class="docutils literal">initialValue</tt>,
 &quot;Extra bits are truncated from the MSB (leftmost)&quot;.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Binary data of a fixed size that isn't whole bytes is refused as
+unsupported where anything but criteria follows it in its packet,
+the packet's last entry is placed from its end, it is in
+transformed data, or a container's <tt class="docutils literal">SizeInBits</tt> covers it, as
+XTCE doesn't say whether it occupies the rest of its last byte
+(<a class="reference external" href="xtce-issues.html#incomplete-6">incomplete 6</a>). Data that ends its packet is taken.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">exact-bits</span></tt></td>
+<td>It occupies its <tt class="docutils literal">SizeInBits</tt> exactly, and the next entry follows
+at once. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's <tt class="docutils literal">SizeInBits</tt>, &quot;Number of bits this value
+occupies on the stream&quot;, and <tt class="docutils literal">LocationInContainerInBitsType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-bytes</span></tt></td>
+<td>It occupies its <tt class="docutils literal">SizeInBits</tt> rounded up to whole bytes, its own
+bits first, then padding: zeros when encoding, unused bits when
+decoding, which <tt class="docutils literal"><span class="pre">unused-bits</span></tt> governs. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bit-order-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10974,6 +11034,22 @@ Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 these forms (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>); the two can't both be
 given.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads and writes binary data of a fixed size that isn't whole
+bytes as its whole bytes alone, its <tt class="docutils literal">SizeInBits</tt> divided by 8 and
+rounded down, as Yamcs does; the next entry starts after them. So a
+12-bit value is one byte, and the 4 bits after it belong to the
+next entry. Its value is whole bytes, so <tt class="docutils literal"><span class="pre">binary-partial</span></tt> doesn't
+arise. Checked in Yamcs's <tt class="docutils literal">DataEncodingDecoder.extractRawBinary</tt>
+and <tt class="docutils literal">DataEncodingEncoder.encodeRawBinary</tt>, at Yamcs
+5.14.3-SNAPSHOT (commit 36b935a, December 2026). Yamcs's other
+ways there are not copied: it refuses binary data that doesn't
+start on a byte boundary, and when encoding it cuts a value longer
+than the field and fills a shorter one out with zeros. Without it,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span</span></tt> says how many bits such data
+occupies (<a class="reference internal" href="#reading-incomplete-6">reading-incomplete-6</a>); the two can't both be given.</td>
+</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -11047,7 +11123,9 @@ page names it.</p>
 </tr>
 <tr><td>Strings and binary on byte boundaries; a size tag's byte order</td>
 <td>Places strings and binary anywhere, and doesn't copy the size
-tag's order.</td>
+tag's order. Copies its reading of binary data that isn't whole
+bytes as its whole bytes alone, rounded down, with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">binary-span:yamcs</span></tt>.</td>
 </tr>
 <tr><td>Character sets and byte order marks</td>
 <td>Takes Yamcs's reading of the open point, which of the mark and

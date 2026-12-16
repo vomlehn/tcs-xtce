@@ -3187,14 +3187,27 @@ impl<'m> CEmitter<'m> {
                 ),
                 depth,
             ),
-            Encoding::Binary(e) if e.partial() => self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_binary(r, {}, {f}, \
-                     {dst}.data));",
-                    e.bits
-                ),
-                depth,
-            ),
+            Encoding::Binary(e) if e.partial() => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_binary(r, {}, {f}, \
+                         {dst}.data));",
+                        e.bits
+                    ),
+                    depth,
+                );
+                // The rest of its last byte, under binary-span:whole-bytes
+                // (incomplete 6): unused bits.
+                if e.pad > 0 {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {f}));",
+                            e.pad
+                        ),
+                        depth,
+                    );
+                }
+            }
             Encoding::Binary(e) => self.line(
                 &format!(
                     "XTCE_PK_TRY(xtce_pk_read_bytes(r, {}, {f}, {dst}.data));",
@@ -4337,6 +4350,17 @@ impl<'m> CEmitter<'m> {
                     ),
                     depth,
                 );
+                // The rest of its last byte, under binary-span:whole-bytes
+                // (incomplete 6): zeros.
+                if e.pad > 0 {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
+                            e.pad
+                        ),
+                        depth,
+                    );
+                }
             }
             Encoding::Binary(e) if e.rest => {
                 // All of it, which ends the packet
