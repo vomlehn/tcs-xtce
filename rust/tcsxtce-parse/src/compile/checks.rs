@@ -1035,7 +1035,19 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<()> {
         if self.resolve.is("check-span", "to-field") {
-            return Ok(());
+            return match self.covers_own_field(node, c) {
+                Some(what) => unsupported(format!(
+                    "{where_}: under --resolve-open check-span:to-field, \
+                     {what}; encoding computes the check with the field \
+                     still zero and decoding with its value in place, so \
+                     tcs-xtce could not read the packets it writes: use \
+                     --resolve-open check-span:exclude-field, which leaves \
+                     the field out, or put the field last in the container \
+                     it checks, with reference=\"end\" bitsFromReference \
+                     its size"
+                )),
+                None => Ok(()),
+            };
         }
         let Some(what) = self.span_differs(node, c) else {
             return Ok(());
@@ -1142,6 +1154,62 @@ impl<'a> Compiler<'a> {
              covers, which check-span:to-field leaves out and \
              check-span:exclude-field, to the end leaving out the field, \
              takes in"
+        ))
+    }
+
+    /// Says whether, under `check-span:to-field`, a check with
+    /// `reference="end"` may cover its own field. Its bits run from the
+    /// start to `bitsFromReference` bits before the end, and so take in
+    /// some of the field wherever the field, the bits that may follow it
+    /// and any padding to the packet's last byte may be more than
+    /// `bitsFromReference` bits. With `reference="start"` the bits stop
+    /// at the field, and never take it in.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check.
+    ///
+    /// # Returns
+    ///
+    /// How it may cover its field, for a message, or `None` where it
+    /// can't.
+    fn covers_own_field(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+    ) -> Option<String> {
+        let (l, end, skip, from_end) = {
+            let c = c.get(&self.recs);
+            (c.local, c.end, c.skip, c.from_end)
+        };
+        if !from_end {
+            return None;
+        }
+        let (flat, at, stop) = self.field_place(node, c)?;
+        let after = max_bits(&flat[(at + 1).min(stop)..stop], &self.recs);
+        // Bits that don't fill a packet's last byte are followed by up to
+        // 7 bits of padding.
+        let pad = if end.is_none()
+            && !ends_on_byte(&node.all_items(&self.recs), &self.recs)
+        {
+            7
+        } else {
+            0
+        };
+        let name = l.get(&self.recs).name.clone();
+        let tail = match fixed_bits(&l.get(&self.recs).vt().clone()) {
+            Some(bits) => bits.saturating_add(after).saturating_add(pad),
+            None => i64::MAX,
+        };
+        if tail <= skip {
+            return None;
+        }
+        Some(format!(
+            "the check in field {name} covers the bits from the start to \
+             {skip} bits (bitsFromReference) before the end, but the \
+             field, with what may follow it, may take more than the last \
+             {skip} bits, and so be among the bits it covers"
         ))
     }
 

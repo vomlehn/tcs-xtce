@@ -443,10 +443,11 @@ fn check_span_rejects_bits_after_a_checks_field() {
         "{got}"
     );
     // From the end, the field must be the last bitsFromReference bits.
-    xtce::assert_rejects(
-        &doc(&inside, end),
-        &doc(&last, end),
-        "check-span:reject",
+    // Where it isn't, to-field's bits take it in, and so it is refused.
+    covers_own_field(&doc(&inside, end));
+    assert_eq!(
+        xtce::resolved(&doc(&last, end), "check-span:reject"),
+        Ok(())
     );
     let wide = r#"reference="end" bitsFromReference="16""#;
     xtce::assert_rejected(&doc(&last, wide), "check-span:reject");
@@ -457,8 +458,8 @@ fn check_span_rejects_bits_after_a_checks_field() {
         xtce::resolved(&doc(&before, skip), "check-span:reject"),
         Ok(())
     );
-    // Under to-field and exclude-field each is taken.
-    for (o, r) in [(&inside, start), (&inside, end), (&last, wide)] {
+    // Under to-field and exclude-field each other one is taken.
+    for (o, r) in [(&inside, start), (&last, wide)] {
         let ok = xtce::resolved(&doc(o, r), "check-span:to-field");
         assert_eq!(ok, Ok(()), "{o} {r}");
         let ok = xtce::resolved(&doc(o, r), "check-span:exclude-field");
@@ -509,14 +510,48 @@ fn check_span_rejects_padding_after_a_checks_field() {
     let start = r#"reference="start""#;
     let end = r#"reference="end" bitsFromReference="8""#;
     for r in [start, end] {
-        xtce::assert_rejects(&short(4, r), &short(8, r), "check-span:reject");
         let got = xtce::resolved(&short(4, r), "check-span:reject");
         let got = got.unwrap_err();
         assert!(got.contains("padding to the packet's last byte"), "{got}");
-        for reading in ["check-span:to-field", "check-span:exclude-field"] {
-            assert_eq!(xtce::resolved(&short(4, r), reading), Ok(()), "{r}");
-        }
+        assert_eq!(xtce::resolved(&short(8, r), "check-span:reject"), Ok(()));
+        let ok = xtce::resolved(&short(4, r), "check-span:exclude-field");
+        assert_eq!(ok, Ok(()), "{r}");
     }
+    xtce::assert_rejects(
+        &short(4, start),
+        &short(8, start),
+        "check-span:reject",
+    );
+    assert_eq!(
+        xtce::resolved(&short(4, start), "check-span:to-field"),
+        Ok(())
+    );
+    // With reference="end", to-field's bits run to 8 bits before the
+    // packet's end, and so take in S's first 4.
+    covers_own_field(&short(4, end));
+}
+
+/// Asserts that a check whose bits under `check-span:to-field` would
+/// take in its own field is refused under `reject` and under `to-field`,
+/// whose refusal names `exclude-field`, and taken under `exclude-field`.
+///
+/// # Arguments
+///
+/// * `doc` - The document.
+///
+/// # Panics
+///
+/// If any of that isn't so.
+fn covers_own_field(doc: &str) {
+    let got = xtce::resolved(doc, "check-span:reject").unwrap_err();
+    assert!(got.contains("(undefined 25)"), "{got}");
+    let got = xtce::resolved(doc, "check-span:to-field").unwrap_err();
+    assert!(got.contains("among the bits it covers"), "{got}");
+    assert!(
+        got.contains("--resolve-open check-span:exclude-field"),
+        "{got}"
+    );
+    assert_eq!(xtce::resolved(doc, "check-span:exclude-field"), Ok(()));
 }
 
 #[test]

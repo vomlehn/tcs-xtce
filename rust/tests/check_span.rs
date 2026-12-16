@@ -38,6 +38,36 @@ fn doc() -> String {
         .unwrap()
 }
 
+/// Reads the mission without EndMid, which `to-field` refuses, as the
+/// Makefile writes it for that reading's tests.
+///
+/// # Returns
+///
+/// The document's text.
+fn doc_to_field() -> String {
+    std::fs::read_to_string(
+        top().join("rust/tests/mission/check-span-to-field.xtce"),
+    )
+    .unwrap()
+}
+
+/// Reads the mission the tests of a reading are made from.
+///
+/// # Arguments
+///
+/// * `flags` - The `--resolve-open` readings.
+///
+/// # Returns
+///
+/// The document's text: without EndMid under `to-field`.
+fn doc_for(flags: &str) -> String {
+    if flags.contains("check-span:to-field") {
+        doc_to_field()
+    } else {
+        doc()
+    }
+}
+
 /// The CRC-16/CCITT-FALSE of bytes, the mission's CRC (polynomial 1021,
 /// initial remainder FFFF), worked out bit by bit.
 ///
@@ -103,7 +133,7 @@ fn excluded() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 /// What each container's packet is under `to-field`, but EndMid, whose
-/// bits under it hold the CRC itself.
+/// bits under it would hold the CRC itself, and which it refuses.
 ///
 /// # Returns
 ///
@@ -143,10 +173,35 @@ fn reject_refuses_where_the_readings_differ() {
         got.contains("other resolutions, exclude-field, to-field"),
         "{got}"
     );
-    // Either reading reads the whole mission.
-    for flags in ["check-span:exclude-field", "check-span:to-field"] {
-        compile_with(&[&doc()], &Options::current(flags));
+    // exclude-field reads the whole mission, and to-field all of it but
+    // EndMid.
+    compile_with(&[&doc()], &Options::current("check-span:exclude-field"));
+    compile_with(&[&doc_to_field()], &Options::current("check-span:to-field"));
+}
+
+#[test]
+fn to_field_refuses_a_check_that_would_cover_its_own_field() {
+    let opts = Options::current("check-span:to-field");
+    let got = match xtce::try_compile_with(&[&doc()], &opts) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("compiled EndMid under to-field"),
+    };
+    assert!(got.contains("/Span/EndMid:"), "{got}");
+    assert!(got.contains("check in field Crc3"), "{got}");
+    assert!(
+        got.contains("--resolve-open check-span:exclude-field"),
+        "{got}"
+    );
+    for c in ["StartMid", "SkipMid", "StartLast", "EndLast"] {
+        assert!(!got.contains(&format!("/Span/{c}:")), "{c}: {got}");
     }
+    // The run-time codec refuses it too.
+    let r = Resolutions::parse(["check-span:to-field"]).unwrap();
+    assert!(dynxtce::Mission::read_from_with(
+        [("check-span.xtce", doc().as_bytes())],
+        &r
+    )
+    .is_err());
 }
 
 /// Reads the mission into the run-time codec with a reading.
@@ -161,7 +216,7 @@ fn reject_refuses_where_the_readings_differ() {
 fn runtime(flags: &str) -> dynxtce::Mission {
     let r = Resolutions::parse(flags.split(',')).unwrap();
     dynxtce::Mission::read_from_with(
-        [("check-span.xtce", doc().as_bytes())],
+        [("check-span.xtce", doc_for(flags).as_bytes())],
         &r,
     )
     .unwrap_or_else(|e| panic!("{flags}: {e}"))
@@ -291,7 +346,7 @@ except pk.PacketError as e:
 "#
         ));
     }
-    let m = compile_with(&[&doc()], &Options::current(flags));
+    let m = compile_with(&[&doc_for(flags)], &Options::current(flags));
     let code = python::emit(&m, "check-span.xtce").unwrap();
     let Some(out) = support::run_python(&code, &script) else {
         return;
