@@ -18,7 +18,8 @@ use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::{Error, Mission};
 use tcsxtce_parse::resolve::DEPARTURES;
 use xtce::{
-    assert_default_rejects, compile_with, mission, try_compile_with, Options,
+    assert_default_rejects, compile_with, mission, round_trip,
+    try_compile_with, Options,
 };
 
 /// What every Python script run on a generated module starts with: the
@@ -590,6 +591,99 @@ print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
     assert!(
         format!("{got:?}").contains("given to --resolve-open too"),
         "{got:?}"
+    );
+}
+
+/// A little-endian unsigned integer parameter type, `L` and its size.
+///
+/// # Arguments
+///
+/// * `bits` - Its size in bits.
+///
+/// # Returns
+///
+/// The type's XML.
+fn le(bits: u32) -> String {
+    format!(
+        r#"<IntegerParameterType name="L{bits}" signed="false">
+            <IntegerDataEncoding sizeInBits="{bits}"
+            byteOrder="leastSignificantByteFirst"/></IntegerParameterType>"#
+    )
+}
+
+#[test]
+fn yamcs_layout_shares_octets_only_with_its_own() {
+    // Under the departure a little-endian value fills its octets from
+    // their least significant bit, as Yamcs lays it out, where anything
+    // else is placed from the most significant: X 0xABC in 12 bits and B
+    // 5 in 4 bits after it would both be in the low half of the second
+    // octet, BC 05, X's A lost. Yamcs may take that; tcs-xtce refuses it,
+    // with B before X too.
+    let flags = "partial-byte-order:yamcs";
+    let types = format!("{}{}", le(12), u(4));
+    let params = r#"<Parameter name="X" parameterTypeRef="L12"/>
+                    <Parameter name="B" parameterTypeRef="U4"/>"#;
+    let x = r#"<ParameterRefEntry parameterRef="X"/>"#;
+    let b = r#"<ParameterRefEntry parameterRef="B"/>"#;
+    for (entries, names) in [
+        (format!("{x}{b}"), "X and B"),
+        (format!("{b}{x}"), "B and X"),
+    ] {
+        let doc = container(&types, params, &entries, "");
+        let got = refused(&doc, flags);
+        for says in [
+            "under --match-implementation partial-byte-order:yamcs",
+            &format!("{names} may share an octet"),
+            "opposite ends of it",
+            "may overwrite the other's bits",
+            "though Yamcs may not",
+            "move one of them to an octet boundary",
+            "make both little-endian",
+            "leave the departure off",
+        ] {
+            assert!(got.contains(says), "{says}: {got}");
+        }
+    }
+    // A packet ending part way through X's last octet leaves bits no entry
+    // occupies, which unused-bits:must-be-zero would check where X's may
+    // be, and so is refused; unchecked, they are left alone.
+    let doc = container(&types, params, x, "");
+    let zero = "partial-byte-order:yamcs,unused-bits:must-be-zero";
+    let got = refused(&doc, zero);
+    assert!(got.contains("bits checked may be X's"), "{got}");
+    assert!(got.contains("leave the departure off"), "{got}");
+    let m = runtime(&doc, "partial-byte-order:yamcs,unused-bits:unchecked");
+    let p = unhex("bc0a");
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+    // Little-endian values share octets with each other, and a run of
+    // them that starts and ends on octet boundaries is read and written
+    // as Yamcs does: H a byte, X 0x1234 in 16 bits, Y 0xABC in 12 and Z 5
+    // in 4, then W a byte.
+    let doc = container(
+        &format!("{}{}{}{}", u(8), le(16), le(12), le(4)),
+        r#"<Parameter name="H" parameterTypeRef="U8"/>
+           <Parameter name="X" parameterTypeRef="L16"/>
+           <Parameter name="Y" parameterTypeRef="L12"/>
+           <Parameter name="Z" parameterTypeRef="L4"/>
+           <Parameter name="W" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="H"/>
+           <ParameterRefEntry parameterRef="X"/>
+           <ParameterRefEntry parameterRef="Y"/>
+           <ParameterRefEntry parameterRef="Z"/>
+           <ParameterRefEntry parameterRef="W"/>"#,
+        "",
+    );
+    let m = runtime(&doc, flags);
+    let p = unhex("113412bc5a22");
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+    let names: Vec<String> = ["H", "X", "Y", "Z", "W"]
+        .iter()
+        .map(|n| format!("/Sat/{n}"))
+        .collect();
+    let got = unpacked(&m, "/Sat/P", &p, &names, debug);
+    assert_eq!(
+        got.unwrap(),
+        ["Int(17)", "Int(4660)", "Int(2748)", "Int(5)", "Int(34)"]
     );
 }
 

@@ -10791,7 +10791,20 @@ little-endian machine, which <tt class="docutils literal"><span class="pre">part
 <td>Lays out a <tt class="docutils literal">leastSignificantByteFirst</tt> value as a C bit field on
 a little-endian machine: its bit <tt class="docutils literal">i</tt> is bit <tt class="docutils literal">p + i</tt> of the
 packet, counted from the least significant end of each byte,
-ignoring <tt class="docutils literal">bitOrder</tt>. Values of at most 64 bits.</td>
+ignoring <tt class="docutils literal">bitOrder</tt>. Values of at most 64 bits. Anything else
+is placed from a byte's most significant end, so such a value may
+share a byte only with others laid out so: a packet where it may
+share one with another field, padding, a gap or a fixed value is
+refused as unsupported, naming both, even though Yamcs may take
+it, as either's bits could overwrite the other's (a 12-bit
+<tt class="docutils literal">0xABC</tt> and then a 4-bit <tt class="docutils literal">5</tt> would be <tt class="docutils literal">BC 05</tt>, the <tt class="docutils literal">A</tt>
+lost). tcs-xtce never copies behaviour that silently loses data.
+Each run of such values must start and end on a byte boundary
+where it meets anything else. Bits no entry occupies, a gap or
+the end of a packet part way through a byte, are left alone
+under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:unchecked</span></tt>; under
+<tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt> a packet with both is refused, as
+the bits checked may be such a value's.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">utf-byte-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -10965,7 +10978,9 @@ page names it.</p>
 <td>Copies this with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">partial-byte-order:yamcs</span></tt>.</td>
 </tr>
 <tr><td>Fields of both byte orders in one byte overwrite each other</td>
-<td>Doesn't copy this.</td>
+<td>Doesn't copy this. Under <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">partial-byte-order:yamcs</span></tt>, refuses a packet where they may
+share a byte.</td>
 </tr>
 <tr><td>Strings and binary on byte boundaries; a size tag's byte order</td>
 <td>Places strings and binary anywhere, and doesn't copy the size

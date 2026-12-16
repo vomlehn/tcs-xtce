@@ -10595,7 +10595,20 @@ that depart differently.
      - Lays out a ``leastSignificantByteFirst`` value as a C bit field on
        a little-endian machine: its bit ``i`` is bit ``p + i`` of the
        packet, counted from the least significant end of each byte,
-       ignoring ``bitOrder``. Values of at most 64 bits.
+       ignoring ``bitOrder``. Values of at most 64 bits. Anything else
+       is placed from a byte's most significant end, so such a value may
+       share a byte only with others laid out so: a packet where it may
+       share one with another field, padding, a gap or a fixed value is
+       refused as unsupported, naming both, even though Yamcs may take
+       it, as either's bits could overwrite the other's (a 12-bit
+       ``0xABC`` and then a 4-bit ``5`` would be ``BC 05``, the ``A``
+       lost). tcs-xtce never copies behaviour that silently loses data.
+       Each run of such values must start and end on a byte boundary
+       where it meets anything else. Bits no entry occupies, a gap or
+       the end of a packet part way through a byte, are left alone
+       under ``--resolve-open unused-bits:unchecked``; under
+       ``unused-bits:must-be-zero`` a packet with both is refused, as
+       the bits checked may be such a value's.
    * - ``utf-byte-order``
      - ``yamcs``
      - Reads and writes ``UTF-16`` and ``UTF-32`` as Java does: ``UTF-16``
@@ -10752,7 +10765,9 @@ page names it.
    * - Little-endian fields laid out as C bit fields
      - Copies this with ``--match-implementation partial-byte-order:yamcs``.
    * - Fields of both byte orders in one byte overwrite each other
-     - Doesn't copy this.
+     - Doesn't copy this. Under ``--match-implementation
+       partial-byte-order:yamcs``, refuses a packet where they may
+       share a byte.
    * - Strings and binary on byte boundaries; a size tag's byte order
      - Places strings and binary anywhere, and doesn't copy the size
        tag's order.

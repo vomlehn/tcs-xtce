@@ -563,8 +563,9 @@ pub fn mixed_bit_order(
 }
 
 /// Finds a value laid out as `--resolve-open
-/// partial-byte-order:lsb-first-fill` reads undefined 3, filling each
-/// octet from its least significant bit, that may share an octet with
+/// partial-byte-order:lsb-first-fill` reads undefined 3, or as
+/// `--match-implementation partial-byte-order:yamcs` copies Yamcs, filling
+/// each octet from its least significant bit, that may share an octet with
 /// anything else: another field, a fixed value, padding or a gap. Its bits
 /// are not where its location puts them in the stream, so either may
 /// overwrite the other's. Values laid out so share octets with each other
@@ -1296,8 +1297,9 @@ impl super::Compiler<'_> {
         }
         let items = node.packet_items(&self.recs);
         check_rest_last(&items, where_, &self.recs)?;
-        if self.resolve.is("partial-byte-order", "lsb-first-fill") {
-            self.check_fills(&items, where_)?;
+        let yamcs = self.resolve.departs("partial-byte-order").is_some();
+        if yamcs || self.resolve.is("partial-byte-order", "lsb-first-fill") {
+            self.check_fills(&items, where_, yamcs)?;
         }
         if self.resolve.is("overlap", "reject")
             && may_overlap(&items, &self.recs)
@@ -1343,50 +1345,88 @@ impl super::Compiler<'_> {
 }
 
 impl super::Compiler<'_> {
-    /// Refuses a packet where a value laid out as `--resolve-open
-    /// partial-byte-order:lsb-first-fill` reads undefined 3 may share an
-    /// octet with anything not laid out so (see [`fill_clash`]), or, under
-    /// `unused-bits:must-be-zero`, a packet with such a value and bits no
-    /// entry occupies, which would be checked where the stream places
-    /// them, where such a value's bits may be.
+    /// Refuses a packet where a value that fills each octet from its least
+    /// significant bit, as `--resolve-open partial-byte-order:lsb-first-fill`
+    /// reads undefined 3 or `--match-implementation partial-byte-order:yamcs`
+    /// copies Yamcs, may share an octet with anything not laid out so (see
+    /// [`fill_clash`]), or, under `unused-bits:must-be-zero`, a packet with
+    /// such a value and bits no entry occupies, which would be checked where
+    /// the stream places them, where such a value's bits may be. Yamcs may
+    /// take such a packet under the departure, but either thing's bits may
+    /// then overwrite the other's, and tcs-xtce never copies behaviour that
+    /// silently loses data.
     ///
     /// # Arguments
     ///
     /// * `items`  - The packet's items.
     /// * `where_` - What it is, for the message.
+    /// * `yamcs`  - Whether the departure, not the reading, lays them out.
     ///
     /// # Errors
     ///
     /// Unsupported, if it is refused; as [`fill_clash`]'s.
-    fn check_fills(&self, items: &[Item], where_: &str) -> Result<()> {
-        let how = "--resolve-open partial-byte-order:lsb-first-fill fills";
-        match fill_clash(items, where_, &self.recs)? {
-            Some((a, Some(b))) => unsupported(format!(
-                "{where_}: {a} and {b} may share an octet, but {how} each \
-                 octet from its least significant bit, while anything else \
-                 is placed from the octet's most significant bit, so either \
-                 may overwrite the other's bits; such values may share \
-                 octets only with each other: make each run of them start \
-                 and end on an octet boundary, or give partial-byte-order \
-                 another reading"
-            )),
-            Some((a, None))
-                if self.resolve.is("unused-bits", "must-be-zero") =>
-            {
-                match unused_bits(items, &self.recs) {
-                    Some(what) => unsupported(format!(
-                        "{where_}: it may have {what}, bits no entry \
-                         occupies, which unused-bits:must-be-zero checks \
-                         where the stream places them, but {how} octets \
-                         from their least significant bit, so the bits \
-                         checked may be {a}'s: give unused-bits another \
-                         reading, or partial-byte-order another reading"
-                    )),
-                    None => Ok(()),
-                }
-            }
-            _ => Ok(()),
+    fn check_fills(
+        &self,
+        items: &[Item],
+        where_: &str,
+        yamcs: bool,
+    ) -> Result<()> {
+        let (a, b) = match fill_clash(items, where_, &self.recs)? {
+            Some(found) => found,
+            None => return Ok(()),
+        };
+        if let Some(b) = b {
+            return unsupported(if yamcs {
+                format!(
+                    "{where_}: under --match-implementation \
+                     partial-byte-order:yamcs, {a} and {b} may share an \
+                     octet, laid out from opposite ends of it (little-endian \
+                     values from its least significant bit, as Yamcs lays \
+                     them out, anything else from its most significant \
+                     bit), so either may overwrite the other's bits; \
+                     tcs-xtce refuses this, though Yamcs may not, since it \
+                     loses data without saying so: move one of them to an \
+                     octet boundary, make both little-endian, or leave the \
+                     departure off"
+                )
+            } else {
+                format!(
+                    "{where_}: {a} and {b} may share an octet, but \
+                     --resolve-open partial-byte-order:lsb-first-fill fills \
+                     each octet from its least significant bit, while \
+                     anything else is placed from the octet's most \
+                     significant bit, so either may overwrite the other's \
+                     bits; such values may share octets only with each \
+                     other: make each run of them start and end on an octet \
+                     boundary, or give partial-byte-order another reading"
+                )
+            });
         }
+        if !self.resolve.is("unused-bits", "must-be-zero") {
+            return Ok(());
+        }
+        let Some(what) = unused_bits(items, &self.recs) else {
+            return Ok(());
+        };
+        let (how, fix) = if yamcs {
+            (
+                "under --match-implementation partial-byte-order:yamcs \
+                 little-endian values fill",
+                "leave the departure off",
+            )
+        } else {
+            (
+                "--resolve-open partial-byte-order:lsb-first-fill fills",
+                "partial-byte-order another reading",
+            )
+        };
+        unsupported(format!(
+            "{where_}: it may have {what}, bits no entry occupies, which \
+             unused-bits:must-be-zero checks where the stream places them, \
+             but {how} octets from their least significant bit, so the bits \
+             checked may be {a}'s: give unused-bits another reading, or \
+             {fix}"
+        ))
     }
 }
 
