@@ -4785,14 +4785,14 @@ serviceRef attribute; 1.3 keeps only the attribute.</p>
 <p>Open: 1.2 does not say which reference wins when the text and the attribute
 name different services.</p>
 <ul class="simple">
-<li>refuse-if-differ: accept when the text is empty or the same as
-serviceRef, refuse otherwise</li>
-<li>attribute-wins: use serviceRef and drop the text (the converter's current
-choice, recording the loss)</li>
-<li>text-wins: use the text</li>
+<li>reject: refuse a 1.2 ServiceRef whose text names another service than its
+serviceRef attribute (the default); an empty or matching text is read</li>
+<li>attribute-wins: read the serviceRef attribute and drop the text, with the
+note for descriptive items</li>
 </ul>
-<p>Recommended: refuse-if-differ, since a matching or empty text loses nothing
-and a conflict has no stated resolution.</p>
+<p>Decided: decision 9: an open point, reject by default, refusing only where
+the text and the attribute differ, and offering attribute-wins. (the user,
+2026-12-17)</p>
 </li>
 </ol>
 </div>

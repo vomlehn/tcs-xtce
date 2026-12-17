@@ -6695,16 +6695,15 @@ Open points (category iii), 1.2-1.3
     Open: 1.2 does not say which reference wins when the text and the attribute
     name different services.
 
-    - refuse-if-differ: accept when the text is empty or the same as
-      serviceRef, refuse otherwise
+    - reject: refuse a 1.2 ServiceRef whose text names another service than its
+      serviceRef attribute (the default); an empty or matching text is read
 
-    - attribute-wins: use serviceRef and drop the text (the converter's current
-      choice, recording the loss)
+    - attribute-wins: read the serviceRef attribute and drop the text, with the
+      note for descriptive items
 
-    - text-wins: use the text
-
-    Recommended: refuse-if-differ, since a matching or empty text loses nothing
-    and a conflict has no stated resolution.
+    Decided: decision 9: an open point, reject by default, refusing only where
+    the text and the attribute differ, and offering attribute-wins. (the user,
+    2026-12-17)
 
 Different meaning, with a 1.3 equivalent (category ii), 1.2-1.3
 ---------------------------------------------------------------
