@@ -1222,22 +1222,32 @@ impl Mission {
         let mut leaves = Vec::new();
         scatter(&vt, Some(&lit), &mut leaves);
         let raw = form == Form::Raw;
-        // Every slot is checked first, so that a refusal changes none.
-        for (slot, (_, l)) in slots.iter().zip(&leaves) {
-            let svt = self.slot_vt(slot, form);
-            let mut wide = None;
-            let Some(d) = l.and_then(|l| lit_datum(svt, l, &mut wide)) else {
+        // Every slot is checked first, so that a refusal changes none. A
+        // value read that no slot of its type holds is refused, never
+        // taken as no value.
+        let mut wides: Vec<Option<WideInt>> = vec![None; leaves.len()];
+        let mut values = Vec::with_capacity(leaves.len());
+        for ((slot, (_, l)), wide) in
+            slots.iter().zip(&leaves).zip(wides.iter_mut())
+        {
+            let Some(l) = l else {
+                values.push(None);
                 continue;
             };
-            store.check(slot, d, raw).map_err(|e| {
-                let at = self.slots[slot.index].path.clone();
-                Self::set_error(at, d, e)
-            })?;
+            let at = || self.slots[slot.index].path.clone();
+            let d = lit_datum(self.slot_vt(slot, form), l, wide).ok_or_else(
+                || ValueError::Set {
+                    field: at(),
+                    error: SetError::OutOfRange,
+                },
+            )?;
+            store
+                .check(slot, d, raw)
+                .map_err(|e| Self::set_error(at(), d, e))?;
+            values.push(Some(d));
         }
-        for (slot, (_, l)) in slots.iter().zip(&leaves) {
-            let svt = self.slot_vt(slot, form);
-            let mut wide = None;
-            match l.and_then(|l| lit_datum(svt, l, &mut wide)) {
+        for (slot, d) in slots.iter().zip(values) {
+            match d {
                 None => store.clear(slot),
                 Some(d) => {
                     let set = if raw {
