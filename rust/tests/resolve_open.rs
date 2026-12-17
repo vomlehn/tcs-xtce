@@ -821,7 +821,7 @@ fn spline_outside() {
     }
     let g = generated(&doc, r);
     let rs = rust::emit(&g, "test.xtce", true);
-    assert!(rs.contains(".clamp(0.0, 10.0)"), "{rs}");
+    assert!(rs.contains(".clamp(0.0_f64, 10.0_f64)"), "{rs}");
     let cs = c::emit(&g, "test.xtce", None).unwrap();
     assert!(cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
     if have_cc() {
@@ -859,7 +859,7 @@ print(sat.P(s="ABCD").to_bytes())
     let rs = rust::emit(&g, "test.xtce", true);
     assert!(rs.contains("must_fill: true"), "{rs}");
     let cs = c::emit(&g, "test.xtce", None).unwrap();
-    assert!(cs.contains("false, false, true, false};"), "{cs}");
+    assert!(cs.contains("false, 0, true, false};"), "{cs}");
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
@@ -913,11 +913,11 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
     }
     let g = generated(&doc, r);
     let rs = rust::emit(&g, "test.xtce", true);
-    assert!(rs.contains("tag_counts_bits: true"), "{rs}");
+    assert!(rs.contains("tag_unit: pk::TagUnit::Bits"), "{rs}");
     assert!(rs.contains("always_terminated: true"), "{rs}");
     let cs = c::emit(&g, "test.xtce", None).unwrap();
-    assert!(cs.contains("false, true, false, false};"), "{cs}");
-    assert!(cs.contains("false, false, false, true};"), "{cs}");
+    assert!(cs.contains("false, 1, false, false};"), "{cs}");
+    assert!(cs.contains("false, 0, false, true};"), "{cs}");
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
