@@ -1618,7 +1618,8 @@ formats the message.
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
        a DEC reserved operand, or a digit above 9 for a check digit; or an
-       enumerated value that no label lists (`undefined 13`_); or a
+       enumerated value that no label lists, or a boolean's raw value other
+       than 0 and 1 (`undefined 13`_); or a
        ``FixedValueEntry``'s bits aren't its value, under ``--resolve-open
        fixed-value-check:check`` (`undefined 10`_)
    * - ``BadChecksum``
@@ -5616,19 +5617,27 @@ Types and encodings
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
-    (`undefined 13`_). tcs-xtce: an integer boolean is true for any raw
-    value but 0; a string boolean must be one of its two strings exactly,
-    and decoding fails with ``OutOfRange`` otherwise. tcs-xtce fails on
-    invalid data, so
+    (`undefined 13`_). Under ``--resolve-open unlisted-enum:runtime-error``
     decoding and encoding refuse a raw value that no label of an
-    enumeration lists with ``InvalidValue``;
-    ``--resolve-open unlisted-enum:accept`` keeps it. A range's label encodes as its first value, and a label
-    given twice as its first.
+    enumeration lists with ``InvalidValue``, and decoding refuses a
+    boolean's raw value other than 0 and 1 in the same way: 0 is false and
+    1 true. ``unlisted-enum:accept`` keeps an enumeration's unlisted value;
+    it doesn't yet keep a boolean's other raw value, which it refuses as
+    ``runtime-error`` does, as a boolean's value in the generated code and
+    the run-time codec holds true or false only. A string boolean must be
+    one of its two strings exactly, and decoding fails with
+    ``OutOfRange`` otherwise, under every reading: none of them settles
+    it. A range's label encodes as its first value, and a label given
+    twice as its first.
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open unlisted-enum:reject``); the reading above is
-    ``unlisted-enum:runtime-error``, which ``unlisted-enum:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    By default tcs-xtce refuses as unsupported an enumerated type whose
+    integer encoding can hold a value that no label lists, and a boolean
+    type held in an integer of more than one bit, which can hold a raw
+    value other than 0 and 1 (``--resolve-open unlisted-enum:reject``).
+    The reading of tcs-xtce 0 is ``unlisted-enum:runtime-error``, which
+    ``unlisted-enum:tcsxtce-0`` and ``all:tcsxtce-0`` give too; tcs-xtce
+    0 read a boolean's raw value other than 0 as true, and
+    ``unlisted-enum:tcsxtce-0`` now refuses one other than 0 and 1.
 
 94. .. _reading-undefined-94:
 
@@ -10918,16 +10927,20 @@ The issues, each with its resolutions, the default first:
    * - ``unlisted-enum``
      - ``reject``
      - An enumerated type whose encoding can hold a value that no label lists is
-       rejected.
+       rejected, and so is a boolean type held in an integer of more than
+       one bit, which can hold a raw value other than 0 and 1.
    * -
      - ``runtime-error``
-     - Decoding and encoding refuse an enumerated value that no label lists with
+     - Decoding and encoding refuse an enumerated value that no label lists,
+       and decoding a boolean's raw value other than 0 and 1, with
        ``InvalidValue`` (`undefined 13`_). It was the default before 1.0;
        ``tcsxtce-0`` takes it.
    * -
      - ``accept``
-     - Both take it: the generated code keeps the raw
-       value, and the run-time codec's Python ``decode`` gives its number.
+     - Both take an enumerated value that no label lists: the generated
+       code keeps the raw value, and the run-time codec's Python ``decode``
+       gives its number. A boolean's raw value other than 0 and 1 is not
+       yet kept, and is refused as under ``runtime-error``.
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a

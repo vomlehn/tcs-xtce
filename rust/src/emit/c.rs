@@ -3221,6 +3221,18 @@ impl<'m> CEmitter<'m> {
                         self.line(&format!("{dst} = {raw};"), d);
                     }
                     IntRole::Flag => {
+                        // A raw value other than 0 and 1 is refused
+                        // (undefined 13).
+                        if e.bits > 1 {
+                            self.line(
+                                &format!(
+                                    "if (raw > 1u) return xtce_pk_fail(\
+                                     r->err, XTCE_PK_INVALID_VALUE, {f}, \
+                                     NULL);"
+                                ),
+                                d,
+                            );
+                        }
                         self.line(&format!("{dst} = raw != 0;"), d)
                     }
                     IntRole::Real => {
@@ -3647,7 +3659,15 @@ impl<'m> CEmitter<'m> {
         let d = depth + 1;
         self.line("{", depth);
         self.read_wide_raw(e, f, d);
-        self.line(&format!("{dst} = (raw.lo | raw.hi) != 0;"), d);
+        // A raw value other than 0 and 1 is refused (undefined 13).
+        self.line(
+            &format!(
+                "if (raw.hi != 0 || raw.lo > 1u) return xtce_pk_fail(r->err, \
+                 XTCE_PK_INVALID_VALUE, {f}, NULL);"
+            ),
+            d,
+        );
+        self.line(&format!("{dst} = raw.lo != 0;"), d);
         self.line("}", depth);
     }
 

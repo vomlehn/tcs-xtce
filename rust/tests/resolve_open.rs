@@ -4813,7 +4813,11 @@ print(attempt(lambda: sat.P(mode=0, v=3.0).to_bytes().hex()))
         ("context-no-match:raw", "3.0", "0003"),
         ("context-no-match:runtime-error", "error Calibration", ""),
     ] {
-        let encoded = if encoded.is_empty() { unmatched } else { encoded };
+        let encoded = if encoded.is_empty() {
+            unmatched
+        } else {
+            encoded
+        };
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, ["6.0", unmatched, encoded], "{flags}");
         }
@@ -4840,4 +4844,72 @@ print(attempt(lambda: sat.P(mode=0, v=3.0).to_bytes().hex()))
             support::assert_compiles(&cs, &["c", "c++"]);
         }
     }
+}
+
+/// Builds a document whose container P holds one boolean, S, in an
+/// integer of a size, named ON and OFF.
+///
+/// # Arguments
+///
+/// * `bits` - The integer's size in bits.
+///
+/// # Returns
+///
+/// The document.
+fn boolean_doc(bits: u32) -> String {
+    container(
+        &format!(
+            r#"<BooleanParameterType name="Switch" oneStringValue="ON"
+            zeroStringValue="OFF"><IntegerDataEncoding sizeInBits="{bits}"/>
+            </BooleanParameterType>"#
+        ),
+        r#"<Parameter name="S" parameterTypeRef="Switch"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn unlisted_boolean_values() {
+    // An 8-bit boolean can hold raw values other than 0 and 1, which
+    // unlisted-enum:reject refuses: tcs-xtce before it covered booleans
+    // took the document, and read a raw 2 as true.
+    let doc = boolean_doc(8);
+    let why = refused(&doc, "unlisted-enum:reject");
+    assert!(why.contains("unlisted-enum:reject rejects it"), "{why}");
+    assert!(why.contains("integer of 8 bits"), "{why}");
+    assert!(why.contains("(undefined 13)"), "{why}");
+    // A 1-bit boolean holds only 0 and 1.
+    generated(&boolean_doc(1), "unlisted-enum:reject");
+    // Raw 0 and 1 are false and true; raw 2 is refused under
+    // runtime-error, and under accept too until it can keep the raw value.
+    let script = r#"for h in ("00", "01", "02"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[0]))
+"#;
+    for flags in ["unlisted-enum:runtime-error", "unlisted-enum:accept"] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["False", "True", "error InvalidValue"], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let ps = ["/Sat/S".to_string()];
+        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+        assert_eq!(show("00").unwrap(), ["Bool(false)"], "{flags}");
+        assert_eq!(show("01").unwrap(), ["Bool(true)"], "{flags}");
+        let e = show("02").unwrap_err();
+        assert!(e.contains("not a value of its encoding"), "{flags}: {e}");
+        // The generated Rust and C refuse it, and the C compiles.
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(rs.contains("1 => true"), "{flags}");
+        assert!(cs.contains("XTCE_PK_INVALID_VALUE"), "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    // A boolean of more than 64 bits is checked too.
+    let g = generated(&boolean_doc(72), "unlisted-enum:runtime-error");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("raw.hi != 0 || raw.lo > 1u"));
+    assert!(rust::emit(&g, "test.xtce", true).contains("1 => true"));
 }

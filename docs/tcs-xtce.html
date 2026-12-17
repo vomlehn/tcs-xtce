@@ -2041,7 +2041,8 @@ bound, or an array or binary value doesn't have it</td>
 <tr><td><tt class="docutils literal">InvalidValue</tt></td>
 <td>A field's bits are not a value of its encoding: a BCD digit above 9,
 a DEC reserved operand, or a digit above 9 for a check digit; or an
-enumerated value that no label lists (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>); or a
+enumerated value that no label lists, or a boolean's raw value other
+than 0 and 1 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>); or a
 <tt class="docutils literal">FixedValueEntry</tt>'s bits aren't its value, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">fixed-value-check:check</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>)</td>
 </tr>
@@ -5858,18 +5859,26 @@ a fixed string with neither fills its size, whichever the reading.
 <tt class="docutils literal"><span class="pre">counted-in</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). tcs-xtce: an integer boolean is true for any raw
-value but 0; a string boolean must be one of its two strings exactly,
-and decoding fails with <tt class="docutils literal">OutOfRange</tt> otherwise. tcs-xtce fails on
-invalid data, so
+(<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:runtime-error</span></tt>
 decoding and encoding refuse a raw value that no label of an
-enumeration lists with <tt class="docutils literal">InvalidValue</tt>;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt> keeps it. A range's label encodes as its first value, and a label
-given twice as its first.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">unlisted-enum:runtime-error</span></tt>, which <tt class="docutils literal"><span class="pre">unlisted-enum:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+enumeration lists with <tt class="docutils literal">InvalidValue</tt>, and decoding refuses a
+boolean's raw value other than 0 and 1 in the same way: 0 is false and
+1 true. <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt> keeps an enumeration's unlisted value;
+it doesn't yet keep a boolean's other raw value, which it refuses as
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt> does, as a boolean's value in the generated code and
+the run-time codec holds true or false only. A string boolean must be
+one of its two strings exactly, and decoding fails with
+<tt class="docutils literal">OutOfRange</tt> otherwise, under every reading: none of them settles
+it. A range's label encodes as its first value, and a label given
+twice as its first.</p>
+<p>By default tcs-xtce refuses as unsupported an enumerated type whose
+integer encoding can hold a value that no label lists, and a boolean
+type held in an integer of more than one bit, which can hold a raw
+value other than 0 and 1 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:reject</span></tt>).
+The reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unlisted-enum:runtime-error</span></tt>, which
+<tt class="docutils literal"><span class="pre">unlisted-enum:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too; tcs-xtce
+0 read a boolean's raw value other than 0 as true, and
+<tt class="docutils literal"><span class="pre">unlisted-enum:tcsxtce-0</span></tt> now refuses one other than 0 and 1.</p>
 </li>
 </ol>
 <ol class="arabic" start="94">
@@ -11083,18 +11092,22 @@ reading would cost too much (see <a class="reference internal" href="#reading-un
 <tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An enumerated type whose encoding can hold a value that no label lists is
-rejected.</td>
+rejected, and so is a boolean type held in an integer of more than
+one bit, which can hold a raw value other than 0 and 1.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
-<td>Decoding and encoding refuse an enumerated value that no label lists with
+<td>Decoding and encoding refuse an enumerated value that no label lists,
+and decoding a boolean's raw value other than 0 and 1, with
 <tt class="docutils literal">InvalidValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">accept</tt></td>
-<td>Both take it: the generated code keeps the raw
-value, and the run-time codec's Python <tt class="docutils literal">decode</tt> gives its number.</td>
+<td>Both take an enumerated value that no label lists: the generated
+code keeps the raw value, and the run-time codec's Python <tt class="docutils literal">decode</tt>
+gives its number. A boolean's raw value other than 0 and 1 is not
+yet kept, and is refused as under <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -590,7 +590,8 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
 /// `calibrated-rounding:reject` ask, a type whose encoding can hold a value
 /// that decoding would refuse under one reading and take under another: one
 /// outside its ValidRange (contradictory 34), or that no label of an
-/// enumeration lists (undefined 13).
+/// enumeration lists, or a boolean's raw value other than 0 and 1
+/// (undefined 13).
 ///
 /// # Arguments
 ///
@@ -648,6 +649,22 @@ fn reject_runtime_checks(
                 "its encoding can hold a value outside its ValidRange, \
                  which decoding may refuse or take (contradictory 34)",
             );
+        }
+    }
+    if vt.kind == "bool" && res.is("unlisted-enum", "reject") {
+        if let Encoding::Int(e) = &vt.enc {
+            if e.bits > 1 {
+                return rejected(
+                    "unlisted-enum",
+                    where_,
+                    &format!(
+                        "it is a boolean held in an integer of {} bits, \
+                         which can hold raw values other than 0 and 1, and \
+                         XTCE doesn't say what to make of one (undefined 13)",
+                        e.bits
+                    ),
+                );
+            }
         }
     }
     if vt.kind == "enum" && res.is("unlisted-enum", "reject") {

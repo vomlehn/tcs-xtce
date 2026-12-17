@@ -920,7 +920,25 @@ fn read_wide_flag(vt: &VType, f: &str) -> String {
             tf(e.packed())
         );
     }
-    format!("{raw} != 0")
+    flag(&raw, f)
+}
+
+/// Writes the expression giving a boolean its raw value, refusing a raw
+/// value other than 0 and 1 with InvalidValue (undefined 13).
+///
+/// # Arguments
+///
+/// * `raw` - The expression for the raw value, an unsigned integer.
+/// * `f`   - The field's name, as a Rust string literal, for errors.
+///
+/// # Returns
+///
+/// The expression.
+fn flag(raw: &str, f: &str) -> String {
+    format!(
+        "match {raw} {{ 0 => false, 1 => true, _ => return \
+         Err(PacketError::InvalidValue {{ field: {f} }}) }}"
+    )
 }
 
 /// Writes the statement writing a boolean whose integer encoding has more
@@ -1965,6 +1983,7 @@ impl<'m> Cx<'m> {
                 )
             }
             IntRole::Enum => format!("{}({raw} as i64)", ident(vt)),
+            IntRole::Flag if e.bits > 1 => flag(&raw, f),
             IntRole::Flag => format!("{raw} != 0"),
             IntRole::Real => self.apply_cal(
                 vt.calibrator.as_ref(),

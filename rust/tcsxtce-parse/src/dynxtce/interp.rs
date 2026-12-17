@@ -1848,7 +1848,12 @@ fn read_plain(
             } else if vt.kind == "bool" {
                 let w = crate::dynxtce::wide::Wide { signed: false, ..w };
                 let x = crate::dynxtce::wide::read(r, w)?;
-                Val::Bool(x != crate::dynxtce::wide::from_i128(0))
+                let wide = crate::dynxtce::wide::from_i128;
+                // A raw value other than 0 and 1 is refused (undefined 13).
+                if x != wide(0) && x != wide(1) {
+                    return Err(PacketError::InvalidValue { field: F });
+                }
+                Val::Bool(x != wide(0))
             } else {
                 let x = crate::dynxtce::wide::read(r, w)?;
                 put_big(dst, x);
@@ -1876,6 +1881,12 @@ fn read_plain(
                     Val::Enum(pk::to_signed(raw, bits, enc))
                 }
                 "enum" => Val::Enum(raw as i64),
+                // A raw value other than 0 and 1 is refused, under
+                // unlisted-enum:runtime-error and, until it can keep the
+                // raw value, unlisted-enum:accept too (undefined 13).
+                "bool" if raw > 1 => {
+                    return Err(PacketError::InvalidValue { field: F });
+                }
                 "bool" => Val::Bool(raw != 0),
                 _ => Val::Float(calibrate(
                     vt,

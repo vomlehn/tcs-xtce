@@ -1263,6 +1263,8 @@ impl<'m> Cx<'m> {
             IntRole::Enum => {
                 format!("pk.enum_value({}, {})", ident(vt), signed(raw))
             }
+            // A raw value other than 0 and 1 is refused (undefined 13).
+            IntRole::Flag if e.bits > 1 => format!("pk.flag({raw}, {f})"),
             IntRole::Flag => format!("{raw} != 0"),
             IntRole::Real => {
                 self.apply_cal(vt.calibrator.as_ref(), &as_float, f, r.place)

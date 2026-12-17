@@ -235,6 +235,26 @@ def not_invertible(field: str):
     raise PacketError("NotInvertible", field)
 
 
+def flag(raw: int, field: str) -> bool:
+    """Gives a boolean from its raw value, refusing one other than 0 and
+    1 (undefined 13): in generated expressions.
+
+    Args:
+        raw: The raw value.
+        field: The field's name.
+
+    Returns:
+        Whether the raw value is 1.
+
+    Raises:
+        PacketError: Of kind ``InvalidValue``, for a raw value other than
+            0 and 1.
+    """
+    if raw not in (0, 1):
+        raise PacketError("InvalidValue", field)
+    return raw == 1
+
+
 def uncalibrated(field: str):
     """Raises ``Calibration`` for ``field``, whose value no context
     calibrator's criteria hold for, under ``--resolve-open
