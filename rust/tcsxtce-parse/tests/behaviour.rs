@@ -5,8 +5,8 @@
 use tcsxtce_parse::behaviour::{find, Allowed, Kind, ELEMENTS, KINDS};
 use tcsxtce_parse::dynxtce::{Mission, Options, Resolutions};
 
-/// A mission with a calibrator on line 8, an alarm on line 12 whose
-/// CustomAlarm holds an InputAlgorithm, and an AlgorithmSet on line 29.
+/// A mission with a calibrator on line 8, an alarm on line 14 whose
+/// CustomAlarm holds an InputAlgorithm, and an AlgorithmSet on line 31.
 const DOC: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="B">
   <TelemetryMetaData>
@@ -15,7 +15,9 @@ const DOC: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
         <UnitSet/>
         <IntegerDataEncoding sizeInBits="8" encoding="unsigned">
           <DefaultCalibrator>
-            <PolynomialCalibrator><Term coefficient="1" exponent="1"/></PolynomialCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="1"/>
+            </PolynomialCalibrator>
           </DefaultCalibrator>
         </IntegerDataEncoding>
         <DefaultAlarm>
@@ -67,8 +69,8 @@ fn find_gives_each_outermost_element_holding_behaviour_in_order() {
         found,
         vec![
             ("DefaultCalibrator", Kind::Calibrators, 8),
-            ("DefaultAlarm", Kind::Alarms, 12),
-            ("AlgorithmSet", Kind::Algorithms, 29),
+            ("DefaultAlarm", Kind::Alarms, 14),
+            ("AlgorithmSet", Kind::Algorithms, 31),
         ]
     );
 }
@@ -172,7 +174,7 @@ fn a_build_without_behaviour_refuses_each_kind_not_allowed_naming_where() {
     assert!(got[1]
         .0
         .starts_with("b.xtce: <AlgorithmSet> holds algorithms"));
-    assert_eq!((got[1].1, got[1].2), (29, 5));
+    assert_eq!((got[1].1, got[1].2), (31, 5));
 }
 
 #[cfg(not(feature = "behaviour"))]
