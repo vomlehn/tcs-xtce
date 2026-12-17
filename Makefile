@@ -213,7 +213,9 @@ AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
 # algorithm-output-value:raw under algorithm-output:typed and
 # algorithm-output:double, and with algorithm-output-value:engineering
 # under algorithm-output:double, for rust/tests/algorithm_output_value.rs
-# to run; that test generates its C and Python itself.
+# to run, and its C the same three ways, for
+# cpp/tests/algorithm_output_value_test.c; the Rust test generates its
+# Python itself.
 AOV      := tests/mission/algorithm-output-value.xtce
 AOV_RES  := calibrated-rounding:half-away
 AOV_TYPED  := algorithm-output:typed
@@ -222,7 +224,10 @@ AOV_RAW  := algorithm-output-value:raw
 AOV_ENG  := algorithm-output-value:engineering
 AOV_GEN  := rust/tests/mission/algorithm_output_value_typed_raw.rs \
             rust/tests/mission/algorithm_output_value_double_raw.rs \
-            rust/tests/mission/algorithm_output_value_double_eng.rs
+            rust/tests/mission/algorithm_output_value_double_eng.rs \
+            cpp/tests/mission/algorithm_output_value_typed_raw.h \
+            cpp/tests/mission/algorithm_output_value_double_raw.h \
+            cpp/tests/mission/algorithm_output_value_double_eng.h
 # The Green Book's pattern with dynamic secondary header matching, read
 # with --resolve-open dynamic-match:overlay and derived-match:first. Its
 # C and Python are generated in rust/tests/dynamic_overlay.rs.
@@ -384,15 +389,23 @@ $(AO_GEN) &: $(AO) $(TCS_XTCE)
 	@touch $(AO_GEN)
 
 $(AOV_GEN) &: $(AOV) $(TCS_XTCE)
-	$(TCS_XTCE) $(AOV) --source-name $(AOV) \
-		rust/tests/mission/algorithm_output_value_typed_raw.rs \
-		--lang rust --resolve-open $(AOV_RES),$(AOV_TYPED),$(AOV_RAW)
-	$(TCS_XTCE) $(AOV) --source-name $(AOV) \
-		rust/tests/mission/algorithm_output_value_double_raw.rs \
-		--lang rust --resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_RAW)
-	$(TCS_XTCE) $(AOV) --source-name $(AOV) \
-		rust/tests/mission/algorithm_output_value_double_eng.rs \
-		--lang rust --resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_ENG)
+	for lang in rust c; do \
+		ext=rs; dir=rust/tests/mission; \
+		if [ $$lang = c ]; then ext=h; dir=cpp/tests/mission; fi; \
+		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+			$$dir/algorithm_output_value_typed_raw.$$ext \
+			--lang $$lang \
+			--resolve-open $(AOV_RES),$(AOV_TYPED),$(AOV_RAW) && \
+		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+			$$dir/algorithm_output_value_double_raw.$$ext \
+			--lang $$lang \
+			--resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_RAW) && \
+		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+			$$dir/algorithm_output_value_double_eng.$$ext \
+			--lang $$lang \
+			--resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_ENG) || \
+		exit 1; \
+	done
 	@touch $(AOV_GEN)
 
 $(OVER_GEN): $(OVER) $(TCS_XTCE)
@@ -430,7 +443,7 @@ rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(AOV_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
