@@ -1371,9 +1371,19 @@ impl<'m> Cx<'m> {
                         if !invertible(vt) {
                             return not_inv();
                         }
+                        // Python's int holds any value; one the field's
+                        // type doesn't hold, such as a negative value of
+                        // an unsigned type, would be written as a raw value
+                        // that decodes to another.
+                        let (lo, lim) =
+                            tcsxtce_parse::compile::types::eng_limits(vt);
+                        let eng = format!(
+                            "float((_eng := {x}, pk.allowed(_eng, {lo} <= \
+                             _eng < {lim}, \"OutOfRange\", {f}))[1])"
+                        );
                         let y = self.invert_cal(
                             vt.calibrator.as_ref(),
-                            &format!("float({x})"),
+                            &eng,
                             f,
                             r.place,
                         );

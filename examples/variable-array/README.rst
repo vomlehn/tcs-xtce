@@ -15,7 +15,7 @@ punctuation stays with its word.
 
 Each program has two threads:
 
-* The **sender** connects to the receiver and sends the 16-byte digest of
+* The **sender** connects to the receiver and sends the 32-byte digest of
   ``variable_array.xtce``. Then, for each array in turn, it
   serializes the whole array into one ``Paragraph`` packet, writes the
   packet's length as a ``Length`` packet, then writes the ``Paragraph``
@@ -66,7 +66,7 @@ rejects a larger ``ByteCount`` before reading it. (A ``ValidRange`` on
 ``ByteCountType`` wouldn't do this: tcs-xtce uses ranges to bound counts
 and sizes, but doesn't check other integers against them.)
 
-On the wire, after the 16-byte digest, the two arrays look like this:
+On the wire, after the 32-byte digest, the two arrays look like this:
 
 ::
 
@@ -84,13 +84,13 @@ Checking the XTCE definition
 
 The packets carry no field names or types, so the receiver can read them only
 if it was built from the same definition as the sender. To check, the sender sends
-the 16-byte MD5 digest of ``variable_array.xtce``, before any packet. The receiver
+the 32-byte SHA-256 digest of ``variable_array.xtce``, before any packet. The receiver
 computes the digest of its own copy of ``variable_array.xtce`` and compares. If they
 match, it prints
 
 ::
 
-   XTCE digest: <32 hex digits>, the same on both sides
+   XTCE digest: <64 hex digits>, the same on both sides
 
 and goes on; if they don't, it prints both digests to standard error and
 exits with status 1, before it reads a packet.
@@ -108,7 +108,7 @@ runtime computes it the same way:
    * - Language
      - Function
    * - Rust
-     - ``tcsxtce_parse::digest::digest_file_bytes(path)``, giving ``[u8; 16]``
+     - ``tcsxtce_parse::digest::digest_file_bytes(path)``, giving ``[u8; 32]``
    * - C, C++
      - ``xtce_digest_file_bytes(path, out, &err)``, from
        ``libtcsxtce-parse``, declared by ``tcsxtce.h``
@@ -267,7 +267,7 @@ that they print the same thing:
 
    $ make
    ...
-   XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
+   XTCE digest: d35ac544d5b55268e594e07cdfef58fe9c8efb901b8188b9570e475f77199f9a, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
    labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
    laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in

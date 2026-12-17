@@ -92,10 +92,11 @@ fn values_encode_and_decode_bit_after_bit() {
     let mut got = [Datum::Int(0)];
     assert_eq!(m.decode(&u3, &out[..1], &mut space, &mut got), Ok(1));
     assert_eq!(got[0], Datum::Int(5));
-    assert_eq!(
+    // More than its 3-bit encoding holds.
+    assert!(matches!(
         m.encode(&u3, &[Datum::Int(8)], &mut space, &mut out),
-        Err(SetError::OutOfRange)
-    );
+        Err(SetError::Range { .. })
+    ));
 
     // Two probes of a 4-bit Id and two 4-bit gains: three bytes, with no
     // padding between members.

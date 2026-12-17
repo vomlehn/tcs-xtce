@@ -35,9 +35,8 @@ static const char LOREM_IPSUM[] =
 	"pariatur. Excepteur sint occaecat cupidatat non proident, sunt in "
 	"culpa qui officia deserunt mollit anim id est laborum.";
 
-/* The XTCE file that describes a Word, and the size of its digest. */
+/* The XTCE file that describes a Word. */
 #define XTCE "to_from.xtce"
-#define DIGEST_BYTES 16
 
 /* The size of a Word's size tag: 32 bits, most significant byte first, as
  * to_from.xtce gives it. */
@@ -81,7 +80,7 @@ static void write_words(void) {
 	/* The output buffer is preallocated to to_from_Word_MAX_BYTES (36) and
 	 * reused for every packet. */
 	uint8_t output[to_from_Word_MAX_BYTES];
-	uint8_t digest[DIGEST_BYTES];
+	uint8_t digest[XTCE_DIGEST_SIZE];
 	size_t pos = 0, n, len;
 	const char* text;
 	xtce_parse_error derr;
@@ -138,8 +137,8 @@ static void read_words(void) {
 	uint8_t input[to_from_Word_MAX_BYTES];
 	size_t pos = 0, count = 0, want_len;
 	const char* want;
-	uint8_t theirs[DIGEST_BYTES], ours[DIGEST_BYTES];
-	char theirs_hex[33], ours_hex[33];
+	uint8_t theirs[XTCE_DIGEST_SIZE], ours[XTCE_DIGEST_SIZE];
+	char theirs_hex[XTCE_DIGEST_HEX_SIZE], ours_hex[XTCE_DIGEST_HEX_SIZE];
 	xtce_parse_error derr;
 
 	/* The writer's digest must be the digest of this program's XTCE

@@ -22,14 +22,13 @@ from typing import NamedTuple, Optional
 
 from tcsxtce import XtceError
 from tcsxtce.packet import Codec, PacketError
-from tcsxtce_parse.digest import digest_file_bytes
+from tcsxtce_parse.digest import DIGEST_SIZE, digest_file_bytes
 
 from housekeeping import Status
 
 
-# The XTCE file that describes a Status, and the size of its digest.
+# The XTCE file that describes a Status.
 XTCE = "housekeeping.xtce"
-DIGEST_BYTES = 16
 
 
 class Reading(NamedTuple):
@@ -166,14 +165,14 @@ def main() -> None:
 
     # The stream's digest must be the digest of this program's XTCE file:
     # then it reads the packets as they were written.
-    if bytes(stream[:DIGEST_BYTES]) != digest:
-        fail(f"the stream's XTCE digest {stream[:DIGEST_BYTES].hex()} is not "
+    if bytes(stream[:DIGEST_SIZE]) != digest:
+        fail(f"the stream's XTCE digest {stream[:DIGEST_SIZE].hex()} is not "
              f"{digest.hex()}, the digest of {XTCE}")
     print(f"XTCE digest: {digest.hex()}, the same on both sides")
 
     # Walk the packets. Each starts with PacketLength, the number of bytes
     # after it, so the packet is 2 + PacketLength bytes long.
-    at = DIGEST_BYTES
+    at = DIGEST_SIZE
     for r in READINGS:
         if len(stream) - at < 2:
             fail(f"the stream ends inside a packet at byte {at}")
@@ -200,7 +199,7 @@ def main() -> None:
     # What the generated code rejects.
     try_encode(codec, status(True, 20.0, 28.0))
     try_encode(codec, status(False, 300.0, 28.0))
-    first = DIGEST_BYTES
+    first = DIGEST_SIZE
     on = bytes(stream[first + 5:first + 12])
     try_decode(codec, on[:4], "cut short")
     off = bytearray(stream[first:first + 5])

@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 173] = [
+pub const ISSUES: [Issue; 174] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -268,6 +268,12 @@ pub const ISSUES: [Issue; 173] = [
         &["reject", "half-up", "half-away", "half-even", "toward-zero"],
         &["half-up"],
     ),
+    // A MathOperationCalibrator's ParameterInstanceRefOperand naming the
+    // calibrated value of the parameter it calibrates (ambiguous 23):
+    // refused, or refused as a loop, the value the calibrator computes.
+    // The value it computed for the packet before is reasonable too, but
+    // would need values kept from packet to packet: it costs too much.
+    issue("calibrated-self", &["reject", "circular"]),
     was(
         "calibration-precision",
         &["reject", "libm", "correctly-rounded"],
@@ -490,8 +496,9 @@ pub const ISSUES: [Issue; 173] = [
     // under both.
     issue("forward-condition", &["reject", "decode-then-test"]),
     // An input of a checksum's, transform's, inversion's or stream's
-    // algorithm decoded after the algorithm runs (undefined 85): refused,
-    // the only reading, as it has no value yet.
+    // algorithm, or a MathOperationCalibrator's operand, decoded after the
+    // algorithm or calibrator runs (undefined 85): refused, the only
+    // reading, as it has no value yet.
     issue("hook-input-order", &["reject"]),
     was(
         "included-assignment",

@@ -263,8 +263,8 @@ fn each_scalar<E>(
 ///
 /// # Errors
 ///
-/// Count, for the wrong number of values; Kind or OutOfRange, as setting
-/// a slot of the type gives, OutOfRange also if the encoding can't hold
+/// Count, for the wrong number of values; Kind, Range or OutOfRange, as
+/// setting a slot of the type gives, OutOfRange also if the encoding can't hold
 /// it; Short, if `out` is too small; Encode, if the runtime can't encode
 /// the value otherwise.
 pub(crate) fn encode<'v>(
