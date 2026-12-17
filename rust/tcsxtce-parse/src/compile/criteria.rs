@@ -38,6 +38,10 @@ use crate::pyfmt::repr;
 /// Gives the key of an argument from its name, in a command.
 pub type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
 
+/// What a criterion's or IncludeCondition's reference is, for
+/// [`Compiler::value_ref_whole`]'s messages.
+pub const CRITERION: &str = "a criterion or IncludeCondition on";
+
 /// A reference to a value of the packet, as any of XTCE's reference
 /// elements gives it.
 #[derive(Debug, Clone)]
@@ -2819,7 +2823,8 @@ impl Compiler<'_> {
         where_: &str,
         arg_key: ArgKey<'_>,
     ) -> Result<Found> {
-        let found = self.value_ref_whole(r, path, scope, where_, arg_key)?;
+        let found =
+            self.value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?;
         if found.2.kind == "array" || found.2.kind == "aggregate" {
             return unsupported(format!(
                 "{where_}: criterion on {}, which is an {}",
@@ -2840,6 +2845,8 @@ impl Compiler<'_> {
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its name;
     ///               `None` elsewhere.
+    /// * `what`    - What the reference is, put before the value's name in
+    ///               a message, such as [`CRITERION`].
     ///
     /// # Returns
     ///
@@ -2855,6 +2862,7 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        what: &str,
     ) -> Result<Found> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
@@ -2885,12 +2893,11 @@ impl Compiler<'_> {
                     "forward-condition",
                     where_,
                     &format!(
-                        "a criterion or IncludeCondition on {pkey}, which the \
-                         packet decodes after it; the Green Book (5.8.4) \
-                         says a condition \"cannot refer 'forward'\", though \
-                         its own example there does (contradictory 79): \
-                         move the condition after {pkey}, or name a value \
-                         decoded before it"
+                        "{what} {pkey}, which the packet decodes after it; \
+                         the Green Book (5.8.4) says a condition \"cannot \
+                         refer 'forward'\", though its own example there \
+                         does (contradictory 79): put {pkey} before it in \
+                         the packet, or name a value decoded before it"
                     ),
                 );
             }
@@ -3396,10 +3403,10 @@ impl Compiler<'_> {
         whole: bool,
     ) -> Result<Side> {
         let (local, member, vt, name) = if whole {
-            self.value_ref_whole(r, path, scope, where_, arg_key)?
+            self.value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?
         } else {
-            let found =
-                self.value_ref_whole(r, path, scope, where_, arg_key)?;
+            let found = self
+                .value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?;
             // Nothing says how a whole array or aggregate is compared
             // (undefined 77): refused, or with == and != only, as a JSON
             // initialValue gives it.

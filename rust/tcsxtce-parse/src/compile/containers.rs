@@ -1768,8 +1768,14 @@ impl<'a> Compiler<'a> {
             self.repeat_values(r, path, where_)?;
         }
         let sel = XRef::param(instance);
-        let (_, _, vt, pkey) =
-            self.value_ref_whole(&sel, path, scope, where_, arg_key)?;
+        let (_, _, vt, pkey) = self.value_ref_whole(
+            &sel,
+            path,
+            scope,
+            where_,
+            arg_key,
+            "an IndirectParameterRefEntry's ParameterInstance naming",
+        )?;
         let time = vt.doc.contains(" time, seconds ");
         if matches!(
             vt.kind.as_str(),
