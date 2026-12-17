@@ -173,6 +173,26 @@ fn a_constant_must_be_a_decimal_number() {
     }
 }
 
+/// A constant is read in XML Schema 1.0's form for a double, as XTCE 1.1
+/// typed it; the forms only Python's `float()` or XML Schema 1.1 take,
+/// which the reader once took, are refused.
+#[test]
+fn a_constant_takes_only_the_xml_schema_double_forms() {
+    for algo in [false, true] {
+        for text in ["1_000.5", "1e", "inf", "Infinity", "+INF", "nan"] {
+            let operand = format!("<ValueOperand>{text}</ValueOperand>");
+            assert_invalid(
+                &doc("U8", &operand, algo),
+                &format!("'{text}' is not a number in XML Schema 1.0's form"),
+            );
+        }
+        for text in ["INF", "-INF", "NaN", "1e3", "+1.", "-.5", " 2 "] {
+            let operand = format!("<ValueOperand>{text}</ValueOperand>");
+            compile(&doc("U8", &operand, algo));
+        }
+    }
+}
+
 /// Gives a mission whose packet P holds X, then S, the sum8 of the bytes
 /// before it, then Y, which a MathOperationCalibrator calibrates by adding S
 /// to Y's raw value.

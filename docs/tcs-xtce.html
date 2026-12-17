@@ -3729,7 +3729,11 @@ and their encoders refuse one it holds that the type doesn't, such as
 codec refuses in the same way, when it is set, an integer that an
 uncalibrated integer type's <tt class="docutils literal">IntegerDataEncoding</tt> doesn't hold, such
 as 300 for an 8-bit <tt class="docutils literal">unsigned</tt> encoding, rather than only when the
-packet is packed.</p>
+packet is packed; so does <tt class="docutils literal">Store.set_raw</tt>, in Rust, C and Python,
+for any raw value its <tt class="docutils literal">IntegerDataEncoding</tt> doesn't hold, and
+<tt class="docutils literal">Store.set</tt> for an enumeration's value that no label lists, kept
+under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>, that its encoding
+doesn't hold.</p>
 </dd>
 <dt>Rounding to an integer</dt>
 <dd><p class="first">XTCE doesn't say how a calibrated value, or a float, becomes an
@@ -4147,7 +4151,11 @@ an <tt class="docutils literal">xs:integer</tt> in base 10, or, under <tt class=
 <tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
 <tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
 (<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), as an <tt class="docutils literal">initialValue</tt> may be too (see
-<a class="reference internal" href="#reading-contradictory-46">reading-contradictory-46</a>); an
+<a class="reference internal" href="#reading-contradictory-46">reading-contradictory-46</a>); a float an <tt class="docutils literal">xs:double</tt> in XML
+Schema 1.0's form (<tt class="docutils literal">1.5</tt>, <tt class="docutils literal"><span class="pre">-.5E1</span></tt>, <tt class="docutils literal">7.</tt>, <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt>,
+<tt class="docutils literal">NaN</tt>), with only XML's space, tab, carriage return and line feed
+around it, as for every number (<tt class="docutils literal">+INF</tt>, which XML Schema 1.1
+added, and Python's <tt class="docutils literal">inf</tt>, <tt class="docutils literal">nan</tt> and <tt class="docutils literal">1_000</tt> are refused); an
 enumeration one of its labels, or, as the Green Book's examples have
 it, one of
 its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
@@ -7317,8 +7325,8 @@ aggregate is refused as unsupported (<tt class="docutils literal"><span class="p
 <span class="pre">operand-kind:reject</span></tt>, its only resolution), as no reasonable reading
 exists: XTCE defines its math operators on numbers only, and gives no
 number for text, bytes or a structure. A <tt class="docutils literal">ValueOperand</tt> that isn't
-a decimal number is an issue in the document (XTCE 1.1 made it a
-<tt class="docutils literal">double</tt>). A raw value, under
+a number in XML Schema 1.0's form for a <tt class="docutils literal">double</tt>, the type XTCE 1.1
+gave it, is an issue in the document. A raw value, under
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, is the number encoded.</p>
 </li>
 </ol>

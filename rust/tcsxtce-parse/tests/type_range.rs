@@ -230,3 +230,94 @@ fn an_uncalibrated_value_is_bounded_by_its_encoding_only() {
     assert_eq!(decoded(&m, &[200]), Ok("Int(200)".into()));
     assert_eq!(decoded(&m, &[255]), Ok("Int(255)".into()));
 }
+
+#[test]
+fn a_raw_value_its_encoding_does_not_hold_is_refused_when_set() {
+    // set_raw checks the raw value against the IntegerDataEncoding as set
+    // checks a value, rather than leaving it for packing to refuse.
+    for (encoding, bits, lo, hi, says) in [
+        ("unsigned", 8, 0, 255, "0 to 255"),
+        ("twosComplement", 8, -128, 127, "-128 to 127"),
+        ("signMagnitude", 8, -127, 127, "-127 to 127"),
+        ("onesComplement", 8, -127, 127, "-127 to 127"),
+        ("BCD", 16, 0, 99, "0 to 99"),
+        ("packedBCD", 8, 0, 99, "0 to 99"),
+    ] {
+        let m = runtime(&plain(encoding, bits), "");
+        let x = m.parameter(m.top(), "/Sat/X").unwrap();
+        let mut store = m.store();
+        for v in [lo - 1, hi + 1] {
+            let e = store.set_raw(x, Datum::Int(v)).unwrap_err();
+            assert!(matches!(e, SetError::Range { .. }), "{encoding}: {e:?}");
+            let said = m.describe_set(&e, x);
+            assert!(said.starts_with(&format!("/Sat/X: {v} is ")), "{said}");
+            assert!(said.contains(says), "{encoding}: {said}");
+            // The slot is left as it was.
+            assert_eq!(store.get_raw(x), None, "{encoding}");
+        }
+        for v in [lo, hi] {
+            store.set_raw(x, Datum::Int(v)).unwrap();
+            let p = m.container(m.top(), "/Sat/P").unwrap();
+            let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+            let b = m.pack(p, &store, &mut out).unwrap().to_vec();
+            assert_eq!(decoded(&m, &b), Ok(format!("Int({v})")), "{encoding}");
+        }
+    }
+}
+
+#[test]
+fn a_calibrated_raw_value_is_bounded_by_its_encoding() {
+    // X's type holds 0 to 255 by its own size; its raw value, before the
+    // calibrator, what its 8-bit unsigned encoding holds.
+    let text = shifted(r#"sizeInBits="8" signed="false""#);
+    let m = runtime(&text, "calibrated-rounding:half-up");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut store = m.store();
+    for v in [-1, 256] {
+        let e = store.set_raw(x, Datum::Int(v)).unwrap_err();
+        assert!(matches!(e, SetError::Range { .. }), "{v}: {e:?}");
+        assert!(e.to_string().contains("0 to 255"), "{e}");
+    }
+    store.set_raw(x, Datum::Int(0)).unwrap();
+    store.set_raw(x, Datum::Int(255)).unwrap();
+}
+
+/// A mission whose parameter X is an enumeration of one label in an
+/// 8-bit unsigned encoding.
+///
+/// # Returns
+///
+/// The document.
+fn enumerated() -> String {
+    typed(
+        r#"<EnumeratedParameterType name="E">
+             <IntegerDataEncoding sizeInBits="8"/>
+             <EnumerationList><Enumeration value="1" label="One"/>
+             </EnumerationList></EnumeratedParameterType>"#,
+        "E",
+    )
+}
+
+#[test]
+fn an_unlisted_value_must_fit_the_encoding_when_set() {
+    // unlisted-enum:accept keeps a value no label lists, as its encoding
+    // holds it: one the encoding doesn't hold is refused when set, as
+    // packing would refuse it.
+    let m = runtime(&enumerated(), "unlisted-enum:accept");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut store = m.store();
+    for v in [-1, 256] {
+        let e = store.set(x, Datum::Enum(v)).unwrap_err();
+        assert!(matches!(e, SetError::Range { .. }), "{v}: {e:?}");
+        assert!(e.to_string().contains("0 to 255"), "{e}");
+        let e = store.set_raw(x, Datum::Int(v)).unwrap_err();
+        assert!(matches!(e, SetError::Range { .. }), "raw {v}: {e:?}");
+    }
+    let b = encoded(&m, Datum::Enum(200)).unwrap();
+    assert_eq!(b, [200]);
+    // Under the default a value no label lists is refused as before.
+    let m = runtime(&enumerated(), "unlisted-enum:runtime-error");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let e = m.store().set(x, Datum::Enum(256)).unwrap_err();
+    assert!(matches!(e, SetError::OutOfRange), "{e:?}");
+}

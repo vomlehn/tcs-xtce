@@ -1233,9 +1233,10 @@ fn raw_values_are_read_and_packed_as_they_are() {
     let mut other = m.store();
     other.commit(&scratch).unwrap();
     assert_eq!(other.get_raw(temp), Some(Datum::Int(255)));
-    store.set_raw(temp, Datum::Int(256)).unwrap();
-    let e = m.pack(hk, &store, &mut out).unwrap_err();
-    assert!(matches!(e, RunError::Packet(_)), "{e:?}");
+    // It is refused when it is set, not only when it is packed.
+    let e = store.set_raw(temp, Datum::Int(256)).unwrap_err();
+    assert!(matches!(e, SetError::Range { .. }), "{e:?}");
+    assert_eq!(store.get_raw(temp), Some(Datum::Int(255)));
     assert!(matches!(
         store.set_raw(temp, Datum::Float(1.0)),
         Err(SetError::Kind { .. })

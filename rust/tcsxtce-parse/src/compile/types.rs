@@ -4572,12 +4572,15 @@ impl Compiler<'_> {
             };
         for item in items {
             match *item {
-                MItem::Value(v) => match crate::pyparse::float(v) {
+                MItem::Value(v) => match tcsxtce::numtext::xs_double(v) {
                     Some(f) => stack.push(Expr::Const(f)),
                     None => {
                         return invalid(format!(
-                            "{where_}: ValueOperand {} is not a number",
-                            repr(v)
+                            "{where_}: ValueOperand {} is not a number in \
+                             {} (the form XTCE 1.1 gave it); write it in \
+                             that form",
+                            repr(v),
+                            tcsxtce::numtext::DOUBLE_FORM
                         ))
                     }
                 },

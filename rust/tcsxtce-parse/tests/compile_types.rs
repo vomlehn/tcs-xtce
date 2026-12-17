@@ -1102,7 +1102,11 @@ fn prefixed_initial_values_follow_integer_prefix() {
     // The reader refuses it before any reading applies.
     let text = initial_at("type", "0x1F");
     let got = Document::from_bytes(text.as_bytes()).unwrap_err();
-    assert!(got.to_string().contains("invalid i64 \"0x1F\""), "{got}");
+    assert!(
+        got.to_string()
+            .contains("\"0x1F\" is not an integer in XML Schema"),
+        "{got}"
+    );
     assert_eq!(xtce::resolved(&initial_at("type", "31"), ""), Ok(()));
 }
 

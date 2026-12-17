@@ -796,7 +796,7 @@ pub fn literal(
     where_: &str,
     vx: ValueRules<'_>,
 ) -> Result<Lit> {
-    let s = text.trim();
+    let s = tcsxtce::numtext::xml_trim(text);
     if vt.kind == "array" || vt.kind == "aggregate" {
         return invalid(format!(
             "{where_}: value {} for {} type {}",
@@ -836,9 +836,9 @@ pub fn literal(
             let v = match time_literal(vt, s, text, where_, vx)? {
                 Some(v) => v,
                 None if time => return bad(),
-                None => match crate::pyparse::float(s) {
+                None => match tcsxtce::numtext::xs_double(s) {
                     Some(v) => v,
-                    None => return bad(),
+                    None => return not_double(text, &vt.key, where_),
                 },
             };
             check_valid(vt, &Num::Float(v), text, where_)?;
@@ -1021,6 +1021,30 @@ fn truncated(
     Ok(Some(cut.to_string()))
 }
 
+/// Refuses a value that should be an `xs:double` and isn't one.
+///
+/// # Arguments
+///
+/// * `text`   - The value as written.
+/// * `key`    - The type's name.
+/// * `where_` - Where it is written.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Invalid, saying what was found, where, and the form expected.
+fn not_double<T>(text: &str, key: &str, where_: &str) -> Result<T> {
+    invalid(format!(
+        "{where_}: value {} for type {key} is not a number in {}; \
+         write it in that form",
+        repr(text),
+        tcsxtce::numtext::DOUBLE_FORM
+    ))
+}
+
 /// Refuses a value outside what a type's encoding holds.
 ///
 /// # Arguments
@@ -1187,7 +1211,7 @@ pub fn raw_literal(
     where_: &str,
     resolve: &crate::resolve::Resolutions,
 ) -> Result<Lit> {
-    let s = text.trim();
+    let s = tcsxtce::numtext::xml_trim(text);
     let bad = || -> Result<Lit> {
         invalid(format!(
             "{where_}: value {} does not fit the raw value of {} type {}",
@@ -1226,9 +1250,10 @@ pub fn raw_literal(
             }
             Ok(Lit::Int(v))
         }
-        Encoding::Float(_) => {
-            crate::pyparse::float(s).map_or_else(bad, |v| Ok(Lit::Float(v)))
-        }
+        Encoding::Float(_) => tcsxtce::numtext::xs_double(s).map_or_else(
+            || not_double(text, &vt.key, where_),
+            |v| Ok(Lit::Float(v)),
+        ),
         Encoding::String(_) => Ok(Lit::Str(text.to_string())),
         _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
     }
@@ -1942,7 +1967,7 @@ fn fraction(f: &str) -> f64 {
     if f.is_empty() {
         0.0
     } else {
-        crate::pyparse::float(f).unwrap_or(0.0)
+        tcsxtce::numtext::xs_double(f).unwrap_or(0.0)
     }
 }
 
@@ -2328,7 +2353,7 @@ fn tai_seconds(
 ///
 /// Their value.
 fn fraction_or_number(s: &str) -> f64 {
-    crate::pyparse::float(s).unwrap_or(0.0)
+    tcsxtce::numtext::xs_double(s).unwrap_or(0.0)
 }
 
 /// Compares two numbers, exactly when both are ints.
