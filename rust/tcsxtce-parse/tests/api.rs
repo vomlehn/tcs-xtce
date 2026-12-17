@@ -2339,3 +2339,103 @@ fn an_array_without_json_starts_with_its_element_types_values() {
     let store = m.store();
     assert_eq!(pack(&m, cmd, &store).unwrap(), [5, 5, 1, 2]);
 }
+
+/// A mission whose CommandContainerSet holds Header, of the command
+/// parameters code and seq; Body, which includes Header; Long, which
+/// extends the abstract Prefix; and Framed, which extends the abstract
+/// telemetry container Tm, from which no telemetry container derives.
+const COMMAND_CONTAINERS: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
+  <TelemetryMetaData>
+    <ParameterTypeSet><IntegerParameterType name="T8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="t" parameterTypeRef="T8"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="Tm" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="t"/></EntryList></SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ParameterTypeSet><IntegerParameterType name="P8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="code" parameterTypeRef="P8"/>
+      <Parameter name="seq" parameterTypeRef="P8"/>
+      <Parameter name="more" parameterTypeRef="P8"/></ParameterSet>
+    <CommandContainerSet>
+      <CommandContainer name="Header"><EntryList>
+        <ParameterRefEntry parameterRef="code"/>
+        <ParameterRefEntry parameterRef="seq"/></EntryList>
+      </CommandContainer>
+      <CommandContainer name="Body"><EntryList>
+        <ContainerRefEntry containerRef="Header"/>
+        <ParameterRefEntry parameterRef="more"/></EntryList>
+      </CommandContainer>
+      <CommandContainer name="Prefix" abstract="true"><EntryList>
+        <ParameterRefEntry parameterRef="code"/></EntryList>
+      </CommandContainer>
+      <CommandContainer name="Long"><EntryList>
+        <ParameterRefEntry parameterRef="more"/></EntryList>
+        <BaseContainer containerRef="Prefix"><RestrictionCriteria>
+          <Comparison parameterRef="code" value="7"/></RestrictionCriteria>
+        </BaseContainer>
+      </CommandContainer>
+      <CommandContainer name="Framed"><EntryList>
+        <ParameterRefEntry parameterRef="more"/></EntryList>
+        <BaseContainer containerRef="Tm"/>
+      </CommandContainer>
+    </CommandContainerSet>
+  </CommandMetaData>
+</SpaceSystem>"#;
+
+/// Unpacks bytes as a container and commits them.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `path` - The container's path.
+/// * `data` - The bytes.
+///
+/// # Returns
+///
+/// The path of the container the bytes decoded as, and the store.
+fn unpack_as(m: &Mission, path: &str, data: &[u8]) -> (String, Store) {
+    let c = m.container(m.top(), path).unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(c, data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    (m.path_of_node(got).to_string(), store)
+}
+
+#[test]
+fn command_containers_decode_as_containers_do() {
+    let m = read_with(COMMAND_CONTAINERS, "");
+    let int = |store: &Store, name: &str, v| {
+        store.get(m.parameter(m.top(), name).unwrap()) == Some(Datum::Int(v))
+    };
+    // On its own.
+    let (got, store) = unpack_as(&m, "/Demo/Header", &[0x1a, 0x05]);
+    assert_eq!(got, "/Demo/Header");
+    assert!(int(&store, "/Demo/code", 26));
+    assert!(int(&store, "/Demo/seq", 5));
+    // Included in another container of a CommandContainerSet.
+    let (got, store) = unpack_as(&m, "/Demo/Body", &[1, 2, 3]);
+    assert_eq!(got, "/Demo/Body");
+    assert!(int(&store, "/Demo/more", 3));
+    // As an abstract base, decoding picking the container derived from it.
+    let (got, store) = unpack_as(&m, "/Demo/Prefix", &[7, 9]);
+    assert_eq!(got, "/Demo/Long");
+    assert!(int(&store, "/Demo/more", 9));
+    // A telemetry base never decodes as a command container.
+    let tm = m.container(m.top(), "/Demo/Tm").unwrap();
+    let e = m.unpack(tm, &[4, 5], &mut m.scratch()).unwrap_err();
+    assert!(e.to_string().contains("match"), "{e}");
+    let (got, store) = unpack_as(&m, "/Demo/Framed", &[4, 5]);
+    assert_eq!(got, "/Demo/Framed");
+    assert!(int(&store, "/Demo/t", 4));
+    assert!(int(&store, "/Demo/more", 5));
+    // And it packs again.
+    let framed = m.container(m.top(), "/Demo/Framed").unwrap();
+    assert_eq!(pack(&m, framed, &store).unwrap(), [4, 5]);
+}
