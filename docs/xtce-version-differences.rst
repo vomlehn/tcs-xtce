@@ -6341,38 +6341,17 @@ Open points (category iii), 1.2-1.3
    Open: Whether a 1.2 CRC without bitsFromReference starts at the reference
    point itself is not stated, though it is the evident intent.
 
-   - refuse: reject a 1.2 CRC without bitsFromReference
+   - reject: refuse a 1.2 CRC that has no bitsFromReference (the default)
 
-   - zero-offset: read the absent offset as 0, as 1.3 does
+   - zero-offset: the CRC starts at the reference point itself
 
-   Recommended: zero-offset as a selectable reading, since no other offset is
-   plausible; refuse stays the default under the restrictive rule.
+   Decided: decision 2: an open point, reject by default, offering zero-offset.
+   (the user, 2026-12-17)
 
    Related issue: `undefined 25 <xtce-issues.html#undefined-25>`__ (related:
    what an error check covers).
 
-3. .. _v1213-024:
-
-   **1213-024** ``.../CRC/@direction`` (in ``CRCType``); 1.3 line 3955.
-
-   1.3 adds CRC direction with default mostSignificantBitFirst; 1.2 has no such
-   attribute, only reflectData and reflectRemainder.
-
-   Open: 1.3 never says how direction combines with reflectData and
-   reflectRemainder, so it is unclear whether applying the 1.3 default to a 1.2
-   CRC leaves its computation as 1.2 meant.
-
-   - no-op-default: treat the default direction as adding nothing, so only the
-     reflect flags decide, as in 1.2
-
-   - refuse: reject 1.2 CRCs until undefined 51 is settled
-
-   Recommended: no-op-default, since a 1.2 CRC can only have meant what its
-   reflect flags say, whatever 1.3's direction later means.
-
-   Related issue: `undefined 51 <xtce-issues.html#undefined-51>`__.
-
-4. .. _v1213-029:
+3. .. _v1213-029:
 
    **1213-029** ``.../CRC/@width`` (in ``CRCType``); 1.2 line 3746, 1.3 line
    3940.
@@ -6383,21 +6362,21 @@ Open points (category iii), 1.2-1.3
    polynomial suggests 4 bits per hex digit, but that fails for widths that are
    not a multiple of 8 (hexBinary has whole bytes).
 
-   - refuse: reject a CRC without width
+   - reject: refuse a 1.2 CRC that has no width (the default)
 
-   - from-polynomial: width is 4 times the polynomial's hex digits (the
-     converter's current guess)
+   - from-polynomial: the width is 8 times the number of bytes the polynomial's
+     hex digits fill; this is wrong for any CRC whose width isn't a multiple of
+     8, such as CRC-5 or CRC-15
 
-   - answer-supplied: take the width from the answers file
-
-   Recommended: refuse by default with from-polynomial and answer-supplied as
-   options, since from-polynomial is right for the common 8/16/32-bit CRCs but
-   silently wrong for e.g. CRC-5.
+   Decided: decision 4: an open point, reject by default, offering
+   from-polynomial, documented as wrong for widths that aren't a multiple of 8.
+   For a permanent upgrade, tcs-xtcee convert --answers may state the true
+   width; that is the editor's, not a tcs-xtce reading. (the user, 2026-12-17)
 
    Related issue: `contradictory 59 <xtce-issues.html#contradictory-59>`__
    (related: polynomial form).
 
-5. .. _v1213-047:
+4. .. _v1213-047:
 
    **1213-047** ``.../DiscreteLookupList/@defaultValue`` (in
    ``DiscreteLookupListType``), and 1 other places; 1.3 line 4797.
@@ -6419,7 +6398,7 @@ Open points (category iii), 1.2-1.3
    Recommended: fail-on-no-match, as it invents no value and fails exactly
    where 1.2 is silent; answer-supplied as a further choice.
 
-6. .. _v1213-049:
+5. .. _v1213-049:
 
    **1213-049** ``.../DynamicValue/LinearAdjustment`` (in
    ``LinearAdjustmentType``); 1.2 line 5729, 1.3 line 6147.
@@ -6440,7 +6419,7 @@ Open points (category iii), 1.2-1.3
    Recommended: Default reject, offering slope-1, since 1.2 dropped 1.1's
    default of 0 and 1.3 then named 1, the identity.
 
-7. .. _v1213-050:
+6. .. _v1213-050:
 
    **1213-050** ``.../LinearAdjustment/@slope`` (in ``LinearAdjustmentType``);
    1.2 line 5733, 1.3 line 6151.
@@ -6457,7 +6436,7 @@ Open points (category iii), 1.2-1.3
    Recommended: slope-one as an option, as it is the only sensible reading and
    matches 1.3's wording; refuse remains the default.
 
-8. .. _v1213-053:
+7. .. _v1213-053:
 
    **1213-053** ``.../StringDataEncoding/Variable`` (in
    ``VariableStringType``), and 1 other places; 1.2 line 4103, 1.3 line 4372.
@@ -6489,7 +6468,7 @@ Open points (category iii), 1.2-1.3
    Related issue: `contradictory 7 <xtce-issues.html#contradictory-7>`__ (both
    present); compare `contradictory 73 <xtce-issues.html#contradictory-73>`__.
 
-9. .. _v1213-080:
+8. .. _v1213-080:
 
    **1213-080** ``.../ArrayParameterRefEntry/RepeatEntry`` (in ``RepeatType``);
    1.2 line 5194, 1.3 line 5549.
@@ -6511,29 +6490,29 @@ Open points (category iii), 1.2-1.3
 
    Related issue: `contradictory 15 <xtce-issues.html#contradictory-15>`__.
 
-10. .. _v1213-081:
+9. .. _v1213-081:
 
-    **1213-081** ``.../RepeatEntry/Count`` (in ``IntegerValueType``); 1.2 line
-    5199, 1.3 line 5554.
+   **1213-081** ``.../RepeatEntry/Count`` (in ``IntegerValueType``); 1.2 line
+   5199, 1.3 line 5554.
 
-    1.3 says Count is the number of appearances and must be positive, 1 being
-    no repetition; 1.2 called it the count of repeated structures.
+   1.3 says Count is the number of appearances and must be positive, 1 being no
+   repetition; 1.2 called it the count of repeated structures.
 
-    Open: Same as for RepeatType: a 1.2 Count may count all appearances or only
-    the extra ones, and whether 0 is allowed is unsaid.
+   Open: Same as for RepeatType: a 1.2 Count may count all appearances or only
+   the extra ones, and whether 0 is allowed is unsaid.
 
-    - reject: refuse a 1.2 RepeatEntry
+   - reject: refuse a 1.2 RepeatEntry
 
-    - count-all: Count is the number of appearances
+   - count-all: Count is the number of appearances
 
-    - count-extra: Count is repeats after the first
+   - count-extra: Count is repeats after the first
 
-    Decided: decision 56: older documents use the existing open point named
-    under Related issue, with its readings. (the user, 2026-12-17)
+   Decided: decision 56: older documents use the existing open point named
+   under Related issue, with its readings. (the user, 2026-12-17)
 
-    Related issue: `contradictory 15 <xtce-issues.html#contradictory-15>`__.
+   Related issue: `contradictory 15 <xtce-issues.html#contradictory-15>`__.
 
-11. .. _v1213-082:
+10. .. _v1213-082:
 
     **1213-082** ``.../RepeatEntry/Offset`` (in ``IntegerValueType``); 1.2 line
     5204, 1.3 line 5559.
@@ -6556,7 +6535,7 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `contradictory 16 <xtce-issues.html#contradictory-16>`__.
 
-12. .. _v1213-091:
+11. .. _v1213-091:
 
     **1213-091** ``.../ArgumentAssignment/@argumentName`` (in
     ``ArgumentAssignmentType``); 1.2 line 1320, 1.3 line 1357.
@@ -6571,7 +6550,7 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `undefined 60 <xtce-issues.html#undefined-60>`__ (related).
 
-13. .. _v1213-093:
+12. .. _v1213-093:
 
     **1213-093** ``.../Argument/@initialValue`` (in ``ArgumentType``), and 1
     other places; 1.2 line 1630, 1.3 line 1689.
@@ -6592,7 +6571,7 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `undefined 53 <xtce-issues.html#undefined-53>`__.
 
-14. .. _v1213-094:
+13. .. _v1213-094:
 
     **1213-094** ``.../ArgumentRefEntry/@argumentRef`` (in
     ``ArgumentArgumentRefEntryType``), and 1 other places; 1.2 line 228, 1.3
@@ -6606,7 +6585,7 @@ Open points (category iii), 1.2-1.3
 
     Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)
 
-15. .. _v1213-105:
+14. .. _v1213-105:
 
     **1213-105** ``.../Derivation/ThisParameterOperand``; 1.2 line 2721, 1.3
     line 5290.
@@ -6629,7 +6608,7 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 
-16. .. _v1213-141:
+15. .. _v1213-141:
 
     **1213-141** ``.../ContextAlarmList/ContextAlarm`` (in
     ``BinaryContextAlarmType``), and 3 other places; 1.2 line 5498, 1.3 line
@@ -6657,7 +6636,7 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-17. .. _v1213-148:
+16. .. _v1213-148:
 
     **1213-148** ``.../ContextAlarmList/ContextAlarm`` (in
     ``EnumerationContextAlarmType``); 1.2 line 930, 1.3 line 967.
@@ -6684,7 +6663,7 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-18. .. _v1213-157:
+17. .. _v1213-157:
 
     **1213-157** ``.../ContextAlarmList/ContextAlarm`` (in
     ``NumericContextAlarmType``); 1.2 line 989, 1.3 line 1026.
@@ -6711,7 +6690,7 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-19. .. _v1213-175:
+18. .. _v1213-175:
 
     **1213-175** ``.../FixedFrameStream/ServiceRef`` (in ``ServiceRefType``);
     1.2 line 2844, 1.3 line 2987.
@@ -7024,14 +7003,28 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that a non-zero bitsFromReference skips bits from the reference
     point; that was already what the attribute did.
 
-21. .. _v1213-025:
+21. .. _v1213-024:
+
+    **1213-024** ``.../CRC/@direction`` (in ``CRCType``); 1.3 line 3955.
+
+    1.3 adds the CRC's direction attribute. tcs-xtce's crc-direction readings
+    differ only where a document writes direction together with reflectData; a
+    1.2 CRC can never have direction, so every reading computes it as 1.2
+    meant.
+
+    Decided: decision 3: no open point; the same meaning. (the user,
+    2026-12-17)
+
+    Related issue: `undefined 51 <xtce-issues.html#undefined-51>`__.
+
+22. .. _v1213-025:
 
     **1213-025** ``.../CRC/@parameterRef`` (in ``CRCType``); 1.3 line 3970.
 
     1.3 adds an optional parameterRef naming the parameter holding the CRC; its
     absence means no link, as in 1.2.
 
-22. .. _v1213-026:
+23. .. _v1213-026:
 
     **1213-026** ``.../CRC/@reference`` (in ``CRCType``), and 2 other places;
     1.2 line 3750, 1.3 line 3965.
@@ -7039,7 +7032,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that the checked bits may be counted from the start or end of the
     container; that only explains the existing reference attribute.
 
-23. .. _v1213-027:
+24. .. _v1213-027:
 
     **1213-027** ``.../CRC/@reflectData`` (in ``CRCType``); 1.2 line 3747, 1.3
     line 3945.
@@ -7050,7 +7043,7 @@ Same meaning (category i), 1.2-1.3
 
     Related issue: `ambiguous 11 <xtce-issues.html#ambiguous-11>`__.
 
-24. .. _v1213-028:
+25. .. _v1213-028:
 
     **1213-028** ``.../CRC/@reflectRemainder`` (in ``CRCType``); 1.2 line 3748,
     1.3 line 3950.
@@ -7061,7 +7054,7 @@ Same meaning (category i), 1.2-1.3
 
     Related issue: `ambiguous 11 <xtce-issues.html#ambiguous-11>`__.
 
-25. .. _v1213-030:
+26. .. _v1213-030:
 
     **1213-030** ``.../CRC/@width`` (in ``CRCType``); 1.2 line 3746, 1.3 line
     3940.
@@ -7069,14 +7062,14 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that a CRC's width is the shift-register size, not necessarily the
     parameter's size; that explains the existing attribute.
 
-26. .. _v1213-031:
+27. .. _v1213-031:
 
     **1213-031** ``.../CRC/FinalXOR``; 1.2 line 3744, 1.3 line 3934.
 
     1.3 adds a description of FinalXOR as a hexadecimal value applied to the
     final register; no change in meaning.
 
-27. .. _v1213-032:
+28. .. _v1213-032:
 
     **1213-032** ``.../CRC/InitRemainder``; 1.2 line 3743, 1.3 line 3929.
 
@@ -7085,7 +7078,7 @@ Same meaning (category i), 1.2-1.3
 
     Related issue: `ambiguous 21 <xtce-issues.html#ambiguous-21>`__.
 
-28. .. _v1213-033:
+29. .. _v1213-033:
 
     **1213-033** ``.../CRC/Polynomial``; 1.2 line 3742, 1.3 line 3924.
 
@@ -7094,7 +7087,7 @@ Same meaning (category i), 1.2-1.3
 
     Related issue: `contradictory 59 <xtce-issues.html#contradictory-59>`__.
 
-29. .. _v1213-034:
+30. .. _v1213-034:
 
     **1213-034** ``.../ErrorDetectCorrect/Checksum`` (in ``ChecksumType``); 1.2
     line 4546, 1.3 line 4825.
@@ -7102,7 +7095,7 @@ Same meaning (category i), 1.2-1.3
     1.3 rewords the Checksum description to mention hash functions and
     container coverage; no change in meaning.
 
-30. .. _v1213-036:
+31. .. _v1213-036:
 
     **1213-036** ``.../Checksum/@hashSizeInBits`` (in ``ChecksumType``); 1.2
     line 2418, 1.3 line 2536.
@@ -7110,14 +7103,14 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that the hash's internal size may exceed the stored value's size;
     that explains the existing hashSizeInBits.
 
-31. .. _v1213-037:
+32. .. _v1213-037:
 
     **1213-037** ``.../Checksum/@name`` (in ``ChecksumType``); 1.2 line 2391,
     1.3 line 2509.
 
     Wording fix to the description of the checksum name list.
 
-32. .. _v1213-038:
+33. .. _v1213-038:
 
     **1213-038** ``.../Checksum/@name=custom`` (in ``ChecksumType``); 1.2 line
     2391, 1.3 line 2509.
@@ -7125,7 +7118,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that a custom checksum is documented in InputAlgorithm; no change
     in meaning.
 
-33. .. _v1213-039:
+34. .. _v1213-039:
 
     **1213-039** ``.../Checksum/@parameterRef`` (in ``ChecksumType``); 1.3 line
     2541.
@@ -7133,7 +7126,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds an optional parameterRef to Checksum; its absence means no link,
     as in 1.2.
 
-34. .. _v1213-040:
+35. .. _v1213-040:
 
     **1213-040** ``.../Checksum/InputAlgorithm`` (in ``InputAlgorithmType``);
     1.2 line 2383, 1.3 line 2493.
@@ -7141,7 +7134,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that InputAlgorithm is for an algorithm not otherwise enumerated;
     no change in meaning.
 
-35. .. _v1213-041:
+36. .. _v1213-041:
 
     **1213-041** ``.../ErrorDetectCorrect/Parity`` (in ``ParityType``); 1.2
     line 4548, 1.3 line 4840.
@@ -7152,7 +7145,7 @@ Same meaning (category i), 1.2-1.3
 
     Related issue: `contradictory 14 <xtce-issues.html#contradictory-14>`__.
 
-36. .. _v1213-043:
+37. .. _v1213-043:
 
     **1213-043** ``.../Parity/@bitsFromReference`` (in ``ParityType``); 1.2
     line 3966, 1.3 line 4206.
@@ -7160,7 +7153,7 @@ Same meaning (category i), 1.2-1.3
     Parity's bitsFromReference goes from required to optional; every 1.2
     document already gives it.
 
-37. .. _v1213-044:
+38. .. _v1213-044:
 
     **1213-044** ``.../Parity/@parameterRef`` (in ``ParityType``); 1.3 line
     4216.
@@ -7168,21 +7161,21 @@ Same meaning (category i), 1.2-1.3
     1.3 adds an optional parameterRef to Parity; its absence means no link, as
     in 1.2.
 
-38. .. _v1213-045:
+39. .. _v1213-045:
 
     **1213-045** ``.../Parity/@type`` (in ``ParityType``); 1.2 line 3965, 1.3
     line 4201.
 
     1.3 adds a short description of the parity type; no change in meaning.
 
-39. .. _v1213-046:
+40. .. _v1213-046:
 
     **1213-046** ``.../ErrorDetectCorrect/XOR`` (in
     ``ErrorDetectCorrectType``); 1.3 line 4835.
 
     1.3 adds an XOR check, which a 1.2 document cannot contain.
 
-40. .. _v1213-051:
+41. .. _v1213-051:
 
     **1213-051** ``.../FloatDataEncoding/ContextCalibratorList`` (in
     ``ContextCalibratorListType``), and 1 other places; 1.2 line 3822, 1.3 line
@@ -7191,7 +7184,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that the first matching context calibrator takes precedence; 1.2's
     list type already said the first match decides.
 
-41. .. _v1213-052:
+42. .. _v1213-052:
 
     **1213-052** ``.../ContextCalibrator/ContextMatch`` (in
     ``ContextMatchType``); 1.2 line 4438, 1.3 line 4712.
@@ -7202,7 +7195,7 @@ Same meaning (category i), 1.2-1.3
 
     Related issue: `contradictory 13 <xtce-issues.html#contradictory-13>`__.
 
-42. .. _v1213-054:
+43. .. _v1213-054:
 
     **1213-054** ``.../AggregateArgumentType/@initialValue`` (in
     ``AggregateArgumentType``), and 1 other places; 1.3 line 3176.
@@ -7210,7 +7203,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds an optional JSON initialValue to AggregateArgumentType; an older
     type without one means the same.
 
-43. .. _v1213-056:
+44. .. _v1213-056:
 
     **1213-056** ``.../Member/@typeRef`` (in ``MemberType``); 1.2 line 3524,
     1.3 line 3677.
@@ -7219,7 +7212,7 @@ Same meaning (category i), 1.2-1.3
     1.2 name could hold); every reference that could resolve in 1.2 is still
     accepted and means the same.
 
-44. .. _v1213-057:
+45. .. _v1213-057:
 
     **1213-057** ``.../ArrayArgumentType/@arrayTypeRef`` (in
     ``ArrayArgumentType``), and 1 other places; 1.2 line 3042, 1.3 line 3190.
@@ -7228,7 +7221,7 @@ Same meaning (category i), 1.2-1.3
     1.2 name could hold); every reference that could resolve in 1.2 is still
     accepted and means the same.
 
-45. .. _v1213-058:
+46. .. _v1213-058:
 
     **1213-058** ``.../ArrayArgumentType/@initialValue`` (in
     ``ArrayArgumentType``), and 1 other places; 1.3 line 3195.
@@ -7236,7 +7229,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds an optional JSON initialValue to ArrayArgumentType; an older type
     without one means the same.
 
-46. .. _v1213-059:
+47. .. _v1213-059:
 
     **1213-059** ``.../ArgumentInstanceRef/@argumentRef`` (in
     ``ArgumentInstanceRefType``); 1.2 line 1504, 1.3 line 1551.
@@ -7244,7 +7237,7 @@ Same meaning (category i), 1.2-1.3
     The argumentRef pattern widens from a plain name to also allow array
     indices and member paths; every 1.2 value still means the same argument.
 
-47. .. _v1213-060:
+48. .. _v1213-060:
 
     **1213-060** ``.../CustomAlgorithm/InputSet`` (in
     ``ArgumentInputSetType``); 1.2 line 1474, 1.3 line 1516.
@@ -7252,7 +7245,7 @@ Same meaning (category i), 1.2-1.3
     1.3 lets an argument algorithm's InputSet hold a Constant; older documents
     cannot, and mean the same.
 
-48. .. _v1213-061:
+49. .. _v1213-061:
 
     **1213-061** ``.../InputSet/Constant`` (in ``ArgumentInputSetType``); 1.3
     line 1540.
@@ -7260,28 +7253,28 @@ Same meaning (category i), 1.2-1.3
     Constant added to ArgumentInputSet in 1.3; nothing in an older document
     changes.
 
-49. .. _v1213-062:
+50. .. _v1213-062:
 
     **1213-062** ``.../Unit/@form=calibrated`` (in ``UnitType``); 1.2 line
     5302, 1.3 line 5662.
 
     1.3 adds a description of unit form calibrated; no change in meaning.
 
-50. .. _v1213-063:
+51. .. _v1213-063:
 
     **1213-063** ``.../Unit/@form=raw`` (in ``UnitType``); 1.2 line 5302, 1.3
     line 5662.
 
     1.3 adds a description of unit form raw; no change in meaning.
 
-51. .. _v1213-064:
+52. .. _v1213-064:
 
     **1213-064** ``.../Unit/@form=uncalibrated`` (in ``UnitType``); 1.2 line
     5302, 1.3 line 5662.
 
     1.3 adds a description of unit form uncalibrated; no change in meaning.
 
-52. .. _v1213-068:
+53. .. _v1213-068:
 
     **1213-068** ``.../ArgumentTypeSet/RelativeTimeAgumentType`` (in
     ``ArgumentTypeSetType``); 1.2 line 160, 1.3 line 197.
@@ -7289,14 +7282,14 @@ Same meaning (category i), 1.2-1.3
     The misspelled RelativeTimeAgumentType element is renamed
     RelativeTimeArgumentType; same content and meaning.
 
-53. .. _v1213-069:
+54. .. _v1213-069:
 
     **1213-069** ``.../StringArgumentType/@characterWidth`` (in
     ``StringArgumentType``), and 1 other places; 1.2 line 3581, 1.3 line 3734.
 
     1.3 adds a 32-bit characterWidth; older values 8 and 16 mean the same.
 
-54. .. _v1213-070:
+55. .. _v1213-070:
 
     **1213-070** ``.../StringArgumentType/@characterWidth`` (in
     ``StringArgumentType``), and 1 other places; 1.2 line 3581, 1.3 line 3734.
@@ -7304,7 +7297,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds that characterWidth is an optional sizing hint; no change in
     decoded meaning.
 
-55. .. _v1213-071:
+56. .. _v1213-071:
 
     **1213-071** ``.../CommandContainer/@idlePattern`` (in
     ``SequenceContainerType``); 1.2 line 627, 1.3 line 664.
@@ -7314,7 +7307,7 @@ Same meaning (category i), 1.2-1.3
     Related issue: `contradictory 21 <xtce-issues.html#contradictory-21>`__
     (related, not version-specific).
 
-56. .. _v1213-072:
+57. .. _v1213-072:
 
     **1213-072** ``.../CommandContainer/BinaryEncoding`` (in
     ``ContainerBinaryDataEncodingType``); 1.2 line 3695, 1.3 line 3892.
@@ -7322,7 +7315,7 @@ Same meaning (category i), 1.2-1.3
     1.3 rewords the command container's BinaryEncoding description to name the
     container; no change in meaning.
 
-57. .. _v1213-075:
+58. .. _v1213-075:
 
     **1213-075** ``.../CommandContainer/BinaryEncoding`` (in
     ``ContainerBinaryDataEncodingType``); 1.2 line 435, 1.3 line 472.
@@ -7330,7 +7323,7 @@ Same meaning (category i), 1.2-1.3
     A container's BinaryEncoding needs SizeInBits in 1.2 but not in 1.3; every
     1.2 form remains valid with the same meaning.
 
-58. .. _v1213-076:
+59. .. _v1213-076:
 
     **1213-076** ``.../BinaryEncoding/ErrorDetectCorrect`` (in
     ``ErrorDetectCorrectType``); 1.2 line 3757, 1.3 line 3897.
@@ -7338,7 +7331,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds a description of ErrorDetectCorrect in a container's binary
     encoding; no change in meaning.
 
-59. .. _v1213-078:
+60. .. _v1213-078:
 
     **1213-078** ``.../BinaryEncoding/SizeInBits`` (in ``IntegerValueType``);
     1.2 line 3702, 1.3 line 3902.
@@ -7346,7 +7339,7 @@ Same meaning (category i), 1.2-1.3
     1.3 rewords the container's SizeInBits to say it forces a fixed container
     length; that explains what it already did.
 
-60. .. _v1213-083:
+61. .. _v1213-083:
 
     **1213-083** ``.../TimeAssociation/@unit`` (in ``TimeAssociationType``);
     1.2 line 1252, 1.3 line 1289.
@@ -7354,7 +7347,7 @@ Same meaning (category i), 1.2-1.3
     TimeAssociation unit's default is si\_second in 1.2 and seconds in 1.3, the
     same unit.
 
-61. .. _v1213-085:
+62. .. _v1213-085:
 
     **1213-085** ``.../TimeAssociation/@unit`` (in ``TimeAssociationType``);
     1.2 line 1252, 1.3 line 1289.
@@ -7363,7 +7356,7 @@ Same meaning (category i), 1.2-1.3
     si\_second to seconds, the same unit (the enumeration's respelling is a
     separate item).
 
-62. .. _v1213-086:
+63. .. _v1213-086:
 
     **1213-086** ``.../StreamSegmentEntry/@streamRef`` (in
     ``StreamSegmentEntryType``), and 3 other places; 1.2 line 723, 1.3 line
@@ -7373,7 +7366,7 @@ Same meaning (category i), 1.2-1.3
     1.2 name could hold); every reference that could resolve in 1.2 is still
     accepted and means the same.
 
-63. .. _v1213-087:
+64. .. _v1213-087:
 
     **1213-087** ``.../MetaCommandStep/@metaCommandRef`` (in
     ``MetaCommandStepType``), and 1 other places; 1.2 line 1971, 1.3 line 2035.
@@ -7382,7 +7375,7 @@ Same meaning (category i), 1.2-1.3
     1.2 name could hold); every reference that could resolve in 1.2 is still
     accepted and means the same.
 
-64. .. _v1213-088:
+65. .. _v1213-088:
 
     **1213-088** ``.../MetaCommandStepList/MetaCommandStep`` (in
     ``MetaCommandStepType``); 1.2 line 1957, 1.3 line 2021.
@@ -7390,7 +7383,7 @@ Same meaning (category i), 1.2-1.3
     MetaCommandStep's child list names ArgumentAssigmentList in 1.2 and
     ArgumentAssignmentList in 1.3; a spelling fix (see 1213-089).
 
-65. .. _v1213-089:
+66. .. _v1213-089:
 
     **1213-089** ``.../MetaCommandStep/ArgumentAssigmentList`` (in
     ``MetaCommandStepType``); 1.2 line 1957, 1.3 line 2021.
@@ -7401,7 +7394,7 @@ Same meaning (category i), 1.2-1.3
     Related issue: `contradictory 24 <xtce-issues.html#contradictory-24>`__
     (related, not version-specific).
 
-66. .. _v1213-092:
+67. .. _v1213-092:
 
     **1213-092** ``.../Argument/@argumentTypeRef`` (in ``ArgumentType``); 1.2
     line 1625, 1.3 line 1684.
@@ -7410,7 +7403,7 @@ Same meaning (category i), 1.2-1.3
     1.2 name could hold); every reference that could resolve in 1.2 is still
     accepted and means the same.
 
-67. .. _v1213-095:
+68. .. _v1213-095:
 
     **1213-095** ``.../ContextSignificanceList/ContextSignificance`` (in
     ``ContextSignificanceType``); 1.2 line 2133, 1.3 line 2197.
@@ -7418,7 +7411,7 @@ Same meaning (category i), 1.2-1.3
     1.3 rewords ContextSignificance to say the first matching context overrides
     the default; 1.2's list type already said so.
 
-68. .. _v1213-096:
+69. .. _v1213-096:
 
     **1213-096** ``.../Significance/@spaceSystemAtRisk`` (in
     ``SignificanceType``); 1.2 line 2056, 1.3 line 2120.
@@ -7427,7 +7420,7 @@ Same meaning (category i), 1.2-1.3
     1.2 name could hold); every reference that could resolve in 1.2 is still
     accepted and means the same.
 
-69. .. _v1213-097:
+70. .. _v1213-097:
 
     **1213-097** ``.../Interlock/@scopeToSpaceSystem`` (in ``InterlockType``);
     1.2 line 2168, 1.3 line 2232.
@@ -7436,7 +7429,7 @@ Same meaning (category i), 1.2-1.3
     1.2 name could hold); every reference that could resolve in 1.2 is still
     accepted and means the same.
 
-70. .. _v1213-098:
+71. .. _v1213-098:
 
     **1213-098** ``.../ParameterToSet/Derivation`` (in
     ``ArgumentMathOperationType``); 1.2 line 2197, 1.3 line 2261.
@@ -7446,7 +7439,7 @@ Same meaning (category i), 1.2-1.3
     documentation change itself alters no meaning (the type change is its own
     item).
 
-71. .. _v1213-100:
+72. .. _v1213-100:
 
     **1213-100** ``.../Derivation/@name`` (in ``ArgumentMathOperationType``);
     1.2 line 2659.
@@ -7454,7 +7447,7 @@ Same meaning (category i), 1.2-1.3
     *Descriptive.* ParameterToSet's Derivation loses its optional name in 1.3,
     as it is no longer a calibrator type.
 
-72. .. _v1213-101:
+73. .. _v1213-101:
 
     **1213-101** ``.../Derivation/@shortDescription`` (in
     ``ArgumentMathOperationType``); 1.2 line 2664.
@@ -7462,7 +7455,7 @@ Same meaning (category i), 1.2-1.3
     *Descriptive.* ParameterToSet's Derivation loses its optional
     shortDescription in 1.3.
 
-73. .. _v1213-102:
+74. .. _v1213-102:
 
     **1213-102** ``.../ParameterToSet/Derivation`` (in
     ``ArgumentMathOperationType``); 1.2 line 2197, 1.3 line 2261.
@@ -7471,14 +7464,14 @@ Same meaning (category i), 1.2-1.3
     ArgumentInstanceRefOperand in 1.3; the operand list of an older document
     means the same.
 
-74. .. _v1213-103:
+75. .. _v1213-103:
 
     **1213-103** ``.../Derivation/AncillaryDataSet`` (in
     ``ArgumentMathOperationType``); 1.2 line 2653.
 
     *Descriptive.* Derivation's AncillaryDataSet is gone in 1.3.
 
-75. .. _v1213-104:
+76. .. _v1213-104:
 
     **1213-104** ``.../Derivation/ArgumentInstanceRefOperand`` (in
     ``ArgumentMathOperationType``); 1.3 line 5305.
@@ -7486,14 +7479,14 @@ Same meaning (category i), 1.2-1.3
     1.3 adds ArgumentInstanceRefOperand to Derivation; an older document cannot
     use it.
 
-76. .. _v1213-106:
+77. .. _v1213-106:
 
     **1213-106** ``.../TransmissionConstraintList/TransmissionConstraint`` (in
     ``TransmissionConstraintType``); 1.2 line 2323, 1.3 line 2397.
 
     1.3 adds a description of TransmissionConstraint; no change in meaning.
 
-77. .. _v1213-107:
+78. .. _v1213-107:
 
     **1213-107** ``.../TransmissionConstraintList/TransmissionConstraint`` (in
     ``TransmissionConstraintType``); 1.2 line 2323, 1.3 line 2397.
@@ -7501,7 +7494,7 @@ Same meaning (category i), 1.2-1.3
     TransmissionConstraint gains an optional ArgumentRestrictionList in 1.3;
     without one the constraint applies whatever the arguments, as in 1.2.
 
-78. .. _v1213-108:
+79. .. _v1213-108:
 
     **1213-108** ``.../TransmissionConstraint/ArgumentRestrictionList`` (in
     ``TransmissionConstraintType``); 1.3 line 2372.
@@ -7509,14 +7502,14 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to TransmissionConstraint; its absence means
     no restriction.
 
-79. .. _v1213-109:
+80. .. _v1213-109:
 
     **1213-109** ``.../MetaCommand/VerifierSet`` (in ``VerifierSetType``); 1.2
     line 2342, 1.3 line 2420.
 
     Spelling fix in the verifier set description.
 
-80. .. _v1213-110:
+81. .. _v1213-110:
 
     **1213-110** ``.../VerifierSet/AcceptedVerifier`` (in
     ``AcceptedVerifierType``); 1.2 line 2350, 1.3 line 2440.
@@ -7524,7 +7517,7 @@ Same meaning (category i), 1.2-1.3
     The accepting party is now called the destination rather than the
     SpaceSystem; same meaning.
 
-81. .. _v1213-112:
+82. .. _v1213-112:
 
     **1213-112** ``.../VerifierSet/AcceptedVerifier`` (in
     ``AcceptedVerifierType``), and 4 other places; 1.2 line 2350, 1.3 line
@@ -7533,7 +7526,7 @@ Same meaning (category i), 1.2-1.3
     AcceptedVerifier's content gains an optional ArgumentRestrictionList in
     1.3; without it the verifier applies for all argument values, as in 1.2.
 
-82. .. _v1213-113:
+83. .. _v1213-113:
 
     **1213-113** ``.../AcceptedVerifier/ArgumentRestrictionList`` (in
     ``AcceptedVerifierType``); 1.3 line 1941.
@@ -7541,7 +7534,7 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to AcceptedVerifier; its absence means the
     verifier is not restricted, as in 1.2.
 
-83. .. _v1213-115:
+84. .. _v1213-115:
 
     **1213-115** ``.../VerifierSet/CompleteVerifier`` (in
     ``CompleteVerifierType``); 1.2 line 2353, 1.3 line 2455.
@@ -7549,7 +7542,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds a note that some verifiers may not take part because of an
     argument restriction; no change in meaning.
 
-84. .. _v1213-117:
+85. .. _v1213-117:
 
     **1213-117** ``.../VerifierSet/CompleteVerifier`` (in
     ``CompleteVerifierType``), and 1 other places; 1.2 line 2353, 1.3 line
@@ -7558,7 +7551,7 @@ Same meaning (category i), 1.2-1.3
     CompleteVerifier's content gains an optional ArgumentRestrictionList in
     1.3; without it the verifier applies for all argument values, as in 1.2.
 
-85. .. _v1213-118:
+86. .. _v1213-118:
 
     **1213-118** ``.../CompleteVerifier/ArgumentRestrictionList`` (in
     ``CompleteVerifierType``); 1.3 line 1941.
@@ -7566,7 +7559,7 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to CompleteVerifier; its absence means the
     verifier is not restricted, as in 1.2.
 
-86. .. _v1213-119:
+87. .. _v1213-119:
 
     **1213-119** ``.../VerifierSet/ExecutionVerifier`` (in
     ``ExecutionVerifierType``); 1.2 line 2352, 1.3 line 2450.
@@ -7574,7 +7567,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds a description of the execution verifier and its progress element;
     no change in meaning.
 
-87. .. _v1213-120:
+88. .. _v1213-120:
 
     **1213-120** ``.../VerifierSet/ExecutionVerifier`` (in
     ``ExecutionVerifierType``); 1.2 line 2352, 1.3 line 2450.
@@ -7582,7 +7575,7 @@ Same meaning (category i), 1.2-1.3
     ExecutionVerifier's content gains an optional ArgumentRestrictionList in
     1.3; without it the verifier applies for all argument values, as in 1.2.
 
-88. .. _v1213-121:
+89. .. _v1213-121:
 
     **1213-121** ``.../ExecutionVerifier/ArgumentRestrictionList`` (in
     ``ExecutionVerifierType``); 1.3 line 1941.
@@ -7590,7 +7583,7 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to ExecutionVerifier; its absence means the
     verifier is not restricted, as in 1.2.
 
-89. .. _v1213-122:
+90. .. _v1213-122:
 
     **1213-122** ``.../VerifierSet/FailedVerifier`` (in
     ``FailedVerifierType``); 1.2 line 2354, 1.3 line 2460.
@@ -7598,7 +7591,7 @@ Same meaning (category i), 1.2-1.3
     1.3 adds a description of FailedVerifier and timeToWait; no change in
     meaning.
 
-90. .. _v1213-123:
+91. .. _v1213-123:
 
     **1213-123** ``.../FailedVerifier/ArgumentRestrictionList`` (in
     ``FailedVerifierType``); 1.3 line 1941.
@@ -7606,7 +7599,7 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to FailedVerifier; its absence means the
     verifier is not restricted, as in 1.2.
 
-91. .. _v1213-124:
+92. .. _v1213-124:
 
     **1213-124** ``.../VerifierSet/QueuedVerifier`` (in
     ``QueuedVerifierType``); 1.2 line 2351, 1.3 line 2445.
@@ -7614,7 +7607,7 @@ Same meaning (category i), 1.2-1.3
     The scheduling party is now called the destination rather than the
     SpaceSystem; same meaning.
 
-92. .. _v1213-126:
+93. .. _v1213-126:
 
     **1213-126** ``.../QueuedVerifier/ArgumentRestrictionList`` (in
     ``QueuedVerifierType``); 1.3 line 1941.
@@ -7622,7 +7615,7 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to QueuedVerifier; its absence means the
     verifier is not restricted, as in 1.2.
 
-93. .. _v1213-127:
+94. .. _v1213-127:
 
     **1213-127** ``.../VerifierSet/ReceivedVerifier`` (in
     ``ReceivedVerifierType``); 1.2 line 2349, 1.3 line 2435.
@@ -7630,7 +7623,7 @@ Same meaning (category i), 1.2-1.3
     The receiving party is now called the destination rather than the
     SpaceSystem; same meaning.
 
-94. .. _v1213-129:
+95. .. _v1213-129:
 
     **1213-129** ``.../ReceivedVerifier/ArgumentRestrictionList`` (in
     ``ReceivedVerifierType``); 1.3 line 1941.
@@ -7638,7 +7631,7 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to ReceivedVerifier; its absence means the
     verifier is not restricted, as in 1.2.
 
-95. .. _v1213-130:
+96. .. _v1213-130:
 
     **1213-130** ``.../VerifierSet/SentFromRangeVerifier`` (in
     ``SentFromRangeVerifierType``); 1.2 line 2348, 1.3 line 2430.
@@ -7646,7 +7639,7 @@ Same meaning (category i), 1.2-1.3
     The note that this verifier comes from outside the spacecraft is softened
     from 'obviously' to 'typically'; no change in decoding or verification.
 
-96. .. _v1213-132:
+97. .. _v1213-132:
 
     **1213-132** ``.../SentFromRangeVerifier/ArgumentRestrictionList`` (in
     ``SentFromRangeVerifierType``); 1.3 line 1941.
@@ -7654,7 +7647,7 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to SentFromRangeVerifier; its absence means
     the verifier is not restricted, as in 1.2.
 
-97. .. _v1213-133:
+98. .. _v1213-133:
 
     **1213-133** ``.../VerifierSet/TransferredToRangeVerifier`` (in
     ``TransferredToRangeVerifierType``); 1.2 line 2347, 1.3 line 2425.
@@ -7662,7 +7655,7 @@ Same meaning (category i), 1.2-1.3
     The note that this verifier comes from outside the spacecraft is softened
     from 'obviously' to 'typically'; no change in decoding or verification.
 
-98. .. _v1213-135:
+99. .. _v1213-135:
 
     **1213-135** ``.../TransferredToRangeVerifier/ArgumentRestrictionList`` (in
     ``TransferredToRangeVerifierType``); 1.3 line 1941.
@@ -7670,16 +7663,16 @@ Same meaning (category i), 1.2-1.3
     ArgumentRestrictionList added to TransferredToRangeVerifier; its absence
     means the verifier is not restricted, as in 1.2.
 
-99. .. _v1213-136:
+100. .. _v1213-136:
 
-    **1213-136** ``.../MetaCommandSet/MetaCommandRef``; 1.2 line 1940, 1.3 line
-    2004.
+     **1213-136** ``.../MetaCommandSet/MetaCommandRef``; 1.2 line 1940, 1.3
+     line 2004.
 
-    The reference pattern changes form and shuts out spaces and tabs (which no
-    1.2 name could hold); every reference that could resolve in 1.2 is still
-    accepted and means the same.
+     The reference pattern changes form and shuts out spaces and tabs (which no
+     1.2 name could hold); every reference that could resolve in 1.2 is still
+     accepted and means the same.
 
-100. .. _v1213-138:
+101. .. _v1213-138:
 
      **1213-138** ``.../Parameter/@parameterTypeRef`` (in ``ParameterType``);
      1.2 line 1062, 1.3 line 1099.
@@ -7688,7 +7681,7 @@ Same meaning (category i), 1.2-1.3
      1.2 name could hold); every reference that could resolve in 1.2 is still
      accepted and means the same.
 
-101. .. _v1213-139:
+102. .. _v1213-139:
 
      **1213-139** ``.../ParameterTypeSet/BinaryParameterType`` (in
      ``BinaryParameterType``); 1.2 line 1096, 1.3 line 1133.
@@ -7696,7 +7689,7 @@ Same meaning (category i), 1.2-1.3
      BinaryParameterType's BinaryContextAlarmList child is called
      ContextAlarmList in 1.3 (see 1213-140).
 
-102. .. _v1213-140:
+103. .. _v1213-140:
 
      **1213-140** ``.../BinaryParameterType/BinaryContextAlarmList`` (in
      ``BinaryParameterType``); 1.2 line 1096, 1.3 line 1133.
@@ -7704,7 +7697,7 @@ Same meaning (category i), 1.2-1.3
      BinaryContextAlarmList is renamed ContextAlarmList for binary parameter
      types; same content.
 
-103. .. _v1213-142:
+104. .. _v1213-142:
 
      **1213-142** ``.../ContextAlarm/@disabled`` (in
      ``BinaryContextAlarmType``), and 11 other places; 1.3 line 5827.
@@ -7715,7 +7708,7 @@ Same meaning (category i), 1.2-1.3
      Related issue: `ambiguous 14 <xtce-issues.html#ambiguous-14>`__ (related,
      1.3 only).
 
-104. .. _v1213-144:
+105. .. _v1213-144:
 
      **1213-144** ``.../ContextAlarmList/ContextAlarm`` (in
      ``BinaryContextAlarmType``), and 1 other places; 1.2 line 5498, 1.3 line
@@ -7724,7 +7717,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-105. .. _v1213-145:
+106. .. _v1213-145:
 
      **1213-145** ``.../BinaryParameterType/DefaultAlarm`` (in
      ``BinaryAlarmType``), and 1 other places; 1.2 line 869, 1.3 line 906.
@@ -7732,7 +7725,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-106. .. _v1213-147:
+107. .. _v1213-147:
 
      **1213-147** ``.../BooleanParameterType/ContextAlarmList`` (in
      ``BooleanContextAlarmListType``); 1.2 line 5519, 1.3 line 5906.
@@ -7740,7 +7733,7 @@ Same meaning (category i), 1.2-1.3
      1.3 adds a description of the boolean context alarm list; no change in
      meaning.
 
-107. .. _v1213-149:
+108. .. _v1213-149:
 
      **1213-149** ``.../ContextAlarm/@defaultAlarmLevel=critical`` (in
      ``EnumerationContextAlarmType``), and 6 other places; 1.2 line 5673, 1.3
@@ -7750,7 +7743,7 @@ Same meaning (category i), 1.2-1.3
 
      Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
-108. .. _v1213-150:
+109. .. _v1213-150:
 
      **1213-150** ``.../ContextAlarm/@defaultAlarmLevel=distress`` (in
      ``EnumerationContextAlarmType``), and 6 other places; 1.2 line 5673, 1.3
@@ -7760,7 +7753,7 @@ Same meaning (category i), 1.2-1.3
 
      Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
-109. .. _v1213-151:
+110. .. _v1213-151:
 
      **1213-151** ``.../ContextAlarm/@defaultAlarmLevel=normal`` (in
      ``EnumerationContextAlarmType``), and 6 other places; 1.2 line 5673, 1.3
@@ -7768,7 +7761,7 @@ Same meaning (category i), 1.2-1.3
 
      1.3 adds a description of the normal alarm level; no change in meaning.
 
-110. .. _v1213-152:
+111. .. _v1213-152:
 
      **1213-152** ``.../ContextAlarm/@defaultAlarmLevel=severe`` (in
      ``EnumerationContextAlarmType``), and 6 other places; 1.2 line 5673, 1.3
@@ -7777,7 +7770,7 @@ Same meaning (category i), 1.2-1.3
      1.3 marks the severe alarm level deprecated but keeps it; an older
      document means the same.
 
-111. .. _v1213-153:
+112. .. _v1213-153:
 
      **1213-153** ``.../ContextAlarm/@defaultAlarmLevel=warning`` (in
      ``EnumerationContextAlarmType``), and 6 other places; 1.2 line 5673, 1.3
@@ -7785,7 +7778,7 @@ Same meaning (category i), 1.2-1.3
 
      1.3 adds a description of the warning alarm level; no change in meaning.
 
-112. .. _v1213-154:
+113. .. _v1213-154:
 
      **1213-154** ``.../ContextAlarm/@defaultAlarmLevel=watch`` (in
      ``EnumerationContextAlarmType``), and 6 other places; 1.2 line 5673, 1.3
@@ -7794,7 +7787,7 @@ Same meaning (category i), 1.2-1.3
      1.3 marks the watch alarm level deprecated but keeps it; an older document
      means the same.
 
-113. .. _v1213-155:
+114. .. _v1213-155:
 
      **1213-155** ``.../ContextAlarmList/ContextAlarm`` (in
      ``EnumerationContextAlarmType``); 1.2 line 930, 1.3 line 967.
@@ -7802,7 +7795,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-114. .. _v1213-156:
+115. .. _v1213-156:
 
      **1213-156** ``.../EnumeratedParameterType/DefaultAlarm`` (in
      ``EnumerationAlarmType``); 1.2 line 911, 1.3 line 948.
@@ -7810,7 +7803,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-115. .. _v1213-158:
+116. .. _v1213-158:
 
      **1213-158** ``.../ContextAlarmList/ContextAlarm`` (in
      ``NumericContextAlarmType``); 1.2 line 989, 1.3 line 1026.
@@ -7818,7 +7811,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-116. .. _v1213-159:
+117. .. _v1213-159:
 
      **1213-159** ``.../ContextAlarm/AlarmMultiRanges`` (in
      ``AlarmMultiRangesType``); 1.2 line 5452, 1.3 line 5835.
@@ -7829,7 +7822,7 @@ Same meaning (category i), 1.2-1.3
 
      Related issue: `ambiguous 13 <xtce-issues.html#ambiguous-13>`__.
 
-117. .. _v1213-160:
+118. .. _v1213-160:
 
      **1213-160** ``.../AlarmMultiRanges/Range`` (in ``MultiRangeType``); 1.2
      line 5459, 1.3 line 5842.
@@ -7839,7 +7832,7 @@ Same meaning (category i), 1.2-1.3
 
      Related issue: `ambiguous 13 <xtce-issues.html#ambiguous-13>`__.
 
-118. .. _v1213-161:
+119. .. _v1213-161:
 
      **1213-161** ``.../Range/@rangeForm`` (in ``MultiRangeType``), and 3 other
      places; 1.2 line 5742, 1.3 line 6160.
@@ -7850,7 +7843,7 @@ Same meaning (category i), 1.2-1.3
 
      Related issue: `ambiguous 13 <xtce-issues.html#ambiguous-13>`__.
 
-119. .. _v1213-162:
+120. .. _v1213-162:
 
      **1213-162** ``.../FloatParameterType/DefaultAlarm`` (in
      ``NumericAlarmType``); 1.2 line 944, 1.3 line 981.
@@ -7858,7 +7851,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-120. .. _v1213-163:
+121. .. _v1213-163:
 
      **1213-163** ``.../FloatParameterType/ValidRange``; 1.2 line 3409, 1.3
      line 3562.
@@ -7869,7 +7862,7 @@ Same meaning (category i), 1.2-1.3
 
      Related issue: `contradictory 34 <xtce-issues.html#contradictory-34>`__.
 
-121. .. _v1213-164:
+122. .. _v1213-164:
 
      **1213-164** ``.../IntegerParameterType/ValidRange``; 1.2 line 3482, 1.3
      line 3635.
@@ -7879,7 +7872,7 @@ Same meaning (category i), 1.2-1.3
 
      Related issue: `contradictory 34 <xtce-issues.html#contradictory-34>`__.
 
-122. .. _v1213-165:
+123. .. _v1213-165:
 
      **1213-165** ``.../RelativeTimeParameterType/ContextAlarmList`` (in
      ``TimeContextAlarmListType``); 1.2 line 5873, 1.3 line 6299.
@@ -7887,7 +7880,7 @@ Same meaning (category i), 1.2-1.3
      1.3 adds a description of the relative time context alarm list; no change
      in meaning.
 
-123. .. _v1213-166:
+124. .. _v1213-166:
 
      **1213-166** ``.../ContextAlarmList/ContextAlarm`` (in
      ``TimeContextAlarmType``); 1.2 line 5875, 1.3 line 6304.
@@ -7895,7 +7888,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-124. .. _v1213-168:
+125. .. _v1213-168:
 
      **1213-168** ``.../ChangePerSecondAlarmRanges/@timeUnits`` (in
      ``TimeAlarmRangesType``); 1.2 line 5869, 1.3 line 6291.
@@ -7903,7 +7896,7 @@ Same meaning (category i), 1.2-1.3
      1.3 documents timeUnits' default of seconds, which 1.2's schema already
      had.
 
-125. .. _v1213-169:
+126. .. _v1213-169:
 
      **1213-169** ``.../RelativeTimeParameterType/DefaultAlarm`` (in
      ``TimeAlarmType``); 1.2 line 1210, 1.3 line 1247.
@@ -7911,7 +7904,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-126. .. _v1213-170:
+127. .. _v1213-170:
 
      **1213-170** ``.../StringParameterType/ContextAlarmList`` (in
      ``StringContextAlarmListType``); 1.2 line 5837, 1.3 line 6255.
@@ -7919,7 +7912,7 @@ Same meaning (category i), 1.2-1.3
      1.3 corrects the string context alarm list's description, which 1.2 copied
      from the numeric one; no change in meaning.
 
-127. .. _v1213-171:
+128. .. _v1213-171:
 
      **1213-171** ``.../ContextAlarmList/ContextAlarm`` (in
      ``StringContextAlarmType``); 1.2 line 5842, 1.3 line 6260.
@@ -7927,7 +7920,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-128. .. _v1213-172:
+129. .. _v1213-172:
 
      **1213-172** ``.../StringParameterType/DefaultAlarm`` (in
      ``StringAlarmType``); 1.2 line 1189, 1.3 line 1226.
@@ -7935,7 +7928,7 @@ Same meaning (category i), 1.2-1.3
      A one-time sequence around the optional AlarmConditions/CustomAlarm choice
      is removed; the content accepted and its meaning are the same.
 
-129. .. _v1213-173:
+130. .. _v1213-173:
 
      **1213-173** ``.../CustomStream/@decodedStreamRef`` (in
      ``CustomStreamType``); 1.2 line 2814, 1.3 line 2957.
@@ -7944,7 +7937,7 @@ Same meaning (category i), 1.2-1.3
      1.2 name could hold); every reference that could resolve in 1.2 is still
      accepted and means the same.
 
-130. .. _v1213-174:
+131. .. _v1213-174:
 
      **1213-174** ``.../CustomStream/@encodedStreamRef`` (in
      ``CustomStreamType``); 1.2 line 2813, 1.3 line 2956.
@@ -7953,7 +7946,7 @@ Same meaning (category i), 1.2-1.3
      1.2 name could hold); every reference that could resolve in 1.2 is still
      accepted and means the same.
 
-131. .. _v1213-176:
+132. .. _v1213-176:
 
      **1213-176** ``.../ServiceRef/@serviceRef`` (in ``ServiceRefType``); 1.2
      line 5226, 1.3 line 5583.
@@ -7962,7 +7955,7 @@ Same meaning (category i), 1.2-1.3
      1.2 name could hold); every reference that could resolve in 1.2 is still
      accepted and means the same.
 
-132. .. _v1213-177:
+133. .. _v1213-177:
 
      **1213-177** ``.../MessageRef/@messageRef`` (in ``MessageRefType``); 1.2
      line 576, 1.3 line 613.
