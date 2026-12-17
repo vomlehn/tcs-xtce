@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 174] = [
+pub const ISSUES: [Issue; 175] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -424,6 +424,10 @@ pub const ISSUES: [Issue; 174] = [
         &["reject", "first", "runtime-error", "most-derived"],
         &["first"],
     ),
+    // A finite number in a document too large for a double, such as
+    // 1E400 (undefined 99): refused, or read as an infinity of its sign,
+    // as XML Schema 1.1 and IEEE 754's overflow do and tcs-xtce 0 read it.
+    was("double-overflow", &["reject", "infinity"], &["infinity"]),
     // A ContainerRefEntry to an abstract container others derive from
     // (contradictory 22): refused, or the abstract container's entries
     // and the first derived container in document order whose criteria
@@ -1156,6 +1160,32 @@ fn worded(
     format!(
         "{where_}: {what}. XTCE leaves how to read this open;{none} \
          --resolve-open {tag}:{by}: change the document{instead}"
+    )
+}
+
+/// Words the refusal of a finite number too large for a double, which
+/// `--resolve-open double-overflow:reject` gives (undefined 99).
+///
+/// # Arguments
+///
+/// * `where_` - What has the number, for the message.
+/// * `text`   - The number, as written.
+///
+/// # Returns
+///
+/// The message, naming the number, where it is, the largest double and
+/// the resolution that reads it as an infinity.
+pub(crate) fn double_overflow(where_: &str, text: &str) -> String {
+    rejection(
+        "double-overflow",
+        where_,
+        &format!(
+            "number {} is beyond {}, and XML Schema 1.0 doesn't say what \
+             such a number is (undefined 99); write a smaller number, or \
+             INF or -INF for an infinity",
+            crate::pyfmt::repr(tcsxtce::numtext::xml_trim(text)),
+            tcsxtce::numtext::DOUBLE_MAX_TEXT
+        ),
     )
 }
 
@@ -1909,7 +1939,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 82] = [
+    const OLD_DEFAULTS: [(&str, &str); 83] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1949,6 +1979,7 @@ mod tests {
         ("context-no-match", "raw"),
         ("crc-direction", "cancel"),
         ("derived-match", "first"),
+        ("double-overflow", "infinity"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
         ("fixed-value-check", "ignore"),
