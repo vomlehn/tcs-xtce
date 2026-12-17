@@ -18,6 +18,7 @@ use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::{Error, Mission};
 use tcsxtce_parse::resolve::DEPARTURES;
+use tcsxtce_parse::Document;
 use xtce::{
     assert_default_rejects, compile_with, mission, round_trip,
     try_compile_with, Options,
@@ -5240,6 +5241,179 @@ fn boolean_value() {
             assert!(e.contains("give boolean-value:boolean"), "{e}");
         } else {
             assert!(generated_ok.is_ok(), "{flags}");
+        }
+    }
+}
+
+/// The numbers that overflow a double, each with the infinity
+/// `double-overflow:infinity` reads it as: `1.8E308` is past the largest
+/// double, about 1.797E308, by more than half a unit in its last place.
+const OVERFLOWING: [(&str, f64); 3] = [
+    ("1E400", f64::INFINITY),
+    ("-1E400", f64::NEG_INFINITY),
+    ("1.8E308", f64::INFINITY),
+];
+
+/// Numbers that don't overflow a double, each with its value: read so
+/// under every resolution of `double-overflow`.
+const NOT_OVERFLOWING: [(&str, f64); 3] = [
+    ("1.7E308", 1.7E308),
+    ("INF", f64::INFINITY),
+    ("-INF", f64::NEG_INFINITY),
+];
+
+/// Builds a document whose packet P holds R, an 8-bit raw value that a
+/// polynomial calibrator multiplies by a coefficient, as an attribute.
+///
+/// # Arguments
+///
+/// * `coefficient` - The coefficient, as written.
+///
+/// # Returns
+///
+/// The document.
+fn overflow_attribute(coefficient: &str) -> String {
+    container(
+        &format!(
+            r#"<FloatParameterType name="F"><IntegerDataEncoding
+            sizeInBits="8"><DefaultCalibrator><PolynomialCalibrator><Term
+            coefficient="{coefficient}" exponent="1"/></PolynomialCalibrator>
+            </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>"#
+        ),
+        r#"<Parameter name="R" parameterTypeRef="F"/>"#,
+        r#"<ParameterRefEntry parameterRef="R"/>"#,
+        "",
+    )
+}
+
+/// Builds a document whose packet P holds F, a 64-bit float, and then G,
+/// an 8-bit integer there only when F equals a value, a literal.
+///
+/// # Arguments
+///
+/// * `value` - The value, as written.
+///
+/// # Returns
+///
+/// The document.
+fn overflow_literal(value: &str) -> String {
+    container(
+        &format!(
+            r#"<FloatParameterType name="D"><FloatDataEncoding
+            sizeInBits="64"/></FloatParameterType>{}"#,
+            u(8)
+        ),
+        r#"<Parameter name="F" parameterTypeRef="D"/>
+        <Parameter name="G" parameterTypeRef="U8"/>"#,
+        &format!(
+            r#"<ParameterRefEntry parameterRef="F"/>
+            <ParameterRefEntry parameterRef="G"><IncludeCondition><Comparison
+            parameterRef="F" value="{value}"/></IncludeCondition>
+            </ParameterRefEntry>"#
+        ),
+        "",
+    )
+}
+
+/// Reads a document into the run-time codec, with resolutions, where it
+/// must be refused.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value.
+///
+/// # Returns
+///
+/// Why it is refused.
+///
+/// # Panics
+///
+/// If it is read.
+fn runtime_refused(text: &str, flags: &'static str) -> String {
+    let given = std::iter::once(xtce::TCSXTCE_0).chain(options(flags).resolve);
+    let r = Resolutions::parse(given).unwrap();
+    match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
+        Ok(_) => panic!("{flags}: read, but should be refused"),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// Checks that a refusal of an overflowing number says what it is, that
+/// it is too large, and the resolution that reads it.
+///
+/// # Arguments
+///
+/// * `got`  - The refusal.
+/// * `text` - The number, as written.
+fn says_overflow(got: &str, text: &str) {
+    assert!(
+        got.contains(&format!("'{text}'"))
+            && got.contains("beyond the largest 64-bit float (about 1.8E308)")
+            && got.contains("(undefined 99)")
+            && got.contains("--resolve-open double-overflow:reject")
+            && got.contains("its other resolution, infinity"),
+        "{got}"
+    );
+}
+
+#[test]
+fn double_overflow_in_an_attribute() {
+    let names = ["/Sat/R".to_string()];
+    for (text, inf) in OVERFLOWING {
+        let doc = overflow_attribute(text);
+        // Refused by default, as the document is read.
+        let e = Document::read_at(doc.as_bytes(), None, &Default::default())
+            .map(|_| ())
+            .unwrap_err()
+            .to_string();
+        says_overflow(&e, text);
+        assert!(e.contains("attribute coefficient on <Term>"), "{e}");
+        let got = runtime_refused(&doc, "double-overflow:reject");
+        says_overflow(&got, text);
+        // Read as an infinity of its sign.
+        let rm = runtime(&doc, "double-overflow:infinity");
+        let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
+        assert_eq!(got, [debug(&Datum::Float(inf))], "{text}");
+        generated(&doc, "double-overflow:infinity");
+    }
+    for (text, x) in NOT_OVERFLOWING {
+        let doc = overflow_attribute(text);
+        for flags in ["double-overflow:reject", "double-overflow:infinity"] {
+            let rm = runtime(&doc, flags);
+            let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
+            assert_eq!(got, [debug(&Datum::Float(x))], "{text} {flags}");
+            generated(&doc, flags);
+        }
+    }
+}
+
+#[test]
+fn double_overflow_in_a_comparison() {
+    let names = ["/Sat/G".to_string()];
+    for (text, inf) in OVERFLOWING {
+        let doc = overflow_literal(text);
+        let got = refused(&doc, "double-overflow:reject");
+        says_overflow(&got, text);
+        let got = runtime_refused(&doc, "double-overflow:reject");
+        says_overflow(&got, text);
+        // Read as an infinity of its sign, which F equals.
+        let rm = runtime(&doc, "double-overflow:infinity");
+        let mut packet = inf.to_be_bytes().to_vec();
+        packet.push(5);
+        let got = unpacked(&rm, "/Sat/P", &packet, &names, debug).unwrap();
+        assert_eq!(got, [debug(&Datum::Int(5))], "{text}");
+        generated(&doc, "double-overflow:infinity");
+    }
+    for (text, x) in NOT_OVERFLOWING {
+        let doc = overflow_literal(text);
+        for flags in ["double-overflow:reject", "double-overflow:infinity"] {
+            let rm = runtime(&doc, flags);
+            let mut packet = x.to_be_bytes().to_vec();
+            packet.push(5);
+            let got = unpacked(&rm, "/Sat/P", &packet, &names, debug);
+            assert_eq!(got.unwrap(), [debug(&Datum::Int(5))], "{text}");
+            generated(&doc, flags);
         }
     }
 }

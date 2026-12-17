@@ -559,6 +559,13 @@ looks them up in ``tc_containers``, which holds the
 ``CommandContainer`` whose ``BaseContainer`` names one of them, rather
 than its base meta-command's container, starts with that container's
 items. A ``SizeInBits`` adds the same ``Pad`` or ``Fill`` as in telemetry.
+Each ``CommandContainerSet`` container is also compiled as a packet of
+its own by ``tm_node``, after telemetry's containers, with the compiler's
+``tc_family`` set so that its references may name ``tc_containers``;
+``container_table`` gives the table a reference is looked up in. A node
+whose base is telemetry's isn't adopted by it, and a node that fails
+isn't listed among the unsupported roots, as commands may still include
+the container.
 
 A ``ContainerRefEntry`` naming another meta-command's container, which
 ``tc_containers`` doesn't hold, is flattened by ``mc_include``: the

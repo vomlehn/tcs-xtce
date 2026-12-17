@@ -788,7 +788,9 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// # Errors
 ///
 /// Unsupported, if the value isn't in its type's form, is outside what its
-/// encoding holds or its ValidRange, or the type is an array or aggregate.
+/// encoding holds or its ValidRange, or the type is an array or aggregate;
+/// and, under `--resolve-open double-overflow:reject`, the default, if
+/// it is a float too large for a double.
 pub fn literal(
     vt: &VType,
     text: &str,
@@ -836,7 +838,7 @@ pub fn literal(
             let v = match time_literal(vt, s, text, where_, vx)? {
                 Some(v) => v,
                 None if time => return bad(),
-                None => match tcsxtce::numtext::xs_double(s) {
+                None => match super::xs_double(s, vx.resolve, where_)? {
                     Some(v) => v,
                     None => return not_double(text, &vt.key, where_),
                 },
@@ -1203,7 +1205,8 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
 /// the encoding holds; a boolean's text must be one of its two strings,
 /// and a string's bytes UTF-8, as no other decodes. Unsupported, under
 /// `--resolve-open integer-prefix:reject`, the default, for an integer in
-/// a prefixed form (`0x`, `0o` or `0b`).
+/// a prefixed form (`0x`, `0o` or `0b`), and under `double-overflow:reject`
+/// for a float too large for a double.
 pub fn raw_literal(
     vt: &VType,
     form: &RawForm,
@@ -1250,10 +1253,11 @@ pub fn raw_literal(
             }
             Ok(Lit::Int(v))
         }
-        Encoding::Float(_) => tcsxtce::numtext::xs_double(s).map_or_else(
-            || not_double(text, &vt.key, where_),
-            |v| Ok(Lit::Float(v)),
-        ),
+        Encoding::Float(_) => super::xs_double(s, resolve, where_)?
+            .map_or_else(
+                || not_double(text, &vt.key, where_),
+                |v| Ok(Lit::Float(v)),
+            ),
         Encoding::String(_) => Ok(Lit::Str(text.to_string())),
         _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
     }

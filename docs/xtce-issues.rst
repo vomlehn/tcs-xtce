@@ -95,11 +95,16 @@ reprints the XTCE 1.2 specification (formal/18-10-04), so that page N of
 XTCE 1.2 is its page N + 10, and its Annex A, like XTCE 1.2's, gives the
 schema only by its address. What it says is what XTCE 1.2 says.
 
-One other document is cited where it bears on an issue, though it
-doesn't define XTCE and wasn't searched as the others were: CCSDS
+Other documents are cited where they bear on an issue, though they
+don't define XTCE and weren't searched as the others were: CCSDS
 133.0-B-2, Space Packet Protocol (June 2020), whose conventions for
-numbering bits and for spare bits XTCE leaves unstated. It is cited by
-section only, as it isn't among tcs-xtce's ``references/``. CCSDS
+numbering bits and for spare bits XTCE leaves unstated; W3C, XML Schema
+Part 2: Datatypes, Second Edition (October 2004), the version XTCE's
+schemas use, and W3C XML Schema Definition Language (XSD) 1.1 Part 2:
+Datatypes (April 2012), which define the ``xs:`` types XTCE's values
+are written in; and IEEE 754-2019, Standard for Floating-Point
+Arithmetic, which defines the double those types hold. They are cited
+by section only, as they aren't among tcs-xtce's ``references/``. CCSDS
 660.2-G-2, the XTCE Informational Report (February 2021), wasn't
 examined.
 
@@ -545,6 +550,10 @@ number leads to the issue itself.
      - A float value too large for its encoding
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-98>`__
+   * - `99 <undefined 99_>`__
+     - A number too large for a double
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-99>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -2384,6 +2393,57 @@ Locations:
 
 tcs-xtce's reading: `undefined 98 in the manual
 <tcs-xtce.html#reading-undefined-98>`__.
+
+.. _undefined 99:
+
+Undefined 99: A number too large for a double
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Many of XTCE's numbers are ``xs:double``\ s: attributes such as a
+polynomial's coefficients, a float type's ``initialValue`` and its
+ranges, and, as strings in that form, a comparison's ``value`` for a
+float and, in XTCE 1.1, a ``ValueOperand``. XML Schema 1.0's lexical
+form of a double allows any number of digits and any exponent, so that
+``1E400`` is in that form, while the largest finite double is about
+1.8E308. XML Schema 1.0 maps a literal to the nearest double without
+saying whether a number past the largest finite one is the largest
+finite double, an infinity, or no value at all. XML Schema 1.1, which
+XTCE doesn't use, maps it to the infinity of its sign, as IEEE 754's
+overflow does when rounding to nearest. XTCE doesn't say which version's
+mapping applies to its values. ``INF``, ``-INF`` and ``NaN``, written
+so, are the same under every reading, and a number too small rounds to
+zero under all of them.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: attributes of type ``double``, such as ``TermType``'s
+  ``coefficient`` (line 5615), ``FloatDataType``'s ``initialValue``
+  (line 3579) and ``FloatRangeType``'s ``minInclusive`` (line 6111);
+  ``ComparisonType``'s ``value`` (lines 4695 and 4697), whose annotation
+  gives a float's value as "float=xs:double".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``TermType``'s ``coefficient`` (line
+  5260), ``FloatDataType``'s ``initialValue`` (line 3426),
+  ``FloatRangeType``'s ``minInclusive`` (line 5693), and
+  ``ComparisonType``'s ``value`` (lines 4421 and 4423).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: ``PolynomialType``'s ``coefficient`` (line 2881),
+  ``FloatDataType``'s ``initialValue`` (line 2048), ``FloatRangeType``'s
+  ``minInclusive`` (line 3052), and ``MathOperationType``'s
+  ``ValueOperand`` (line 2719), each of type ``double``.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+* XML Schema 1.0 Part 2: 3.2.5, "double": its lexical form, and its
+  mapping of a literal to the nearest double, with nothing on a literal
+  past the largest.
+* XML Schema 1.1 Part 2: 3.3.5, "double", and its lexical mapping, which
+  takes a literal too large in magnitude to the infinity of its sign.
+* IEEE 754-2019: 7.4, "Overflow": rounding to nearest, a result too
+  large in magnitude is the infinity of its sign.
+
+tcs-xtce's reading: `undefined 99 in the manual
+<tcs-xtce.html#reading-undefined-99>`__.
 
 Containers and streams
 ----------------------

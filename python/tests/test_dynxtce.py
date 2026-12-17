@@ -496,6 +496,18 @@ class DynamicTest(unittest.TestCase):
         self.assertGreater(matched, 290)
         self.assertTrue(self.calls, "Unmask, a function with state")
 
+    def test_command_container_set_containers_decode(self):
+        """A CommandContainerSet's container is looked up and decoded as
+        any container is."""
+        m = self.m
+        trailer = m.container(m.top, "/Demo/Trailer")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(trailer, bytes.fromhex("07123400"), scratch)
+        self.assertEqual(m.path_of(node), "/Demo/Trailer")
+        store.commit(scratch)
+        tag = m.parameter(m.top, "/Demo/TrailerTag")
+        self.assertEqual(store.get(tag), 0x1234)
+
     def test_values_lookups_and_streams(self):
         m = self.m
         root = m.container(m.top, "/Demo/CCSDSPacket")

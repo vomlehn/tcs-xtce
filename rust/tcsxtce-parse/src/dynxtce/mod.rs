@@ -1914,7 +1914,9 @@ impl Mission {
         }
         let mut nodes = Vec::new();
         let mut args = Vec::new();
-        let containers = c.containers.keys().to_vec();
+        // Telemetry's containers, then those of CommandContainerSets.
+        let mut containers = c.containers.keys().to_vec();
+        containers.extend(c.tc_only_keys());
         let commands = c.mcs.keys().to_vec();
         for (key, command) in containers
             .iter()

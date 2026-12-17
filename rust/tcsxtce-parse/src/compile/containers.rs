@@ -19,7 +19,7 @@ use super::layout::{
     partial_binary_in, span_of, static_end,
 };
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
-use super::{qname, AlgorithmDef, Bin, Compiler, Included};
+use super::{qname, AlgorithmDef, Bin, Compiler, Included, Table};
 use crate::dump::{Mut, Shared};
 use crate::model::Choice;
 use crate::model::InitialFill;
@@ -345,7 +345,9 @@ impl<'a> Compiler<'a> {
         self.resolve(ref_, path, &has, "container")
     }
 
-    /// Resolves a reference to a telemetry container.
+    /// Resolves a reference to a telemetry container, or, while a
+    /// container of a CommandContainerSet is compiled as a packet of its
+    /// own (`tc_family`), to a container of a CommandContainerSet too.
     ///
     /// # Arguments
     ///
@@ -361,9 +363,24 @@ impl<'a> Compiler<'a> {
     /// Invalid, if it names none; Unsupported, if it names a container of
     /// a CommandContainerSet or a MetaCommand, which telemetry can't hold:
     /// a meta-command's CommandContainer as `--resolve-open
-    /// telemetry-command-container:reject` says (contradictory 23).
+    /// telemetry-command-container:reject` says (contradictory 23). Under
+    /// `tc_family`, Unsupported for a meta-command's CommandContainer,
+    /// whose arguments a container decoded on its own has no values for.
     pub fn container_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
+        if self.tc_family {
+            if self.tc_containers.contains(&key) {
+                return Ok(key);
+            }
+            return unsupported(format!(
+                "container reference {} in {} names the CommandContainer {} \
+                 of a meta-command, whose arguments a container decoded on \
+                 its own has no values for",
+                repr(ref_.trim()),
+                qname(path),
+                qname(&key)
+            ));
+        }
         if !self.containers.contains(&key) {
             let where_ = format!(
                 "container reference {} in {}",
@@ -406,7 +423,8 @@ impl<'a> Compiler<'a> {
     /// That BinaryEncoding, if any, and the key of the SpaceSystem of the
     /// container that has it.
     pub fn sized(&self, key: &Key) -> (Bin<'a>, Key) {
-        let (mut path, mut sc) = self.containers.get(key).unwrap().clone();
+        let table = self.container_table(false);
+        let (mut path, mut sc) = table.get(key).unwrap().clone();
         let mut seen = vec![key.clone()];
         while sc.binary_encoding.is_none() {
             let Some(bc) = &sc.base_container else {
@@ -418,7 +436,7 @@ impl<'a> Compiler<'a> {
             if seen.contains(&k) {
                 break;
             }
-            (path, sc) = self.containers.get(&k).unwrap().clone();
+            (path, sc) = table.get(&k).unwrap().clone();
             seen.push(k);
         }
         (sc.binary_encoding.as_ref(), path)
@@ -811,7 +829,8 @@ impl<'a> Compiler<'a> {
                 &format!("{where_}: container includes itself, a loop"),
             ));
         }
-        let (cpath, inc) = self.containers.get(&ckey).unwrap().clone();
+        let (cpath, inc) =
+            self.container_table(false).get(&ckey).unwrap().clone();
         let dynamic = inc.abstract_.unwrap_or(false)
             && self.derived_keys().contains(&ckey);
         if dynamic && self.resolve.is("dynamic-match", "reject") {
@@ -2124,11 +2143,7 @@ impl<'a> Compiler<'a> {
         tc: bool,
     ) -> Result<(Vec<(Key, &'a x::SequenceContainerType, Key)>, Option<Key>)>
     {
-        let table = if tc {
-            &self.tc_containers
-        } else {
-            &self.containers
-        };
+        let table = self.container_table(tc);
         let mut chain: Vec<(Key, &'a x::SequenceContainerType, Key)> =
             Vec::new();
         let mut key = ckey.clone();
@@ -2670,11 +2685,7 @@ impl<'a> Compiler<'a> {
         values: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Item> {
-        let table = if tc {
-            &self.tc_containers
-        } else {
-            &self.containers
-        };
+        let table = self.container_table(tc);
         let name = table.get(ckey).unwrap().1.name.clone();
         let vt = self.container_type(ckey, stack, where_, tc, values)?;
         let local = self.local(&name, &qname(ckey), vt);
@@ -2811,11 +2822,7 @@ impl<'a> Compiler<'a> {
         tc: bool,
         mut scope: Vec<Shared<Local>>,
     ) -> Result<Arc<VType>> {
-        let table = if tc {
-            &self.tc_containers
-        } else {
-            &self.containers
-        };
+        let table = self.container_table(tc);
         let (cpath, inc) = table.get(ckey).unwrap().clone();
         let what = format!("{where_}: repeated container {}", qname(ckey));
         let m = self.next_id();
@@ -3890,7 +3897,32 @@ impl<'a> Compiler<'a> {
         ))])
     }
 
-    /// Compiles a SequenceContainer, and its bases, once.
+    /// Gives the table of the containers that a reference resolved with
+    /// [`Self::container_key`], or one a command makes, may name.
+    ///
+    /// # Arguments
+    ///
+    /// * `tc` - Whether the reference is a command's, which may name a
+    ///          container of a CommandContainerSet.
+    ///
+    /// # Returns
+    ///
+    /// `tc_containers` for a command's reference, or while a container of
+    /// a CommandContainerSet is compiled (`tc_family`); `containers`, for
+    /// telemetry's, otherwise.
+    pub fn container_table(
+        &self,
+        tc: bool,
+    ) -> &Table<(Key, &'a x::SequenceContainerType)> {
+        if tc || self.tc_family {
+            &self.tc_containers
+        } else {
+            &self.containers
+        }
+    }
+
+    /// Compiles a SequenceContainer, a telemetry container or one of a
+    /// CommandContainerSet, and its bases, once.
     ///
     /// # Arguments
     ///
@@ -3907,7 +3939,7 @@ impl<'a> Compiler<'a> {
     pub fn tm_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         if let Some(n) = self.nodes.get(key) {
             if n.get(&self.recs).building {
-                let at = self.containers.get(key).unwrap().1.at;
+                let at = self.tc_containers.get(key).unwrap().1.at;
                 return Err(self.cycle(
                     key,
                     at,
@@ -3919,7 +3951,9 @@ impl<'a> Compiler<'a> {
             }
             return Ok(*n);
         }
-        let (path, sc) = self.containers.get(key).unwrap().clone();
+        // tc_containers holds telemetry's containers as well as those of
+        // CommandContainerSets.
+        let (path, sc) = self.tc_containers.get(key).unwrap().clone();
         let pack = self.resolve.is("abstract-packet", "pack");
         let node = Shared::new(
             &mut self.recs,
@@ -3937,7 +3971,13 @@ impl<'a> Compiler<'a> {
         );
         self.nodes.insert(key.clone(), node);
         self.set_node_place(&node, key, sc.at);
-        match self.tm_build(&node, key, &path, sc) {
+        // Its references, and its bases', resolve as its own family's: a
+        // telemetry base of a CommandContainerSet container is telemetry's.
+        let family = !self.containers.contains(key);
+        let outer = std::mem::replace(&mut self.tc_family, family);
+        let built = self.tm_build(&node, key, &path, sc);
+        self.tc_family = outer;
+        match built {
             Ok(()) => {}
             Err(e) => {
                 let m = self.node_failed(&node, e)?;
@@ -4036,7 +4076,9 @@ impl<'a> Compiler<'a> {
             if stack.contains(&ckey) {
                 continue;
             }
-            let Some((cpath, inc)) = self.containers.get(&ckey).cloned() else {
+            let Some((cpath, inc)) =
+                self.container_table(false).get(&ckey).cloned()
+            else {
                 continue;
             };
             stack.push(ckey);
@@ -4045,7 +4087,9 @@ impl<'a> Compiler<'a> {
                 .as_ref()
                 .and_then(|b| self.container_key(&b.container_ref, &cpath).ok())
             {
-                if let Some((bpath, b)) = self.containers.get(&bkey).cloned() {
+                if let Some((bpath, b)) =
+                    self.container_table(false).get(&bkey).cloned()
+                {
                     if !stack.contains(&bkey) {
                         stack.push(bkey);
                         self.laid_out(b, &bpath, stack, out);
@@ -4186,10 +4230,20 @@ impl<'a> Compiler<'a> {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
         }
+        // A container of a CommandContainerSet that extends telemetry's is
+        // never a packet that decoding its telemetry base picks.
+        let telemetry_base = sc
+            .base_container
+            .as_ref()
+            .and_then(|bc| self.container_key(&bc.container_ref, path).ok())
+            .is_some_and(|k| self.containers.contains(&k));
         if let Some(b) = base {
-            if node.get(&self.recs).next_container.is_none() {
-                let pos = self.containers.position(key).unwrap();
-                let len = self.containers.keys().len();
+            if node.get(&self.recs).next_container.is_none()
+                && !(self.tc_family && telemetry_base)
+            {
+                let table = self.container_table(false);
+                let pos = table.position(key).unwrap();
+                let len = table.keys().len();
                 self.adopt(&b, node, pos, len);
             }
         }

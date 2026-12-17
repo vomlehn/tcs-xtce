@@ -72,7 +72,7 @@ pub mod xml;
 pub use tcsxtce::{buffer, fixed, packet, value};
 
 pub use buffer::{Buffer, DEFAULT_CAPACITY};
-pub use document::{from_xml, to_xml, Document};
+pub use document::{from_xml, from_xml_resolved, to_xml, Document};
 #[doc(no_inline)]
 pub use generated::*;
 pub use packet::{Codec, Packet, PacketError};

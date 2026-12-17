@@ -502,6 +502,41 @@ pub fn child(path: &[String], name: &str) -> Key {
     k
 }
 
+/// Reads a number written in XML Schema 1.0's form for an `xs:double`,
+/// refusing a finite one too large for a double unless `--resolve-open
+/// double-overflow:infinity` reads it as an infinity of its sign
+/// (undefined 99). `INF`, `-INF` and `NaN` are read under either.
+///
+/// # Arguments
+///
+/// * `s`       - The text, as written.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - Where it is written, for the message.
+///
+/// # Returns
+///
+/// Its value, or `None` if it isn't in that form.
+///
+/// # Errors
+///
+/// Unsupported, under `double-overflow:reject`, the default, for a
+/// finite number too large for a double.
+pub(crate) fn xs_double(
+    s: &str,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<Option<f64>> {
+    let Some(x) = tcsxtce::numtext::xs_double(s) else {
+        return Ok(None);
+    };
+    if tcsxtce::numtext::double_overflowed(s, x)
+        && !resolve.is("double-overflow", "infinity")
+    {
+        return unsupported(crate::resolve::double_overflow(where_, s));
+    }
+    Ok(Some(x))
+}
+
 /// Reads an unsigned integer written only in the digits of a base, as
 /// XML Schema's forms of a number write one, and nothing else: no sign,
 /// prefix, space or `_`, which Python's `int()` takes.
@@ -780,7 +815,8 @@ impl Compiler<'_> {
     ///
     /// * `base` - The base's node.
     /// * `node` - The node.
-    /// * `pos`  - Its place in its table, `containers` or `mcs`.
+    /// * `pos`  - Its place in its table, `containers`, `tc_containers`
+    ///            or `mcs`.
     /// * `len`  - The number of keys in that table.
     pub fn adopt(
         &mut self,
@@ -1007,6 +1043,11 @@ pub struct Compiler<'a> {
     /// compiled lays out, for telling a criterion on a value it decodes
     /// later from one on a value it doesn't hold.
     pub ahead: HashSet<String>,
+    /// Whether the container being compiled as a packet of its own is of
+    /// a CommandContainerSet, whose references may name the containers of
+    /// CommandContainerSets as well as telemetry's; false for one of
+    /// telemetry's, whose references may name only telemetry's.
+    pub tc_family: bool,
     /// Whether the RestrictionCriteria of a container derived from
     /// another are being compiled, against its base's values: a value of
     /// its own entries they compare is refused as `--resolve-open
@@ -1171,6 +1212,7 @@ impl<'a> Compiler<'a> {
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             ahead: HashSet::new(),
+            tc_family: false,
             restricting: false,
             chosen: HashSet::new(),
             claims: HashMap::new(),
