@@ -168,6 +168,10 @@ pub struct Options {
     /// from the TAI, GPS or J2000 epochs is converted with, as
     /// `--leap-seconds` gives them: the table built in by default.
     pub leap_seconds: crate::leap::LeapTable,
+    /// The kinds of behaviour a build without the `behaviour` feature
+    /// reads without evaluating them, as `--allow-behaviour` gives them,
+    /// instead of refusing the documents: none by default.
+    pub allow_behaviour: crate::behaviour::Allowed,
 }
 
 impl From<ModelError> for Error {
@@ -1784,6 +1788,7 @@ impl Mission {
         let mut c = Compiler::with_sources(roots, false, sources)?;
         c.resolve = resolve.clone();
         c.leap = opts.leap_seconds.clone();
+        c.allow_behaviour = opts.allow_behaviour;
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.

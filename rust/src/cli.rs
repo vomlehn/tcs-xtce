@@ -14,6 +14,7 @@ use std::path::Path;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use tcsxtce_parse::behaviour::Allowed;
 use tcsxtce_parse::compile::{Compiler, SourceDocument};
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::{DocumentName, Mission};
@@ -29,6 +30,7 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--skip-unsupported]
                 [--resolve-open ISSUE:RESOLUTION[,...]]
                 [--match-implementation DEPARTURE:IMPLEMENTATION[,...]]
+                [--allow-behaviour KIND[,...]]
                 [--size-report] [--dump-model] [--dump-types]
                 [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
@@ -43,6 +45,7 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--skip-unsupported]
                 [--resolve-open ISSUE:RESOLUTION[,...]]
                 [--match-implementation DEPARTURE:IMPLEMENTATION[,...]]
+                [--allow-behaviour KIND[,...]]
                 [--size-report] [--dump-model] [--dump-types]
                 [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
@@ -122,6 +125,13 @@ options:
                         such as element-namespace:yamcs; may be given more
                         than once (see 'Matching other implementations:
                         --match-implementation' in the manual)
+  --allow-behaviour KIND[,...]
+                        in a build without the behaviour feature, read
+                        documents with these kinds of behaviour, leaving them
+                        unevaluated, instead of refusing them: alarms,
+                        algorithms, calibrators, verifiers or all; may be
+                        given more than once (see 'Structure and behaviour'
+                        in the manual)
   --size-report         instead of code, report the bits each packet field
                         uses and the bits the document says it needs
   --dump-model          instead of code, write the resolved model as canonical
@@ -149,11 +159,12 @@ options:
 
 /// The options that take a value, with the choices of those that have
 /// them.
-const VALUED: [(&str, Option<&[&str]>); 7] = [
+const VALUED: [(&str, Option<&[&str]>); 8] = [
     ("lang", Some(&LANGS)),
     ("prefix", None),
     ("resolve-open", None),
     ("match-implementation", None),
+    ("allow-behaviour", None),
     ("dynamic-allocations", Some(&["true", "false"])),
     ("source-name", None),
     ("leap-seconds", None),
@@ -211,8 +222,10 @@ fn command() -> Command {
                 .action(ArgAction::Append),
         );
     for (name, _) in VALUED {
-        let action = if matches!(name, "resolve-open" | "match-implementation")
-        {
+        let action = if matches!(
+            name,
+            "resolve-open" | "match-implementation" | "allow-behaviour"
+        ) {
             ArgAction::Append
         } else {
             ArgAction::Set
@@ -250,7 +263,7 @@ fn matching(prefix: &str) -> Vec<String> {
     let mut out: Vec<String> = all.filter(|o| o.starts_with(prefix)).collect();
     // argparse lists them in the order they were added: --help, --lang,
     // --prefix, --skip-unsupported, --resolve-open,
-    // --match-implementation, --size-report, the dumps,
+    // --match-implementation, --allow-behaviour, --size-report, the dumps,
     // --dynamic-allocations, --fatal-warnings, --source-name,
     // --leap-seconds.
     let order = [
@@ -260,6 +273,7 @@ fn matching(prefix: &str) -> Vec<String> {
         "--skip-unsupported",
         "--resolve-open",
         "--match-implementation",
+        "--allow-behaviour",
         "--size-report",
         "--dump-model",
         "--dump-types",
@@ -646,6 +660,14 @@ fn main(
     if let Err(e) = resolve.match_implementations(matched) {
         return usage(e.to_string());
     }
+    let allowed = m
+        .get_many::<String>("allow-behaviour")
+        .map(|v| v.map(String::as_str).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let allow_behaviour = match Allowed::parse(allowed) {
+        Ok(a) => a,
+        Err(e) => return usage(e.to_string()),
+    };
     let leap = match text("leap-seconds") {
         None => LeapTable::default(),
         Some(name) => {
@@ -701,6 +723,7 @@ fn main(
         };
         c.resolve = resolve;
         c.leap = leap;
+        c.allow_behaviour = allow_behaviour;
         let text = if flag("dump-types") {
             stages::dump_types(&mut c)
         } else if flag("dump-containers") {
@@ -718,6 +741,7 @@ fn main(
         Compiler::with_sources(roots, skip, sources).and_then(|mut c| {
             c.resolve = resolve;
             c.leap = leap;
+            c.allow_behaviour = allow_behaviour;
             c.compile()
         });
     let mission: Mission = match compiled {

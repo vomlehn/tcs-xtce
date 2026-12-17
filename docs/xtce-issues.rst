@@ -529,6 +529,14 @@ number leads to the issue itself.
      - A relative path not found from its own SpaceSystem
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-91>`__
+   * - `92 <undefined 92_>`__
+     - A packet longer than its container
+     - Containers and streams
+     - `planned <tcs-xtce.html#not-implemented>`__
+   * - `93 <undefined 93_>`__
+     - Who fills in an error check's field when encoding
+     - Containers and streams
+     - `planned <tcs-xtce.html#not-implemented>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -562,6 +570,10 @@ number leads to the issue itself.
      - How many bits binary data that isn't whole bytes occupies
      - Bit layout
      - `reading <tcs-xtce.html#reading-incomplete-6>`__
+   * - `7 <incomplete 7_>`__
+     - Encoding a container whose ``RestrictionCriteria`` fixes values
+     - Containers and streams
+     - `planned <tcs-xtce.html#not-implemented>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -651,6 +663,10 @@ number leads to the issue itself.
      - Which bits of a container a segment holds
      - Containers and streams
      - `reading <tcs-xtce.html#reading-ambiguous-20>`__
+   * - `21 <ambiguous 21_>`__
+     - When a CRC's ``InitRemainder`` is applied
+     - Containers and streams
+     - `planned <tcs-xtce.html#not-implemented>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -3146,6 +3162,93 @@ Locations:
 tcs-xtce's reading: `undefined 76 in the manual
 <tcs-xtce.html#reading-undefined-76>`__.
 
+.. _undefined 92:
+
+Undefined 92: A packet longer than its container
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A container's size is the sum of its entries' sizes, or its
+``BinaryEncoding``'s ``SizeInBits``. Nothing says what a decoder does
+with the octets of a packet that go on after the container ends: whether
+the packet is in error, or the octets are left for whatever comes next.
+Any container may meet such a packet, as a packet's length is known only
+when it arrives.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: not addressed; ``ContainerType``'s ``BinaryEncoding``
+  (lines 472 and 474), which may "provide the size (when it can't be
+  derived)", says nothing of data after the container.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: not addressed; ``ContainerType``'s ``BinaryEncoding``
+  (lines 435 and 437), the same annotation.
+* XTCE 1.1 specification: not addressed; Annex A, p. 25, the same
+  annotation.
+* XTCE 1.1 schema: not addressed; ``ContainerType``'s ``BinaryEncoding``
+  (lines 312 and 314), the same annotation.
+* 660.1-G-2: not addressed; 4.3.4.8.1, "General", p. 4-138, gives a
+  container's size as the sum of its entries' ("calculated by summing the
+  lengths of the DataEncodings"), and nothing of a packet that is longer.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
+
+tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+``--resolve-open trailing-data``, with the resolutions ``runtime-error``
+(decoding fails where the packet is longer than the container) and
+``ignore-trailing`` (the octets after the container are ignored). It
+has no ``reject``, as any document can meet a longer packet. Once it is
+built, ``runtime-error`` will be the default, and ``ignore-trailing``
+selectable, replacing what tcs-xtce does now, which is to ignore those
+octets (see `Known limitations in
+the manual <tcs-xtce.html#known-limitations>`__). See `Not implemented
+in the manual <tcs-xtce.html#not-implemented>`__.
+
+.. _undefined 93:
+
+Undefined 93: Who fills in an error check's field when encoding
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An error check in a container's ``BinaryEncoding`` (a ``Checksum``,
+``CRC``, ``Parity`` or ``XOR``) may name, with its ``parameterRef``, the
+field that holds its value. The XTCE 1.3 schema makes that attribute
+optional because not every implementation verifies the field in
+telemetry, or creates it in a telecommand, from the XTCE definition. So
+when a container is encoded, nothing says whether the encoder computes
+the check and writes it into the field, or writes the value it is given,
+as for any other field.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: the ``parameterRef`` of ``ChecksumType`` (line 2541),
+  ``CRCType`` (line 3970), ``ParityType`` (line 4216) and ``XORType``
+  (line 5718), each with the annotation (lines 2543, 3972, 4218 and 5720)
+  "This attribute is optional because not all implementations verify
+  (telemetry) or create (telecommand) error control fields using the
+  XTCE definition."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: not addressed; its ``ChecksumType`` (line 2378),
+  ``CRCType`` (line 3730) and ``ParityType`` (line 3961) have no
+  ``parameterRef``, and it has no ``XORType``, so no check names a field.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed; ``ErrorDetectCorrectType`` (line 2496)
+  has a ``Parity`` and a ``CRC``, neither with a ``parameterRef``.
+* 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
+  pp. 4-24 and 4-25, describes the checks and not their fields. Its
+  example command of 9.3.2.2, "The Parameters", p. 9-6, has a ``CheckSum``
+  parameter that "is calculated by the system and inserted into the
+  EntryList", though no error check of its container names it.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
+
+tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+``--resolve-open check-encode``, with the resolutions ``reject``
+(encoding a container with an error check that names its field is
+refused), ``compute`` (the encoder computes the check and writes it into
+the field, and refuses a value given for the field that differs, as
+tcs-xtce does now) and ``caller-value`` (the field holds
+the value it is given). See `Not implemented in the manual
+<tcs-xtce.html#not-implemented>`__.
+
 
 Commands
 --------
@@ -4710,6 +4813,58 @@ Locations:
 tcs-xtce's reading: `incomplete 4 in the manual
 <tcs-xtce.html#reading-incomplete-4>`__.
 
+Containers and streams
+----------------------
+
+.. _incomplete 7:
+
+Incomplete 7: Encoding a container whose ``RestrictionCriteria`` fixes values
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A derived container's ``RestrictionCriteria``, such as an APID compared
+with ``==``, say which packets are that container when decoding. The
+Element Description says what they mean when a command is encoded: they
+are assertions, and the system finds the values that make them true.
+Nothing says the same of a telemetry container that is encoded, nor
+whether a value the program gives that differs from the one fixed is
+refused or replaced, nor whether the program must give each such value.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.3.1, "BaseContainer", p. 9: the
+  criteria identify a container from its base ("a constraint to identify
+  a SequenceContainer subtype"); 6.1.3.2.3, "CommandContainer", p. 15:
+  as for sequence containers, they "constrain the values of one or more
+  entries from the parent Container". Neither says how a container is
+  encoded.
+* XTCE 1.3 schema: ``BaseContainerType``'s ``RestrictionCriteria`` (line
+  447), its annotation (line 449): "the conditions that must evaluate to
+  true in order for this container to be an extension of the parent
+  container".
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.2.3.1, p. 9, and 6.1.3.2.3,
+  p. 15.
+* XTCE 1.2 schema: the same, ``BaseContainerType``'s
+  ``RestrictionCriteria`` (lines 410 and 412).
+* XTCE 1.1 specification: the same, 7.1.2.3.1, "BaseContainer", p. 10,
+  and 7.1.3.2.3, "CommandContainer", p. 16.
+* XTCE 1.1 schema: the ``RestrictionCriteria`` of a ``BaseContainer``
+  (lines 332 and 334, and 1286 and 1288): conditions that "must be true
+  for this Container to be 'this' subContainer type".
+* 660.1-G-2: 4.4.5.2.4.8, "RestrictionCriteria Element", p. 4-168: "In
+  CommandMetaData, RestrictionCriteria are assertions. The system
+  processes the expressions to determine which values will make the
+  expressions true." Nothing of telemetry, or of a value given.
+* 660.0-B-2: as XTCE 1.2, and through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+``--resolve-open restriction-encode``, with the resolutions ``reject``
+(encoding a container whose ``RestrictionCriteria``, its own or a
+base's, fixes a value is refused), ``fill-missing`` (the encoder sets
+each fixed value not given, and refuses one given that differs) and
+``must-give`` (every fixed value must be given, and one that differs is
+refused). tcs-xtce does as ``fill-missing`` would now. See `Not
+implemented in the manual <tcs-xtce.html#not-implemented>`__.
+
 Documents
 ---------
 
@@ -5299,6 +5454,49 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 20 in the manual
 <tcs-xtce.html#reading-ambiguous-20>`__.
+
+.. _ambiguous 21:
+
+Ambiguous 21: When a CRC's ``InitRemainder`` is applied
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+XTCE 1.3 gives a CRC's ``InitRemainder`` as the value the shift register
+holds before the CRC is computed, without saying which of the two usual
+shift-register algorithms the register is in. In the direct algorithm,
+the one table-driven code and the Rocksoft model of CRCs use (Ross N.
+Williams, "A Painless Guide to CRC Error Detection Algorithms", 1993),
+each data bit is combined with the bit shifted out of the top of the
+register. In the augmented algorithm, which follows long division, the
+data is shifted through the register, followed by ``width`` zero bits.
+From zero the two give the same CRC; from any other value they don't.
+CRC-16 of polynomial ``1021`` over the ASCII ``123456789``, from
+``InitRemainder`` ``FFFF``, is ``29B1`` by the direct algorithm and
+``E5CC`` by the augmented one, which is what the direct algorithm gives
+from ``1D0F``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``CRCType`` (line 3919), its ``InitRemainder`` (line
+  3929, ``default="00"``), annotation (line 3931): "the initial value to
+  set in the shift register before computing the CRC".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``CRCType`` (line 3730), its ``InitRemainder`` (line
+  3743), without an annotation of its own; the type's annotation (lines
+  3736 and 3737) says only that there may be "an initial remainder".
+* XTCE 1.1 specification and schema: not addressed; the 1.1 schema's
+  ``CRC`` (line 2525) has no ``InitRemainder``.
+* 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element", p.
+  4-25: "Other CRC details may need to be stored in AncillaryData."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+``--resolve-open crc-init``, with the resolutions ``reject`` (a CRC
+whose ``InitRemainder`` isn't zero is refused, as only there do the
+readings differ), ``direct-register`` (the direct algorithm, the one
+tcs-xtce uses now) and ``augmented-register`` (the augmented
+algorithm). See `Not implemented in the manual
+<tcs-xtce.html#not-implemented>`__.
 
 Commands
 --------
@@ -6089,9 +6287,11 @@ Locations:
   override explicit content"; 4.3.2.2.3.2, "Common ParameterType
   Inheritance Rules", Table 4-1, p. 4-18: ``DataEncodings`` "cannot be
   overridden or changed by the child. The calibrator elements can be set
-  or overridden by the child", ``AncillaryDataSet`` "Child's content
-  prefixed to parent's content", ``ContextAlarmList`` "The child's content
-  is prefixed to the parent's content"; 4.3.2.2.3.3.1, "General", Table
+  or overridden by the child", and "If the parent has no DataEncoding,
+  the child cannot specify a DataEncoding", ``AncillaryDataSet`` "Child's
+  content prefixed to parent's content", ``ContextAlarmList`` "The
+  child's content is prefixed to the parent's content"; 4.3.2.2.3.3.1,
+  "General", Table
   4-2, p. 4-19: ``EnumerationList`` "The child may add enumerations that
   are prefixed to the parent's", and for ``sizeInBits``, ``signed``,
   ``validRangeAppliesToCalibrated``, ``oneStringValue`` and
@@ -6101,6 +6301,17 @@ Locations:
 
 tcs-xtce's reading: `contradictory 9 in the manual
 <tcs-xtce.html#reading-contradictory-9>`__.
+
+Planned, and not yet implemented, beside ``--resolve-open
+base-type-merge``, is ``--resolve-open derived-encoding``, for a data
+encoding under ``base-type-merge:table-rules``, with the resolutions
+``reject`` (a derived type whose data encoding differs from its base
+type's, apart from its calibrators and transform algorithms, or that
+gives one where its base type has none, is refused) and ``keep-base``
+(the derived type's data encoding is ignored but for its calibrators and
+transform algorithms: its base type's is used, and where the base type
+has none, the derived type has none either). See `Not implemented in the
+manual <tcs-xtce.html#not-implemented>`__.
 
 .. _contradictory 10:
 
@@ -6872,6 +7083,23 @@ Locations:
 
 tcs-xtce's reading: `contradictory 54 in the manual
 <tcs-xtce.html#reading-contradictory-54>`__.
+
+Planned, and not yet implemented, is ``--resolve-open signed-encoding``,
+with the resolutions ``reject`` (an integer type is refused where the
+readings give it different values: where its ``signed`` disagrees with
+its raw encoding under the Element Description's rule, such as
+``signed="false"`` with ``twosComplement``, and a raw value with its top
+bit set can occur, as only there do ``keep-raw`` and ``wrap`` differ),
+``keep-raw`` (``signed`` is only a hint, and the value is the
+encoding's: an 8-bit ``twosComplement`` ``FF`` is -1) and ``wrap`` (the
+type's sign governs: the raw bits are read as unsigned for an unsigned
+type and as two's complement for a signed one, so that the same ``FF``
+is 255 for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is
+-1 for ``signed="true"``). Its default will be ``keep-raw``, with
+``reject`` and ``wrap`` selectable: an exception, approved by the user,
+to the rule that the most restrictive reading is the default, as
+``keep-raw`` is the schema's reading and what tcs-xtce does now. See
+`Not implemented in the manual <tcs-xtce.html#not-implemented>`__.
 
 .. _contradictory 55:
 
@@ -8166,6 +8394,16 @@ Locations:
 
 tcs-xtce's reading: `contradictory 64 in the manual
 <tcs-xtce.html#reading-contradictory-64>`__.
+
+Planned, and not yet implemented, is ``--resolve-open
+constraint-sense``, with the resolutions ``reject`` (a meta-command
+that has a ``TransmissionConstraint`` is refused), ``block-when-true``
+(the command is held while the condition is true, as the specification
+and the schema say) and ``send-when-true`` (it is held until the
+condition is true, as the Element Description says, and as Yamcs does).
+tcs-xtce never acts on a constraint; the name would let it report which
+reading an application should apply. See `Not implemented in the manual
+<tcs-xtce.html#not-implemented>`__.
 
 .. _contradictory 65:
 

@@ -1732,6 +1732,9 @@ pub fn xtce_dyn_mission_read_match(
             resolve,
             dynamic_allocations: flags & XTCE_DYN_DYNAMIC_ALLOCATIONS != 0,
             leap_seconds,
+            // This library is built with the behaviour feature, which
+            // evaluates every kind whatever is allowed.
+            allow_behaviour: tcsxtce_parse::behaviour::Allowed::NONE,
         };
         read(docs, &opts, out, err)
     })
