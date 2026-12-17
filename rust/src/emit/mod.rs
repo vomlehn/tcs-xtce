@@ -12,7 +12,7 @@ pub mod rust;
 use std::fmt;
 
 use tcs_xtce_format::wrap::{wrap, Lang, WIDTH};
-use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::model::{Encoding, Mission, VType};
 
 /// Why a generator could not write a mission's definitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +57,9 @@ pub const LANGS: [&str; 4] = ["c", "c++", "rust", "python"];
 ///
 /// # Errors
 ///
-/// If the generator can't write the language, or the layout fails.
+/// If the generator can't write the language, as for a boolean read as
+/// text or one whose raw values other than 0 and 1 are kept, or the
+/// layout fails.
 ///
 /// # Panics
 ///
@@ -69,6 +71,30 @@ pub fn generate(
     alloc: bool,
     prefix: Option<&str>,
 ) -> Result<String, Error> {
+    if let Some(key) = find_type(mission, |vt| vt.bool_text) {
+        return Err(Error {
+            message: format!(
+                "type {key}: a boolean whose value is the text of its \
+                 oneStringValue or zeroStringValue, as --resolve-open \
+                 boolean-value:string reads it (ambiguous 22), which the \
+                 generated code doesn't hold yet: give boolean-value:boolean, \
+                 or read the document with the run-time codec"
+            ),
+        });
+    }
+    if let Some(key) = find_type(mission, |vt| vt.bool_raw) {
+        return Err(Error {
+            message: format!(
+                "type {key}: a boolean held in an integer that can hold raw \
+                 values other than 0 and 1, which --resolve-open \
+                 unlisted-enum:accept keeps as integers (undefined 13), and \
+                 the generated code holds only true or false: give \
+                 unlisted-enum:runtime-error, which refuses such a value when \
+                 decoding, or read the document with the run-time codec, \
+                 which keeps it"
+            ),
+        });
+    }
     match lang {
         // Generated Rust must follow standard formatting, like all Rust
         // here.
@@ -87,4 +113,45 @@ pub fn generate(
         ))),
         l => panic!("unknown language {l}"),
     }
+}
+
+/// Finds a type that meets a test among the types of a mission's values
+/// and aggregates, and their members and elements.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `test`    - Says whether a type, not an aggregate or array, is the
+///               one looked for.
+///
+/// # Returns
+///
+/// The key of the first, if there is one.
+fn find_type(mission: &Mission, test: fn(&VType) -> bool) -> Option<&str> {
+    /// Finds one in a type.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`   - The type.
+    /// * `test` - The test.
+    ///
+    /// # Returns
+    ///
+    /// Its key or a member's or element's, if there is one.
+    fn within(vt: &VType, test: fn(&VType) -> bool) -> Option<&str> {
+        match &vt.enc {
+            Encoding::Aggregate(e) => {
+                e.members.iter().find_map(|m| within(&m.vtype, test))
+            }
+            Encoding::Array(e) => within(&e.elem, test),
+            _ => test(vt).then_some(vt.key.as_str()),
+        }
+    }
+    mission
+        .recs
+        .locals
+        .iter()
+        .filter_map(|l| l.vtype.as_deref())
+        .chain(mission.aggregates.iter().map(|t| &**t))
+        .find_map(|vt| within(vt, test))
 }

@@ -150,6 +150,13 @@ impl std::error::Error for Error {}
 const OUTSIDE: &str = "a size or count of it is another value's, which \
      a value decoded or encoded alone doesn't have";
 
+/// Why a value of a type with a boolean read as text can't be decoded or
+/// encoded alone yet, after the type's name.
+const BOOL_TEXT: &str = "it holds a boolean whose value is the text of its \
+     oneStringValue or zeroStringValue (--resolve-open \
+     boolean-value:string), which a value decoded or encoded alone doesn't \
+     give yet: decode it in a packet, or give boolean-value:boolean";
+
 /// How a mission is read: the designations made when it is set up.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Options {
@@ -2219,10 +2226,14 @@ impl Mission {
         let mut alone = Vec::with_capacity(types.len());
         for t in &types {
             plan.register(&t.key);
-            alone.push(
-                interp::sized_outside(t)
-                    .then(|| plan.register(&format!("{}: {OUTSIDE}", t.key))),
-            );
+            let why = if interp::sized_outside(t) {
+                Some(OUTSIDE)
+            } else if has_bool_text(t) {
+                Some(BOOL_TEXT)
+            } else {
+                None
+            };
+            alone.push(why.map(|w| plan.register(&format!("{}: {w}", t.key))));
         }
         // Made: the model is only read from now on, and shared by the
         // mission and every store and scratch made from it.
@@ -4395,5 +4406,25 @@ impl Mission {
     /// The model.
     pub fn model(&self) -> &crate::model::Mission {
         &self.model
+    }
+}
+
+/// Says whether a type is, or holds, a boolean whose value is text, under
+/// `--resolve-open boolean-value:string`.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it is or does.
+fn has_bool_text(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Aggregate(e) => {
+            e.members.iter().any(|m| has_bool_text(&m.vtype))
+        }
+        Encoding::Array(e) => has_bool_text(&e.elem),
+        _ => vt.bool_text,
     }
 }

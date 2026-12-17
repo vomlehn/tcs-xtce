@@ -1941,8 +1941,14 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
     // Yamcs reads a boolean as one of its type's strings, a number as the
     // label its digits spell, and an array of any length; a strict reading
     // of "JSON syntax" refuses each (undefined 53).
-    // An enumeration's 8 bits hold values no label lists.
-    const LABELS: &str = "unlisted-enum:accept";
+    // An enumeration's 8 bits hold values no label lists; booleans are
+    // true or false (ambiguous 22).
+    const LABELS: &str = "unlisted-enum:accept,boolean-value:boolean";
+    // The strict JSON reading and tcs-xtce 0's, with the same.
+    const STRICT: &str =
+        "json-initial:strict,unlisted-enum:accept,boolean-value:boolean";
+    const TCSXTCE_0: &str =
+        "json-initial:tcsxtce-0,unlisted-enum:accept,boolean-value:boolean";
     let seven = JSON_TYPES.replace(r#"label="On""#, r#"label="7""#);
     let types = |t: &str, elem: &str, dims: &[i64]| {
         json_array(elem, dims, "").replace(JSON_TYPES, t)
@@ -2005,8 +2011,8 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
             other => panic!("{json}: {other:?}"),
         }
         for opts in [
-            Options::current("json-initial:strict,unlisted-enum:accept"),
-            Options::current("json-initial:tcsxtce-0,unlisted-enum:accept"),
+            Options::current(STRICT),
+            Options::current(TCSXTCE_0),
             Options::resolving(""),
         ] {
             match try_compile_with(&[&text], &opts) {

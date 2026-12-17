@@ -1739,7 +1739,10 @@ formats the message.
    * - ``TooLong``
      - A string or binary value is longer than its encoding allows
    * - ``Calibration``
-     - A value is outside the range of a spline calibrator without extrapolation
+     - A value is outside the range of a spline calibrator without
+       extrapolation, or no context calibrator's criteria hold for it and
+       its encoding has no default calibrator, under ``--resolve-open
+       context-no-match:runtime-error`` (`undefined 94`_)
    * - ``NotInvertible``
      - Encoding a field whose calibrator can't be inverted
    * - ``Missing``
@@ -1752,7 +1755,8 @@ formats the message.
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
        a DEC reserved operand, or a digit above 9 for a check digit; or an
-       enumerated value that no label lists (`undefined 13`_); or a
+       enumerated value that no label lists, or a boolean's raw value other
+       than 0 and 1 (`undefined 13`_); or a
        ``FixedValueEntry``'s bits aren't its value, under ``--resolve-open
        fixed-value-check:check`` (`undefined 10`_)
    * - ``BadChecksum``
@@ -3313,9 +3317,13 @@ Calibrators
    flat at its first point; order 1 interpolates linearly; order *k*
    interpolates with the polynomial through *k* + 1 points, the segment's
    first point and those after it (or as many before it as the end of the
-   points needs). Outside the points, the first or last segment
-   extrapolates when ``extrapolate`` is true; otherwise decoding fails
-   with ``Calibration``. In the demo, ``Curve`` is quadratic and ``Steps``
+   points needs). Outside the points, a spline with ``extrapolate`` true
+   is read as `reading-incomplete-8`_ says: by default it is refused
+   unless the segment at each end is flat; under ``--resolve-open
+   spline-extrapolate:end-segment`` the first or last segment
+   extrapolates, and under ``spline-extrapolate:clamp`` the value is the
+   nearer end point's. With ``extrapolate`` false, decoding fails with
+   ``Calibration``. In the demo, ``Curve`` is quadratic and ``Steps``
    flat, then linear, then quadratic.
 
    A ``MathOperationCalibrator`` is its postfix expression, compiled into
@@ -5866,19 +5874,61 @@ Types and encodings
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
-    (`undefined 13`_). tcs-xtce: an integer boolean is true for any raw
-    value but 0; a string boolean must be one of its two strings exactly,
-    and decoding fails with ``OutOfRange`` otherwise. tcs-xtce fails on
-    invalid data, so
+    (`undefined 13`_). Under ``--resolve-open unlisted-enum:runtime-error``
     decoding and encoding refuse a raw value that no label of an
-    enumeration lists with ``InvalidValue``;
-    ``--resolve-open unlisted-enum:accept`` keeps it. A range's label encodes as its first value, and a label
-    given twice as its first.
+    enumeration lists with ``InvalidValue``, and decoding refuses a
+    boolean's raw value other than 0 and 1 in the same way: 0 is false and
+    1 true. ``unlisted-enum:accept`` keeps an enumeration's unlisted
+    value. In the run-time codec it keeps a boolean's other raw value too:
+    the slot holds that integer, as decoded, and encoding writes it back
+    unchanged; a program may set such an integer as well, if the encoding
+    holds it, and 0 and 1 set false and true. A criterion finds such a
+    value neither true nor false: comparing it with either by ``==``
+    doesn't hold, and by ``!=`` does; its raw value compares as the
+    integer it is. The generated
+    code holds a boolean as true or false only, and so generating code
+    for a boolean held in more than one bit is refused under ``accept``,
+    naming ``unlisted-enum:runtime-error`` and the run-time codec as the
+    ways on. A string boolean must be
+    one of its two strings exactly, and decoding fails with
+    ``OutOfRange`` otherwise, under every reading: none of them settles
+    it. A range's label encodes as its first value, and a label given
+    twice as its first.
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open unlisted-enum:reject``); the reading above is
-    ``unlisted-enum:runtime-error``, which ``unlisted-enum:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    By default tcs-xtce refuses as unsupported an enumerated type whose
+    integer encoding can hold a value that no label lists, and a boolean
+    type held in an integer of more than one bit, which can hold a raw
+    value other than 0 and 1 (``--resolve-open unlisted-enum:reject``).
+    The reading of tcs-xtce 0 is ``unlisted-enum:runtime-error``, which
+    ``unlisted-enum:tcsxtce-0`` and ``all:tcsxtce-0`` give too; tcs-xtce
+    0 read a boolean's raw value other than 0 as true, and
+    ``unlisted-enum:tcsxtce-0`` now refuses one other than 0 and 1.
+
+94. .. _reading-undefined-94:
+
+    **No context and no default calibrator** (`undefined 94`_). An
+    encoding's ``DefaultCalibrator`` applies "when no Context Calibrators
+    are provided or evaluate to true" (XTCE 1.3 schema,
+    ``IntegerDataEncodingType``, line 4148), but it is optional, and
+    nothing says what the engineering value is where there is none and
+    no context matches. Under ``--resolve-open context-no-match:raw``,
+    tcs-xtce 0's reading, it is the raw value, as for a type with no
+    calibrator (a time's units, scale and offset still apply). Under
+    ``context-no-match:runtime-error`` decoding and encoding refuse the
+    value with ``Calibration``.
+
+    By default tcs-xtce refuses as unsupported an encoding with context
+    calibrators and no ``DefaultCalibrator`` (``--resolve-open
+    context-no-match:reject``), unless its contexts always match: as far
+    as tcs-xtce can tell, where one context compares a value that is
+    never absent with a constant by ``==`` and another compares it with
+    the same constant by ``!=``. Contexts that cover every value in some
+    other way, such as by ranges, are refused all the same. The reading
+    of tcs-xtce 0 is ``context-no-match:raw``, which
+    ``context-no-match:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    `Contradictory 13`_, a context that replaces the default with
+    nothing, is near it.
+
 14. .. _reading-undefined-14:
 
     **Rounding to an integer** (`undefined 14`_). tcs-xtce (see
@@ -7415,6 +7465,38 @@ Types and encodings
    the date it starts from, such as an absolute time's epoch; and a
    month of 30 days with a year of 365.
 
+8. .. _reading-incomplete-8:
+
+   **Extrapolating a spline** (`incomplete 8`_). A spline calibrator's
+   ``extrapolate`` lets a raw value outside its points be calibrated, but
+   neither the schema ("Extrapolation allows the closest outside point
+   and the associated interpolation to extend outside of the range of
+   the points", XTCE 1.3 schema, ``SplineCalibratorType``, line 2920) nor
+   the Element Description ("the values after the end points ... will be
+   extrapolated", 660.1-G-2, 4.3.2.2.6.2.5, p. 4-41) says fully what the
+   value then is: whether a value below the first point, not "after" an
+   end point, extrapolates too, and whether the end segment's line
+   extends or the end point's value holds. Under ``--resolve-open
+   spline-extrapolate:end-segment``, tcs-xtce 0's reading, a value below
+   the first point or above the last extends the interpolation of the
+   segment at that end: a straight line for order 1, and the segment's
+   polynomial for a higher order. Under ``spline-extrapolate:clamp`` it
+   takes the calibrated value of the nearer end point, and encoding
+   refuses an engineering value outside the points' with
+   ``Calibration``, as without ``extrapolate``. The two agree where the
+   segment at each end is flat (order 0), which keeps its point's value
+   either way.
+
+   By default tcs-xtce refuses as unsupported a spline with
+   ``extrapolate`` true and a segment at an end that isn't flat
+   (``--resolve-open spline-extrapolate:reject``), whether or not its
+   encoding can hold a raw value outside the points. The reading of
+   tcs-xtce 0 is ``spline-extrapolate:end-segment``, which
+   ``spline-extrapolate:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+   What a value outside the points is when ``extrapolate`` is false is
+   left open too; tcs-xtce refuses it with ``Calibration``, as it did
+   before, under every reading here.
+
 Documents
 ~~~~~~~~~
 
@@ -7584,6 +7666,33 @@ Types and encodings
    tcs-xtce 0 is ``boolean-values:either``, which
    ``boolean-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A value
    in neither form is an issue under both.
+
+22. .. _reading-ambiguous-22:
+
+    **A boolean's engineering value** (`ambiguous 22`_). The Element
+    Description writes a boolean's value as an ``xs:boolean`` ("For
+    Boolean, xsd:boolean is used", 660.1-G-2, 3.4.3.2.6, p. 3-9), but the
+    schema calls ``oneStringValue`` the "Enumeration string representing
+    the 1 value" (XTCE 1.3 schema, ``BooleanDataType``, line 3410), which
+    reads as the value being that text, as an enumeration's is its
+    label. Under ``--resolve-open boolean-value:boolean``, tcs-xtce 0's
+    reading, a boolean's engineering value is true for raw 1 and false
+    for raw 0, in every language. Under ``boolean-value:string`` it is
+    the text of ``oneStringValue`` for 1 and of ``zeroStringValue`` for
+    0, both ways: the run-time codec's slots give and take that text, and
+    refuse any other text, or ``true`` or ``false``. Criteria, alarms
+    and algorithms read the value as before, and the documents' boolean
+    values are written as `reading-ambiguous-8`_ says. The generated
+    code doesn't hold the text yet, and generating code for a mission
+    with a boolean is refused under ``string``, as is the run-time
+    codec's decoding or encoding of a value of such a type alone, outside
+    a packet.
+
+    By default tcs-xtce refuses every boolean type as unsupported
+    (``--resolve-open boolean-value:reject``), as the readings give every
+    boolean value differently. The reading of tcs-xtce 0 is
+    ``boolean-value:boolean``, which ``boolean-value:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 
 18. .. _reading-ambiguous-18:
 
@@ -7986,6 +8095,8 @@ Types and encodings
 
     **A context with no calibrator** (`contradictory 13`_). tcs-xtce
     follows the schema, which requires the context's ``Calibrator``.
+    Where an encoding has no ``DefaultCalibrator`` and no context
+    matches, see `reading-undefined-94`_.
 14. .. _reading-contradictory-14:
 
     ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
@@ -9056,6 +9167,7 @@ Alarms, algorithms and names
 .. _undefined 91: xtce-issues.html#undefined-91
 .. _undefined 92: xtce-issues.html#undefined-92
 .. _undefined 93: xtce-issues.html#undefined-93
+.. _undefined 94: xtce-issues.html#undefined-94
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9063,6 +9175,7 @@ Alarms, algorithms and names
 .. _incomplete 5: xtce-issues.html#incomplete-5
 .. _incomplete 6: xtce-issues.html#incomplete-6
 .. _incomplete 7: xtce-issues.html#incomplete-7
+.. _incomplete 8: xtce-issues.html#incomplete-8
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -9095,6 +9208,7 @@ Alarms, algorithms and names
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _ambiguous 20: xtce-issues.html#ambiguous-20
 .. _ambiguous 21: xtce-issues.html#ambiguous-21
+.. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
@@ -9642,6 +9756,23 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lowercase``
      - It is ``true`` or ``false``, as the Element Description says.
+   * - ``boolean-value``
+     - ``reject``
+     - Every boolean type, a parameter's or an argument's, is refused as
+       unsupported (`ambiguous 22`_).
+   * -
+     - ``boolean``
+     - A boolean's engineering value is true for raw 1 and false for raw
+       0. It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       the Element Description, 3.4.3.2.6, p. 3-9, "For Boolean,
+       xsd:boolean is used".
+   * -
+     - ``string``
+     - A boolean's engineering value is the text of its
+       ``oneStringValue`` for raw 1 and of its ``zeroStringValue`` for raw
+       0, in the run-time codec; the generators refuse it. Source: the
+       schema's ``oneStringValue``, "Enumeration string representing the
+       1 value".
    * - ``boolean-values``
      - ``reject``
      - A boolean value written in a document that is an ``xs:boolean``
@@ -10006,6 +10137,21 @@ The issues, each with its resolutions, the default first:
      - The first context whose ``ContextMatch`` holds and that raises a
        level gives it; when none does, the default. Source: the Green
        Book, 4.3.2.3.4 (p. 4-53).
+   * - ``context-no-match``
+     - ``reject``
+     - An encoding with context calibrators and no ``DefaultCalibrator``
+       is refused as unsupported, unless its contexts always match: one
+       compares a value that is never absent with a constant by ``==``,
+       another with the same constant by ``!=`` (`undefined 94`_).
+   * -
+     - ``raw``
+     - Where no context matches, the engineering value is the raw value,
+       as for a type with no calibrator. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``runtime-error``
+     - Where no context matches, decoding and encoding refuse the value
+       with ``Calibration``. Source: tcs-xtce's own.
    * - ``crc-direction``
      - ``reject``
      - A CRC with both a ``direction`` and ``reflectData="true"`` is rejected;
@@ -10938,6 +11084,21 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``spline-extrapolate``
+     - ``reject``
+     - A spline calibrator with ``extrapolate`` true and a segment at an
+       end that isn't flat (order 0) is refused as unsupported
+       (`incomplete 8`_).
+   * -
+     - ``end-segment``
+     - Below the first point and above the last, the interpolation of the
+       segment at that end is extended. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the schema's "the closest outside
+       point and the associated interpolation".
+   * -
+     - ``clamp``
+     - Below the first point and above the last, the value is that end
+       point's calibrated value. Source: tcs-xtce's own.
    * - ``spline-order``
      - ``reject``
      - A spline calibrator with a segment of order above 1, or whose
@@ -11133,16 +11294,21 @@ The issues, each with its resolutions, the default first:
    * - ``unlisted-enum``
      - ``reject``
      - An enumerated type whose encoding can hold a value that no label lists is
-       rejected.
+       rejected, and so is a boolean type held in an integer of more than
+       one bit, which can hold a raw value other than 0 and 1.
    * -
      - ``runtime-error``
-     - Decoding and encoding refuse an enumerated value that no label lists with
+     - Decoding and encoding refuse an enumerated value that no label lists,
+       and decoding a boolean's raw value other than 0 and 1, with
        ``InvalidValue`` (`undefined 13`_). It was the default before 1.0;
        ``tcsxtce-0`` takes it.
    * -
      - ``accept``
-     - Both take it: the generated code keeps the raw
-       value, and the run-time codec's Python ``decode`` gives its number.
+     - Both take an enumerated value that no label lists: the generated
+       code keeps the raw value, and the run-time codec's Python ``decode``
+       gives its number. The run-time codec keeps a boolean's raw value
+       other than 0 and 1 as that integer, and encodes it back unchanged;
+       the generators refuse a boolean held in more than one bit.
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a

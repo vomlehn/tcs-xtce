@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 171] = [
+pub const ISSUES: [Issue; 174] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -246,6 +246,14 @@ pub const ISSUES: [Issue; 171] = [
         &["reject", "capitalized", "lowercase"],
         &["capitalized"],
     ),
+    // A boolean's engineering value (ambiguous 22): every boolean type
+    // refused, true or false, as tcs-xtce 0 read it, or the text of its
+    // oneStringValue or zeroStringValue.
+    was(
+        "boolean-value",
+        &["reject", "boolean", "string"],
+        &["boolean"],
+    ),
     // A boolean value written in a document (ambiguous 8): refused where
     // it is an xs:boolean and not one of the type's strings, or the other
     // way round, or the two give it different values; or either form
@@ -390,6 +398,15 @@ pub const ISSUES: [Issue; 171] = [
         "context-alarms",
         &["reject", "first-active", "most-severe", "fall-through"],
         &["first-active"],
+    ),
+    // An encoding with context calibrators and no DefaultCalibrator, where
+    // no context matches (undefined 94): refused unless the contexts
+    // always match, the raw value as the engineering value, as tcs-xtce 0
+    // read it, or the value refused.
+    was(
+        "context-no-match",
+        &["reject", "raw", "runtime-error"],
+        &["raw"],
     ),
     was(
         "crc-direction",
@@ -754,6 +771,15 @@ pub const ISSUES: [Issue; 171] = [
     // base is in another SpaceSystem, or the base's or the derived
     // command's.
     issue("space-system-at-risk", &["reject", "defining", "issuing"]),
+    // A spline calibrator's extrapolate="true" (incomplete 8): refused
+    // where a segment at an end isn't flat, the end segment's
+    // interpolation extended past the points at both ends, as tcs-xtce 0
+    // read it, or the nearer end point's calibrated value.
+    was(
+        "spline-extrapolate",
+        &["reject", "end-segment", "clamp"],
+        &["end-segment"],
+    ),
     // A spline calibrator's order above 1, or points' orders that differ
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
@@ -1883,7 +1909,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 79] = [
+    const OLD_DEFAULTS: [(&str, &str); 82] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1904,6 +1930,7 @@ mod tests {
         ("bit-order-scope", "per-byte"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
+        ("boolean-value", "boolean"),
         ("boolean-values", "either"),
         ("calendar-units", "mean"),
         ("calibrated-rounding", "half-up"),
@@ -1919,6 +1946,7 @@ mod tests {
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
         ("context-alarms", "first-active"),
+        ("context-no-match", "raw"),
         ("crc-direction", "cancel"),
         ("derived-match", "first"),
         ("enum-number", "label-first"),
@@ -1950,6 +1978,7 @@ mod tests {
         ("significance-inheritance", "override"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
+        ("spline-extrapolate", "end-segment"),
         ("spline-order", "per-segment"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),

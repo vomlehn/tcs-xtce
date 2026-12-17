@@ -33,11 +33,15 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
 # call: most of the library.
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # Its calibrated values are rounded half up, and its floats in integer
-# encodings truncated, as tcs-xtce 0 did (undefined 14).
+# encodings truncated, as tcs-xtce 0 did (undefined 14). Its boolean is
+# true or false (ambiguous 22), and decoding refuses a raw value of it
+# other than 0 or 1, which its 4 bits can hold (undefined 13).
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/housekeeping/$(XML) \
            --source-name examples/housekeeping/$(XML) \
-           --resolve-open calibrated-rounding:half-up
+           --resolve-open calibrated-rounding:half-up \
+           --resolve-open boolean-value:boolean \
+           --resolve-open unlisted-enum:runtime-error
 
 .PHONY: all
 all: run lto

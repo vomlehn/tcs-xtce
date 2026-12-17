@@ -2167,7 +2167,10 @@ termination character</td>
 <td>A string or binary value is longer than its encoding allows</td>
 </tr>
 <tr><td><tt class="docutils literal">Calibration</tt></td>
-<td>A value is outside the range of a spline calibrator without extrapolation</td>
+<td>A value is outside the range of a spline calibrator without
+extrapolation, or no context calibrator's criteria hold for it and
+its encoding has no default calibrator, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-no-match:runtime-error</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal">NotInvertible</tt></td>
 <td>Encoding a field whose calibrator can't be inverted</td>
@@ -2185,7 +2188,8 @@ bound, or an array or binary value doesn't have it</td>
 <tr><td><tt class="docutils literal">InvalidValue</tt></td>
 <td>A field's bits are not a value of its encoding: a BCD digit above 9,
 a DEC reserved operand, or a digit above 9 for a check digit; or an
-enumerated value that no label lists (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>); or a
+enumerated value that no label lists, or a boolean's raw value other
+than 0 and 1 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>); or a
 <tt class="docutils literal">FixedValueEntry</tt>'s bits aren't its value, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">fixed-value-check:check</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>)</td>
 </tr>
@@ -3640,9 +3644,13 @@ own <tt class="docutils literal">order</tt> to the segment that starts at it. A 
 flat at its first point; order 1 interpolates linearly; order <em>k</em>
 interpolates with the polynomial through <em>k</em> + 1 points, the segment's
 first point and those after it (or as many before it as the end of the
-points needs). Outside the points, the first or last segment
-extrapolates when <tt class="docutils literal">extrapolate</tt> is true; otherwise decoding fails
-with <tt class="docutils literal">Calibration</tt>. In the demo, <tt class="docutils literal">Curve</tt> is quadratic and <tt class="docutils literal">Steps</tt>
+points needs). Outside the points, a spline with <tt class="docutils literal">extrapolate</tt> true
+is read as <a class="reference internal" href="#reading-incomplete-8">reading-incomplete-8</a> says: by default it is refused
+unless the segment at each end is flat; under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-extrapolate:end-segment</span></tt> the first or last segment
+extrapolates, and under <tt class="docutils literal"><span class="pre">spline-extrapolate:clamp</span></tt> the value is the
+nearer end point's. With <tt class="docutils literal">extrapolate</tt> false, decoding fails with
+<tt class="docutils literal">Calibration</tt>. In the demo, <tt class="docutils literal">Curve</tt> is quadratic and <tt class="docutils literal">Steps</tt>
 flat, then linear, then quadratic.</p>
 <p>A <tt class="docutils literal">MathOperationCalibrator</tt> is its postfix expression, compiled into
 ordinary code in each language: <tt class="docutils literal">ThisParameterOperand</tt> is the raw
@@ -6119,19 +6127,61 @@ a fixed string with neither fills its size, whichever the reading.
 <tt class="docutils literal"><span class="pre">counted-in</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). tcs-xtce: an integer boolean is true for any raw
-value but 0; a string boolean must be one of its two strings exactly,
-and decoding fails with <tt class="docutils literal">OutOfRange</tt> otherwise. tcs-xtce fails on
-invalid data, so
+(<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:runtime-error</span></tt>
 decoding and encoding refuse a raw value that no label of an
-enumeration lists with <tt class="docutils literal">InvalidValue</tt>;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt> keeps it. A range's label encodes as its first value, and a label
-given twice as its first.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">unlisted-enum:runtime-error</span></tt>, which <tt class="docutils literal"><span class="pre">unlisted-enum:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+enumeration lists with <tt class="docutils literal">InvalidValue</tt>, and decoding refuses a
+boolean's raw value other than 0 and 1 in the same way: 0 is false and
+1 true. <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt> keeps an enumeration's unlisted
+value. In the run-time codec it keeps a boolean's other raw value too:
+the slot holds that integer, as decoded, and encoding writes it back
+unchanged; a program may set such an integer as well, if the encoding
+holds it, and 0 and 1 set false and true. A criterion finds such a
+value neither true nor false: comparing it with either by <tt class="docutils literal">==</tt>
+doesn't hold, and by <tt class="docutils literal">!=</tt> does; its raw value compares as the
+integer it is. The generated
+code holds a boolean as true or false only, and so generating code
+for a boolean held in more than one bit is refused under <tt class="docutils literal">accept</tt>,
+naming <tt class="docutils literal"><span class="pre">unlisted-enum:runtime-error</span></tt> and the run-time codec as the
+ways on. A string boolean must be
+one of its two strings exactly, and decoding fails with
+<tt class="docutils literal">OutOfRange</tt> otherwise, under every reading: none of them settles
+it. A range's label encodes as its first value, and a label given
+twice as its first.</p>
+<p>By default tcs-xtce refuses as unsupported an enumerated type whose
+integer encoding can hold a value that no label lists, and a boolean
+type held in an integer of more than one bit, which can hold a raw
+value other than 0 and 1 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:reject</span></tt>).
+The reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unlisted-enum:runtime-error</span></tt>, which
+<tt class="docutils literal"><span class="pre">unlisted-enum:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too; tcs-xtce
+0 read a boolean's raw value other than 0 as true, and
+<tt class="docutils literal"><span class="pre">unlisted-enum:tcsxtce-0</span></tt> now refuses one other than 0 and 1.</p>
 </li>
+</ol>
+<ol class="arabic" start="94">
+<li><p id="reading-undefined-94"><strong>No context and no default calibrator</strong> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>). An
+encoding's <tt class="docutils literal">DefaultCalibrator</tt> applies &quot;when no Context Calibrators
+are provided or evaluate to true&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">IntegerDataEncodingType</tt>, line 4148), but it is optional, and
+nothing says what the engineering value is where there is none and
+no context matches. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-no-match:raw</span></tt>,
+tcs-xtce 0's reading, it is the raw value, as for a type with no
+calibrator (a time's units, scale and offset still apply). Under
+<tt class="docutils literal"><span class="pre">context-no-match:runtime-error</span></tt> decoding and encoding refuse the
+value with <tt class="docutils literal">Calibration</tt>.</p>
+<p>By default tcs-xtce refuses as unsupported an encoding with context
+calibrators and no <tt class="docutils literal">DefaultCalibrator</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-no-match:reject</span></tt>), unless its contexts always match: as far
+as tcs-xtce can tell, where one context compares a value that is
+never absent with a constant by <tt class="docutils literal">==</tt> and another compares it with
+the same constant by <tt class="docutils literal">!=</tt>. Contexts that cover every value in some
+other way, such as by ranges, are refused all the same. The reading
+of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">context-no-match:raw</span></tt>, which
+<tt class="docutils literal"><span class="pre">context-no-match:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+<a class="reference external" href="xtce-issues.html#contradictory-13">Contradictory 13</a>, a context that replaces the default with
+nothing, is near it.</p>
+</li>
+</ol>
+<ol class="arabic" start="14">
 <li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see
 &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a
 calibrator, half up, with a negative value 0 for an unsigned integer,
@@ -7567,6 +7617,37 @@ the date it starts from, such as an absolute time's epoch; and a
 month of 30 days with a year of 365.</p>
 </li>
 </ol>
+<ol class="arabic" start="8">
+<li><p id="reading-incomplete-8"><strong>Extrapolating a spline</strong> (<a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>). A spline calibrator's
+<tt class="docutils literal">extrapolate</tt> lets a raw value outside its points be calibrated, but
+neither the schema (&quot;Extrapolation allows the closest outside point
+and the associated interpolation to extend outside of the range of
+the points&quot;, XTCE 1.3 schema, <tt class="docutils literal">SplineCalibratorType</tt>, line 2920) nor
+the Element Description (&quot;the values after the end points ... will be
+extrapolated&quot;, 660.1-G-2, 4.3.2.2.6.2.5, p. 4-41) says fully what the
+value then is: whether a value below the first point, not &quot;after&quot; an
+end point, extrapolates too, and whether the end segment's line
+extends or the end point's value holds. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-extrapolate:end-segment</span></tt>, tcs-xtce 0's reading, a value below
+the first point or above the last extends the interpolation of the
+segment at that end: a straight line for order 1, and the segment's
+polynomial for a higher order. Under <tt class="docutils literal"><span class="pre">spline-extrapolate:clamp</span></tt> it
+takes the calibrated value of the nearer end point, and encoding
+refuses an engineering value outside the points' with
+<tt class="docutils literal">Calibration</tt>, as without <tt class="docutils literal">extrapolate</tt>. The two agree where the
+segment at each end is flat (order 0), which keeps its point's value
+either way.</p>
+<p>By default tcs-xtce refuses as unsupported a spline with
+<tt class="docutils literal">extrapolate</tt> true and a segment at an end that isn't flat
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-extrapolate:reject</span></tt>), whether or not its
+encoding can hold a raw value outside the points. The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">spline-extrapolate:end-segment</span></tt>, which
+<tt class="docutils literal"><span class="pre">spline-extrapolate:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+What a value outside the points is when <tt class="docutils literal">extrapolate</tt> is false is
+left open too; tcs-xtce refuses it with <tt class="docutils literal">Calibration</tt>, as it did
+before, under every reading here.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="documents">
 <h3>Documents</h3>
@@ -7722,6 +7803,32 @@ strings, <tt class="docutils literal">True</tt> and <tt class="docutils literal"
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">boolean-values:either</span></tt>, which
 <tt class="docutils literal"><span class="pre">boolean-values:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A value
 in neither form is an issue under both.</p>
+</li>
+</ol>
+<ol class="arabic" start="22">
+<li><p id="reading-ambiguous-22"><strong>A boolean's engineering value</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-22">ambiguous 22</a>). The Element
+Description writes a boolean's value as an <tt class="docutils literal">xs:boolean</tt> (&quot;For
+Boolean, xsd:boolean is used&quot;, 660.1-G-2, 3.4.3.2.6, p. 3-9), but the
+schema calls <tt class="docutils literal">oneStringValue</tt> the &quot;Enumeration string representing
+the 1 value&quot; (XTCE 1.3 schema, <tt class="docutils literal">BooleanDataType</tt>, line 3410), which
+reads as the value being that text, as an enumeration's is its
+label. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-value:boolean</span></tt>, tcs-xtce 0's
+reading, a boolean's engineering value is true for raw 1 and false
+for raw 0, in every language. Under <tt class="docutils literal"><span class="pre">boolean-value:string</span></tt> it is
+the text of <tt class="docutils literal">oneStringValue</tt> for 1 and of <tt class="docutils literal">zeroStringValue</tt> for
+0, both ways: the run-time codec's slots give and take that text, and
+refuse any other text, or <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. Criteria, alarms
+and algorithms read the value as before, and the documents' boolean
+values are written as <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a> says. The generated
+code doesn't hold the text yet, and generating code for a mission
+with a boolean is refused under <tt class="docutils literal">string</tt>, as is the run-time
+codec's decoding or encoding of a value of such a type alone, outside
+a packet.</p>
+<p>By default tcs-xtce refuses every boolean type as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-value:reject</span></tt>), as the readings give every
+boolean value differently. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">boolean-value:boolean</span></tt>, which <tt class="docutils literal"><span class="pre">boolean-value:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="18">
@@ -8092,7 +8199,9 @@ as <a class="reference external" href="xtce-issues.html#incomplete-3">incomplete
 reading either.</p>
 </li>
 <li><p id="reading-contradictory-13"><strong>A context with no calibrator</strong> (<a class="reference external" href="xtce-issues.html#contradictory-13">contradictory 13</a>). tcs-xtce
-follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.</p>
+follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.
+Where an encoding has no <tt class="docutils literal">DefaultCalibrator</tt> and no context
+matches, see <a class="reference internal" href="#reading-undefined-94">reading-undefined-94</a>.</p>
 </li>
 <li><p id="reading-contradictory-14"><tt class="docutils literal">ErrorDetectCorrect</tt> <strong>in a data encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>).
 tcs-xtce refuses a <tt class="docutils literal">Parity</tt> there as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -9528,6 +9637,26 @@ schema says (<a class="reference external" href="xtce-issues.html#contradictory-
 <td><tt class="docutils literal">lowercase</tt></td>
 <td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">boolean-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Every boolean type, a parameter's or an argument's, is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-22">ambiguous 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">boolean</tt></td>
+<td>A boolean's engineering value is true for raw 1 and false for raw
+0. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+the Element Description, 3.4.3.2.6, p. 3-9, &quot;For Boolean,
+xsd:boolean is used&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">string</tt></td>
+<td>A boolean's engineering value is the text of its
+<tt class="docutils literal">oneStringValue</tt> for raw 1 and of its <tt class="docutils literal">zeroStringValue</tt> for raw
+0, in the run-time codec; the generators refuse it. Source: the
+schema's <tt class="docutils literal">oneStringValue</tt>, &quot;Enumeration string representing the
+1 value&quot;.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">boolean-values</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A boolean value written in a document that is an <tt class="docutils literal">xs:boolean</tt>
@@ -9956,6 +10085,24 @@ holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
 <td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds and that raises a
 level gives it; when none does, the default. Source: the Green
 Book, 4.3.2.3.4 (p. 4-53).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-no-match</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An encoding with context calibrators and no <tt class="docutils literal">DefaultCalibrator</tt>
+is refused as unsupported, unless its contexts always match: one
+compares a value that is never absent with a constant by <tt class="docutils literal">==</tt>,
+another with the same constant by <tt class="docutils literal">!=</tt> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">raw</tt></td>
+<td>Where no context matches, the engineering value is the raw value,
+as for a type with no calibrator. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Where no context matches, decoding and encoding refuse the value
+with <tt class="docutils literal">Calibration</tt>. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -11069,6 +11216,24 @@ SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-extrapolate</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A spline calibrator with <tt class="docutils literal">extrapolate</tt> true and a segment at an
+end that isn't flat (order 0) is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">end-segment</span></tt></td>
+<td>Below the first point and above the last, the interpolation of the
+segment at that end is extended. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema's &quot;the closest outside
+point and the associated interpolation&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">clamp</tt></td>
+<td>Below the first point and above the last, the value is that end
+point's calibrated value. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">spline-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A spline calibrator with a segment of order above 1, or whose
@@ -11299,18 +11464,23 @@ reading would cost too much (see <a class="reference internal" href="#reading-un
 <tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An enumerated type whose encoding can hold a value that no label lists is
-rejected.</td>
+rejected, and so is a boolean type held in an integer of more than
+one bit, which can hold a raw value other than 0 and 1.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
-<td>Decoding and encoding refuse an enumerated value that no label lists with
+<td>Decoding and encoding refuse an enumerated value that no label lists,
+and decoding a boolean's raw value other than 0 and 1, with
 <tt class="docutils literal">InvalidValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">accept</tt></td>
-<td>Both take it: the generated code keeps the raw
-value, and the run-time codec's Python <tt class="docutils literal">decode</tt> gives its number.</td>
+<td>Both take an enumerated value that no label lists: the generated
+code keeps the raw value, and the run-time codec's Python <tt class="docutils literal">decode</tt>
+gives its number. The run-time codec keeps a boolean's raw value
+other than 0 and 1 as that integer, and encodes it back unchanged;
+the generators refuse a boolean held in more than one bit.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

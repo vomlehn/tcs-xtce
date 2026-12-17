@@ -537,6 +537,10 @@ number leads to the issue itself.
      - Who fills in an error check's field when encoding
      - Containers and streams
      - `planned <tcs-xtce.html#not-implemented>`__
+   * - `94 <undefined 94_>`__
+     - No context and no default calibrator
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-94>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -574,6 +578,10 @@ number leads to the issue itself.
      - Encoding a container whose ``RestrictionCriteria`` fixes values
      - Containers and streams
      - `planned <tcs-xtce.html#not-implemented>`__
+   * - `8 <incomplete 8_>`__
+     - Extrapolating a spline
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-8>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -667,6 +675,10 @@ number leads to the issue itself.
      - When a CRC's ``InitRemainder`` is applied
      - Containers and streams
      - `planned <tcs-xtce.html#not-implemented>`__
+   * - `22 <ambiguous 22_>`__
+     - A boolean's engineering value
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-22>`__
    * - `23 <ambiguous 23_>`__
      - A calibrator's operand naming the calibrated value of its own
        parameter
@@ -1590,6 +1602,50 @@ Locations:
 
 tcs-xtce's reading: `undefined 13 in the manual
 <tcs-xtce.html#reading-undefined-13>`__.
+
+.. _undefined 94:
+
+Undefined 94: No context and no default calibrator
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An integer or float encoding's ``DefaultCalibrator`` is optional, and
+applies when none of its context calibrators' criteria hold. Where it has
+context calibrators and no default, and none of their criteria hold,
+nothing says whether the engineering value is the raw value, as for a
+type with no calibrator, or whether the value is in error. The schema
+says only that a context that doesn't match "results in the default
+element being used". `Contradictory 13`_ is near it: a context that
+replaces the default with nothing, which the schema describes and can't
+express.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``IntegerDataEncodingType``'s ``DefaultCalibrator``
+  (line 4146), whose annotation (line 4148) applies it "when no Context
+  Calibrators are provided or evaluate to true", and its
+  ``ContextCalibratorList`` (line 4151); ``FloatDataEncodingType``'s
+  (lines 4053, 4055 and 4058); ``ContextMatchType`` (line 4712), whose
+  annotation (line 4714) says "It is possible that no match evaluates to
+  true, which results in the default element being used".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``IntegerDataEncodingType``'s ``DefaultCalibrator``
+  (lines 3910 and 3912) and ``ContextCalibratorList`` (line 3915), and
+  ``FloatDataEncodingType``'s (lines 3817 and 3822), annotated as in 1.3;
+  ``ContextMatchType`` (line 4438) without the sentence.
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: ``IntegerDataEncodingType``'s ``DefaultCalibrator``
+  (line 2175) and ``ContextCalibratorList`` (line 2176), "Use the first
+  one that tests true"; ``FloatDataEncodingType``'s (lines 2210 and
+  2211). Neither says what applies when none does.
+* 660.1-G-2: 4.3.2.2.5.7.4, "DefaultCalibrator and ContextCalibratorList
+  Elements", p. 4-36: the ``DefaultCalibrator`` "may be used to define a
+  calibrator that will apply by default", without saying what applies
+  where there is none.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 94 in the manual
+<tcs-xtce.html#reading-undefined-94>`__.
 
 .. _undefined 14:
 
@@ -4823,6 +4879,43 @@ Locations:
 tcs-xtce's reading: `incomplete 4 in the manual
 <tcs-xtce.html#reading-incomplete-4>`__.
 
+.. _incomplete 8:
+
+Incomplete 8: Extrapolating a spline
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A spline calibrator with ``extrapolate`` true calibrates a raw value
+outside its points, but what it gives there is only partly said. The
+schema says the closest point and its interpolation "extend outside of
+the range of the points", which reads as the end segment's line
+extending at both ends; the Element Description says the values "after
+the end points" are extrapolated, which may mean above the last point
+only. Neither says whether a flat line from the end point would do
+instead. Nor does either say what a value outside the points is when
+``extrapolate`` is false.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SplineCalibratorType`` (line 2900), its
+  ``extrapolate`` (line 2918), whose annotation (line 2920) says
+  "Extrapolation allows the closest outside point and the associated
+  interpolation to extend outside of the range of the points in the
+  spline function".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same annotation: ``SplineCalibratorType`` (line
+  2757), ``extrapolate`` (lines 2775 and 2777).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: ``extrapolate`` (line 1590) of the ``SplineCalibrator``
+  in ``CalibratorType``, without annotation.
+* 660.1-G-2: 4.3.2.2.6.2.5, "extrapolate Attribute", p. 4-41: "the
+  values after the end points of the specified spline will be
+  extrapolated".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 8 in the manual
+<tcs-xtce.html#reading-incomplete-8>`__.
+
 Containers and streams
 ----------------------
 
@@ -5267,6 +5360,43 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 8 in the manual
 <tcs-xtce.html#reading-ambiguous-8>`__.
+
+.. _ambiguous 22:
+
+Ambiguous 22: A boolean's engineering value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A boolean's raw values are 0 and 1, but its engineering value can be read
+two ways. The Element Description, saying how a comparison's value is
+written, gives a boolean's as an ``xs:boolean``, true or false. The
+schema calls ``oneStringValue`` the enumeration string that represents
+the 1 value, and the Element Description says it is the string
+associated with 1, which reads as the value being that text, as an
+enumeration's value is its label. The type is "a simplified form of the
+EnumeratedDataType", in the schema's words. `Ambiguous 8`_ is about how a
+boolean value is written in a document; this is about what the value is.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BooleanDataType`` (line 3396), its annotation (line
+  3398): "This type is a simplified form of the EnumeratedDataType"; its
+  ``oneStringValue`` (lines 3408 and 3410) and ``ArgumentBooleanDataType``'s
+  (lines 3383 and 3385): "Enumeration string representing the 1 value".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same annotations: ``BooleanDataType`` (line 3243),
+  ``oneStringValue`` (lines 3255 and 3257); ``ArgumentBooleanDataType``
+  (line 3218), ``oneStringValue`` (lines 3230 and 3232).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: ``BooleanDataType`` (line 1995), "Contains a boolean
+  value", and ``oneStringValue`` (line 2007), without annotation.
+* 660.1-G-2: 3.4.3.2.6, "value Attribute", pp. 3-8 and 3-9: "For Boolean,
+  xsd:boolean is used"; 4.3.2.4.7.2, "oneStringValue Attribute", p. 4-98:
+  it sets "the string associated with value '1'".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 22 in the manual
+<tcs-xtce.html#reading-ambiguous-22>`__.
 
 .. _ambiguous 18:
 
@@ -6527,6 +6657,9 @@ Locations:
   without an empty one.
 * 660.0-B-2: not addressed (its Annex A's XTCE 1.2 schema lacks the
   sentence).
+
+`Undefined 94`_ is near it: an encoding with no default, where no
+context matches.
 
 tcs-xtce's reading: `contradictory 13 in the manual
 <tcs-xtce.html#reading-contradictory-13>`__.

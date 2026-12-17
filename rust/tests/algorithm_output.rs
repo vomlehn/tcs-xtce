@@ -27,9 +27,10 @@ use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Resolutions};
 
 /// The readings the mission is read with besides `calibrated-rounding`: its
-/// outputs typed, and Ranged's ValidRange read as tcs-xtce 0 read it
-/// (contradictory 34).
-const TYPED: &str = "algorithm-output:typed,valid-range:runtime-error";
+/// outputs typed, Ranged's ValidRange read as tcs-xtce 0 read it
+/// (contradictory 34), and its booleans true or false (ambiguous 22).
+const TYPED: &str = "algorithm-output:typed,valid-range:runtime-error,\
+                     boolean-value:boolean";
 
 /// The values of X each test decodes.
 const XS: [u8; 5] = [1, 5, 10, 101, 255];
@@ -291,7 +292,7 @@ fn refused(text: &str, readings: &str) -> String {
 #[test]
 fn outputs_of_other_than_float_types_are_refused_by_default() {
     let doc = document();
-    let why = refused(&doc, "valid-range:runtime-error");
+    let why = refused(&doc, "valid-range:runtime-error,boolean-value:boolean");
     for alg in ["MakeSmall", "MakeRanged", "MakeMode", "MakeFlag"] {
         assert!(why.contains(alg), "{alg}: {why}");
     }
@@ -315,6 +316,7 @@ fn outputs_of_other_than_float_types_are_refused_by_default() {
 #[test]
 fn typed_outputs_are_refused_without_a_rounding() {
     let readings = "algorithm-output:typed,valid-range:runtime-error,\
+                    boolean-value:boolean,\
                     calibrated-rounding:reject";
     let why = refused(&document(), readings);
     assert!(

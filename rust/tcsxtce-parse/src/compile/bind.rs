@@ -22,9 +22,9 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
-    Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef, InputSetElem,
-    IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek, Order, Result,
-    Seek, Span, VType, ValueRef,
+    Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
+    InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
+    Order, Result, Seek, Span, Term, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -1155,6 +1155,48 @@ impl Compiler<'_> {
         }))
     }
 
+    /// Says whether some context calibrator's criteria always hold,
+    /// so that a value never lacks a calibrator where the document gives
+    /// no default (undefined 94): known where one case is a single
+    /// comparison of a value with a constant by `==` and another the same
+    /// comparison by `!=`, of a value that is never absent. Other
+    /// criteria may all fail, as far as tcs-xtce can tell.
+    ///
+    /// # Arguments
+    ///
+    /// * `cases` - The cases, bound.
+    ///
+    /// # Returns
+    ///
+    /// Whether they are known to cover every value.
+    fn always_matches(&self, cases: &[CalCase]) -> bool {
+        let single = |case: &CalCase| -> Option<&Criterion> {
+            match case {
+                CalCase::Bound(terms, _) => match terms.as_slice() {
+                    [Term::Criterion(c)] => Some(c.get(&self.recs)),
+                    _ => None,
+                },
+                CalCase::Unbound(..) => None,
+            }
+        };
+        let comps: Vec<&Criterion> = cases
+            .iter()
+            .filter_map(single)
+            .filter(|c| c.other.is_none() && c.value.is_some())
+            .filter(|c| !c.local.get(&self.recs).optional)
+            .collect();
+        comps.iter().any(|a| {
+            comps.iter().any(|b| {
+                a.op == "=="
+                    && b.op == "!="
+                    && a.local == b.local
+                    && a.path == b.path
+                    && a.raw == b.raw
+                    && a.value == b.value
+            })
+        })
+    }
+
     /// Binds the calibrators in a type that use other values of the
     /// packet to those in the scope.
     ///
@@ -1280,10 +1322,28 @@ impl Compiler<'_> {
                     )),
                     None => None,
                 };
+                if c.no_default
+                    && self.resolve.is("context-no-match", "reject")
+                    && !self.always_matches(&cases)
+                {
+                    return crate::resolve::rejected(
+                        "context-no-match",
+                        where_,
+                        "its encoding has context calibrators and no \
+                         DefaultCalibrator, and none of the contexts' \
+                         criteria may hold: XTCE doesn't say whether the \
+                         value is then its raw value or in error \
+                         (undefined 94); give a DefaultCalibrator, or \
+                         contexts that compare one value with a constant \
+                         by == and by !=",
+                    );
+                }
                 Ok(Calibrator::Context(ContextCal {
                     cases,
                     default,
                     bound: true,
+                    refuse_unmatched: c.refuse_unmatched,
+                    no_default: c.no_default,
                 }))
             }
             Calibrator::Math(m) => Ok(Calibrator::Math(MathOp {

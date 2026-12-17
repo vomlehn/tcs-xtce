@@ -532,10 +532,17 @@ mod tests {
     #[test]
     fn asks_the_parser() {
         let d = shipped("examples/housekeeping/housekeeping.xtce");
-        // Its calibrated values are rounded as its Makefile reads them
-        // (undefined 14).
-        let half_up =
-            Readings::parse(["calibrated-rounding:half-up"], []).unwrap();
+        // Its calibrated values are rounded, and its boolean read, as its
+        // Makefile reads them (undefined 14, ambiguous 22, undefined 13).
+        let half_up = Readings::parse(
+            [
+                "calibrated-rounding:half-up",
+                "boolean-value:boolean",
+                "unlisted-enum:runtime-error",
+            ],
+            [],
+        )
+        .unwrap();
         let m = write(&[("housekeeping.xtce", &d)], &half_up).unwrap();
         compile(&m).unwrap();
         let r = size_report(&m).unwrap();
@@ -568,9 +575,25 @@ mod tests {
         let none =
             write(&[("housekeeping.xtce", &d)], &Readings::default()).unwrap();
         let e = compile(&none).unwrap_err();
+        assert!(e.contains("boolean-value:reject rejects it"), "{e}");
+        // Its boolean read, the rounding is still asked for.
+        let boolean = Readings::parse(
+            ["boolean-value:boolean", "unlisted-enum:runtime-error"],
+            [],
+        )
+        .unwrap();
+        let only = write(&[("housekeeping.xtce", &d)], &boolean).unwrap();
+        let e = compile(&only).unwrap_err();
         assert!(e.contains("--resolve-open calibrated-rounding"), "{e}");
-        let half_up =
-            Readings::parse(["calibrated-rounding:half-up"], []).unwrap();
+        let half_up = Readings::parse(
+            [
+                "calibrated-rounding:half-up",
+                "boolean-value:boolean",
+                "unlisted-enum:runtime-error",
+            ],
+            [],
+        )
+        .unwrap();
         let m = write(&[("housekeeping.xtce", &d)], &half_up).unwrap();
         compile(&m).unwrap();
     }

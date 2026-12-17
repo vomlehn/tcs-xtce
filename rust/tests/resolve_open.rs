@@ -4707,3 +4707,353 @@ fn alarm_context_counts() {
         generated(&ok, flags);
     }
 }
+
+/// Builds a document whose container P holds one float, V, calibrated by
+/// a spline of order 1 through (0, 0) and (10, 20) that may extrapolate:
+/// y = 2x between its points.
+///
+/// # Returns
+///
+/// The document.
+fn spline_doc() -> String {
+    container(
+        r#"<FloatParameterType name="Line" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+            <DefaultCalibrator><SplineCalibrator order="1"
+            extrapolate="true"><SplinePoint raw="0" calibrated="0"/>
+            <SplinePoint raw="10" calibrated="20"/></SplineCalibrator>
+            </DefaultCalibrator></IntegerDataEncoding>
+            </FloatParameterType>"#,
+        r#"<Parameter name="V" parameterTypeRef="Line"/>"#,
+        r#"<ParameterRefEntry parameterRef="V"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn spline_extrapolate() {
+    // Raw 5 is inside the points; -5 and 15 are outside them, where
+    // end-segment extends y = 2x and clamp gives the end point's value.
+    // Encoding 30, above the last point's 20, finds raw 15 by extending
+    // the line, and is refused under clamp, as no raw value gives it.
+    let doc = spline_doc();
+    let why = refused(&doc, "spline-extrapolate:reject");
+    assert!(
+        why.contains("spline-extrapolate:reject rejects it"),
+        "{why}"
+    );
+    assert!(why.contains("(incomplete 8)"), "{why}");
+    assert_default_rejects(&doc, "spline-extrapolate");
+    // A spline whose end segments are flat gives the same under both, so
+    // it isn't refused.
+    let flat = doc.replace(r#"order="1""#, r#"order="0""#);
+    generated(&flat, "spline-extrapolate:reject");
+    let script = r#"for h in ("05", "fb", "0f"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[0]))
+print(attempt(lambda: sat.P(v=30.0).to_bytes().hex()))
+"#;
+    for (flags, below, above, encoded) in [
+        ("spline-extrapolate:end-segment", "-10.0", "30.0", "0f"),
+        (
+            "spline-extrapolate:clamp",
+            "0.0",
+            "20.0",
+            "error Calibration",
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["10.0", below, above, encoded], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let ps = ["/Sat/V".to_string()];
+        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+        assert_eq!(show("05").unwrap(), ["Float(10.0)"], "{flags}");
+        assert_eq!(show("fb").unwrap(), [format!("Float({below})")]);
+        assert_eq!(show("0f").unwrap(), [format!("Float({above})")]);
+        // The generated Rust and C clamp under clamp alone, and the C
+        // compiles.
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let clamp = flags.ends_with("clamp");
+        assert_eq!(rs.contains("clamp(0.0_f64, 10.0_f64)"), clamp, "{flags}");
+        assert_eq!(cs.contains("< 0.0 ? 0.0 :"), clamp, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+/// Builds a document whose container P holds an 8-bit Mode, then V,
+/// calibrated by y = 2x while Mode is 1, with no default calibrator, and
+/// any further cases given.
+///
+/// # Arguments
+///
+/// * `more` - Further ContextCalibrator elements.
+///
+/// # Returns
+///
+/// The document.
+fn no_default_doc(more: &str) -> String {
+    container(
+        &format!(
+            r#"{}<FloatParameterType name="ByMode" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8"><ContextCalibratorList>
+            <ContextCalibrator><ContextMatch><Comparison
+            parameterRef="Mode" value="1"/></ContextMatch><Calibrator>
+            <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator></Calibrator></ContextCalibrator>{more}
+            </ContextCalibratorList></IntegerDataEncoding>
+            </FloatParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="Mode" parameterTypeRef="U8"/><Parameter
+            name="V" parameterTypeRef="ByMode"/>"#,
+        r#"<ParameterRefEntry parameterRef="Mode"/><ParameterRefEntry
+            parameterRef="V"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn context_no_match() {
+    // With Mode 1 the context gives 2 x 3 = 6; with Mode 0 none matches,
+    // and V is its raw value, 3, or refused. Encoding 3 with Mode 0 is
+    // likewise sent as 3 or refused.
+    let doc = no_default_doc("");
+    let why = refused(&doc, "context-no-match:reject");
+    assert!(why.contains("context-no-match:reject rejects it"), "{why}");
+    assert!(why.contains("(undefined 94)"), "{why}");
+    assert_default_rejects(&doc, "context-no-match");
+    // Contexts for Mode == 1 and Mode != 1 always match, so the readings
+    // agree.
+    let ne = r#"<ContextCalibrator><ContextMatch><Comparison
+        parameterRef="Mode" value="1" comparisonOperator="!="/>
+        </ContextMatch><Calibrator><PolynomialCalibrator><Term
+        coefficient="1" exponent="1"/></PolynomialCalibrator></Calibrator>
+        </ContextCalibrator>"#;
+    generated(&no_default_doc(ne), "context-no-match:reject");
+    let script = r#"for h in ("0103", "0003"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[1]))
+print(attempt(lambda: sat.P(mode=0, v=3.0).to_bytes().hex()))
+"#;
+    for (flags, unmatched, encoded) in [
+        ("context-no-match:raw", "3.0", "0003"),
+        ("context-no-match:runtime-error", "error Calibration", ""),
+    ] {
+        let encoded = if encoded.is_empty() {
+            unmatched
+        } else {
+            encoded
+        };
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["6.0", unmatched, encoded], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let ps = ["/Sat/V".to_string()];
+        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+        assert_eq!(show("0103").unwrap(), ["Float(6.0)"], "{flags}");
+        match show("0003") {
+            Ok(v) => assert_eq!(v, ["Float(3.0)"], "{flags}"),
+            Err(e) => {
+                assert!(unmatched.starts_with("error"), "{flags}: {e}");
+                assert!(e.contains("calibration range"), "{flags}: {e}");
+            }
+        }
+        // The generated Rust and C refuse it under runtime-error alone,
+        // and the C compiles.
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let refuse = flags.ends_with("runtime-error");
+        assert_eq!(rs.contains("PacketError::Calibration"), refuse, "{flags}");
+        assert_eq!(cs.contains("XTCE_PK_CALIBRATION"), refuse, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+/// Builds a document whose container P holds one boolean, S, in an
+/// integer of a size, named ON and OFF.
+///
+/// # Arguments
+///
+/// * `bits` - The integer's size in bits.
+///
+/// # Returns
+///
+/// The document.
+fn boolean_doc(bits: u32) -> String {
+    container(
+        &format!(
+            r#"<BooleanParameterType name="Switch" oneStringValue="ON"
+            zeroStringValue="OFF"><IntegerDataEncoding sizeInBits="{bits}"/>
+            </BooleanParameterType>"#
+        ),
+        r#"<Parameter name="S" parameterTypeRef="Switch"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn unlisted_boolean_values() {
+    // An 8-bit boolean can hold raw values other than 0 and 1, which
+    // unlisted-enum:reject refuses: tcs-xtce before it covered booleans
+    // took the document, and read a raw 2 as true.
+    let doc = boolean_doc(8);
+    let why = refused(&doc, "unlisted-enum:reject");
+    assert!(why.contains("unlisted-enum:reject rejects it"), "{why}");
+    assert!(why.contains("integer of 8 bits"), "{why}");
+    assert!(why.contains("(undefined 13)"), "{why}");
+    // A 1-bit boolean holds only 0 and 1.
+    generated(&boolean_doc(1), "unlisted-enum:reject");
+    // Raw 0 and 1 are false and true; raw 2 is refused under
+    // runtime-error.
+    let script = r#"for h in ("00", "01", "02"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[0]))
+"#;
+    let flags = "unlisted-enum:runtime-error";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["False", "True", "error InvalidValue"]);
+    }
+    let m = runtime(&doc, flags);
+    let ps = ["/Sat/S".to_string()];
+    let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+    assert_eq!(show("00").unwrap(), ["Bool(false)"]);
+    assert_eq!(show("01").unwrap(), ["Bool(true)"]);
+    let e = show("02").unwrap_err();
+    assert!(e.contains("not a value of its encoding"), "{e}");
+    // The generated Rust and C refuse it, and the C compiles.
+    let g = generated(&doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(rs.contains("1 => true"));
+    assert!(cs.contains("XTCE_PK_INVALID_VALUE"));
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    // Under accept the run-time codec keeps a raw value other than 0 and
+    // 1 as that integer, and encodes it back unchanged.
+    let flags = "unlisted-enum:accept";
+    for (bits, data) in [(8, "02"), (72, "000000000000000005")] {
+        let doc = boolean_doc(bits);
+        let m = runtime(&doc, flags);
+        let slot = m.parameter(m.top(), "/Sat/S").unwrap();
+        let node = m.container(m.top(), "/Sat/P").unwrap();
+        let bytes = unhex(data);
+        let mut scratch = m.scratch();
+        m.unpack(node, &bytes, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let raw = if bits == 8 { 2 } else { 5 };
+        assert_eq!(store.get(slot), Some(Datum::Int(raw)), "{bits}");
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+        assert_eq!(m.pack(node, &store, &mut out).unwrap(), &bytes[..]);
+        // A program may set one too, if the encoding holds it; 0 and 1 are
+        // false and true.
+        let mut store = m.store();
+        store.set(slot, Datum::Int(1)).unwrap();
+        assert_eq!(store.get(slot), Some(Datum::Bool(true)), "{bits}");
+        store.set(slot, Datum::Int(7)).unwrap();
+        assert_eq!(store.get(slot), Some(Datum::Int(7)), "{bits}");
+        assert!(store.set(slot, Datum::Int(-1)).is_err(), "{bits}");
+        // The generators refuse it, naming the flags.
+        for lang in ["rust", "c", "python"] {
+            let e = tcs_xtce::emit::generate(
+                &generated(&doc, flags),
+                "test.xtce",
+                lang,
+                false,
+                None,
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(e.contains("unlisted-enum:accept"), "{lang}: {e}");
+            assert!(e.contains("give unlisted-enum:runtime-error"), "{e}");
+        }
+    }
+    let m = runtime(&boolean_doc(8), flags);
+    let slot = m.parameter(m.top(), "/Sat/S").unwrap();
+    assert!(m.store().set(slot, Datum::Int(256)).is_err());
+    // A 1-bit boolean under accept holds only true and false, and its code
+    // is generated.
+    tcs_xtce::emit::generate(
+        &generated(&boolean_doc(1), flags),
+        "test.xtce",
+        "rust",
+        false,
+        None,
+    )
+    .unwrap();
+    // A boolean of more than 64 bits is checked too.
+    let g = generated(&boolean_doc(72), "unlisted-enum:runtime-error");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("raw.hi != 0 || raw.lo > 1u"));
+    assert!(rust::emit(&g, "test.xtce", true).contains("1 => true"));
+}
+
+#[test]
+fn boolean_value() {
+    // A boolean's value is true or false, or the text ON or OFF; reject
+    // refuses every boolean type.
+    let doc = boolean_doc(1);
+    let why = refused(&doc, "boolean-value:reject");
+    assert!(why.contains("boolean-value:reject rejects it"), "{why}");
+    assert!(why.contains("(ambiguous 22)"), "{why}");
+    assert_default_rejects(&doc, "boolean-value");
+    let node_of =
+        |m: &dynxtce::Mission| m.container(m.top(), "/Sat/P").unwrap();
+    for (flags, one, zero) in [
+        (
+            "boolean-value:boolean",
+            Datum::Bool(true),
+            Datum::Bool(false),
+        ),
+        ("boolean-value:string", Datum::Str("ON"), Datum::Str("OFF")),
+    ] {
+        let m = runtime(&doc, flags);
+        let slot = m.parameter(m.top(), "/Sat/S").unwrap();
+        let node = node_of(&m);
+        for (h, want) in [("80", &one), ("00", &zero)] {
+            let mut scratch = m.scratch();
+            m.unpack(node, &unhex(h), &mut scratch).unwrap();
+            let mut store = m.store();
+            store.commit(&scratch).unwrap();
+            assert_eq!(store.get(slot).as_ref(), Some(want), "{flags} {h}");
+            // What it decodes to packs back to the same bits.
+            let mut store = m.store();
+            store.set(slot, *want).unwrap();
+            let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(4);
+            assert_eq!(m.pack(node, &store, &mut out).unwrap(), &unhex(h)[..]);
+        }
+        let generated_ok = tcs_xtce::emit::generate(
+            &generated(&doc, flags),
+            "test.xtce",
+            "rust",
+            false,
+            None,
+        );
+        if flags.ends_with("string") {
+            let mut store = m.store();
+            // Only the type's two strings are its values.
+            assert!(store.set(slot, Datum::Str("on")).is_err());
+            let e = store.set(slot, Datum::Bool(true)).unwrap_err();
+            assert!(e.to_string().contains("string values"), "{e}");
+            // A value of the type alone isn't decoded as text yet.
+            let ty = m.slot_type(slot);
+            let mut space = m.value_space(&ty);
+            let mut out = [Datum::Int(0)];
+            let e = m.decode(&ty, &[0x80], &mut space, &mut out).unwrap_err();
+            let e = m.describe(&e);
+            assert!(e.contains("boolean-value:boolean"), "{e}");
+            // Nor do the generators write it yet.
+            let e = generated_ok.unwrap_err().to_string();
+            assert!(e.contains("give boolean-value:boolean"), "{e}");
+        } else {
+            assert!(generated_ok.is_ok(), "{flags}");
+        }
+    }
+}

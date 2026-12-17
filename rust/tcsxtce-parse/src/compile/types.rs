@@ -604,7 +604,8 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
 /// `calibrated-rounding:reject` ask, a type whose encoding can hold a value
 /// that decoding would refuse under one reading and take under another: one
 /// outside its ValidRange (contradictory 34), or that no label of an
-/// enumeration lists (undefined 13).
+/// enumeration lists, or a boolean's raw value other than 0 and 1
+/// (undefined 13).
 ///
 /// # Arguments
 ///
@@ -662,6 +663,22 @@ fn reject_runtime_checks(
                 "its encoding can hold a value outside its ValidRange, \
                  which decoding may refuse or take (contradictory 34)",
             );
+        }
+    }
+    if vt.kind == "bool" && res.is("unlisted-enum", "reject") {
+        if let Encoding::Int(e) = &vt.enc {
+            if e.bits > 1 {
+                return rejected(
+                    "unlisted-enum",
+                    where_,
+                    &format!(
+                        "it is a boolean held in an integer of {} bits, \
+                         which can hold raw values other than 0 and 1, and \
+                         XTCE doesn't say what to make of one (undefined 13)",
+                        e.bits
+                    ),
+                );
+            }
         }
     }
     if vt.kind == "enum" && res.is("unlisted-enum", "reject") {
@@ -1001,8 +1018,16 @@ pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
                     }
                 })
                 .collect(),
-            default: affine(c.default.map(|d| *d), a, b).map(Box::new),
+            // Under context-no-match:runtime-error no default is made: a
+            // value no case holds for fails.
+            default: if c.refuse_unmatched {
+                None
+            } else {
+                affine(c.default.map(|d| *d), a, b).map(Box::new)
+            },
             bound: c.bound,
+            refuse_unmatched: c.refuse_unmatched,
+            no_default: c.no_default,
         }),
         Some(Calibrator::Direct(_)) => unreachable!(
             "a time's direct calibrator, which command_calibrator refuses"
@@ -1082,6 +1107,8 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
                 .collect(),
             default: c.default.map(|d| Box::new(direct_curve(*d))),
             bound: c.bound,
+            refuse_unmatched: c.refuse_unmatched,
+            no_default: c.no_default,
         }),
         d @ Calibrator::Direct(_) => d,
         curve => Calibrator::Direct(Direct {
@@ -1860,6 +1887,23 @@ impl Compiler<'_> {
             super::alarms::check_alarm_labels(&t, &vt, &where_)?;
         }
         if vt.kind == "bool" {
+            match self.resolve.get("boolean-value") {
+                "reject" => {
+                    return rejected(
+                        "boolean-value",
+                        &where_,
+                        "it is a boolean type, whose engineering value the \
+                         Element Description gives as an xs:boolean, true or \
+                         false, and the schema as the text of its \
+                         oneStringValue or zeroStringValue (ambiguous 22)",
+                    );
+                }
+                "string" => vt.bool_text = true,
+                _ => {}
+            }
+            // Raw values other than 0 and 1 are kept (undefined 13).
+            vt.bool_raw = matches!(&vt.enc, Encoding::Int(e) if e.bits > 1)
+                && self.resolve.is("unlisted-enum", "accept");
             let (one, zero) = t.bool_strings();
             // The schema's defaults are True and False; the Element
             // Description's true and false (contradictory 39).
@@ -4195,10 +4239,19 @@ impl Compiler<'_> {
                 self.one_calibrator(&cc.calibrator, path, where_)?,
             ));
         }
+        // With no default, a value no context matches is the raw value
+        // under context-no-match:raw and refused under runtime-error
+        // (undefined 94); reject refuses the encoding once its criteria
+        // are bound, unless they always match.
+        let no_default = default.is_none();
+        let refuse_unmatched =
+            no_default && self.resolve.is("context-no-match", "runtime-error");
         Ok(Some(Calibrator::Context(ContextCal {
             cases,
             default: default.map(Box::new),
             bound: false,
+            refuse_unmatched,
+            no_default,
         })))
     }
 
@@ -4368,10 +4421,16 @@ impl Compiler<'_> {
                 let head = &orders[..orders.len() - 1];
                 let uniform = head.iter().all(|o| *o == head[0])
                     && (orders[0] == 0 || orders[0] == 1);
+                let (extrapolate, clamp) = self.spline_extrapolate(
+                    s.extrapolate.unwrap_or(false),
+                    head,
+                    where_,
+                )?;
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
                     order: orders[0],
-                    extrapolate: s.extrapolate.unwrap_or(false),
+                    extrapolate,
+                    clamp,
                     orders: if uniform { Vec::new() } else { orders },
                 }))
             }
@@ -4394,6 +4453,53 @@ impl Compiler<'_> {
                 }
                 Ok(Calibrator::Math(self.math_operation(&items, path, where_)?))
             }
+        }
+    }
+
+    /// Reads a spline's `extrapolate`, as `--resolve-open
+    /// spline-extrapolate` says (incomplete 8): whether a raw value
+    /// outside the points extends the end segment's interpolation or takes
+    /// the end point's calibrated value. The two agree where the segment
+    /// at each end is of order 0, flat, which keeps its point's value.
+    ///
+    /// # Arguments
+    ///
+    /// * `extrapolate` - The spline's `extrapolate`.
+    /// * `orders`      - The order of the segment from each point but the
+    ///                   last.
+    /// * `where_`      - What it belongs to, for the message.
+    ///
+    /// # Returns
+    ///
+    /// The spline's `extrapolate` and `clamp`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `spline-extrapolate:reject`, if `extrapolate`
+    /// is true and a segment at an end isn't flat.
+    fn spline_extrapolate(
+        &self,
+        extrapolate: bool,
+        orders: &[i64],
+        where_: &str,
+    ) -> Result<(bool, bool)> {
+        let flat = orders.first() == Some(&0) && orders.last() == Some(&0);
+        if !extrapolate || flat {
+            return Ok((extrapolate, false));
+        }
+        match self.resolve.get("spline-extrapolate") {
+            "reject" => rejected(
+                "spline-extrapolate",
+                where_,
+                "a SplineCalibrator with extrapolate=\"true\" and a \
+                 segment at an end that isn't flat (order 0): XTCE doesn't \
+                 say whether a raw value outside its points extends that \
+                 segment's line or takes the end point's value, nor \
+                 whether values below the first point extrapolate at all \
+                 (incomplete 8)",
+            ),
+            "clamp" => Ok((false, true)),
+            _ => Ok((true, false)),
         }
     }
 

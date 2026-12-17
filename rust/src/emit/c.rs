@@ -2526,7 +2526,10 @@ impl<'m> CEmitter<'m> {
     ///             into a double first.
     /// * `depth` - The indentation level.
     /// * `place` - Gives the Acc of a Local that a case's criteria use.
-    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `fail`  - The field's name, as a C string literal, and the C
+    ///             expression for the xtce_pk_error to fail with: a value
+    ///             no case holds for fails, naming the field, under
+    ///             `--resolve-open context-no-match:runtime-error`.
     /// * `body`  - Writes, as `body(self, c, v, depth)`, the statements for
     ///             calibrator `c` of the first case that holds (or the
     ///             default) on the copy `v`.
@@ -2536,9 +2539,10 @@ impl<'m> CEmitter<'m> {
         x: &str,
         depth: usize,
         place: Place<'_>,
-        err: &str,
+        fail: (&str, &str),
         body: &CaseBody<'m, '_>,
     ) {
+        let (f, err) = fail;
         let recs = self.cx.recs;
         let v = format!("c{depth}");
         self.line("{", depth);
@@ -2566,7 +2570,18 @@ impl<'m> CEmitter<'m> {
             body(self, Some(c), &v, depth + 2);
         }
         self.line("} else {", depth + 1);
-        body(self, cal.default.as_deref(), &v, depth + 2);
+        if cal.refuse_unmatched {
+            // context-no-match:runtime-error (undefined 94).
+            self.line(
+                &format!(
+                    "return xtce_pk_fail({err}, XTCE_PK_CALIBRATION, {f}, \
+                     NULL);"
+                ),
+                depth + 2,
+            );
+        } else {
+            body(self, cal.default.as_deref(), &v, depth + 2);
+        }
         self.line("}", depth + 1);
         self.line("}", depth);
     }
@@ -2610,6 +2625,16 @@ impl<'m> CEmitter<'m> {
             Some(c @ Calibrator::Spline(s)) => {
                 let ext = tf(s.extrapolate);
                 let t = self.table(c);
+                // Under spline-extrapolate:clamp (incomplete 8), a value
+                // outside the points takes the nearer end point's value; a
+                // NaN stays one, as in the other languages.
+                let clamped = s.clamp_range().map(|(lo, hi)| {
+                    let (lo, hi) = (flt(lo), flt(hi));
+                    format!(
+                        "(({x}) < {lo} ? {lo} : ({x}) > {hi} ? {hi} : ({x}))"
+                    )
+                });
+                let x = clamped.as_deref().unwrap_or(x);
                 let text = match &self.table_of(c).orders {
                     Some(o) => format!(
                         "XTCE_PK_TRY(xtce_pk_spline_orders({x}, {t}, {o}, \
@@ -2637,11 +2662,16 @@ impl<'m> CEmitter<'m> {
                 let e = self.cx.math_expr(&m.expr, x, place);
                 self.line(&format!("{dst} = {e};"), depth);
             }
-            Some(Calibrator::Context(c)) => {
-                self.cases(c, x, depth, place, err, &|s: &mut Self, c, v, d| {
+            Some(Calibrator::Context(c)) => self.cases(
+                c,
+                x,
+                depth,
+                place,
+                (f, err),
+                &|s: &mut Self, c, v, d| {
                     s.apply_cal(c, v, dst, f, d, place, err)
-                })
-            }
+                },
+            ),
             // Its curve gives the raw value, so the engineering value is
             // the curve's inverse.
             Some(Calibrator::Direct(d)) => {
@@ -2708,11 +2738,16 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            Calibrator::Context(c) => {
-                self.cases(c, y, depth, place, err, &|s: &mut Self, c, v, d| {
+            Calibrator::Context(c) => self.cases(
+                c,
+                y,
+                depth,
+                place,
+                (f, err),
+                &|s: &mut Self, c, v, d| {
                     s.invert_cal(c, v, dst, f, d, place, err)
-                })
-            }
+                },
+            ),
             // Its curve gives the raw value of the engineering value.
             Calibrator::Direct(d) => {
                 self.apply_cal(Some(&d.curve), y, dst, f, depth, place, err)
@@ -3233,6 +3268,18 @@ impl<'m> CEmitter<'m> {
                         self.line(&format!("{dst} = {raw};"), d);
                     }
                     IntRole::Flag => {
+                        // A raw value other than 0 and 1 is refused
+                        // (undefined 13).
+                        if e.bits > 1 {
+                            self.line(
+                                &format!(
+                                    "if (raw > 1u) return xtce_pk_fail(\
+                                     r->err, XTCE_PK_INVALID_VALUE, {f}, \
+                                     NULL);"
+                                ),
+                                d,
+                            );
+                        }
                         self.line(&format!("{dst} = raw != 0;"), d)
                     }
                     IntRole::Real => {
@@ -3659,7 +3706,15 @@ impl<'m> CEmitter<'m> {
         let d = depth + 1;
         self.line("{", depth);
         self.read_wide_raw(e, f, d);
-        self.line(&format!("{dst} = (raw.lo | raw.hi) != 0;"), d);
+        // A raw value other than 0 and 1 is refused (undefined 13).
+        self.line(
+            &format!(
+                "if (raw.hi != 0 || raw.lo > 1u) return xtce_pk_fail(r->err, \
+                 XTCE_PK_INVALID_VALUE, {f}, NULL);"
+            ),
+            d,
+        );
+        self.line(&format!("{dst} = raw.lo != 0;"), d);
         self.line("}", depth);
     }
 

@@ -198,8 +198,10 @@ PICK_GEN  := rust/tests/mission/derived_first.rs \
 # for rust/tests/algorithm_output.rs to run; that test generates its C and
 # Python itself.
 AO       := tests/mission/algorithm-output.xtce
-# Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34).
+# Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34),
+# and its booleans true or false (ambiguous 22).
 AO_RES   := algorithm-output:typed,valid-range:runtime-error
+AO_RES   := $(AO_RES),boolean-value:boolean
 AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
             rust/tests/mission/algorithm_output_half_away.rs \
             rust/tests/mission/algorithm_output_half_even.rs

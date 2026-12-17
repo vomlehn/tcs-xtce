@@ -42,7 +42,7 @@ Targets{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq
 error:TooLong | -
 error:Truncated | -
 Goto{seq_count=6, packet_length=5, waypoint={north=12.5, east=6553.5, hold=true}} | 112ec006000505007dffff01
-Goto{seq_count=6, packet_length=5, waypoint={north=12.5, east=6553.5, hold=true}} | 112ec006000505007dffff01
+error:InvalidValue | -
 Dump{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=8, board_temp=25, record_count=3, records=[1, 2, 3]} | 090ec02a00087d0e010203
 error:BadSize | -
 Dump{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=2, board_temp=25, record_count=1, records=[170]} | 090ec02a00027d0aaa
@@ -217,7 +217,7 @@ WideOperand{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented,
 WideSized{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=12, wide_len=3, wide_blob=0x112233, wide_after=119} | 0a3dc02a000c00000000000000000311223377
 WideSized{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, wide_len=0, wide_blob=0x, wide_after=119} | 0a3dc02a000900000000000000000077
 error:OutOfRange | -
-WideChoice{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=17, wide_enum=HIGH, wide_flag=true} | 0a3ec02a0011004000000000000000000000000000000001
+error:InvalidValue | -
 WideChoice{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=17, wide_enum=BELOW, wide_flag=false} | 0a3ec02a0011ffffffffffffffffff000000000000000000
 error:InvalidValue | -
 WideFramed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=20, wide_box_len=11, wide_box_data=4660, wide_tail=119} | 0a3fc02a001400000000000000000b123400000000000000005177
@@ -363,7 +363,7 @@ MemberAlarmed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmente
 RawChosen{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=20, raw_count=24, raw_level=12.0, raw_gain=4.0, raw_on=true, raw_alt=false, raw_flag=true, raw_scaled=15, raw_mode=Error, raw_count_big=none, raw_level_mid=1, raw_gain_up=2, raw_on_up=3, raw_flag_one=4, raw_less=5, raw_same=6, raw_mode_error=7, raw_seven=8} | 0ab2c02a0014074040000000757075700105140102030405060708
 RawCompared{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=13, raw_count=310, raw_level=-15.0, raw_gain=2.0, raw_on=false, raw_alt=false, raw_flag=false, raw_scaled=9, raw_mode=Nominal, raw_count_big=1, raw_level_mid=none, raw_gain_up=none, raw_on_up=none, raw_flag_one=none, raw_less=none, raw_same=none, raw_mode_error=none} | 0ab2c02a000d960a3f800000646e757000090101
 RawCompared{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=16, raw_count=26, raw_level=12.0, raw_gain=3.0, raw_on=false, raw_alt=true, raw_flag=true, raw_scaled=12, raw_mode=Science, raw_count_big=none, raw_level_mid=2, raw_gain_up=none, raw_on_up=none, raw_flag_one=3, raw_less=4, raw_same=5, raw_mode_error=none} | 0ab2c02a001008403fc00000646e646e01040202030405
-RawCompared{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=14, raw_count=26, raw_level=-15.5, raw_gain=1.0, raw_on=true, raw_alt=true, raw_flag=true, raw_scaled=4, raw_mode=Safe, raw_count_big=none, raw_level_mid=none, raw_gain_up=none, raw_on_up=1, raw_flag_one=none, raw_less=2, raw_same=none, raw_mode_error=none} | error:Missing
+error:InvalidValue | -
 Placed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, placed_entry=[{pl_len=3, pl_gap=4, pl_both=52, pl_text="ab", pl_tail=165}, {pl_len=1, pl_gap=0, pl_both=16, pl_text="", pl_tail=126}]} | 0a52c02a000902346162000a510007e0
 error:BadSize | -
 Placed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, placed_entry=[{pl_len=0, pl_gap=8, pl_both=8, pl_text="", pl_tail=85}]} | 0a52c02a000301080055
