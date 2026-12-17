@@ -46,10 +46,9 @@ TCSXTCE_LIB := $(BUILD)/libtcsxtce.a
 # library.
 RT_LIBS     := $(TCSXTCE_LIB) -lm
 
-# Copies a static library, $(1), to $(2), leaving $(2) as it was when the
-# library is unchanged, so that what links it isn't relinked.
-copy_changed = cp $(1) $(2).tmp; cmp -s $(2).tmp $(2) 2>/dev/null && \
-	rm $(2).tmp || mv $(2).tmp $(2)
+# copy_changed, which copies a library cargo built only when it changed,
+# so that what links it is relinked only then.
+include ../copy-changed.mk
 
 # A prerequisite that is always out of date, so that a rule that has it
 # always runs.
