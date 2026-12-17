@@ -398,9 +398,9 @@ by what it means for reading an older document. A 1.1 document passes
 through both steps, so both lists apply to it; a 1.2 document only the
 second.</p>
 <p>It is the list the reading of older versions is built from, and a
-record of the decisions that reading needs. It isn't yet what tcs-xtce
-does: where an entry recommends a reading, that is a recommendation
-waiting for a decision, not a reading tcs-xtce has adopted.</p>
+record of the decisions that reading needs. Every open point has been
+decided, and each entry says how; decisions are numbered as they were
+put to the user.</p>
 </div>
 <div class="section" id="how-the-list-was-made">
 <h1><a class="toc-backref" href="#toc-entry-2">How the list was made</a></h1>
@@ -819,12 +819,13 @@ LinearAdjustment and no slope a constant (the intercept), which defeats the
 point of a dynamic value; the author more likely expected the identity, as
 1.3 later made the default.</p>
 <ul class="simple">
-<li>literal-zero: absent slope is 0, as the 1.1 schema says</li>
-<li>identity: absent slope is 1, as 1.3's default</li>
-<li>refuse-absent: refuse a 1.1 LinearAdjustment without an explicit slope</li>
+<li>reject: refuse a 1.1 LinearAdjustment with no slope (the default)</li>
+<li>literal-zero: the slope is 0, 1.1's written default, which makes the
+value the intercept alone</li>
+<li>identity: the slope is 1</li>
 </ul>
-<p>Recommended: refuse-absent by default, naming the options literal-zero and
-identity, since the two plausible readings give very different sizes.</p>
+<p>Decided: decision 22: an open point, reject by default, offering
+literal-zero and identity. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-148"><strong>1112-148</strong> <tt class="docutils literal"><span class="pre">.../FloatDataEncoding/&#64;sizeInBits=128</span></tt> (in
 <tt class="docutils literal">FloatDataEncodingType</tt>); 1.1 line 2230, 1.2 line 3833.</p>
@@ -1172,16 +1173,14 @@ normal/vital/critical/forbidden/user1/user2.</p>
 only critical shares a name, so it is unclear which 1.2 level each 1.1
 level is.</p>
 <ul class="simple">
-<li>refuse: refuse every 1.1 level, naming the option</li>
-<li>map-names: keep critical as critical and none as normal, refuse the rest</li>
-<li>map-severity: none-&gt;normal, watch/warning-&gt;normal, distress-&gt;vital,
-critical-&gt;critical, severe-&gt;forbidden</li>
-<li>keep-1.1: keep the 1.1 level in the model as an extra value 1.3 cannot
-express</li>
+<li>reject: refuse a 1.1 consequenceLevel (the default)</li>
+<li>map-names: critical becomes critical and none becomes normal; the other
+1.1 levels are refused</li>
+<li>keep-1.1: the six 1.1 levels are kept as values of their own in the
+run-time significance interface, in Rust, C and Python</li>
 </ul>
-<p>Recommended: map-names by default with map-severity as an option, because
-those two spellings carry over directly and the rest need the user's
-choice.</p>
+<p>Decided: decision 24: an open point, reject by default, offering map-names
+and keep-1.1; no map-severity. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-63">contradictory 63</a>.</p>
 </li>
 <li><p id="v1112-529"><strong>1112-529</strong> <tt class="docutils literal"><span class="pre">.../ParameterToSet/NewValue</span></tt>; 1.1 line 1204, 1.2 line 2202.</p>

@@ -19,9 +19,9 @@ through both steps, so both lists apply to it; a 1.2 document only the
 second.
 
 It is the list the reading of older versions is built from, and a
-record of the decisions that reading needs. It isn't yet what tcs-xtce
-does: where an entry recommends a reading, that is a recommendation
-waiting for a decision, not a reading tcs-xtce has adopted.
+record of the decisions that reading needs. Every open point has been
+decided, and each entry says how; decisions are numbered as they were
+put to the user.
 
 How the list was made
 =====================
@@ -539,14 +539,15 @@ Open points (category iii), 1.1-1.2
     point of a dynamic value; the author more likely expected the identity, as
     1.3 later made the default.
 
-    - literal-zero: absent slope is 0, as the 1.1 schema says
+    - reject: refuse a 1.1 LinearAdjustment with no slope (the default)
 
-    - identity: absent slope is 1, as 1.3's default
+    - literal-zero: the slope is 0, 1.1's written default, which makes the
+      value the intercept alone
 
-    - refuse-absent: refuse a 1.1 LinearAdjustment without an explicit slope
+    - identity: the slope is 1
 
-    Recommended: refuse-absent by default, naming the options literal-zero and
-    identity, since the two plausible readings give very different sizes.
+    Decided: decision 22: an open point, reject by default, offering
+    literal-zero and identity. (the user, 2026-12-17)
 
 19. .. _v1112-148:
 
@@ -1033,19 +1034,16 @@ Open points (category iii), 1.1-1.2
     only critical shares a name, so it is unclear which 1.2 level each 1.1
     level is.
 
-    - refuse: refuse every 1.1 level, naming the option
+    - reject: refuse a 1.1 consequenceLevel (the default)
 
-    - map-names: keep critical as critical and none as normal, refuse the rest
+    - map-names: critical becomes critical and none becomes normal; the other
+      1.1 levels are refused
 
-    - map-severity: none->normal, watch/warning->normal, distress->vital,
-      critical->critical, severe->forbidden
+    - keep-1.1: the six 1.1 levels are kept as values of their own in the
+      run-time significance interface, in Rust, C and Python
 
-    - keep-1.1: keep the 1.1 level in the model as an extra value 1.3 cannot
-      express
-
-    Recommended: map-names by default with map-severity as an option, because
-    those two spellings carry over directly and the rest need the user's
-    choice.
+    Decided: decision 24: an open point, reject by default, offering map-names
+    and keep-1.1; no map-severity. (the user, 2026-12-17)
 
     Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
