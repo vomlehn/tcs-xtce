@@ -1,7 +1,7 @@
 //! Checks the readings of points XTCE leaves open that `--resolve-open`
 //! chooses for a date and time from an OffsetFrom (`offset-from-value`),
 //! a string type's restrictionPattern (`restriction-pattern`), a string
-//! alarm's pattern (`alarm-pattern`), BCD that isn't whole bytes
+//! alarm's pattern (`alarm-pattern`), the layout of BCD
 //! (`bcd-size`), a 1-bit signed integer (`signed-one-bit`) and a
 //! calibrated integer of more than 64 bits (`wide-calibration`), a float
 //! size the schema gives only other formats (`float-size`), a number held
@@ -201,13 +201,28 @@ fn bcd(bits: u32, encoding: &str) -> String {
 }
 
 #[test]
-fn bcd_that_is_not_whole_bytes_is_rejected_by_default() {
+fn bcd_is_rejected_by_default_whatever_its_size() {
+    // No document says how BCD or packed BCD lays out its digits, even in
+    // whole bytes, so reject refuses every size; tcs-xtce once took whole
+    // bytes under reject.
     for encoding in ["BCD", "packedBCD"] {
-        let text = bcd(12, encoding);
-        assert_rejected(&text, "bcd-size:reject");
-        let got = resolved(&text, "").unwrap_err();
-        assert!(got.contains("bcd-size its other resolution, nibbles"));
-        assert_eq!(resolved(&bcd(16, encoding), ""), Ok(()));
+        for bits in [8, 12, 16, 32] {
+            let text = bcd(bits, encoding);
+            if bits % 8 == 0 {
+                assert_rejected(&text, "bcd-size:reject");
+            }
+            let got = resolved(&text, "bcd-size:reject").unwrap_err();
+            assert!(got.contains("bcd-size:reject rejects it"), "{got}");
+            assert!(got.contains("bcd-size its other resolution, nibbles"));
+            assert!(got.contains("undefined 11"), "{got}");
+            assert_eq!(resolved(&text, "bcd-size:nibbles"), Ok(()));
+        }
+        // tcs-xtce 0 took whole bytes, and refused other sizes, as its
+        // pin still does.
+        assert_eq!(resolved(&bcd(16, encoding), "bcd-size:tcsxtce-0"), Ok(()));
+        let got =
+            resolved(&bcd(12, encoding), "bcd-size:tcsxtce-0").unwrap_err();
+        assert!(got.contains("tcsxtce-0 rejects it"), "{got}");
         // A size that isn't 4-bit groups is refused under either reading,
         // as bcd-bits, which has none.
         for resolve in ["", "bcd-size:nibbles"] {
@@ -216,6 +231,20 @@ fn bcd_that_is_not_whole_bytes_is_rejected_by_default() {
             assert_reject_only(&got, "bcd-bits");
         }
     }
+}
+
+#[test]
+fn bcd_of_whole_bytes_under_nibbles() {
+    // packedBCD holds two digits to the byte; BCD one in the low 4 bits
+    // of each byte, as the conformance suite's int-bcd test has them.
+    let r = "bcd-size:nibbles";
+    let m = runtime(&bcd(16, "packedBCD"), r);
+    assert_eq!(decoded(&m, &[0x12, 0x34]), Ok("Int(1234)".into()));
+    assert_eq!(encoded(&m, Datum::Int(9999)), Ok(vec![0x99, 0x99]));
+    let m = runtime(&bcd(8, "BCD"), r);
+    assert_eq!(decoded(&m, &[0x05]), Ok("Int(5)".into()));
+    assert_eq!(encoded(&m, Datum::Int(9)), Ok(vec![0x09]));
+    assert!(encoded(&m, Datum::Int(10)).is_err());
 }
 
 #[test]

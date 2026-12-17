@@ -187,9 +187,13 @@ pub const ISSUES: [Issue; 170] = [
     // BCD and packed BCD whose size isn't whole 4-bit groups (undefined
     // 11): refused, the only reading so far.
     issue("bcd-bits", &["reject"]),
-    // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
-    // or a size of 4-bit groups, each holding a digit.
-    issue("bcd-size", &["reject", "nibbles"]),
+    // The layout of BCD and packed BCD (undefined 11): every one
+    // refused, as no document lays out either; or a size of 4-bit groups,
+    // packed BCD a digit in each and BCD one in the low 4 bits of each
+    // byte, after one in the first 4 bits where the size isn't whole
+    // bytes. tcs-xtce 0 read whole bytes so, and refused other sizes,
+    // which tcsxtce-0 still does.
+    was("bcd-size", &["reject", "nibbles"], &["nibbles"]),
     // Binary data of a fixed size that isn't whole bytes (undefined 5):
     // refused, or held right-aligned, as tcs-xtce 0 read it.
     was(
@@ -1876,7 +1880,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 79] = [
+    const OLD_DEFAULTS: [(&str, &str); 80] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1892,6 +1896,7 @@ mod tests {
         ("array-order", "row-major"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
+        ("bcd-size", "nibbles"),
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),

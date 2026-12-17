@@ -12,6 +12,7 @@ algorithm-names:share
 argument-calibrated:as-parameter
 argument-no-value:zero
 array-order:row-major
+bcd-size:nibbles
 binary-partial:right-aligned
 binary-span:exact-bits
 boolean-strings:capitalized

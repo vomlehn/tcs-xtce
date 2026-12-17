@@ -2988,11 +2988,12 @@ Sizes and counts from other fields
 Integer encoding
    1 to 128 bits (see `Limitations`_); ``unsigned``, ``twosComplement``,
    ``signMagnitude``, ``onesComplement``, ``BCD`` and ``packedBCD``, in any
-   bit and byte order (see "Bit and byte order" below). Packed BCD has a
-   decimal digit in every 4 bits; BCD has one in the low 4 bits of every
-   byte, whose high 4 bits are zero. Both are unsigned, their size must be
-   whole bytes (or, under ``--resolve-open bcd-size:nibbles``, 4-bit
-   groups: see `reading-undefined-11`_), and decoding fails with
+   bit and byte order (see "Bit and byte order" below). ``BCD`` and
+   ``packedBCD`` are refused unless ``--resolve-open bcd-size:nibbles`` is
+   given, as no document lays them out (see `reading-undefined-11`_).
+   Under it, packed BCD has a decimal digit in every 4 bits; BCD has one
+   in the low 4 bits of every byte, whose high 4 bits are zero. Both are
+   unsigned, their size must be 4-bit groups, and decoding fails with
    ``InvalidValue`` for any other bits. A 1-bit signed integer is
    refused unless ``--resolve-open signed-one-bit:twos`` or
    ``arithmetic`` is given (see `reading-undefined-21`_).
@@ -5652,13 +5653,17 @@ Types and encodings
 
 11. .. _reading-undefined-11:
 
-    **BCD** (`undefined 11`_). tcs-xtce: ``packedBCD`` has a digit in
-    every 4 bits, two to a byte, and ``BCD`` one in the low 4 bits of
-    every byte, whose high 4 bits are zero. Both are unsigned, and
-    decoding fails with ``InvalidValue`` for any other bits. A size that
-    isn't whole bytes is rejected (``--resolve-open bcd-size:reject``);
-    ``bcd-size:nibbles`` takes a size of 4\ *n* bits, packed BCD as *n*
-    digits and BCD as a 4-bit digit first, then a digit in each byte. A
+    **BCD** (`undefined 11`_). By default tcs-xtce refuses every
+    ``BCD`` and ``packedBCD`` encoding as unsupported, whole bytes too
+    (``--resolve-open bcd-size:reject``): no document says how either
+    lays out its digits, and 8 bits hold two packed digits, but one
+    ``BCD`` digit. ``bcd-size:nibbles`` takes a size of 4\ *n* bits:
+    ``packedBCD`` holds *n* digits, two to a byte, and ``BCD`` a digit in
+    the low 4 bits of each byte, whose high 4 bits are zero, after a digit
+    in its first 4 bits where the size isn't whole bytes. Both are
+    unsigned, and decoding fails with ``InvalidValue`` for any other bits.
+    tcs-xtce 0 read whole bytes as ``nibbles`` does and refused other
+    sizes, which ``bcd-size:tcsxtce-0`` and ``all:tcsxtce-0`` still do. A
     size that isn't a multiple of 4 bits leaves bits that hold no digit,
     and is refused as unsupported under either (``--resolve-open
     bcd-bits:reject``, its only resolution, tcs-xtce's own, as no
@@ -9324,13 +9329,14 @@ The issues, each with its resolutions, the default first:
        tcs-xtce's own, as no document gives such a size a layout.
    * - ``bcd-size``
      - ``reject``
-     - BCD and packed BCD whose size isn't whole bytes are refused as
-       unsupported (`undefined 11`_).
+     - Every BCD and packed BCD encoding is refused as unsupported, whole
+       bytes too, as no document lays out either (`undefined 11`_).
    * -
      - ``nibbles``
-     - A size of 4\ *n* bits: packed BCD holds *n* digits, and BCD whole
-       bytes, a digit in each, after one 4-bit group, first (most
-       significant), holding a digit of its own. A size that isn't a
+     - A size of 4\ *n* bits: packed BCD holds *n* digits, two to a
+       byte, and BCD a digit in the low 4 bits of each byte, after a digit
+       in its first 4 bits, the most significant, where the size isn't
+       whole bytes. A size that isn't a
        multiple of 4 is still refused (``bcd-bits``).
    * - ``binary-partial``
      - ``reject``

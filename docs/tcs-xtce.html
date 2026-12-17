@@ -3315,11 +3315,12 @@ decoded earlier. See <a class="reference internal" href="#generated-packet-types
 <dt>Integer encoding</dt>
 <dd><p class="first">1 to 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>); <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">twosComplement</tt>,
 <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt>, in any
-bit and byte order (see &quot;Bit and byte order&quot; below). Packed BCD has a
-decimal digit in every 4 bits; BCD has one in the low 4 bits of every
-byte, whose high 4 bits are zero. Both are unsigned, their size must be
-whole bytes (or, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:nibbles</span></tt>, 4-bit
-groups: see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>), and decoding fails with
+bit and byte order (see &quot;Bit and byte order&quot; below). <tt class="docutils literal">BCD</tt> and
+<tt class="docutils literal">packedBCD</tt> are refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:nibbles</span></tt> is
+given, as no document lays them out (see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>).
+Under it, packed BCD has a decimal digit in every 4 bits; BCD has one
+in the low 4 bits of every byte, whose high 4 bits are zero. Both are
+unsigned, their size must be 4-bit groups, and decoding fails with
 <tt class="docutils literal">InvalidValue</tt> for any other bits. A 1-bit signed integer is
 refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> or
 <tt class="docutils literal">arithmetic</tt> is given (see <a class="reference internal" href="#reading-undefined-21">reading-undefined-21</a>).</p>
@@ -5899,13 +5900,17 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 <div class="section" id="types-and-encodings">
 <h3>Types and encodings</h3>
 <ol class="arabic" start="11">
-<li><p id="reading-undefined-11"><strong>BCD</strong> (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). tcs-xtce: <tt class="docutils literal">packedBCD</tt> has a digit in
-every 4 bits, two to a byte, and <tt class="docutils literal">BCD</tt> one in the low 4 bits of
-every byte, whose high 4 bits are zero. Both are unsigned, and
-decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other bits. A size that
-isn't whole bytes is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:reject</span></tt>);
-<tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes a size of 4<em>n</em> bits, packed BCD as <em>n</em>
-digits and BCD as a 4-bit digit first, then a digit in each byte. A
+<li><p id="reading-undefined-11"><strong>BCD</strong> (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). By default tcs-xtce refuses every
+<tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> encoding as unsupported, whole bytes too
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:reject</span></tt>): no document says how either
+lays out its digits, and 8 bits hold two packed digits, but one
+<tt class="docutils literal">BCD</tt> digit. <tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes a size of 4<em>n</em> bits:
+<tt class="docutils literal">packedBCD</tt> holds <em>n</em> digits, two to a byte, and <tt class="docutils literal">BCD</tt> a digit in
+the low 4 bits of each byte, whose high 4 bits are zero, after a digit
+in its first 4 bits where the size isn't whole bytes. Both are
+unsigned, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other bits.
+tcs-xtce 0 read whole bytes as <tt class="docutils literal">nibbles</tt> does and refused other
+sizes, which <tt class="docutils literal"><span class="pre">bcd-size:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> still do. A
 size that isn't a multiple of 4 bits leaves bits that hold no digit,
 and is refused as unsupported under either (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">bcd-bits:reject</span></tt>, its only resolution, tcs-xtce's own, as no
@@ -9178,14 +9183,15 @@ tcs-xtce's own, as no document gives such a size a layout.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bcd-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>BCD and packed BCD whose size isn't whole bytes are refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</td>
+<td>Every BCD and packed BCD encoding is refused as unsupported, whole
+bytes too, as no document lays out either (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">nibbles</tt></td>
-<td>A size of 4<em>n</em> bits: packed BCD holds <em>n</em> digits, and BCD whole
-bytes, a digit in each, after one 4-bit group, first (most
-significant), holding a digit of its own. A size that isn't a
+<td>A size of 4<em>n</em> bits: packed BCD holds <em>n</em> digits, two to a
+byte, and BCD a digit in the low 4 bits of each byte, after a digit
+in its first 4 bits, the most significant, where the size isn't
+whole bytes. A size that isn't a
 multiple of 4 is still refused (<tt class="docutils literal"><span class="pre">bcd-bits</span></tt>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">binary-partial</span></tt></td>

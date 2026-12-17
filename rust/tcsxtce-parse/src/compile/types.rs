@@ -3374,10 +3374,12 @@ impl Compiler<'_> {
                          the manual): make it {MAX_INT_BITS} bits or fewer"
                     ));
                 }
-                if matches!(kind, "BCD" | "packedBCD") && bits % 8 != 0 {
-                    // A digit in each byte, or in each nibble, two to a
-                    // byte (tcs-xtce's reading of undefined 11), which
-                    // says nothing of a size that isn't whole bytes.
+                if matches!(kind, "BCD" | "packedBCD") {
+                    // XTCE names BCD and packedBCD without a layout
+                    // (undefined 11): bcd-size:nibbles reads a digit in
+                    // each 4 bits for packedBCD and one in each byte for
+                    // BCD, but nothing gives a digit a place in a size
+                    // that isn't whole 4-bit groups.
                     if bits % 4 != 0 {
                         return crate::resolve::rejected(
                             "bcd-bits",
@@ -3393,19 +3395,32 @@ impl Compiler<'_> {
                         );
                     }
                     if self.resolve.is("bcd-size", "reject") {
-                        let layout = if kind == "BCD" {
-                            "a digit in each byte"
-                        } else {
-                            "two 4-bit digits to a byte"
-                        };
                         return crate::resolve::rejected(
                             "bcd-size",
                             where_,
                             &format!(
-                                "{kind} in {bits} bits, not whole bytes, \
-                             which XTCE gives no layout for: tcs-xtce \
-                             reads {kind} as {layout} (undefined 11)"
+                                "{kind} in {bits} bits, which XTCE names \
+                                 without saying how its digits are laid \
+                                 out: in 8 bits, two 4-bit digits of \
+                                 packedBCD, or one BCD digit in the low 4 \
+                                 bits (undefined 11)"
                             ),
+                        );
+                    }
+                    // tcs-xtce 0 read whole bytes as nibbles does, and
+                    // refused any other size, as its pin still does.
+                    if bits % 8 != 0
+                        && self.resolve.pinned("bcd-size") == Some(0)
+                    {
+                        return crate::resolve::rejected_as(
+                            "bcd-size",
+                            where_,
+                            &format!(
+                                "{kind} in {bits} bits, not whole bytes, \
+                                 which XTCE gives no layout for \
+                                 (undefined 11)"
+                            ),
+                            true,
                         );
                     }
                 }
