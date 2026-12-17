@@ -5964,6 +5964,10 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
     if vt.valid.is_empty() || !(vt.kind == "int" || vt.kind == "float") {
         return Ok(());
     }
+    // Whole bounds come only from an integer type's ValidRange (a float
+    // type's are xs:double, Num::Float), whose values aren't floats; and
+    // they are at most 128 bits, far inside a double's range. to_f64
+    // never fails, so the NaN is never used.
     let num = |n: &Num| match n {
         Num::Int(i) => i.to_f64().unwrap_or(f64::NAN),
         Num::Float(x) => *x,
@@ -7697,6 +7701,10 @@ pub fn encode<'b>(
 /// * `lit` - The literal.
 pub fn lit_assign(dst: &mut Val, vt: &VType, lit: &Lit) {
     match (vt.kind.as_str(), lit) {
+        // Never reached from a mission: a float type's literals are
+        // Lit::Float wherever tcs-xtce makes them (criteria::literal, the
+        // JSON and text readers). to_f64 never fails, so the NaN is never
+        // used; it gives the nearest double, as a float holds any number.
         ("float", Lit::Int(i)) => {
             *dst = Val::Float(i.to_f64().unwrap_or(f64::NAN))
         }
