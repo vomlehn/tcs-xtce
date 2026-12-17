@@ -281,18 +281,13 @@ Open points (category iii), 1.1-1.2
    gives 'y^x' no annotation, so its order is unstated; '%' has no annotation
    in 1.1 (contradictory 30 covers the sign question in 1.2/1.3).
 
-   - degrees-for-1.1: read 1.1 trigonometric operators in degrees as 1.1 says
+   - reject: refuse it (the default)
 
-   - radians-everywhere: read them in radians as 1.2/1.3 do
+   - as-1.2: the operand order of ^ and y^x, and what % does, as 1.2 gives them
 
-   - power-order-as-1.2: read 1.1 '^' and 'y^x' with 1.2's operand orders
-     (x1\*\*x2 and x2\*\*x1)
-
-   - refuse-power-ops: refuse 1.1 '^' and 'y^x' until the user names an order
-
-   Recommended: degrees-for-1.1 (the 1.1 text is explicit), and
-   refuse-power-ops by default with power-order-as-1.2 as the option, since 1.1
-   never stated the order.
+   Decided: decision 21: an open point, reject by default, offering as-1.2. The
+   trigonometric operators' degrees are clear in 1.1's text and convert to
+   radians (category ii, entry 1112-068). (the user, 2026-12-17)
 
    Related issue: `contradictory 30 <xtce-issues.html#contradictory-30>`__.
 
@@ -502,13 +497,13 @@ Open points (category iii), 1.1-1.2
     which 1.1 accepts silently (such a comparison can never be true) and
     1.2/1.3 call a validation error.
 
-    - refuse: reject the value as 1.3 does
+    - reject: refuse it (the default)
 
-    - compare-as-given: accept it and compare, so the condition never matches
+    - compare-as-given: compare the value as written; a comparison with an
+      out-of-range value is never true
 
-    Recommended: refuse by default (the restrictive choice), with
-    compare-as-given as the relaxing option, since 1.1 nowhere says such a
-    value is meaningful.
+    Decided: decision 26: an open point, reject by default, offering
+    compare-as-given. (the user, 2026-12-17)
 
 17. .. _v1112-127:
 
@@ -521,13 +516,13 @@ Open points (category iii), 1.1-1.2
     Open: A 1.1 comparison value outside the ValidRange was allowed and 1.3
     forbids it; also whether that range is raw or calibrated is itself open.
 
-    - refuse: reject the value as 1.3 does
+    - reject: refuse it (the default)
 
-    - compare-as-given: accept it and compare against the decoded value
+    - compare-as-given: compare the value as written; a comparison with an
+      out-of-range value is never true
 
-    Recommended: refuse by default, with compare-as-given as an option,
-    following the reading tcs-xtce already uses for contradictory 35 to decide
-    raw or calibrated.
+    Decided: decision 26: an open point, reject by default, offering
+    compare-as-given. (the user, 2026-12-17)
 
     Related issue: `contradictory 35 <xtce-issues.html#contradictory-35>`__.
 
@@ -813,94 +808,7 @@ Open points (category iii), 1.1-1.2
     Recommended: refuse as the default, since 1.2 most likely spelled out an
     intent 1.1 already had, with first-label as the offered reading.
 
-30. .. _v1112-319:
-
-    **1112-319** ``.../ArgumentTypeSet/FloatArgumentType`` (in
-    ``FloatArgumentType``), and 1 other places; 1.1 line 918, 1.2 line 1664.
-
-    FloatArgumentType loses ValidRange (keeping ValidRangeSet) and its UnitSet
-    becomes optional.
-
-    Open: 1.1 argument types have a ValidRange (from the data type) and a
-    ValidRangeSet said to bound values further inside it, i.e. a value must lie
-    in both; 1.2/1.3 have only the ValidRangeSet, whose ranges are
-    alternatives, so moving the ValidRange into the set (as the editor's
-    converter does) turns an intersection into a union. The two may also apply
-    to different forms (raw vs calibrated).
-
-    - intersect: valid only where both hold; when both apply to the same form,
-      replace the set with each set range clipped to the ValidRange, otherwise
-      keep both checks in the model
-
-    - union: add the ValidRange to the set as another alternative (the
-      converter's current choice)
-
-    - refuse-both: refuse a 1.1 argument type that has both
-
-    Recommended: intersect, which follows 1.1's own annotation; union
-    contradicts it.
-
-    Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
-
-31. .. _v1112-353:
-
-    **1112-353** ``.../FloatArgumentType/ValidRange`` (in
-    ``FloatArgumentType``); 1.1 line 2042.
-
-    FloatArgumentType's own ValidRange is removed in 1.2; only the
-    ValidRangeSet remains.
-
-    Open: 1.1 argument types have a ValidRange (from the data type) and a
-    ValidRangeSet said to bound values further inside it, i.e. a value must lie
-    in both; 1.2/1.3 have only the ValidRangeSet, whose ranges are
-    alternatives, so moving the ValidRange into the set (as the editor's
-    converter does) turns an intersection into a union. The two may also apply
-    to different forms (raw vs calibrated).
-
-    - intersect: valid only where both hold; when both apply to the same form,
-      replace the set with each set range clipped to the ValidRange, otherwise
-      keep both checks in the model
-
-    - union: add the ValidRange to the set as another alternative (the
-      converter's current choice)
-
-    - refuse-both: refuse a 1.1 argument type that has both
-
-    Recommended: intersect, which follows 1.1's own annotation; union
-    contradicts it.
-
-    Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
-
-32. .. _v1112-367:
-
-    **1112-367** ``.../IntegerArgumentType/ValidRange`` (in
-    ``IntegerArgumentType``); 1.1 line 2072.
-
-    IntegerArgumentType's own ValidRange is removed in 1.2; only the
-    ValidRangeSet remains.
-
-    Open: 1.1 argument types have a ValidRange (from the data type) and a
-    ValidRangeSet said to bound values further inside it, i.e. a value must lie
-    in both; 1.2/1.3 have only the ValidRangeSet, whose ranges are
-    alternatives, so moving the ValidRange into the set (as the editor's
-    converter does) turns an intersection into a union. The two may also apply
-    to different forms (raw vs calibrated).
-
-    - intersect: valid only where both hold; when both apply to the same form,
-      replace the set with each set range clipped to the ValidRange, otherwise
-      keep both checks in the model
-
-    - union: add the ValidRange to the set as another alternative (the
-      converter's current choice)
-
-    - refuse-both: refuse a 1.1 argument type that has both
-
-    Recommended: intersect, which follows 1.1's own annotation; union
-    contradicts it.
-
-    Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
-
-33. .. _v1112-387:
+30. .. _v1112-387:
 
     **1112-387** ``.../BaseContainer/RestrictionCriteria`` (in
     ``RestrictionCriteriaType``), and 1 other places; 1.1 line 332, 1.2 line
@@ -924,7 +832,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 18 <xtce-issues.html#contradictory-18>`__.
 
-34. .. _v1112-397:
+31. .. _v1112-397:
 
     **1112-397** ``.../ArrayParameterRefEntry/@lastEntryForThisArrayInstance``
     (in ``ArrayParameterRefEntryType``); 1.1 line 572.
@@ -940,7 +848,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `undefined 68 <xtce-issues.html#undefined-68>`__.
 
-35. .. _v1112-406:
+32. .. _v1112-406:
 
     **1112-406** ``.../ArrayParameterRefEntry/LocationInContainerInBits`` (in
     ``LocationInContainerInBitsType``), and 16 other places; 1.1 line 361, 1.2
@@ -955,20 +863,17 @@ Open points (category iii), 1.1-1.2
     start of the base's entries (1.2) or from where the derived container's own
     entries begin.
 
-    - from-base-start: count containerStart from bit 0 of the whole container
-      including inherited entries, as 1.2
+    - reject: refuse it (the default)
 
-    - from-own-entries: count from the end of the inherited entries
+    - from-base-start: a derived container's locations count from the start of
+      its base's entries
 
-    - reject: refuse containerStart in a 1.1 derived container
-
-    Recommended: from-base-start, since 1.1 also inherits the parent's sequence
-    into the child and measures absolute locations from the enclosing
-    container's start.
+    Decided: decision 19: an open point, reject by default, offering
+    from-base-start. (the user, 2026-12-17)
 
     Related issue: `undefined 1 <xtce-issues.html#undefined-1>`__.
 
-36. .. _v1112-412:
+33. .. _v1112-412:
 
     **1112-412** ``.../Offset/@offsetSizeInBits`` (in ``IntegerValueType``),
     and 1 other places; 1.1 line 2930.
@@ -985,7 +890,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 16 <xtce-issues.html#contradictory-16>`__.
 
-37. .. _v1112-453:
+34. .. _v1112-453:
 
     **1112-453** ``.../MetaCommandSet/MetaCommand`` (in ``MetaCommandType``);
     1.1 line 142, 1.2 line 1931.
@@ -1007,7 +912,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 23 <xtce-issues.html#contradictory-23>`__.
 
-38. .. _v1112-465:
+35. .. _v1112-465:
 
     **1112-465** ``.../ArgumentAssignmentList/ArgumentAssignment`` (in
     ``ArgumentAssignmentType``); 1.1 line 962, 1.2 line 1309.
@@ -1027,7 +932,7 @@ Open points (category iii), 1.1-1.2
     Recommended: engineering, since arguments are supplied as engineering
     values and 1.2 only states what was meant.
 
-39. .. _v1112-469:
+36. .. _v1112-469:
 
     **1112-469** ``.../ArgumentAssignment/@argumentValue`` (in
     ``ArgumentAssignmentType``); 1.1 line 965, 1.2 line 1325.
@@ -1051,7 +956,7 @@ Open points (category iii), 1.1-1.2
     `ambiguous 8 <xtce-issues.html#ambiguous-8>`__, `undefined 17
     <xtce-issues.html#undefined-17>`__.
 
-40. .. _v1112-495:
+37. .. _v1112-495:
 
     **1112-495** ``.../FixedValueEntry/@binaryValue`` (in
     ``ArgumentFixedValueEntryType``); 1.1 line 1267, 1.2 line 307.
@@ -1073,7 +978,7 @@ Open points (category iii), 1.1-1.2
     Related issue: `undefined 10 <xtce-issues.html#undefined-10>`__, `ambiguous
     3 <xtce-issues.html#ambiguous-3>`__.
 
-41. .. _v1112-497:
+38. .. _v1112-497:
 
     **1112-497** ``.../FixedValueEntry/@sizeInBits`` (in
     ``ArgumentFixedValueEntryType``); 1.1 line 1268, 1.2 line 312.
@@ -1083,17 +988,16 @@ Open points (category iii), 1.1-1.2
 
     Open: A 1.1 fixed value without sizeInBits has no stated size.
 
-    - whole-octets: size is four bits per hexadecimal digit of binaryValue,
-      written out explicitly
+    - reject: refuse it (the default)
 
-    - refuse: refuse the entry, naming the option that accepts whole-octets
+    - hex-digits: 4 bits per hex digit of binaryValue
 
-    Recommended: refuse by default with whole-octets as the option, since it is
-    the obvious reading but no version states it.
+    Decided: decision 13: an open point, reject by default, offering
+    hex-digits. (the user, 2026-12-17)
 
     Related issue: `ambiguous 3 <xtce-issues.html#ambiguous-3>`__.
 
-42. .. _v1112-498:
+39. .. _v1112-498:
 
     **1112-498** ``.../FixedValueEntry/@sizeInBits`` (in
     ``ArgumentFixedValueEntryType``); 1.1 line 1268, 1.2 line 312.
@@ -1106,7 +1010,7 @@ Open points (category iii), 1.1-1.2
     Decided: decision 14: refused, with no other reading. (the user,
     2026-12-17)
 
-43. .. _v1112-506:
+40. .. _v1112-506:
 
     **1112-506** ``.../MetaCommand/ContextSignificanceList`` (in
     ``ContextSignificanceListType``); 1.1 line 1047, 1.2 line 2010.
@@ -1126,7 +1030,7 @@ Open points (category iii), 1.1-1.2
     Recommended: first-match, since list order is the only order 1.1 offers and
     1.2 states it.
 
-44. .. _v1112-513:
+41. .. _v1112-513:
 
     **1112-513** ``.../Significance/@consequenceLevel`` (in
     ``SignificanceType``); 1.1 line 1408, 1.2 line 2062.
@@ -1155,7 +1059,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
-45. .. _v1112-529:
+42. .. _v1112-529:
 
     **1112-529** ``.../ParameterToSet/NewValue``; 1.1 line 1204, 1.2 line 2202.
 
@@ -1177,7 +1081,7 @@ Open points (category iii), 1.1-1.2
     `ambiguous 8 <xtce-issues.html#ambiguous-8>`__, `undefined 17
     <xtce-issues.html#undefined-17>`__.
 
-46. .. _v1112-539:
+43. .. _v1112-539:
 
     **1112-539** ``.../MetaCommand/VerifierSet`` (in ``VerifierSetType``); 1.1
     line 1087, 1.2 line 2020.
@@ -1204,7 +1108,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 66 <xtce-issues.html#contradictory-66>`__.
 
-47. .. _v1112-567:
+44. .. _v1112-567:
 
     **1112-567** ``.../PercentComplete/FixedValue``; 1.1 line 2436, 1.2 line
     4467.
@@ -1219,7 +1123,7 @@ Open points (category iii), 1.1-1.2
     Decided: decision 29: refused, with no other reading. (the user,
     2026-12-17)
 
-48. .. _v1112-568:
+45. .. _v1112-568:
 
     **1112-568** ``.../PercentComplete/FixedValue``; 1.1 line 2436, 1.2 line
     4467.
@@ -1233,7 +1137,7 @@ Open points (category iii), 1.1-1.2
     Decided: decision 29: refused, with no other reading. (the user,
     2026-12-17)
 
-49. .. _v1112-585:
+46. .. _v1112-585:
 
     **1112-585** ``.../Parameter/@initialValue`` (in ``ParameterType``); 1.1
     line 2854, 1.2 line 1067.
@@ -1266,7 +1170,7 @@ Open points (category iii), 1.1-1.2
     Related issue: `undefined 23 <xtce-issues.html#undefined-23>`__;
     `contradictory 46 <xtce-issues.html#contradictory-46>`__.
 
-50. .. _v1112-592:
+47. .. _v1112-592:
 
     **1112-592** ``.../ParameterProperties/@persistence`` (in
     ``ParameterPropertiesType``); 1.2 line 1043.
@@ -1286,7 +1190,7 @@ Open points (category iii), 1.1-1.2
     Recommended: persist, the 1.3 default, reported in the conversion notes,
     since 1.1 left it to the implementation and it does not affect decoding.
 
-51. .. _v1112-593:
+48. .. _v1112-593:
 
     **1112-593** ``.../ParameterProperties/@readOnly`` (in
     ``ParameterPropertiesType``); 1.1 line 648, 1.2 line 1038.
@@ -1308,7 +1212,7 @@ Open points (category iii), 1.1-1.2
     Recommended: not-settable, since a read-only parameter that arrives in
     telemetry cannot be constant.
 
-52. .. _v1112-603:
+49. .. _v1112-603:
 
     **1112-603** ``.../TimeAssociation/@offset`` (in ``TimeAssociationType``);
     1.1 line 666, 1.2 line 1247.
@@ -1322,7 +1226,7 @@ Open points (category iii), 1.1-1.2
     Decided: decision 20: refused, with no other reading. (the user,
     2026-12-17)
 
-53. .. _v1112-613:
+50. .. _v1112-613:
 
     **1112-613** ``.../ArrayParameterType/DimensionList`` (in
     ``ArrayParameterType``); 1.2 line 853.
@@ -1333,20 +1237,17 @@ Open points (category iii), 1.1-1.2
     Open: One 1.1 array parameter may be sized differently in different
     containers, which a single 1.3 type cannot state.
 
-    - sizes-from-entries: take sizes from the entries when every entry agrees,
-      refuse otherwise
+    - reject: refuse it (the default)
 
-    - answers-file: take sizes from a user-supplied answers file
+    - sizes-from-entries: the sizes the container entries give, only where
+      every entry agrees
 
-    - keep-point-of-use: keep per-entry sizes in the model, which 1.3 cannot
-      express
-
-    Recommended: sizes-from-entries, with the answers file as the way to settle
-    disagreeing entries, because it adds nothing the document does not say.
+    Decided: decision 16: an open point, reject by default, offering
+    sizes-from-entries. (the user, 2026-12-17)
 
     Related issue: `contradictory 58 <xtce-issues.html#contradictory-58>`__.
 
-54. .. _v1112-618:
+51. .. _v1112-618:
 
     **1112-618** ``.../BinaryParameterType/BinaryContextAlarmList`` (in
     ``BinaryContextAlarmListType``), and 1 other places; 1.1 line 786, 1.2 line
@@ -1367,7 +1268,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-55. .. _v1112-633:
+52. .. _v1112-633:
 
     **1112-633** ``.../ContextAlarm/CustomAlarm`` (in ``CustomAlarmType``); 1.1
     line 1484, 1.2 line 4446.
@@ -1388,7 +1289,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `undefined 42 <xtce-issues.html#undefined-42>`__.
 
-56. .. _v1112-655:
+53. .. _v1112-655:
 
     **1112-655** ``.../EnumeratedParameterType/ContextAlarmList`` (in
     ``EnumerationContextAlarmListType``); 1.1 line 740, 1.2 line 916.
@@ -1407,7 +1308,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-57. .. _v1112-667:
+54. .. _v1112-667:
 
     **1112-667** ``.../EnumerationAlarm/@enumerationLabel`` (in
     ``EnumerationAlarmLevelType``); 1.2 line 5628.
@@ -1418,16 +1319,16 @@ Open points (category iii), 1.1-1.2
     Open: 1.1's enumerationValue is an undocumented string; it may be the label
     or the raw integer value of the enumeration.
 
-    - label: read it as the label (rename to enumerationLabel)
+    - reject: refuse it (the default)
 
-    - raw-value: read it as the integer value and look up its label
+    - label: enumerationValue names the label
 
-    - label-then-value: match a label, else a value written as an integer
+    - raw-value: enumerationValue is the raw integer value
 
-    Recommended: label, since the Green Book's examples give labels and the
-    attribute is a string, with raw-value as an option.
+    Decided: decision 23: an open point, reject by default, offering label,
+    raw-value. (the user, 2026-12-17)
 
-58. .. _v1112-668:
+55. .. _v1112-668:
 
     **1112-668** ``.../EnumerationAlarm/@enumerationValue`` (in
     ``EnumerationAlarmLevelType``); 1.1 line 3071.
@@ -1437,15 +1338,16 @@ Open points (category iii), 1.1-1.2
 
     Open: Same as 1112-667: whether the 1.1 string is a label or a raw value.
 
-    - label: rename to enumerationLabel
+    - reject: refuse it (the default)
 
-    - raw-value: look up the label of that integer value
+    - label: enumerationValue names the label
 
-    - label-then-value: match a label, else a value
+    - raw-value: enumerationValue is the raw integer value
 
-    Recommended: label, for the reason given at 1112-667.
+    Decided: decision 23: an open point, reject by default, offering label,
+    raw-value. (the user, 2026-12-17)
 
-59. .. _v1112-675:
+56. .. _v1112-675:
 
     **1112-675** ``.../FloatParameterType/ContextAlarmList`` (in
     ``NumericContextAlarmListType``), and 3 other places; 1.1 line 814, 1.2
@@ -1466,7 +1368,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-60. .. _v1112-681:
+57. .. _v1112-681:
 
     **1112-681** ``.../ContextAlarm/ChangeAlarmRanges`` (in
     ``ChangeAlarmRangesType``), and 1 other places; 1.1 line 3113, 1.2 line
@@ -1489,7 +1391,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 27 <xtce-issues.html#contradictory-27>`__.
 
-61. .. _v1112-695:
+58. .. _v1112-695:
 
     **1112-695** ``.../ContextAlarm/StaticAlarmRanges`` (in
     ``AlarmRangesType``); 1.1 line 2998, 1.2 line 5378.
@@ -1515,7 +1417,7 @@ Open points (category iii), 1.1-1.2
     Related issue: `undefined 45 <xtce-issues.html#undefined-45>`__;
     `contradictory 33 <xtce-issues.html#contradictory-33>`__.
 
-62. .. _v1112-701:
+59. .. _v1112-701:
 
     **1112-701** ``.../FloatParameterType/ValidRange``, and 1 other places; 1.1
     line 2042, 1.2 line 3409.
@@ -1538,7 +1440,7 @@ Open points (category iii), 1.1-1.2
     Related issue: `contradictory 35 <xtce-issues.html#contradictory-35>`__;
     `contradictory 34 <xtce-issues.html#contradictory-34>`__.
 
-63. .. _v1112-717:
+60. .. _v1112-717:
 
     **1112-717** ``.../StringParameterType/ContextAlarmList`` (in
     ``StringContextAlarmListType``); 1.1 line 713, 1.2 line 5837.
@@ -1557,7 +1459,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-64. .. _v1112-720:
+61. .. _v1112-720:
 
     **1112-720** ``.../ContextAlarm/StringAlarmList`` (in
     ``StringAlarmListType``); 1.1 line 3154, 1.2 line 5804.
@@ -1902,7 +1804,24 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     Related issue: `contradictory 35 <xtce-issues.html#contradictory-35>`__.
 
-27. .. _v1112-349:
+27. .. _v1112-319:
+
+    **1112-319** ``.../ArgumentTypeSet/FloatArgumentType`` (in
+    ``FloatArgumentType``), and 1 other places; 1.1 line 918, 1.2 line 1664.
+
+    FloatArgumentType loses ValidRange (keeping ValidRangeSet) and its UnitSet
+    becomes optional.
+
+    In 1.3: A value must lie in both the ValidRange and every range of the
+    ValidRangeSet: the intersection, as 1.1 says; the editor's converter, which
+    makes a union of them, is to be corrected.
+
+    Decided: decision 25: clear, since 1.1 says intersect. (the user,
+    2026-12-17)
+
+    Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
+
+28. .. _v1112-349:
 
     **1112-349** ``.../NumberFormat/@showThousandsGrouping`` (in
     ``NumberFormatType``); 1.1 line 2795, 1.2 line 5083.
@@ -1913,7 +1832,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Write showThousandsGrouping="true" where a 1.1 NumberFormat leaves
     it out.
 
-28. .. _v1112-350:
+29. .. _v1112-350:
 
     **1112-350** ``.../NumberFormat/@showThousandsGrouping`` (in
     ``NumberFormatType``); 1.1 line 2795, 1.2 line 5083.
@@ -1924,7 +1843,41 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Write showThousandsGrouping="true" on the 1.3 NumberFormat when the
     1.1 document leaves the attribute out.
 
-29. .. _v1112-369:
+30. .. _v1112-353:
+
+    **1112-353** ``.../FloatArgumentType/ValidRange`` (in
+    ``FloatArgumentType``); 1.1 line 2042.
+
+    FloatArgumentType's own ValidRange is removed in 1.2; only the
+    ValidRangeSet remains.
+
+    In 1.3: A value must lie in both the ValidRange and every range of the
+    ValidRangeSet: the intersection, as 1.1 says; the editor's converter, which
+    makes a union of them, is to be corrected.
+
+    Decided: decision 25: clear, since 1.1 says intersect. (the user,
+    2026-12-17)
+
+    Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
+
+31. .. _v1112-367:
+
+    **1112-367** ``.../IntegerArgumentType/ValidRange`` (in
+    ``IntegerArgumentType``); 1.1 line 2072.
+
+    IntegerArgumentType's own ValidRange is removed in 1.2; only the
+    ValidRangeSet remains.
+
+    In 1.3: A value must lie in both the ValidRange and every range of the
+    ValidRangeSet: the intersection, as 1.1 says; the editor's converter, which
+    makes a union of them, is to be corrected.
+
+    Decided: decision 25: clear, since 1.1 says intersect. (the user,
+    2026-12-17)
+
+    Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
+
+32. .. _v1112-369:
 
     **1112-369** ``.../ValidRange/@maxInclusive`` (in ``IntegerRangeType``),
     and 1 other places; 1.1 line 3087, 1.2 line 5723.
@@ -1934,7 +1887,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Write the same number in decimal.
 
-30. .. _v1112-371:
+33. .. _v1112-371:
 
     **1112-371** ``.../ValidRange/@minInclusive`` (in ``IntegerRangeType``),
     and 1 other places; 1.1 line 3086, 1.2 line 5718.
@@ -1946,7 +1899,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Write the same number in decimal; a bound beyond the 64-bit signed
     range has no 1.3 form and is refused.
 
-31. .. _v1112-447:
+34. .. _v1112-447:
 
     **1112-447** ``.../MetaCommandStepList/MetaCommandStep`` (in
     ``MetaCommandStepType``); 1.1 line 167, 1.2 line 1957.
@@ -1959,7 +1912,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     Related issue: `contradictory 76 <xtce-issues.html#contradictory-76>`__.
 
-32. .. _v1112-448:
+35. .. _v1112-448:
 
     **1112-448** ``.../MetaCommandStep/ArgumentList`` (in
     ``MetaCommandStepType``); 1.1 line 167, 1.2 line 1957.
@@ -1971,7 +1924,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     Related issue: `contradictory 76 <xtce-issues.html#contradictory-76>`__.
 
-33. .. _v1112-450:
+36. .. _v1112-450:
 
     **1112-450** ``.../MetaCommandStep/ArgumentAssigmentList`` (in
     ``ArgumentAssignmentListType``); 1.1 line 170, 1.2 line 1969.
@@ -1982,7 +1935,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     Related issue: `contradictory 76 <xtce-issues.html#contradictory-76>`__.
 
-34. .. _v1112-451:
+37. .. _v1112-451:
 
     **1112-451** ``.../ArgumentAssigmentList/Argument`` (in
     ``ArgumentAssignmentListType``); 1.1 line 173.
@@ -1994,7 +1947,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     Related issue: `contradictory 76 <xtce-issues.html#contradictory-76>`__.
 
-35. .. _v1112-452:
+38. .. _v1112-452:
 
     **1112-452** ``.../ArgumentAssigmentList/ArgumentAssignment`` (in
     ``ArgumentAssignmentListType``); 1.2 line 1309.
@@ -2006,7 +1959,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     Related issue: `contradictory 76 <xtce-issues.html#contradictory-76>`__.
 
-36. .. _v1112-486:
+39. .. _v1112-486:
 
     **1112-486** ``.../ArrayArgumentRefEntry/@argumentRef`` (in
     ``ArgumentArrayArgumentRefEntryType``); 1.2 line 248.
@@ -2017,7 +1970,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Write the 1.1 parameterRef value as argumentRef, the element's name
     saying it names an argument.
 
-37. .. _v1112-616:
+40. .. _v1112-616:
 
     **1112-616** ``.../ParameterTypeSet/BinaryParameterType`` (in
     ``BinaryParameterType``); 1.1 line 780, 1.2 line 1096.
@@ -2028,7 +1981,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Write the 1.1 ContextAlarmList of a BinaryParameterType as
     BinaryContextAlarmList, same content.
 
-38. .. _v1112-617:
+41. .. _v1112-617:
 
     **1112-617** ``.../BinaryParameterType/ContextAlarmList`` (in
     ``BinaryParameterType``); 1.1 line 780, 1.2 line 1096.
@@ -2038,7 +1991,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Rename the element to BinaryContextAlarmList.
 
-39. .. _v1112-634:
+42. .. _v1112-634:
 
     **1112-634** ``.../CustomAlarm/@name`` (in ``CustomAlarmType``); 1.1 line
     2755, 1.2 line 394.
@@ -2049,7 +2002,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Move the 1.1 name to the wrapped InputAlgorithm, where it stays
     required.
 
-40. .. _v1112-637:
+43. .. _v1112-637:
 
     **1112-637** ``.../ContextAlarm/CustomAlarm`` (in ``CustomAlarmType``); 1.1
     line 3020, 1.2 line 5432.
@@ -2060,7 +2013,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Put the 1.1 CustomAlarm's attributes and children into a
     CustomAlarm/InputAlgorithm element.
 
-41. .. _v1112-638:
+44. .. _v1112-638:
 
     **1112-638** ``.../CustomAlarm/AlgorithmText`` (in ``CustomAlarmType``);
     1.1 line 1453.
@@ -2070,7 +2023,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Move AlgorithmText into CustomAlarm/InputAlgorithm.
 
-42. .. _v1112-639:
+45. .. _v1112-639:
 
     **1112-639** ``.../CustomAlarm/AliasSet`` (in ``CustomAlarmType``); 1.1
     line 2468.
@@ -2080,7 +2033,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Move AliasSet into CustomAlarm/InputAlgorithm.
 
-43. .. _v1112-640:
+46. .. _v1112-640:
 
     **1112-640** ``.../CustomAlarm/ExternalAlgorithmSet`` (in
     ``CustomAlarmType``); 1.1 line 1465.
@@ -2090,7 +2043,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Move ExternalAlgorithmSet into CustomAlarm/InputAlgorithm.
 
-44. .. _v1112-641:
+47. .. _v1112-641:
 
     **1112-641** ``.../CustomAlarm/InputAlgorithm`` (in ``CustomAlarmType``);
     1.2 line 4453.
@@ -2100,7 +2053,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Wrap the 1.1 content in InputAlgorithm.
 
-45. .. _v1112-642:
+48. .. _v1112-642:
 
     **1112-642** ``.../CustomAlarm/InputSet`` (in ``CustomAlarmType``); 1.1
     line 1491.
@@ -2110,7 +2063,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Move InputSet into CustomAlarm/InputAlgorithm.
 
-46. .. _v1112-643:
+49. .. _v1112-643:
 
     **1112-643** ``.../CustomAlarm/LongDescription`` (in ``CustomAlarmType``);
     1.1 line 2463.
@@ -2120,7 +2073,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Move LongDescription into CustomAlarm/InputAlgorithm.
 
-47. .. _v1112-706:
+50. .. _v1112-706:
 
     **1112-706** ``.../IntegerParameterType/@initialValue`` (in
     ``IntegerParameterType``); 1.1 line 2078, 1.2 line 3499.
@@ -2132,7 +2085,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Write the same number in decimal; a value beyond the 64-bit signed
     range has no 1.3 form and is refused.
 
-48. .. _v1112-770:
+51. .. _v1112-770:
 
     **1112-770** ``.../MessageSet/Message`` (in ``MessageType``); 1.1 line 236,
     1.2 line 747.
@@ -2141,7 +2094,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Rename ContainRef to ContainerRef.
 
-49. .. _v1112-771:
+52. .. _v1112-771:
 
     **1112-771** ``.../Message/ContainRef`` (in ``MessageType``); 1.1 line 236,
     1.2 line 747.
@@ -6556,12 +6509,12 @@ Open points (category iii), 1.2-1.3
     Open: How a 1.2 document writes an initialValue for an array or aggregate
     argument is undefined.
 
-    - reject: refuse an initialValue on a 1.2 array or aggregate argument
+    - reject: refuse it (the default)
 
-    - json: read it as 1.3's JSON form
+    - json: the same JSON form as 1.3's initial values
 
-    Recommended: Default reject, offering json, since 1.3's form is the only
-    one any version describes.
+    Decided: decision 10: an open point, reject by default, offering json. (the
+    user, 2026-12-17)
 
     Related issue: `undefined 53 <xtce-issues.html#undefined-53>`__.
 

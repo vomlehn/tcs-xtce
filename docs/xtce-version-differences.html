@@ -627,15 +627,12 @@ Open: 1.1 calls '^' binary without saying which operand is the base, and
 gives 'y^x' no annotation, so its order is unstated; '%' has no annotation
 in 1.1 (contradictory 30 covers the sign question in 1.2/1.3).</p>
 <ul class="simple">
-<li>degrees-for-1.1: read 1.1 trigonometric operators in degrees as 1.1 says</li>
-<li>radians-everywhere: read them in radians as 1.2/1.3 do</li>
-<li>power-order-as-1.2: read 1.1 '^' and 'y^x' with 1.2's operand orders
-(x1**x2 and x2**x1)</li>
-<li>refuse-power-ops: refuse 1.1 '^' and 'y^x' until the user names an order</li>
+<li>reject: refuse it (the default)</li>
+<li>as-1.2: the operand order of ^ and y^x, and what % does, as 1.2 gives them</li>
 </ul>
-<p>Recommended: degrees-for-1.1 (the 1.1 text is explicit), and
-refuse-power-ops by default with power-order-as-1.2 as the option, since 1.1
-never stated the order.</p>
+<p>Decided: decision 21: an open point, reject by default, offering as-1.2. The
+trigonometric operators' degrees are clear in 1.1's text and convert to
+radians (category ii, entry 1112-068). (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>.</p>
 </li>
 <li><p id="v1112-071"><strong>1112-071</strong> <tt class="docutils literal"><span class="pre">.../MathOperation/ThisParameterOperand</span></tt>, and 2 other places;
@@ -787,12 +784,12 @@ overridden; 1.1 only said it has the comparison parameter's type.</p>
 which 1.1 accepts silently (such a comparison can never be true) and
 1.2/1.3 call a validation error.</p>
 <ul class="simple">
-<li>refuse: reject the value as 1.3 does</li>
-<li>compare-as-given: accept it and compare, so the condition never matches</li>
+<li>reject: refuse it (the default)</li>
+<li>compare-as-given: compare the value as written; a comparison with an
+out-of-range value is never true</li>
 </ul>
-<p>Recommended: refuse by default (the restrictive choice), with
-compare-as-given as the relaxing option, since 1.1 nowhere says such a
-value is meaningful.</p>
+<p>Decided: decision 26: an open point, reject by default, offering
+compare-as-given. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-127"><strong>1112-127</strong> <tt class="docutils literal"><span class="pre">.../Comparison/&#64;value</span></tt> (in <tt class="docutils literal">ComparisonType</tt>); 1.1 line
 2404, 1.2 line 4421.</p>
@@ -801,12 +798,12 @@ form and must lie within the type's ValidRange; 1.1 states neither.</p>
 <p>Open: A 1.1 comparison value outside the ValidRange was allowed and 1.3
 forbids it; also whether that range is raw or calibrated is itself open.</p>
 <ul class="simple">
-<li>refuse: reject the value as 1.3 does</li>
-<li>compare-as-given: accept it and compare against the decoded value</li>
+<li>reject: refuse it (the default)</li>
+<li>compare-as-given: compare the value as written; a comparison with an
+out-of-range value is never true</li>
 </ul>
-<p>Recommended: refuse by default, with compare-as-given as an option,
-following the reading tcs-xtce already uses for contradictory 35 to decide
-raw or calibrated.</p>
+<p>Decided: decision 26: an open point, reject by default, offering
+compare-as-given. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>.</p>
 </li>
 <li><p id="v1112-137"><strong>1112-137</strong> <tt class="docutils literal"><span class="pre">.../LinearAdjustment/&#64;slope</span></tt> (in <tt class="docutils literal">LinearAdjustmentType</tt>),
@@ -1014,72 +1011,6 @@ either label to that value</li>
 <p>Recommended: refuse as the default, since 1.2 most likely spelled out an
 intent 1.1 already had, with first-label as the offered reading.</p>
 </li>
-<li><p id="v1112-319"><strong>1112-319</strong> <tt class="docutils literal"><span class="pre">.../ArgumentTypeSet/FloatArgumentType</span></tt> (in
-<tt class="docutils literal">FloatArgumentType</tt>), and 1 other places; 1.1 line 918, 1.2 line 1664.</p>
-<p>FloatArgumentType loses ValidRange (keeping ValidRangeSet) and its UnitSet
-becomes optional.</p>
-<p>Open: 1.1 argument types have a ValidRange (from the data type) and a
-ValidRangeSet said to bound values further inside it, i.e. a value must lie
-in both; 1.2/1.3 have only the ValidRangeSet, whose ranges are
-alternatives, so moving the ValidRange into the set (as the editor's
-converter does) turns an intersection into a union. The two may also apply
-to different forms (raw vs calibrated).</p>
-<ul class="simple">
-<li>intersect: valid only where both hold; when both apply to the same form,
-replace the set with each set range clipped to the ValidRange, otherwise
-keep both checks in the model</li>
-<li>union: add the ValidRange to the set as another alternative (the
-converter's current choice)</li>
-<li>refuse-both: refuse a 1.1 argument type that has both</li>
-</ul>
-<p>Recommended: intersect, which follows 1.1's own annotation; union
-contradicts it.</p>
-<p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>.</p>
-</li>
-<li><p id="v1112-353"><strong>1112-353</strong> <tt class="docutils literal"><span class="pre">.../FloatArgumentType/ValidRange</span></tt> (in
-<tt class="docutils literal">FloatArgumentType</tt>); 1.1 line 2042.</p>
-<p>FloatArgumentType's own ValidRange is removed in 1.2; only the
-ValidRangeSet remains.</p>
-<p>Open: 1.1 argument types have a ValidRange (from the data type) and a
-ValidRangeSet said to bound values further inside it, i.e. a value must lie
-in both; 1.2/1.3 have only the ValidRangeSet, whose ranges are
-alternatives, so moving the ValidRange into the set (as the editor's
-converter does) turns an intersection into a union. The two may also apply
-to different forms (raw vs calibrated).</p>
-<ul class="simple">
-<li>intersect: valid only where both hold; when both apply to the same form,
-replace the set with each set range clipped to the ValidRange, otherwise
-keep both checks in the model</li>
-<li>union: add the ValidRange to the set as another alternative (the
-converter's current choice)</li>
-<li>refuse-both: refuse a 1.1 argument type that has both</li>
-</ul>
-<p>Recommended: intersect, which follows 1.1's own annotation; union
-contradicts it.</p>
-<p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>.</p>
-</li>
-<li><p id="v1112-367"><strong>1112-367</strong> <tt class="docutils literal"><span class="pre">.../IntegerArgumentType/ValidRange</span></tt> (in
-<tt class="docutils literal">IntegerArgumentType</tt>); 1.1 line 2072.</p>
-<p>IntegerArgumentType's own ValidRange is removed in 1.2; only the
-ValidRangeSet remains.</p>
-<p>Open: 1.1 argument types have a ValidRange (from the data type) and a
-ValidRangeSet said to bound values further inside it, i.e. a value must lie
-in both; 1.2/1.3 have only the ValidRangeSet, whose ranges are
-alternatives, so moving the ValidRange into the set (as the editor's
-converter does) turns an intersection into a union. The two may also apply
-to different forms (raw vs calibrated).</p>
-<ul class="simple">
-<li>intersect: valid only where both hold; when both apply to the same form,
-replace the set with each set range clipped to the ValidRange, otherwise
-keep both checks in the model</li>
-<li>union: add the ValidRange to the set as another alternative (the
-converter's current choice)</li>
-<li>refuse-both: refuse a 1.1 argument type that has both</li>
-</ul>
-<p>Recommended: intersect, which follows 1.1's own annotation; union
-contradicts it.</p>
-<p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>.</p>
-</li>
 <li><p id="v1112-387"><strong>1112-387</strong> <tt class="docutils literal"><span class="pre">.../BaseContainer/RestrictionCriteria</span></tt> (in
 <tt class="docutils literal">RestrictionCriteriaType</tt>), and 1 other places; 1.1 line 332, 1.2 line
 410.</p>
@@ -1119,14 +1050,12 @@ locations are from the enclosing container's start or end.</p>
 start of the base's entries (1.2) or from where the derived container's own
 entries begin.</p>
 <ul class="simple">
-<li>from-base-start: count containerStart from bit 0 of the whole container
-including inherited entries, as 1.2</li>
-<li>from-own-entries: count from the end of the inherited entries</li>
-<li>reject: refuse containerStart in a 1.1 derived container</li>
+<li>reject: refuse it (the default)</li>
+<li>from-base-start: a derived container's locations count from the start of
+its base's entries</li>
 </ul>
-<p>Recommended: from-base-start, since 1.1 also inherits the parent's sequence
-into the child and measures absolute locations from the enclosing
-container's start.</p>
+<p>Decided: decision 19: an open point, reject by default, offering
+from-base-start. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-1">undefined 1</a>.</p>
 </li>
 <li><p id="v1112-412"><strong>1112-412</strong> <tt class="docutils literal"><span class="pre">.../Offset/&#64;offsetSizeInBits</span></tt> (in <tt class="docutils literal">IntegerValueType</tt>),
@@ -1209,12 +1138,11 @@ under Related issue, with its readings. (the user, 2026-12-17)</p>
 say what size an entry without it has.</p>
 <p>Open: A 1.1 fixed value without sizeInBits has no stated size.</p>
 <ul class="simple">
-<li>whole-octets: size is four bits per hexadecimal digit of binaryValue,
-written out explicitly</li>
-<li>refuse: refuse the entry, naming the option that accepts whole-octets</li>
+<li>reject: refuse it (the default)</li>
+<li>hex-digits: 4 bits per hex digit of binaryValue</li>
 </ul>
-<p>Recommended: refuse by default with whole-octets as the option, since it is
-the obvious reading but no version states it.</p>
+<p>Decided: decision 13: an open point, reject by default, offering
+hex-digits. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>.</p>
 </li>
 <li><p id="v1112-498"><strong>1112-498</strong> <tt class="docutils literal"><span class="pre">.../FixedValueEntry/&#64;sizeInBits</span></tt> (in
@@ -1387,14 +1315,12 @@ numberOfDimensions, with sizes at each container entry.</p>
 <p>Open: One 1.1 array parameter may be sized differently in different
 containers, which a single 1.3 type cannot state.</p>
 <ul class="simple">
-<li>sizes-from-entries: take sizes from the entries when every entry agrees,
-refuse otherwise</li>
-<li>answers-file: take sizes from a user-supplied answers file</li>
-<li>keep-point-of-use: keep per-entry sizes in the model, which 1.3 cannot
-express</li>
+<li>reject: refuse it (the default)</li>
+<li>sizes-from-entries: the sizes the container entries give, only where
+every entry agrees</li>
 </ul>
-<p>Recommended: sizes-from-entries, with the answers file as the way to settle
-disagreeing entries, because it adds nothing the document does not say.</p>
+<p>Decided: decision 16: an open point, reject by default, offering
+sizes-from-entries. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-58">contradictory 58</a>.</p>
 </li>
 <li><p id="v1112-618"><strong>1112-618</strong> <tt class="docutils literal"><span class="pre">.../BinaryParameterType/BinaryContextAlarmList</span></tt> (in
@@ -1447,12 +1373,12 @@ calibrated label, replacing 1.1's undocumented enumerationValue.</p>
 <p>Open: 1.1's enumerationValue is an undocumented string; it may be the label
 or the raw integer value of the enumeration.</p>
 <ul class="simple">
-<li>label: read it as the label (rename to enumerationLabel)</li>
-<li>raw-value: read it as the integer value and look up its label</li>
-<li>label-then-value: match a label, else a value written as an integer</li>
+<li>reject: refuse it (the default)</li>
+<li>label: enumerationValue names the label</li>
+<li>raw-value: enumerationValue is the raw integer value</li>
 </ul>
-<p>Recommended: label, since the Green Book's examples give labels and the
-attribute is a string, with raw-value as an option.</p>
+<p>Decided: decision 23: an open point, reject by default, offering label,
+raw-value. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-668"><strong>1112-668</strong> <tt class="docutils literal"><span class="pre">.../EnumerationAlarm/&#64;enumerationValue</span></tt> (in
 <tt class="docutils literal">EnumerationAlarmLevelType</tt>); 1.1 line 3071.</p>
@@ -1460,11 +1386,12 @@ attribute is a string, with raw-value as an option.</p>
 enumerationLabel.</p>
 <p>Open: Same as 1112-667: whether the 1.1 string is a label or a raw value.</p>
 <ul class="simple">
-<li>label: rename to enumerationLabel</li>
-<li>raw-value: look up the label of that integer value</li>
-<li>label-then-value: match a label, else a value</li>
+<li>reject: refuse it (the default)</li>
+<li>label: enumerationValue names the label</li>
+<li>raw-value: enumerationValue is the raw integer value</li>
 </ul>
-<p>Recommended: label, for the reason given at 1112-667.</p>
+<p>Decided: decision 23: an open point, reject by default, offering label,
+raw-value. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-675"><strong>1112-675</strong> <tt class="docutils literal"><span class="pre">.../FloatParameterType/ContextAlarmList</span></tt> (in
 <tt class="docutils literal">NumericContextAlarmListType</tt>), and 3 other places; 1.1 line 814, 1.2
@@ -1768,6 +1695,17 @@ value.</p>
 ValidRange; if the type also had its own 1.1 ValidRangeSet, see 1112-353.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>.</p>
 </li>
+<li><p id="v1112-319"><strong>1112-319</strong> <tt class="docutils literal"><span class="pre">.../ArgumentTypeSet/FloatArgumentType</span></tt> (in
+<tt class="docutils literal">FloatArgumentType</tt>), and 1 other places; 1.1 line 918, 1.2 line 1664.</p>
+<p>FloatArgumentType loses ValidRange (keeping ValidRangeSet) and its UnitSet
+becomes optional.</p>
+<p>In 1.3: A value must lie in both the ValidRange and every range of the
+ValidRangeSet: the intersection, as 1.1 says; the editor's converter, which
+makes a union of them, is to be corrected.</p>
+<p>Decided: decision 25: clear, since 1.1 says intersect. (the user,
+2026-12-17)</p>
+<p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>.</p>
+</li>
 <li><p id="v1112-349"><strong>1112-349</strong> <tt class="docutils literal"><span class="pre">.../NumberFormat/&#64;showThousandsGrouping</span></tt> (in
 <tt class="docutils literal">NumberFormatType</tt>); 1.1 line 2795, 1.2 line 5083.</p>
 <p>showThousandsGrouping defaults to true in 1.1 and false in 1.2 (display
@@ -1781,6 +1719,28 @@ it out.</p>
 showThousandsGrouping was true.</p>
 <p>In 1.3: Write showThousandsGrouping=&quot;true&quot; on the 1.3 NumberFormat when the
 1.1 document leaves the attribute out.</p>
+</li>
+<li><p id="v1112-353"><strong>1112-353</strong> <tt class="docutils literal"><span class="pre">.../FloatArgumentType/ValidRange</span></tt> (in
+<tt class="docutils literal">FloatArgumentType</tt>); 1.1 line 2042.</p>
+<p>FloatArgumentType's own ValidRange is removed in 1.2; only the
+ValidRangeSet remains.</p>
+<p>In 1.3: A value must lie in both the ValidRange and every range of the
+ValidRangeSet: the intersection, as 1.1 says; the editor's converter, which
+makes a union of them, is to be corrected.</p>
+<p>Decided: decision 25: clear, since 1.1 says intersect. (the user,
+2026-12-17)</p>
+<p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>.</p>
+</li>
+<li><p id="v1112-367"><strong>1112-367</strong> <tt class="docutils literal"><span class="pre">.../IntegerArgumentType/ValidRange</span></tt> (in
+<tt class="docutils literal">IntegerArgumentType</tt>); 1.1 line 2072.</p>
+<p>IntegerArgumentType's own ValidRange is removed in 1.2; only the
+ValidRangeSet remains.</p>
+<p>In 1.3: A value must lie in both the ValidRange and every range of the
+ValidRangeSet: the intersection, as 1.1 says; the editor's converter, which
+makes a union of them, is to be corrected.</p>
+<p>Decided: decision 25: clear, since 1.1 says intersect. (the user,
+2026-12-17)</p>
+<p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>.</p>
 </li>
 <li><p id="v1112-369"><strong>1112-369</strong> <tt class="docutils literal"><span class="pre">.../ValidRange/&#64;maxInclusive</span></tt> (in <tt class="docutils literal">IntegerRangeType</tt>),
 and 1 other places; 1.1 line 3087, 1.2 line 5723.</p>
@@ -4685,11 +4645,11 @@ aggregate argument types.</p>
 <p>Open: How a 1.2 document writes an initialValue for an array or aggregate
 argument is undefined.</p>
 <ul class="simple">
-<li>reject: refuse an initialValue on a 1.2 array or aggregate argument</li>
-<li>json: read it as 1.3's JSON form</li>
+<li>reject: refuse it (the default)</li>
+<li>json: the same JSON form as 1.3's initial values</li>
 </ul>
-<p>Recommended: Default reject, offering json, since 1.3's form is the only
-one any version describes.</p>
+<p>Decided: decision 10: an open point, reject by default, offering json. (the
+user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>.</p>
 </li>
 <li><p id="v1213-094"><strong>1213-094</strong> <tt class="docutils literal"><span class="pre">.../ArgumentRefEntry/&#64;argumentRef</span></tt> (in
