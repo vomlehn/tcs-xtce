@@ -5423,6 +5423,19 @@ pub struct StringSpec<'a> {
     pub tag_little: bool,
     /// The character set.
     pub charset: Charset,
+    /// What the size tag counts (`--resolve-open size-tag-unit`).
+    pub tag_unit: TagUnit,
+    /// Whether a fixed size with neither a terminator nor a size tag must
+    /// be filled: encoding refuses a shorter string with
+    /// [`PacketError::OutOfRange`] rather than following it with zeros
+    /// (`--resolve-open string-fixed-padding:keep-padding`).
+    pub must_fill: bool,
+    /// Whether the terminator of a fixed-size string always follows it,
+    /// so that the string never fills the field: its size counts the
+    /// characters alone, the terminator taking bits of its own
+    /// (`--resolve-open string-size-includes:counted-apart`). Decoding
+    /// a field with no terminator fails with [`PacketError::TooLong`].
+    pub always_terminated: bool,
 }
 
 impl<'a> StringSpec<'a> {
@@ -5683,8 +5696,12 @@ fn read_wire<S: ByteSink>(
     match (spec.fixed_bits, spec.terminator) {
         (Some(bits), Some(term)) => {
             r.bytes_into(bits / 8, b, field)?;
-            if let Some(i) = find_unit(b.bytes(), term, unit) {
-                b.truncate(i);
+            match find_unit(b.bytes(), term, unit) {
+                Some(i) => b.truncate(i),
+                None if spec.always_terminated => {
+                    return Err(PacketError::TooLong { field });
+                }
+                None => {}
             }
         }
         (Some(bits), None) if tag == 0 => {
@@ -5693,22 +5710,172 @@ fn read_wire<S: ByteSink>(
         }
         (Some(bits), None) => {
             let n = r.tag_ordered(tag, spec.tag_little, field)?;
-            if !fits(n, tag, bits) {
-                return Err(PacketError::TooLong { field });
-            }
-            r.bytes_into(n as usize, b, field)?;
+            read_tagged(r, spec, n, bits, b, field)?;
             r.seek(start, bits as i64, field)?;
         }
         (None, Some(term)) => read_terminated(r, spec, term, b, field)?,
         (None, None) => {
             let n = r.tag_ordered(tag, spec.tag_little, field)?;
-            if !fits(n, tag, spec.max_bits) {
-                return Err(PacketError::TooLong { field });
-            }
-            r.bytes_into(n as usize, b, field)?;
+            read_tagged(r, spec, n, spec.max_bits, b, field)?;
         }
     }
     Ok(())
+}
+
+/// Reads the content of a string that a size tag measures.
+///
+/// # Arguments
+///
+/// * `r`     - The reader, just past the tag.
+/// * `spec`  - The field's layout.
+/// * `n`     - The tag's value.
+/// * `room`  - The bits the field may take, the tag's among them.
+/// * `b`     - Where to append the content's bytes.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `TooLong` if the content would pass `room`; `InvalidValue` for a tag
+/// counting bits that isn't whole bytes; `InvalidString` for a byte that
+/// starts no UTF-8 character, or a missing byte order mark that the
+/// character set requires, where the tag counts characters; and
+/// `Truncated` if the packet ends first.
+fn read_tagged<S: ByteSink>(
+    r: &mut BitReader<'_>,
+    spec: &StringSpec,
+    n: u64,
+    room: usize,
+    b: &mut S,
+    field: &'static str,
+) -> Result<()> {
+    let tag = spec.size_tag_bits;
+    if spec.tag_unit != TagUnit::Characters {
+        let n = tag_bytes(spec, n, field)?;
+        if !fits(n, tag, room) {
+            return Err(PacketError::TooLong { field });
+        }
+        return r.bytes_into(n as usize, b, field);
+    }
+    let cs = spec.charset;
+    let unit = cs.unit();
+    let start = b.bytes().len();
+    let used = |b: &S| (b.bytes().len() - start) as u64;
+    let mut le = cs.little();
+    // A byte order mark, which no character of the text is, comes first;
+    // where it may be left out, a unit that isn't one starts the first
+    // character.
+    let mut pending = false;
+    if cs.has_bom() || (cs.optional_bom() && n > 0) {
+        if !fits(unit as u64, tag, room) {
+            return Err(PacketError::TooLong { field });
+        }
+        r.bytes_into(unit, b, field)?;
+        let (mark, little) = bom(cs, &b.bytes()[start..], field)?;
+        le = little;
+        pending = mark == 0;
+    }
+    for _ in 0..n {
+        if !pending {
+            if !fits(used(b) + unit as u64, tag, room) {
+                return Err(PacketError::TooLong { field });
+            }
+            r.bytes_into(unit, b, field)?;
+        }
+        pending = false;
+        let at = b.bytes().len() - unit;
+        let lead = &b.bytes()[at..];
+        // The code units after the first that the character takes.
+        let more = match (cs, unit) {
+            (Charset::Utf8, _) => match lead[0] {
+                0x00..=0x7f => 0,
+                0xc2..=0xdf => 1,
+                0xe0..=0xef => 2,
+                0xf0..=0xf4 => 3,
+                _ => return Err(PacketError::InvalidString { field }),
+            },
+            (_, 2) => {
+                let pair = [lead[0], lead[1]];
+                let u = if le {
+                    u16::from_le_bytes(pair)
+                } else {
+                    u16::from_be_bytes(pair)
+                };
+                usize::from((0xd800..0xdc00).contains(&u))
+            }
+            _ => 0,
+        };
+        if more > 0 {
+            if !fits(used(b) + (more * unit) as u64, tag, room) {
+                return Err(PacketError::TooLong { field });
+            }
+            r.bytes_into(more * unit, b, field)?;
+        }
+    }
+    Ok(())
+}
+
+/// What a string's size tag counts (`--resolve-open size-tag-unit`,
+/// undefined 12). The numbers are the C interface's `XTCE_PK_TAG_BYTES`
+/// and the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum TagUnit {
+    /// The string's bytes (`bytes`), a byte order mark among them.
+    #[default]
+    Bytes = 0,
+    /// The string's bits (`bits`), a byte order mark among them; a tag
+    /// that isn't whole bytes is refused with
+    /// [`PacketError::InvalidValue`].
+    Bits = 1,
+    /// The string's characters (`characters`), a byte order mark not
+    /// among them, as it is no character of the text.
+    Characters = 2,
+}
+
+impl TagUnit {
+    /// Gives the unit a number names.
+    ///
+    /// # Arguments
+    ///
+    /// * `code` - The number, 0, 1 or 2.
+    ///
+    /// # Returns
+    ///
+    /// The unit, or `None` for any other number.
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Bytes),
+            1 => Some(Self::Bits),
+            2 => Some(Self::Characters),
+            _ => None,
+        }
+    }
+}
+
+/// Gives the bytes a string's size tag counts, where it counts bytes or
+/// bits.
+///
+/// # Arguments
+///
+/// * `spec`  - The string's layout.
+/// * `n`     - The tag's value.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The bytes: `n`, or `n` / 8 where the tag counts bits.
+///
+/// # Errors
+///
+/// `InvalidValue` where the tag counts bits and `n` isn't whole bytes.
+fn tag_bytes(spec: &StringSpec, n: u64, field: &'static str) -> Result<u64> {
+    if spec.tag_unit != TagUnit::Bits {
+        return Ok(n);
+    }
+    if !n.is_multiple_of(8) {
+        return Err(PacketError::InvalidValue { field });
+    }
+    Ok(n / 8)
 }
 
 /// Reads the content of a variable-size string that a terminator ends, a
@@ -6201,10 +6368,11 @@ pub fn wire_bytes(
 /// # Errors
 ///
 /// `InvalidString` if the character set can't hold a character of `s`
-/// or `s` contains the terminator; `TooLong` if it does not fit in the
-/// field or its size tag (a fixed size with neither a terminator nor a
-/// size tag is the whole field: a shorter string is followed by zeros,
-/// as Yamcs writes it); `BadSize` for a terminator longer than
+/// or `s` contains the terminator; `OutOfRange` if it doesn't fill a
+/// field that [`StringSpec::must_fill`] says it must; `TooLong` if it
+/// does not fit in the field or its size tag (a shorter string in a
+/// fixed field it needn't fill is followed by zeros); `BadSize` for a
+/// terminator longer than
 /// [`MAX_TERMINATOR`]; and `NoSpace` if the writer's buffer can't hold
 /// it.
 pub fn write_string<S: Sink>(
@@ -6226,6 +6394,9 @@ pub fn write_string<S: Sink>(
             if len > room {
                 return Err(too_long);
             }
+            if spec.must_fill && len < room {
+                return Err(PacketError::OutOfRange { field });
+            }
             write_wire(w, cs, s, field)?;
             w.zeros((room - len) * 8)?;
         }
@@ -6236,11 +6407,12 @@ pub fn write_string<S: Sink>(
             let room = fixed.unwrap_or(spec.max_bits) / 8;
             // A fixed-size string may fill its field; otherwise the
             // terminator follows it.
-            let need = if fixed.is_some() && len == room {
-                room
-            } else {
-                len + term.len()
-            };
+            let need =
+                if fixed.is_some() && len == room && !spec.always_terminated {
+                    room
+                } else {
+                    len + term.len()
+                };
             if need > room {
                 return Err(too_long);
             }
@@ -6255,12 +6427,20 @@ pub fn write_string<S: Sink>(
         (fixed, None) => {
             let room = fixed.unwrap_or(spec.max_bits);
             let bits = len.checked_mul(8).and_then(|b| b.checked_add(tag));
-            if bits.is_none_or(|b| b > room)
-                || len as u64 > mask(spec.size_tag_bits)
-            {
+            let count = match spec.tag_unit {
+                TagUnit::Bytes => Some(len as u64),
+                TagUnit::Bits => (len as u64).checked_mul(8),
+                // A byte order mark is no character of the text.
+                TagUnit::Characters => Some(s.chars().count() as u64),
+            };
+            let Some(count) = count.filter(|c| *c <= mask(spec.size_tag_bits))
+            else {
+                return Err(too_long);
+            };
+            if bits.is_none_or(|b| b > room) {
                 return Err(too_long);
             }
-            w.tag_ordered(spec.size_tag_bits, spec.tag_little, len as u64)?;
+            w.tag_ordered(spec.size_tag_bits, spec.tag_little, count)?;
             write_wire(w, cs, s, field)?;
             if let Some(bits) = fixed {
                 w.zeros(bits - tag - len * 8)?;
@@ -8485,6 +8665,9 @@ mod tests {
             terminator: None,
             size_tag_bits: 72,
             tag_little: false,
+            tag_unit: TagUnit::Bytes,
+            must_fill: false,
+            always_terminated: false,
             charset: Charset::Utf8,
         };
         let mut r = BitReader::new(&data);
@@ -8507,6 +8690,9 @@ mod tests {
             terminator: None,
             size_tag_bits: 32,
             tag_little: false,
+            tag_unit: TagUnit::Bytes,
+            must_fill: false,
+            always_terminated: false,
             charset: Charset::Utf8,
         };
         assert_eq!(

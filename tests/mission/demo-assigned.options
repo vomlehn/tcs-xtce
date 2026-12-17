@@ -36,7 +36,7 @@
 --resolve-open alarm-bounds:bound-in-alarm
 --resolve-open algorithm-names:share
 --resolve-open argument-calibrated:as-parameter
---resolve-open fixed-string:field
+--resolve-open string-fixed-padding:keep-padding
 --resolve-open range-form:outside
 --resolve-open repeat-count:count-all
 --resolve-open unused-bits:unchecked
@@ -56,3 +56,4 @@
 --match-implementation aggregate-array:yamcs
 --match-implementation member-reference:yamcs
 --resolve-open calibrated-rounding:half-up
+--resolve-open non-abstract-base:derived

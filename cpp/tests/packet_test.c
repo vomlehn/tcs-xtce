@@ -1341,12 +1341,13 @@ int main(void) {
 	}
 
 	/* A fixed-size string with neither a terminator nor a size tag is
-	 * the whole field, zeros too; a shorter one is followed by zeros,
-	 * as Yamcs writes it. */
+	 * the whole field, zeros too; one the spec needn't fill (must_fill
+	 * false), if shorter, is followed by zeros. */
 	{
 		static const uint8_t data[4] = {0x41, 0x42, 0x00, 0x43};
 		xtce_pk_string_spec spec = {true, 32, 32, false,
-					    NULL, 0,  0,  XTCE_PK_UTF8, false};
+					    NULL, 0,  0,  XTCE_PK_UTF8, false,
+					    XTCE_PK_TAG_BYTES, false, false};
 		char out[8];
 		size_t n;
 		uint8_t o[4];
@@ -1363,6 +1364,48 @@ int main(void) {
 		w = xtce_pk_writer_init(o, sizeof o, &err);
 		CHECK(xtce_pk_write_string(&w, &spec, "ABCDE", 5, "f") ==
 		      XTCE_PK_TOO_LONG);
+	}
+
+	/* The flags the readings of undefined 12 and contradictory 73 set:
+	 * a fixed string that must fill its field, a size tag counting bits
+	 * and a terminator that always follows the string. */
+	{
+		static const uint8_t term[1] = {0};
+		xtce_pk_string_spec fill = {
+			true,  32,    32,   false, NULL, 0, 0, XTCE_PK_UTF8,
+			false, XTCE_PK_TAG_BYTES, true, false};
+		xtce_pk_string_spec bits = {
+			false, 48,    48,   false, NULL, 0, 8, XTCE_PK_UTF8,
+			false, XTCE_PK_TAG_BITS, false, false};
+		xtce_pk_string_spec ends = {
+			true,  40,    40,   true,  term, 1, 0, XTCE_PK_UTF8,
+			false, XTCE_PK_TAG_BYTES, false, true};
+		char out[8];
+		size_t n;
+		uint8_t o[5];
+		xtce_pk_reader r;
+		xtce_pk_writer w = xtce_pk_writer_init(o, sizeof o, &err);
+		CHECK(xtce_pk_write_string(&w, &fill, "AB", 2, "f") ==
+		      XTCE_PK_OUT_OF_RANGE);
+		w = xtce_pk_writer_init(o, sizeof o, &err);
+		CHECK(xtce_pk_write_string(&w, &fill, "ABCD", 4, "f") == 0 &&
+		      w.len == 4);
+		w = xtce_pk_writer_init(o, sizeof o, &err);
+		CHECK(xtce_pk_write_string(&w, &bits, "ABCD", 4, "f") == 0 &&
+		      w.len == 5 && memcmp(o, "\x20" "ABCD", 5) == 0);
+		r = xtce_pk_reader_init(o, 5, &err);
+		CHECK(xtce_pk_read_string(&r, &bits, "f", out, sizeof out,
+					  &n) == 0 &&
+		      n == 4 && memcmp(out, "ABCD", 4) == 0);
+		w = xtce_pk_writer_init(o, sizeof o, &err);
+		CHECK(xtce_pk_write_string(&w, &ends, "ABCD", 4, "f") == 0 &&
+		      w.len == 5 && memcmp(o, "ABCD", 5) == 0);
+		w = xtce_pk_writer_init(o, sizeof o, &err);
+		CHECK(xtce_pk_write_string(&w, &ends, "ABCDE", 5, "f") ==
+		      XTCE_PK_TOO_LONG);
+		r = xtce_pk_reader_init((const uint8_t *)"ABCDE", 5, &err);
+		CHECK(xtce_pk_read_string(&r, &ends, "f", out, sizeof out,
+					  &n) == XTCE_PK_TOO_LONG);
 	}
 
 	{

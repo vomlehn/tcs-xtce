@@ -2599,6 +2599,67 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, scratch, false)
+    }
+
+    /// Recognises and unpacks a packet from a container or meta-command,
+    /// abstract or not, into a scratch: as [`Mission::unpack`] does, but
+    /// from a container that isn't abstract too, the packet is the first
+    /// of those derived from it whose criteria match, or the container
+    /// itself where none does. Under `--resolve-open
+    /// non-abstract-base:base` decoding goes no further down than a
+    /// container that isn't abstract, and under `reject` such a container
+    /// that others derive from is refused already (ambiguous 24). Nothing
+    /// is set unless the whole packet decodes.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command to start from.
+    /// * `bytes`   - The packet.
+    /// * `scratch` - Where its values go; what it held before is replaced.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack`]'s.
+    pub fn classify(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        scratch: &mut Scratch,
+    ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, scratch, true)
+    }
+
+    /// Unpacks a packet into a scratch, for [`Mission::unpack`] and
+    /// [`Mission::classify`].
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The container or meta-command.
+    /// * `bytes`    - The packet.
+    /// * `scratch`  - Where its values go.
+    /// * `classify` - Whether a node that isn't abstract is classified
+    ///                among those derived from it, as an abstract one
+    ///                always is.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack`]'s.
+    fn unpack_as(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        scratch: &mut Scratch,
+        classify: bool,
+    ) -> Result<NodeId, RunError> {
         if node.mission != self.id || scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
@@ -2609,7 +2670,7 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if n.get(self.plan.recs()).abstract_ {
+        let got = if classify || n.get(self.plan.recs()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -2630,6 +2691,32 @@ impl Mission {
         }
         scratch.last = Some(id.index);
         Ok(id)
+    }
+
+    /// Gives the containers a packet of a container also is, under
+    /// `--resolve-open non-abstract-base:both` (ambiguous 24): the bases
+    /// it derives from that aren't abstract, nearest first. A packet that
+    /// [`Mission::unpack`] or [`Mission::classify`] finds to be a
+    /// container is each of these as well, whose values it holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container.
+    ///
+    /// # Returns
+    ///
+    /// The containers, none under the other readings, for a container
+    /// without such a base, or for another mission's node.
+    pub fn also(&self, node: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        let list: &[usize] = if node.mission == self.id {
+            &self.nodes[node.index].also
+        } else {
+            &[]
+        };
+        list.iter().map(move |&index| NodeId {
+            mission: self.id,
+            index,
+        })
     }
 
     /// Keeps a value a packet just decoded in a scratch, in its slots, or

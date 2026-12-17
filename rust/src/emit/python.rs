@@ -1818,8 +1818,22 @@ impl<'m> Cx<'m> {
             s.tag.to_string(),
             pyfmt::repr(&e.charset),
         ]);
-        // The sixth element, false unless given, only where it is true.
-        let t = if s.tag_little {
+        // The sixth element, false unless given, only where it, or one
+        // of the three after it, is set; the three after it, which say
+        // what a size tag counts (0 bytes, 1 bits, 2 characters), make a
+        // fixed string fill its field and always write a terminator, only
+        // where one of them is.
+        let t = if s.has_flags() {
+            let py = |b: bool| if b { "True" } else { "False" };
+            format!(
+                "{}, {}, {}, {}, {})",
+                &t[..t.len() - 1],
+                py(s.tag_little),
+                s.tag_unit as u8,
+                py(s.must_fill),
+                py(s.always_terminated)
+            )
+        } else if s.tag_little {
             format!("{}, True)", &t[..t.len() - 1])
         } else {
             t

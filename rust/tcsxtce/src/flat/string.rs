@@ -485,6 +485,9 @@ mod tests {
             terminator: None,
             size_tag_bits: tag,
             tag_little: false,
+            tag_unit: crate::packet::TagUnit::Bytes,
+            must_fill: false,
+            always_terminated: false,
             charset: cs,
         }
     }
@@ -625,6 +628,9 @@ mod tests {
             terminator: Some(&[0]),
             size_tag_bits: 0,
             tag_little: false,
+            tag_unit: crate::packet::TagUnit::Bytes,
+            must_fill: false,
+            always_terminated: false,
             charset: Charset::Utf8,
         };
         let (wire, s) = round_trip(&term, "héllo");

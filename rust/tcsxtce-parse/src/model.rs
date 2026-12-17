@@ -13,6 +13,7 @@ use crate::generated as x;
 use num_bigint::BigInt;
 
 use crate::dump::{Cx, Dict, Elem, Mut, Shared, ToTree, Tree};
+pub use crate::packet::TagUnit;
 use crate::{shared_record, value_record};
 
 /// The path of SpaceSystem names to a definition, followed by its name.
@@ -672,6 +673,19 @@ pub enum Order {
     LeSpp,
 }
 
+impl ToTree for TagUnit {
+    fn tree(&self, _cx: &mut Cx<'_>) -> Tree {
+        Tree::Str(
+            match self {
+                TagUnit::Bytes => "bytes",
+                TagUnit::Bits => "bits",
+                TagUnit::Characters => "characters",
+            }
+            .into(),
+        )
+    }
+}
+
 impl ToTree for Order {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
@@ -1061,6 +1075,17 @@ pub struct StringEnc {
     /// whole bytes and `bit-order-scope:whole-value` one that is, rather
     /// than most significant first.
     pub tag_little: bool,
+    /// What the size tag counts: bytes, bits or characters
+    /// (`--resolve-open size-tag-unit`).
+    pub tag_unit: TagUnit,
+    /// Whether a fixed size with neither a terminator nor a size tag is
+    /// the value whole, so that encoding refuses a shorter one
+    /// (`--resolve-open string-fixed-padding:keep-padding`).
+    pub must_fill: bool,
+    /// Whether a terminator always follows the characters, even where
+    /// they fill the size given, which counts them alone
+    /// (`--resolve-open string-size-includes:counted-apart`).
+    pub always_terminated: bool,
 }
 value_record!(
     StringEnc,
@@ -1073,7 +1098,10 @@ value_record!(
         dyn_ as "dyn",
         charset,
         lsb,
-        tag_little
+        tag_little,
+        tag_unit,
+        must_fill,
+        always_terminated
     ]
 );
 
@@ -1893,8 +1921,10 @@ pub struct Spline {
     /// false, such a value fails with `Calibration`.
     pub extrapolate: bool,
     /// Whether a raw value outside its points takes the calibrated value
-    /// of the nearer end point (`--resolve-open
-    /// spline-extrapolate:clamp`); `extrapolate` is then false.
+    /// of the nearer end point: under `--resolve-open
+    /// spline-extrapolate:clamp` where it extrapolates, and under
+    /// `spline-outside:clamp` where it doesn't; `extrapolate` is then
+    /// false.
     pub clamp: bool,
     /// The order of the segment from each point, when they differ.
     pub orders: Vec<i64>,

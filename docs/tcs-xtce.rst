@@ -2816,7 +2816,10 @@ Strings and binary
    (``--resolve-open binary-partial:right-aligned``); a size another
    value gives is in whole bytes. A string held as binary data must be
    whole bytes: one that isn't is refused as unsupported, as its text
-   would start with part of a byte.
+   would start with part of a byte. Under ``--resolve-open
+   string-size-includes:counted-apart``, a string whose size another value
+   gives must have a size tag of whole bytes, as that size is used in
+   whole bytes; one that doesn't is refused as unsupported.
 
 Initial values
    Fitting an ``initialValue`` to a size or count another value gives
@@ -3134,11 +3137,12 @@ Sizes and counts from other fields
 Integer encoding
    1 to 128 bits (see `Limitations`_); ``unsigned``, ``twosComplement``,
    ``signMagnitude``, ``onesComplement``, ``BCD`` and ``packedBCD``, in any
-   bit and byte order (see "Bit and byte order" below). Packed BCD has a
-   decimal digit in every 4 bits; BCD has one in the low 4 bits of every
-   byte, whose high 4 bits are zero. Both are unsigned, their size must be
-   whole bytes (or, under ``--resolve-open bcd-size:nibbles``, 4-bit
-   groups: see `reading-undefined-11`_), and decoding fails with
+   bit and byte order (see "Bit and byte order" below). ``BCD`` and
+   ``packedBCD`` are refused unless ``--resolve-open bcd-size:nibbles`` is
+   given, as no document lays them out (see `reading-undefined-11`_).
+   Under it, packed BCD has a decimal digit in every 4 bits; BCD has one
+   in the low 4 bits of every byte, whose high 4 bits are zero. Both are
+   unsigned, their size must be 4-bit groups, and decoding fails with
    ``InvalidValue`` for any other bits. A 1-bit signed integer is
    refused unless ``--resolve-open signed-one-bit:twos`` or
    ``arithmetic`` is given (see `reading-undefined-21`_).
@@ -3478,24 +3482,29 @@ Strings
      ending at it or at the end of the field (an empty
      ``TerminationChar`` is ``00``, the schema's default);
    * a fixed size with neither a ``TerminationChar`` nor a
-     ``LeadingSize``, which, as the Green Book (4.3.2.2.5.5.4) says, is
-     the size of the string itself: decoding keeps every byte of the
-     field, zeros too. XTCE doesn't say how a shorter string is
-     encoded, so encoding does as Yamcs does: the string, then zeros
-     to the end of the field, which decoding then keeps; a longer one
-     fails with ``TooLong``. ``--resolve-open fixed-string:zero-terminated``
-     ends such a string at its first zero byte instead (see `Resolving open
-     issues: --resolve-open`_). A boolean's two strings must fill the
-     field, since decoding must give one of them back;
+     ``LeadingSize``, which XTCE's documents read two ways
+     (`reading-contradictory-73`_): under ``--resolve-open
+     string-fixed-padding:keep-padding`` the string is the whole field,
+     as the Green Book (4.3.2.2.5.5.4) says: decoding keeps every byte of
+     the field, zeros too, and encoding fails with ``OutOfRange`` for a
+     shorter string; under ``string-fixed-padding:strip-nul`` it ends at
+     its first NUL character, a zero code unit of its character set (two
+     bytes in UTF-16, four in UTF-32), and a shorter one is written
+     followed by a NUL character and zeros. Under either, a longer one fails with ``TooLong``. A
+     boolean's two strings must fill the field, since decoding must give
+     one of them back;
    * a fixed size with a leading size tag;
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
    * either of these within a size that another field gives
      (``Variable`` with a ``DynamicValue``).
 
-   Sizes must be whole code units. A size tag counts bytes, and the tag
-   and terminator count in the string's sizes, under ``--resolve-open
-   size-tag-unit:bytes`` and ``string-size-includes:counted-in`` (see
+   Sizes must be whole code units. A size tag counts bytes under
+   ``--resolve-open size-tag-unit:bytes``, bits under
+   ``size-tag-unit:bits`` and characters under
+   ``size-tag-unit:characters``, and the tag and terminator count in the
+   string's sizes under ``string-size-includes:counted-in``, or beyond
+   them under ``string-size-includes:counted-apart`` (see
    `reading-undefined-12`_). The
    termination character may be several bytes (``0D0A``, say), found
    only where a code unit starts; it must be a whole number of code
@@ -5845,13 +5854,17 @@ Types and encodings
 
 11. .. _reading-undefined-11:
 
-    **BCD** (`undefined 11`_). tcs-xtce: ``packedBCD`` has a digit in
-    every 4 bits, two to a byte, and ``BCD`` one in the low 4 bits of
-    every byte, whose high 4 bits are zero. Both are unsigned, and
-    decoding fails with ``InvalidValue`` for any other bits. A size that
-    isn't whole bytes is rejected (``--resolve-open bcd-size:reject``);
-    ``bcd-size:nibbles`` takes a size of 4\ *n* bits, packed BCD as *n*
-    digits and BCD as a 4-bit digit first, then a digit in each byte. A
+    **BCD** (`undefined 11`_). By default tcs-xtce refuses every
+    ``BCD`` and ``packedBCD`` encoding as unsupported, whole bytes too
+    (``--resolve-open bcd-size:reject``): no document says how either
+    lays out its digits, and 8 bits hold two packed digits, but one
+    ``BCD`` digit. ``bcd-size:nibbles`` takes a size of 4\ *n* bits:
+    ``packedBCD`` holds *n* digits, two to a byte, and ``BCD`` a digit in
+    the low 4 bits of each byte, whose high 4 bits are zero, after a digit
+    in its first 4 bits where the size isn't whole bytes. Both are
+    unsigned, and decoding fails with ``InvalidValue`` for any other bits.
+    tcs-xtce 0 read whole bytes as ``nibbles`` does and refused other
+    sizes, which ``bcd-size:tcsxtce-0`` and ``all:tcsxtce-0`` still do. A
     size that isn't a multiple of 4 bits leaves bits that hold no digit,
     and is refused as unsupported under either (``--resolve-open
     bcd-bits:reject``, its only resolution, tcs-xtce's own, as no
@@ -5869,15 +5882,23 @@ Types and encodings
     ``VariableStringType``, line 4330); nor does the Element Description
     (660.1-G-2, 4.3.2.2.5.5.4 and 4.3.2.2.5.5.6, pp. 4-28 and 4-29).
 
-    *What a size tag counts.* Bytes and characters agree in
-    ``US-ASCII``, ``ISO-8859-1`` and ``Windows-1252``, whose characters
-    are a byte each. Under ``--resolve-open size-tag-unit:bytes``,
+    *What a size tag counts.* Under ``--resolve-open size-tag-unit:bytes``,
     tcs-xtce 0's reading, tcs-xtce's own, the tag counts the bytes of the
-    string, a byte order mark's among them. A tag that counts characters
-    may be offered later. By default tcs-xtce refuses a string with a
-    ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or ``UTF-32``, in either
-    byte order, as unsupported (``--resolve-open size-tag-unit:reject``);
-    ``size-tag-unit:tcsxtce-0`` and ``all:tcsxtce-0`` give ``bytes``.
+    string, a byte order mark's among them; under ``size-tag-unit:bits``
+    it counts the string's bits, a byte order mark's among them, and
+    decoding fails with ``InvalidValue`` where they aren't whole bytes.
+    The two differ in every character set, ``US-ASCII``'s too: ``SAFE``
+    has a tag of 4 under one and 32 under the other. Under
+    ``size-tag-unit:characters`` it counts the string's characters, a
+    byte order mark not among them, as it is no character of the text: a
+    UTF-8 ``café`` has a tag of 4 and five bytes, and a UTF-16 character
+    beyond U+FFFF, two code units, counts once. Decoding reads one
+    character at a time, failing with ``InvalidString`` at a byte that
+    starts no UTF-8 character, and with ``TooLong`` where the characters
+    pass the string's size. By default tcs-xtce refuses a string
+    with a ``LeadingSize``, in any character set, as unsupported
+    (``--resolve-open size-tag-unit:reject``); ``size-tag-unit:tcsxtce-0``
+    and ``all:tcsxtce-0`` give ``bytes``.
 
     *What a string's sizes include.* Under ``--resolve-open
     string-size-includes:counted-in``, tcs-xtce 0's reading, tcs-xtce's own,
@@ -5889,7 +5910,17 @@ Types and encodings
     has a fixed size or a ``maxSizeInBits`` that may or may not count it;
     a fixed string with neither fills its size, whichever the reading.
     ``string-size-includes:tcsxtce-0`` and ``all:tcsxtce-0`` give
-    ``counted-in``.
+    ``counted-in``. Under ``string-size-includes:counted-apart``, those
+    sizes count the characters alone, and the size tag and the terminator
+    take bits of their own beyond them: the tag just before the
+    characters, the terminator just after them. A ``US-ASCII`` string
+    with ``maxSizeInBits="32"`` and a 16-bit tag then holds four
+    characters in 48 bits, where under ``counted-in`` it holds two in 32.
+    A fixed-size string's terminator follows it even where it fills its
+    size, and decoding fails with ``TooLong`` where the field holds
+    none; a size another value gives has the tag's or the terminator's
+    bits added to it, and is refused as unsupported with a tag that isn't
+    whole bytes, a limitation of tcs-xtce's own (see `Limitations`_).
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
@@ -6245,6 +6276,29 @@ Types and encodings
     absent; when it is there, it gives the size as any value does. A
     ``DiscreteLookupList`` whose criteria compare such a value is refused
     under both (see `Limitations`_).
+
+96. .. _reading-undefined-96:
+
+    **A value outside a spline that doesn't extrapolate** (`undefined
+    96`_). Under ``--resolve-open spline-outside:runtime-error``, the
+    default, decoding fails with ``Calibration`` for a raw value outside
+    the points of a spline whose ``extrapolate`` is false, as tcs-xtce
+    always has, and so does encoding an engineering value that only such a
+    raw value would give. Under ``spline-outside:clamp`` such a raw value
+    takes the calibrated value of the nearer end point; encoding is as
+    under ``runtime-error``, the end point's raw value giving its own
+    calibrated value. A spline through (0, 0) and (10, 20) gives the raw
+    value 15 no value under one, and 20 under the other. Both readings are
+    tcs-xtce's own, applied alike in the generated Rust, C and Python and
+    in the run-time codec.
+
+    Refusing the document isn't offered, so ``spline-outside`` has no
+    ``reject``, an exception the user approved to the rule that the most
+    restrictive reading is the default: a spline that doesn't extrapolate
+    is the common case, and only a value outside its points relies on the
+    point, which the default refuses when it comes. Yamcs extends the
+    first or last segment whatever ``extrapolate`` says (see `Issues with
+    other XTCE implementations <xtce-implementation-issues.html#yamcs>`__).
 
 99. .. _reading-undefined-99:
 
@@ -7827,6 +7881,29 @@ Containers and streams
     tcs-xtce come to assemble containers from their segments, it will
     need one.
 
+24. .. _reading-ambiguous-24:
+
+    **Which container a packet is when its base isn't abstract**
+    (`ambiguous 24`_). By default tcs-xtce refuses a container that isn't
+    abstract and that another container derives from (``--resolve-open
+    non-abstract-base:reject``), naming it, with every container derived
+    from it; making it abstract is the usual fix, as it is then no packet
+    of its own. ``non-abstract-base:derived`` takes a packet that a
+    derived container's criteria match as that container, and one that
+    none matches as the base, as tcs-xtce always has; ``tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``non-abstract-base:base`` takes every
+    packet whose criteria the base's own hold as the base: decoding never
+    tries the containers derived from it, which can still be encoded.
+    ``non-abstract-base:both``, Yamcs's reading, decodes as ``derived``
+    does, and the packet is also each base it derives from that isn't
+    abstract, which the run-time codec's ``Mission::also`` lists, nearest
+    first (``xtce_dyn_also_count`` and ``xtce_dyn_also`` in C,
+    ``Mission.also`` in Python); generated code reports the one container
+    it decodes. ``Mission::unpack`` decodes a packet as the container it is
+    given unless that is abstract; ``Mission::classify`` recognises it
+    from any container, abstract or not, under each reading
+    (``xtce_dyn_classify``, ``Mission.classify``).
+
 Commands
 ~~~~~~~~
 
@@ -9054,15 +9131,24 @@ Alarms, algorithms and names
 73. .. _reading-contradictory-73:
 
     **A fixed string with neither a terminator nor a size tag**
-    (`contradictory 73`_). tcs-xtce follows the Element Description: the
-    string is its whole field, zeros too, and a shorter one is written
-    followed by zeros; ``--resolve-open fixed-string:zero-terminated`` ends it
-    at its first zero byte, as the schema's default ``TerminationChar`` would.
-
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open fixed-string:reject``); the reading above is
-    ``fixed-string:field``, which ``fixed-string:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    (`contradictory 73`_). By default tcs-xtce refuses such a string as
+    unsupported (``--resolve-open string-fixed-padding:reject``). Under
+    ``string-fixed-padding:keep-padding`` it follows the Element
+    Description: the string is its whole field, zero bytes too, and
+    encoding fails with ``OutOfRange`` for a string that doesn't fill the
+    field. Under ``string-fixed-padding:strip-nul`` it ends at its first
+    NUL character, a zero code unit of its character set, as the schema's
+    default ``TerminationChar`` would make it, or at the field's end, and
+    a shorter string is written followed by a NUL character and zeros to
+    the field's end. A zero byte that is part of a code unit ends nothing:
+    the UTF-16BE field ``00 41 20 ac 00 00`` holds ``A€``, and the
+    UTF-32BE field ``00 00 03 a9 00 00 00 00`` holds ``Ω``. Each reading acts the same in
+    both directions: tcs-xtce 0 decoded the whole field, as
+    ``keep-padding`` does, but wrote a shorter string followed by zeros,
+    as ``strip-nul`` does; ``string-fixed-padding:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give ``keep-padding``. The issue was named
+    ``fixed-string``, its readings ``field`` and ``zero-terminated``,
+    before tcs-xtce 1.0.
 
 82. .. _reading-contradictory-82:
 
@@ -9207,6 +9293,7 @@ Alarms, algorithms and names
 .. _undefined 92: xtce-issues.html#undefined-92
 .. _undefined 93: xtce-issues.html#undefined-93
 .. _undefined 94: xtce-issues.html#undefined-94
+.. _undefined 96: xtce-issues.html#undefined-96
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
@@ -9250,6 +9337,7 @@ Alarms, algorithms and names
 .. _ambiguous 21: xtce-issues.html#ambiguous-21
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
+.. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -9357,13 +9445,18 @@ option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.
 
-Every issue has the resolution ``reject``, which rejects a document only
-where the issue's readings would give it different results: a document
+Every issue but ``spline-outside`` has the resolution ``reject``, which
+rejects a document only where the issue's readings would give it
+different results: a document
 that never reaches the gap is read as every reading reads it. Where that
 depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
+``spline-outside`` has no ``reject``, and its default is
+``runtime-error``, an exception the user approved: only a value a packet
+holds or a program gives relies on it, never the document (see
+`reading-undefined-96`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -9373,8 +9466,8 @@ XTCE is clarified. ``all:tcsxtce-<major>`` does so for every issue that
 version had; issues added later keep their defaults, and a later item
 for an issue overrides it, as in ``all:tcsxtce-0,overlap:reject``.
 ``tcsxtce-0`` gives the defaults of every version before 1.0, which
-read some issues another way by default; 1.0 made ``reject`` every
-issue's default, and the table below notes each issue whose default
+read some issues another way by default; 1.0 made ``reject`` the
+default of every issue that has one, and the table below notes each issue whose default
 differed before it. ``tcsxtce-1`` gives 1.0's defaults. Only a major
 version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
@@ -9669,13 +9762,14 @@ The issues, each with its resolutions, the default first:
        tcs-xtce's own, as no document gives such a size a layout.
    * - ``bcd-size``
      - ``reject``
-     - BCD and packed BCD whose size isn't whole bytes are refused as
-       unsupported (`undefined 11`_).
+     - Every BCD and packed BCD encoding is refused as unsupported, whole
+       bytes too, as no document lays out either (`undefined 11`_).
    * -
      - ``nibbles``
-     - A size of 4\ *n* bits: packed BCD holds *n* digits, and BCD whole
-       bytes, a digit in each, after one 4-bit group, first (most
-       significant), holding a digit of its own. A size that isn't a
+     - A size of 4\ *n* bits: packed BCD holds *n* digits, two to a
+       byte, and BCD a digit in the low 4 bits of each byte, after a digit
+       in its first 4 bits, the most significant, where the size isn't
+       whole bytes. A size that isn't a
        multiple of 4 is still refused (``bcd-bits``).
    * - ``binary-partial``
      - ``reject``
@@ -10367,22 +10461,6 @@ The issues, each with its resolutions, the default first:
      - ``name``
      - An algorithm is known by its name; its ``ExternalAlgorithmSet``
        is ignored.
-   * - ``fixed-string``
-     - ``reject``
-     - A fixed-size string with neither a ``TerminationChar`` nor a
-       ``LeadingSize`` is rejected.
-   * -
-     - ``field``
-     - A fixed-size string with neither a ``TerminationChar`` nor a
-       ``LeadingSize`` is its whole field, zeros too, as the Element Description
-       (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser read it; a shorter
-       string is written followed by zeros, as Yamcs writes it (`contradictory
-       73`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
-   * -
-     - ``zero-terminated``
-     - It ends at its first zero byte, as the schema's default
-       ``TerminationChar``, ``00``, would make it, and a shorter string
-       is written followed by a zero.
    * - ``fixed-value-check``
      - ``reject``
      - A ``FixedValueEntry`` is refused as unsupported, as XTCE doesn't say
@@ -10744,6 +10822,26 @@ The issues, each with its resolutions, the default first:
      - A type without a data encoding that a container or command lays out is
        refused as unsupported (`incomplete 3`_). It is the only resolution, as
        no reasonable reading exists (see `reading-incomplete-3`_).
+   * - ``non-abstract-base``
+     - ``reject``
+     - A sequence container that isn't abstract and that another
+       container derives from is refused as unsupported, with every
+       container derived from it, as a packet the derived container's
+       criteria match could be either (`ambiguous 24`_).
+   * -
+     - ``derived``
+     - Such a packet is the derived container. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``base``
+     - Every packet the base's criteria match is the base; decoding
+       doesn't try the containers derived from it. Source: tcs-xtce's
+       own.
+   * -
+     - ``both``
+     - Such a packet is the derived container and, as the run-time
+       codec's ``Mission::also`` lists, each base it derives from that
+       isn't abstract. Source: Yamcs.
    * - ``number-text``
      - ``reject``
      - An integer or float type with a ``StringDataEncoding`` is refused
@@ -11105,13 +11203,24 @@ The issues, each with its resolutions, the default first:
        ``byteOrder`` "Describes the endianness of the encoded value".
    * - ``size-tag-unit``
      - ``reject``
-     - A string with a ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or
-       ``UTF-32``, whose characters may take more than one byte, is
-       refused as unsupported (`undefined 12`_).
+     - A string with a ``LeadingSize``, in any character set, is refused
+       as unsupported, as a tag counting bytes, one counting bits and one
+       counting characters differ in every one (`undefined 12`_).
    * -
      - ``bytes``
-     - The size tag counts bytes. It was the default before 1.0;
-       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+     - The size tag counts the string's bytes, those of a byte order mark
+       among them. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
+   * -
+     - ``bits``
+     - The size tag counts the string's bits, those of a byte order mark
+       among them; decoding fails with ``InvalidValue`` where it isn't
+       whole bytes.
+   * -
+     - ``characters``
+     - The size tag counts the string's characters, a byte order mark not
+       among them, as it is no character of the text; a character of two
+       UTF-16 code units counts once.
    * - ``size-value``
      - ``reject``
      - A size, count or index from a float or an enumeration is refused
@@ -11160,6 +11269,17 @@ The issues, each with its resolutions, the default first:
        points needs), and a point's own ``order`` covers the segment that
        starts at it. It was the default before 1.0; ``tcsxtce-0`` takes
        it. Source: tcs-xtce's own.
+   * - ``spline-outside``
+     - ``runtime-error``
+     - Decoding fails with ``Calibration`` for a raw value outside the
+       points of a spline whose ``extrapolate`` is false, and so does
+       encoding one (`undefined 96`_). There is no ``reject``, as only
+       such a value relies on the point (see `reading-undefined-96`_).
+       Source: tcs-xtce's own.
+   * -
+     - ``clamp``
+     - Such a raw value takes the calibrated value of the nearer end
+       point. Source: tcs-xtce's own.
    * - ``starting-index``
      - ``reject``
      - An array type with a dimension whose ``StartingIndex`` isn't a
@@ -11202,6 +11322,26 @@ The issues, each with its resolutions, the default first:
        ``\xC3\xA9`` is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
        row must be text in that set; ``\u`` with four hexadecimal digits
        and ``\U`` with eight give a character.
+   * - ``string-fixed-padding``
+     - ``reject``
+     - A fixed-size string with neither a ``TerminationChar`` nor a
+       ``LeadingSize`` is refused as unsupported, as XTCE doesn't say
+       whether it ends at a NUL character (`contradictory 73`_).
+   * -
+     - ``keep-padding``
+     - The string is its whole field, zero bytes too, as the Element
+       Description (4.3.2.2.5.5.4) says, and as Yamcs and
+       space_packet_parser read it; encoding refuses a string that doesn't
+       fill the field with ``OutOfRange``. ``tcsxtce-0`` takes it, though
+       tcs-xtce 0 wrote a shorter string followed by zeros.
+   * -
+     - ``strip-nul``
+     - It ends at its first NUL character, a zero code unit of its
+       character set (one byte in UTF-8 and the single-byte sets, two in
+       UTF-16, four in UTF-32), or at the field's end, as the schema's
+       default ``TerminationChar``, ``00``, would make it; a shorter
+       string is written followed by a NUL character and zeros to the
+       field's end.
    * - ``string-size-includes``
      - ``reject``
      - A string with a ``LeadingSize`` or a ``TerminationChar`` is refused
@@ -11212,6 +11352,12 @@ The issues, each with its resolutions, the default first:
      - The size tag and the terminator count in the fixed size, in
        ``maxSizeInBits`` and in a size another value gives. It was the
        default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``counted-apart``
+     - Those sizes count the characters alone: the size tag takes bits of
+       its own just before them, and the terminator just after them, a
+       fixed-size string's terminator following it even where it fills
+       its size.
    * - ``string-sizes``
      - ``reject``
      - A fixed string with both a ``LeadingSize`` and a fixed size is refused as

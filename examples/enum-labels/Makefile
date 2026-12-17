@@ -33,11 +33,13 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
 RT_LIBS := $(RT_LIB) -lm -Wl,--gc-sections
 # ModeType's 8 bits can hold values no label lists, which XTCE leaves
 # open (undefined 13): decoding and encoding refuse them, as tcs-xtce 0
-# did by default.
+# did by default. SafeStatus derives from Status, which isn't abstract,
+# and a packet SafeStatus's criteria match is a SafeStatus (ambiguous 24),
+# as tcs-xtce 0 read it.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/enum-labels/$(XML) \
            --source-name examples/enum-labels/$(XML) \
-           --resolve-open unlisted-enum:runtime-error
+           --resolve-open unlisted-enum:runtime-error,non-abstract-base:derived
 
 .PHONY: all
 all: run lto

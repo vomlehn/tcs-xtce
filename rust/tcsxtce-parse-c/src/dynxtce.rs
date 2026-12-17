@@ -4398,6 +4398,93 @@ pub fn xtce_dyn_unpack(
     })
 }
 
+/// Recognises and unpacks a packet from a container or meta-command,
+/// abstract or not, into a scratch: the first of those derived from it
+/// whose criteria match, or the node itself where none does, as
+/// `Mission::classify` gives it.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `n`       - The container or meta-command to start from.
+/// * `data`    - The packet.
+/// * `scratch` - Where its values go.
+/// * `out`     - Where the node it turned out to be goes, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_PACKET`, `XTCE_DYN_STATUS_UNSUPPORTED` or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_classify(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    data: c_slice::Ref<'_, u8>,
+    scratch: &mut xtce_dyn_scratch,
+    out: Option<&mut xtce_dyn_node>,
+) -> xtce_dyn_result {
+    guard(|| {
+        let Some(n) = node(&m.m, n) else {
+            return FOREIGN;
+        };
+        match m.m.classify(n, data.as_slice(), &mut scratch.s) {
+            Ok(got) => {
+                if let Some(out) = out {
+                    *out = c_node(got);
+                }
+                OK
+            }
+            Err(e) => run_error(&m.m, &e, Some(n)),
+        }
+    })
+}
+
+/// Gives how many containers a packet of a container also is, under
+/// `--resolve-open non-abstract-base:both`.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `n` - The container.
+///
+/// # Returns
+///
+/// The count: 0 under the other readings, or for another mission's
+/// node.
+#[ffi_export]
+pub fn xtce_dyn_also_count(m: &xtce_dyn_mission, n: xtce_dyn_node) -> usize {
+    node(&m.m, n).map_or(0, |n| m.m.also(n).count())
+}
+
+/// Gives one of the containers a packet of a container also is, under
+/// `--resolve-open non-abstract-base:both`: the bases it derives from
+/// that aren't abstract, nearest first.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `n` - The container.
+/// * `i` - Its place in the list.
+///
+/// # Returns
+///
+/// The container, which is no node of the mission if `i` is past the
+/// end.
+#[ffi_export]
+pub fn xtce_dyn_also(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    i: usize,
+) -> xtce_dyn_node {
+    match node(&m.m, n).and_then(|n| m.m.also(n).nth(i)) {
+        Some(got) => c_node(got),
+        None => xtce_dyn_node {
+            mission: 0,
+            index: usize::MAX,
+        },
+    }
+}
+
 /// Measures a packet of a container from its first bytes.
 ///
 /// # Arguments

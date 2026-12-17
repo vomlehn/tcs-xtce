@@ -3,11 +3,12 @@
 //! first the default. See "Where XTCE is undefined, incomplete,
 //! ambiguous or contradictory" in docs/tcs-xtce.rst.
 //!
-//! Every issue has the resolution `reject`, its default, which rejects a
-//! document only where the issue's readings would give it different
-//! results, as unsupported rather than invalid. An issue may be pinned
-//! to the resolution a tcs-xtce major version took by default with
-//! `tcsxtce-<major>`, or every issue at once with `all:tcsxtce-<major>`.
+//! Every issue but those in [`NO_REJECT`] has the resolution `reject`,
+//! its default, which rejects a document only where the issue's readings
+//! would give it different results, as unsupported rather than invalid.
+//! An issue may be pinned to the resolution a tcs-xtce major version took
+//! by default with `tcsxtce-<major>`, or every issue at once with
+//! `all:tcsxtce-<major>`.
 
 use crate::model::Error;
 
@@ -27,6 +28,12 @@ pub struct Issue {
     /// version 0's other default alone.
     pub versions: &'static [&'static str],
 }
+
+/// The issues whose default is not `reject`, as the user approved for each:
+/// only a value a program gives or a packet holds relies on them, never a
+/// document, so refusing the document would refuse every one that could
+/// meet them. Their default refuses that value at run time.
+pub const NO_REJECT: [&str; 1] = ["spline-outside"];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -79,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 175] = [
+pub const ISSUES: [Issue; 177] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -187,9 +194,13 @@ pub const ISSUES: [Issue; 175] = [
     // BCD and packed BCD whose size isn't whole 4-bit groups (undefined
     // 11): refused, the only reading so far.
     issue("bcd-bits", &["reject"]),
-    // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
-    // or a size of 4-bit groups, each holding a digit.
-    issue("bcd-size", &["reject", "nibbles"]),
+    // The layout of BCD and packed BCD (undefined 11): every one
+    // refused, as no document lays out either; or a size of 4-bit groups,
+    // packed BCD a digit in each and BCD one in the low 4 bits of each
+    // byte, after one in the first 4 bits where the size isn't whole
+    // bytes. tcs-xtce 0 read whole bytes so, and refused other sizes,
+    // which tcsxtce-0 still does.
+    was("bcd-size", &["reject", "nibbles"], &["nibbles"]),
     // Binary data of a fixed size that isn't whole bytes (undefined 5):
     // refused, or held right-aligned, as tcs-xtce 0 read it.
     was(
@@ -457,11 +468,6 @@ pub const ISSUES: [Issue; 175] = [
     issue("enum-order", &["reject", "first-value"]),
     issue("enum-overlap", &["reject", "first"]),
     issue("external-algorithms", &["reject", "name"]),
-    was(
-        "fixed-string",
-        &["reject", "field", "zero-terminated"],
-        &["field"],
-    ),
     // Whether decoding checks a FixedValueEntry (undefined 10): refused,
     // or not checked, as tcs-xtce 0 read it, or a packet whose bits
     // differ from the value refused with InvalidValue.
@@ -618,6 +624,16 @@ pub const ISSUES: [Issue; 175] = [
     // A type without a data encoding that a packet lays out
     // (incomplete 3): refused, the only reading.
     issue("no-encoding", &["reject"]),
+    // A container that isn't abstract and that another derives from,
+    // whose criteria may match a packet too (ambiguous 24): refused; the
+    // derived container, as tcs-xtce 0 took it; the base, decoding going
+    // no further down; or both, the derived container that also is its
+    // concrete bases.
+    was(
+        "non-abstract-base",
+        &["reject", "derived", "base", "both"],
+        &["derived"],
+    ),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
     issue("number-text", &["reject", "decimal-text"]),
@@ -762,10 +778,15 @@ pub const ISSUES: [Issue; 175] = [
         &["reject", "most-significant-first", "as-declared"],
         &["most-significant-first"],
     ),
-    // What a string's size tag counts (undefined 12): refused where its
-    // character set has characters of more than one byte, or bytes, as
-    // tcs-xtce 0 read it.
-    was("size-tag-unit", &["reject", "bytes"], &["bytes"]),
+    // What a string's size tag counts (undefined 12): refused in any
+    // character set, as the readings give different tags in each; the
+    // string's bytes, as tcs-xtce 0 read it; its bits; or its characters,
+    // a byte order mark not among them.
+    was(
+        "size-tag-unit",
+        &["reject", "bytes", "bits", "characters"],
+        &["bytes"],
+    ),
     // A size or count from a value that isn't an integer (undefined 71):
     // refused, or taken when it is a whole number, decoding and encoding
     // failing with BadSize otherwise.
@@ -788,6 +809,11 @@ pub const ISSUES: [Issue; 175] = [
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
     was("spline-order", &["reject", "per-segment"], &["per-segment"]),
+    // A raw value outside the points of a spline calibrator whose
+    // extrapolate is false (undefined 96): refused at run time, in
+    // decoding and encoding, or the nearer end point's calibrated value.
+    // No reject: only a value outside relies on the point.
+    issue("spline-outside", &["runtime-error", "clamp"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -800,13 +826,27 @@ pub const ISSUES: [Issue; 175] = [
     // tag's as an integer, as tcs-xtce 0 read it.
     was("string-bit-order", &["reject", "per-byte"], &["per-byte"]),
     issue("string-escapes", &["reject", "full-escapes"]),
+    // A fixed-size string with neither a TerminationChar nor a LeadingSize
+    // (contradictory 73): refused; its whole field, zero bytes too, the
+    // encoding of a value that doesn't fill it refused; or ended at its
+    // first NUL character, a zero code unit of its character set, a
+    // shorter value written followed by one and zeros. tcs-xtce 0 decoded
+    // the whole field but wrote a shorter value followed by zeros;
+    // tcsxtce-0 gives keep-padding, which decodes as it did.
+    was(
+        "string-fixed-padding",
+        &["reject", "keep-padding", "strip-nul"],
+        &["keep-padding"],
+    ),
     // Whether a string's sizes count its size tag or terminator
-    // (undefined 12): refused where a string has either, or counted inside
+    // (undefined 12): refused where a string has either; counted inside
     // its fixed size, maxSizeInBits and the size another value gives, as
-    // tcs-xtce 0 read it.
+    // tcs-xtce 0 read it; or counted apart, those sizes counting the
+    // characters alone, the size tag just before them and the terminator
+    // just after them.
     was(
         "string-size-includes",
-        &["reject", "counted-in"],
+        &["reject", "counted-in", "counted-apart"],
         &["counted-in"],
     ),
     was(
@@ -1837,6 +1877,11 @@ mod tests {
     #[test]
     fn every_issue_rejects_and_its_versions_fit() {
         for is in ISSUES {
+            if NO_REJECT.contains(&is.tag) {
+                assert!(!is.resolutions.contains(&"reject"), "{}", is.tag);
+                assert_eq!(is.resolutions[0], "runtime-error", "{}", is.tag);
+                continue;
+            }
             assert!(is.resolutions.contains(&"reject"), "{}", is.tag);
             assert_eq!(is.resolutions[0], "reject", "{}", is.tag);
             assert!(!is.versions.is_empty(), "{}", is.tag);
@@ -1939,7 +1984,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 83] = [
+    const OLD_DEFAULTS: [(&str, &str); 85] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1955,6 +2000,7 @@ mod tests {
         ("array-order", "row-major"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
+        ("bcd-size", "nibbles"),
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
@@ -1981,7 +2027,6 @@ mod tests {
         ("derived-match", "first"),
         ("double-overflow", "infinity"),
         ("enum-number", "label-first"),
-        ("fixed-string", "field"),
         ("fixed-value-check", "ignore"),
         ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
@@ -1998,6 +2043,7 @@ mod tests {
         ("multi-range-outside", "watch"),
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
+        ("non-abstract-base", "derived"),
         ("overlap", "overwrite"),
         ("path-scope", "exact"),
         ("progress-stage", "as-given"),
@@ -2013,6 +2059,7 @@ mod tests {
         ("spline-order", "per-segment"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
+        ("string-fixed-padding", "keep-padding"),
         ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
@@ -2030,11 +2077,12 @@ mod tests {
         let all = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
         let none = Resolutions::default();
         for is in ISSUES {
-            assert_eq!(none.get(is.tag), "reject", "{}", is.tag);
+            let first = is.resolutions[0];
+            assert_eq!(none.get(is.tag), first, "{}", is.tag);
             let old = OLD_DEFAULTS
                 .iter()
                 .find(|(t, _)| *t == is.tag)
-                .map_or("reject", |(_, o)| *o);
+                .map_or(first, |(_, o)| *o);
             assert_eq!(all.get(is.tag), old, "{}", is.tag);
             let one =
                 Resolutions::parse([format!("{}:tcsxtce-0", is.tag).as_str()])
@@ -2045,12 +2093,13 @@ mod tests {
 
     #[test]
     fn version_1_pins_give_the_defaults() {
-        // 1.0 made reject every issue's default, so tcsxtce-1 gives it,
-        // not major version 0's other default.
+        // 1.0 made reject the default of every issue that has one, so
+        // tcsxtce-1 gives it, not major version 0's other default; an issue
+        // without reject keeps its first resolution.
         for (i, is) in ISSUES.iter().enumerate() {
             let mut r = Resolutions::default();
             r.pin(i, 1, "all:tcsxtce-1").unwrap();
-            assert_eq!(r.get(is.tag), "reject", "{}", is.tag);
+            assert_eq!(r.get(is.tag), is.resolutions[0], "{}", is.tag);
         }
     }
 
