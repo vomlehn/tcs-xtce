@@ -242,55 +242,77 @@ pub enum CopyFault {
     Count,
 }
 
+// Without its mission, an error holds only the numbers the mission gives
+// its names; Mission::describe and Mission::write_error name them, as the
+// document does. Display says what each number is, and how to name it.
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        /// What each message without names ends with.
+        const NAME: &str = "Mission::describe gives the names";
         match self {
-            // The field is a number here: Mission::describe names it.
-            RunError::Packet(e) => write!(f, "#{}: {}", e.field, e.error),
-            // The reason is a number here: Mission::describe gives it.
-            RunError::Unsupported(w) => write!(f, "not supported yet: #{w}"),
+            RunError::Packet(e) => write!(
+                f,
+                "{} (field number {} of the mission; {NAME})",
+                e.error, e.field
+            ),
+            RunError::Unsupported(w) => write!(
+                f,
+                "not supported yet: the mission's reason number {w} \
+                 (Mission::describe gives its text)"
+            ),
             RunError::Foreign => {
                 f.write_str("a handle or store of another mission")
             }
-            // The slots are numbers here: Mission::describe names them.
             RunError::Copies { fault, slot, other } => {
                 let (s, o) = (slot.index, other.index);
                 match fault {
                     CopyFault::Gap => write!(
                         f,
-                        "slot #{s} is set but slot #{o}, of an earlier \
-                         copy, is not"
+                        "a value of a later copy is set, but none of an \
+                         earlier copy is: copies are packed from the \
+                         first, with none left out (slot numbers {s} and \
+                         {o} of the mission; {NAME})"
                     ),
                     CopyFault::Partial => write!(
                         f,
-                        "slot #{s} has no value, but slot #{o}, of the \
-                         same copy, has one"
+                        "a member of a copy has no value, but another of \
+                         the same copy has: set every member of a copy, or \
+                         none (slot numbers {s} and {o} of the mission; \
+                         {NAME})"
                     ),
                     CopyFault::Count => write!(
                         f,
-                        "slot #{s} is set, but not to what the copies set \
-                         from slot #{o} on give"
+                        "a count is set, but not to the number of copies \
+                         set (slot numbers {s} and {o} of the mission; \
+                         {NAME})"
                     ),
                 }
             }
             RunError::Computed { slot } => write!(
                 f,
-                "slot #{} is set, but not to what the packet works out",
+                "a value is set, but not to what the packet works out from \
+                 the size or count it gives (slot number {} of the \
+                 mission; {NAME})",
                 slot.index
             ),
             RunError::Requires {
                 place, criterion, ..
-            } => match place {
-                Place::Slot(slot) => write!(
+            } => {
+                let what = match place {
+                    Place::Slot(_) => "slot",
+                    Place::Whole { .. } => "field",
+                };
+                let n = match place {
+                    Place::Slot(slot) => slot.index as i64,
+                    Place::Whole { field, .. } => *field,
+                };
+                write!(
                     f,
-                    "slot #{} doesn't meet criterion #{criterion}",
-                    slot.index
-                ),
-                Place::Whole { field, .. } => write!(
-                    f,
-                    "field #{field} doesn't meet criterion #{criterion}"
-                ),
-            },
+                    "a value doesn't meet a criterion its container \
+                     requires ({what} number {n} and criterion number \
+                     {criterion} of the mission; {NAME})"
+                )
+            }
         }
     }
 }

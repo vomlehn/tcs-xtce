@@ -3951,7 +3951,11 @@ impl Plan {
                     .map(|w| p.register(&format!("{at}{w}"))),
                 abstract_: m.abstract_.then(|| {
                     p.register(&format!(
-                        "{}: an abstract container or meta-command",
+                        "{} is abstract, and tcs-xtce packs no abstract \
+                         container or meta-command, as the XTCE schema \
+                         says one is never made a packet of its own \
+                         (contradictory 61 in tcs-xtce's XTCE issues): \
+                         pack one derived from it instead",
                         m.key
                     ))
                 }),
