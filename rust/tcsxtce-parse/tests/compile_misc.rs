@@ -53,6 +53,23 @@ fn typed_vt(ptype: &str) -> Arc<VType> {
     field_vt(&compile(&typed(ptype, "T")), 0).clone()
 }
 
+/// Compiles a type in [`typed`] under a `--resolve-open` value, and gives
+/// it.
+///
+/// # Arguments
+///
+/// * `ptype`   - The type's XML.
+/// * `resolve` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// X's type.
+fn typed_vt_resolving(ptype: &str, resolve: &'static str) -> Arc<VType> {
+    let text = typed(ptype, "T");
+    let m = compile_with(&[&text], &Options::resolving(resolve));
+    field_vt(&m, 0).clone()
+}
+
 // --- EnumLabelTests -----------------------------------------------------
 
 /// Builds a mission whose enumeration M has ON for raw 1 to 5 and OFF for
@@ -388,17 +405,24 @@ fn orders() {
 #[test]
 fn bcd() {
     let u = r#" signed="false""#;
-    let vt = typed_vt(&int_type(r#"sizeInBits="16" encoding="packedBCD""#, u));
+    let r = "bcd-size:nibbles";
+    let vt = typed_vt_resolving(
+        &int_type(r#"sizeInBits="16" encoding="packedBCD""#, u),
+        r,
+    );
     assert!(matches!(&vt.enc, Encoding::Int(e) if e.bcd()));
     assert!(!vt.signed());
     // Four digits, so 0 to 9999, and not what 16 bits hold.
     assert_eq!(value_range(&vt), (Int::from(0), Int::from(9999)));
-    let vt = typed_vt(&int_type(r#"sizeInBits="16" encoding="BCD""#, u));
+    let vt = typed_vt_resolving(
+        &int_type(r#"sizeInBits="16" encoding="BCD""#, u),
+        r,
+    );
     assert_eq!(value_range(&vt), (Int::from(0), Int::from(99)));
     for (size, kind, why) in [
-        ("12", "BCD", "bcd-size:reject rejects it"),
+        ("12", "BCD", "bcd-size:tcsxtce-0 rejects it"),
         ("10", "packedBCD", "aren't whole 4-bit groups"),
-        ("12", "packedBCD", "bcd-size:reject rejects it"),
+        ("12", "packedBCD", "bcd-size:tcsxtce-0 rejects it"),
     ] {
         let attrs = format!(r#"sizeInBits="{size}" encoding="{kind}""#);
         let got = unsupported(&typed(&int_type(&attrs, ""), "T"));

@@ -584,8 +584,9 @@ pub trait ValueExprs: Exprs<Acc = String> {
             Some(Calibrator::Spline(s)) => {
                 let ext = self.boolean(s.extrapolate);
                 let points = self.points(s);
-                // Under spline-extrapolate:clamp (incomplete 8), a value
-                // outside the points takes the nearer end point's value.
+                // Under spline-extrapolate:clamp (incomplete 8) or
+                // spline-outside:clamp (undefined 96), a value outside the
+                // points takes the nearer end point's value.
                 let clamped = s.clamp_range().map(|(lo, hi)| {
                     self.clamp(x, &self.double(lo), &self.double(hi))
                 });

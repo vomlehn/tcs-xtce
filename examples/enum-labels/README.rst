@@ -25,6 +25,10 @@ and a value that no label names, which decoding refuses under
 ``--resolve-open unlisted-enum:runtime-error``, the reading the example
 gives; ``unlisted-enum:accept`` keeps such a value, and by default
 tcs-xtce refuses the document, as XTCE doesn't say which is meant.
+``SafeStatus`` derives from ``Status``, which isn't abstract, so the
+example also gives ``non-abstract-base:derived``: a packet in safe mode
+is a ``SafeStatus``, where XTCE doesn't say whether it is that or a
+``Status``.
 
 Each program does the same thing:
 
@@ -119,19 +123,19 @@ with cargo if it is out of date:
 
    cd ../..
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
-       --resolve-open unlisted-enum:runtime-error \
+       --resolve-open unlisted-enum:runtime-error,non-abstract-base:derived \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/rust/src/probe.rs --lang rust
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
-       --resolve-open unlisted-enum:runtime-error \
+       --resolve-open unlisted-enum:runtime-error,non-abstract-base:derived \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/c/probe.h --lang c
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
-       --resolve-open unlisted-enum:runtime-error \
+       --resolve-open unlisted-enum:runtime-error,non-abstract-base:derived \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/cxx/probe.h --lang c++
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
-       --resolve-open unlisted-enum:runtime-error \
+       --resolve-open unlisted-enum:runtime-error,non-abstract-base:derived \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/python/probe.py --lang python
 

@@ -32,16 +32,19 @@ use tcsxtce_parse::model::Mission;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with in every test but those of the
-/// defaults: decode-then-test, and one of derived-match's.
-const FIRST: &str = "forward-condition:decode-then-test,derived-match:first";
+/// defaults: decode-then-test, a packet that a container derived from one
+/// that isn't abstract matches taken as the derived one, and one of
+/// derived-match's.
+const FIRST: &str = "forward-condition:decode-then-test,\
+                     non-abstract-base:derived,derived-match:first";
 
 /// The same, with derived-match:most-derived.
-const DEEPEST: &str =
-    "forward-condition:decode-then-test,derived-match:most-derived";
+const DEEPEST: &str = "forward-condition:decode-then-test,\
+                       non-abstract-base:derived,derived-match:most-derived";
 
 /// The same, with derived-match:runtime-error.
-const RUNTIME: &str =
-    "forward-condition:decode-then-test,derived-match:runtime-error";
+const RUNTIME: &str = "forward-condition:decode-then-test,\
+                       non-abstract-base:derived,derived-match:runtime-error";
 
 /// Each packet the tests decode, and what each reading gives for it: the
 /// canonical text of the packet, with the bytes it takes, or `error` and
@@ -187,7 +190,17 @@ fn the_defaults_refuse_both_points() {
     );
     assert!(got.contains("forward-condition:reject rejects it"), "{got}");
     assert!(got.contains("other resolution, decode-then-test"), "{got}");
-    // Narrow, which may hold with Wide.
+    // Narrow, which isn't abstract and which Narrower derives from.
+    assert!(got.contains("container /Pick/Narrow: it isn't"), "{got}");
+    assert!(got.contains("other resolutions, derived, base"), "{got}");
+    // With that read, Narrow, which may hold with Wide.
+    let got = match try_compile_with(
+        &[&text],
+        &Options::current("non-abstract-base:derived"),
+    ) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("compiled with non-abstract-base:derived"),
+    };
     assert!(got.contains("container /Pick/Narrow: it and"), "{got}");
     assert!(got.contains("most-derived"), "{got}");
 }

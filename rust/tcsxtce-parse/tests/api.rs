@@ -1091,7 +1091,8 @@ fn requires_messages_show_floats_and_text() {
     let doc = SHOWN.replace("@T@", std::str::from_utf8(OK).unwrap());
     let m = read_with(
         &doc,
-        "fixed-string:field,included-assignment:checked,repeat-count:count-all",
+        "string-fixed-padding:keep-padding,included-assignment:checked,\
+         repeat-count:count-all",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
@@ -1413,6 +1414,18 @@ fn an_input_reading_a_raw_value_with_no_engineering_value_is_refused() {
     // Without the mission, the numbers are named.
     let d = e.to_string();
     assert!(d.contains("input name number"), "{d}");
+    // Unpacking and classifying, which share the error path, give their
+    // own errors, never the refused input's: decoding reads no raw value
+    // set.
+    let mut scratch = m.scratch();
+    for e in [
+        m.unpack(p, &[25], &mut scratch).unwrap_err(),
+        m.classify(p, &[25], &mut scratch).unwrap_err(),
+    ] {
+        assert!(matches!(e, RunError::Packet(_)), "{e:?}");
+    }
+    assert_eq!(m.unpack(p, &[25, 7], &mut scratch).unwrap(), p);
+    assert_eq!(m.classify(p, &[25, 7], &mut scratch).unwrap(), p);
 }
 
 #[test]

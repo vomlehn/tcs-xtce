@@ -2429,6 +2429,60 @@ impl Mission {
         Ok(py_node(got))
     }
 
+    /// Recognises and unpacks a packet into a scratch from a node,
+    /// abstract or not: the first derived from it whose criteria match,
+    /// or the node itself where none does, as `Mission::classify` gives
+    /// it.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command to start from.
+    /// * `data`    - The packet.
+    /// * `scratch` - Where its values go.
+    ///
+    /// # Returns
+    ///
+    /// The concrete node it is.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` or `UnsupportedError`, or what a supplied function
+    /// raised.
+    fn classify(
+        &self,
+        node: &Node,
+        data: &[u8],
+        scratch: &mut Scratch,
+    ) -> PyResult<Node> {
+        let n = self.node(node)?;
+        let got = self.m.classify(n, data, &mut scratch.s).map_err(|e| {
+            let from = xd::Source::Scratch(&scratch.s);
+            run_error_in(&self.m, e, Some(from))
+        })?;
+        raise_kept()?;
+        Ok(py_node(got))
+    }
+
+    /// Gives the containers a packet of a container also is, under
+    /// `--resolve-open non-abstract-base:both`: the bases it derives from
+    /// that aren't abstract, nearest first.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container.
+    ///
+    /// # Returns
+    ///
+    /// The containers, none under the other readings.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for another mission's node.
+    fn also(&self, node: &Node) -> PyResult<Vec<Node>> {
+        let n = self.node(node)?;
+        Ok(self.m.also(n).map(py_node).collect())
+    }
+
     /// Measures a packet from its first bytes, as `Mission::measure` does.
     ///
     /// # Arguments

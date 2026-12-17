@@ -793,6 +793,73 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("{plain}")).s))
 }
 
 #[test]
+fn spline_outside() {
+    // A spline through (0, 0) and (10, 20) that doesn't extrapolate:
+    // a raw value outside refused at run time, or the nearer end point's
+    // value, in the generated Python run and the Rust and C emitted.
+    let doc = container(
+        r#"<FloatParameterType name="T">
+            <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+            <DefaultCalibrator><SplineCalibrator>
+            <SplinePoint raw="0" calibrated="0"/>
+            <SplinePoint raw="10" calibrated="20"/>
+            </SplineCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let script = r#"for b in (b"\x05", b"\xfb", b"\x0f"):
+    print(attempt(lambda: sat.P.decode(b).s))
+"#;
+    let r = "spline-outside:runtime-error";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["10.0", "error Calibration", "error Calibration"]);
+    }
+    let r = "spline-outside:clamp";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["10.0", "0.0", "20.0"]);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains(".clamp(0.0_f64, 10.0_f64)"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    let cs = c::emit(&generated(&doc, ""), "test.xtce", None).unwrap();
+    assert!(!cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+}
+
+#[test]
+fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
+    // UTF-16BE "A€" padded with one zero code unit: a zero byte that is
+    // half of a code unit ends nothing. The generated Python reads it
+    // through the runtime's string reader, as the Rust and C do; the
+    // emitted terminator is the whole zero code unit.
+    let doc = container(
+        r#"<StringParameterType name="T">
+            <StringDataEncoding encoding="UTF-16BE"><SizeInBits><Fixed>
+            <FixedValue>48</FixedValue></Fixed></SizeInBits>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let script = r#"print(repr(sat.P.decode(bytes.fromhex("0041 20ac 0000")).s))
+print(sat.P(s="A\u20ac").to_bytes().hex())
+"#;
+    let r = "string-fixed-padding:strip-nul";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["'A€'", "004120ac0000"]);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("terminator: Some(&[0x00, 0x00])"), "{rs}");
+}
+
+#[test]
 fn fixed_string() {
     let doc = container(
         r#"<StringParameterType name="T"><StringDataEncoding><SizeInBits><Fixed>
@@ -804,23 +871,84 @@ fn fixed_string() {
     );
     let s = ["/Sat/S".to_string()];
     let script = r#"print(repr(sat.P.decode(b"AB\0C").s))
-print(sat.P(s="AB").to_bytes())
+print(attempt(lambda: sat.P(s="AB").to_bytes()))
+print(sat.P(s="ABCD").to_bytes())
 "#;
-    // The whole field, as the Green Book says, a shorter string padded
-    // with zeros, as Yamcs writes it.
-    if let Some(got) = in_python(&doc, "", script) {
-        assert_eq!(got, ["'AB\\x00C'", "b'AB\\x00\\x00'"]);
+    // The whole field, as the Green Book says, both ways: a shorter string
+    // is refused, where tcs-xtce once padded it with zeros.
+    let r = "string-fixed-padding:keep-padding";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["'AB\\x00C'", "error OutOfRange", "b'ABCD'"]);
     }
-    let m = runtime(&doc, "");
+    let m = runtime(&doc, r);
     let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
     assert_eq!(got, [format!("{:?}", Datum::Str("AB\0C"))]);
-    // Or ending at the first zero byte, as a TerminationChar of 00.
-    if let Some(got) = in_python(&doc, "fixed-string:zero-terminated", script) {
-        assert_eq!(got[0], "'AB'");
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("must_fill: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("false, 0, true, false};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
     }
-    let m = runtime(&doc, "fixed-string:zero-terminated");
+    // Or ending at the first NUL character, as a TerminationChar of 00, both
+    // ways: a shorter string is followed by a NUL and zeros.
+    let r = "string-fixed-padding:strip-nul";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["'AB'", "b'AB\\x00\\x00'", "b'ABCD'"]);
+    }
+    let m = runtime(&doc, r);
     let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
     assert_eq!(got, [format!("{:?}", Datum::Str("AB"))]);
+}
+
+#[test]
+fn string_size_tag_and_terminator_in_generated_code() {
+    // size-tag-unit:bits and string-size-includes:counted-apart, in the
+    // generated Python run, and in the generated Rust and C emitted with
+    // the flags the run-time library reads.
+    let doc = container(
+        r#"<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><Variable maxSizeInBits="32">
+            <LeadingSize sizeInBitsOfSizeTag="16"/></Variable>
+            </StringDataEncoding></StringParameterType>
+          <StringParameterType name="U"><StringDataEncoding
+            encoding="US-ASCII"><SizeInBits><Fixed>
+            <FixedValue>32</FixedValue></Fixed>
+            <TerminationChar>00</TerminationChar></SizeInBits>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>
+          <Parameter name="Z" parameterTypeRef="U"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="Z"/>"#,
+        "",
+    );
+    let r = "size-tag-unit:bits,string-size-includes:counted-apart";
+    let script = r#"b = sat.P(s="ABCD", z="WXYZ").to_bytes()
+print(b.hex())
+print(vals(sat.P.decode(b)))
+print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
+"#;
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(
+            got,
+            [
+                "0020414243445758595a00",
+                "['ABCD', 'WXYZ']",
+                "error TooLong"
+            ]
+        );
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("tag_unit: pk::TagUnit::Bits"), "{rs}");
+    assert!(rs.contains("always_terminated: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("false, 1, false, false};"), "{cs}");
+    assert!(cs.contains("false, 0, false, true};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
 }
 
 #[test]

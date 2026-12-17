@@ -546,6 +546,10 @@ number leads to the issue itself.
      - No context and no default calibrator
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-94>`__
+   * - `96 <undefined 96_>`__
+     - A value outside a spline that doesn't extrapolate
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-96>`__
    * - `98 <undefined 98_>`__
      - A float value too large for its encoding
      - Types and encodings
@@ -697,6 +701,10 @@ number leads to the issue itself.
        parameter
      - Types and encodings
      - `reading <tcs-xtce.html#reading-ambiguous-23>`__
+   * - `24 <ambiguous 24_>`__
+     - Which container a packet is when its base isn't abstract
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-24>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -2356,6 +2364,42 @@ Locations:
 
 tcs-xtce's reading: `undefined 72 in the manual
 <tcs-xtce.html#reading-undefined-72>`__.
+
+.. _undefined 96:
+
+Undefined 96: A value outside a spline that doesn't extrapolate
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A spline calibrator's ``extrapolate`` is false by default, and the
+documents say only what happens when it is true: the calibration then
+goes on past the end points. Nothing says what a raw value outside the
+points is when it is false: an error, or the nearer end point's
+calibrated value. Only such a value relies on the point, not the
+document.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SplineCalibratorType`` (line 2900), its
+  ``extrapolate`` (line 2918), ``boolean``, default ``false``, its
+  annotation (line 2920): "Extrapolation allows the closest outside point
+  and the associated interpolation to extend outside of the range of the
+  points in the spline function", nothing on a value outside when it is
+  false.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``SplineCalibratorType`` (line 2757), its
+  ``extrapolate`` (line 2775) and annotation (line 2777).
+* XTCE 1.1 specification: not addressed; Annex A, p. 50, the attribute,
+  without annotation.
+* XTCE 1.1 schema: ``SplineCalibrator``'s ``extrapolate`` (line 1590),
+  default ``false``, without annotation.
+* 660.1-G-2: 4.3.2.2.6.2.5, "extrapolate Attribute", p. 4-41: "If
+  extrapolate is set to 'true', the values after the end points of the
+  specified spline will be extrapolated", nothing on false.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 96 in the manual
+<tcs-xtce.html#reading-undefined-96>`__.
 
 .. _undefined 98:
 
@@ -5789,6 +5833,48 @@ readings differ), ``direct-register`` (the direct algorithm, the one
 tcs-xtce uses now) and ``augmented-register`` (the augmented
 algorithm). See `Not implemented in the manual
 <tcs-xtce.html#not-implemented>`__.
+
+.. _ambiguous 24:
+
+Ambiguous 24: Which container a packet is when its base isn't abstract
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A sequence container that isn't abstract is one a packet can be, and so
+is a container derived from it. Where the derived container's
+``RestrictionCriteria`` hold for a packet, the packet fits both: it
+holds the base's entries, and the derived container's too. The documents
+say an abstract container is never itself a packet, and describe a
+concrete one as extending containers that are "probably abstract", but
+say nothing of which container a packet is when a base that isn't
+abstract and a container derived from it both fit: the derived one, the
+base, or both at once.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SequenceContainerType`` (line 641), its annotation
+  (line 643): "Sequence containers may be marked as "abstract", when
+  this occurs an instance of it cannot itself be created"; its
+  ``abstract`` (line 659), default ``false``; nothing on a base that
+  isn't abstract.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``SequenceContainerType`` (line 604), its
+  ``abstract`` (line 622).
+* XTCE 1.1 specification: not addressed; A.2, "Schema Text", p. 25,
+  reprints the annotation: "Parent sequence containers may be marked as
+  "abstract"".
+* XTCE 1.1 schema: ``SequenceContainerType``'s ``abstract`` (line 351),
+  without a default.
+* 660.1-G-2: 4.3.4.3, "abstract Attribute", p. 4-134; 4.3.4.9.5.2,
+  "Inheritance Rules", p. 4-152: "Abstract containers do not create
+  concrete instances or new entities themselves"; 5.2.4, "The Concrete
+  Container", p. 5-2: concrete containers "extend other containers
+  (which are probably abstract)"; none says which container a packet is
+  when its base isn't abstract.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 24 in the manual
+<tcs-xtce.html#reading-ambiguous-24>`__.
 
 Commands
 --------

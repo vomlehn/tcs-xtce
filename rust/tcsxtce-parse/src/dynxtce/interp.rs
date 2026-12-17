@@ -1041,8 +1041,9 @@ fn apply(cal: Option<&Calibrator>, x: f64, vals: &dyn Look) -> pk::Result<f64> {
             polynomial(p, x, vals.rules().correctly_rounded)
         }
         Some(Calibrator::Spline(s)) => {
-            // Under spline-extrapolate:clamp (incomplete 8), a value
-            // outside the points takes the nearer end point's value.
+            // Under spline-extrapolate:clamp (incomplete 8) or
+            // spline-outside:clamp (undefined 96), a value outside the
+            // points takes the nearer end point's value.
             let x = s.clamp_range().map_or(x, |(lo, hi)| x.clamp(lo, hi));
             if s.orders.is_empty() {
                 pk::spline(x, &s.points, s.order as u32, s.extrapolate, F)?
@@ -1221,6 +1222,9 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
         size_tag_bits: e.size_tag_bits.unwrap_or(0) as u32,
         tag_little: e.tag_little,
         charset,
+        tag_unit: e.tag_unit,
+        must_fill: e.must_fill,
+        always_terminated: e.always_terminated,
     }
 }
 

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
+use tcsxtce_parse::model::TagUnit;
 use tcsxtce_parse::model::{
     AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField,
     DerivedPick, DynSize, Encoding, Expr, FloatEnc, Hook, HookInput, Input,
@@ -1009,6 +1010,30 @@ pub struct StringSpec<'a> {
     /// Whether a size tag of more than a byte, least significant bit
     /// first, has its 8-bit groups combined least significant first.
     pub tag_little: bool,
+    /// What the size tag counts.
+    pub tag_unit: TagUnit,
+    /// Whether encoding refuses a string that doesn't fill a fixed size
+    /// with neither a terminator nor a size tag.
+    pub must_fill: bool,
+    /// Whether a terminator always follows the characters, even where
+    /// they fill the field.
+    pub always_terminated: bool,
+}
+
+impl StringSpec<'_> {
+    /// Says whether any of the fields that the runtimes' string specs
+    /// added after the first is set, so that generated code need give
+    /// them only then.
+    ///
+    /// # Returns
+    ///
+    /// True when the tag counts anything but bytes, or `must_fill` or
+    /// `always_terminated` is set.
+    pub fn has_flags(&self) -> bool {
+        self.tag_unit != TagUnit::Bytes
+            || self.must_fill
+            || self.always_terminated
+    }
 }
 
 /// Gives the parts of a string type's encoding that the runtimes' string
@@ -1033,6 +1058,9 @@ pub fn string_spec(vt: &VType) -> StringSpec<'_> {
             term: e.terminator.as_deref(),
             tag: e.size_tag_bits.unwrap_or(0),
             tag_little: e.tag_little,
+            tag_unit: e.tag_unit,
+            must_fill: e.must_fill,
+            always_terminated: e.always_terminated,
         },
         _ => panic!("string_spec of a type that is not encoded as a string"),
     }

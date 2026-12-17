@@ -899,6 +899,67 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	}
 }
 
+/** Recognises a packet from a container that isn't abstract (ambiguous
+ * 24): Header, holding an 8-bit kind, and Body, derived from it where
+ * kind is 1, adding an 8-bit x. Under non-abstract-base:both, 01 aa is
+ * Body to xtce_dyn_classify, and Header too; xtce_dyn_unpack decodes it
+ * as Header, the container it is given. */
+static void run_non_abstract_base(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData>\n"
+		"<ParameterTypeSet><IntegerParameterType name=\"U8\""
+		" signed=\"false\"><IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet>\n"
+		"<ParameterSet>"
+		"<Parameter name=\"kind\" parameterTypeRef=\"U8\"/>"
+		"<Parameter name=\"x\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet>\n"
+		"<ContainerSet><SequenceContainer name=\"Header\"><EntryList>"
+		"<ParameterRefEntry parameterRef=\"kind\"/></EntryList>"
+		"</SequenceContainer>\n"
+		"<SequenceContainer name=\"Body\"><EntryList>"
+		"<ParameterRefEntry parameterRef=\"x\"/></EntryList>"
+		"<BaseContainer containerRef=\"Header\"><RestrictionCriteria>"
+		"<Comparison parameterRef=\"kind\" value=\"1\"/>"
+		"</RestrictionCriteria></BaseContainer></SequenceContainer>\n"
+		"</ContainerSet></TelemetryMetaData></SpaceSystem>\n";
+	static const uint8_t data[2] = {0x01, 0xaa};
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node header, body, got, also;
+
+	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "non-abstract-base:both", &m,
+					       NULL),
+		NULL, "a base that isn't abstract, read as both"))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Header", &header,
+			      NULL, 0, NULL),
+	   m, "Header");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Body", &body, NULL,
+			      0, NULL),
+	   m, "Body");
+	ok(xtce_dyn_unpack(m, header, data, sizeof data, scratch, &got), m,
+	   "unpacking from Header");
+	check(got.index == header.index, "unpack decodes as Header");
+	ok(xtce_dyn_classify(m, header, data, sizeof data, scratch, &got), m,
+	   "classifying from Header");
+	check(got.index == body.index, "classify recognises Body");
+	check(xtce_dyn_also_count(m, got) == 1, "Body is one more container");
+	also = xtce_dyn_also(m, got, 0);
+	check(also.index == header.index, "Body is Header too");
+	also = xtce_dyn_also(m, got, 1);
+	check(also.index == SIZE_MAX, "past the end is no node");
+	check(xtce_dyn_also_count(m, header) == 0, "Header is no other");
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
 /** Reads a mission with an issue in each of two containers, each
  * holding a parameter that doesn't exist, which are refused as issues,
  * each saying where its container is: the result the first, at line 3,
@@ -3403,6 +3464,7 @@ int main(int argc, char **argv)
 	}
 	run_unlisted(docs, readings);
 	run_issue();
+	run_non_abstract_base();
 	run_name_scope();
 	run_range();
 	free(doc);

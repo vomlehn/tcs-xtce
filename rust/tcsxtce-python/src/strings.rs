@@ -46,6 +46,14 @@ struct Spec {
     tag_little: bool,
     /// The encoding.
     charset: pk::Charset,
+    /// What the size tag counts.
+    tag_unit: pk::TagUnit,
+    /// Whether encoding refuses a string that doesn't fill a fixed size
+    /// with neither a terminator nor a size tag.
+    must_fill: bool,
+    /// Whether a terminator always follows the characters, even where
+    /// they fill the field.
+    always_terminated: bool,
 }
 
 impl Spec {
@@ -57,6 +65,9 @@ impl Spec {
     ///            charset)`, or that and whether a size tag that isn't
     ///            whole bytes, least significant bit first, has its 8-bit
     ///            groups combined least significant first, which is
+    ///            otherwise false; or those six and whether the size tag
+    ///            counts bits, whether a fixed string must fill its field
+    ///            and whether a terminator always follows it, each
     ///            otherwise false.
     ///
     /// # Returns
@@ -69,14 +80,30 @@ impl Spec {
     fn from_py(spec: &Bound<'_, PyAny>) -> PyResult<Self> {
         type Six<'py> =
             (Option<usize>, usize, Bound<'py, PyAny>, u32, String, bool);
-        let (fixed, max_bits, term, tag, cs, tag_little): Six<'_> =
-            match spec.extract() {
-                Ok(six) => six,
-                Err(_) => {
-                    let (a, b, c, d, e) = spec.extract()?;
-                    (a, b, c, d, e, false)
-                }
-            };
+        // The unit a size tag counts, 0 bytes, 1 bits, 2 characters, and
+        // must_fill and always_terminated.
+        type Flags = (i32, bool, bool);
+        let ((fixed, max_bits, term, tag, cs, tag_little), flags): (
+            Six<'_>,
+            Flags,
+        ) = match spec.len()? {
+            9 => {
+                let (a, b, c, d, e, f, g, h, i) = spec.extract()?;
+                ((a, b, c, d, e, f), (g, h, i))
+            }
+            6 => (spec.extract()?, (0, false, false)),
+            _ => {
+                let (a, b, c, d, e) = spec.extract()?;
+                ((a, b, c, d, e, false), (0, false, false))
+            }
+        };
+        let (unit, must_fill, always_terminated) = flags;
+        let tag_unit = pk::TagUnit::from_code(unit).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "a string spec's size tag unit is {unit}; expected 0 \
+                 (bytes), 1 (bits) or 2 (characters)"
+            ))
+        })?;
         Ok(Self {
             fixed,
             max_bits,
@@ -88,6 +115,9 @@ impl Spec {
             tag,
             tag_little,
             charset: charset(&cs)?,
+            tag_unit,
+            must_fill,
+            always_terminated,
         })
     }
 
@@ -104,6 +134,9 @@ impl Spec {
             size_tag_bits: self.tag,
             tag_little: self.tag_little,
             charset: self.charset,
+            tag_unit: self.tag_unit,
+            must_fill: self.must_fill,
+            always_terminated: self.always_terminated,
         }
     }
 }
@@ -229,8 +262,8 @@ fn sized<'py>(
         s.fixed_bits.into_pyobject(spec.py())?.into_any(),
         s.max_bits.into_pyobject(spec.py())?.into_any(),
     ];
-    // The terminator, size tag and charset, and any sixth element.
-    for i in 2..spec.len()?.min(6) {
+    // The terminator, size tag and charset, and any elements after them.
+    for i in 2..spec.len()? {
         items.push(spec.get_item(i)?);
     }
     PyTuple::new(spec.py(), items)

@@ -1572,11 +1572,15 @@ impl<'m> Cx<'m> {
         let text = format!(
             "StringSpec {{ fixed_bits: {fixed}, max_bits: {}, terminator: \
              {term}, size_tag_bits: {}, tag_little: {}, charset: \
-             pk::Charset::{} }}",
+             pk::Charset::{}, tag_unit: pk::TagUnit::{:?}, must_fill: {}, \
+             always_terminated: {} }}",
             s.max,
             s.tag,
             tf(s.tag_little),
-            charset(&e.charset)
+            charset(&e.charset),
+            s.tag_unit,
+            tf(s.must_fill),
+            tf(s.always_terminated)
         );
         match &e.dyn_ {
             Some(d) => {

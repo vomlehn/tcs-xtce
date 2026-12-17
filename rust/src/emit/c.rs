@@ -2284,6 +2284,11 @@ impl<'m> CEmitter<'m> {
                 s.tag.to_string(),
                 charset(&e.charset).to_string(),
                 tf(s.tag_little).to_string(),
+                // Every field is given, as a compiler warns of one left
+                // out.
+                (s.tag_unit as u8).to_string(),
+                tf(s.must_fill).to_string(),
+                tf(s.always_terminated).to_string(),
             ];
             self.line(
                 &format!(
@@ -2625,9 +2630,10 @@ impl<'m> CEmitter<'m> {
             Some(c @ Calibrator::Spline(s)) => {
                 let ext = tf(s.extrapolate);
                 let t = self.table(c);
-                // Under spline-extrapolate:clamp (incomplete 8), a value
-                // outside the points takes the nearer end point's value; a
-                // NaN stays one, as in the other languages.
+                // Under spline-extrapolate:clamp (incomplete 8) or
+                // spline-outside:clamp (undefined 96), a value outside the
+                // points takes the nearer end point's value; a NaN stays
+                // one, as in the other languages.
                 let clamped = s.clamp_range().map(|(lo, hi)| {
                     let (lo, hi) = (flt(lo), flt(hi));
                     format!(
