@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
@@ -1333,6 +1333,86 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     let mut back = m.store();
     back.commit(&scratch).unwrap();
     assert_eq!(back.get_raw(u), Some(Datum::Big(&raw)));
+}
+
+/// The XML of a mission whose packet P holds U, an 8-bit unsigned
+/// integer calibrated by ten times its 8-bit raw value, and S, an 8-bit
+/// checksum that custom algorithm Peek works out, given U as its input
+/// `u`.
+const RAW_TENFOLD: &str = r#"
+    <ParameterTypeSet>
+      <IntegerParameterType name="UT" signed="false" sizeInBits="8">
+        <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+          <PolynomialCalibrator><Term coefficient="10" exponent="1"/>
+          </PolynomialCalibrator></DefaultCalibrator>
+        </IntegerDataEncoding></IntegerParameterType>
+      <IntegerParameterType name="ST" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="U" parameterTypeRef="UT"/>
+      <Parameter name="S" parameterTypeRef="ST"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="custom" parameterRef="S">
+          <InputAlgorithm name="Peek"><InputSet>
+            <InputParameterInstanceRef parameterRef="U" inputName="u"/>
+          </InputSet></InputAlgorithm>
+        </Checksum>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList>
+        <ParameterRefEntry parameterRef="U"/>
+        <ParameterRefEntry parameterRef="S"/>
+      </EntryList></SequenceContainer></ContainerSet>"#;
+
+#[test]
+fn an_input_reading_a_raw_value_with_no_engineering_value_is_refused() {
+    // A raw value of 100 calibrates to 1000, which U's 8 bits don't hold:
+    // Peek's input reads the engineering value, and so packing fails,
+    // naming the value and the input, rather than Peek being given no
+    // value for it.
+    let text = xtce::mission(RAW_TENFOLD, "");
+    let r = Resolutions::parse(["calibrated-rounding:half-up"]).unwrap();
+    let mut m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+    let called = std::sync::Arc::new(AtomicBool::new(false));
+    let note = called.clone();
+    m.set_algorithm(
+        "Peek",
+        Algorithm::checksum_in(move |_, _, _, _| {
+            note.store(true, Ordering::SeqCst);
+            7
+        }),
+    )
+    .unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let u = m.entry(p, "U").unwrap();
+    let mut store = m.store();
+    // 25 calibrates to 250, which U holds.
+    store.set_raw(u, Datum::Int(25)).unwrap();
+    assert_eq!(pack(&m, p, &store).unwrap(), [25, 7]);
+    assert!(called.swap(false, Ordering::SeqCst));
+    store.set_raw(u, Datum::Int(100)).unwrap();
+    let mut out = Buffer::with_capacity(8);
+    let e = m.pack(p, &store, &mut out).unwrap_err();
+    assert!(matches!(e, RunError::RawInput { .. }), "{e:?}");
+    assert!(!called.load(Ordering::SeqCst));
+    let s = m.describe(&e);
+    assert!(
+        s.starts_with(
+            "/Sat/U is set raw, to 100, which gives no engineering value of \
+             its type: the value it calibrates to, or the raw value itself, \
+             is outside what the type holds; but input u of the algorithm \
+             Peek reads its engineering value. Set it as an engineering \
+             value instead"
+        ),
+        "{s}"
+    );
+    assert!(s.contains("give valid-range:accept"), "{s}");
+    // Without the mission, the numbers are named.
+    let d = e.to_string();
+    assert!(d.contains("input name number"), "{d}");
 }
 
 #[test]

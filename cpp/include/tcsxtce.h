@@ -12409,6 +12409,7 @@ typedef struct xtce_dyn_result {
 	int32_t error;
 	/* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
 	 * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
+	 * for XTCE_DYN_ERROR_RAW_INPUT, an XTCE_PK_ code saying why;
 	 * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; for
 	 * XTCE_DYN_ERROR_SET_RANGE, an XTCE_DYN_RANGE_ code; 0 for the
 	 * others. */
@@ -12420,8 +12421,8 @@ typedef struct xtce_dyn_result {
 	 * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
 	 * the other slot named, as its xtce_dyn_slot's `index`
 	 * (COPIES), the criterion, as the mission numbers names
-	 * (REQUIRES), or the type's or encoding's sizeInBits
-	 * (SET_RANGE). */
+	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), or the
+	 * type's or encoding's sizeInBits (SET_RANGE). */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -12429,21 +12430,21 @@ typedef struct xtce_dyn_result {
 	 * numbers them (PACKET), the node, as its xtce_dyn_node's
 	 * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
 	 * slot, as its xtce_dyn_slot's
-	 * `index` (COPIES, COMPUTED, REQUIRES, and SET_RANGE from
-	 * xtce_dyn_store_set); SIZE_MAX for none. */
+	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, and SET_RANGE
+	 * from xtce_dyn_store_set); SIZE_MAX for none. */
 	size_t at;
-	/* For XTCE_DYN_ERROR_REQUIRES and XTCE_DYN_ERROR_SET_RANGE, what
-	 * the value is: an XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the
-	 * others. */
+	/* For XTCE_DYN_ERROR_REQUIRES, XTCE_DYN_ERROR_RAW_INPUT and
+	 * XTCE_DYN_ERROR_SET_RANGE, what the value is: an XTCE_DYN_GOT_
+	 * code; XTCE_DYN_GOT_NONE for the others. */
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
 	 * 0 for the others. */
 	int64_t got_i;
 	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
 	double got_f;
-	/* For XTCE_DYN_ERROR_REQUIRES about a value with no slot, `at`
-	 * being SIZE_MAX: the node, as its xtce_dyn_node's `index`;
-	 * SIZE_MAX for the others. */
+	/* For XTCE_DYN_ERROR_REQUIRES or XTCE_DYN_ERROR_RAW_INPUT about a
+	 * value with no slot, `at` being SIZE_MAX: the node, as its
+	 * xtce_dyn_node's `index`; SIZE_MAX for the others. */
 	size_t node;
 	/* For such a value, the number the codec gives the field holding
 	 * it; 0 for the others. */
@@ -12621,6 +12622,14 @@ typedef struct xtce_dyn_result {
  * XTCE_DYN_GOT_NONE for one an int64_t doesn't hold; from
  * xtce_dyn_store_set, `at` is the slot. */
 #define XTCE_DYN_ERROR_SET_RANGE 53
+/* A custom algorithm's input reads the engineering value of a value
+ * set raw, and no engineering value of its type gives that raw value:
+ * the value in slot `at`, or for one with no slot, `at` being
+ * SIZE_MAX, the one `node`, `field`, `copy` and `member` give;
+ * `got_kind` and `got_i` or `got_f` give the raw value, `n` the
+ * input's name, as the mission numbers names, and `packet`, an
+ * XTCE_PK_ code, why. */
+#define XTCE_DYN_ERROR_RAW_INPUT 54
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */

@@ -187,7 +187,8 @@ impl<'a> Inputs<'a> {
     ///
     /// The view, or `None` if the input is absent or past the last one,
     /// or is a value set raw that no engineering value of its type gives,
-    /// such as one a calibrated integer type can't hold.
+    /// such as one a calibrated integer type can't hold, which packing
+    /// refuses before the algorithm is called.
     pub fn view(&self, i: usize) -> Option<InputView<'a>> {
         match self.inputs.get(i)? {
             Input::Const(text) => Some(InputView {

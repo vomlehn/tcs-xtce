@@ -3420,6 +3420,20 @@ Calibrators
    under ``--resolve-open unlisted-enum:accept``, that its encoding
    doesn't hold.
 
+   The run-time codec packs a raw value set with ``Store.set_raw`` as it
+   is, but whatever reads that value while the packet is packed, such as
+   a criterion, an ``IncludeCondition``, a size or a custom algorithm's
+   input, reads the engineering value decoding the same bits would give,
+   unless it reads the raw value (``useCalibratedValue="false"``). Where
+   an algorithm's input reads it and no engineering value of its type
+   gives it, such as a raw value of 100 that a calibrator multiplying by
+   10 makes 1000, which an 8-bit unsigned type doesn't hold, packing
+   fails rather than give the algorithm no value for the input, and the
+   algorithm isn't called: Rust's ``RunError::RawInput``, C's
+   ``XTCE_DYN_ERROR_RAW_INPUT`` and Python's ``PacketError`` name the
+   value, its raw value and the input, and say what to set, or which
+   ``--resolve-open`` reading takes the raw value where one does.
+
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an
    integer (`undefined 14`_), so tcs-xtce does as Yamcs's source does. A

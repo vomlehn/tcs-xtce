@@ -1835,6 +1835,79 @@ static void run_raw_u128(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Checks that packing fails where Peek's input reads the engineering
+ * value of U, set raw to 100, which calibrates to 1000, more than U's
+ * 8-bit unsigned type holds: the result names U, its raw value and the
+ * input. */
+static void run_raw_input_refused(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"UT\" signed=\"false\""
+		" sizeInBits=\"8\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"><DefaultCalibrator>"
+		"<PolynomialCalibrator>"
+		"<Term coefficient=\"10\" exponent=\"1\"/>"
+		"</PolynomialCalibrator></DefaultCalibrator>"
+		"</IntegerDataEncoding></IntegerParameterType>"
+		"<IntegerParameterType name=\"ST\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"U\" parameterTypeRef=\"UT\"/>"
+		"<Parameter name=\"S\" parameterTypeRef=\"ST\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<BinaryEncoding><ErrorDetectCorrect>"
+		"<Checksum name=\"custom\" parameterRef=\"S\">"
+		"<InputAlgorithm name=\"Peek\"><InputSet>"
+		"<InputParameterInstanceRef parameterRef=\"U\""
+		" inputName=\"u\"/></InputSet></InputAlgorithm></Checksum>"
+		"</ErrorDetectCorrect></BinaryEncoding><EntryList>"
+		"<ParameterRefEntry parameterRef=\"U\"/>"
+		"<ParameterRefEntry parameterRef=\"S\"/></EntryList>"
+		"</SequenceContainer></ContainerSet></TelemetryMetaData>"
+		"</SpaceSystem>";
+	static const char said[] =
+		"/Sat/U is set raw, to 100, which gives no engineering value "
+		"of its type";
+	xtce_dyn_document docs[1];
+	xtce_bytes_ref out;
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node p;
+	xtce_dyn_slot u;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	char text[1024];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "calibrated-rounding:half-up",
+					       &m, NULL),
+		NULL, "read the tenfold U mission"))
+		return;
+	ok(xtce_dyn_set_checksum_in(m, "Peek", peek, NULL, NULL, NULL, 0,
+				    NULL), m, "Peek");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL), m, "P");
+	ok(xtce_dyn_entry(m, p, "U", &u, NULL, 0, NULL), m, "U");
+	d.kind = XTCE_DYN_KIND_INT;
+	d.i = 100;
+	ok(xtce_dyn_store_set_raw(m, store, u, &d), m, "set U's raw 100");
+	r = xtce_dyn_pack(m, p, store, &out);
+	xtce_dyn_describe(&r, m, text, sizeof text);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.error == XTCE_DYN_ERROR_RAW_INPUT
+	      && r.got_kind == XTCE_DYN_GOT_INT && r.got_i == 100
+	      && strncmp(text, said, sizeof said - 1) == 0
+	      && strstr(text, "but input u of the algorithm Peek reads its "
+			      "engineering value") != NULL,
+	      text);
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
@@ -3343,6 +3416,7 @@ int main(int argc, char **argv)
 	run_constants(m);
 	run_given(argv[1]);
 	run_raw_u128();
+	run_raw_input_refused();
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

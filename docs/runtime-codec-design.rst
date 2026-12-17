@@ -37,10 +37,15 @@ these differences:
   it while packing, such as a criterion, an IncludeCondition, a size or
   an algorithm's input, reads the engineering value decoding the same
   bits would give (``interp::eng_of_raw``), unless it compares or takes
-  the raw value. An algorithm's input whose raw value no engineering
-  value of its type gives, such as one a calibrated integer type can't
-  hold, is absent. A value a node fixes, such as an ArgumentAssignment's, set raw,
-  must be the raw value encoding the fixed value gives.
+  the raw value. Where an algorithm's input reads the engineering value
+  of a raw value that no engineering value of its type gives, such as
+  one a calibrated integer type can't hold, packing fails before the
+  algorithm is called: ``interp::with_inputs`` notes the input, the
+  value and why in the values (``Look::refuse``, a ``OnceLock`` so the
+  values stay ``Sync``), and the API makes ``RunError::RawInput``
+  (``XTCE_DYN_ERROR_RAW_INPUT`` in C) of it, which names them. A value
+  a node fixes, such as an ArgumentAssignment's, set raw, must be the
+  raw value encoding the fixed value gives.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64
   bits included, unless the mission was read with dynamic allocations

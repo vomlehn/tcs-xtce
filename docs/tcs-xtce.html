@@ -3718,7 +3718,7 @@ other values, an enumeration and a boolean among them.</p>
 <p>Calibrators that use other values must be in the packet's own types or
 array elements, not inside an aggregate type, which would bind them to
 different values in different packets.</p>
-<p class="last">On an integer type the calibrated value is rounded (see &quot;Rounding to
+<p>On an integer type the calibrated value is rounded (see &quot;Rounding to
 an integer&quot; below) to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (default 32)
 and <tt class="docutils literal">signed</tt> (default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it
 doesn't fit, in the run-time codec and the generated code alike, even
@@ -3743,6 +3743,19 @@ for any raw value its <tt class="docutils literal">IntegerDataEncoding</tt> does
 <tt class="docutils literal">Store.set</tt> for an enumeration's value that no label lists, kept
 under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>, that its encoding
 doesn't hold.</p>
+<p class="last">The run-time codec packs a raw value set with <tt class="docutils literal">Store.set_raw</tt> as it
+is, but whatever reads that value while the packet is packed, such as
+a criterion, an <tt class="docutils literal">IncludeCondition</tt>, a size or a custom algorithm's
+input, reads the engineering value decoding the same bits would give,
+unless it reads the raw value (<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>). Where
+an algorithm's input reads it and no engineering value of its type
+gives it, such as a raw value of 100 that a calibrator multiplying by
+10 makes 1000, which an 8-bit unsigned type doesn't hold, packing
+fails rather than give the algorithm no value for the input, and the
+algorithm isn't called: Rust's <tt class="docutils literal"><span class="pre">RunError::RawInput</span></tt>, C's
+<tt class="docutils literal">XTCE_DYN_ERROR_RAW_INPUT</tt> and Python's <tt class="docutils literal">PacketError</tt> name the
+value, its raw value and the input, and say what to set, or which
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading takes the raw value where one does.</p>
 </dd>
 <dt>Rounding to an integer</dt>
 <dd><p class="first">XTCE doesn't say how a calibrated value, or a float, becomes an
