@@ -3405,7 +3405,11 @@ Calibrators
    codec refuses in the same way, when it is set, an integer that an
    uncalibrated integer type's ``IntegerDataEncoding`` doesn't hold, such
    as 300 for an 8-bit ``unsigned`` encoding, rather than only when the
-   packet is packed.
+   packet is packed; so does ``Store.set_raw``, in Rust, C and Python,
+   for any raw value its ``IntegerDataEncoding`` doesn't hold, and
+   ``Store.set`` for an enumeration's value that no label lists, kept
+   under ``--resolve-open unlisted-enum:accept``, that its encoding
+   doesn't hold.
 
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an

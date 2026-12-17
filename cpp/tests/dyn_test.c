@@ -1013,10 +1013,11 @@ static void run_name_scope(void)
 	}
 }
 
-/** Sets a negative value of an unsigned calibrated integer type, and 300
- * for an uncalibrated 8-bit one, each refused when it is set, saying the
- * slot, the value, the range and why: rather than encoded as a raw value
- * that decodes to another value, or refused only when packed. */
+/** Sets a negative value of an unsigned calibrated integer type, a raw
+ * value of 256 for its 8-bit encoding, and 300 for an uncalibrated 8-bit
+ * one, each refused when it is set, saying the slot, the value, the range
+ * and why: rather than encoded as a raw value that decodes to another
+ * value, or refused only when packed. */
 static void run_range(void)
 {
 	static const char doc[] =
@@ -1068,6 +1069,19 @@ static void run_range(void)
 	      msg);
 	d = xtce_dyn_int_datum(0);
 	ok(xtce_dyn_store_set(m, store, slot, &d), m, "0 is in range");
+	/* A raw value is checked against the encoding when it is set too. */
+	d = xtce_dyn_int_datum(256);
+	r = xtce_dyn_store_set_raw(m, store, slot, &d);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED && r.got_i == 256
+	      && strstr(msg, "/Sat/X: 256 is more than its encoding "
+			"holds") == msg
+	      && strstr(msg, "holds 0 to 255") != NULL,
+	      msg);
+	d = xtce_dyn_int_datum(255);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m, "raw 255 fits");
 	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Y", &slot, NULL, 0,
 			      NULL),
 	   m, "/Sat/Y");

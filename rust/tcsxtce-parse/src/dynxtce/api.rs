@@ -957,13 +957,19 @@ impl RangeOf {
     /// # Returns
     ///
     /// The kind and the bits; `None` for a type whose integers no such
-    /// limit holds, such as one with a float encoding.
+    /// limit holds, such as one with a float encoding. An enumeration's
+    /// is its IntegerDataEncoding's.
     fn of(vt: &VType) -> Option<(RangeOf, u32)> {
-        if vt.kind != "int" {
-            return None;
-        }
-        if let Some(own) = RangeOf::of_own(vt) {
-            return Some(own);
+        match vt.kind.as_str() {
+            "int" => {
+                if let Some(own) = RangeOf::of_own(vt) {
+                    return Some(own);
+                }
+            }
+            // An enumeration's value is held as its encoding holds it,
+            // whether or not a label lists it.
+            "enum" => {}
+            _ => return None,
         }
         let (of, bits) = match &vt.enc {
             Encoding::Int(e) => (
@@ -1161,8 +1167,8 @@ fn write_range(
 
 /// Checks an integer given for a slot against the values the slot holds:
 /// a calibrated integer type's, or one held as text's, by the type's own
-/// `sizeInBits` and `signed`, or an uncalibrated integer type's by its
-/// IntegerDataEncoding.
+/// `sizeInBits` and `signed`, or an uncalibrated integer type's, an
+/// enumeration's or a raw value's by its IntegerDataEncoding.
 ///
 /// # Arguments
 ///
@@ -1178,7 +1184,7 @@ fn check_size(vt: &VType, value: Datum<'_>) -> Result<(), SetError> {
         return Ok(());
     };
     let given = match value {
-        Datum::Int(i) => wide::from_i128(i),
+        Datum::Int(i) | Datum::Enum(i) => wide::from_i128(i),
         Datum::UInt(u) => wide::from_u128(u),
         Datum::Big(b) => *b,
         _ => return Ok(()),
@@ -1985,8 +1991,8 @@ pub(crate) fn timed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 ///
 /// Range, if it is an integer outside the values a calibrated integer
 /// type, or one held as text, holds by its own `sizeInBits` and `signed`,
-/// or an uncalibrated one's IntegerDataEncoding holds;
-/// OutOfRange, if it is outside the type's valid ranges, isn't one of
+/// or an uncalibrated one's or an enumeration's IntegerDataEncoding
+/// holds; OutOfRange, if it is outside the type's valid ranges, isn't one of
 /// an enumeration's values (unless `unlisted-enum:accept` was given), or
 /// is a string with fewer or more characters than its
 /// SizeRangeInCharacters allows, or that doesn't match its
@@ -1996,7 +2002,11 @@ pub(crate) fn check_datum(
     value: Datum<'_>,
     rules: interp::Rules,
 ) -> Result<(), SetError> {
-    check_size(vt, value)?;
+    // An enumeration's value is first one of its labels' values, unless
+    // unlisted-enum:accept keeps others, and then one its encoding holds.
+    if !matches!(value, Datum::Enum(_)) {
+        check_size(vt, value)?;
+    }
     match value {
         Datum::Enum(x) => {
             if !rules.accept_unlisted
@@ -2004,6 +2014,7 @@ pub(crate) fn check_datum(
             {
                 return Err(SetError::OutOfRange);
             }
+            check_size(vt, value)?;
         }
         Datum::Int(x) if vt.kind == "int" && !vt.wide() => {
             interp::check_valid(vt, &Val::Int(x))
@@ -2264,7 +2275,8 @@ impl Store {
     /// # Errors
     ///
     /// Kind, if the value is of another kind than the encoding's;
-    /// OutOfRange, if it is longer than the slot holds; Foreign, for
+    /// Range, if it is an integer that the IntegerDataEncoding doesn't
+    /// hold; OutOfRange, if it is longer than the slot holds; Foreign, for
     /// another mission's slot.
     pub fn set_raw(
         &mut self,
@@ -2276,6 +2288,8 @@ impl Store {
         }
         let i = slot.index;
         let rt = self.raw_types[i].clone();
+        // Checked before the slot changes, as set checks.
+        check_size(&rt, value)?;
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
             self.raws.restore(i as i64, x);
@@ -2316,7 +2330,9 @@ impl Store {
         } else {
             &self.types[i]
         };
-        if !raw {
+        if raw {
+            check_size(vt, value)?;
+        } else {
             check_datum(vt, value, self.rules)?;
         }
         let mut x = Val::Bool(false);
