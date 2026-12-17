@@ -1416,9 +1416,12 @@ fn integers_of_128_bits_unpack_and_pack() {
     let mut other = m.store();
     other.commit(&scratch).unwrap();
     assert_eq!(other.get(big), Some(Datum::Int(1i128 << 126)));
+    // Refused when it is set, not only when it is packed.
     let over = tcsxtce_parse::dynxtce::from_big(&(&one << 127)).unwrap();
-    store.set(big, Datum::Big(&over)).unwrap();
-    assert!(m.pack(packet, &store, &mut out).is_err());
+    assert!(matches!(
+        store.set(big, Datum::Big(&over)),
+        Err(SetError::Range { .. })
+    ));
 }
 
 #[test]

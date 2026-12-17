@@ -3553,7 +3553,18 @@ different values in different packets.</p>
 <p class="last">On an integer type the calibrated value is rounded (see &quot;Rounding to
 an integer&quot; below) to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (default 32)
 and <tt class="docutils literal">signed</tt> (default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it
-doesn't fit.</p>
+doesn't fit. A value given for such a type that the type doesn't
+hold, such as a negative value of an unsigned type, is refused when it
+is set: the run-time codec's <tt class="docutils literal">Store.set</tt> and <tt class="docutils literal">encode</tt> refuse it
+with a <tt class="docutils literal">Range</tt> error that says the value, the range and why, and the
+generated Python's encoder with <tt class="docutils literal">OutOfRange</tt>, before the inverse
+calibrator could make it a raw value that decodes to another value.
+The generated Rust, C and C++ hold the value in a field of the type's
+width and signedness, which holds no such negative value. The run-time
+codec refuses in the same way, when it is set, an integer that an
+uncalibrated integer type's <tt class="docutils literal">IntegerDataEncoding</tt> doesn't hold, such
+as 300 for an 8-bit <tt class="docutils literal">unsigned</tt> encoding, rather than only when the
+packet is packed.</p>
 </dd>
 <dt>Rounding to an integer</dt>
 <dd><p class="first">XTCE doesn't say how a calibrated value, or a float, becomes an
