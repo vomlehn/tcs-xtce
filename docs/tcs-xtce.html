@@ -9205,11 +9205,12 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">vali
 (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). tcs-xtce takes command arguments as it takes
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
 the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:flag-inverted</span></tt> reverses it for
-arguments, as the Element Description does.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reversed-for-commands</span></tt> reverses
+it for arguments, as the Element Description does (660.1-G-2,
+3.4.3.2.6 b).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-parameter</span></tt>, which
+above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-telemetry</span></tt>, which
 <tt class="docutils literal"><span class="pre">argument-calibrated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
@@ -9669,14 +9670,14 @@ calibrator, an enumeration, a boolean held as text, a time -- is
 rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">as-parameter</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">as-telemetry</span></tt></td>
 <td>A comparison reads an argument's raw value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise, as for
 a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">flag-inverted</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">reversed-for-commands</span></tt></td>
 <td>A comparison reads an argument's calibrated value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.

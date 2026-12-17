@@ -9,7 +9,7 @@ alarm-bounds:bound-in-alarm
 alarm-kinds:most-severe
 alarm-match:whole
 algorithm-names:share
-argument-calibrated:as-parameter
+argument-calibrated:as-telemetry
 argument-no-value:zero
 array-order:row-major
 bcd-size:nibbles

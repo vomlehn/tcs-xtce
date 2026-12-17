@@ -167,10 +167,14 @@ pub const ISSUES: [Issue; 180] = [
     ),
     issue("algorithm-scope", &["reject", "mission", "space-system"]),
     issue("alias-refs", &["reject", "namespace"]),
+    // useCalibratedValue on an argument's comparison (contradictory 38):
+    // refused where its raw and calibrated values differ; read as for a
+    // parameter, as the schema says and tcs-xtce 0 read it; or reversed
+    // for command arguments, as the Element Description says.
     was(
         "argument-calibrated",
-        &["reject", "as-parameter", "flag-inverted"],
-        &["as-parameter"],
+        &["reject", "as-telemetry", "reversed-for-commands"],
+        &["as-telemetry"],
     ),
     // An argument a concrete meta-command sends that has no initialValue and
     // that no assignment fixes (undefined 37): refused, or sent as zero (or
@@ -2023,7 +2027,7 @@ mod tests {
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
-        ("argument-calibrated", "as-parameter"),
+        ("argument-calibrated", "as-telemetry"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("base-assignments", "optional"),
