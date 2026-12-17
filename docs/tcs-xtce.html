@@ -1939,7 +1939,9 @@ Decoding a kind reads the root's entries, then tries each child in
 document order and takes the first whose criteria match; the messages
 of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
-is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>.</p>
+is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> makes it a packet (see
+<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).</p>
 <p>Encoding checks every criterion that involves a field (for example the
 demo's <tt class="docutils literal">Temperature &lt; 40</tt> for <tt class="docutils literal">ScienceHousekeeping</tt>). It writes the
 fixed values and fails with <tt class="docutils literal">Mismatch</tt> if a criterion doesn't hold.</p>
@@ -2692,7 +2694,11 @@ decoding fails with <tt class="docutils literal">InvalidValue</tt> for a digit a
 <dt>Floats</dt>
 <dd><tt class="docutils literal">float_from_raw(raw, bits)</tt> and <tt class="docutils literal">float_to_raw(value, bits)</tt> for
 IEEE 754 binary32 and binary64. Converting to 32 bits rounds to
-nearest, and overflows to infinity. <tt class="docutils literal">float_decode(format, bits, raw,
+nearest, and overflows to infinity. <tt class="docutils literal">float_fit(value, bits, field)</tt>
+fails with <tt class="docutils literal">OutOfRange</tt> for a finite value an IEEE encoding of
+<tt class="docutils literal">bits</tt> bits would hold as an infinity, and gives back any other, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:reject</span></tt> asks (see
+<a class="reference internal" href="#reading-undefined-98">reading-undefined-98</a>). <tt class="docutils literal">float_decode(format, bits, raw,
 field)</tt> and <tt class="docutils literal">float_encode(format, bits, value, field)</tt> convert every
 float format (see &quot;Float encoding&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): Rust
 <tt class="docutils literal"><span class="pre">FloatFormat::Ieee</span></tt>,
@@ -3166,6 +3172,13 @@ precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
 64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
 nearest double, and encoding rounds to the nearest value of the
 format.</dd>
+<dt>Times</dt>
+<dd>A time written in a document, an <tt class="docutils literal">xs:duration</tt> for a relative time
+or an <tt class="docutils literal">xs:dateTime</tt> for an absolute one, is counted in seconds whose
+whole part is below 2<sup>63</sup> (about 292 billion years), from zero
+or from the time's epoch; a longer duration, or a date and time
+further from its epoch, is refused as unsupported, &quot;too large&quot;, naming
+the limit. XTCE sets no such limit.</dd>
 <dt>Strings and binary</dt>
 <dd>A string's size tag may be any size that fits in the string, but its
 value is at most 64 bits: in a larger tag, the bits above those 64
@@ -3544,9 +3557,12 @@ binary32, binary64, the x87 80-bit extended format and binary128),
 64 for D_floating), <tt class="docutils literal">IBM</tt> (hexadecimal, 32, 64 or 128 bits) and <tt class="docutils literal">TI</tt>
 (TMS320C3x, 16, 32 or 40 bits), in any bit and byte order. Engineering
 values are doubles: decoding rounds to the nearest double, and encoding
-to the nearest value of the format, ties to even. IEEE formats overflow
-to infinity; the others have no infinity or NaN, so encoding a value
-too large for them, an infinity or NaN fails with <tt class="docutils literal">OutOfRange</tt>.
+to the nearest value of the format, ties to even. Encoding a finite
+value too large for an IEEE format fails with <tt class="docutils literal">OutOfRange</tt>, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:ieee-overflow</span></tt> lets it overflow to
+infinity (see <a class="reference internal" href="#reading-undefined-98">reading-undefined-98</a>); the other formats have no
+infinity or NaN, so encoding a value too large for them, an infinity
+or NaN fails with <tt class="docutils literal">OutOfRange</tt>.
 MIL-STD-1750A and IBM values too small to normalize are encoded
 unnormalized at the smallest exponent; DEC and TI values too small for
 them become zero. Decoding a DEC reserved operand (sign set, exponent
@@ -3720,7 +3736,7 @@ other values, an enumeration and a boolean among them.</p>
 <p>Calibrators that use other values must be in the packet's own types or
 array elements, not inside an aggregate type, which would bind them to
 different values in different packets.</p>
-<p class="last">On an integer type the calibrated value is rounded (see &quot;Rounding to
+<p>On an integer type the calibrated value is rounded (see &quot;Rounding to
 an integer&quot; below) to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (default 32)
 and <tt class="docutils literal">signed</tt> (default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it
 doesn't fit, in the run-time codec and the generated code alike, even
@@ -3745,6 +3761,19 @@ for any raw value its <tt class="docutils literal">IntegerDataEncoding</tt> does
 <tt class="docutils literal">Store.set</tt> for an enumeration's value that no label lists, kept
 under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>, that its encoding
 doesn't hold.</p>
+<p class="last">The run-time codec packs a raw value set with <tt class="docutils literal">Store.set_raw</tt> as it
+is, but whatever reads that value while the packet is packed, such as
+a criterion, an <tt class="docutils literal">IncludeCondition</tt>, a size or a custom algorithm's
+input, reads the engineering value decoding the same bits would give,
+unless it reads the raw value (<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>). Where
+an algorithm's input reads it and no engineering value of its type
+gives it, such as a raw value of 100 that a calibrator multiplying by
+10 makes 1000, which an 8-bit unsigned type doesn't hold, packing
+fails rather than give the algorithm no value for the input, and the
+algorithm isn't called: Rust's <tt class="docutils literal"><span class="pre">RunError::RawInput</span></tt>, C's
+<tt class="docutils literal">XTCE_DYN_ERROR_RAW_INPUT</tt> and Python's <tt class="docutils literal">PacketError</tt> name the
+value, its raw value and the input, and say what to set, or which
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading takes the raw value where one does.</p>
 </dd>
 <dt>Rounding to an integer</dt>
 <dd><p class="first">XTCE doesn't say how a calibrated value, or a float, becomes an
@@ -5810,7 +5839,9 @@ elements their type gives, even when it is fixed.</li>
 <li>A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
 field and the data to agree.</li>
-<li>The run-time codec packs no abstract container, as no packet is one.
+<li>The run-time codec packs no abstract container, as no packet is one,
+unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> makes it one (see
+<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
 It can't decode or encode alone a type whose size or count another
 value gives, as that value isn't there; generated code has no such
 codec either. A parameter whose array's size another value gives,
@@ -6542,7 +6573,22 @@ first or last segment whatever <tt class="docutils literal">extrapolate</tt> say
 other XTCE implementations</a>).</p>
 </li>
 </ol>
-<ol class="arabic simple" start="99">
+<ol class="arabic simple" start="98">
+<li><p id="reading-undefined-98"><strong>A float value too large for its encoding</strong> (<a class="reference external" href="xtce-issues.html#undefined-98">undefined 98</a>). By
+default tcs-xtce refuses to encode a finite value that an IEEE 754
+encoding narrower than a double would hold as an infinity, such as
+1e300 for a 32-bit encoding: encoding fails with <tt class="docutils literal">OutOfRange</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:reject</span></tt>), in the generated Rust, C
+and Python and in the run-time codec, a raw value set as it is too.
+No document is refused, as any such encoding may meet such a value:
+the readings differ only in the values a program gives.
+<tt class="docutils literal"><span class="pre">float-overflow:ieee-overflow</span></tt> encodes it as the infinity of its
+sign, as IEEE 754's rounding to nearest gives, and as tcs-xtce 0 did;
+<tt class="docutils literal"><span class="pre">float-overflow:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. The
+other float formats have no infinity, and refuse such a value with
+<tt class="docutils literal">OutOfRange</tt> under both; an infinity or a NaN is encoded as it is
+under both.</p>
+</li>
 <li><p id="reading-undefined-99"><strong>A number too large for a double</strong> (<a class="reference external" href="xtce-issues.html#undefined-99">undefined 99</a>). By default
 tcs-xtce refuses a finite number written in a document as an
 <tt class="docutils literal">xs:double</tt> that is beyond the largest 64-bit float (about
@@ -6600,7 +6646,9 @@ holds, the container decoded is the packet, or decoding fails with
 <tt class="docutils literal">NoMatch</tt> if it is abstract. Only a concrete container is taken: an
 abstract one whose criteria hold, with none derived from it that
 does, is passed over, as an abstract container is never a packet
-(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152). Every container is tried, so a
+(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152), unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> makes it one (see <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
+Every container is tried, so a
 packet too short for the entries of any of them fails with
 <tt class="docutils literal">Truncated</tt> (and the like), even where another container fits it:
 which of the two is meant hasn't been decided, and this, the
@@ -8710,7 +8758,31 @@ by criteria on its own values, which the generated code and the
 run-time codec don't yet check after a packet's entries.</p>
 </li>
 <li><p id="reading-contradictory-61"><strong>The inheritance example's abstract packet</strong> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>).
-tcs-xtce follows the schema: an abstract container is never a packet.</p>
+By default tcs-xtce follows the schema: an abstract container or
+meta-command is never a packet (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:reject</span></tt>). The document isn't refused, as the
+readings differ only in what a program asks of the container: the
+generated code has no packet for it, the run-time codec refuses to
+pack one as unsupported, naming <tt class="docutils literal"><span class="pre">abstract-packet:pack</span></tt>, and
+decoding a packet whose deepest match is abstract fails with
+<tt class="docutils literal">NoMatch</tt>. tcs-xtce 0 did the same, which <tt class="docutils literal"><span class="pre">abstract-packet:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> reads the Green Book's
+inheritance example, whose abstract <tt class="docutils literal">MyPacket1</tt> &quot;constructs a packet
+with the three entries: ID, Length, and Volt&quot; (660.1-G-2, 4.3.4.9.5.3,
+p. 4-154): an abstract container or meta-command is a packet of its
+own entries, with its bases', as a concrete one is. The generated code
+has a packet for it, and it is a member of its kind, so that decoding
+may end at it; the run-time codec packs it, and unpacking it still
+classifies a packet as one of those derived from it, as it does an
+abstract one, the packet being the abstract container itself where
+none of theirs holds. Everything tcs-xtce asks of a concrete
+container or meta-command is then asked of it too, such as a value
+for each argument it sends (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>). It changes nothing of
+a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container
+(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), or of a <tt class="docutils literal">BlockMetaCommand</tt>'s step that names
+an abstract meta-command, which is refused under every resolution
+(<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).</p>
 </li>
 </ol>
 <ol class="arabic" start="79">
@@ -9364,6 +9436,21 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal">false</tt></td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">abstract-packet</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An abstract container or meta-command is no packet: the generated
+code has none for it, the run-time codec refuses to pack one, and
+decoding a packet whose deepest match is abstract fails with
+<tt class="docutils literal">NoMatch</tt> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>). No document is refused, as the
+readings differ only in what a program asks of it. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">pack</tt></td>
+<td>An abstract container or meta-command is a packet of its own
+entries, encoded and decoded as a concrete one is. Source: the
+Green Book, 4.3.4.9.5.3, p. 4-154.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10545,6 +10632,19 @@ calibrator. A value the encoding can't hold is refused.</td>
 16-bit <tt class="docutils literal">MILSTD_1750A</tt>, is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>).
 It is the only resolution, as no reasonable reading exists (see
 <a class="reference internal" href="#reading-contradictory-6">reading-contradictory-6</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-overflow</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A finite value that an IEEE 754 encoding narrower than a double
+would hold as an infinity is refused with <tt class="docutils literal">OutOfRange</tt> when it
+is encoded (<a class="reference external" href="xtce-issues.html#undefined-98">undefined 98</a>). No document is refused, as any such
+encoding may meet such a value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">ieee-overflow</span></tt></td>
+<td>It is encoded as the infinity of its sign, as IEEE 754 rounds it.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+IEEE 754.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">float-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

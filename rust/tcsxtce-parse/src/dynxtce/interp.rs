@@ -406,7 +406,7 @@ fn call_hook<'v, C, G: ?Sized + 'v, T>(
     with: impl FnOnce(C, &'v G, &Inputs<'_>) -> pk::Result<T>,
     plain: impl FnOnce(C) -> pk::Result<pk::Result<T>>,
 ) -> pk::Result<pk::Result<T>> {
-    let Some((hk, alg)) = given(h, vals)? else {
+    let (Some(hk), Some((_, alg))) = (h, given(h, vals)?) else {
         return plain(cx);
     };
     Ok(match pick(alg) {
@@ -418,7 +418,8 @@ fn call_hook<'v, C, G: ?Sized + 'v, T>(
 }
 
 /// Calls a custom algorithm's function with its inputs, once each value
-/// that must be there is.
+/// that must be there is, and each value set raw that an input reads the
+/// engineering value of has one.
 ///
 /// # Arguments
 ///
@@ -434,14 +435,17 @@ fn call_hook<'v, C, G: ?Sized + 'v, T>(
 /// # Errors
 ///
 /// Missing, if a value it reads that has no IncludeCondition isn't
-/// there; BadSize, if an element it reads isn't.
+/// there; BadSize, if an element it reads isn't; what [`eng_of_raw`]
+/// gives, if an input reads the engineering value of a value set raw
+/// that no engineering value of its type gives, which `vals` is told of
+/// (see [`Look::refuse`]).
 pub(crate) fn with_inputs<T>(
-    hook: &Hook,
+    hook: &Shared<Hook>,
     inputs: &[Input],
     vals: &dyn Look,
     f: impl FnOnce(&Inputs<'_>) -> T,
 ) -> pk::Result<T> {
-    for i in inputs {
+    for (n, i) in inputs.iter().enumerate() {
         let Input::Value(l, path, vt, raw) = i else {
             continue;
         };
@@ -450,12 +454,33 @@ pub(crate) fn with_inputs<T>(
         let v = if kept { vals.raw(l.id) } else { vals.val(l.id) };
         match v {
             Some(v) => {
-                compared(v, l.vt(), vt, kept, path)?;
+                let (x, t) = compared(v, l.vt(), vt, kept, path)?;
+                if kept {
+                    continue;
+                }
+                // The input reads the engineering value, which a raw
+                // value set must give: it is refused, not left out.
+                if let Err(why) = eng_of_raw(t, x, vals) {
+                    use crate::dynxtce::api::{
+                        scalar_offset, shown, slot_offset,
+                    };
+                    vals.refuse(RawFault {
+                        field: l.id,
+                        at: scalar_offset(l.vt(), path, true).unwrap_or(0),
+                        slot: slot_offset(l.vt(), path),
+                        hook: hook.index(),
+                        input: n,
+                        got: shown(Some(x)),
+                        why: why.clone(),
+                    });
+                    return Err(why);
+                }
             }
             None if l.optional => {}
             None => return Err(PacketError::Missing { field: F }),
         }
     }
+    let hook = hook.get(vals.recs());
     Ok(f(&Inputs::new(&hook.inputs, inputs, vals)))
 }
 
@@ -1683,6 +1708,10 @@ pub struct Rules {
     /// context whose criteria hold, and then to its default, as
     /// `context-alarms:fall-through` asks.
     pub fall_through_contexts: bool,
+    /// Whether a finite value too large for an IEEE 754 encoding is
+    /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
+    /// rather than refused as out of range (undefined 98).
+    pub ieee_overflow: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
@@ -2485,6 +2514,39 @@ pub trait Look {
     fn recs(&self) -> &Records {
         self.hooks().recs()
     }
+
+    /// Notes the first algorithm input packing refused, a value set raw
+    /// that no engineering value of its type gives, so that the error can
+    /// name the input and the value; values that keep no such note
+    /// forget it.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What was refused.
+    fn refuse(&self, f: RawFault) {
+        let _ = f;
+    }
+}
+
+/// An algorithm input that packing refused: it reads the engineering
+/// value of a value the program set raw, and no engineering value of the
+/// value's type gives that raw value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawFault {
+    /// The number of the Local of the field it read.
+    pub field: i64,
+    /// The place of the scalar it read among all the field's scalars.
+    pub at: usize,
+    /// Its place among the field's slots; `None` for a scalar with none.
+    pub slot: Option<usize>,
+    /// The index of the algorithm's hook among the model's hooks.
+    pub hook: usize,
+    /// The input's place among the algorithm's inputs, from 0.
+    pub input: usize,
+    /// The raw value.
+    pub got: crate::dynxtce::api::Shown,
+    /// Why no engineering value gives it.
+    pub why: PacketError,
 }
 
 /// The values of a packet being decoded or encoded, by the number of the
@@ -2510,6 +2572,10 @@ pub struct Values {
     /// [`Plan::rules`] says for the packet or value being decoded or
     /// encoded.
     rules: Rules,
+    /// The first algorithm input packing refused, as [`Look::refuse`]
+    /// notes it; set once, from a shared reference, and so a OnceLock,
+    /// which can be shared between threads.
+    refused: std::sync::OnceLock<RawFault>,
 }
 
 /// Copies storage, keeping the room each string, binary value and array
@@ -2727,6 +2793,7 @@ impl Values {
             has_raw,
             hooks: HookTable::default(),
             rules: Rules::default(),
+            refused: std::sync::OnceLock::new(),
         }
     }
 
@@ -2743,6 +2810,17 @@ impl Values {
     pub fn prepare(&mut self, h: &HookTable, rules: Rules) {
         self.hooks.copy(h);
         self.rules = rules;
+        self.refused.take();
+    }
+
+    /// Gives the first algorithm input packing refused since the values
+    /// were last readied.
+    ///
+    /// # Returns
+    ///
+    /// What was refused, or `None` if nothing was.
+    pub(crate) fn refused(&self) -> Option<&RawFault> {
+        self.refused.get()
     }
 
     /// Takes a value's storage out, to fill it in place.
@@ -2924,6 +3002,11 @@ impl Look for Values {
     fn rules(&self) -> Rules {
         self.rules
     }
+
+    fn refuse(&self, f: RawFault) {
+        // Only the first is kept: it stopped packing.
+        let _ = self.refused.set(f);
+    }
 }
 
 /// Values with one more: the copy of a repeated container that its own
@@ -2962,6 +3045,10 @@ impl Look for With<'_> {
 
     fn rules(&self) -> Rules {
         self.base.rules()
+    }
+
+    fn refuse(&self, f: RawFault) {
+        self.base.refuse(f)
     }
 }
 
@@ -3086,6 +3173,10 @@ fn holds(op: &str, o: Option<std::cmp::Ordering>) -> bool {
 ///
 /// How the value compares with it.
 fn cmp_lit(v: &Val, vt: &VType, lit: &Lit) -> Option<std::cmp::Ordering> {
+    // No arm takes Val::RawInt or Val::RawU128, a raw value the program
+    // set, and none needs to: a comparison of a raw value reads the raw
+    // value encoding keeps, which kept_raw has made an Int (or a wide
+    // Big), and one of the engineering value reads it through eng_view.
     match (v, lit) {
         (Val::Big(a) | Val::RawBig(a), Lit::Int(b)) => {
             Some(crate::dynxtce::wide::cmp_big(a, b))
@@ -3108,9 +3199,7 @@ fn cmp_lit(v: &Val, vt: &VType, lit: &Lit) -> Option<std::cmp::Ordering> {
             }),
         },
         (Val::Float(a), Lit::Float(b)) => a.partial_cmp(b),
-        (Val::Float(a), Lit::Int(b)) => {
-            a.partial_cmp(&b.to_f64().unwrap_or(f64::NAN))
-        }
+        (Val::Float(a), Lit::Int(b)) => crate::model::cmp_float_int(*a, b),
         (Val::Bool(a), Lit::Bool(b)) => a.partial_cmp(b),
         (Val::Str(a), Lit::Str(b)) => a.as_str().partial_cmp(b.as_str()),
         (Val::Bytes(a), Lit::Bytes(b)) => a.partial_cmp(b),
@@ -3330,8 +3419,7 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
             let f = vals.hooks().get(c.hook.get(vals.recs()))?;
             match f {
                 Algorithm::Criterion(f) => {
-                    let h = c.hook.get(vals.recs());
-                    with_inputs(h, &c.inputs, vals, |x| f(x))
+                    with_inputs(&c.hook, &c.inputs, vals, |x| f(x))
                 }
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
@@ -3800,6 +3888,10 @@ pub struct Plan {
     /// value's Local and the condition's first criterion (see
     /// [`term_key`]).
     excluded_ids: HashMap<(i64, (u8, usize)), u32>,
+    /// The numbers of the names of each custom algorithm's inputs, as
+    /// `input NAME of the algorithm ALGORITHM`, in order, by the index of
+    /// its hook among the model's hooks, for a refused input.
+    input_ids: HashMap<usize, Vec<u32>>,
     /// Whether decoding checks that the bits no entry occupies are zero,
     /// as `--resolve-open unused-bits:must-be-zero` asks.
     pub check_unused: bool,
@@ -3974,6 +4066,7 @@ impl Plan {
             mismatch_ids: HashMap::new(),
             criteria_ids: HashMap::new(),
             excluded_ids: HashMap::new(),
+            input_ids: HashMap::new(),
             check_unused: false,
             check_fixed: false,
             check_excluded: true,
@@ -3996,7 +4089,19 @@ impl Plan {
             arms: Vec::new(),
         };
         for h in hooks {
-            p.register(&h.get(recs).name);
+            let hk = h.get(recs);
+            p.register(&hk.name);
+            let ids = hk
+                .inputs
+                .iter()
+                .map(|i| {
+                    p.register(&format!(
+                        "input {} of the algorithm {}",
+                        i.name, hk.name
+                    ))
+                })
+                .collect();
+            p.input_ids.insert(h.index(), ids);
         }
         for n in nodes {
             let m = n.get(recs);
@@ -4021,16 +4126,9 @@ impl Plan {
                     .map(|w| p.register(&format!("{at}{w}"))),
                 all: unsupported(n, recs)
                     .map(|w| p.register(&format!("{at}{w}"))),
-                abstract_: m.abstract_.then(|| {
-                    p.register(&format!(
-                        "{} is abstract, and tcs-xtce packs no abstract \
-                         container or meta-command, as the XTCE schema \
-                         says one is never made a packet of its own \
-                         (contradictory 61 in tcs-xtce's XTCE issues): \
-                         pack one derived from it instead",
-                        m.key
-                    ))
-                }),
+                abstract_: m
+                    .abstract_
+                    .then(|| p.register(&abstract_refusal(&m.key))),
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
@@ -4263,6 +4361,26 @@ impl Plan {
             .and_then(|t| self.excluded_ids.get(&(l.id, term_key(t))))
             .copied()
             .unwrap_or_else(|| self.name_id(&l.name))
+    }
+
+    /// Gives the number of the name of a custom algorithm's input, as
+    /// [`Plan::name`] gives it.
+    ///
+    /// # Arguments
+    ///
+    /// * `hook`  - The index of the algorithm's hook among the model's
+    ///             hooks.
+    /// * `input` - The input's place among its inputs, from 0.
+    ///
+    /// # Returns
+    ///
+    /// The number; 0, which names "?", for an input not known.
+    pub(crate) fn input_id(&self, hook: usize, input: usize) -> u32 {
+        self.input_ids
+            .get(&hook)
+            .and_then(|ids| ids.get(input))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Numbers the name of a container's criteria as written, as
@@ -4610,6 +4728,28 @@ impl Plan {
     pub fn abstract_reason(&self, n: &Shared<Node>) -> Option<u32> {
         self.info(n).abstract_
     }
+}
+
+/// Words the refusal to pack an abstract container or meta-command as a
+/// packet of its own, as `--resolve-open abstract-packet:reject` refuses
+/// it (contradictory 61), naming the resolution that packs it.
+///
+/// # Arguments
+///
+/// * `key` - The container's or meta-command's key.
+///
+/// # Returns
+///
+/// The message.
+pub(crate) fn abstract_refusal(key: &str) -> String {
+    format!(
+        "{key} is abstract, and by default tcs-xtce packs no abstract \
+         container or meta-command, as the XTCE schema says one is never \
+         made a packet of its own, though the Green Book's inheritance \
+         example makes one (contradictory 61 in tcs-xtce's XTCE issues): \
+         pack one derived from it instead, or give --resolve-open \
+         abstract-packet:pack to pack it as a packet of its own entries"
+    )
 }
 
 /// Storage that decoding and encoding reuse, made once from a plan: the
@@ -6063,6 +6203,10 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
     if vt.valid.is_empty() || !(vt.kind == "int" || vt.kind == "float") {
         return Ok(());
     }
+    // Whole bounds come only from an integer type's ValidRange (a float
+    // type's are xs:double, Num::Float), whose values aren't floats; and
+    // they are at most 128 bits, far inside a double's range. to_f64
+    // never fails, so the NaN is never used.
     let num = |n: &Num| match n {
         Num::Int(i) => i.to_f64().unwrap_or(f64::NAN),
         Num::Float(x) => *x,
@@ -6131,7 +6275,7 @@ fn write_val(
     | Val::RawFloat(_) = v
     {
         // Written as it is, checked against its encoding only.
-        return write_raw(w, vt, v);
+        return write_raw(w, vt, v, vals.rules());
     }
     check_valid(vt, v)?;
     check_chars(vt, v)?;
@@ -6167,15 +6311,22 @@ pub(crate) fn write_value(
 ///
 /// # Arguments
 ///
-/// * `w`  - The writer.
-/// * `vt` - The value's type.
-/// * `v`  - The raw value: `RawInt`, `RawBig` or `RawU128` for an integer
-///          encoding, `RawFloat` for a float encoding.
+/// * `w`     - The writer.
+/// * `vt`    - The value's type.
+/// * `v`     - The raw value: `RawInt`, `RawBig` or `RawU128` for an
+///             integer encoding, `RawFloat` for a float encoding.
+/// * `rules` - The rules, which say whether a float too large for its
+///             encoding is refused (undefined 98).
 ///
 /// # Errors
 ///
 /// OutOfRange, if the encoding can't hold it.
-fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
+fn write_raw(
+    w: &mut BitWriter<'_>,
+    vt: &VType,
+    v: &Val,
+    rules: Rules,
+) -> pk::Result<()> {
     let bad = PacketError::OutOfRange { field: F };
     let int = match v {
         Val::RawInt(x) => Some(crate::dynxtce::wide::from_i128(*x)),
@@ -6220,6 +6371,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
             Ok(())
         }
         (Encoding::Float(e), _, Val::RawFloat(x)) => {
+            fit(e, *x, rules)?;
             let raw = if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
                 pk::float_to_raw(*x, e.bits as u32) as u128
             } else {
@@ -6409,6 +6561,26 @@ fn float_bits(e: &crate::model::FloatEnc, y: f64) -> pk::Result<u128> {
     }
     let r = pk::float_encode(float_format(&e.fmt), e.bits as u32, y, F)?;
     Ok(if e.bits > 64 { r } else { r as u64 as u128 })
+}
+
+/// Refuses a finite raw value that an IEEE 754 encoding would hold as an
+/// infinity, unless `--resolve-open float-overflow:ieee-overflow` lets it
+/// round so (undefined 98).
+///
+/// # Arguments
+///
+/// * `e`     - The encoding.
+/// * `y`     - The raw value.
+/// * `rules` - The rules, which say whether it is refused.
+///
+/// # Errors
+///
+/// OutOfRange, if it is refused.
+fn fit(e: &crate::model::FloatEnc, y: f64, rules: Rules) -> pk::Result<()> {
+    if e.fmt == "IEEE754" && !rules.ieee_overflow {
+        pk::float_fit(y, e.bits as u32, F)?;
+    }
+    Ok(())
 }
 
 /// Gives the value a float encoding holds for a raw value: the raw value
@@ -6604,7 +6776,9 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
             )))
         }
         (Encoding::Float(e), Val::Float(x)) => {
-            let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
+            let y = uncalibrate(vt, *x, vals)?;
+            fit(e, y, vals.rules())?;
+            let raw = float_bits(e, y)?;
             Ok(KeptRaw::Val(Val::Float(float_value(e, raw)?)))
         }
         _ => Err(PacketError::OutOfRange { field: F }),
@@ -6951,7 +7125,9 @@ fn write_plain(
             Ok(())
         }
         (Encoding::Float(e), Val::Float(x)) => {
-            let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
+            let y = uncalibrate(vt, *x, vals)?;
+            fit(e, y, vals.rules())?;
+            let raw = float_bits(e, y)?;
             raw_write(w, e.bits, &e.order, e.lsb, raw)?;
             Ok(())
         }
@@ -7866,6 +8042,10 @@ pub fn encode<'b>(
 /// * `lit` - The literal.
 pub fn lit_assign(dst: &mut Val, vt: &VType, lit: &Lit) {
     match (vt.kind.as_str(), lit) {
+        // Never reached from a mission: a float type's literals are
+        // Lit::Float wherever tcs-xtce makes them (criteria::literal, the
+        // JSON and text readers). to_f64 never fails, so the NaN is never
+        // used; it gives the nearest double, as a float holds any number.
         ("float", Lit::Int(i)) => {
             *dst = Val::Float(i.to_f64().unwrap_or(f64::NAN))
         }
@@ -8043,4 +8223,53 @@ pub fn describe_packet(d: &Decoded, ws: &Workspace) -> String {
     }
     out.push('}');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use num_bigint::BigInt;
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    /// Compares a float value with a whole literal, as a comparison would.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The float.
+    /// * `b` - The literal's integer.
+    ///
+    /// # Returns
+    ///
+    /// How the value compares with the literal.
+    fn cmp(a: f64, b: BigInt) -> Option<std::cmp::Ordering> {
+        let enc = Encoding::Int(crate::model::IntEnc {
+            bits: 64,
+            encoding: "unsigned".into(),
+            order: Order::Be,
+            lsb: false,
+        });
+        let vt = VType::new("/S/T", "T", "int", enc);
+        cmp_lit(&Val::Float(a), &vt, &Lit::Int(b))
+    }
+
+    #[test]
+    fn a_float_compares_with_a_whole_literal_exactly() {
+        // 2^53 + 1 is no double: rounded to one it equalled 2^53.
+        let two53 = BigInt::from(1u64 << 53);
+        assert_eq!(cmp(9007199254740992.0, &two53 + 1), Some(Less));
+        assert_eq!(cmp(9007199254740992.0, two53.clone()), Some(Equal));
+        assert_eq!(cmp(9007199254740992.0, &two53 - 1), Some(Greater));
+        // An infinity is beyond every integer, even one past a double's
+        // range, which rounded to an infinity too.
+        let huge = BigInt::from(10).pow(400);
+        assert_eq!(cmp(f64::INFINITY, huge.clone()), Some(Greater));
+        assert_eq!(cmp(f64::NEG_INFINITY, -huge.clone()), Some(Less));
+        assert_eq!(cmp(f64::MAX, huge), Some(Less));
+        // The fraction decides between a float and its whole part.
+        assert_eq!(cmp(2.5, BigInt::from(2)), Some(Greater));
+        assert_eq!(cmp(-2.5, BigInt::from(-2)), Some(Less));
+        assert_eq!(cmp(-0.5, BigInt::from(0)), Some(Less));
+        assert_eq!(cmp(-0.0, BigInt::from(0)), Some(Equal));
+        assert_eq!(cmp(f64::NAN, BigInt::from(0)), None);
+    }
 }

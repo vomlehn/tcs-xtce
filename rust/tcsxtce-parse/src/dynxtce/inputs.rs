@@ -5,7 +5,7 @@
 
 use crate::dynxtce::api::{typed_datum, Datum};
 use crate::dynxtce::enum_label;
-use crate::dynxtce::interp::{compared, reach, Look, Val};
+use crate::dynxtce::interp::{compared, eng_of_raw, reach, Look, Val};
 use crate::model::{Encoding, HookInput, Input, Local, RawInput, VType};
 
 /// The inputs of one call of a custom algorithm's function, in its
@@ -175,7 +175,9 @@ impl<'a> Inputs<'a> {
     }
 
     /// Gives a view of what an input holds, which reaches into an array's
-    /// elements and an aggregate's members.
+    /// elements and an aggregate's members. A value a program set raw is
+    /// seen as the engineering value decoding its bits would give, unless
+    /// the input reads the raw value.
     ///
     /// # Arguments
     ///
@@ -183,7 +185,10 @@ impl<'a> Inputs<'a> {
     ///
     /// # Returns
     ///
-    /// The view, or `None` if the input is absent or past the last one.
+    /// The view, or `None` if the input is absent or past the last one,
+    /// or is a value set raw that no engineering value of its type gives,
+    /// such as one a calibrated integer type can't hold, which packing
+    /// refuses before the algorithm is called.
     pub fn view(&self, i: usize) -> Option<InputView<'a>> {
         match self.inputs.get(i)? {
             Input::Const(text) => Some(InputView {
@@ -199,7 +204,17 @@ impl<'a> Inputs<'a> {
                     }
                     _ => {
                         let v = vals.val(l.id)?;
-                        reach(v, l.vt(), path).ok()?
+                        let (v, t) = reach(v, l.vt(), path).ok()?;
+                        // A raw value a program set is read as the
+                        // engineering value decoding its bits would give,
+                        // as everything else that reads it while packing
+                        // reads it.
+                        if let Some(e) = eng_of_raw(t, v, vals).ok()? {
+                            return Some(InputView {
+                                held: Held::Eng(eng_datum(&e, t)?, t),
+                            });
+                        }
+                        (v, t)
                     }
                 };
                 let held = match (raw, v) {
@@ -219,11 +234,40 @@ impl<'a> Inputs<'a> {
     }
 }
 
+/// Gives the datum of an engineering value made from a raw value, which
+/// is a single number, enumeration value or boolean and so borrows
+/// nothing.
+///
+/// # Arguments
+///
+/// * `v` - The engineering value, as [`eng_of_raw`] gives it.
+/// * `t` - Its type, which says whether a float is a time.
+///
+/// # Returns
+///
+/// The datum, or `None` for a value of another kind, which
+/// [`eng_of_raw`] doesn't give.
+fn eng_datum(v: &Val, t: &VType) -> Option<Datum<'static>> {
+    Some(match v {
+        Val::Int(i) => Datum::Int(*i),
+        Val::Float(x) if crate::dynxtce::time_kind(t).is_some() => {
+            Datum::Time(*x)
+        }
+        Val::Float(x) => Datum::Float(*x),
+        Val::Enum(i) => Datum::Enum(*i as i128),
+        Val::Bool(b) => Datum::Bool(*b),
+        _ => return None,
+    })
+}
+
 /// What an [`InputView`] sees.
 #[derive(Debug, Clone, Copy)]
 enum Held<'a> {
     /// A value of the packet and its type.
     Val(&'a Val, &'a VType),
+    /// The engineering value of a raw value a program set, which decoding
+    /// its bits would give, and its type.
+    Eng(Datum<'static>, &'a VType),
     /// Text: a Constant's, or a boolean's raw value held as text.
     Text(&'a str),
     /// The raw value of a string held as binary data.
@@ -249,6 +293,7 @@ impl<'a> InputView<'a> {
         match self.held {
             Held::Text(s) => Some(Datum::Str(s)),
             Held::Bytes(b) => Some(Datum::Binary(b)),
+            Held::Eng(d, _) => Some(d),
             Held::Val(Val::Agg(_) | Val::Arr(..), _) => None,
             Held::Val(v, t) => Some(typed_datum(v, t)),
         }
@@ -266,6 +311,9 @@ impl<'a> InputView<'a> {
                 Datum::Enum(i) => enum_label(t, i),
                 _ => None,
             },
+            Held::Eng(Datum::Enum(i), t) if t.kind == "enum" => {
+                enum_label(t, i)
+            }
             _ => None,
         }
     }

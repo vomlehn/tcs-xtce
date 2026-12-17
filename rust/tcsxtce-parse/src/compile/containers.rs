@@ -3954,13 +3954,17 @@ impl<'a> Compiler<'a> {
         // tc_containers holds telemetry's containers as well as those of
         // CommandContainerSets.
         let (path, sc) = self.tc_containers.get(key).unwrap().clone();
+        let pack = self.resolve.is("abstract-packet", "pack");
         let node = Shared::new(
             &mut self.recs,
             Node {
                 kind: "tm".into(),
                 key: qname(key),
                 name: sc.name.clone(),
-                abstract_: sc.abstract_.unwrap_or(false),
+                // Under abstract-packet:pack an abstract one is a packet
+                // of its own entries, so concrete from here on.
+                abstract_: sc.abstract_.unwrap_or(false) && !pack,
+                abstract_packet: sc.abstract_.unwrap_or(false) && pack,
                 building: true,
                 ..Node::default()
             },

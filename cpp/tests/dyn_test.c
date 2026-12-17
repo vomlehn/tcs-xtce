@@ -1752,11 +1752,8 @@ static void run_given(const char *dir)
 /** The kind of U's value that peek was given, or -1 before it is. */
 static int peeked_kind = -1;
 
-/** The bytes of U's value that peek was given. */
-static uint8_t peeked[32];
-
-/** How many bytes of U's value peek was given. */
-static size_t peeked_len;
+/** The float U's value was, if peek was given a float. */
+static double peeked_f;
 
 /** Keeps the value of U it is given, its only input, and gives the
  * checksum 7: Peek.
@@ -1783,11 +1780,9 @@ static uint64_t peek(void *ctx, const xtce_dyn_inputs *in,
 	(void)end;
 	if (xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has).status
 		    == XTCE_DYN_STATUS_OK
-	    && has && d.len <= sizeof peeked) {
+	    && has) {
 		peeked_kind = (int)d.kind;
-		if (d.len != 0)
-			memcpy(peeked, d.bytes, d.len);
-		peeked_len = d.len;
+		peeked_f = d.f;
 	}
 	return 7;
 }
@@ -1813,9 +1808,10 @@ static int is_2_127_plus_5(int kind, const uint8_t *bytes, size_t len)
 }
 
 /** Checks that a raw value of 2^127 or more, for U, a float halved from
- * a 128-bit unsigned encoding, is packed as it is, is given whole to
- * Peek, the custom algorithm of P's checksum S, while P is packed, and
- * is given back after packing and after unpacking. */
+ * a 128-bit unsigned encoding, is packed as it is, is given as its
+ * engineering value to Peek, the custom algorithm of P's checksum S,
+ * while P is packed, and is given back whole after packing and after
+ * unpacking. */
 static void run_raw_u128(void)
 {
 	static const char doc[] =
@@ -1879,8 +1875,10 @@ static void run_raw_u128(void)
 	      && out.len == sizeof want
 	      && memcmp(out.ptr, want, sizeof want) == 0,
 	      "U's raw value 2^127 + 5 packed as it is");
-	check(is_2_127_plus_5(peeked_kind, peeked, peeked_len),
-	      "Peek given U's raw value 2^127 + 5 whole");
+	/* Peek reads U's engineering value, as decoding gives it: half of
+	 * 2^127 + 5, which is 2^126 as a double. */
+	check(peeked_kind == XTCE_DYN_KIND_FLOAT && peeked_f == 0x1p126,
+	      "Peek given U's engineering value, 2^126");
 	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
 		 "get U's raw value")
 	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
@@ -1894,6 +1892,79 @@ static void run_raw_u128(void)
 	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
 	      "U's raw value given back after unpacking");
 	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks that packing fails where Peek's input reads the engineering
+ * value of U, set raw to 100, which calibrates to 1000, more than U's
+ * 8-bit unsigned type holds: the result names U, its raw value and the
+ * input. */
+static void run_raw_input_refused(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"UT\" signed=\"false\""
+		" sizeInBits=\"8\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"><DefaultCalibrator>"
+		"<PolynomialCalibrator>"
+		"<Term coefficient=\"10\" exponent=\"1\"/>"
+		"</PolynomialCalibrator></DefaultCalibrator>"
+		"</IntegerDataEncoding></IntegerParameterType>"
+		"<IntegerParameterType name=\"ST\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"U\" parameterTypeRef=\"UT\"/>"
+		"<Parameter name=\"S\" parameterTypeRef=\"ST\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<BinaryEncoding><ErrorDetectCorrect>"
+		"<Checksum name=\"custom\" parameterRef=\"S\">"
+		"<InputAlgorithm name=\"Peek\"><InputSet>"
+		"<InputParameterInstanceRef parameterRef=\"U\""
+		" inputName=\"u\"/></InputSet></InputAlgorithm></Checksum>"
+		"</ErrorDetectCorrect></BinaryEncoding><EntryList>"
+		"<ParameterRefEntry parameterRef=\"U\"/>"
+		"<ParameterRefEntry parameterRef=\"S\"/></EntryList>"
+		"</SequenceContainer></ContainerSet></TelemetryMetaData>"
+		"</SpaceSystem>";
+	static const char said[] =
+		"/Sat/U is set raw, to 100, which gives no engineering value "
+		"of its type";
+	xtce_dyn_document docs[1];
+	xtce_bytes_ref out;
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node p;
+	xtce_dyn_slot u;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	char text[1024];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "calibrated-rounding:half-up",
+					       &m, NULL),
+		NULL, "read the tenfold U mission"))
+		return;
+	ok(xtce_dyn_set_checksum_in(m, "Peek", peek, NULL, NULL, NULL, 0,
+				    NULL), m, "Peek");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL), m, "P");
+	ok(xtce_dyn_entry(m, p, "U", &u, NULL, 0, NULL), m, "U");
+	d.kind = XTCE_DYN_KIND_INT;
+	d.i = 100;
+	ok(xtce_dyn_store_set_raw(m, store, u, &d), m, "set U's raw 100");
+	r = xtce_dyn_pack(m, p, store, &out);
+	xtce_dyn_describe(&r, m, text, sizeof text);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.error == XTCE_DYN_ERROR_RAW_INPUT
+	      && r.got_kind == XTCE_DYN_GOT_INT && r.got_i == 100
+	      && strncmp(text, said, sizeof said - 1) == 0
+	      && strstr(text, "but input u of the algorithm Peek reads its "
+			      "engineering value") != NULL,
+	      text);
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
 }
@@ -3407,6 +3478,7 @@ int main(int argc, char **argv)
 	run_constants(m);
 	run_given(argv[1]);
 	run_raw_u128();
+	run_raw_input_refused();
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

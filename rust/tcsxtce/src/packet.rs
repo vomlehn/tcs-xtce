@@ -3608,6 +3608,33 @@ pub fn float_to_raw(v: f64, bits: u32) -> u64 {
     }
 }
 
+/// Refuses a finite value that an IEEE 754 encoding would hold as an
+/// infinity, as `--resolve-open float-overflow:reject` refuses it
+/// (undefined 98): too large for the encoding, it would otherwise round
+/// to infinity, and its value would be lost.
+///
+/// # Arguments
+///
+/// * `x`     - The value, as it is to be encoded: after any calibrator
+///             is inverted.
+/// * `bits`  - The IEEE encoding's size in bits.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The value, unchanged.
+///
+/// # Errors
+///
+/// `OutOfRange`, if `x` is finite and the encoding holds it as an
+/// infinity.
+pub fn float_fit(x: f64, bits: u32, field: &'static str) -> Result<f64> {
+    if x.is_finite() && ieee_decode(ieee_encode(x, bits), bits).is_infinite() {
+        return Err(PacketError::OutOfRange { field });
+    }
+    Ok(x)
+}
+
 /// A floating-point encoding of XTCE's `FloatDataEncoding`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -8736,6 +8763,33 @@ mod tests {
         assert_eq!(float_to_raw(3.402_823_567_797_336_6e38, 32), 0x7f80_0000);
         assert_eq!(float_to_raw(1e39, 32), 0x7f80_0000);
         assert_eq!(float_to_raw(-1e39, 32), 0xff80_0000);
+    }
+
+    #[test]
+    fn float_fit_refuses_only_what_rounds_to_infinity() {
+        // A binary32 rounds to infinity from 2**128 - 2**103, half an ulp
+        // above its largest value, ties to even; below, to that value.
+        let edge = 2f64.powi(128) - 2f64.powi(103);
+        let below = edge - 2f64.powi(76);
+        assert_eq!(float_fit(below, 32, "F"), Ok(below));
+        assert_eq!(float_fit(-below, 32, "F"), Ok(-below));
+        for x in [edge, -edge, 1e300] {
+            assert_eq!(
+                float_fit(x, 32, "F"),
+                Err(PacketError::OutOfRange { field: "F" }),
+                "{x}"
+            );
+        }
+        // A binary16's largest is 65504, and 65520 rounds to infinity.
+        assert_eq!(float_fit(65519.0, 16, "F"), Ok(65519.0));
+        assert!(float_fit(65520.0, 16, "F").is_err());
+        // Infinities and NaN are no overflow, and a double never is.
+        for x in [f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(float_fit(x, 32, "F"), Ok(x));
+        }
+        assert!(float_fit(f64::NAN, 32, "F").unwrap().is_nan());
+        assert_eq!(float_fit(f64::MAX, 64, "F"), Ok(f64::MAX));
+        assert_eq!(float_fit(f64::MAX, 80, "F"), Ok(f64::MAX));
     }
 
     #[test]

@@ -731,6 +731,28 @@ fn float_to_raw(v: f64, bits: u32) -> u64 {
     pk::float_to_raw(v, bits)
 }
 
+/// Refuses a finite value that an IEEE 754 encoding would hold as an
+/// infinity, as `--resolve-open float-overflow:reject` refuses it.
+///
+/// # Arguments
+///
+/// * `x`     - The value, as it is to be encoded.
+/// * `bits`  - The IEEE encoding's size in bits.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The value, unchanged.
+///
+/// # Errors
+///
+/// `PacketError` `OutOfRange`, if `x` is finite and the encoding holds it
+/// as an infinity.
+#[pyfunction]
+fn float_fit(x: f64, bits: u32, field: &Bound<'_, PyAny>) -> PyResult<f64> {
+    pk::float_fit(x, bits, F).or_raise(field)
+}
+
 /// Looks up a float encoding by its name.
 ///
 /// # Arguments
@@ -951,6 +973,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(round_to_int, m)?)?;
     m.add_function(wrap_pyfunction!(float_from_raw, m)?)?;
     m.add_function(wrap_pyfunction!(float_to_raw, m)?)?;
+    m.add_function(wrap_pyfunction!(float_fit, m)?)?;
     m.add_function(wrap_pyfunction!(float_decode, m)?)?;
     m.add_function(wrap_pyfunction!(float_encode, m)?)?;
     m.add_function(wrap_pyfunction!(int_from_text, m)?)?;

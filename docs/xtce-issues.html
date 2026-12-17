@@ -1060,6 +1060,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-97">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-98">98</a></td>
+<td>A float value too large for its encoding</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-98">reading</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-99">99</a></td>
 <td>A number too large for a double</td>
 <td>Types and encodings</td>
@@ -2879,6 +2884,38 @@ specified spline will be extrapolated&quot;, nothing on false.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-96">undefined 96 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-98-a-float-value-too-large-for-its-encoding">
+<span id="undefined-98"></span><h3>Undefined 98: A float value too large for its encoding</h3>
+<p>A <tt class="docutils literal">FloatDataEncoding</tt> gives a float's format and size, IEEE 754 by
+default, and nothing says what an encoder does with a value too large
+for it, such as 1e300 for a 32-bit IEEE 754 encoding: whether it is
+refused, or encoded as IEEE 754's rounding gives it, an infinity, which
+loses the value. The formats other than IEEE 754 have no infinity, and
+can only refuse it. No document can be refused for it, as any IEEE 754
+encoding narrower than a double may meet such a value: the readings
+differ only in the values a program gives.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7, says only that <tt class="docutils literal">FloatDataEncoding</tt> &quot;specifies the bit order,
+size in bits, the encoding&quot;.</li>
+<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">FloatDataEncodingType</tt> (line 4046),
+its <tt class="docutils literal">encoding</tt> (line 4064), &quot;IEEE754_1985&quot; by default, and its
+<tt class="docutils literal">sizeInBits</tt> (line 4069).</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.1, p. 7, as in 1.3.</li>
+<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">FloatDataEncodingType</tt> (line 3810),
+its <tt class="docutils literal">encoding</tt> (line 3828) and <tt class="docutils literal">sizeInBits</tt> (line 3833).</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 8, as in 1.3.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">FloatDataEncodingType</tt> (line 2203),
+its <tt class="docutils literal">encoding</tt> (line 2222) and <tt class="docutils literal">sizeInBits</tt> (line 2230).</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.7, &quot;FloatDataEncoding Element&quot;,
+pp. 4-33 and 4-34, lists the formats and sizes, and says nothing of a
+value too large for them.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-98">undefined 98 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-99-a-number-too-large-for-a-double">
 <span id="undefined-99"></span><h3>Undefined 99: A number too large for a double</h3>

@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 178] = [
+pub const ISSUES: [Issue; 180] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -97,6 +97,11 @@ pub const ISSUES: [Issue; 178] = [
         &["reject", "absent-lowest", "false"],
         &["absent-lowest"],
     ),
+    // An abstract container or meta-command packed or unpacked as a packet
+    // of its own (contradictory 61): refused at run time, as tcs-xtce 0
+    // did, as the schema says one is never instantiated; or a packet of
+    // its own entries, as the Green Book's inheritance example makes one.
+    issue("abstract-packet", &["reject", "pack"]),
     // An aggregate's member of an array type, which the schema allows
     // and MemberType's documentation says is "not supported"
     // (contradictory 77): refused, as tcs-xtce 0 did, or laid out packed,
@@ -496,6 +501,16 @@ pub const ISSUES: [Issue; 178] = [
     // A float format's size that no XTCE document lays out, such as a
     // 16-bit MILSTD_1750A (contradictory 6): refused, the only reading.
     issue("float-format-size", &["reject"]),
+    // A finite value too large for an IEEE 754 encoding narrower than a
+    // double (undefined 98): refused at run time, when it is encoded, as
+    // out of range, or held as an infinity, as IEEE 754 rounds it and
+    // tcs-xtce 0 encoded it. No document is refused, as any such encoding
+    // may meet such a value.
+    was(
+        "float-overflow",
+        &["reject", "ieee-overflow"],
+        &["ieee-overflow"],
+    ),
     // A float size the 1.3 schema says is only valid for other formats,
     // such as a 16-bit TI or a 128-bit IBM float (contradictory 6):
     // refused, or taken as the Green Book, which lists every size for
@@ -1991,7 +2006,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 85] = [
+    const OLD_DEFAULTS: [(&str, &str); 86] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2037,6 +2052,7 @@ mod tests {
         ("fixed-value-check", "ignore"),
         ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
+        ("float-overflow", "ieee-overflow"),
         ("included-assignment", "checked"),
         ("instance-past", "in-packet"),
         ("instance-zero", "last"),

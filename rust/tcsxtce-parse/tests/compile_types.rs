@@ -978,6 +978,79 @@ fn values_in_xtces_forms() {
 }
 
 #[test]
+fn times_too_large_say_so() {
+    // tcs-xtce holds a time's whole seconds below 2^63, a limitation of
+    // its own; a duration or date and time past that is refused as too
+    // large, naming the limit, not as a value that doesn't fit its type.
+    // A duration's seconds count too: a long run of them once read as an
+    // infinity.
+    let text = mission(FORMS, "");
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    c.resolve = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    let mut value = |t: &str, v: &str| {
+        let key = vec!["Sat".to_string(), t.to_string()];
+        let vt = c.vtype(&key, TypeTable::Param).unwrap();
+        let vx = ValueRules {
+            leap: &c.leap,
+            resolve: &c.resolve,
+        };
+        literal(&vt, v, false, "here", vx)
+    };
+    let most = "PT9223372036854775807S";
+    assert_eq!(value("R", most).unwrap(), Lit::Float(9223372036854775807.0));
+    let nines = format!("PT{}S", "9".repeat(400));
+    let big = [
+        (
+            "R",
+            "PT9223372036854775808S".to_string(),
+            "a duration of 9223372036854775808 seconds",
+        ),
+        (
+            "R",
+            "-PT9223372036854775808.5S".to_string(),
+            "a duration of -9223372036854775808 seconds",
+        ),
+        (
+            "R",
+            "P100000000000000000000000Y".to_string(),
+            "a duration of 3155695200000000000000000000000 seconds",
+        ),
+        (
+            "R",
+            "P292277024627Y".to_string(),
+            "a duration of 9223372036857056904 seconds",
+        ),
+        ("R", nines.clone(), "a duration of 999"),
+        (
+            "Unix",
+            "300000000000-01-01T00:00:00Z".to_string(),
+            "a date and time 9467085537832780800 seconds from the epoch \
+             of type /Sat/Unix",
+        ),
+        (
+            "Unix",
+            format!("-{}-01-01T00:00:00Z", "1".repeat(31)),
+            "a date and time whose year has more than 30 digits",
+        ),
+    ];
+    for (t, v, found) in big {
+        let want = format!("here: value '{v}' is {found}");
+        let limit = "which is too large: tcs-xtce takes a time's value only \
+                     within 9223372036854775807 seconds (2^63 - 1, about 292 \
+                     billion years) of zero or of its epoch, a limitation of \
+                     its own; write ";
+        match value(t, &v) {
+            Ok(got) => panic!("{v}: gave {got:?}"),
+            Err(e) => assert!(
+                e.message().starts_with(&want) && e.message().contains(limit),
+                "{v}: {e} does not say {want:?} and {limit:?}"
+            ),
+        }
+    }
+}
+
+#[test]
 fn prefixed_integers_follow_integer_prefix() {
     // Contradictory 46: XTCE 1.3 says an integer "is base 10 form", and
     // XTCE 1.1 and 1.2 allowed 0x, 0o and 0b. integer-prefix:reject
@@ -1614,28 +1687,32 @@ fn relative_initial(d: &str) -> String {
 fn duration_seconds_too_large_for_a_double_are_refused() {
     // An xs:duration's seconds are an xs:decimal, which is exact and has
     // no infinity; written with 400 digits they are beyond any double,
-    // and were read as an infinity.
+    // and were read as an infinity. They are past tcs-xtce's limit on a
+    // time, 2^63 seconds, too, which refuses them first.
     let big = format!("1{}", "0".repeat(400));
     for secs in [big.clone(), format!("{big}.5"), format!("{big}.")] {
         let d = format!("PT{secs}S");
-        let why = invalid(&relative_initial(&d));
+        let why = unsupported(&relative_initial(&d));
         assert!(
-            why.contains(&format!("the seconds of duration '{d}' is '{secs}'"))
-                && why.contains("too large to hold as a 64-bit float"),
+            why.contains(&format!(
+                "value '{d}' is a duration of {big} seconds"
+            )) && why.contains("which is too large: tcs-xtce takes a time's"),
             "{why}"
         );
         let neg = format!("-{d}");
-        let why = invalid(&relative_initial(&neg));
-        assert!(why.contains("too large to hold as a 64-bit float"), "{why}");
+        let why = unsupported(&relative_initial(&neg));
+        assert!(
+            why.contains(&format!("a duration of -{big} seconds")),
+            "{why}"
+        );
     }
-    // Ordinary seconds still read, the largest a double holds among them.
-    let max = format!("{:.0}", f64::MAX);
+    // Ordinary seconds still read, the most the limit allows among them.
     for (d, want) in [
         ("PT1.5S", 1.5),
         ("PT.25S", 0.25),
         ("PT5.S", 5.0),
         ("-PT1M2.5S", -62.5),
-        (&format!("PT{max}S"), f64::MAX),
+        ("PT9223372036854775807.5S", 9223372036854775807.5),
     ] {
         let m = compile(&relative_initial(d));
         assert_eq!(field_vt(&m, 0).initial, Some(Lit::Float(want)), "{d}");

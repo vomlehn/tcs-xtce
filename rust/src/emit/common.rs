@@ -836,6 +836,26 @@ pub fn check_fixed(mission: &Mission) -> bool {
     resolved(mission, "fixed-value-check:check")
 }
 
+/// Says whether the generated encoders refuse a finite value that a
+/// float encoding would hold as an infinity, as `--resolve-open
+/// float-overflow:reject` asks (undefined 98): an IEEE 754 encoding
+/// narrower than a double, unless `float-overflow:ieee-overflow` lets it
+/// round to infinity. The other formats refuse such a value under both.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `e`       - The float encoding.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn refuses_overflow(mission: &Mission, e: &FloatEnc) -> bool {
+    e.fmt == "IEEE754"
+        && e.bits < 64
+        && !resolved(mission, "float-overflow:ieee-overflow")
+}
+
 /// Says whether `--resolve-open` chose a resolution of an issue other
 /// than its default, for the mission.
 ///

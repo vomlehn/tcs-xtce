@@ -37,13 +37,13 @@ use super::common::{
     mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
     num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
     pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, region, region_skip, resolved, rounding,
-    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
-    size_args, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
-    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
-    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, str_cap, stream_algorithm, stream_doc, stream_fn,
+    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
+    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
+    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -2571,7 +2571,10 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
-                let y = self.raw_checked(vt, &y, f, true);
+                let mut y = self.raw_checked(vt, &y, f, true);
+                if refuses_overflow(self.m, e) {
+                    y = format!("pk::float_fit({y}, {}, {f})?", e.bits);
+                }
                 let kept = self.kept();
                 if e.native() {
                     let mut b = format!("pk::float_to_raw({y}, {})", e.bits);
