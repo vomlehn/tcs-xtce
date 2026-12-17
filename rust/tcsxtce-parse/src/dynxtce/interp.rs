@@ -7,6 +7,7 @@
 //! [`unsupported`] names the first construct a node uses that it can't,
 //! and nothing is decoded or encoded for such a node.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -816,8 +817,9 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
             let v = vals
                 .val(l.get(vals.recs()).id)
                 .ok_or(PacketError::Missing { field: F })?;
-            let (v, _) = reach(v, &l.get(vals.recs()).vt(), &r.member)?;
-            math_value(v)?
+            let loc = l.get(vals.recs());
+            let (v, vt) = reach(v, loc.vt(), &r.member)?;
+            math_value(&*eng_view(v, vt, vals)?)?
         }
         Expr::Op(op, args) => {
             let a = math(&args[0], x, vals)?;
@@ -1072,11 +1074,16 @@ fn lsb_bytes(vt: &VType) -> bool {
 /// BadSize, if the value isn't there, or an element it reads isn't.
 fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
     if let Some(m) = &d.member {
-        // A member's size from an earlier member of its aggregate.
+        // A member's size from an earlier member of its aggregate, read
+        // as its engineering value if a program gave it raw.
+        let bad = || PacketError::BadSize { field: F };
         let i = inner.0.iter().position(|x| &x.ident == m);
-        return match i.and_then(|i| inner.1.get(i)) {
-            Some(Val::Int(i)) => Ok(*i as f64),
-            _ => Err(PacketError::BadSize { field: F }),
+        return match i.and_then(|i| Some((&inner.0[i], inner.1.get(i)?))) {
+            Some((m, x)) => match &*eng_view(x, &m.vtype, vals)? {
+                Val::Int(i) => Ok(*i as f64),
+                _ => Err(bad()),
+            },
+            None => Err(bad()),
         };
     }
     if let Some(lookup) = &d.lookup {
@@ -1095,11 +1102,12 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
         return Ok(d.default as f64);
     }
     let l = d.local.as_ref().expect("a bound DynSize");
-    let v = vals
-        .val(l.get(vals.recs()).id)
-        .ok_or(PacketError::BadSize { field: F })?;
-    let (x, _) = reach(v, &l.get(vals.recs()).vt(), &d.path)?;
-    Ok(match x {
+    let loc = l.get(vals.recs());
+    let v = vals.val(loc.id).ok_or(PacketError::BadSize { field: F })?;
+    let (x, xvt) = reach(v, loc.vt(), &d.path)?;
+    // A raw value a program gave reads as its engineering value.
+    let x = eng_view(x, xvt, vals)?;
+    Ok(match &*x {
         Val::Int(i) => *i as f64,
         Val::Big(i) => crate::dynxtce::wide::to_f64(i),
         Val::Enum(i) => *i as f64,
@@ -2450,6 +2458,13 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
     };
     let path: &[PathStep] = if c.raw { &[] } else { &c.path };
     let (x, xvt) = reach(v, &vt, path)?;
+    // A raw value a program gave reads as its engineering value, unless
+    // the raw value is what is compared.
+    let x = if c.raw {
+        Cow::Borrowed(x)
+    } else {
+        eng_view(x, xvt, vals)?
+    };
     if let Some(o) = &c.other {
         let o = o.get(fz);
         let (w, ovt) = side(&o, c.other_raw, &c.other_target);
@@ -2457,11 +2472,15 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
             return Ok(false);
         };
         let opath: &[PathStep] = if c.other_raw { &[] } else { &c.other_path };
-        let (y, _) = reach(w, &ovt, opath)?;
-        return Ok(holds(&c.op, cmp_vals(x, y)));
+        let (y, yvt) = reach(w, &ovt, opath)?;
+        let y = match c.other_raw {
+            true => Cow::Borrowed(y),
+            false => eng_view(y, yvt, vals)?,
+        };
+        return Ok(holds(&c.op, cmp_vals(&x, &y)));
     }
     let lit = c.value.as_ref().expect("a literal");
-    Ok(holds(&c.op, cmp_lit(x, xvt, lit)))
+    Ok(holds(&c.op, cmp_lit(&x, xvt, lit)))
 }
 
 /// Checks that one criterion holds.
@@ -4666,6 +4685,123 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<Val> {
         }
         _ => Err(PacketError::OutOfRange { field: F }),
     }
+}
+
+/// Says whether a raw value a program gave is the one encoding a value
+/// writes, as packing a value a node fixes, set raw, compares them: an
+/// integer or float encoding's raw value is compared with the value's,
+/// after its calibrator is inverted and it is rounded as encoding rounds
+/// it; any other value, which has no calibrator, is compared as it is.
+/// It doesn't allocate.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `want` - The value, an engineering value.
+/// * `got`  - The raw value given.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Returns
+///
+/// Whether they are the same; false if the value can't be encoded.
+pub(crate) fn raw_is(
+    vt: &VType,
+    want: &Val,
+    got: &Val,
+    vals: &dyn Look,
+) -> bool {
+    let k = match &vt.enc {
+        Encoding::Int(_) | Encoding::Float(_) => kept_raw(vt, want, vals),
+        _ => {
+            return crate::dynxtce::api::to_datum(want)
+                == crate::dynxtce::api::to_datum(got)
+        }
+    };
+    match k {
+        Ok(Val::Int(i)) => {
+            matches!(got, Val::Int(g) | Val::RawInt(g) if *g == i)
+        }
+        Ok(Val::Float(x)) => {
+            matches!(got, Val::Float(g) | Val::RawFloat(g) if *g == x)
+        }
+        _ => false,
+    }
+}
+
+/// Gives the engineering value of a raw value a program gave, which
+/// packing writes as it is, as decoding the same bits would give it:
+/// calibrated, rounded as decoding rounds it, and an enumeration's,
+/// boolean's or integer's as such. Everything that reads a value while
+/// packing, such as a criterion, an IncludeCondition, a size or an
+/// algorithm's input, reads the engineering value, not the raw one.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `x`    - The value as packing holds it.
+/// * `vals` - The values of the packet, which a calibrator reads.
+///
+/// # Returns
+///
+/// The engineering value; `None` if `x` isn't a raw value given.
+///
+/// # Errors
+///
+/// As calibrating or rounding the value fails.
+pub(crate) fn eng_of_raw(
+    vt: &VType,
+    x: &Val,
+    vals: &dyn Look,
+) -> pk::Result<Option<Val>> {
+    let (int, f) = match x {
+        Val::RawInt(i) => (*i, *i as f64),
+        Val::RawFloat(y) => {
+            return Ok(Some(Val::Float(calibrate(vt, *y, vals)?)))
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(match vt.kind.as_str() {
+        "int" if vt.calibrator.is_some() => {
+            // A calibrated integer of more than 64 bits isn't supported,
+            // so it is rounded as decoding rounds any other.
+            Val::Int(round_int(vt, calibrate(vt, f, vals)?, vals)?)
+        }
+        "int" => Val::Int(int),
+        "enum" => match i64::try_from(int) {
+            Ok(i) => Val::Enum(i),
+            Err(_) => return Err(PacketError::OutOfRange { field: F }),
+        },
+        "bool" => Val::Bool(f != 0.0),
+        _ => Val::Float(calibrate(vt, f, vals)?),
+    }))
+}
+
+/// Gives what a value reads as while packing: its engineering value, as
+/// [`eng_of_raw`] gives it, for a raw value a program gave; the value
+/// itself otherwise.
+///
+/// # Arguments
+///
+/// * `x`    - The value as packing holds it.
+/// * `vt`   - Its type.
+/// * `vals` - The values of the packet, which a calibrator reads.
+///
+/// # Returns
+///
+/// The value read.
+///
+/// # Errors
+///
+/// As [`eng_of_raw`]'s.
+pub(crate) fn eng_view<'v>(
+    x: &'v Val,
+    vt: &VType,
+    vals: &dyn Look,
+) -> pk::Result<Cow<'v, Val>> {
+    Ok(match eng_of_raw(vt, x, vals)? {
+        Some(v) => Cow::Owned(v),
+        None => Cow::Borrowed(x),
+    })
 }
 
 /// Writes one value, in the writer's usual bit order.
