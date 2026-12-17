@@ -2808,6 +2808,14 @@ Floats
    nearest double, and encoding rounds to the nearest value of the
    format.
 
+Times
+   A time written in a document, an ``xs:duration`` for a relative time
+   or an ``xs:dateTime`` for an absolute one, is counted in seconds whose
+   whole part is below 2\ :sup:`63` (about 292 billion years), from zero
+   or from the time's epoch; a longer duration, or a date and time
+   further from its epoch, is refused as unsupported, "too large", naming
+   the limit. XTCE sets no such limit.
+
 Strings and binary
    A string's size tag may be any size that fits in the string, but its
    value is at most 64 bits: in a larger tag, the bits above those 64

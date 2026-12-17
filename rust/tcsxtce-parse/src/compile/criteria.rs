@@ -1977,6 +1977,40 @@ fn fraction(f: &str) -> f64 {
     }
 }
 
+/// Refuses a time's value too far from zero, or from its epoch, for the
+/// seconds tcs-xtce counts it in: their whole part must be below 2^63,
+/// a limitation of its own, not XTCE's.
+///
+/// # Arguments
+///
+/// * `text`    - The value as written.
+/// * `where_`  - Where it is written.
+/// * `found`   - What the value is, such as "a duration of 10 seconds".
+/// * `instead` - What to write instead, such as "a shorter duration".
+///
+/// # Returns
+///
+/// Never a value: always the error.
+///
+/// # Errors
+///
+/// Unsupported, always.
+fn too_large_time<T>(
+    text: &str,
+    where_: &str,
+    found: &str,
+    instead: &str,
+) -> Result<T> {
+    unsupported(format!(
+        "{where_}: value {} is {found}, which is too large: tcs-xtce takes \
+         a time's value only within {} seconds (2^63 - 1, about 292 billion \
+         years) of zero or of its epoch, a limitation of its own; write \
+         {instead}",
+        repr(text),
+        i64::MAX
+    ))
+}
+
 /// Reads a time's value in XTCE's form: an xs:duration for a relative
 /// time, and an xs:dateTime for an absolute one, counted from its Epoch.
 ///
@@ -2000,8 +2034,8 @@ fn fraction(f: &str) -> f64 {
 /// it can be counted from, its ReferenceTime is an OffsetFrom (the issue
 /// `offset-from-value`), or its epoch is TAI, GPS or J2000 and it has no
 /// time zone (unless `time-zone:utc`) or is outside what the leap-second
-/// table covers. Invalid, if it is an xs:duration whose seconds are too
-/// large to hold as a double.
+/// table covers; and for a duration, or a date and time from its Epoch, of
+/// 2^63 seconds or more.
 fn time_literal(
     vt: &VType,
     s: &str,
@@ -2023,21 +2057,34 @@ fn time_literal(
                 )?;
             }
         }
-        let mut whole: i128 = 0;
+        // The whole seconds, counted exactly, so that a duration of any
+        // length is measured against the limit, its seconds too.
+        let mut whole = BigInt::from(0);
         for (p, n) in parts.iter().zip(DURATION_PARTS) {
             if let Some(p) = p {
-                // A part this long is past what the seconds may be.
-                if p.trim_start_matches('0').len() > 20 {
-                    return Ok(None);
-                }
-                whole += p.parse::<i128>().unwrap_or(0) * n;
+                whole += BigInt::parse_bytes(p.as_bytes(), 10)
+                    .expect("xs_duration gives digits")
+                    * n;
             }
         }
-        if whole >= 1 << 63 {
-            return Ok(None);
+        let below = whole.clone();
+        if let Some(sd) = secs.map(|x| digits(x).0).filter(|d| !d.is_empty()) {
+            whole += BigInt::parse_bytes(sd.as_bytes(), 10)
+                .expect("xs_duration gives digits");
         }
+        if whole >= BigInt::from(1) << 63 {
+            let sign = if neg { "-" } else { "" };
+            return too_large_time(
+                text,
+                where_,
+                &format!("a duration of {sign}{whole} seconds"),
+                "a shorter duration",
+            );
+        }
+        let below = i128::try_from(below).expect("below 2^63");
         let secs = match secs {
-            // An xs:duration's seconds are an xs:decimal.
+            // An xs:duration's seconds are an xs:decimal; below 2^63, as
+            // checked above, so never too large for a double.
             Some(n) => {
                 let what = format!("the seconds of duration {}", repr(s));
                 match super::xs_decimal(n, &what, where_)? {
@@ -2047,13 +2094,26 @@ fn time_literal(
             }
             None => 0.0,
         };
-        let v = whole as f64 + secs;
+        let v = below as f64 + secs;
         return Ok(Some(if neg { -v } else { v }));
     }
     let Some(r) = vt.doc.strip_prefix("absolute time, seconds ") else {
         return Ok(None);
     };
     let Some((at, at_frac, zoned)) = date_time_seconds(s, true) else {
+        // A year too long for date_time_seconds to count is too far from
+        // any epoch, where the rest is in the form.
+        let (yd, rest) = digits(s.strip_prefix('-').unwrap_or(s));
+        if yd.len() > 30
+            && date_time_seconds(&format!("2000{rest}"), true).is_some()
+        {
+            return too_large_time(
+                text,
+                where_,
+                "a date and time whose year has more than 30 digits",
+                "a date and time nearer the epoch",
+            );
+        }
         return Ok(None);
     };
     if let Some(other) = r.strip_prefix("after ") {
@@ -2119,7 +2179,15 @@ fn time_literal(
     };
     let whole = at - start.0;
     if whole.abs() >= 1 << 63 {
-        return Ok(None);
+        return too_large_time(
+            text,
+            where_,
+            &format!(
+                "a date and time {whole} seconds from the epoch of type {}",
+                vt.key
+            ),
+            "a date and time nearer the epoch",
+        );
     }
     Ok(Some(whole as f64 + fraction(at_frac) - fraction(start.1)))
 }
@@ -2361,7 +2429,8 @@ fn tai_seconds(
     ))
 }
 
-/// Compares two numbers, exactly when both are ints.
+/// Compares two numbers exactly, an int with a float too, without
+/// rounding the int to a float.
 ///
 /// # Arguments
 ///
@@ -2372,9 +2441,14 @@ fn tai_seconds(
 ///
 /// How the first compares with the second, or `None` if either is NaN.
 fn num_cmp(a: &Num, b: &Num) -> Option<std::cmp::Ordering> {
+    use crate::model::cmp_float_int;
     match (a, b) {
         (Num::Int(x), Num::Int(y)) => Some(x.cmp(y)),
-        _ => a.as_f64().partial_cmp(&b.as_f64()),
+        (Num::Float(x), Num::Float(y)) => x.partial_cmp(y),
+        (Num::Float(x), Num::Int(y)) => cmp_float_int(*x, y),
+        (Num::Int(x), Num::Float(y)) => {
+            cmp_float_int(*y, x).map(std::cmp::Ordering::reverse)
+        }
     }
 }
 
@@ -4314,5 +4388,23 @@ impl Compiler<'_> {
             }
         }
         self.hook_inputs(hook, inputs, path, scope, where_, arg_key, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    #[test]
+    fn an_int_compares_with_a_float_exactly() {
+        // 2^53 + 1 is no double: rounded to one it equalled 2^53.
+        let two53 = BigInt::from(1u64 << 53);
+        let big = Num::Int(&two53 + 1);
+        let f = Num::Float(9007199254740992.0);
+        assert_eq!(num_cmp(&big, &f), Some(Greater));
+        assert_eq!(num_cmp(&f, &big), Some(Less));
+        assert_eq!(num_cmp(&Num::Int(two53), &f), Some(Equal));
+        assert_eq!(num_cmp(&Num::Int(1.into()), &Num::Float(f64::NAN)), None);
     }
 }

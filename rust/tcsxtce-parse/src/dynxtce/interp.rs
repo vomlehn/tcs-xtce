@@ -3173,6 +3173,10 @@ fn holds(op: &str, o: Option<std::cmp::Ordering>) -> bool {
 ///
 /// How the value compares with it.
 fn cmp_lit(v: &Val, vt: &VType, lit: &Lit) -> Option<std::cmp::Ordering> {
+    // No arm takes Val::RawInt or Val::RawU128, a raw value the program
+    // set, and none needs to: a comparison of a raw value reads the raw
+    // value encoding keeps, which kept_raw has made an Int (or a wide
+    // Big), and one of the engineering value reads it through eng_view.
     match (v, lit) {
         (Val::Big(a) | Val::RawBig(a), Lit::Int(b)) => {
             Some(crate::dynxtce::wide::cmp_big(a, b))
@@ -3195,9 +3199,7 @@ fn cmp_lit(v: &Val, vt: &VType, lit: &Lit) -> Option<std::cmp::Ordering> {
             }),
         },
         (Val::Float(a), Lit::Float(b)) => a.partial_cmp(b),
-        (Val::Float(a), Lit::Int(b)) => {
-            a.partial_cmp(&b.to_f64().unwrap_or(f64::NAN))
-        }
+        (Val::Float(a), Lit::Int(b)) => crate::model::cmp_float_int(*a, b),
         (Val::Bool(a), Lit::Bool(b)) => a.partial_cmp(b),
         (Val::Str(a), Lit::Str(b)) => a.as_str().partial_cmp(b.as_str()),
         (Val::Bytes(a), Lit::Bytes(b)) => a.partial_cmp(b),
@@ -6106,6 +6108,10 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
     if vt.valid.is_empty() || !(vt.kind == "int" || vt.kind == "float") {
         return Ok(());
     }
+    // Whole bounds come only from an integer type's ValidRange (a float
+    // type's are xs:double, Num::Float), whose values aren't floats; and
+    // they are at most 128 bits, far inside a double's range. to_f64
+    // never fails, so the NaN is never used.
     let num = |n: &Num| match n {
         Num::Int(i) => i.to_f64().unwrap_or(f64::NAN),
         Num::Float(x) => *x,
@@ -7871,6 +7877,10 @@ pub fn encode<'b>(
 /// * `lit` - The literal.
 pub fn lit_assign(dst: &mut Val, vt: &VType, lit: &Lit) {
     match (vt.kind.as_str(), lit) {
+        // Never reached from a mission: a float type's literals are
+        // Lit::Float wherever tcs-xtce makes them (criteria::literal, the
+        // JSON and text readers). to_f64 never fails, so the NaN is never
+        // used; it gives the nearest double, as a float holds any number.
         ("float", Lit::Int(i)) => {
             *dst = Val::Float(i.to_f64().unwrap_or(f64::NAN))
         }
@@ -8048,4 +8058,53 @@ pub fn describe_packet(d: &Decoded, ws: &Workspace) -> String {
     }
     out.push('}');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use num_bigint::BigInt;
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    /// Compares a float value with a whole literal, as a comparison would.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The float.
+    /// * `b` - The literal's integer.
+    ///
+    /// # Returns
+    ///
+    /// How the value compares with the literal.
+    fn cmp(a: f64, b: BigInt) -> Option<std::cmp::Ordering> {
+        let enc = Encoding::Int(crate::model::IntEnc {
+            bits: 64,
+            encoding: "unsigned".into(),
+            order: Order::Be,
+            lsb: false,
+        });
+        let vt = VType::new("/S/T", "T", "int", enc);
+        cmp_lit(&Val::Float(a), &vt, &Lit::Int(b))
+    }
+
+    #[test]
+    fn a_float_compares_with_a_whole_literal_exactly() {
+        // 2^53 + 1 is no double: rounded to one it equalled 2^53.
+        let two53 = BigInt::from(1u64 << 53);
+        assert_eq!(cmp(9007199254740992.0, &two53 + 1), Some(Less));
+        assert_eq!(cmp(9007199254740992.0, two53.clone()), Some(Equal));
+        assert_eq!(cmp(9007199254740992.0, &two53 - 1), Some(Greater));
+        // An infinity is beyond every integer, even one past a double's
+        // range, which rounded to an infinity too.
+        let huge = BigInt::from(10).pow(400);
+        assert_eq!(cmp(f64::INFINITY, huge.clone()), Some(Greater));
+        assert_eq!(cmp(f64::NEG_INFINITY, -huge.clone()), Some(Less));
+        assert_eq!(cmp(f64::MAX, huge), Some(Less));
+        // The fraction decides between a float and its whole part.
+        assert_eq!(cmp(2.5, BigInt::from(2)), Some(Greater));
+        assert_eq!(cmp(-2.5, BigInt::from(-2)), Some(Less));
+        assert_eq!(cmp(-0.5, BigInt::from(0)), Some(Less));
+        assert_eq!(cmp(-0.0, BigInt::from(0)), Some(Equal));
+        assert_eq!(cmp(f64::NAN, BigInt::from(0)), None);
+    }
 }
