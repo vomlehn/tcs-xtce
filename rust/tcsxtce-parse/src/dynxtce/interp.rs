@@ -1197,7 +1197,7 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
         size_tag_bits: e.size_tag_bits.unwrap_or(0) as u32,
         tag_little: e.tag_little,
         charset,
-        tag_counts_bits: e.tag_counts_bits,
+        tag_unit: e.tag_unit,
         must_fill: e.must_fill,
         always_terminated: e.always_terminated,
     }

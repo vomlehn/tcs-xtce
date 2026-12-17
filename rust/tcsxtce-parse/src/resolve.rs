@@ -775,8 +775,13 @@ pub const ISSUES: [Issue; 176] = [
     ),
     // What a string's size tag counts (undefined 12): refused in any
     // character set, as the readings give different tags in each; the
-    // string's bytes, as tcs-xtce 0 read it; or its bits.
-    was("size-tag-unit", &["reject", "bytes", "bits"], &["bytes"]),
+    // string's bytes, as tcs-xtce 0 read it; its bits; or its characters,
+    // a byte order mark not among them.
+    was(
+        "size-tag-unit",
+        &["reject", "bytes", "bits", "characters"],
+        &["bytes"],
+    ),
     // A size or count from a value that isn't an integer (undefined 71):
     // refused, or taken when it is a whole number, decoding and encoding
     // failing with BadSize otherwise.

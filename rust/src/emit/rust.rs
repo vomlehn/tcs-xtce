@@ -1572,13 +1572,13 @@ impl<'m> Cx<'m> {
         let text = format!(
             "StringSpec {{ fixed_bits: {fixed}, max_bits: {}, terminator: \
              {term}, size_tag_bits: {}, tag_little: {}, charset: \
-             pk::Charset::{}, tag_counts_bits: {}, must_fill: {}, \
+             pk::Charset::{}, tag_unit: pk::TagUnit::{:?}, must_fill: {}, \
              always_terminated: {} }}",
             s.max,
             s.tag,
             tf(s.tag_little),
             charset(&e.charset),
-            tf(s.tag_counts_bits),
+            s.tag_unit,
             tf(s.must_fill),
             tf(s.always_terminated)
         );

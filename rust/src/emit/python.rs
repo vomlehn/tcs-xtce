@@ -1819,16 +1819,17 @@ impl<'m> Cx<'m> {
             pyfmt::repr(&e.charset),
         ]);
         // The sixth element, false unless given, only where it, or one
-        // of the three after it, is true; the three after it, which
-        // count a size tag in bits, make a fixed string fill its field and
-        // always write a terminator, only where one of them is.
+        // of the three after it, is set; the three after it, which say
+        // what a size tag counts (0 bytes, 1 bits, 2 characters), make a
+        // fixed string fill its field and always write a terminator, only
+        // where one of them is.
         let t = if s.has_flags() {
             let py = |b: bool| if b { "True" } else { "False" };
             format!(
                 "{}, {}, {}, {}, {})",
                 &t[..t.len() - 1],
                 py(s.tag_little),
-                py(s.tag_counts_bits),
+                s.tag_unit as u8,
                 py(s.must_fill),
                 py(s.always_terminated)
             )

@@ -5423,10 +5423,8 @@ pub struct StringSpec<'a> {
     pub tag_little: bool,
     /// The character set.
     pub charset: Charset,
-    /// Whether the size tag counts the string's bits rather than its
-    /// bytes (`--resolve-open size-tag-unit:bits`); a tag that isn't whole
-    /// bytes is then refused with [`PacketError::InvalidValue`].
-    pub tag_counts_bits: bool,
+    /// What the size tag counts (`--resolve-open size-tag-unit`).
+    pub tag_unit: TagUnit,
     /// Whether a fixed size with neither a terminator nor a size tag must
     /// be filled: encoding refuses a shorter string with
     /// [`PacketError::OutOfRange`] rather than following it with zeros
@@ -5711,34 +5709,151 @@ fn read_wire<S: ByteSink>(
             r.bytes_into(bits / 8, b, field)?;
         }
         (Some(bits), None) => {
-            let n = tag_bytes(
-                spec,
-                r.tag_ordered(tag, spec.tag_little, field)?,
-                field,
-            )?;
-            if !fits(n, tag, bits) {
-                return Err(PacketError::TooLong { field });
-            }
-            r.bytes_into(n as usize, b, field)?;
+            let n = r.tag_ordered(tag, spec.tag_little, field)?;
+            read_tagged(r, spec, n, bits, b, field)?;
             r.seek(start, bits as i64, field)?;
         }
         (None, Some(term)) => read_terminated(r, spec, term, b, field)?,
         (None, None) => {
-            let n = tag_bytes(
-                spec,
-                r.tag_ordered(tag, spec.tag_little, field)?,
-                field,
-            )?;
-            if !fits(n, tag, spec.max_bits) {
-                return Err(PacketError::TooLong { field });
-            }
-            r.bytes_into(n as usize, b, field)?;
+            let n = r.tag_ordered(tag, spec.tag_little, field)?;
+            read_tagged(r, spec, n, spec.max_bits, b, field)?;
         }
     }
     Ok(())
 }
 
-/// Gives the bytes a string's size tag counts.
+/// Reads the content of a string that a size tag measures.
+///
+/// # Arguments
+///
+/// * `r`     - The reader, just past the tag.
+/// * `spec`  - The field's layout.
+/// * `n`     - The tag's value.
+/// * `room`  - The bits the field may take, the tag's among them.
+/// * `b`     - Where to append the content's bytes.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `TooLong` if the content would pass `room`; `InvalidValue` for a tag
+/// counting bits that isn't whole bytes; `InvalidString` for a byte that
+/// starts no UTF-8 character, or a missing byte order mark that the
+/// character set requires, where the tag counts characters; and
+/// `Truncated` if the packet ends first.
+fn read_tagged<S: ByteSink>(
+    r: &mut BitReader<'_>,
+    spec: &StringSpec,
+    n: u64,
+    room: usize,
+    b: &mut S,
+    field: &'static str,
+) -> Result<()> {
+    let tag = spec.size_tag_bits;
+    if spec.tag_unit != TagUnit::Characters {
+        let n = tag_bytes(spec, n, field)?;
+        if !fits(n, tag, room) {
+            return Err(PacketError::TooLong { field });
+        }
+        return r.bytes_into(n as usize, b, field);
+    }
+    let cs = spec.charset;
+    let unit = cs.unit();
+    let start = b.bytes().len();
+    let used = |b: &S| (b.bytes().len() - start) as u64;
+    let mut le = cs.little();
+    // A byte order mark, which no character of the text is, comes first;
+    // where it may be left out, a unit that isn't one starts the first
+    // character.
+    let mut pending = false;
+    if cs.has_bom() || (cs.optional_bom() && n > 0) {
+        if !fits(unit as u64, tag, room) {
+            return Err(PacketError::TooLong { field });
+        }
+        r.bytes_into(unit, b, field)?;
+        let (mark, little) = bom(cs, &b.bytes()[start..], field)?;
+        le = little;
+        pending = mark == 0;
+    }
+    for _ in 0..n {
+        if !pending {
+            if !fits(used(b) + unit as u64, tag, room) {
+                return Err(PacketError::TooLong { field });
+            }
+            r.bytes_into(unit, b, field)?;
+        }
+        pending = false;
+        let at = b.bytes().len() - unit;
+        let lead = &b.bytes()[at..];
+        // The code units after the first that the character takes.
+        let more = match (cs, unit) {
+            (Charset::Utf8, _) => match lead[0] {
+                0x00..=0x7f => 0,
+                0xc2..=0xdf => 1,
+                0xe0..=0xef => 2,
+                0xf0..=0xf4 => 3,
+                _ => return Err(PacketError::InvalidString { field }),
+            },
+            (_, 2) => {
+                let pair = [lead[0], lead[1]];
+                let u = if le {
+                    u16::from_le_bytes(pair)
+                } else {
+                    u16::from_be_bytes(pair)
+                };
+                usize::from((0xd800..0xdc00).contains(&u))
+            }
+            _ => 0,
+        };
+        if more > 0 {
+            if !fits(used(b) + (more * unit) as u64, tag, room) {
+                return Err(PacketError::TooLong { field });
+            }
+            r.bytes_into(more * unit, b, field)?;
+        }
+    }
+    Ok(())
+}
+
+/// What a string's size tag counts (`--resolve-open size-tag-unit`,
+/// undefined 12). The numbers are the C interface's `XTCE_PK_TAG_BYTES`
+/// and the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum TagUnit {
+    /// The string's bytes (`bytes`), a byte order mark among them.
+    #[default]
+    Bytes = 0,
+    /// The string's bits (`bits`), a byte order mark among them; a tag
+    /// that isn't whole bytes is refused with
+    /// [`PacketError::InvalidValue`].
+    Bits = 1,
+    /// The string's characters (`characters`), a byte order mark not
+    /// among them, as it is no character of the text.
+    Characters = 2,
+}
+
+impl TagUnit {
+    /// Gives the unit a number names.
+    ///
+    /// # Arguments
+    ///
+    /// * `code` - The number, 0, 1 or 2.
+    ///
+    /// # Returns
+    ///
+    /// The unit, or `None` for any other number.
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Bytes),
+            1 => Some(Self::Bits),
+            2 => Some(Self::Characters),
+            _ => None,
+        }
+    }
+}
+
+/// Gives the bytes a string's size tag counts, where it counts bytes or
+/// bits.
 ///
 /// # Arguments
 ///
@@ -5754,7 +5869,7 @@ fn read_wire<S: ByteSink>(
 ///
 /// `InvalidValue` where the tag counts bits and `n` isn't whole bytes.
 fn tag_bytes(spec: &StringSpec, n: u64, field: &'static str) -> Result<u64> {
-    if !spec.tag_counts_bits {
+    if spec.tag_unit != TagUnit::Bits {
         return Ok(n);
     }
     if !n.is_multiple_of(8) {
@@ -6312,10 +6427,11 @@ pub fn write_string<S: Sink>(
         (fixed, None) => {
             let room = fixed.unwrap_or(spec.max_bits);
             let bits = len.checked_mul(8).and_then(|b| b.checked_add(tag));
-            let count = if spec.tag_counts_bits {
-                (len as u64).checked_mul(8)
-            } else {
-                Some(len as u64)
+            let count = match spec.tag_unit {
+                TagUnit::Bytes => Some(len as u64),
+                TagUnit::Bits => (len as u64).checked_mul(8),
+                // A byte order mark is no character of the text.
+                TagUnit::Characters => Some(s.chars().count() as u64),
             };
             let Some(count) = count.filter(|c| *c <= mask(spec.size_tag_bits))
             else {
@@ -8549,7 +8665,7 @@ mod tests {
             terminator: None,
             size_tag_bits: 72,
             tag_little: false,
-            tag_counts_bits: false,
+            tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
             charset: Charset::Utf8,
@@ -8574,7 +8690,7 @@ mod tests {
             terminator: None,
             size_tag_bits: 32,
             tag_little: false,
-            tag_counts_bits: false,
+            tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
             charset: Charset::Utf8,

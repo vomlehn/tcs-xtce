@@ -1,10 +1,10 @@
 //! Checks the readings of what a string's size tag counts
-//! (`size-tag-unit`), whether a string's sizes count its size tag and
-//! terminator (`string-size-includes`), both undefined 12, and what a
-//! fixed-size string with neither a terminator nor a size tag holds
-//! (`string-fixed-padding`, contradictory 73): each default refusal, and
-//! each other reading's effect on the run-time codec, decoding and
-//! encoding alike.
+//! (`size-tag-unit`: bytes, bits or characters), whether a string's
+//! sizes count its size tag and terminator (`string-size-includes`),
+//! both undefined 12, and what a fixed-size string with neither a
+//! terminator nor a size tag holds (`string-fixed-padding`,
+//! contradictory 73): each default refusal, and each other reading's
+//! effect on the run-time codec, decoding and encoding alike.
 
 mod xtce;
 
@@ -84,6 +84,54 @@ fn a_size_tag_counts_bytes_or_bits() {
     let m = runtime(&wide, "size-tag-unit:bits");
     assert!(encoded(&m, Datum::Str(&"A".repeat(31))).is_ok());
     assert!(encoded(&m, Datum::Str(&"A".repeat(32))).is_err());
+}
+
+/// A mission whose parameter X is a string in a character set, of at
+/// most 128 bits after an 8-bit size tag.
+///
+/// # Arguments
+///
+/// * `charset` - The StringDataEncoding's encoding attribute.
+///
+/// # Returns
+///
+/// The document.
+fn tagged_in(charset: &str) -> String {
+    typed(
+        &format!(
+            r#"<StringParameterType name="S">
+             <StringDataEncoding encoding="{charset}">
+             <Variable maxSizeInBits="128">
+             <LeadingSize sizeInBitsOfSizeTag="8"/></Variable>
+             </StringDataEncoding></StringParameterType>"#
+        ),
+        "S",
+    )
+}
+
+#[test]
+fn a_size_tag_counts_characters_without_the_byte_order_mark() {
+    let r = "size-tag-unit:characters";
+    // In UTF-8, é takes two bytes and is one character.
+    let m = runtime(&tagged_in("UTF-8"), r);
+    let packet = b"\x04caf\xc3\xa9";
+    assert_eq!(encoded(&m, Datum::Str("café")), Ok(packet.to_vec()));
+    assert_eq!(decoded(&m, packet), text("café"));
+    // A byte that starts no character.
+    assert_eq!(decoded(&m, b"\x01\x80"), Err("InvalidString"));
+    // In UTF-16, the byte order mark is no character, and a character
+    // beyond U+FFFF, a pair of code units, is one.
+    let m = runtime(&tagged_in("UTF-16"), r);
+    let packet = b"\x02\xfe\xff\x00A\xd8\x3d\xde\x00";
+    assert_eq!(encoded(&m, Datum::Str("A\u{1f600}")), Ok(packet.to_vec()));
+    assert_eq!(decoded(&m, packet), text("A\u{1f600}"));
+    // Read in the order the mark gives.
+    let le = b"\x02\xff\xfeA\x00\x3d\xd8\x00\xde";
+    assert_eq!(decoded(&m, le), text("A\u{1f600}"));
+    // More characters than the 128 bits after the tag hold.
+    let m = runtime(&tagged_in("US-ASCII"), r);
+    assert_eq!(decoded(&m, b"\x10SAFEMODESAFEMODE"), Err("TooLong"));
+    assert_eq!(decoded(&m, b"\x04SAFE"), text("SAFE"));
 }
 
 #[test]

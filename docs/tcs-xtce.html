@@ -3822,8 +3822,9 @@ one of them back;</li>
 (<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>).</li>
 </ul>
 <p>Sizes must be whole code units. A size tag counts bytes under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt> and bits under
-<tt class="docutils literal"><span class="pre">size-tag-unit:bits</span></tt>, and the tag and terminator count in the
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>, bits under
+<tt class="docutils literal"><span class="pre">size-tag-unit:bits</span></tt> and characters under
+<tt class="docutils literal"><span class="pre">size-tag-unit:characters</span></tt>, and the tag and terminator count in the
 string's sizes under <tt class="docutils literal"><span class="pre">string-size-includes:counted-in</span></tt>, or beyond
 them under <tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt> (see
 <a class="reference internal" href="#reading-undefined-12">reading-undefined-12</a>). The
@@ -6130,8 +6131,14 @@ string, a byte order mark's among them; under <tt class="docutils literal"><span
 it counts the string's bits, a byte order mark's among them, and
 decoding fails with <tt class="docutils literal">InvalidValue</tt> where they aren't whole bytes.
 The two differ in every character set, <tt class="docutils literal"><span class="pre">US-ASCII</span></tt>'s too: <tt class="docutils literal">SAFE</tt>
-has a tag of 4 under one and 32 under the other. A tag that counts
-characters may be offered later. By default tcs-xtce refuses a string
+has a tag of 4 under one and 32 under the other. Under
+<tt class="docutils literal"><span class="pre">size-tag-unit:characters</span></tt> it counts the string's characters, a
+byte order mark not among them, as it is no character of the text: a
+UTF-8 <tt class="docutils literal">café</tt> has a tag of 4 and five bytes, and a UTF-16 character
+beyond U+FFFF, two code units, counts once. Decoding reads one
+character at a time, failing with <tt class="docutils literal">InvalidString</tt> at a byte that
+starts no UTF-8 character, and with <tt class="docutils literal">TooLong</tt> where the characters
+pass the string's size. By default tcs-xtce refuses a string
 with a <tt class="docutils literal">LeadingSize</tt>, in any character set, as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:reject</span></tt>); <tt class="docutils literal"><span class="pre">size-tag-unit:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">bytes</tt>.</p>
@@ -11261,8 +11268,8 @@ unsupported. Source: the schema's <tt class="docutils literal">DataEncodingType<
 <tr><td><tt class="docutils literal"><span class="pre">size-tag-unit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string with a <tt class="docutils literal">LeadingSize</tt>, in any character set, is refused
-as unsupported, as a tag counting bytes and one counting bits differ
-in every one (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
+as unsupported, as a tag counting bytes, one counting bits and one
+counting characters differ in every one (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">bytes</tt></td>
@@ -11275,6 +11282,12 @@ Source: tcs-xtce's own.</td>
 <td>The size tag counts the string's bits, those of a byte order mark
 among them; decoding fails with <tt class="docutils literal">InvalidValue</tt> where it isn't
 whole bytes.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">characters</tt></td>
+<td>The size tag counts the string's characters, a byte order mark not
+among them, as it is no character of the text; a character of two
+UTF-16 code units counts once.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

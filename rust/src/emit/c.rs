@@ -2286,7 +2286,7 @@ impl<'m> CEmitter<'m> {
                 tf(s.tag_little).to_string(),
                 // Every field is given, as a compiler warns of one left
                 // out.
-                tf(s.tag_counts_bits).to_string(),
+                (s.tag_unit as u8).to_string(),
                 tf(s.must_fill).to_string(),
                 tf(s.always_terminated).to_string(),
             ];

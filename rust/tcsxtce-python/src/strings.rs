@@ -46,8 +46,8 @@ struct Spec {
     tag_little: bool,
     /// The encoding.
     charset: pk::Charset,
-    /// Whether the size tag counts bits rather than bytes.
-    tag_counts_bits: bool,
+    /// What the size tag counts.
+    tag_unit: pk::TagUnit,
     /// Whether encoding refuses a string that doesn't fill a fixed size
     /// with neither a terminator nor a size tag.
     must_fill: bool,
@@ -80,7 +80,9 @@ impl Spec {
     fn from_py(spec: &Bound<'_, PyAny>) -> PyResult<Self> {
         type Six<'py> =
             (Option<usize>, usize, Bound<'py, PyAny>, u32, String, bool);
-        type Flags = (bool, bool, bool);
+        // The unit a size tag counts, 0 bytes, 1 bits, 2 characters, and
+        // must_fill and always_terminated.
+        type Flags = (i32, bool, bool);
         let ((fixed, max_bits, term, tag, cs, tag_little), flags): (
             Six<'_>,
             Flags,
@@ -89,13 +91,19 @@ impl Spec {
                 let (a, b, c, d, e, f, g, h, i) = spec.extract()?;
                 ((a, b, c, d, e, f), (g, h, i))
             }
-            6 => (spec.extract()?, (false, false, false)),
+            6 => (spec.extract()?, (0, false, false)),
             _ => {
                 let (a, b, c, d, e) = spec.extract()?;
-                ((a, b, c, d, e, false), (false, false, false))
+                ((a, b, c, d, e, false), (0, false, false))
             }
         };
-        let (tag_counts_bits, must_fill, always_terminated) = flags;
+        let (unit, must_fill, always_terminated) = flags;
+        let tag_unit = pk::TagUnit::from_code(unit).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "a string spec's size tag unit is {unit}; expected 0 \
+                 (bytes), 1 (bits) or 2 (characters)"
+            ))
+        })?;
         Ok(Self {
             fixed,
             max_bits,
@@ -107,7 +115,7 @@ impl Spec {
             tag,
             tag_little,
             charset: charset(&cs)?,
-            tag_counts_bits,
+            tag_unit,
             must_fill,
             always_terminated,
         })
@@ -126,7 +134,7 @@ impl Spec {
             size_tag_bits: self.tag,
             tag_little: self.tag_little,
             charset: self.charset,
-            tag_counts_bits: self.tag_counts_bits,
+            tag_unit: self.tag_unit,
             must_fill: self.must_fill,
             always_terminated: self.always_terminated,
         }

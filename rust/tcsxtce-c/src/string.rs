@@ -5,7 +5,7 @@ use core::ffi::{c_int, c_uint};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::string;
-use tcsxtce::packet::{PacketError, Result, StringSpec};
+use tcsxtce::packet::{PacketError, Result, StringSpec, TagUnit};
 
 use crate::error::{status, xtce_pk_error, Name, FIELD};
 use crate::reader::xtce_pk_reader;
@@ -40,9 +40,9 @@ pub struct xtce_pk_string_spec<'a> {
     /// Whether a size tag of more than a byte, least significant bit
     /// first, has its 8-bit groups combined least significant first.
     pub tag_little: bool,
-    /// Whether the size tag counts the string's bits rather than its
-    /// bytes.
-    pub tag_counts_bits: bool,
+    /// What the size tag counts: `XTCE_PK_TAG_BYTES`, `XTCE_PK_TAG_BITS`
+    /// or `XTCE_PK_TAG_CHARACTERS`.
+    pub tag_unit: c_int,
     /// Whether a fixed size with neither a terminator nor a size tag must
     /// be filled: encoding refuses a shorter string.
     pub must_fill: bool,
@@ -70,7 +70,8 @@ impl<'a> xtce_pk_string_spec<'a> {
     /// # Errors
     ///
     /// `InvalidString` if its charset is none of `XTCE_PK_UTF8` and the
-    /// rest.
+    /// rest; `InvalidValue` if its tag unit is none of
+    /// `XTCE_PK_TAG_BYTES` and the rest.
     fn spec(&self) -> Result<StringSpec<'a>> {
         Ok(StringSpec {
             fixed_bits: self.has_fixed.then_some(self.fixed_bits),
@@ -79,7 +80,8 @@ impl<'a> xtce_pk_string_spec<'a> {
             size_tag_bits: self.size_tag_bits,
             tag_little: self.tag_little,
             charset: string::charset(self.charset, FIELD)?,
-            tag_counts_bits: self.tag_counts_bits,
+            tag_unit: TagUnit::from_code(self.tag_unit)
+                .ok_or(PacketError::InvalidValue { field: FIELD })?,
             must_fill: self.must_fill,
             always_terminated: self.always_terminated,
         })
@@ -169,7 +171,7 @@ pub fn xtce_pk_string_spec_sized<'a>(
         size_tag_bits: spec.size_tag_bits,
         charset: spec.charset,
         tag_little: spec.tag_little,
-        tag_counts_bits: spec.tag_counts_bits,
+        tag_unit: spec.tag_unit,
         must_fill: spec.must_fill,
         always_terminated: spec.always_terminated,
     }

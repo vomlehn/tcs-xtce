@@ -3499,8 +3499,9 @@ Strings
      (``Variable`` with a ``DynamicValue``).
 
    Sizes must be whole code units. A size tag counts bytes under
-   ``--resolve-open size-tag-unit:bytes`` and bits under
-   ``size-tag-unit:bits``, and the tag and terminator count in the
+   ``--resolve-open size-tag-unit:bytes``, bits under
+   ``size-tag-unit:bits`` and characters under
+   ``size-tag-unit:characters``, and the tag and terminator count in the
    string's sizes under ``string-size-includes:counted-in``, or beyond
    them under ``string-size-includes:counted-apart`` (see
    `reading-undefined-12`_). The
@@ -5875,8 +5876,14 @@ Types and encodings
     it counts the string's bits, a byte order mark's among them, and
     decoding fails with ``InvalidValue`` where they aren't whole bytes.
     The two differ in every character set, ``US-ASCII``'s too: ``SAFE``
-    has a tag of 4 under one and 32 under the other. A tag that counts
-    characters may be offered later. By default tcs-xtce refuses a string
+    has a tag of 4 under one and 32 under the other. Under
+    ``size-tag-unit:characters`` it counts the string's characters, a
+    byte order mark not among them, as it is no character of the text: a
+    UTF-8 ``café`` has a tag of 4 and five bytes, and a UTF-16 character
+    beyond U+FFFF, two code units, counts once. Decoding reads one
+    character at a time, failing with ``InvalidString`` at a byte that
+    starts no UTF-8 character, and with ``TooLong`` where the characters
+    pass the string's size. By default tcs-xtce refuses a string
     with a ``LeadingSize``, in any character set, as unsupported
     (``--resolve-open size-tag-unit:reject``); ``size-tag-unit:tcsxtce-0``
     and ``all:tcsxtce-0`` give ``bytes``.
@@ -11138,8 +11145,8 @@ The issues, each with its resolutions, the default first:
    * - ``size-tag-unit``
      - ``reject``
      - A string with a ``LeadingSize``, in any character set, is refused
-       as unsupported, as a tag counting bytes and one counting bits differ
-       in every one (`undefined 12`_).
+       as unsupported, as a tag counting bytes, one counting bits and one
+       counting characters differ in every one (`undefined 12`_).
    * -
      - ``bytes``
      - The size tag counts the string's bytes, those of a byte order mark
@@ -11150,6 +11157,11 @@ The issues, each with its resolutions, the default first:
      - The size tag counts the string's bits, those of a byte order mark
        among them; decoding fails with ``InvalidValue`` where it isn't
        whole bytes.
+   * -
+     - ``characters``
+     - The size tag counts the string's characters, a byte order mark not
+       among them, as it is no character of the text; a character of two
+       UTF-16 code units counts once.
    * - ``size-value``
      - ``reject``
      - A size, count or index from a float or an enumeration is refused

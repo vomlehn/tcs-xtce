@@ -30,7 +30,7 @@ use crate::model::{
     Calibrator, ContextCal, Count, Direct, DynSize, Encoding, EnumLabel, Expr,
     FloatEnc, InputSetDef, InputSetElem, IntEnc, Key, Lit, LookupList, MathOp,
     Member, MemberFill, Num, Order, OutForm, Polynomial, Result, Spline, Step,
-    StringEnc, VType, ValueRef, XformEnc,
+    StringEnc, TagUnit, VType, ValueRef, XformEnc,
 };
 use crate::model::{MAX_FIELD_BITS, MAX_INT_BITS};
 use crate::names::{snake, upper, Namer};
@@ -3793,7 +3793,12 @@ impl Compiler<'_> {
             },
             _ => None,
         };
-        let bits_tag = self.resolve.is("size-tag-unit", "bits");
+        // What a size tag counts (undefined 12); bytes where there is none.
+        let tag_unit = match self.resolve.get("size-tag-unit") {
+            "bits" => TagUnit::Bits,
+            "characters" => TagUnit::Characters,
+            _ => TagUnit::Bytes,
+        };
         let new =
             |fixed_bits, max_bits, terminator, size_tag_bits, dyn_| StringEnc {
                 fixed_bits,
@@ -3804,7 +3809,11 @@ impl Compiler<'_> {
                 charset: cs.clone(),
                 lsb: false,
                 tag_little: false,
-                tag_counts_bits: bits_tag && size_tag_bits.is_some(),
+                tag_unit: if size_tag_bits.is_some() {
+                    tag_unit
+                } else {
+                    TagUnit::Bytes
+                },
                 must_fill: false,
                 always_terminated: false,
             };
@@ -4059,8 +4068,8 @@ impl Compiler<'_> {
                 where_,
                 &format!(
                     "a LeadingSize string of {base}, and XTCE doesn't say \
-                     whether its size tag counts the string's bytes or its \
-                     bits (undefined 12)"
+                     whether its size tag counts the string's bytes, its \
+                     bits or its characters (undefined 12)"
                 ),
             );
         }

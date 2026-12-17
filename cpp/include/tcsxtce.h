@@ -2823,6 +2823,19 @@ int xtce_pk_size_source(size_t n, double slope, double intercept,
 
 /* --- strings ------------------------------------------------------------ */
 
+/* What a string's size tag counts (--resolve-open size-tag-unit,
+ * undefined 12): its bytes, its bits, or its characters, a byte order
+ * mark not among them. */
+enum {
+	/* The string's bytes, a byte order mark among them. */
+	XTCE_PK_TAG_BYTES = 0,
+	/* The string's bits; a tag that isn't whole bytes fails with
+	 * XTCE_PK_INVALID_VALUE. */
+	XTCE_PK_TAG_BITS = 1,
+	/* The string's characters, a byte order mark not among them. */
+	XTCE_PK_TAG_CHARACTERS = 2,
+};
+
 /* Character sets of XTCE's StringDataEncoding.  XTCE's UTF-16 and UTF-32
  * start with a byte order mark, and are read in the byte order it gives;
  * they are written big endian, or little endian for the _BOM_LE ones (a
@@ -2912,9 +2925,10 @@ typedef struct xtce_pk_string_spec {
 	/* Whether a size tag of more than a byte, least significant bit
 	 * first, has its 8-bit groups combined least significant first. */
 	bool tag_little;
-	/* Whether the size tag counts the string's bits rather than its
-	 * bytes. */
-	bool tag_counts_bits;
+	/* What the size tag counts: XTCE_PK_TAG_BYTES, XTCE_PK_TAG_BITS or
+	 * XTCE_PK_TAG_CHARACTERS; reading or writing a string with any
+	 * other number fails with XTCE_PK_INVALID_VALUE. */
+	int tag_unit;
 	/* Whether a fixed size with neither a terminator nor a size tag must
 	 * be filled: encoding refuses a shorter string. */
 	bool must_fill;
