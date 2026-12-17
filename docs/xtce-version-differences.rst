@@ -799,14 +799,12 @@ Open points (category iii), 1.1-1.2
     does not say which label decoding yields if one occurs; 1.2 and 1.3 forbid
     duplicated values.
 
-    - refuse: refuse a 1.1 enumeration list that repeats a value, naming the
-      option that relaxes it
+    - reject: refuse it (the default)
 
-    - first-label: accept it, decode to the first entry's label, and encode
-      either label to that value
+    - first-label: decoding gives the first label listed with the value
 
-    Recommended: refuse as the default, since 1.2 most likely spelled out an
-    intent 1.1 already had, with first-label as the offered reading.
+    Decided: decision 27: an open point, reject by default, offering
+    first-label. (the user, 2026-12-17)
 
 30. .. _v1112-387:
 
@@ -923,14 +921,14 @@ Open points (category iii), 1.1-1.2
     Open: Whether a 1.1 argumentValue is a raw or a calibrated (engineering)
     value.
 
-    - engineering: treat it as the calibrated value, as 1.2
+    - reject: refuse it (the default)
 
-    - raw: treat it as the raw value
+    - engineering: a 1.1 argument value is the calibrated value
 
-    - reject: refuse an assignment to an argument whose type calibrates
+    - raw: a 1.1 argument value is the raw value
 
-    Recommended: engineering, since arguments are supplied as engineering
-    values and 1.2 only states what was meant.
+    Decided: decision 32: an open point, reject by default, offering
+    engineering, raw. (the user, 2026-12-17)
 
 36. .. _v1112-469:
 
@@ -1022,13 +1020,13 @@ Open points (category iii), 1.1-1.2
     Open: How 1.1 resolves several ContextSignificance entries that match, and
     their relation to DefaultSignificance, since 1.1 gives no order.
 
-    - first-match: the first matching context wins and overrides the default,
-      as 1.2
+    - reject: refuse it (the default)
 
-    - reject: refuse when more than one context can match at once
+    - first-match: the first ContextSignificance whose context holds applies,
+      ahead of DefaultSignificance
 
-    Recommended: first-match, since list order is the only order 1.1 offers and
-    1.2 states it.
+    Decided: decision 33: an open point, reject by default, offering
+    first-match. (the user, 2026-12-17)
 
 41. .. _v1112-513:
 
@@ -1094,17 +1092,13 @@ Open points (category iii), 1.1-1.2
     base's, where 1.2 and 1.3 append; 1.1 also says Complete verifiers are
     'added' without saying before or after the base's.
 
-    - base-first-complete: Complete verifiers accrue after the base's, every
-      other verifier (Execution included) replaces the base's
+    - reject: refuse it (the default)
 
-    - own-first-complete: as above with the derived ones first
+    - base-first-complete: a derived MetaCommand's ExecutionVerifier replaces
+      its base's, and its CompleteVerifiers follow the base's
 
-    - reject: refuse a 1.1 derived MetaCommand whose base also has an Execution
-      verifier
-
-    Recommended: base-first-complete (an existing verifier-inheritance reading)
-    as the 1.1 meaning, but only as a version-dependent default the user
-    confirms, since it differs from the 1.3 schema.
+    Decided: decision 31: an open point, reject by default, offering
+    base-first-complete. (the user, 2026-12-17)
 
     Related issue: `contradictory 66 <xtce-issues.html#contradictory-66>`__.
 
@@ -1155,17 +1149,8 @@ Open points (category iii), 1.1-1.2
     and 1.1 gives no lexical form for binary, boolean or enumeration initial
     values.
 
-    - convert: read 1.1 prefixes as bases and decode the named C escapes,
-      writing the value in 1.3 form
-
-    - literal: read the text as 1.3 would, so prefixes are refused and
-      backslashes are kept
-
-    - reject: refuse prefixed or escaped 1.1 initial values
-
-    Recommended: convert, decoding only the escapes 1.1 names and refusing
-    others under tcs-xtce's undefined 23 reading, since prefixes and the named
-    escapes have a stated 1.1 meaning.
+    Decided: decision 28: the escapes 1.1 names are decoded and any other is
+    refused, with no reading for the unnamed ones. (the user, 2026-12-17)
 
     Related issue: `undefined 23 <xtce-issues.html#undefined-23>`__;
     `contradictory 46 <xtce-issues.html#contradictory-46>`__.
@@ -1181,14 +1166,14 @@ Open points (category iii), 1.1-1.2
     Open: 1.1 is silent on whether a parameter keeps its value across a reset,
     so applying the new default may change behavior the author expected.
 
-    - persist: apply the 1.3 default true
+    - reject: refuse it (the default)
 
-    - no-persist: read 1.1 parameters as persistence="false"
+    - persist: a 1.1 parameter keeps its value, as 1.3's default says
 
-    - unstated: keep 'unstated' in the model and let the implementation decide
+    - not-persist: a 1.1 parameter does not keep its value
 
-    Recommended: persist, the 1.3 default, reported in the conversion notes,
-    since 1.1 left it to the implementation and it does not affect decoding.
+    Decided: decision 37: an open point, reject by default, offering persist,
+    not-persist. (the user, 2026-12-17)
 
 48. .. _v1112-593:
 
@@ -1203,14 +1188,13 @@ Open points (category iii), 1.1-1.2
     change a read-only parameter, so a 1.1 read-only telemetered parameter is
     either constant or merely not user-settable.
 
-    - not-settable: read 1.1 readOnly as 1.2 does (only the data source sets
-      it)
+    - reject: refuse it (the default)
 
-    - constant: treat a 1.1 read-only parameter as never changing after its
-      initial value
+    - not-settable: a read-only parameter can still be changed by its data
+      source, but not set by a command or algorithm
 
-    Recommended: not-settable, since a read-only parameter that arrives in
-    telemetry cannot be constant.
+    Decided: decision 36: an open point, reject by default, offering
+    not-settable. (the user, 2026-12-17)
 
 49. .. _v1112-603:
 
@@ -1391,33 +1375,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 27 <xtce-issues.html#contradictory-27>`__.
 
-58. .. _v1112-695:
-
-    **1112-695** ``.../ContextAlarm/StaticAlarmRanges`` (in
-    ``AlarmRangesType``); 1.1 line 2998, 1.2 line 5378.
-
-    Static alarm ranges: 1.1 says ranges should not overlap and the most severe
-    applies if they do (alarm outside the range); 1.2 requires ranges to nest
-    (outside or inside form) and says nothing of ranges that don't.
-
-    Open: 1.1 defines overlapping ranges (most severe wins) where 1.2 and 1.3
-    require nesting and leave non-nesting ranges undefined; whether 1.1's rule
-    should carry over is unclear.
-
-    - most-severe: for 1.1 documents apply the most severe range a value falls
-      in
-
-    - as-1.3: use tcs-xtce's undefined 45 reading
-
-    - reject: refuse 1.1 ranges that don't nest
-
-    Recommended: most-severe for 1.1 documents, since 1.1 states it and it
-    coincides with nesting ranges where they nest.
-
-    Related issue: `undefined 45 <xtce-issues.html#undefined-45>`__;
-    `contradictory 33 <xtce-issues.html#contradictory-33>`__.
-
-59. .. _v1112-701:
+58. .. _v1112-701:
 
     **1112-701** ``.../FloatParameterType/ValidRange``, and 1 other places; 1.1
     line 2042, 1.2 line 3409.
@@ -1440,7 +1398,7 @@ Open points (category iii), 1.1-1.2
     Related issue: `contradictory 35 <xtce-issues.html#contradictory-35>`__;
     `contradictory 34 <xtce-issues.html#contradictory-34>`__.
 
-60. .. _v1112-717:
+59. .. _v1112-717:
 
     **1112-717** ``.../StringParameterType/ContextAlarmList`` (in
     ``StringContextAlarmListType``); 1.1 line 713, 1.2 line 5837.
@@ -1459,7 +1417,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-61. .. _v1112-720:
+60. .. _v1112-720:
 
     **1112-720** ``.../ContextAlarm/StringAlarmList`` (in
     ``StringAlarmListType``); 1.1 line 3154, 1.2 line 5804.
@@ -1470,12 +1428,12 @@ Open points (category iii), 1.1-1.2
 
     Open: 1.1 does not say which of several matching string alarms applies.
 
-    - first-match: the first in list order
+    - reject: refuse it (the default)
 
-    - most-severe: the most severe level among matches
+    - first-match: the first string alarm in the list that matches applies
 
-    Recommended: first-match, the 1.2 and 1.3 rule, as 1.1 says nothing
-    different.
+    Decided: decision 35: an open point, reject by default, offering
+    first-match. (the user, 2026-12-17)
 
     Related issue: `undefined 41 <xtce-issues.html#undefined-41>`__.
 
@@ -2073,7 +2031,26 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Move LongDescription into CustomAlarm/InputAlgorithm.
 
-50. .. _v1112-706:
+50. .. _v1112-695:
+
+    **1112-695** ``.../ContextAlarm/StaticAlarmRanges`` (in
+    ``AlarmRangesType``); 1.1 line 2998, 1.2 line 5378.
+
+    Static alarm ranges: 1.1 says ranges should not overlap and the most severe
+    applies if they do (alarm outside the range); 1.2 requires ranges to nest
+    (outside or inside form) and says nothing of ranges that don't.
+
+    In 1.3: Where 1.1 ranges overlap, the most severe range that holds applies,
+    as 1.1 says; in 1.3 terms, the alarm level is the most severe of those
+    whose range holds.
+
+    Decided: decision 34: clear, since 1.1 says most severe. (the user,
+    2026-12-17)
+
+    Related issue: `undefined 45 <xtce-issues.html#undefined-45>`__;
+    `contradictory 33 <xtce-issues.html#contradictory-33>`__.
+
+51. .. _v1112-706:
 
     **1112-706** ``.../IntegerParameterType/@initialValue`` (in
     ``IntegerParameterType``); 1.1 line 2078, 1.2 line 3499.
@@ -2085,7 +2062,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
     In 1.3: Write the same number in decimal; a value beyond the 64-bit signed
     range has no 1.3 form and is refused.
 
-51. .. _v1112-770:
+52. .. _v1112-770:
 
     **1112-770** ``.../MessageSet/Message`` (in ``MessageType``); 1.1 line 236,
     1.2 line 747.
@@ -2094,7 +2071,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 
     In 1.3: Rename ContainRef to ContainerRef.
 
-52. .. _v1112-771:
+53. .. _v1112-771:
 
     **1112-771** ``.../Message/ContainRef`` (in ``MessageType``); 1.1 line 236,
     1.2 line 747.

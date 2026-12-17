@@ -1003,13 +1003,11 @@ limit, so a 1.1 list could map one raw value to two labels.</p>
 does not say which label decoding yields if one occurs; 1.2 and 1.3 forbid
 duplicated values.</p>
 <ul class="simple">
-<li>refuse: refuse a 1.1 enumeration list that repeats a value, naming the
-option that relaxes it</li>
-<li>first-label: accept it, decode to the first entry's label, and encode
-either label to that value</li>
+<li>reject: refuse it (the default)</li>
+<li>first-label: decoding gives the first label listed with the value</li>
 </ul>
-<p>Recommended: refuse as the default, since 1.2 most likely spelled out an
-intent 1.1 already had, with first-label as the offered reading.</p>
+<p>Decided: decision 27: an open point, reject by default, offering
+first-label. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-387"><strong>1112-387</strong> <tt class="docutils literal"><span class="pre">.../BaseContainer/RestrictionCriteria</span></tt> (in
 <tt class="docutils literal">RestrictionCriteriaType</tt>), and 1 other places; 1.1 line 332, 1.2 line
@@ -1092,12 +1090,12 @@ say whether argumentValue is raw or engineering.</p>
 <p>Open: Whether a 1.1 argumentValue is a raw or a calibrated (engineering)
 value.</p>
 <ul class="simple">
-<li>engineering: treat it as the calibrated value, as 1.2</li>
-<li>raw: treat it as the raw value</li>
-<li>reject: refuse an assignment to an argument whose type calibrates</li>
+<li>reject: refuse it (the default)</li>
+<li>engineering: a 1.1 argument value is the calibrated value</li>
+<li>raw: a 1.1 argument value is the raw value</li>
 </ul>
-<p>Recommended: engineering, since arguments are supplied as engineering
-values and 1.2 only states what was meant.</p>
+<p>Decided: decision 32: an open point, reject by default, offering
+engineering, raw. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-469"><strong>1112-469</strong> <tt class="docutils literal"><span class="pre">.../ArgumentAssignment/&#64;argumentValue</span></tt> (in
 <tt class="docutils literal">ArgumentAssignmentType</tt>); 1.1 line 965, 1.2 line 1325.</p>
@@ -1161,12 +1159,12 @@ contexts or the default combine.</p>
 <p>Open: How 1.1 resolves several ContextSignificance entries that match, and
 their relation to DefaultSignificance, since 1.1 gives no order.</p>
 <ul class="simple">
-<li>first-match: the first matching context wins and overrides the default,
-as 1.2</li>
-<li>reject: refuse when more than one context can match at once</li>
+<li>reject: refuse it (the default)</li>
+<li>first-match: the first ContextSignificance whose context holds applies,
+ahead of DefaultSignificance</li>
 </ul>
-<p>Recommended: first-match, since list order is the only order 1.1 offers and
-1.2 states it.</p>
+<p>Decided: decision 33: an open point, reject by default, offering
+first-match. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-513"><strong>1112-513</strong> <tt class="docutils literal"><span class="pre">.../Significance/&#64;consequenceLevel</span></tt> (in
 <tt class="docutils literal">SignificanceType</tt>); 1.1 line 1408, 1.2 line 2062.</p>
@@ -1213,15 +1211,12 @@ Execution verifiers too.</p>
 base's, where 1.2 and 1.3 append; 1.1 also says Complete verifiers are
 'added' without saying before or after the base's.</p>
 <ul class="simple">
-<li>base-first-complete: Complete verifiers accrue after the base's, every
-other verifier (Execution included) replaces the base's</li>
-<li>own-first-complete: as above with the derived ones first</li>
-<li>reject: refuse a 1.1 derived MetaCommand whose base also has an Execution
-verifier</li>
+<li>reject: refuse it (the default)</li>
+<li>base-first-complete: a derived MetaCommand's ExecutionVerifier replaces
+its base's, and its CompleteVerifiers follow the base's</li>
 </ul>
-<p>Recommended: base-first-complete (an existing verifier-inheritance reading)
-as the 1.1 meaning, but only as a version-dependent default the user
-confirms, since it differs from the 1.3 schema.</p>
+<p>Decided: decision 31: an open point, reject by default, offering
+base-first-complete. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-66">contradictory 66</a>.</p>
 </li>
 <li><p id="v1112-567"><strong>1112-567</strong> <tt class="docutils literal"><span class="pre">.../PercentComplete/FixedValue</span></tt>; 1.1 line 2436, 1.2 line
@@ -1255,16 +1250,8 @@ escaped characters themselves (XML character references where needed).</p>
 but 1.1's string escapes end in 'etc.' so which escapes exist is unclear,
 and 1.1 gives no lexical form for binary, boolean or enumeration initial
 values.</p>
-<ul class="simple">
-<li>convert: read 1.1 prefixes as bases and decode the named C escapes,
-writing the value in 1.3 form</li>
-<li>literal: read the text as 1.3 would, so prefixes are refused and
-backslashes are kept</li>
-<li>reject: refuse prefixed or escaped 1.1 initial values</li>
-</ul>
-<p>Recommended: convert, decoding only the escapes 1.1 names and refusing
-others under tcs-xtce's undefined 23 reading, since prefixes and the named
-escapes have a stated 1.1 meaning.</p>
+<p>Decided: decision 28: the escapes 1.1 names are decoded and any other is
+refused, with no reading for the unnamed ones. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>;
 <a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>.</p>
 </li>
@@ -1275,12 +1262,12 @@ be persistent across resets though 1.1 says nothing on the matter.</p>
 <p>Open: 1.1 is silent on whether a parameter keeps its value across a reset,
 so applying the new default may change behavior the author expected.</p>
 <ul class="simple">
-<li>persist: apply the 1.3 default true</li>
-<li>no-persist: read 1.1 parameters as persistence=&quot;false&quot;</li>
-<li>unstated: keep 'unstated' in the model and let the implementation decide</li>
+<li>reject: refuse it (the default)</li>
+<li>persist: a 1.1 parameter keeps its value, as 1.3's default says</li>
+<li>not-persist: a 1.1 parameter does not keep its value</li>
 </ul>
-<p>Recommended: persist, the 1.3 default, reported in the conversion notes,
-since 1.1 left it to the implementation and it does not affect decoding.</p>
+<p>Decided: decision 37: an open point, reject by default, offering persist,
+not-persist. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-593"><strong>1112-593</strong> <tt class="docutils literal"><span class="pre">.../ParameterProperties/&#64;readOnly</span></tt> (in
 <tt class="docutils literal">ParameterPropertiesType</tt>); 1.1 line 648, 1.2 line 1038.</p>
@@ -1291,13 +1278,12 @@ readOnly for constant parameters.</p>
 change a read-only parameter, so a 1.1 read-only telemetered parameter is
 either constant or merely not user-settable.</p>
 <ul class="simple">
-<li>not-settable: read 1.1 readOnly as 1.2 does (only the data source sets
-it)</li>
-<li>constant: treat a 1.1 read-only parameter as never changing after its
-initial value</li>
+<li>reject: refuse it (the default)</li>
+<li>not-settable: a read-only parameter can still be changed by its data
+source, but not set by a command or algorithm</li>
 </ul>
-<p>Recommended: not-settable, since a read-only parameter that arrives in
-telemetry cannot be constant.</p>
+<p>Decided: decision 36: an open point, reject by default, offering
+not-settable. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-603"><strong>1112-603</strong> <tt class="docutils literal"><span class="pre">.../TimeAssociation/&#64;offset</span></tt> (in <tt class="docutils literal">TimeAssociationType</tt>);
 1.1 line 666, 1.2 line 1247.</p>
@@ -1425,25 +1411,6 @@ examples are signed.</p>
 under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>.</p>
 </li>
-<li><p id="v1112-695"><strong>1112-695</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarm/StaticAlarmRanges</span></tt> (in
-<tt class="docutils literal">AlarmRangesType</tt>); 1.1 line 2998, 1.2 line 5378.</p>
-<p>Static alarm ranges: 1.1 says ranges should not overlap and the most severe
-applies if they do (alarm outside the range); 1.2 requires ranges to nest
-(outside or inside form) and says nothing of ranges that don't.</p>
-<p>Open: 1.1 defines overlapping ranges (most severe wins) where 1.2 and 1.3
-require nesting and leave non-nesting ranges undefined; whether 1.1's rule
-should carry over is unclear.</p>
-<ul class="simple">
-<li>most-severe: for 1.1 documents apply the most severe range a value falls
-in</li>
-<li>as-1.3: use tcs-xtce's undefined 45 reading</li>
-<li>reject: refuse 1.1 ranges that don't nest</li>
-</ul>
-<p>Recommended: most-severe for 1.1 documents, since 1.1 states it and it
-coincides with nesting ranges where they nest.</p>
-<p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>;
-<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>.</p>
-</li>
 <li><p id="v1112-701"><strong>1112-701</strong> <tt class="docutils literal"><span class="pre">.../FloatParameterType/ValidRange</span></tt>, and 1 other places; 1.1
 line 2042, 1.2 line 3409.</p>
 <p>Float ValidRange: 1.1 says it bounds the possible values without saying raw
@@ -1481,11 +1448,11 @@ first match wins; 1.1 did not say which of several matching string alarms
 applies.</p>
 <p>Open: 1.1 does not say which of several matching string alarms applies.</p>
 <ul class="simple">
-<li>first-match: the first in list order</li>
-<li>most-severe: the most severe level among matches</li>
+<li>reject: refuse it (the default)</li>
+<li>first-match: the first string alarm in the list that matches applies</li>
 </ul>
-<p>Recommended: first-match, the 1.2 and 1.3 rule, as 1.1 says nothing
-different.</p>
+<p>Decided: decision 35: an open point, reject by default, offering
+first-match. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>.</p>
 </li>
 </ol>
@@ -1860,6 +1827,19 @@ child.</p>
 <p>LongDescription leaves CustomAlarm itself and lives in its new
 InputAlgorithm child.</p>
 <p>In 1.3: Move LongDescription into CustomAlarm/InputAlgorithm.</p>
+</li>
+<li><p id="v1112-695"><strong>1112-695</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarm/StaticAlarmRanges</span></tt> (in
+<tt class="docutils literal">AlarmRangesType</tt>); 1.1 line 2998, 1.2 line 5378.</p>
+<p>Static alarm ranges: 1.1 says ranges should not overlap and the most severe
+applies if they do (alarm outside the range); 1.2 requires ranges to nest
+(outside or inside form) and says nothing of ranges that don't.</p>
+<p>In 1.3: Where 1.1 ranges overlap, the most severe range that holds applies,
+as 1.1 says; in 1.3 terms, the alarm level is the most severe of those
+whose range holds.</p>
+<p>Decided: decision 34: clear, since 1.1 says most severe. (the user,
+2026-12-17)</p>
+<p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>;
+<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>.</p>
 </li>
 <li><p id="v1112-706"><strong>1112-706</strong> <tt class="docutils literal"><span class="pre">.../IntegerParameterType/&#64;initialValue</span></tt> (in
 <tt class="docutils literal">IntegerParameterType</tt>); 1.1 line 2078, 1.2 line 3499.</p>
