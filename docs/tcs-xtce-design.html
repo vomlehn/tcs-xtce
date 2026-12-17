@@ -927,7 +927,14 @@ looks them up in <tt class="docutils literal">tc_containers</tt>, which holds th
 <tt class="docutils literal">CommandContainerSet</tt>s' containers and then telemetry's. A
 <tt class="docutils literal">CommandContainer</tt> whose <tt class="docutils literal">BaseContainer</tt> names one of them, rather
 than its base meta-command's container, starts with that container's
-items. A <tt class="docutils literal">SizeInBits</tt> adds the same <tt class="docutils literal">Pad</tt> or <tt class="docutils literal">Fill</tt> as in telemetry.</p>
+items. A <tt class="docutils literal">SizeInBits</tt> adds the same <tt class="docutils literal">Pad</tt> or <tt class="docutils literal">Fill</tt> as in telemetry.
+Each <tt class="docutils literal">CommandContainerSet</tt> container is also compiled as a packet of
+its own by <tt class="docutils literal">tm_node</tt>, after telemetry's containers, with the compiler's
+<tt class="docutils literal">tc_family</tt> set so that its references may name <tt class="docutils literal">tc_containers</tt>;
+<tt class="docutils literal">container_table</tt> gives the table a reference is looked up in. A node
+whose base is telemetry's isn't adopted by it, and a node that fails
+isn't listed among the unsupported roots, as commands may still include
+the container.</p>
 <p>A <tt class="docutils literal">ContainerRefEntry</tt> naming another meta-command's container, which
 <tt class="docutils literal">tc_containers</tt> doesn't hold, is flattened by <tt class="docutils literal">mc_include</tt>: the
 container it extends first (recursively, for a base meta-command), then

@@ -4360,7 +4360,17 @@ meta-command without a <tt class="docutils literal">BaseMetaCommand</tt> may ext
 through its <tt class="docutils literal">BaseContainer</tt>. A <tt class="docutils literal">CommandContainerSet</tt> container
 that extends a meta-command's <tt class="docutils literal">CommandContainer</tt> is read only under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt> (see
-<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). In commanding, as the Element
+<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). A <tt class="docutils literal">CommandContainerSet</tt> container is
+also a container of its own, as the Green Book calls the set
+&quot;identical in construction to TelemetryMetaData/ContainerSet&quot;
+(660.1-G-2, 4.4.1): the run-time codec and the generated code look it
+up, decode and encode it as a telemetry container, its references
+naming the containers of <tt class="docutils literal">CommandContainerSet</tt>s or of telemetry.
+Decoding a telemetry container never picks a <tt class="docutils literal">CommandContainerSet</tt>
+container that extends it. One that extends a meta-command's
+<tt class="docutils literal">CommandContainer</tt> can't be decoded on its own, having no values
+for the meta-command's arguments: its lookup says so, and the
+commands that include it are unaffected. In commanding, as the Element
 Description says (4.4.5.2.4.8), &quot;RestrictionCriteria are assertions.
 The system processes the expressions to determine which values will
 make the expressions true&quot;: the <tt class="docutils literal">==</tt> comparisons that such a

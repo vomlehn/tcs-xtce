@@ -4064,7 +4064,17 @@ Commands
    through its ``BaseContainer``. A ``CommandContainerSet`` container
    that extends a meta-command's ``CommandContainer`` is read only under
    ``--resolve-open command-container-extend:own-arguments`` (see
-   `reading-contradictory-23`_). In commanding, as the Element
+   `reading-contradictory-23`_). A ``CommandContainerSet`` container is
+   also a container of its own, as the Green Book calls the set
+   "identical in construction to TelemetryMetaData/ContainerSet"
+   (660.1-G-2, 4.4.1): the run-time codec and the generated code look it
+   up, decode and encode it as a telemetry container, its references
+   naming the containers of ``CommandContainerSet``\ s or of telemetry.
+   Decoding a telemetry container never picks a ``CommandContainerSet``
+   container that extends it. One that extends a meta-command's
+   ``CommandContainer`` can't be decoded on its own, having no values
+   for the meta-command's arguments: its lookup says so, and the
+   commands that include it are unaffected. In commanding, as the Element
    Description says (4.4.5.2.4.8), "RestrictionCriteria are assertions.
    The system processes the expressions to determine which values will
    make the expressions true": the ``==`` comparisons that such a

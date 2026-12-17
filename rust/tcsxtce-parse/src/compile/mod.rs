@@ -537,6 +537,55 @@ pub(crate) fn xs_double(
     Ok(Some(x))
 }
 
+/// Reads a number written in XML Schema 1.0's form for an `xs:decimal`
+/// (an optional sign, then digits with at most one decimal point, and at
+/// least one digit) as a 64-bit float. An `xs:decimal` is exact and has
+/// no infinity, so one too large for a double is refused, never read as
+/// an infinity; one with more digits than a double keeps is rounded to
+/// the nearest double, as any number read into one is.
+///
+/// # Arguments
+///
+/// * `s`      - The text, without the white space around it.
+/// * `what`   - What the text is, for the message, such as "the seconds
+///              of duration 'PT5S'".
+/// * `where_` - Where it is written, for the message.
+///
+/// # Returns
+///
+/// Its value, or `None` if it isn't in that form.
+///
+/// # Errors
+///
+/// Invalid, if it is too large to hold as a double.
+pub(crate) fn xs_decimal(
+    s: &str,
+    what: &str,
+    where_: &str,
+) -> Result<Option<f64>> {
+    let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
+    let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
+    let all_digits = |d: &str| d.bytes().all(|c| c.is_ascii_digit());
+    if (int.is_empty() && frac.is_empty())
+        || !all_digits(int)
+        || !all_digits(frac)
+    {
+        return Ok(None);
+    }
+    let Some(x) = tcsxtce::numtext::xs_double(s) else {
+        return Ok(None);
+    };
+    if tcsxtce::numtext::double_overflowed(s, x) {
+        return invalid(format!(
+            "{where_}: {what} is {}, which is too large to hold as a \
+             64-bit float: it is beyond {}; write a smaller number",
+            repr(s),
+            tcsxtce::numtext::DOUBLE_MAX_TEXT
+        ));
+    }
+    Ok(Some(x))
+}
+
 /// Reads an unsigned integer written only in the digits of a base, as
 /// XML Schema's forms of a number write one, and nothing else: no sign,
 /// prefix, space or `_`, which Python's `int()` takes.
@@ -815,7 +864,8 @@ impl Compiler<'_> {
     ///
     /// * `base` - The base's node.
     /// * `node` - The node.
-    /// * `pos`  - Its place in its table, `containers` or `mcs`.
+    /// * `pos`  - Its place in its table, `containers`, `tc_containers`
+    ///            or `mcs`.
     /// * `len`  - The number of keys in that table.
     pub fn adopt(
         &mut self,
@@ -1042,6 +1092,11 @@ pub struct Compiler<'a> {
     /// compiled lays out, for telling a criterion on a value it decodes
     /// later from one on a value it doesn't hold.
     pub ahead: HashSet<String>,
+    /// Whether the container being compiled as a packet of its own is of
+    /// a CommandContainerSet, whose references may name the containers of
+    /// CommandContainerSets as well as telemetry's; false for one of
+    /// telemetry's, whose references may name only telemetry's.
+    pub tc_family: bool,
     /// Whether the RestrictionCriteria of a container derived from
     /// another are being compiled, against its base's values: a value of
     /// its own entries they compare is refused as `--resolve-open
@@ -1206,6 +1261,7 @@ impl<'a> Compiler<'a> {
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             ahead: HashSet::new(),
+            tc_family: false,
             restricting: false,
             chosen: HashSet::new(),
             claims: HashMap::new(),
