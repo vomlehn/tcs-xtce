@@ -5718,10 +5718,18 @@ Types and encodings
     decoding and encoding refuse a raw value that no label of an
     enumeration lists with ``InvalidValue``, and decoding refuses a
     boolean's raw value other than 0 and 1 in the same way: 0 is false and
-    1 true. ``unlisted-enum:accept`` keeps an enumeration's unlisted value;
-    it doesn't yet keep a boolean's other raw value, which it refuses as
-    ``runtime-error`` does, as a boolean's value in the generated code and
-    the run-time codec holds true or false only. A string boolean must be
+    1 true. ``unlisted-enum:accept`` keeps an enumeration's unlisted
+    value. In the run-time codec it keeps a boolean's other raw value too:
+    the slot holds that integer, as decoded, and encoding writes it back
+    unchanged; a program may set such an integer as well, if the encoding
+    holds it, and 0 and 1 set false and true. A criterion finds such a
+    value neither true nor false: comparing it with either by ``==``
+    doesn't hold, and by ``!=`` does; its raw value compares as the
+    integer it is. The generated
+    code holds a boolean as true or false only, and so generating code
+    for a boolean held in more than one bit is refused under ``accept``,
+    naming ``unlisted-enum:runtime-error`` and the run-time codec as the
+    ways on. A string boolean must be
     one of its two strings exactly, and decoding fails with
     ``OutOfRange`` otherwise, under every reading: none of them settles
     it. A range's label encodes as its first value, and a label given
@@ -11102,8 +11110,9 @@ The issues, each with its resolutions, the default first:
      - ``accept``
      - Both take an enumerated value that no label lists: the generated
        code keeps the raw value, and the run-time codec's Python ``decode``
-       gives its number. A boolean's raw value other than 0 and 1 is not
-       yet kept, and is refused as under ``runtime-error``.
+       gives its number. The run-time codec keeps a boolean's raw value
+       other than 0 and 1 as that integer, and encodes it back unchanged;
+       the generators refuse a boolean held in more than one bit.
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a

@@ -1892,6 +1892,9 @@ impl Compiler<'_> {
                 "string" => vt.bool_text = true,
                 _ => {}
             }
+            // Raw values other than 0 and 1 are kept (undefined 13).
+            vt.bool_raw = matches!(&vt.enc, Encoding::Int(e) if e.bits > 1)
+                && self.resolve.is("unlisted-enum", "accept");
             let (one, zero) = t.bool_strings();
             // The schema's defaults are True and False; the Element
             // Description's true and false (contradictory 39).

@@ -5963,10 +5963,18 @@ a fixed string with neither fills its size, whichever the reading.
 decoding and encoding refuse a raw value that no label of an
 enumeration lists with <tt class="docutils literal">InvalidValue</tt>, and decoding refuses a
 boolean's raw value other than 0 and 1 in the same way: 0 is false and
-1 true. <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt> keeps an enumeration's unlisted value;
-it doesn't yet keep a boolean's other raw value, which it refuses as
-<tt class="docutils literal"><span class="pre">runtime-error</span></tt> does, as a boolean's value in the generated code and
-the run-time codec holds true or false only. A string boolean must be
+1 true. <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt> keeps an enumeration's unlisted
+value. In the run-time codec it keeps a boolean's other raw value too:
+the slot holds that integer, as decoded, and encoding writes it back
+unchanged; a program may set such an integer as well, if the encoding
+holds it, and 0 and 1 set false and true. A criterion finds such a
+value neither true nor false: comparing it with either by <tt class="docutils literal">==</tt>
+doesn't hold, and by <tt class="docutils literal">!=</tt> does; its raw value compares as the
+integer it is. The generated
+code holds a boolean as true or false only, and so generating code
+for a boolean held in more than one bit is refused under <tt class="docutils literal">accept</tt>,
+naming <tt class="docutils literal"><span class="pre">unlisted-enum:runtime-error</span></tt> and the run-time codec as the
+ways on. A string boolean must be
 one of its two strings exactly, and decoding fails with
 <tt class="docutils literal">OutOfRange</tt> otherwise, under every reading: none of them settles
 it. A range's label encodes as its first value, and a label given
@@ -11265,8 +11273,9 @@ and decoding a boolean's raw value other than 0 and 1, with
 <td><tt class="docutils literal">accept</tt></td>
 <td>Both take an enumerated value that no label lists: the generated
 code keeps the raw value, and the run-time codec's Python <tt class="docutils literal">decode</tt>
-gives its number. A boolean's raw value other than 0 and 1 is not
-yet kept, and is refused as under <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</td>
+gives its number. The run-time codec keeps a boolean's raw value
+other than 0 and 1 as that integer, and encodes it back unchanged;
+the generators refuse a boolean held in more than one bit.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

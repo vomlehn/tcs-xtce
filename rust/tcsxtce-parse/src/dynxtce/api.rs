@@ -1727,6 +1727,23 @@ pub(crate) fn put_datum(
         }
         ("float", Datum::Int(i)) => *dst = Val::Float(i as f64),
         ("bool", Datum::Bool(b)) if !vt.bool_text => *dst = Val::Bool(b),
+        // Under unlisted-enum:accept a boolean's raw value other than 0
+        // and 1 is kept as an integer (undefined 13); 0 and 1 are false
+        // and true.
+        ("bool", Datum::Int(i)) if vt.bool_raw => {
+            let bits = match &vt.enc {
+                Encoding::Int(e) => e.bits as u32,
+                _ => 1,
+            };
+            if i < 0 || (bits < 128 && i >= 1i128 << bits) {
+                return Err(SetError::OutOfRange);
+            }
+            *dst = match i {
+                0 => Val::Bool(false),
+                1 => Val::Bool(true),
+                _ => Val::Int(i),
+            }
+        }
         // Under boolean-value:string the value is one of the type's two
         // strings (ambiguous 22).
         ("bool", Datum::Str(s)) if vt.bool_text => {

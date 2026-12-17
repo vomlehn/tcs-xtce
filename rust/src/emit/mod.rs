@@ -58,7 +58,8 @@ pub const LANGS: [&str; 4] = ["c", "c++", "rust", "python"];
 /// # Errors
 ///
 /// If the generator can't write the language, as for a boolean read as
-/// text, or the layout fails.
+/// text or one whose raw values other than 0 and 1 are kept, or the
+/// layout fails.
 ///
 /// # Panics
 ///
@@ -70,7 +71,7 @@ pub fn generate(
     alloc: bool,
     prefix: Option<&str>,
 ) -> Result<String, Error> {
-    if let Some(key) = text_boolean(mission) {
+    if let Some(key) = find_type(mission, |vt| vt.bool_text) {
         return Err(Error {
             message: format!(
                 "type {key}: a boolean whose value is the text of its \
@@ -78,6 +79,19 @@ pub fn generate(
                  boolean-value:string reads it (ambiguous 22), which the \
                  generated code doesn't hold yet: give boolean-value:boolean, \
                  or read the document with the run-time codec"
+            ),
+        });
+    }
+    if let Some(key) = find_type(mission, |vt| vt.bool_raw) {
+        return Err(Error {
+            message: format!(
+                "type {key}: a boolean held in an integer that can hold raw \
+                 values other than 0 and 1, which --resolve-open \
+                 unlisted-enum:accept keeps as integers (undefined 13), and \
+                 the generated code holds only true or false: give \
+                 unlisted-enum:runtime-error, which refuses such a value when \
+                 decoding, or read the document with the run-time codec, \
+                 which keeps it"
             ),
         });
     }
@@ -101,34 +115,36 @@ pub fn generate(
     }
 }
 
-/// Finds a boolean type whose value is text, under `--resolve-open
-/// boolean-value:string`, among the types of a mission's values and
-/// aggregates, and their members and elements.
+/// Finds a type that meets a test among the types of a mission's values
+/// and aggregates, and their members and elements.
 ///
 /// # Arguments
 ///
 /// * `mission` - The compiled mission.
+/// * `test`    - Says whether a type, not an aggregate or array, is the
+///               one looked for.
 ///
 /// # Returns
 ///
 /// The key of the first, if there is one.
-fn text_boolean(mission: &Mission) -> Option<&str> {
+fn find_type(mission: &Mission, test: fn(&VType) -> bool) -> Option<&str> {
     /// Finds one in a type.
     ///
     /// # Arguments
     ///
-    /// * `vt` - The type.
+    /// * `vt`   - The type.
+    /// * `test` - The test.
     ///
     /// # Returns
     ///
     /// Its key or a member's or element's, if there is one.
-    fn within(vt: &VType) -> Option<&str> {
+    fn within(vt: &VType, test: fn(&VType) -> bool) -> Option<&str> {
         match &vt.enc {
             Encoding::Aggregate(e) => {
-                e.members.iter().find_map(|m| within(&m.vtype))
+                e.members.iter().find_map(|m| within(&m.vtype, test))
             }
-            Encoding::Array(e) => within(&e.elem),
-            _ => vt.bool_text.then_some(vt.key.as_str()),
+            Encoding::Array(e) => within(&e.elem, test),
+            _ => test(vt).then_some(vt.key.as_str()),
         }
     }
     mission
@@ -137,5 +153,5 @@ fn text_boolean(mission: &Mission) -> Option<&str> {
         .iter()
         .filter_map(|l| l.vtype.as_deref())
         .chain(mission.aggregates.iter().map(|t| &**t))
-        .find_map(within)
+        .find_map(|vt| within(vt, test))
 }

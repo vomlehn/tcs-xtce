@@ -2210,6 +2210,12 @@ pub struct VType {
     /// boolean-value:string` asks (ambiguous 22), rather than true or
     /// false. Not in the dump: the mission's resolutions say so.
     pub bool_text: bool,
+    /// Whether it is a boolean held in an integer of more than one bit
+    /// whose raw values other than 0 and 1 the run-time codec keeps, as
+    /// `--resolve-open unlisted-enum:accept` asks (undefined 13): such a
+    /// value is that integer, decoded and encoded unchanged. Not in the
+    /// dump: the mission's resolutions say so.
+    pub bool_raw: bool,
 }
 value_record!(
     VType,
@@ -2274,6 +2280,7 @@ impl VType {
             absolute_time: false,
             relative_time: false,
             bool_text: false,
+            bool_raw: false,
         }
     }
 

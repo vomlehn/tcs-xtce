@@ -4882,31 +4882,83 @@ fn unlisted_boolean_values() {
     // A 1-bit boolean holds only 0 and 1.
     generated(&boolean_doc(1), "unlisted-enum:reject");
     // Raw 0 and 1 are false and true; raw 2 is refused under
-    // runtime-error, and under accept too until it can keep the raw value.
+    // runtime-error.
     let script = r#"for h in ("00", "01", "02"):
     print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[0]))
 "#;
-    for flags in ["unlisted-enum:runtime-error", "unlisted-enum:accept"] {
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, ["False", "True", "error InvalidValue"], "{flags}");
-        }
+    let flags = "unlisted-enum:runtime-error";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["False", "True", "error InvalidValue"]);
+    }
+    let m = runtime(&doc, flags);
+    let ps = ["/Sat/S".to_string()];
+    let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+    assert_eq!(show("00").unwrap(), ["Bool(false)"]);
+    assert_eq!(show("01").unwrap(), ["Bool(true)"]);
+    let e = show("02").unwrap_err();
+    assert!(e.contains("not a value of its encoding"), "{e}");
+    // The generated Rust and C refuse it, and the C compiles.
+    let g = generated(&doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(rs.contains("1 => true"));
+    assert!(cs.contains("XTCE_PK_INVALID_VALUE"));
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    // Under accept the run-time codec keeps a raw value other than 0 and
+    // 1 as that integer, and encodes it back unchanged.
+    let flags = "unlisted-enum:accept";
+    for (bits, data) in [(8, "02"), (72, "000000000000000005")] {
+        let doc = boolean_doc(bits);
         let m = runtime(&doc, flags);
-        let ps = ["/Sat/S".to_string()];
-        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
-        assert_eq!(show("00").unwrap(), ["Bool(false)"], "{flags}");
-        assert_eq!(show("01").unwrap(), ["Bool(true)"], "{flags}");
-        let e = show("02").unwrap_err();
-        assert!(e.contains("not a value of its encoding"), "{flags}: {e}");
-        // The generated Rust and C refuse it, and the C compiles.
-        let g = generated(&doc, flags);
-        let rs = rust::emit(&g, "test.xtce", true);
-        let cs = c::emit(&g, "test.xtce", None).unwrap();
-        assert!(rs.contains("1 => true"), "{flags}");
-        assert!(cs.contains("XTCE_PK_INVALID_VALUE"), "{flags}");
-        if support::have_cc() {
-            support::assert_compiles(&cs, &["c", "c++"]);
+        let slot = m.parameter(m.top(), "/Sat/S").unwrap();
+        let node = m.container(m.top(), "/Sat/P").unwrap();
+        let bytes = unhex(data);
+        let mut scratch = m.scratch();
+        m.unpack(node, &bytes, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let raw = if bits == 8 { 2 } else { 5 };
+        assert_eq!(store.get(slot), Some(Datum::Int(raw)), "{bits}");
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+        assert_eq!(m.pack(node, &store, &mut out).unwrap(), &bytes[..]);
+        // A program may set one too, if the encoding holds it; 0 and 1 are
+        // false and true.
+        let mut store = m.store();
+        store.set(slot, Datum::Int(1)).unwrap();
+        assert_eq!(store.get(slot), Some(Datum::Bool(true)), "{bits}");
+        store.set(slot, Datum::Int(7)).unwrap();
+        assert_eq!(store.get(slot), Some(Datum::Int(7)), "{bits}");
+        assert!(store.set(slot, Datum::Int(-1)).is_err(), "{bits}");
+        // The generators refuse it, naming the flags.
+        for lang in ["rust", "c", "python"] {
+            let e = tcs_xtce::emit::generate(
+                &generated(&doc, flags),
+                "test.xtce",
+                lang,
+                false,
+                None,
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(e.contains("unlisted-enum:accept"), "{lang}: {e}");
+            assert!(e.contains("give unlisted-enum:runtime-error"), "{e}");
         }
     }
+    let m = runtime(&boolean_doc(8), flags);
+    let slot = m.parameter(m.top(), "/Sat/S").unwrap();
+    assert!(m.store().set(slot, Datum::Int(256)).is_err());
+    // A 1-bit boolean under accept holds only true and false, and its code
+    // is generated.
+    tcs_xtce::emit::generate(
+        &generated(&boolean_doc(1), flags),
+        "test.xtce",
+        "rust",
+        false,
+        None,
+    )
+    .unwrap();
     // A boolean of more than 64 bits is checked too.
     let g = generated(&boolean_doc(72), "unlisted-enum:runtime-error");
     let cs = c::emit(&g, "test.xtce", None).unwrap();

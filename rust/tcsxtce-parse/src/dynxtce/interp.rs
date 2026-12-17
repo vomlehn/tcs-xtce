@@ -1849,11 +1849,19 @@ fn read_plain(
                 let w = crate::dynxtce::wide::Wide { signed: false, ..w };
                 let x = crate::dynxtce::wide::read(r, w)?;
                 let wide = crate::dynxtce::wide::from_i128;
-                // A raw value other than 0 and 1 is refused (undefined 13).
+                // A raw value other than 0 and 1 is refused, or kept under
+                // unlisted-enum:accept (undefined 13), while an i128 holds
+                // it.
                 if x != wide(0) && x != wide(1) {
-                    return Err(PacketError::InvalidValue { field: F });
+                    match crate::dynxtce::wide::to_i128(&x) {
+                        Some(raw) if vt.bool_raw => Val::Int(raw),
+                        _ => {
+                            return Err(PacketError::InvalidValue { field: F })
+                        }
+                    }
+                } else {
+                    Val::Bool(x != wide(0))
                 }
-                Val::Bool(x != wide(0))
             } else {
                 let x = crate::dynxtce::wide::read(r, w)?;
                 put_big(dst, x);
@@ -1881,9 +1889,10 @@ fn read_plain(
                     Val::Enum(pk::to_signed(raw, bits, enc))
                 }
                 "enum" => Val::Enum(raw as i64),
-                // A raw value other than 0 and 1 is refused, under
-                // unlisted-enum:runtime-error and, until it can keep the
-                // raw value, unlisted-enum:accept too (undefined 13).
+                // A raw value other than 0 and 1 is kept under
+                // unlisted-enum:accept, and refused under runtime-error
+                // (undefined 13).
+                "bool" if raw > 1 && vt.bool_raw => Val::Int(raw as i128),
                 "bool" if raw > 1 => {
                     return Err(PacketError::InvalidValue { field: F });
                 }
@@ -6231,6 +6240,12 @@ fn int_bits(
         ("int", Val::Int(x)) => pk::from_unsigned(*x as u64, bits, F)?,
         ("enum", Val::Enum(x)) => pk::from_signed(*x, bits, enc, F)?,
         ("bool", Val::Bool(b)) => *b as u64,
+        // A raw value kept under unlisted-enum:accept (undefined 13).
+        ("bool", Val::Int(x)) if vt.bool_raw => {
+            let x = u64::try_from(*x)
+                .map_err(|_| PacketError::OutOfRange { field: F })?;
+            pk::from_unsigned(x, bits, F)?
+        }
         (_, Val::Float(x)) => {
             let y = uncalibrate(vt, *x, vals)?;
             pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
@@ -6432,6 +6447,10 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
         (Encoding::Int(e), Val::Bool(b)) if e.bits > 64 => {
             Ok(KeptRaw::Val(Val::Int(*b as i128)))
         }
+        // A raw value kept under unlisted-enum:accept (undefined 13).
+        (Encoding::Int(e), Val::Int(x)) if e.bits > 64 && vt.bool_raw => {
+            Ok(KeptRaw::Val(Val::Int(*x)))
+        }
         (Encoding::Int(e), Val::Float(x)) if e.bits > 64 => {
             wide(e, uncalibrate(vt, *x, vals)?)
         }
@@ -6613,6 +6632,17 @@ fn write_plain(
                         ..w_
                     };
                     let x = crate::dynxtce::wide::from_i128(*b as i128);
+                    crate::dynxtce::wide::write(w, w_, &x)
+                }
+                // A raw value kept under unlisted-enum:accept (undefined
+                // 13).
+                Val::Int(x) if vt.bool_raw => {
+                    let w_ = crate::dynxtce::wide::Wide {
+                        signed: false,
+                        bcd: None,
+                        ..w_
+                    };
+                    let x = crate::dynxtce::wide::from_i128(*x);
                     crate::dynxtce::wide::write(w, w_, &x)
                 }
                 Val::Big(x) => crate::dynxtce::wide::write(w, w_, x),
