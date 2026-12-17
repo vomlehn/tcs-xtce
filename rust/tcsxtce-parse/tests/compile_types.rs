@@ -1663,6 +1663,75 @@ fn an_expired_leap_seconds_list_is_warned_of() {
     assert!(m.warnings.is_empty(), "{:?}", m.warnings);
 }
 
+/// A relative time type whose initial value is a duration.
+///
+/// # Arguments
+///
+/// * `d` - The duration.
+///
+/// # Returns
+///
+/// The document.
+fn relative_initial(d: &str) -> String {
+    xtce::typed(
+        &format!(
+            r#"<RelativeTimeParameterType name="R" initialValue="{d}">
+            <Encoding units="seconds"><FloatDataEncoding sizeInBits="64"/>
+            </Encoding></RelativeTimeParameterType>"#
+        ),
+        "R",
+    )
+}
+
+#[test]
+fn duration_seconds_too_large_for_a_double_are_refused() {
+    // An xs:duration's seconds are an xs:decimal, which is exact and has
+    // no infinity; written with 400 digits they are beyond any double,
+    // and were read as an infinity. They are past tcs-xtce's limit on a
+    // time, 2^63 seconds, too, which refuses them first.
+    let big = format!("1{}", "0".repeat(400));
+    for secs in [big.clone(), format!("{big}.5"), format!("{big}.")] {
+        let d = format!("PT{secs}S");
+        let why = unsupported(&relative_initial(&d));
+        assert!(
+            why.contains(&format!(
+                "value '{d}' is a duration of {big} seconds"
+            )) && why.contains("which is too large: tcs-xtce takes a time's"),
+            "{why}"
+        );
+        let neg = format!("-{d}");
+        let why = unsupported(&relative_initial(&neg));
+        assert!(
+            why.contains(&format!("a duration of -{big} seconds")),
+            "{why}"
+        );
+    }
+    // Ordinary seconds still read, the most the limit allows among them.
+    for (d, want) in [
+        ("PT1.5S", 1.5),
+        ("PT.25S", 0.25),
+        ("PT5.S", 5.0),
+        ("-PT1M2.5S", -62.5),
+        ("PT9223372036854775807.5S", 9223372036854775807.5),
+    ] {
+        let m = compile(&relative_initial(d));
+        assert_eq!(field_vt(&m, 0).initial, Some(Lit::Float(want)), "{d}");
+    }
+}
+
+#[test]
+fn a_long_fraction_of_a_second_reads() {
+    // A time's fraction of a second is less than one however many digits
+    // it has, so it is never too large for a double.
+    let long = format!(".5{}1", "0".repeat(400));
+    let m = compile(&tai_initial(&format!("2020-01-01T00:00:00{long}Z")));
+    let short = compile(&tai_initial("2020-01-01T00:00:00.5Z"));
+    assert_eq!(t_initial(&m), t_initial(&short));
+    let d = format!("PT0{long}S");
+    let m = compile(&relative_initial(&d));
+    assert_eq!(field_vt(&m, 0).initial, Some(Lit::Float(0.5)));
+}
+
 #[test]
 fn the_published_list_is_the_built_in_table() {
     // tests/leap-seconds.list is the IERS's, as published through

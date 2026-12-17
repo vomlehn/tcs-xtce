@@ -396,11 +396,18 @@ place; a time encoded as text or bytes keeps its text or bytes.</li>
 <li><tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> leaves the slot without an engineering value until
 one is set or unpacked: <tt class="docutils literal">get</tt> gives none, and <tt class="docutils literal">get_raw</tt> the raw
 value. Packing writes a raw value as it is, but everything that reads
-it while packing, such as a criterion, an IncludeCondition or a size,
-reads the engineering value decoding the same
-bits would give (<tt class="docutils literal"><span class="pre">interp::eng_of_raw</span></tt>), unless it compares the raw
-value. A value a node fixes, such as an ArgumentAssignment's, set raw,
-must be the raw value encoding the fixed value gives.</li>
+it while packing, such as a criterion, an IncludeCondition, a size or
+an algorithm's input, reads the engineering value decoding the same
+bits would give (<tt class="docutils literal"><span class="pre">interp::eng_of_raw</span></tt>), unless it compares or takes
+the raw value. Where an algorithm's input reads the engineering value
+of a raw value that no engineering value of its type gives, such as
+one a calibrated integer type can't hold, packing fails before the
+algorithm is called: <tt class="docutils literal"><span class="pre">interp::with_inputs</span></tt> notes the input, the
+value and why in the values (<tt class="docutils literal"><span class="pre">Look::refuse</span></tt>, a <tt class="docutils literal">OnceLock</tt> so the
+values stay <tt class="docutils literal">Sync</tt>), and the API makes <tt class="docutils literal"><span class="pre">RunError::RawInput</span></tt>
+(<tt class="docutils literal">XTCE_DYN_ERROR_RAW_INPUT</tt> in C) of it, which names them. A value
+a node fixes, such as an ArgumentAssignment's, set raw, must be the
+raw value encoding the fixed value gives.</li>
 <li>Packing, unpacking, <tt class="docutils literal"><span class="pre">Store::set</span></tt> and <tt class="docutils literal"><span class="pre">Store::commit</span></tt> allocate
 nothing once the store and scratch are made, integers of more than 64
 bits included, unless the mission was read with dynamic allocations

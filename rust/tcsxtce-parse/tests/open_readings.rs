@@ -1,7 +1,7 @@
 //! Checks the readings of points XTCE leaves open that `--resolve-open`
 //! chooses for a date and time from an OffsetFrom (`offset-from-value`),
 //! a string type's restrictionPattern (`restriction-pattern`), a string
-//! alarm's pattern (`alarm-pattern`), BCD that isn't whole bytes
+//! alarm's pattern (`alarm-pattern`), the layout of BCD
 //! (`bcd-size`), a 1-bit signed integer (`signed-one-bit`) and a
 //! calibrated integer of more than 64 bits (`wide-calibration`), a float
 //! size the schema gives only other formats (`float-size`), a number held
@@ -21,6 +21,7 @@ mod xtce;
 
 use tcsxtce_parse::dynxtce::{Datum, SetError};
 use tcsxtce_parse::regex::{compile_pattern, compile_restriction};
+use tcsxtce_parse::resolve::Resolutions;
 use xtce::{
     assert_reject_only, assert_rejected, decoded, encoded, resolved,
     round_trip, runtime, typed,
@@ -201,13 +202,28 @@ fn bcd(bits: u32, encoding: &str) -> String {
 }
 
 #[test]
-fn bcd_that_is_not_whole_bytes_is_rejected_by_default() {
+fn bcd_is_rejected_by_default_whatever_its_size() {
+    // No document says how BCD or packed BCD lays out its digits, even in
+    // whole bytes, so reject refuses every size; tcs-xtce once took whole
+    // bytes under reject.
     for encoding in ["BCD", "packedBCD"] {
-        let text = bcd(12, encoding);
-        assert_rejected(&text, "bcd-size:reject");
-        let got = resolved(&text, "").unwrap_err();
-        assert!(got.contains("bcd-size its other resolution, nibbles"));
-        assert_eq!(resolved(&bcd(16, encoding), ""), Ok(()));
+        for bits in [8, 12, 16, 32] {
+            let text = bcd(bits, encoding);
+            if bits % 8 == 0 {
+                assert_rejected(&text, "bcd-size:reject");
+            }
+            let got = resolved(&text, "bcd-size:reject").unwrap_err();
+            assert!(got.contains("bcd-size:reject rejects it"), "{got}");
+            assert!(got.contains("bcd-size its other resolution, nibbles"));
+            assert!(got.contains("undefined 11"), "{got}");
+            assert_eq!(resolved(&text, "bcd-size:nibbles"), Ok(()));
+        }
+        // tcs-xtce 0 took whole bytes, and refused other sizes, as its
+        // pin still does.
+        assert_eq!(resolved(&bcd(16, encoding), "bcd-size:tcsxtce-0"), Ok(()));
+        let got =
+            resolved(&bcd(12, encoding), "bcd-size:tcsxtce-0").unwrap_err();
+        assert!(got.contains("tcsxtce-0 rejects it"), "{got}");
         // A size that isn't 4-bit groups is refused under either reading,
         // as bcd-bits, which has none.
         for resolve in ["", "bcd-size:nibbles"] {
@@ -216,6 +232,20 @@ fn bcd_that_is_not_whole_bytes_is_rejected_by_default() {
             assert_reject_only(&got, "bcd-bits");
         }
     }
+}
+
+#[test]
+fn bcd_of_whole_bytes_under_nibbles() {
+    // packedBCD holds two digits to the byte; BCD one in the low 4 bits
+    // of each byte, as the conformance suite's int-bcd test has them.
+    let r = "bcd-size:nibbles";
+    let m = runtime(&bcd(16, "packedBCD"), r);
+    assert_eq!(decoded(&m, &[0x12, 0x34]), Ok("Int(1234)".into()));
+    assert_eq!(encoded(&m, Datum::Int(9999)), Ok(vec![0x99, 0x99]));
+    let m = runtime(&bcd(8, "BCD"), r);
+    assert_eq!(decoded(&m, &[0x05]), Ok("Int(5)".into()));
+    assert_eq!(encoded(&m, Datum::Int(9)), Ok(vec![0x09]));
+    assert!(encoded(&m, Datum::Int(10)).is_err());
 }
 
 #[test]
@@ -1413,4 +1443,63 @@ fn lsb_first_fill_shares_octets_only_with_its_own() {
         let p = &p[..if after.is_empty() { 2 } else { 3 }];
         assert_eq!(round_trip(&m, "/Sat/P", false, p), Ok(p.to_vec()));
     }
+}
+
+/// A mission whose parameter X is a float held in a signed byte, through
+/// a spline from (0, 0) to (10, 20), y = 2x, that doesn't extrapolate.
+///
+/// # Arguments
+///
+/// * `extrapolate` - The spline's extrapolate attribute, as written.
+///
+/// # Returns
+///
+/// The document.
+fn spline(extrapolate: &str) -> String {
+    typed(
+        &format!(
+            r#"<FloatParameterType name="F">
+             <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+               <DefaultCalibrator><SplineCalibrator{extrapolate}>
+                 <SplinePoint raw="0" calibrated="0"/>
+                 <SplinePoint raw="10" calibrated="20"/>
+               </SplineCalibrator></DefaultCalibrator>
+             </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        "F",
+    )
+}
+
+#[test]
+fn a_value_outside_a_spline_is_an_error_or_clamped() {
+    // Inside the points every reading agrees: 5 gives 10.
+    for r in ["", "spline-outside:runtime-error", "spline-outside:clamp"] {
+        let m = runtime(&spline(""), r);
+        assert_eq!(decoded(&m, &[5]), Ok("Float(10.0)".into()), "{r}");
+    }
+    // Outside them, refused at run time by default, as tcs-xtce always
+    // has, decoding and encoding alike; the document is taken.
+    for r in ["", "spline-outside:runtime-error"] {
+        let m = runtime(&spline(""), r);
+        assert_eq!(decoded(&m, &[0xfb]), Err("Calibration"), "{r}");
+        assert_eq!(decoded(&m, &[15]), Err("Calibration"), "{r}");
+        assert!(encoded(&m, Datum::Float(30.0)).is_err(), "{r}");
+    }
+    // clamp: the nearer end point's value.
+    let m = runtime(&spline(""), "spline-outside:clamp");
+    assert_eq!(decoded(&m, &[0xfb]), Ok("Float(0.0)".into()));
+    assert_eq!(decoded(&m, &[15]), Ok("Float(20.0)".into()));
+    assert_eq!(encoded(&m, Datum::Float(20.0)), Ok(vec![10]));
+    // A spline that extrapolates is the same under either reading.
+    for r in ["spline-outside:runtime-error", "spline-outside:clamp"] {
+        let m = runtime(&spline(r#" extrapolate="true""#), r);
+        assert_eq!(decoded(&m, &[15]), Ok("Float(30.0)".into()), "{r}");
+    }
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["spline-outside:reject"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are runtime-error, clamp"),
+        "{got}"
+    );
 }

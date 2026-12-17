@@ -32,12 +32,12 @@ use super::common::{
     invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
     lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
     outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, stream_doc, stream_fn, stream_inputs, string_spec,
-    terms_hooks, unscaled_time, validity_inputs, validity_of, Doc, IntRole,
-    Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    raws_field, raws_read, record_raws, refuses_overflow, region, region_skip,
+    resolved, rounding, scaled_time, seek_call, site_alarm_summary,
+    site_level_summary, site_state, size_args, stream_doc, stream_fn,
+    stream_inputs, string_spec, terms_hooks, unscaled_time, validity_inputs,
+    validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -1436,9 +1436,12 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
-                let y = self.raw_checked(vt, &y, f, true);
+                let mut y = self.raw_checked(vt, &y, f, true);
                 let fmt = pyfmt::repr(&e.fmt);
                 let n = e.bits;
+                if refuses_overflow(self.m, e) {
+                    y = format!("pk.float_fit({y}, {n}, {f})");
+                }
                 let b = if e.native() {
                     self.keep_float_bits(
                         format!("pk.float_to_raw({y}, {n})"),
@@ -1818,8 +1821,22 @@ impl<'m> Cx<'m> {
             s.tag.to_string(),
             pyfmt::repr(&e.charset),
         ]);
-        // The sixth element, false unless given, only where it is true.
-        let t = if s.tag_little {
+        // The sixth element, false unless given, only where it, or one
+        // of the three after it, is set; the three after it, which say
+        // what a size tag counts (0 bytes, 1 bits, 2 characters), make a
+        // fixed string fill its field and always write a terminator, only
+        // where one of them is.
+        let t = if s.has_flags() {
+            let py = |b: bool| if b { "True" } else { "False" };
+            format!(
+                "{}, {}, {}, {}, {})",
+                &t[..t.len() - 1],
+                py(s.tag_little),
+                s.tag_unit as u8,
+                py(s.must_fill),
+                py(s.always_terminated)
+            )
+        } else if s.tag_little {
             format!("{}, True)", &t[..t.len() - 1])
         } else {
             t

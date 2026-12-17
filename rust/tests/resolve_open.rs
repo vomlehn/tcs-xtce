@@ -793,6 +793,73 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("{plain}")).s))
 }
 
 #[test]
+fn spline_outside() {
+    // A spline through (0, 0) and (10, 20) that doesn't extrapolate:
+    // a raw value outside refused at run time, or the nearer end point's
+    // value, in the generated Python run and the Rust and C emitted.
+    let doc = container(
+        r#"<FloatParameterType name="T">
+            <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+            <DefaultCalibrator><SplineCalibrator>
+            <SplinePoint raw="0" calibrated="0"/>
+            <SplinePoint raw="10" calibrated="20"/>
+            </SplineCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let script = r#"for b in (b"\x05", b"\xfb", b"\x0f"):
+    print(attempt(lambda: sat.P.decode(b).s))
+"#;
+    let r = "spline-outside:runtime-error";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["10.0", "error Calibration", "error Calibration"]);
+    }
+    let r = "spline-outside:clamp";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["10.0", "0.0", "20.0"]);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains(".clamp(0.0_f64, 10.0_f64)"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    let cs = c::emit(&generated(&doc, ""), "test.xtce", None).unwrap();
+    assert!(!cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+}
+
+#[test]
+fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
+    // UTF-16BE "A€" padded with one zero code unit: a zero byte that is
+    // half of a code unit ends nothing. The generated Python reads it
+    // through the runtime's string reader, as the Rust and C do; the
+    // emitted terminator is the whole zero code unit.
+    let doc = container(
+        r#"<StringParameterType name="T">
+            <StringDataEncoding encoding="UTF-16BE"><SizeInBits><Fixed>
+            <FixedValue>48</FixedValue></Fixed></SizeInBits>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let script = r#"print(repr(sat.P.decode(bytes.fromhex("0041 20ac 0000")).s))
+print(sat.P(s="A\u20ac").to_bytes().hex())
+"#;
+    let r = "string-fixed-padding:strip-nul";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["'A€'", "004120ac0000"]);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("terminator: Some(&[0x00, 0x00])"), "{rs}");
+}
+
+#[test]
 fn fixed_string() {
     let doc = container(
         r#"<StringParameterType name="T"><StringDataEncoding><SizeInBits><Fixed>
@@ -804,23 +871,84 @@ fn fixed_string() {
     );
     let s = ["/Sat/S".to_string()];
     let script = r#"print(repr(sat.P.decode(b"AB\0C").s))
-print(sat.P(s="AB").to_bytes())
+print(attempt(lambda: sat.P(s="AB").to_bytes()))
+print(sat.P(s="ABCD").to_bytes())
 "#;
-    // The whole field, as the Green Book says, a shorter string padded
-    // with zeros, as Yamcs writes it.
-    if let Some(got) = in_python(&doc, "", script) {
-        assert_eq!(got, ["'AB\\x00C'", "b'AB\\x00\\x00'"]);
+    // The whole field, as the Green Book says, both ways: a shorter string
+    // is refused, where tcs-xtce once padded it with zeros.
+    let r = "string-fixed-padding:keep-padding";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["'AB\\x00C'", "error OutOfRange", "b'ABCD'"]);
     }
-    let m = runtime(&doc, "");
+    let m = runtime(&doc, r);
     let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
     assert_eq!(got, [format!("{:?}", Datum::Str("AB\0C"))]);
-    // Or ending at the first zero byte, as a TerminationChar of 00.
-    if let Some(got) = in_python(&doc, "fixed-string:zero-terminated", script) {
-        assert_eq!(got[0], "'AB'");
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("must_fill: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("false, 0, true, false};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
     }
-    let m = runtime(&doc, "fixed-string:zero-terminated");
+    // Or ending at the first NUL character, as a TerminationChar of 00, both
+    // ways: a shorter string is followed by a NUL and zeros.
+    let r = "string-fixed-padding:strip-nul";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["'AB'", "b'AB\\x00\\x00'", "b'ABCD'"]);
+    }
+    let m = runtime(&doc, r);
     let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
     assert_eq!(got, [format!("{:?}", Datum::Str("AB"))]);
+}
+
+#[test]
+fn string_size_tag_and_terminator_in_generated_code() {
+    // size-tag-unit:bits and string-size-includes:counted-apart, in the
+    // generated Python run, and in the generated Rust and C emitted with
+    // the flags the run-time library reads.
+    let doc = container(
+        r#"<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><Variable maxSizeInBits="32">
+            <LeadingSize sizeInBitsOfSizeTag="16"/></Variable>
+            </StringDataEncoding></StringParameterType>
+          <StringParameterType name="U"><StringDataEncoding
+            encoding="US-ASCII"><SizeInBits><Fixed>
+            <FixedValue>32</FixedValue></Fixed>
+            <TerminationChar>00</TerminationChar></SizeInBits>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>
+          <Parameter name="Z" parameterTypeRef="U"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="Z"/>"#,
+        "",
+    );
+    let r = "size-tag-unit:bits,string-size-includes:counted-apart";
+    let script = r#"b = sat.P(s="ABCD", z="WXYZ").to_bytes()
+print(b.hex())
+print(vals(sat.P.decode(b)))
+print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
+"#;
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(
+            got,
+            [
+                "0020414243445758595a00",
+                "['ABCD', 'WXYZ']",
+                "error TooLong"
+            ]
+        );
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("tag_unit: pk::TagUnit::Bits"), "{rs}");
+    assert!(rs.contains("always_terminated: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("false, 1, false, false};"), "{cs}");
+    assert!(cs.contains("false, 0, false, true};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
 }
 
 #[test]
@@ -1894,6 +2022,192 @@ fn dynamic_container_matching_is_refused() {
     if let Some(got) = in_python(&doc("false"), "", script) {
         assert_eq!(got, ["1"]);
     }
+}
+
+/// The Green Book's inheritance example (660.1-G-2, 4.3.4.9.5.3): abstract
+/// AllMyPackets holds ID and Length, and abstract MyPacket1, derived from
+/// it where ID is 10, holds Volt; and abstract meta-command Cmd sends Op
+/// (contradictory 61).
+///
+/// # Returns
+///
+/// The document.
+fn abstract_doc() -> String {
+    let params: String = ["ID", "Length", "Volt"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet><ContainerSet>
+            <SequenceContainer name="AllMyPackets" abstract="true">
+            <EntryList><ParameterRefEntry parameterRef="ID"/>
+            <ParameterRefEntry parameterRef="Length"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="MyPacket1" abstract="true">
+            <EntryList><ParameterRefEntry parameterRef="Volt"/></EntryList>
+            <BaseContainer containerRef="AllMyPackets"><RestrictionCriteria>
+            <Comparison parameterRef="ID" value="10"/></RestrictionCriteria>
+            </BaseContainer></SequenceContainer></ContainerSet>"#,
+            u(8)
+        ),
+        r#"<ArgumentTypeSet><IntegerArgumentType name="A8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            </ArgumentTypeSet><MetaCommandSet>
+            <MetaCommand name="Cmd" abstract="true"><ArgumentList>
+            <Argument name="Op" argumentTypeRef="A8" initialValue="7"/>
+            </ArgumentList><CommandContainer name="CmdC"><EntryList>
+            <ArgumentRefEntry argumentRef="Op"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#,
+    )
+}
+
+#[test]
+fn abstract_packet() {
+    // Contradictory 61. Under reject, no abstract container or meta-command
+    // is a packet: the generated code has none of them, the run-time codec
+    // refuses to pack one, naming the resolution that packs it, and a
+    // packet whose deepest match is abstract fails with NoMatch.
+    let doc = abstract_doc();
+    for flags in ["", "abstract-packet:reject"] {
+        let m = runtime(&doc, flags);
+        let p1 = m.container(m.top(), "/Sat/MyPacket1").unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        let e = m.describe(&m.pack(p1, &m.store(), &mut out).unwrap_err());
+        assert!(
+            e.contains("/Sat/MyPacket1 is abstract")
+                && e.contains("--resolve-open abstract-packet:pack")
+                && e.contains("(contradictory 61"),
+            "{e}"
+        );
+        let cmd = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+        let e = m.describe(&m.pack(cmd, &m.store(), &mut out).unwrap_err());
+        assert!(e.contains("abstract-packet:pack"), "{e}");
+        let all = "/Sat/AllMyPackets";
+        let got = unpacked(&m, all, &unhex("0a0203"), &[], debug);
+        let e = got.unwrap_err();
+        assert!(e.contains("matches"), "{e}");
+        let rs = rust::emit(&generated(&doc, flags), "test.xtce", true);
+        assert!(!rs.contains("pub struct MyPacket1 "), "{rs}");
+    }
+    // Under pack, each is a packet of its own entries: MyPacket1 is the
+    // three entries ID, Length and Volt, "when ID is equal to 10", as the
+    // example says, and AllMyPackets the two of its own otherwise.
+    let flags = "abstract-packet:pack";
+    let m = runtime(&doc, flags);
+    let all = m.container(m.top(), "/Sat/AllMyPackets").unwrap();
+    let mut scratch = m.scratch();
+    for (h, path) in
+        [("0a0203", "/Sat/MyPacket1"), ("0b02", "/Sat/AllMyPackets")]
+    {
+        let got = m.unpack(all, &unhex(h), &mut scratch).unwrap();
+        assert_eq!(m.path_of_node(got), path, "{h}");
+    }
+    let mut store = m.store();
+    for (p, v) in [("/Sat/ID", 10), ("/Sat/Length", 2), ("/Sat/Volt", 3)] {
+        let slot = m.parameter(m.top(), p).unwrap();
+        store.set(slot, Datum::Int(v)).unwrap();
+    }
+    let p1 = m.container(m.top(), "/Sat/MyPacket1").unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    assert_eq!(m.pack(p1, &store, &mut out).unwrap(), unhex("0a0203"));
+    let cmd = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+    assert_eq!(m.pack(cmd, &m.store(), &mut out).unwrap(), unhex("07"));
+    let script = r#"for h in ["0a0203", "0b02"]:
+    p = sat.AllMyPacketsKind.decode(bytes.fromhex(h))
+    print(type(p).__name__, vals(p), p.to_bytes().hex())
+print(sat.Cmd().to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(
+            got,
+            ["MyPacket1 [2, 3] 0a0203", "AllMyPackets [11, 2] 0b02", "07",]
+        );
+    }
+    let gen = generated(&doc, flags);
+    let rs = rust::emit(&gen, "test.xtce", true);
+    assert!(rs.contains("pub struct MyPacket1 "), "{rs}");
+    if have_cc() {
+        let cs = c::emit(&gen, "test.xtce", None).unwrap();
+        assert!(cs.contains("MyPacket1"), "{cs}");
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+}
+
+/// A container P of F, a float held as a 32-bit IEEE 754 value.
+///
+/// # Returns
+///
+/// The document.
+fn float32_doc() -> String {
+    container(
+        r#"<FloatParameterType name="F32"><FloatDataEncoding
+            sizeInBits="32"/></FloatParameterType>"#,
+        r#"<Parameter name="F" parameterTypeRef="F32"/>"#,
+        r#"<ParameterRefEntry parameterRef="F"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn float_overflow() {
+    // Undefined 98: 1e300 is finite, and too large for a binary32, which
+    // IEEE 754 rounds to infinity. Under reject it is refused as out of
+    // range when it is encoded; under ieee-overflow it is infinity.
+    let doc = float32_doc();
+    let script = r#"print(attempt(lambda: sat.P(f=1e300).to_bytes()))
+print(attempt(lambda: sat.P(f=-1e300).to_bytes()))
+print(attempt(lambda: sat.P(f=1.0).to_bytes().hex()))
+print(attempt(lambda: sat.P(f=float("inf")).to_bytes().hex()))
+"#;
+    for (flags, want) in [
+        (
+            "float-overflow:reject",
+            ["error OutOfRange", "error OutOfRange"],
+        ),
+        (
+            "float-overflow:ieee-overflow",
+            ["b'\\x7f\\x80\\x00\\x00'", "b'\\xff\\x80\\x00\\x00'"],
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got[..2], want, "{flags}");
+            // Neither changes a value that fits, or an infinity.
+            assert_eq!(got[2..], ["3f800000", "7f800000"], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let slot = m.parameter(m.top(), "/Sat/F").unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        for raw in [false, true] {
+            let mut store = m.store();
+            if raw {
+                store.set_raw(slot, Datum::Float(1e300)).unwrap();
+            } else {
+                store.set(slot, Datum::Float(1e300)).unwrap();
+            }
+            let got = m.pack(p, &store, &mut out).map(|b| b.to_vec());
+            if flags.ends_with("reject") {
+                let e = m.describe(&got.unwrap_err());
+                assert!(e.contains("outside its valid range, its"), "{e}");
+            } else {
+                assert_eq!(got.unwrap(), unhex("7f800000"), "{raw}");
+            }
+        }
+        let gen = generated(&doc, flags);
+        let rs = rust::emit(&gen, "test.xtce", true);
+        let cs = c::emit(&gen, "test.xtce", None).unwrap();
+        let fits = flags.ends_with("reject");
+        assert_eq!(rs.contains("pk::float_fit("), fits, "{rs}");
+        assert_eq!(cs.contains("xtce_pk_float_fit("), fits, "{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    // The default is reject; tcs-xtce 0 took ieee-overflow.
+    let gen = compile_with(&[doc.as_str()], &Options::current(""));
+    assert!(rust::emit(&gen, "test.xtce", true).contains("pk::float_fit("));
 }
 
 /// A mission whose container Main includes abstract Abs, which holds X,

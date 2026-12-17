@@ -1958,7 +1958,9 @@ fn date_time_seconds(s: &str, time: bool) -> Option<(i128, &str, bool)> {
     Some((whole - zone, frac, !rest.is_empty()))
 }
 
-/// Reads a fraction of a second as written, such as `.25`.
+/// Reads a fraction of a second as written, such as `.25`. Being less
+/// than one, it can't be too large for a double, however many digits it
+/// has, as an xs:duration's seconds can (see [`super::xs_decimal`]).
 ///
 /// # Arguments
 ///
@@ -2080,7 +2082,19 @@ fn time_literal(
             );
         }
         let below = i128::try_from(below).expect("below 2^63");
-        let v = below as f64 + secs.map_or(0.0, fraction_or_number);
+        let secs = match secs {
+            // An xs:duration's seconds are an xs:decimal; below 2^63, as
+            // checked above, so never too large for a double.
+            Some(n) => {
+                let what = format!("the seconds of duration {}", repr(s));
+                match super::xs_decimal(n, &what, where_)? {
+                    Some(v) => v,
+                    None => return Ok(None),
+                }
+            }
+            None => 0.0,
+        };
+        let v = below as f64 + secs;
         return Ok(Some(if neg { -v } else { v }));
     }
     let Some(r) = vt.doc.strip_prefix("absolute time, seconds ") else {
@@ -2413,19 +2427,6 @@ fn tai_seconds(
          --leap-seconds",
         repr(text)
     ))
-}
-
-/// Reads an xs:duration's seconds, which may have a fraction.
-///
-/// # Arguments
-///
-/// * `s` - The seconds as written, such as `5`, `5.25` or `.25`.
-///
-/// # Returns
-///
-/// Their value.
-fn fraction_or_number(s: &str) -> f64 {
-    tcsxtce::numtext::xs_double(s).unwrap_or(0.0)
 }
 
 /// Compares two numbers exactly, an int with a float too, without

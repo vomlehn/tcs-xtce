@@ -2162,6 +2162,19 @@ double xtce_pk_float_from_raw(uint64_t raw, unsigned bits);
  * @return      The raw field, in its low `bits` bits. */
 uint64_t xtce_pk_float_to_raw(double x, unsigned bits);
 
+/** Refuses a finite value that an IEEE 754 encoding would hold as an
+ * infinity, as `--resolve-open float-overflow:reject` refuses it.
+ *
+ * @param x     The value, as it is to be encoded.
+ * @param bits  The IEEE encoding's size in bits.
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param out   Filled in with the value, unchanged.
+ * @return      0, or XTCE_PK_OUT_OF_RANGE if `x` is finite and the
+ *              encoding holds it as an infinity. */
+int xtce_pk_float_fit(double x, unsigned bits, const char* f,
+		      xtce_pk_error* err, double* out);
+
 /* Floating-point encodings of XTCE's FloatDataEncoding: IEEE 754 (16, 32, 64,
  * 80 or 128 bits), MIL-STD-1750A (32 or 48), DEC (32 for F_floating, 64 for
  * D_floating), IBM hexadecimal (32, 64 or 128) and TI TMS320C3x (16, 32 or
@@ -2823,6 +2836,19 @@ int xtce_pk_size_source(size_t n, double slope, double intercept,
 
 /* --- strings ------------------------------------------------------------ */
 
+/* What a string's size tag counts (--resolve-open size-tag-unit,
+ * undefined 12): its bytes, its bits, or its characters, a byte order
+ * mark not among them. */
+enum {
+	/* The string's bytes, a byte order mark among them. */
+	XTCE_PK_TAG_BYTES = 0,
+	/* The string's bits; a tag that isn't whole bytes fails with
+	 * XTCE_PK_INVALID_VALUE. */
+	XTCE_PK_TAG_BITS = 1,
+	/* The string's characters, a byte order mark not among them. */
+	XTCE_PK_TAG_CHARACTERS = 2,
+};
+
 /* Character sets of XTCE's StringDataEncoding.  XTCE's UTF-16 and UTF-32
  * start with a byte order mark, and are read in the byte order it gives;
  * they are written big endian, or little endian for the _BOM_LE ones (a
@@ -2912,6 +2938,16 @@ typedef struct xtce_pk_string_spec {
 	/* Whether a size tag of more than a byte, least significant bit
 	 * first, has its 8-bit groups combined least significant first. */
 	bool tag_little;
+	/* What the size tag counts: XTCE_PK_TAG_BYTES, XTCE_PK_TAG_BITS or
+	 * XTCE_PK_TAG_CHARACTERS; reading or writing a string with any
+	 * other number fails with XTCE_PK_INVALID_VALUE. */
+	int tag_unit;
+	/* Whether a fixed size with neither a terminator nor a size tag must
+	 * be filled: encoding refuses a shorter string. */
+	bool must_fill;
+	/* Whether a terminator always follows the string, even one that
+	 * fills a fixed size. */
+	bool always_terminated;
 } xtce_pk_string_spec;
 
 /** Makes the spec of a string whose size another field gives.
@@ -12396,6 +12432,7 @@ typedef struct xtce_dyn_result {
 	int32_t error;
 	/* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
 	 * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
+	 * for XTCE_DYN_ERROR_RAW_INPUT, an XTCE_PK_ code saying why;
 	 * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; for
 	 * XTCE_DYN_ERROR_SET_RANGE, an XTCE_DYN_RANGE_ code; 0 for the
 	 * others. */
@@ -12407,8 +12444,8 @@ typedef struct xtce_dyn_result {
 	 * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
 	 * the other slot named, as its xtce_dyn_slot's `index`
 	 * (COPIES), the criterion, as the mission numbers names
-	 * (REQUIRES), or the type's or encoding's sizeInBits
-	 * (SET_RANGE). */
+	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), or the
+	 * type's or encoding's sizeInBits (SET_RANGE). */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -12416,21 +12453,21 @@ typedef struct xtce_dyn_result {
 	 * numbers them (PACKET), the node, as its xtce_dyn_node's
 	 * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
 	 * slot, as its xtce_dyn_slot's
-	 * `index` (COPIES, COMPUTED, REQUIRES, and SET_RANGE from
-	 * xtce_dyn_store_set); SIZE_MAX for none. */
+	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, and SET_RANGE
+	 * from xtce_dyn_store_set); SIZE_MAX for none. */
 	size_t at;
-	/* For XTCE_DYN_ERROR_REQUIRES and XTCE_DYN_ERROR_SET_RANGE, what
-	 * the value is: an XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the
-	 * others. */
+	/* For XTCE_DYN_ERROR_REQUIRES, XTCE_DYN_ERROR_RAW_INPUT and
+	 * XTCE_DYN_ERROR_SET_RANGE, what the value is: an XTCE_DYN_GOT_
+	 * code; XTCE_DYN_GOT_NONE for the others. */
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
 	 * 0 for the others. */
 	int64_t got_i;
 	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
 	double got_f;
-	/* For XTCE_DYN_ERROR_REQUIRES about a value with no slot, `at`
-	 * being SIZE_MAX: the node, as its xtce_dyn_node's `index`;
-	 * SIZE_MAX for the others. */
+	/* For XTCE_DYN_ERROR_REQUIRES or XTCE_DYN_ERROR_RAW_INPUT about a
+	 * value with no slot, `at` being SIZE_MAX: the node, as its
+	 * xtce_dyn_node's `index`; SIZE_MAX for the others. */
 	size_t node;
 	/* For such a value, the number the codec gives the field holding
 	 * it; 0 for the others. */
@@ -12608,6 +12645,14 @@ typedef struct xtce_dyn_result {
  * XTCE_DYN_GOT_NONE for one an int64_t doesn't hold; from
  * xtce_dyn_store_set, `at` is the slot. */
 #define XTCE_DYN_ERROR_SET_RANGE 53
+/* A custom algorithm's input reads the engineering value of a value
+ * set raw, and no engineering value of its type gives that raw value:
+ * the value in slot `at`, or for one with no slot, `at` being
+ * SIZE_MAX, the one `node`, `field`, `copy` and `member` give;
+ * `got_kind` and `got_i` or `got_f` give the raw value, `n` the
+ * input's name, as the mission numbers names, and `packet`, an
+ * XTCE_PK_ code, why. */
+#define XTCE_DYN_ERROR_RAW_INPUT 54
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -15403,6 +15448,47 @@ xtce_dyn_result xtce_dyn_unpack(const xtce_dyn_mission* m, xtce_dyn_node n,
 				xtce_dyn_node* out);
 #define xtce_dyn_unpack(m, n, data, len, scratch, out) \
 	xtce_dyn_unpack((m), (n), XTCE_REF0(data, len), (scratch), (out))
+
+/** Recognises and unpacks a packet from a container or meta-command,
+ * abstract or not, into a scratch: the first of those derived from it
+ * whose criteria match, or the node itself where none does (under
+ * --resolve-open non-abstract-base:base, no further down than one that
+ * isn't abstract); called as (m, n, data, len, scratch, out).
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param scratch  Where its values go.
+ * @param out      Where the node it turned out to be goes, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_PACKET,
+ *                 XTCE_DYN_STATUS_UNSUPPORTED or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_classify(const xtce_dyn_mission* m,
+				  xtce_dyn_node n, xtce_bytes_ref data,
+				  xtce_dyn_scratch* scratch,
+				  xtce_dyn_node* out);
+#define xtce_dyn_classify(m, n, data, len, scratch, out) \
+	xtce_dyn_classify((m), (n), XTCE_REF0(data, len), (scratch), (out))
+
+/** Gives how many containers a packet of a container also is, under
+ * --resolve-open non-abstract-base:both (ambiguous 24).
+ *
+ * @param m  The mission.
+ * @param n  The container.
+ * @return   The count: 0 under the other readings, or for another
+ *           mission's node. */
+size_t xtce_dyn_also_count(const xtce_dyn_mission* m, xtce_dyn_node n);
+
+/** Gives one of the containers a packet of a container also is, under
+ * --resolve-open non-abstract-base:both: the bases it derives from that
+ * aren't abstract, nearest first.
+ *
+ * @param m  The mission.
+ * @param n  The container.
+ * @param i  Its place in the list.
+ * @return   The container, which is no node of the mission if i is past
+ *           the end. */
+xtce_dyn_node xtce_dyn_also(const xtce_dyn_mission* m, xtce_dyn_node n,
+			    size_t i);
 
 /** Measures a packet of a container from its first bytes; called as (m,
  * n, data, len, scratch, what, count).
@@ -18344,6 +18430,23 @@ inline Result<xtce_dyn_node> unpack(const Mission& m, xtce_dyn_node n,
 	xtce_dyn_node got{};
 	return check(xtce_dyn_unpack(m.get(), n, data.data(), data.size(),
 				     scratch.get(), &got),
+		     std::move(got));
+}
+
+/** Recognises and unpacks a packet from a container or meta-command,
+ * abstract or not, into a scratch.
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param scratch  Where its values go.
+ * @return         The node it turned out to be, or why it didn't unpack. */
+inline Result<xtce_dyn_node> classify(const Mission& m, xtce_dyn_node n,
+				      std::span<const std::uint8_t> data,
+				      Scratch& scratch) {
+	xtce_dyn_node got{};
+	return check(xtce_dyn_classify(m.get(), n, data.data(), data.size(),
+				       scratch.get(), &got),
 		     std::move(got));
 }
 

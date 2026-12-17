@@ -928,13 +928,17 @@ impl<'a> Compiler<'a> {
             return Ok(*n);
         }
         let (path, mc) = self.mcs.get(key).unwrap().clone();
+        let pack = self.resolve.is("abstract-packet", "pack");
         let node = Shared::new(
             &mut self.recs,
             Node {
                 kind: "tc".into(),
                 key: qname(key),
                 name: mc.name.clone(),
-                abstract_: mc.abstract_.unwrap_or(false),
+                // Under abstract-packet:pack an abstract one is a packet
+                // of its own entries, so concrete from here on.
+                abstract_: mc.abstract_.unwrap_or(false) && !pack,
+                abstract_packet: mc.abstract_.unwrap_or(false) && pack,
                 building: true,
                 ..Node::default()
             },

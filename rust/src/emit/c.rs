@@ -46,8 +46,8 @@ use super::common::{
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
     outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
     py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_level_summary, site_state, size_args, size_span, str_cap,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
     stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
     terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
     Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
@@ -2284,6 +2284,11 @@ impl<'m> CEmitter<'m> {
                 s.tag.to_string(),
                 charset(&e.charset).to_string(),
                 tf(s.tag_little).to_string(),
+                // Every field is given, as a compiler warns of one left
+                // out.
+                (s.tag_unit as u8).to_string(),
+                tf(s.must_fill).to_string(),
+                tf(s.always_terminated).to_string(),
             ];
             self.line(
                 &format!(
@@ -2625,9 +2630,10 @@ impl<'m> CEmitter<'m> {
             Some(c @ Calibrator::Spline(s)) => {
                 let ext = tf(s.extrapolate);
                 let t = self.table(c);
-                // Under spline-extrapolate:clamp (incomplete 8), a value
-                // outside the points takes the nearer end point's value; a
-                // NaN stays one, as in the other languages.
+                // Under spline-extrapolate:clamp (incomplete 8) or
+                // spline-outside:clamp (undefined 96), a value outside the
+                // points takes the nearer end point's value; a NaN stays
+                // one, as in the other languages.
                 let clamped = s.clamp_range().map(|(lo, hi)| {
                     let (lo, hi) = (flt(lo), flt(hi));
                     format!(
@@ -4340,6 +4346,16 @@ impl<'m> CEmitter<'m> {
                 self.line("{", depth);
                 let d = depth + 1;
                 self.uncalibrate(vt, x, f, d, r);
+                if refuses_overflow(self.cx.m, e) {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_float_fit(y, {}, {f}, \
+                             w->err, &y));",
+                            e.bits
+                        ),
+                        d,
+                    );
+                }
                 if e.native() {
                     self.line(
                         &format!(

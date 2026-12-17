@@ -467,6 +467,42 @@ struct NodeEntry {
     /// and the values that give another's size or count), and those its
     /// inheritance fixes, such as a derived container's identifier.
     kept: Vec<Shared<crate::model::Local>>,
+    /// The containers, by their places in the mission's list, that a
+    /// packet of it also is: under `--resolve-open non-abstract-base:both`,
+    /// the bases it derives from that aren't abstract, nearest first;
+    /// empty otherwise (ambiguous 24).
+    also: Vec<usize>,
+}
+
+/// Lists, for each container, the bases it derives from that aren't
+/// abstract, which a packet of it also is under `--resolve-open
+/// non-abstract-base:both` (ambiguous 24).
+///
+/// # Arguments
+///
+/// * `nodes` - The mission's containers and meta-commands.
+/// * `recs`  - The records of the model.
+fn set_also(nodes: &mut [NodeEntry], recs: &crate::model::Records) {
+    for i in 0..nodes.len() {
+        if nodes[i].command || nodes[i].message {
+            continue;
+        }
+        let mut also = Vec::new();
+        let mut at = nodes[i].node.get(recs).base;
+        while let Some(b) = at {
+            let base = b.get(recs);
+            if !base.declared_abstract() {
+                if let Some(j) = nodes
+                    .iter()
+                    .position(|e| !e.command && !e.message && e.node.same(&b))
+                {
+                    also.push(j);
+                }
+            }
+            at = base.base;
+        }
+        nodes[i].also = also;
+    }
 }
 
 /// Finds the values a packet holds that aren't its fields, which
@@ -1914,7 +1950,9 @@ impl Mission {
         }
         let mut nodes = Vec::new();
         let mut args = Vec::new();
-        let containers = c.containers.keys().to_vec();
+        // Telemetry's containers, then those of CommandContainerSets.
+        let mut containers = c.containers.keys().to_vec();
+        containers.extend(c.tc_only_keys());
         let commands = c.mcs.keys().to_vec();
         for (key, command) in containers
             .iter()
@@ -2033,6 +2071,7 @@ impl Mission {
                 command,
                 message: false,
                 args: names,
+                also: Vec::new(),
             });
         }
         // Messages, which packets are classified as.
@@ -2050,7 +2089,11 @@ impl Mission {
                 command: false,
                 message: true,
                 args: Vec::new(),
+                also: Vec::new(),
             });
+        }
+        if c.resolve.is("non-abstract-base", "both") {
+            set_also(&mut nodes, &c.recs);
         }
         let all: Vec<_> = c.nodes.iter().map(|(_, n)| *n).collect();
         let mut plan = interp::Plan::new(
@@ -2078,6 +2121,7 @@ impl Mission {
             fall_through_contexts: c
                 .resolve
                 .is("context-alarms", "fall-through"),
+            ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(
@@ -3597,7 +3641,8 @@ impl Mission {
 
     /// Says whether a container or meta-command is abstract: whether it is
     /// only ever the base of others, and so is unpacked by classifying a
-    /// packet as one of them.
+    /// packet as one of them. Under `--resolve-open abstract-packet:pack`
+    /// none is, as each is a packet of its own entries.
     ///
     /// # Arguments
     ///

@@ -1939,7 +1939,9 @@ Decoding a kind reads the root's entries, then tries each child in
 document order and takes the first whose criteria match; the messages
 of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
-is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>.</p>
+is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> makes it a packet (see
+<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).</p>
 <p>Encoding checks every criterion that involves a field (for example the
 demo's <tt class="docutils literal">Temperature &lt; 40</tt> for <tt class="docutils literal">ScienceHousekeeping</tt>). It writes the
 fixed values and fails with <tt class="docutils literal">Mismatch</tt> if a criterion doesn't hold.</p>
@@ -2685,7 +2687,11 @@ decoding fails with <tt class="docutils literal">InvalidValue</tt> for a digit a
 <dt>Floats</dt>
 <dd><tt class="docutils literal">float_from_raw(raw, bits)</tt> and <tt class="docutils literal">float_to_raw(value, bits)</tt> for
 IEEE 754 binary32 and binary64. Converting to 32 bits rounds to
-nearest, and overflows to infinity. <tt class="docutils literal">float_decode(format, bits, raw,
+nearest, and overflows to infinity. <tt class="docutils literal">float_fit(value, bits, field)</tt>
+fails with <tt class="docutils literal">OutOfRange</tt> for a finite value an IEEE encoding of
+<tt class="docutils literal">bits</tt> bits would hold as an infinity, and gives back any other, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:reject</span></tt> asks (see
+<a class="reference internal" href="#reading-undefined-98">reading-undefined-98</a>). <tt class="docutils literal">float_decode(format, bits, raw,
 field)</tt> and <tt class="docutils literal">float_encode(format, bits, value, field)</tt> convert every
 float format (see &quot;Float encoding&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): Rust
 <tt class="docutils literal"><span class="pre">FloatFormat::Ieee</span></tt>,
@@ -3180,7 +3186,10 @@ such an integer either (<a class="reference external" href="xtce-issues.html#und
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-partial:right-aligned</span></tt>); a size another
 value gives is in whole bytes. A string held as binary data must be
 whole bytes: one that isn't is refused as unsupported, as its text
-would start with part of a byte.</dd>
+would start with part of a byte. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">string-size-includes:counted-apart</span></tt>, a string whose size another value
+gives must have a size tag of whole bytes, as that size is used in
+whole bytes; one that doesn't is refused as unsupported.</dd>
 <dt>Initial values</dt>
 <dd><p class="first">Fitting an <tt class="docutils literal">initialValue</tt> to a size or count another value gives
 (<a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>, <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>,
@@ -3478,11 +3487,12 @@ decoded earlier. See <a class="reference internal" href="#generated-packet-types
 <dt>Integer encoding</dt>
 <dd><p class="first">1 to 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>); <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">twosComplement</tt>,
 <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt>, in any
-bit and byte order (see &quot;Bit and byte order&quot; below). Packed BCD has a
-decimal digit in every 4 bits; BCD has one in the low 4 bits of every
-byte, whose high 4 bits are zero. Both are unsigned, their size must be
-whole bytes (or, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:nibbles</span></tt>, 4-bit
-groups: see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>), and decoding fails with
+bit and byte order (see &quot;Bit and byte order&quot; below). <tt class="docutils literal">BCD</tt> and
+<tt class="docutils literal">packedBCD</tt> are refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:nibbles</span></tt> is
+given, as no document lays them out (see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>).
+Under it, packed BCD has a decimal digit in every 4 bits; BCD has one
+in the low 4 bits of every byte, whose high 4 bits are zero. Both are
+unsigned, their size must be 4-bit groups, and decoding fails with
 <tt class="docutils literal">InvalidValue</tt> for any other bits. A 1-bit signed integer is
 refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> or
 <tt class="docutils literal">arithmetic</tt> is given (see <a class="reference internal" href="#reading-undefined-21">reading-undefined-21</a>).</p>
@@ -3540,9 +3550,12 @@ binary32, binary64, the x87 80-bit extended format and binary128),
 64 for D_floating), <tt class="docutils literal">IBM</tt> (hexadecimal, 32, 64 or 128 bits) and <tt class="docutils literal">TI</tt>
 (TMS320C3x, 16, 32 or 40 bits), in any bit and byte order. Engineering
 values are doubles: decoding rounds to the nearest double, and encoding
-to the nearest value of the format, ties to even. IEEE formats overflow
-to infinity; the others have no infinity or NaN, so encoding a value
-too large for them, an infinity or NaN fails with <tt class="docutils literal">OutOfRange</tt>.
+to the nearest value of the format, ties to even. Encoding a finite
+value too large for an IEEE format fails with <tt class="docutils literal">OutOfRange</tt>, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:ieee-overflow</span></tt> lets it overflow to
+infinity (see <a class="reference internal" href="#reading-undefined-98">reading-undefined-98</a>); the other formats have no
+infinity or NaN, so encoding a value too large for them, an infinity
+or NaN fails with <tt class="docutils literal">OutOfRange</tt>.
 MIL-STD-1750A and IBM values too small to normalize are encoded
 unnormalized at the smallest exponent; DEC and TI values too small for
 them become zero. Decoding a DEC reserved operand (sign set, exponent
@@ -3716,7 +3729,7 @@ other values, an enumeration and a boolean among them.</p>
 <p>Calibrators that use other values must be in the packet's own types or
 array elements, not inside an aggregate type, which would bind them to
 different values in different packets.</p>
-<p class="last">On an integer type the calibrated value is rounded (see &quot;Rounding to
+<p>On an integer type the calibrated value is rounded (see &quot;Rounding to
 an integer&quot; below) to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (default 32)
 and <tt class="docutils literal">signed</tt> (default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it
 doesn't fit, in the run-time codec and the generated code alike, even
@@ -3741,6 +3754,19 @@ for any raw value its <tt class="docutils literal">IntegerDataEncoding</tt> does
 <tt class="docutils literal">Store.set</tt> for an enumeration's value that no label lists, kept
 under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>, that its encoding
 doesn't hold.</p>
+<p class="last">The run-time codec packs a raw value set with <tt class="docutils literal">Store.set_raw</tt> as it
+is, but whatever reads that value while the packet is packed, such as
+a criterion, an <tt class="docutils literal">IncludeCondition</tt>, a size or a custom algorithm's
+input, reads the engineering value decoding the same bits would give,
+unless it reads the raw value (<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>). Where
+an algorithm's input reads it and no engineering value of its type
+gives it, such as a raw value of 100 that a calibrator multiplying by
+10 makes 1000, which an 8-bit unsigned type doesn't hold, packing
+fails rather than give the algorithm no value for the input, and the
+algorithm isn't called: Rust's <tt class="docutils literal"><span class="pre">RunError::RawInput</span></tt>, C's
+<tt class="docutils literal">XTCE_DYN_ERROR_RAW_INPUT</tt> and Python's <tt class="docutils literal">PacketError</tt> name the
+value, its raw value and the input, and say what to set, or which
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading takes the raw value where one does.</p>
 </dd>
 <dt>Rounding to an integer</dt>
 <dd><p class="first">XTCE doesn't say how a calibrated value, or a float, becomes an
@@ -3808,24 +3834,29 @@ layouts are:</p>
 ending at it or at the end of the field (an empty
 <tt class="docutils literal">TerminationChar</tt> is <tt class="docutils literal">00</tt>, the schema's default);</li>
 <li>a fixed size with neither a <tt class="docutils literal">TerminationChar</tt> nor a
-<tt class="docutils literal">LeadingSize</tt>, which, as the Green Book (4.3.2.2.5.5.4) says, is
-the size of the string itself: decoding keeps every byte of the
-field, zeros too. XTCE doesn't say how a shorter string is
-encoded, so encoding does as Yamcs does: the string, then zeros
-to the end of the field, which decoding then keeps; a longer one
-fails with <tt class="docutils literal">TooLong</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero-terminated</span></tt>
-ends such a string at its first zero byte instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
-issues: --resolve-open</a>). A boolean's two strings must fill the
-field, since decoding must give one of them back;</li>
+<tt class="docutils literal">LeadingSize</tt>, which XTCE's documents read two ways
+(<a class="reference internal" href="#reading-contradictory-73">reading-contradictory-73</a>): under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">string-fixed-padding:keep-padding</span></tt> the string is the whole field,
+as the Green Book (4.3.2.2.5.5.4) says: decoding keeps every byte of
+the field, zeros too, and encoding fails with <tt class="docutils literal">OutOfRange</tt> for a
+shorter string; under <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> it ends at
+its first NUL character, a zero code unit of its character set (two
+bytes in UTF-16, four in UTF-32), and a shorter one is written
+followed by a NUL character and zeros. Under either, a longer one fails with <tt class="docutils literal">TooLong</tt>. A
+boolean's two strings must fill the field, since decoding must give
+one of them back;</li>
 <li>a fixed size with a leading size tag;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
 <li>either of these within a size that another field gives
 (<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>).</li>
 </ul>
-<p>Sizes must be whole code units. A size tag counts bytes, and the tag
-and terminator count in the string's sizes, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">size-tag-unit:bytes</span></tt> and <tt class="docutils literal"><span class="pre">string-size-includes:counted-in</span></tt> (see
+<p>Sizes must be whole code units. A size tag counts bytes under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>, bits under
+<tt class="docutils literal"><span class="pre">size-tag-unit:bits</span></tt> and characters under
+<tt class="docutils literal"><span class="pre">size-tag-unit:characters</span></tt>, and the tag and terminator count in the
+string's sizes under <tt class="docutils literal"><span class="pre">string-size-includes:counted-in</span></tt>, or beyond
+them under <tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt> (see
 <a class="reference internal" href="#reading-undefined-12">reading-undefined-12</a>). The
 termination character may be several bytes (<tt class="docutils literal">0D0A</tt>, say), found
 only where a code unit starts; it must be a whole number of code
@@ -4358,7 +4389,17 @@ meta-command without a <tt class="docutils literal">BaseMetaCommand</tt> may ext
 through its <tt class="docutils literal">BaseContainer</tt>. A <tt class="docutils literal">CommandContainerSet</tt> container
 that extends a meta-command's <tt class="docutils literal">CommandContainer</tt> is read only under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt> (see
-<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). In commanding, as the Element
+<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). A <tt class="docutils literal">CommandContainerSet</tt> container is
+also a container of its own, as the Green Book calls the set
+&quot;identical in construction to TelemetryMetaData/ContainerSet&quot;
+(660.1-G-2, 4.4.1): the run-time codec and the generated code look it
+up, decode and encode it as a telemetry container, its references
+naming the containers of <tt class="docutils literal">CommandContainerSet</tt>s or of telemetry.
+Decoding a telemetry container never picks a <tt class="docutils literal">CommandContainerSet</tt>
+container that extends it. One that extends a meta-command's
+<tt class="docutils literal">CommandContainer</tt> can't be decoded on its own, having no values
+for the meta-command's arguments: its lookup says so, and the
+commands that include it are unaffected. In commanding, as the Element
 Description says (4.4.5.2.4.8), &quot;RestrictionCriteria are assertions.
 The system processes the expressions to determine which values will
 make the expressions true&quot;: the <tt class="docutils literal">==</tt> comparisons that such a
@@ -5791,7 +5832,9 @@ elements their type gives, even when it is fixed.</li>
 <li>A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
 field and the data to agree.</li>
-<li>The run-time codec packs no abstract container, as no packet is one.
+<li>The run-time codec packs no abstract container, as no packet is one,
+unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> makes it one (see
+<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
 It can't decode or encode alone a type whose size or count another
 value gives, as that value isn't there; generated code has no such
 codec either. A parameter whose array's size another value gives,
@@ -6099,13 +6142,17 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 <div class="section" id="types-and-encodings">
 <h3>Types and encodings</h3>
 <ol class="arabic" start="11">
-<li><p id="reading-undefined-11"><strong>BCD</strong> (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). tcs-xtce: <tt class="docutils literal">packedBCD</tt> has a digit in
-every 4 bits, two to a byte, and <tt class="docutils literal">BCD</tt> one in the low 4 bits of
-every byte, whose high 4 bits are zero. Both are unsigned, and
-decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other bits. A size that
-isn't whole bytes is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:reject</span></tt>);
-<tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes a size of 4<em>n</em> bits, packed BCD as <em>n</em>
-digits and BCD as a 4-bit digit first, then a digit in each byte. A
+<li><p id="reading-undefined-11"><strong>BCD</strong> (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). By default tcs-xtce refuses every
+<tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> encoding as unsupported, whole bytes too
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:reject</span></tt>): no document says how either
+lays out its digits, and 8 bits hold two packed digits, but one
+<tt class="docutils literal">BCD</tt> digit. <tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes a size of 4<em>n</em> bits:
+<tt class="docutils literal">packedBCD</tt> holds <em>n</em> digits, two to a byte, and <tt class="docutils literal">BCD</tt> a digit in
+the low 4 bits of each byte, whose high 4 bits are zero, after a digit
+in its first 4 bits where the size isn't whole bytes. Both are
+unsigned, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other bits.
+tcs-xtce 0 read whole bytes as <tt class="docutils literal">nibbles</tt> does and refused other
+sizes, which <tt class="docutils literal"><span class="pre">bcd-size:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> still do. A
 size that isn't a multiple of 4 bits leaves bits that hold no digit,
 and is refused as unsupported under either (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">bcd-bits:reject</span></tt>, its only resolution, tcs-xtce's own, as no
@@ -6121,15 +6168,23 @@ string contents&quot; without a unit, and its <tt class="docutils literal">Fixed
 terminator (XTCE 1.3 schema, <tt class="docutils literal">SizeInBitsType</tt>, lines 4232 and 4245;
 <tt class="docutils literal">VariableStringType</tt>, line 4330); nor does the Element Description
 (660.1-G-2, 4.3.2.2.5.5.4 and 4.3.2.2.5.5.6, pp. 4-28 and 4-29).</p>
-<p><em>What a size tag counts.</em> Bytes and characters agree in
-<tt class="docutils literal"><span class="pre">US-ASCII</span></tt>, <tt class="docutils literal"><span class="pre">ISO-8859-1</span></tt> and <tt class="docutils literal"><span class="pre">Windows-1252</span></tt>, whose characters
-are a byte each. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>,
+<p><em>What a size tag counts.</em> Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>,
 tcs-xtce 0's reading, tcs-xtce's own, the tag counts the bytes of the
-string, a byte order mark's among them. A tag that counts characters
-may be offered later. By default tcs-xtce refuses a string with a
-<tt class="docutils literal">LeadingSize</tt> in <tt class="docutils literal"><span class="pre">UTF-8</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32</span></tt>, in either
-byte order, as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:reject</span></tt>);
-<tt class="docutils literal"><span class="pre">size-tag-unit:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">bytes</tt>.</p>
+string, a byte order mark's among them; under <tt class="docutils literal"><span class="pre">size-tag-unit:bits</span></tt>
+it counts the string's bits, a byte order mark's among them, and
+decoding fails with <tt class="docutils literal">InvalidValue</tt> where they aren't whole bytes.
+The two differ in every character set, <tt class="docutils literal"><span class="pre">US-ASCII</span></tt>'s too: <tt class="docutils literal">SAFE</tt>
+has a tag of 4 under one and 32 under the other. Under
+<tt class="docutils literal"><span class="pre">size-tag-unit:characters</span></tt> it counts the string's characters, a
+byte order mark not among them, as it is no character of the text: a
+UTF-8 <tt class="docutils literal">café</tt> has a tag of 4 and five bytes, and a UTF-16 character
+beyond U+FFFF, two code units, counts once. Decoding reads one
+character at a time, failing with <tt class="docutils literal">InvalidString</tt> at a byte that
+starts no UTF-8 character, and with <tt class="docutils literal">TooLong</tt> where the characters
+pass the string's size. By default tcs-xtce refuses a string
+with a <tt class="docutils literal">LeadingSize</tt>, in any character set, as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:reject</span></tt>); <tt class="docutils literal"><span class="pre">size-tag-unit:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">bytes</tt>.</p>
 <p><em>What a string's sizes include.</em> Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">string-size-includes:counted-in</span></tt>, tcs-xtce 0's reading, tcs-xtce's own,
 the size tag and the terminator are inside the fixed size, inside
@@ -6140,7 +6195,17 @@ with a <tt class="docutils literal">LeadingSize</tt> or a <tt class="docutils li
 has a fixed size or a <tt class="docutils literal">maxSizeInBits</tt> that may or may not count it;
 a fixed string with neither fills its size, whichever the reading.
 <tt class="docutils literal"><span class="pre">string-size-includes:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
-<tt class="docutils literal"><span class="pre">counted-in</span></tt>.</p>
+<tt class="docutils literal"><span class="pre">counted-in</span></tt>. Under <tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt>, those
+sizes count the characters alone, and the size tag and the terminator
+take bits of their own beyond them: the tag just before the
+characters, the terminator just after them. A <tt class="docutils literal"><span class="pre">US-ASCII</span></tt> string
+with <tt class="docutils literal"><span class="pre">maxSizeInBits=&quot;32&quot;</span></tt> and a 16-bit tag then holds four
+characters in 48 bits, where under <tt class="docutils literal"><span class="pre">counted-in</span></tt> it holds two in 32.
+A fixed-size string's terminator follows it even where it fills its
+size, and decoding fails with <tt class="docutils literal">TooLong</tt> where the field holds
+none; a size another value gives has the tag's or the terminator's
+bits added to it, and is refused as unsupported with a tag that isn't
+whole bytes, a limitation of tcs-xtce's own (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:runtime-error</span></tt>
@@ -6479,7 +6544,44 @@ absent; when it is there, it gives the size as any value does. A
 under both (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 </li>
 </ol>
-<ol class="arabic simple" start="99">
+<ol class="arabic" start="96">
+<li><p id="reading-undefined-96"><strong>A value outside a spline that doesn't extrapolate</strong> (<a class="reference external" href="xtce-issues.html#undefined-96">undefined
+96</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-outside:runtime-error</span></tt>, the
+default, decoding fails with <tt class="docutils literal">Calibration</tt> for a raw value outside
+the points of a spline whose <tt class="docutils literal">extrapolate</tt> is false, as tcs-xtce
+always has, and so does encoding an engineering value that only such a
+raw value would give. Under <tt class="docutils literal"><span class="pre">spline-outside:clamp</span></tt> such a raw value
+takes the calibrated value of the nearer end point; encoding is as
+under <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, the end point's raw value giving its own
+calibrated value. A spline through (0, 0) and (10, 20) gives the raw
+value 15 no value under one, and 20 under the other. Both readings are
+tcs-xtce's own, applied alike in the generated Rust, C and Python and
+in the run-time codec.</p>
+<p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has no
+<tt class="docutils literal">reject</tt>, an exception the user approved to the rule that the most
+restrictive reading is the default: a spline that doesn't extrapolate
+is the common case, and only a value outside its points relies on the
+point, which the default refuses when it comes. Yamcs extends the
+first or last segment whatever <tt class="docutils literal">extrapolate</tt> says (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with
+other XTCE implementations</a>).</p>
+</li>
+</ol>
+<ol class="arabic simple" start="98">
+<li><p id="reading-undefined-98"><strong>A float value too large for its encoding</strong> (<a class="reference external" href="xtce-issues.html#undefined-98">undefined 98</a>). By
+default tcs-xtce refuses to encode a finite value that an IEEE 754
+encoding narrower than a double would hold as an infinity, such as
+1e300 for a 32-bit encoding: encoding fails with <tt class="docutils literal">OutOfRange</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:reject</span></tt>), in the generated Rust, C
+and Python and in the run-time codec, a raw value set as it is too.
+No document is refused, as any such encoding may meet such a value:
+the readings differ only in the values a program gives.
+<tt class="docutils literal"><span class="pre">float-overflow:ieee-overflow</span></tt> encodes it as the infinity of its
+sign, as IEEE 754's rounding to nearest gives, and as tcs-xtce 0 did;
+<tt class="docutils literal"><span class="pre">float-overflow:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. The
+other float formats have no infinity, and refuse such a value with
+<tt class="docutils literal">OutOfRange</tt> under both; an infinity or a NaN is encoded as it is
+under both.</p>
+</li>
 <li><p id="reading-undefined-99"><strong>A number too large for a double</strong> (<a class="reference external" href="xtce-issues.html#undefined-99">undefined 99</a>). By default
 tcs-xtce refuses a finite number written in a document as an
 <tt class="docutils literal">xs:double</tt> that is beyond the largest 64-bit float (about
@@ -6537,7 +6639,9 @@ holds, the container decoded is the packet, or decoding fails with
 <tt class="docutils literal">NoMatch</tt> if it is abstract. Only a concrete container is taken: an
 abstract one whose criteria hold, with none derived from it that
 does, is passed over, as an abstract container is never a packet
-(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152). Every container is tried, so a
+(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152), unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> makes it one (see <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
+Every container is tried, so a
 packet too short for the entries of any of them fails with
 <tt class="docutils literal">Truncated</tt> (and the like), even where another container fits it:
 which of the two is meant hasn't been decided, and this, the
@@ -7957,6 +8061,29 @@ tcs-xtce come to assemble containers from their segments, it will
 need one.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="24">
+<li><p id="reading-ambiguous-24"><strong>Which container a packet is when its base isn't abstract</strong>
+(<a class="reference external" href="xtce-issues.html#ambiguous-24">ambiguous 24</a>). By default tcs-xtce refuses a container that isn't
+abstract and that another container derives from (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">non-abstract-base:reject</span></tt>), naming it, with every container derived
+from it; making it abstract is the usual fix, as it is then no packet
+of its own. <tt class="docutils literal"><span class="pre">non-abstract-base:derived</span></tt> takes a packet that a
+derived container's criteria match as that container, and one that
+none matches as the base, as tcs-xtce always has; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">non-abstract-base:base</span></tt> takes every
+packet whose criteria the base's own hold as the base: decoding never
+tries the containers derived from it, which can still be encoded.
+<tt class="docutils literal"><span class="pre">non-abstract-base:both</span></tt>, Yamcs's reading, decodes as <tt class="docutils literal">derived</tt>
+does, and the packet is also each base it derives from that isn't
+abstract, which the run-time codec's <tt class="docutils literal"><span class="pre">Mission::also</span></tt> lists, nearest
+first (<tt class="docutils literal">xtce_dyn_also_count</tt> and <tt class="docutils literal">xtce_dyn_also</tt> in C,
+<tt class="docutils literal">Mission.also</tt> in Python); generated code reports the one container
+it decodes. <tt class="docutils literal"><span class="pre">Mission::unpack</span></tt> decodes a packet as the container it is
+given unless that is abstract; <tt class="docutils literal"><span class="pre">Mission::classify</span></tt> recognises it
+from any container, abstract or not, under each reading
+(<tt class="docutils literal">xtce_dyn_classify</tt>, <tt class="docutils literal">Mission.classify</tt>).</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands-1">
 <h3>Commands</h3>
@@ -8595,7 +8722,31 @@ by criteria on its own values, which the generated code and the
 run-time codec don't yet check after a packet's entries.</p>
 </li>
 <li><p id="reading-contradictory-61"><strong>The inheritance example's abstract packet</strong> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>).
-tcs-xtce follows the schema: an abstract container is never a packet.</p>
+By default tcs-xtce follows the schema: an abstract container or
+meta-command is never a packet (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:reject</span></tt>). The document isn't refused, as the
+readings differ only in what a program asks of the container: the
+generated code has no packet for it, the run-time codec refuses to
+pack one as unsupported, naming <tt class="docutils literal"><span class="pre">abstract-packet:pack</span></tt>, and
+decoding a packet whose deepest match is abstract fails with
+<tt class="docutils literal">NoMatch</tt>. tcs-xtce 0 did the same, which <tt class="docutils literal"><span class="pre">abstract-packet:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> reads the Green Book's
+inheritance example, whose abstract <tt class="docutils literal">MyPacket1</tt> &quot;constructs a packet
+with the three entries: ID, Length, and Volt&quot; (660.1-G-2, 4.3.4.9.5.3,
+p. 4-154): an abstract container or meta-command is a packet of its
+own entries, with its bases', as a concrete one is. The generated code
+has a packet for it, and it is a member of its kind, so that decoding
+may end at it; the run-time codec packs it, and unpacking it still
+classifies a packet as one of those derived from it, as it does an
+abstract one, the packet being the abstract container itself where
+none of theirs holds. Everything tcs-xtce asks of a concrete
+container or meta-command is then asked of it too, such as a value
+for each argument it sends (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>). It changes nothing of
+a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container
+(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), or of a <tt class="docutils literal">BlockMetaCommand</tt>'s step that names
+an abstract meta-command, which is refused under every resolution
+(<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).</p>
 </li>
 </ol>
 <ol class="arabic" start="79">
@@ -9072,14 +9223,24 @@ of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">change-rate-span
 parameter type may share a name.</p>
 </li>
 <li><p id="reading-contradictory-73"><strong>A fixed string with neither a terminator nor a size tag</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). tcs-xtce follows the Element Description: the
-string is its whole field, zeros too, and a shorter one is written
-followed by zeros; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero-terminated</span></tt> ends it
-at its first zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">fixed-string:field</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-string:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). By default tcs-xtce refuses such a string as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-fixed-padding:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">string-fixed-padding:keep-padding</span></tt> it follows the Element
+Description: the string is its whole field, zero bytes too, and
+encoding fails with <tt class="docutils literal">OutOfRange</tt> for a string that doesn't fill the
+field. Under <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> it ends at its first
+NUL character, a zero code unit of its character set, as the schema's
+default <tt class="docutils literal">TerminationChar</tt> would make it, or at the field's end, and
+a shorter string is written followed by a NUL character and zeros to
+the field's end. A zero byte that is part of a code unit ends nothing:
+the UTF-16BE field <tt class="docutils literal">00 41 20 ac 00 00</tt> holds <tt class="docutils literal">A€</tt>, and the
+UTF-32BE field <tt class="docutils literal">00 00 03 a9 00 00 00 00</tt> holds <tt class="docutils literal">Ω</tt>. Each reading acts the same in
+both directions: tcs-xtce 0 decoded the whole field, as
+<tt class="docutils literal"><span class="pre">keep-padding</span></tt> does, but wrote a shorter string followed by zeros,
+as <tt class="docutils literal"><span class="pre">strip-nul</span></tt> does; <tt class="docutils literal"><span class="pre">string-fixed-padding:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal"><span class="pre">keep-padding</span></tt>. The issue was named
+<tt class="docutils literal"><span class="pre">fixed-string</span></tt>, its readings <tt class="docutils literal">field</tt> and <tt class="docutils literal"><span class="pre">zero-terminated</span></tt>,
+before tcs-xtce 1.0.</p>
 </li>
 </ol>
 <ol class="arabic" start="82">
@@ -9161,13 +9322,18 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.</p>
-<p>Every issue has the resolution <tt class="docutils literal">reject</tt>, which rejects a document only
-where the issue's readings would give it different results: a document
+<p>Every issue but <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has the resolution <tt class="docutils literal">reject</tt>, which
+rejects a document only where the issue's readings would give it
+different results: a document
 that never reaches the gap is read as every reading reads it. Where that
 depends on data seen only at run time, <tt class="docutils literal">reject</tt> refuses the construct
 that could make them differ. The table below gives what each issue's
 <tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
-and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
+and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.
+<tt class="docutils literal"><span class="pre">spline-outside</span></tt> has no <tt class="docutils literal">reject</tt>, and its default is
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved: only a value a packet
+holds or a program gives relies on it, never the document (see
+<a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -9176,8 +9342,8 @@ XTCE is clarified. <tt class="docutils literal"><span class="pre">all:tcsxtce-&l
 version had; issues added later keep their defaults, and a later item
 for an issue overrides it, as in <tt class="docutils literal"><span class="pre">all:tcsxtce-0,overlap:reject</span></tt>.
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives the defaults of every version before 1.0, which
-read some issues another way by default; 1.0 made <tt class="docutils literal">reject</tt> every
-issue's default, and the table below notes each issue whose default
+read some issues another way by default; 1.0 made <tt class="docutils literal">reject</tt> the
+default of every issue that has one, and the table below notes each issue whose default
 differed before it. <tt class="docutils literal"><span class="pre">tcsxtce-1</span></tt> gives 1.0's defaults. Only a major
 version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
@@ -9233,6 +9399,21 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal">false</tt></td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">abstract-packet</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An abstract container or meta-command is no packet: the generated
+code has none for it, the run-time codec refuses to pack one, and
+decoding a packet whose deepest match is abstract fails with
+<tt class="docutils literal">NoMatch</tt> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>). No document is refused, as the
+readings differ only in what a program asks of it. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">pack</tt></td>
+<td>An abstract container or meta-command is a packet of its own
+entries, encoded and decoded as a concrete one is. Source: the
+Green Book, 4.3.4.9.5.3, p. 4-154.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9523,14 +9704,15 @@ tcs-xtce's own, as no document gives such a size a layout.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bcd-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>BCD and packed BCD whose size isn't whole bytes are refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</td>
+<td>Every BCD and packed BCD encoding is refused as unsupported, whole
+bytes too, as no document lays out either (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">nibbles</tt></td>
-<td>A size of 4<em>n</em> bits: packed BCD holds <em>n</em> digits, and BCD whole
-bytes, a digit in each, after one 4-bit group, first (most
-significant), holding a digit of its own. A size that isn't a
+<td>A size of 4<em>n</em> bits: packed BCD holds <em>n</em> digits, two to a
+byte, and BCD a digit in the low 4 bits of each byte, after a digit
+in its first 4 bits, the most significant, where the size isn't
+whole bytes. A size that isn't a
 multiple of 4 is still refused (<tt class="docutils literal"><span class="pre">bcd-bits</span></tt>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">binary-partial</span></tt></td>
@@ -10348,25 +10530,6 @@ issue (<a class="reference external" href="xtce-issues.html#ambiguous-17">ambigu
 <td>An algorithm is known by its name; its <tt class="docutils literal">ExternalAlgorithmSet</tt>
 is ignored.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">fixed-string</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
-<tt class="docutils literal">LeadingSize</tt> is rejected.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">field</tt></td>
-<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
-<tt class="docutils literal">LeadingSize</tt> is its whole field, zeros too, as the Element Description
-(4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser read it; a shorter
-string is written followed by zeros, as Yamcs writes it (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory
-73</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">zero-terminated</span></tt></td>
-<td>It ends at its first zero byte, as the schema's default
-<tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
-is written followed by a zero.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">fixed-value-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">FixedValueEntry</tt> is refused as unsupported, as XTCE doesn't say
@@ -10419,6 +10582,19 @@ calibrator. A value the encoding can't hold is refused.</td>
 16-bit <tt class="docutils literal">MILSTD_1750A</tt>, is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>).
 It is the only resolution, as no reasonable reading exists (see
 <a class="reference internal" href="#reading-contradictory-6">reading-contradictory-6</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-overflow</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A finite value that an IEEE 754 encoding narrower than a double
+would hold as an infinity is refused with <tt class="docutils literal">OutOfRange</tt> when it
+is encoded (<a class="reference external" href="xtce-issues.html#undefined-98">undefined 98</a>). No document is refused, as any such
+encoding may meet such a value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">ieee-overflow</span></tt></td>
+<td>It is encoded as the infinity of its sign, as IEEE 754 rounds it.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+IEEE 754.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">float-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10797,6 +10973,30 @@ with <tt class="docutils literal">BadPosition</tt>.</td>
 <td>A type without a data encoding that a container or command lays out is
 refused as unsupported (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>). It is the only resolution, as
 no reasonable reading exists (see <a class="reference internal" href="#reading-incomplete-3">reading-incomplete-3</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">non-abstract-base</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A sequence container that isn't abstract and that another
+container derives from is refused as unsupported, with every
+container derived from it, as a packet the derived container's
+criteria match could be either (<a class="reference external" href="xtce-issues.html#ambiguous-24">ambiguous 24</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">derived</tt></td>
+<td>Such a packet is the derived container. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">base</tt></td>
+<td>Every packet the base's criteria match is the base; decoding
+doesn't try the containers derived from it. Source: tcs-xtce's
+own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">both</tt></td>
+<td>Such a packet is the derived container and, as the run-time
+codec's <tt class="docutils literal"><span class="pre">Mission::also</span></tt> lists, each base it derives from that
+isn't abstract. Source: Yamcs.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">number-text</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -11228,14 +11428,27 @@ unsupported. Source: the schema's <tt class="docutils literal">DataEncodingType<
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-tag-unit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A string with a <tt class="docutils literal">LeadingSize</tt> in <tt class="docutils literal"><span class="pre">UTF-8</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16</span></tt> or
-<tt class="docutils literal"><span class="pre">UTF-32</span></tt>, whose characters may take more than one byte, is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
+<td>A string with a <tt class="docutils literal">LeadingSize</tt>, in any character set, is refused
+as unsupported, as a tag counting bytes, one counting bits and one
+counting characters differ in every one (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">bytes</tt></td>
-<td>The size tag counts bytes. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+<td>The size tag counts the string's bytes, those of a byte order mark
+among them. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">bits</tt></td>
+<td>The size tag counts the string's bits, those of a byte order mark
+among them; decoding fails with <tt class="docutils literal">InvalidValue</tt> where it isn't
+whole bytes.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">characters</tt></td>
+<td>The size tag counts the string's characters, a byte order mark not
+among them, as it is no character of the text; a character of two
+UTF-16 code units counts once.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -11295,6 +11508,19 @@ points needs), and a point's own <tt class="docutils literal">order</tt> covers 
 starts at it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-outside</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding fails with <tt class="docutils literal">Calibration</tt> for a raw value outside the
+points of a spline whose <tt class="docutils literal">extrapolate</tt> is false, and so does
+encoding one (<a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>). There is no <tt class="docutils literal">reject</tt>, as only
+such a value relies on the point (see <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">clamp</tt></td>
+<td>Such a raw value takes the calibrated value of the nearer end
+point. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An array type with a dimension whose <tt class="docutils literal">StartingIndex</tt> isn't a
@@ -11344,6 +11570,29 @@ follows) each give one code unit of the string's character set, so
 row must be text in that set; <tt class="docutils literal">\u</tt> with four hexadecimal digits
 and <tt class="docutils literal">\U</tt> with eight give a character.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">string-fixed-padding</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
+<tt class="docutils literal">LeadingSize</tt> is refused as unsupported, as XTCE doesn't say
+whether it ends at a NUL character (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">keep-padding</span></tt></td>
+<td>The string is its whole field, zero bytes too, as the Element
+Description (4.3.2.2.5.5.4) says, and as Yamcs and
+space_packet_parser read it; encoding refuses a string that doesn't
+fill the field with <tt class="docutils literal">OutOfRange</tt>. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, though
+tcs-xtce 0 wrote a shorter string followed by zeros.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">strip-nul</span></tt></td>
+<td>It ends at its first NUL character, a zero code unit of its
+character set (one byte in UTF-8 and the single-byte sets, two in
+UTF-16, four in UTF-32), or at the field's end, as the schema's
+default <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it; a shorter
+string is written followed by a NUL character and zeros to the
+field's end.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-size-includes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string with a <tt class="docutils literal">LeadingSize</tt> or a <tt class="docutils literal">TerminationChar</tt> is refused
@@ -11355,6 +11604,13 @@ them or not (<a class="reference external" href="xtce-issues.html#undefined-12">
 <td>The size tag and the terminator count in the fixed size, in
 <tt class="docutils literal">maxSizeInBits</tt> and in a size another value gives. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">counted-apart</span></tt></td>
+<td>Those sizes count the characters alone: the size tag takes bits of
+its own just before them, and the terminator just after them, a
+fixed-size string's terminator following it even where it fills
+its size.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-sizes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

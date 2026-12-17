@@ -355,6 +355,37 @@ class DynamicTest(unittest.TestCase):
                                     "reference .Nope."):
             Mission([doc])
 
+    def test_a_packet_is_recognised_from_a_base_that_is_not_abstract(self):
+        """Header, not abstract, holds an 8-bit kind; Body, derived from it
+        where kind is 1, adds an 8-bit x. Under non-abstract-base:both,
+        classify takes 01 aa as Body, which is Header too, and unpack as
+        Header, the container it is given (ambiguous 24)."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData>'
+               b'<ParameterTypeSet><IntegerParameterType name="U8"'
+               b' signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet>"
+               b'<ParameterSet><Parameter name="kind" parameterTypeRef="U8"/>'
+               b'<Parameter name="x" parameterTypeRef="U8"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="Header"><EntryList>'
+               b'<ParameterRefEntry parameterRef="kind"/></EntryList>'
+               b"</SequenceContainer>"
+               b'<SequenceContainer name="Body"><EntryList>'
+               b'<ParameterRefEntry parameterRef="x"/></EntryList>'
+               b'<BaseContainer containerRef="Header"><RestrictionCriteria>'
+               b'<Comparison parameterRef="kind" value="1"/>'
+               b"</RestrictionCriteria></BaseContainer></SequenceContainer>"
+               b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["non-abstract-base:both"])
+        header = m.container(m.top, "/Sat/Header")
+        body = m.container(m.top, "/Sat/Body")
+        scratch = m.scratch()
+        self.assertEqual(m.unpack(header, b"\x01\xaa", scratch), header)
+        got = m.classify(header, b"\x01\xaa", scratch)
+        self.assertEqual(got, body)
+        self.assertEqual(m.also(got), [header])
+        self.assertEqual(m.also(header), [])
+
     TWO_ISSUES = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                   b' name="Sat">\n'
                   b"<TelemetryMetaData><ContainerSet>\n"
@@ -495,6 +526,18 @@ class DynamicTest(unittest.TestCase):
             matched += 1
         self.assertGreater(matched, 290)
         self.assertTrue(self.calls, "Unmask, a function with state")
+
+    def test_command_container_set_containers_decode(self):
+        """A CommandContainerSet's container is looked up and decoded as
+        any container is."""
+        m = self.m
+        trailer = m.container(m.top, "/Demo/Trailer")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(trailer, bytes.fromhex("07123400"), scratch)
+        self.assertEqual(m.path_of(node), "/Demo/Trailer")
+        store.commit(scratch)
+        tag = m.parameter(m.top, "/Demo/TrailerTag")
+        self.assertEqual(store.get(tag), 0x1234)
 
     def test_values_lookups_and_streams(self):
         m = self.m
@@ -1013,8 +1056,9 @@ class GivenInputsTest(unittest.TestCase):
 
     def test_a_raw_value_of_2_127_or_more_is_given_whole(self):
         # U, a float halved from a 128-bit unsigned encoding, has the raw
-        # value 2^127 + 5, which Peek is given while P is packed; S is
-        # Peek's checksum, 7.
+        # value 2^127 + 5; Peek is given its engineering value, 2^126 as a
+        # double, while P is packed, as decoding gives it; S is Peek's
+        # checksum, 7.
         doc = (
             '<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
             'name="Sat"><TelemetryMetaData><ParameterTypeSet>'
@@ -1046,11 +1090,51 @@ class GivenInputsTest(unittest.TestCase):
         self.assertEqual(store.get_raw(u), x)
         want = x.to_bytes(16, "big") + bytes([7])
         self.assertEqual(m.pack(p, store), want)
-        self.assertEqual(seen, [x])
+        self.assertEqual(seen, [float(2 ** 126)])
         scratch, back = m.scratch(), m.store()
         m.unpack(p, want, scratch)
         back.commit(scratch)
         self.assertEqual(back.get_raw(u), x)
+
+    def test_an_input_reading_a_raw_value_with_no_engineering_value(self):
+        # U, an 8-bit unsigned integer ten times its 8-bit raw value, set
+        # raw to 100, calibrates to 1000, which U doesn't hold: Peek's
+        # input reads the engineering value, so packing fails, naming U,
+        # 100 and the input, and Peek isn't called.
+        doc = (
+            '<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
+            'name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+            '<IntegerParameterType name="UT" signed="false" sizeInBits="8">'
+            '<IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>'
+            '<PolynomialCalibrator><Term coefficient="10" exponent="1"/>'
+            '</PolynomialCalibrator></DefaultCalibrator></IntegerDataEncoding>'
+            f'</IntegerParameterType>{U8}</ParameterTypeSet><ParameterSet>'
+            '<Parameter name="U" parameterTypeRef="UT"/><Parameter name="S" '
+            'parameterTypeRef="U8"/></ParameterSet><ContainerSet>'
+            '<SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>'
+            '<Checksum name="custom" parameterRef="S"><InputAlgorithm '
+            'name="Peek"><InputSet><InputParameterInstanceRef '
+            'parameterRef="U" inputName="u"/></InputSet></InputAlgorithm>'
+            '</Checksum></ErrorDetectCorrect></BinaryEncoding><EntryList>'
+            '<ParameterRefEntry parameterRef="U"/><ParameterRefEntry '
+            'parameterRef="S"/></EntryList></SequenceContainer></ContainerSet>'
+            '</TelemetryMetaData></SpaceSystem>').encode()
+        m = Mission([doc], resolve_open=["calibrated-rounding:half-up"])
+        seen = []
+        m.set_algorithm("Peek", lambda d, s, e, u: seen.append(u) or 7)
+        p = m.container(m.top, "/Sat/P")
+        u = m.entry(p, "U")
+        store = m.store()
+        store.set_raw(u, 100)
+        with self.assertRaises(PacketError) as cm:
+            m.pack(p, store)
+        said = str(cm.exception)
+        start = ("/Sat/U is set raw, to 100, which gives no engineering value "
+                 "of its type")
+        self.assertTrue(said.startswith(start), said)
+        self.assertIn("but input u of the algorithm Peek reads its engineering "
+                      "value", said)
+        self.assertEqual(seen, [])
 
 
 class RefusedExtensionsTest(unittest.TestCase):

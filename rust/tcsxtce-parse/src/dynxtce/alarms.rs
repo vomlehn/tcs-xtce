@@ -500,8 +500,7 @@ fn alarm_def(
     }
     if let Some(CustomAlarm::Bound(h, inputs)) = &ad.custom {
         // None while its function isn't set.
-        let h = h.get(vals.recs());
-        let level = match vals.hooks().get(h) {
+        let level = match vals.hooks().get(h.get(vals.recs())) {
             Ok(Algorithm::Alarm(f)) => {
                 interp::with_inputs(h, inputs, vals, |x| f(x))
                     .unwrap_or(0)
@@ -832,17 +831,19 @@ pub(crate) fn outputs(
     let mut room = room.lock().unwrap_or_else(PoisonError::into_inner);
     for alg in &n.algorithms {
         let v = match (&alg.hook, &alg.expr) {
-            (Some(h), _) => {
-                let h = h.get(vals.recs());
+            (Some(sh), _) => {
+                let h = sh.get(vals.recs());
                 let k = h.outputs.max(0) as usize;
                 let i = alg.index.max(0) as usize;
                 match (vals.hooks().get(h), room.get_mut(..k)) {
                     (Ok(Algorithm::Outputs(g)), Some(out)) => {
                         out.fill(0.0);
-                        interp::with_inputs(h, &alg.inputs, vals, |x| g(x, out))
-                            .ok()
-                            .filter(|ok| *ok)
-                            .and_then(|_| out.get(i).copied())
+                        interp::with_inputs(sh, &alg.inputs, vals, |x| {
+                            g(x, out)
+                        })
+                        .ok()
+                        .filter(|ok| *ok)
+                        .and_then(|_| out.get(i).copied())
                     }
                     _ => None,
                 }

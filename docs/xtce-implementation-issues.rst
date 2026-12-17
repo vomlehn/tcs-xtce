@@ -141,6 +141,18 @@ Rounding to an integer
    by a cast, which truncates (`undefined 14
    <xtce-issues.html#undefined-14>`__).
 
+A spline that doesn't extrapolate
+   A spline calibrator extends its first or last segment to a raw value
+   outside its points whatever its ``extrapolate`` says
+   (``SplineCalibratorProc.calibrate``, lines 22 to 47, which never reads
+   it, and draws every segment as a straight line whatever its
+   ``order``), so a spline with ``extrapolate`` false, its default, gives
+   such a value one, where neither reading of `undefined 96
+   <xtce-issues.html#undefined-96>`__, refusing it or taking the nearer
+   end point's value, does; the Element Description says only that with
+   ``extrapolate`` true "the values after the end points of the specified
+   spline will be extrapolated" (660.1-G-2, 4.3.2.2.6.2.5, p. 4-41).
+
 The size of a string
    Yamcs's manual says a string's ``maxSizeInBits`` "refers to the size
    of the buffer", so the size tag and terminator are inside it
@@ -188,6 +200,19 @@ An array member counted by another member
 
 Containers, commands and names
 ------------------------------
+
+Abstract containers and the bases of packets
+   Every container a packet is extracted as goes into the result, an
+   abstract one too (``SequenceContainerProcessor.extract``, line 32),
+   and extraction then goes on into every container derived from it whose
+   criteria match (lines 107 to 112). So a packet whose base isn't
+   abstract is reported as the base and the derived container both,
+   tcs-xtce's ``non-abstract-base:both`` (`ambiguous 24
+   <xtce-issues.html#ambiguous-24>`__); but an abstract container is
+   reported too, where the Element Description says "Abstract containers
+   do not create concrete instances or new entities themselves"
+   (660.1-G-2, 4.3.4.9.5.2, p. 4-152), and a packet that two derived
+   containers match is reported as both.
 
 Instance 0
    Since Yamcs 5.10.4 each reference counts its instance from where its

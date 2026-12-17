@@ -116,6 +116,22 @@ pub enum RunError {
         /// as [`Mission::field_name`] numbers names.
         criterion: u32,
     },
+    /// A custom algorithm's input reads the engineering value of a value
+    /// the program set raw, and no engineering value of the value's type
+    /// gives that raw value, so the input has none to read.
+    RawInput {
+        /// Where the value is.
+        place: Place,
+        /// The raw value.
+        got: Shown,
+        /// The number of the input's name, `input NAME of the algorithm
+        /// ALGORITHM`, as [`Mission::field_name`] numbers names.
+        input: u32,
+        /// Why no engineering value gives it: the kind of the codec's
+        /// error, as `PacketError::kind` names it, such as `OutOfRange`;
+        /// a name rather than the error, which keeps a RunError small.
+        why: &'static str,
+    },
 }
 
 /// Where a value a [`RunError::Requires`] is about is.
@@ -312,6 +328,18 @@ impl fmt::Display for RunError {
                      {criterion} of the mission; {NAME})"
                 )
             }
+            RunError::RawInput { place, input, .. } => {
+                let (what, n) = match place {
+                    Place::Slot(slot) => ("slot", slot.index as i64),
+                    Place::Whole { field, .. } => ("field", *field),
+                };
+                write!(
+                    f,
+                    "a value set raw gives no engineering value, which an \
+                     algorithm's input reads ({what} number {n} and input \
+                     name number {input} of the mission; {NAME})"
+                )
+            }
         }
     }
 }
@@ -488,25 +516,49 @@ impl Mission {
                 self.write_place(place, f)?;
                 let name = self.plan.name(*criterion);
                 let (n, t) = name.split_once(": ").unwrap_or((name, "?"));
-                match got {
-                    Shown::Absent => {
-                        return write!(
-                            f,
-                            " doesn't meet {t}, which {n} requires"
-                        )
-                    }
-                    Shown::Int(x) => write!(f, " is {x}")?,
-                    Shown::Float(x) => write!(f, " is {x}")?,
-                    Shown::Bool(b) => write!(f, " is {b}")?,
-                    Shown::Text => {
-                        f.write_str(" is ")?;
-                        match from.and_then(|s| self.text_at(place, s)) {
-                            Some(b) => write_text(b, f)?,
-                            None => f.write_str("a string")?,
-                        }
-                    }
+                if *got == Shown::Absent {
+                    return write!(f, " doesn't meet {t}, which {n} requires");
                 }
+                f.write_str(" is ")?;
+                self.write_got(place, got, from, f)?;
                 write!(f, ", but {n} requires {t}")
+            }
+            RunError::RawInput {
+                place,
+                got,
+                input,
+                why,
+            } if self.ours(place) => {
+                self.write_place(place, f)?;
+                f.write_str(" is set raw, to ")?;
+                self.write_got(place, got, from, f)?;
+                let (because, hint) = match *why {
+                    "OutOfRange" => (
+                        "the value it calibrates to, or the raw value \
+                         itself, is outside what the type holds",
+                        "; or, if the raw value is outside the type's \
+                         ValidRange under --resolve-open \
+                         valid-range-domain:raw, give valid-range:accept \
+                         to take it",
+                    ),
+                    "Calibration" => (
+                        "no calibrator of the type gives one for it",
+                        "; or, if no context calibrator's context holds \
+                         and there is no default calibrator, give \
+                         --resolve-open context-no-match:raw to take the \
+                         raw value as it is",
+                    ),
+                    _ => ("its calibrator can't turn it into one", ""),
+                };
+                write!(
+                    f,
+                    ", which gives no engineering value of its type: \
+                     {because}; but {} reads its engineering value. Set it \
+                     as an engineering value instead, or to a raw value \
+                     that gives one, or have the input read the raw value \
+                     (useCalibratedValue=\"false\"){hint}",
+                    self.plan.name(*input)
+                )
             }
             RunError::Copies { fault, slot, other }
                 if slot.mission == self.id && other.mission == self.id =>
@@ -541,6 +593,39 @@ impl Mission {
                 self.path_of_slot(*slot)
             ),
             e => write!(f, "{e}"),
+        }
+    }
+
+    /// Writes the value an error is about.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - Where it is, which a string or binary value is read
+    ///             from.
+    /// * `got`   - The value.
+    /// * `from`  - Where a string or binary value is kept, or `None` to
+    ///             say only that it is text.
+    /// * `f`     - Where the text goes.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    fn write_got(
+        &self,
+        place: &Place,
+        got: &Shown,
+        from: Option<Source<'_>>,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        match got {
+            Shown::Absent => f.write_str("no value"),
+            Shown::Int(x) => write!(f, "{x}"),
+            Shown::Float(x) => write!(f, "{x}"),
+            Shown::Bool(b) => write!(f, "{b}"),
+            Shown::Text => match from.and_then(|s| self.text_at(place, s)) {
+                Some(b) => write_text(b, f),
+                None => f.write_str("a string"),
+            },
         }
     }
 
@@ -795,7 +880,8 @@ impl Mission {
 pub enum Unsupported<'m> {
     /// What the node or one it builds on uses that the codec doesn't run.
     Uses(&'m str),
-    /// The node, named by its key, is abstract, which no packet is.
+    /// The node, named by its key, is abstract, which no packet is under
+    /// `--resolve-open abstract-packet:reject`.
     Abstract(&'m str),
 }
 
@@ -804,7 +890,7 @@ impl fmt::Display for Unsupported<'_> {
         match self {
             Unsupported::Uses(w) => f.write_str(w),
             Unsupported::Abstract(k) => {
-                write!(f, "{k}: an abstract container or meta-command")
+                f.write_str(&crate::dynxtce::interp::abstract_refusal(k))
             }
         }
     }
@@ -2555,7 +2641,7 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if n.get(self.plan.recs()).abstract_ {
+        let got = if n.get(self.plan.recs()).declared_abstract() {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -2599,6 +2685,67 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, scratch, false)
+    }
+
+    /// Recognises and unpacks a packet from a container or meta-command,
+    /// abstract or not, into a scratch: as [`Mission::unpack`] does, but
+    /// from a container that isn't abstract too, the packet is the first
+    /// of those derived from it whose criteria match, or the container
+    /// itself where none does. Under `--resolve-open
+    /// non-abstract-base:base` decoding goes no further down than a
+    /// container that isn't abstract, and under `reject` such a container
+    /// that others derive from is refused already (ambiguous 24). Nothing
+    /// is set unless the whole packet decodes.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command to start from.
+    /// * `bytes`   - The packet.
+    /// * `scratch` - Where its values go; what it held before is replaced.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack`]'s.
+    pub fn classify(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        scratch: &mut Scratch,
+    ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, scratch, true)
+    }
+
+    /// Unpacks a packet into a scratch, for [`Mission::unpack`] and
+    /// [`Mission::classify`].
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The container or meta-command.
+    /// * `bytes`    - The packet.
+    /// * `scratch`  - Where its values go.
+    /// * `classify` - Whether a node that isn't abstract is classified
+    ///                among those derived from it, as an abstract one
+    ///                always is.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack`]'s.
+    fn unpack_as(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        scratch: &mut Scratch,
+        classify: bool,
+    ) -> Result<NodeId, RunError> {
         if node.mission != self.id || scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
@@ -2609,7 +2756,7 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if n.get(self.plan.recs()).abstract_ {
+        let got = if classify || n.get(self.plan.recs()).declared_abstract() {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -2630,6 +2777,32 @@ impl Mission {
         }
         scratch.last = Some(id.index);
         Ok(id)
+    }
+
+    /// Gives the containers a packet of a container also is, under
+    /// `--resolve-open non-abstract-base:both` (ambiguous 24): the bases
+    /// it derives from that aren't abstract, nearest first. A packet that
+    /// [`Mission::unpack`] or [`Mission::classify`] finds to be a
+    /// container is each of these as well, whose values it holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container.
+    ///
+    /// # Returns
+    ///
+    /// The containers, none under the other readings, for a container
+    /// without such a base, or for another mission's node.
+    pub fn also(&self, node: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        let list: &[usize] = if node.mission == self.id {
+            &self.nodes[node.index].also
+        } else {
+            &[]
+        };
+        list.iter().map(move |&index| NodeId {
+            mission: self.id,
+            index,
+        })
     }
 
     /// Keeps a value a packet just decoded in a scratch, in its slots, or
@@ -3219,7 +3392,8 @@ impl Mission {
         Ok(bytes)
     }
 
-    /// Gives the error of a decoding or encoding that failed: a Requires
+    /// Gives the error of a decoding or encoding that failed: a RawInput
+    /// about an algorithm input refused, if that stopped it, a Requires
     /// about the value a criterion read, if one failed, else the codec's.
     ///
     /// # Arguments
@@ -3231,23 +3405,18 @@ impl Mission {
     ///
     /// The error.
     fn codec_error(&self, e: CodecError, ws: &Workspace) -> RunError {
+        // An input refused, if that is what stopped packing: one whose
+        // refusal something else swallowed, such as an alarm, isn't.
+        if let Some(r) = ws.vals.refused().filter(|r| r.why == e.error) {
+            if let Some(x) = self.raw_input_error(r) {
+                return x;
+            }
+        }
         let (PacketError::Mismatch { .. }, Some(f)) = (&e.error, ws.fault)
         else {
             return RunError::Packet(e);
         };
-        let recs = self.plan.recs();
-        // The node whose field it is.
-        let Some((node, l)) =
-            self.nodes.iter().enumerate().find_map(|(i, n)| {
-                n.node
-                    .get(recs)
-                    .fields
-                    .iter()
-                    .map(|(_, l)| l.get(recs))
-                    .find(|l| l.id == f.field)
-                    .map(|l| (i, l))
-            })
-        else {
+        let Some((node, l)) = self.field_node(f.field) else {
             return RunError::Packet(e);
         };
         let first = match self.whole_of(l) {
@@ -3259,6 +3428,60 @@ impl Mission {
             got: f.got,
             criterion: f.criterion,
         }
+    }
+
+    /// Finds the node whose field a Local is.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The Local's number.
+    ///
+    /// # Returns
+    ///
+    /// The node's place and the field, or `None` if no node has it.
+    fn field_node(&self, field: i64) -> Option<(usize, &Local)> {
+        let recs = self.plan.recs();
+        self.nodes.iter().enumerate().find_map(|(i, n)| {
+            n.node
+                .get(recs)
+                .fields
+                .iter()
+                .map(|(_, l)| l.get(recs))
+                .find(|l| l.id == field)
+                .map(|l| (i, l))
+        })
+    }
+
+    /// Makes the error about an algorithm input packing refused.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - What was refused.
+    ///
+    /// # Returns
+    ///
+    /// RawInput, naming the value, the input and why; `None` if no node
+    /// has the field it read.
+    fn raw_input_error(&self, r: &interp::RawFault) -> Option<RunError> {
+        let (node, l) = self.field_node(r.field)?;
+        let first = match self.whole_of(l) {
+            Some(_) => None,
+            None => self.slot_run(l).map(|r| r.0),
+        };
+        let f = interp::Fault {
+            field: r.field,
+            copy: None,
+            at: r.at,
+            slot: r.slot,
+            criterion: 0,
+            got: r.got,
+        };
+        Some(RunError::RawInput {
+            place: self.fault_place(node, l, &f, first),
+            got: r.got,
+            input: self.plan.input_id(r.hook, r.input),
+            why: r.why.kind(),
+        })
     }
 
     /// Gives the place of the value a criterion that failed read.

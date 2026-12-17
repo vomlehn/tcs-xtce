@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
@@ -1091,7 +1091,8 @@ fn requires_messages_show_floats_and_text() {
     let doc = SHOWN.replace("@T@", std::str::from_utf8(OK).unwrap());
     let m = read_with(
         &doc,
-        "fixed-string:field,included-assignment:checked,repeat-count:count-all",
+        "string-fixed-padding:keep-padding,included-assignment:checked,\
+         repeat-count:count-all",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
@@ -1153,14 +1154,17 @@ fn abstract_nodes_are_refused_for_packing() {
     let mut out = Buffer::with_capacity(64);
     let e = m.pack(abstract_, &m.store(), &mut out).unwrap_err();
     assert!(matches!(e, RunError::Unsupported(_)), "{e:?}");
-    let want = "not supported yet: /Demo/CCSDSPacket is abstract, and \
-                tcs-xtce packs no abstract container or meta-command, as \
-                the XTCE schema says one is never made a packet of its own \
-                (contradictory 61 in tcs-xtce's XTCE issues): pack one \
-                derived from it instead";
+    let want = "not supported yet: /Demo/CCSDSPacket is abstract, and by \
+                default tcs-xtce packs no abstract container or \
+                meta-command, as the XTCE schema says one is never made a \
+                packet of its own, though the Green Book's inheritance \
+                example makes one (contradictory 61 in tcs-xtce's XTCE \
+                issues): pack one derived from it instead, or give \
+                --resolve-open abstract-packet:pack to pack it as a packet \
+                of its own entries";
     assert_eq!(m.describe(&e), want);
     // Into a buffer, whole or cut short.
-    let mut buf = [0u8; 256];
+    let mut buf = [0u8; 512];
     assert_eq!(m.describe_into(&e, None, &mut buf), (want, want.len()));
     let mut buf = [0u8; 10];
     assert_eq!(
@@ -1275,6 +1279,8 @@ const RAW_U128: &str = r#"
 
 #[test]
 fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
+    // Packed as it is and given back whole; an algorithm's input reads its
+    // engineering value, as decoding gives it.
     let text = xtce::mission(RAW_U128, "");
     let r = Resolutions::parse([
         "wide-calibration:double",
@@ -1310,10 +1316,13 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     want[15] = 5;
     want[16] = 7;
     assert_eq!(pack(&m, p, &store).unwrap(), want);
-    // Peek, given U while it was packed, saw the whole raw value.
+    // Peek, given U while it was packed, saw its engineering value, as
+    // decoding would give it: half the raw value, 2^126 as a double.
+    let eng = x as f64 * 0.5;
+    assert_eq!(eng, 2f64.powi(126));
     assert_eq!(
         seen.lock().unwrap().as_deref(),
-        Some(format!("{:?}", Some(Datum::UInt(x))).as_str())
+        Some(format!("{:?}", Some(Datum::Float(eng))).as_str())
     );
     // Set as a UInt, it is the same raw value.
     store.set_raw(u, Datum::UInt(x)).unwrap();
@@ -1377,6 +1386,98 @@ fn a_raw_value_set_raw_is_compared_as_its_raw_value() {
     let mut back = m.store();
     back.commit(&scratch).unwrap();
     assert_eq!(back.get(b), Some(Datum::Int(9)));
+}
+
+/// The XML of a mission whose packet P holds U, an 8-bit unsigned
+/// integer calibrated by ten times its 8-bit raw value, and S, an 8-bit
+/// checksum that custom algorithm Peek works out, given U as its input
+/// `u`.
+const RAW_TENFOLD: &str = r#"
+    <ParameterTypeSet>
+      <IntegerParameterType name="UT" signed="false" sizeInBits="8">
+        <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+          <PolynomialCalibrator><Term coefficient="10" exponent="1"/>
+          </PolynomialCalibrator></DefaultCalibrator>
+        </IntegerDataEncoding></IntegerParameterType>
+      <IntegerParameterType name="ST" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="U" parameterTypeRef="UT"/>
+      <Parameter name="S" parameterTypeRef="ST"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="custom" parameterRef="S">
+          <InputAlgorithm name="Peek"><InputSet>
+            <InputParameterInstanceRef parameterRef="U" inputName="u"/>
+          </InputSet></InputAlgorithm>
+        </Checksum>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList>
+        <ParameterRefEntry parameterRef="U"/>
+        <ParameterRefEntry parameterRef="S"/>
+      </EntryList></SequenceContainer></ContainerSet>"#;
+
+#[test]
+fn an_input_reading_a_raw_value_with_no_engineering_value_is_refused() {
+    // A raw value of 100 calibrates to 1000, which U's 8 bits don't hold:
+    // Peek's input reads the engineering value, and so packing fails,
+    // naming the value and the input, rather than Peek being given no
+    // value for it.
+    let text = xtce::mission(RAW_TENFOLD, "");
+    let r = Resolutions::parse(["calibrated-rounding:half-up"]).unwrap();
+    let mut m =
+        Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+    let called = std::sync::Arc::new(AtomicBool::new(false));
+    let note = called.clone();
+    m.set_algorithm(
+        "Peek",
+        Algorithm::checksum_in(move |_, _, _, _| {
+            note.store(true, Ordering::SeqCst);
+            7
+        }),
+    )
+    .unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let u = m.entry(p, "U").unwrap();
+    let mut store = m.store();
+    // 25 calibrates to 250, which U holds.
+    store.set_raw(u, Datum::Int(25)).unwrap();
+    assert_eq!(pack(&m, p, &store).unwrap(), [25, 7]);
+    assert!(called.swap(false, Ordering::SeqCst));
+    store.set_raw(u, Datum::Int(100)).unwrap();
+    let mut out = Buffer::with_capacity(8);
+    let e = m.pack(p, &store, &mut out).unwrap_err();
+    assert!(matches!(e, RunError::RawInput { .. }), "{e:?}");
+    assert!(!called.load(Ordering::SeqCst));
+    let s = m.describe(&e);
+    assert!(
+        s.starts_with(
+            "/Sat/U is set raw, to 100, which gives no engineering value of \
+             its type: the value it calibrates to, or the raw value itself, \
+             is outside what the type holds; but input u of the algorithm \
+             Peek reads its engineering value. Set it as an engineering \
+             value instead"
+        ),
+        "{s}"
+    );
+    assert!(s.contains("give valid-range:accept"), "{s}");
+    // Without the mission, the numbers are named.
+    let d = e.to_string();
+    assert!(d.contains("input name number"), "{d}");
+    // Unpacking and classifying, which share the error path, give their
+    // own errors, never the refused input's: decoding reads no raw value
+    // set.
+    let mut scratch = m.scratch();
+    for e in [
+        m.unpack(p, &[25], &mut scratch).unwrap_err(),
+        m.classify(p, &[25], &mut scratch).unwrap_err(),
+    ] {
+        assert!(matches!(e, RunError::Packet(_)), "{e:?}");
+    }
+    assert_eq!(m.unpack(p, &[25, 7], &mut scratch).unwrap(), p);
+    assert_eq!(m.classify(p, &[25, 7], &mut scratch).unwrap(), p);
 }
 
 #[test]
@@ -2390,4 +2491,134 @@ fn an_array_without_json_starts_with_its_element_types_values() {
     let cmd = m.meta_command(m.top(), "/Sat/Go").unwrap();
     let store = m.store();
     assert_eq!(pack(&m, cmd, &store).unwrap(), [5, 5, 1, 2]);
+}
+
+/// A mission whose CommandContainerSet holds Header, of the command
+/// parameters code and seq; Body, which includes Header; Long, which
+/// extends the abstract Prefix; and Framed, which extends the abstract
+/// telemetry container Tm, from which no telemetry container derives.
+const COMMAND_CONTAINERS: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
+  <TelemetryMetaData>
+    <ParameterTypeSet><IntegerParameterType name="T8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="t" parameterTypeRef="T8"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="Tm" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="t"/></EntryList></SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ParameterTypeSet><IntegerParameterType name="P8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="code" parameterTypeRef="P8"/>
+      <Parameter name="seq" parameterTypeRef="P8"/>
+      <Parameter name="more" parameterTypeRef="P8"/></ParameterSet>
+    <CommandContainerSet>
+      <CommandContainer name="Header"><EntryList>
+        <ParameterRefEntry parameterRef="code"/>
+        <ParameterRefEntry parameterRef="seq"/></EntryList>
+      </CommandContainer>
+      <CommandContainer name="Body"><EntryList>
+        <ContainerRefEntry containerRef="Header"/>
+        <ParameterRefEntry parameterRef="more"/></EntryList>
+      </CommandContainer>
+      <CommandContainer name="Prefix" abstract="true"><EntryList>
+        <ParameterRefEntry parameterRef="code"/></EntryList>
+      </CommandContainer>
+      <CommandContainer name="Long"><EntryList>
+        <ParameterRefEntry parameterRef="more"/></EntryList>
+        <BaseContainer containerRef="Prefix"><RestrictionCriteria>
+          <Comparison parameterRef="code" value="7"/></RestrictionCriteria>
+        </BaseContainer>
+      </CommandContainer>
+      <CommandContainer name="Framed"><EntryList>
+        <ParameterRefEntry parameterRef="more"/></EntryList>
+        <BaseContainer containerRef="Tm"/>
+      </CommandContainer>
+    </CommandContainerSet>
+  </CommandMetaData>
+</SpaceSystem>"#;
+
+/// Unpacks bytes as a container and commits them.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `path` - The container's path.
+/// * `data` - The bytes.
+///
+/// # Returns
+///
+/// The path of the container the bytes decoded as, and the store.
+fn unpack_as(m: &Mission, path: &str, data: &[u8]) -> (String, Store) {
+    let c = m.container(m.top(), path).unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(c, data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    (m.path_of_node(got).to_string(), store)
+}
+
+#[test]
+fn command_containers_decode_as_containers_do() {
+    let m = read_with(COMMAND_CONTAINERS, "");
+    let int = |store: &Store, name: &str, v| {
+        store.get(m.parameter(m.top(), name).unwrap()) == Some(Datum::Int(v))
+    };
+    // On its own.
+    let (got, store) = unpack_as(&m, "/Demo/Header", &[0x1a, 0x05]);
+    assert_eq!(got, "/Demo/Header");
+    assert!(int(&store, "/Demo/code", 26));
+    assert!(int(&store, "/Demo/seq", 5));
+    // Included in another container of a CommandContainerSet.
+    let (got, store) = unpack_as(&m, "/Demo/Body", &[1, 2, 3]);
+    assert_eq!(got, "/Demo/Body");
+    assert!(int(&store, "/Demo/more", 3));
+    // As an abstract base, decoding picking the container derived from it.
+    let (got, store) = unpack_as(&m, "/Demo/Prefix", &[7, 9]);
+    assert_eq!(got, "/Demo/Long");
+    assert!(int(&store, "/Demo/more", 9));
+    // A telemetry base never decodes as a command container.
+    let tm = m.container(m.top(), "/Demo/Tm").unwrap();
+    let e = m.unpack(tm, &[4, 5], &mut m.scratch()).unwrap_err();
+    assert!(e.to_string().contains("match"), "{e}");
+    let (got, store) = unpack_as(&m, "/Demo/Framed", &[4, 5]);
+    assert_eq!(got, "/Demo/Framed");
+    assert!(int(&store, "/Demo/t", 4));
+    assert!(int(&store, "/Demo/more", 5));
+    // And it packs again.
+    let framed = m.container(m.top(), "/Demo/Framed").unwrap();
+    assert_eq!(pack(&m, framed, &store).unwrap(), [4, 5]);
+}
+
+#[test]
+fn an_abstract_command_container_follows_abstract_packet() {
+    // Prefix, an abstract container of a CommandContainerSet, is no packet
+    // by default, as an abstract telemetry container isn't
+    // (contradictory 61).
+    let m = read_with(COMMAND_CONTAINERS, "");
+    let prefix = m.container(m.top(), "/Demo/Prefix").unwrap();
+    let code = m.parameter(m.top(), "/Demo/code").unwrap();
+    let mut store = m.store();
+    store.set(code, Datum::Int(5)).unwrap();
+    let e = pack(&m, prefix, &store).unwrap_err();
+    let s = m.describe(&e);
+    assert!(s.contains("/Demo/Prefix is abstract"), "{s}");
+    assert!(s.contains("--resolve-open abstract-packet:pack"), "{s}");
+    let e = m.unpack(prefix, &[5], &mut m.scratch()).unwrap_err();
+    assert!(e.to_string().contains("match"), "{e}");
+    // Under abstract-packet:pack it is a packet of its own entries, and
+    // still classifies a packet among those derived from it.
+    let m = read_with(COMMAND_CONTAINERS, "abstract-packet:pack");
+    let prefix = m.container(m.top(), "/Demo/Prefix").unwrap();
+    let code = m.parameter(m.top(), "/Demo/code").unwrap();
+    let mut store = m.store();
+    store.set(code, Datum::Int(5)).unwrap();
+    assert_eq!(pack(&m, prefix, &store).unwrap(), [5]);
+    let (got, _) = unpack_as(&m, "/Demo/Prefix", &[5]);
+    assert_eq!(got, "/Demo/Prefix");
+    let (got, _) = unpack_as(&m, "/Demo/Prefix", &[7, 9]);
+    assert_eq!(got, "/Demo/Long");
 }

@@ -605,6 +605,32 @@ pub fn xtce_pk_float_to_raw(x: f64, bits: c_uint) -> u64 {
     packet::float_to_raw(x, bits)
 }
 
+/// Refuses a finite value that an IEEE 754 encoding would hold as an
+/// infinity, as `--resolve-open float-overflow:reject` refuses it.
+///
+/// # Arguments
+///
+/// * `x`    - The value, as it is to be encoded.
+/// * `bits` - The IEEE encoding's size in bits.
+/// * `f`    - The field, for the error.
+/// * `err`  - The error to fill in, or NULL.
+/// * `out`  - Filled in with the value, unchanged.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_OUT_OF_RANGE` if `x` is finite and the encoding holds
+/// it as an infinity.
+#[ffi_export]
+pub fn xtce_pk_float_fit(
+    x: f64,
+    bits: c_uint,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut f64,
+) -> c_int {
+    give(err, packet::float_fit(x, bits, FIELD), f, out)
+}
+
 /// Counts the leading zero bits of a value.
 ///
 /// # Arguments

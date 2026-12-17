@@ -790,6 +790,21 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Lists the containers of CommandContainerSets, leaving out
+    /// telemetry's, which `tc_containers` holds too.
+    ///
+    /// # Returns
+    ///
+    /// Their keys, in document order.
+    pub fn tc_only_keys(&self) -> Vec<Key> {
+        self.tc_containers
+            .keys()
+            .iter()
+            .filter(|k| !self.containers.contains(k))
+            .cloned()
+            .collect()
+    }
+
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -825,6 +840,11 @@ impl<'a> Compiler<'a> {
                 self.tm_node(&key)?;
             }
         }
+        // Those of CommandContainerSets decode as packets too.
+        let tc_only = self.tc_only_keys();
+        for key in &tc_only {
+            self.tm_node(key)?;
+        }
         for key in self.mcs.keys().to_vec() {
             self.tc_node(&key)?;
         }
@@ -846,6 +866,12 @@ impl<'a> Compiler<'a> {
             for n in self.order.clone() {
                 self.reject_included_assignment(&n);
             }
+        }
+        // A concrete container a derived one's criteria may match too
+        // (ambiguous 24): refused, or, under non-abstract-base:base, the
+        // packet, decoding going no further down.
+        for n in self.order.clone() {
+            self.non_abstract_base(&n);
         }
         if self.resolve.is("derived-match", "reject") {
             for n in self.order.clone() {
@@ -877,6 +903,15 @@ impl<'a> Compiler<'a> {
                 && n.abstract_
                 && n.kind == "tm"
                 && !bases.contains(&n.key)
+            {
+                continue;
+            }
+            // A CommandContainerSet container that can't be decoded on
+            // its own, which commands may still include, is left out, its
+            // lookup saying why: the commands report what they can't use.
+            if n.error.is_some()
+                && n.kind == "tm"
+                && tc_only.iter().any(|k| qname(k) == n.key)
             {
                 continue;
             }
@@ -1335,6 +1370,69 @@ impl<'a> Compiler<'a> {
                 return;
             };
             self.refuse_node(&k, &err, &format!("base {what} {key}"));
+        }
+    }
+
+    /// Reads a container that isn't abstract and that others derive from,
+    /// as `--resolve-open non-abstract-base` says (ambiguous 24): refused
+    /// under `reject`, with every container derived from it; under
+    /// `derived` left as it is, a packet that a derived container's
+    /// criteria match being that container; and under `base` the packet
+    /// whenever its own criteria hold, its derived containers never tried
+    /// in decoding, though they are still encoded; and under `both` left
+    /// as under `derived`, the run-time codec also naming the base as a
+    /// container the packet is (`Mission::also`).
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node, a container or a meta-command.
+    fn non_abstract_base(&mut self, n: &Shared<Node>) {
+        let node = n.get(&self.recs);
+        // One the document marks abstract is never a concrete base, even
+        // where abstract-packet:pack makes it a packet (contradictory 61).
+        if node.kind != "tm" || node.declared_abstract() || node.error.is_some()
+        {
+            return;
+        }
+        let derived: Vec<String> = node
+            .children
+            .iter()
+            .map(|c| c.get(&self.recs))
+            .filter(|c| !c.message)
+            .map(|c| c.key.clone())
+            .collect();
+        let Some(first) = derived.first() else {
+            return;
+        };
+        let key = node.key.clone();
+        match self.resolve.get("non-abstract-base") {
+            "derived" | "both" => {}
+            "base" => {
+                let recs = &self.recs;
+                let kids: Vec<Shared<Node>> = n
+                    .get(recs)
+                    .children
+                    .iter()
+                    .filter(|c| c.get(recs).message)
+                    .copied()
+                    .collect();
+                n.get_mut(&mut self.recs).children = kids;
+            }
+            _ => {
+                let Err(err) = crate::resolve::rejected::<()>(
+                    "non-abstract-base",
+                    &format!("container {key}"),
+                    &format!(
+                        "it isn't abstract, and container {first} derives \
+                         from it, so a packet that {first}'s criteria match \
+                         may be either, and XTCE doesn't say which \
+                         (ambiguous 24); make {key} abstract"
+                    ),
+                ) else {
+                    return;
+                };
+                self.refuse_node(n, &err, &format!("base container {key}"));
+            }
         }
     }
 

@@ -183,12 +183,14 @@ NEXT_ERR := tests/mission/next-entry.stderr
 NEXT_GEN := rust/tests/mission/next_entry.rs
 # A mission of containers derived from one whose criteria may hold
 # together, and of one whose criteria compare its own entries. Its Rust is
-# generated with --resolve-open forward-condition:decode-then-test and each
-# of derived-match's first and most-derived, for rust/tests/derived_pick.rs,
-# which generates its C and Python itself.
+# generated with --resolve-open forward-condition:decode-then-test,
+# non-abstract-base:derived and each of derived-match's first and
+# most-derived, for rust/tests/derived_pick.rs, which generates its C and
+# Python itself.
 PICK      := tests/mission/derived-pick.xtce
 PICK_TOOL := $(TCS_XTCE) $(PICK) --source-name $(PICK)
-PICK_RES  := --resolve-open forward-condition:decode-then-test
+PICK_RES  := --resolve-open \
+	     forward-condition:decode-then-test,non-abstract-base:derived
 PICK_GEN  := rust/tests/mission/derived_first.rs \
              rust/tests/mission/derived_deepest.rs
 # A mission whose algorithms' outputs are of an integer, an enumerated and
