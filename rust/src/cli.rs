@@ -130,8 +130,8 @@ options:
                         documents with these kinds of behaviour, leaving them
                         unevaluated, instead of refusing them: alarms,
                         algorithms, calibrators, verifiers or all; may be
-                        given more than once (see 'Structure and behaviour'
-                        in the manual)
+                        given more than once (see 'Structure and behaviour:
+                        --allow-behaviour' in the manual)
   --size-report         instead of code, report the bits each packet field
                         uses and the bits the document says it needs
   --dump-model          instead of code, write the resolved model as canonical
