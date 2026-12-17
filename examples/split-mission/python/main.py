@@ -13,7 +13,7 @@ import sys
 
 import rover
 from tcsxtce.packet import PacketError
-from tcsxtce_parse.digest import digest_files_bytes
+from tcsxtce_parse.digest import DIGEST_SIZE, digest_files_bytes
 
 # The mission's documents: those the others build on first.
 DOCUMENTS = ["dt.xtce", "pus.xtce", "rover.xtce"]
@@ -78,10 +78,10 @@ def main() -> None:
 
     # Reading it back: check the digest, then split the stream by each
     # packet's length (the bytes after its 6-byte header, minus one).
-    if stream[:16] != digest_files_bytes(DOCUMENTS):
+    if stream[:DIGEST_SIZE] != digest_files_bytes(DOCUMENTS):
         fail("the stream's digest isn't that of these documents")
     print("set digest: the stream's matches")
-    at = 16
+    at = DIGEST_SIZE
     for p in packets:
         n = int.from_bytes(stream[at + 4:at + 6], "big") + 7
         try:

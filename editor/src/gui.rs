@@ -3877,7 +3877,7 @@ fn digest(app: &Shared, key: u64) {
         };
         match tools::digest(&a.session.docs[d].doc) {
             Ok(h) => format!(
-                "{h}\n\nThe MD5 digest of what this document means, as \
+                "{h}\n\nThe SHA-256 digest of what this document means, as \
                  xtce-digest computes it: two programs built from documents \
                  with the same digest agree on every packet."
             ),

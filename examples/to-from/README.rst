@@ -22,7 +22,7 @@ The example shows three things:
 Each language's program takes one argument:
 
 ``write``
-   Writes the 16-byte digest of ``to_from.xtce`` to standard output, then
+   Writes the 32-byte digest of ``to_from.xtce`` to standard output, then
    serializes each word into a ``Word`` packet and writes the packets, one
    after another.
 
@@ -57,7 +57,7 @@ piped to the reader's standard input:
 
    $ ./to-from python c
    to: python from: c
-   XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+   XTCE digest: 5bc755ec84bd9cb07c2c2f4c54ab50fabbfff134f20379c1a2dfaaeea4a86b60, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
 
 Here the C program wrote the packets and the Python program read them.
@@ -82,7 +82,7 @@ most significant byte first, followed by its bytes, with no terminator or
 padding. ``"Lorem"`` is ``00000005 4c6f72656d``, and ``"sit"`` is
 ``00000003 736974``. A word longer than 32 bytes can't be serialized.
 
-The writer's output is the 16-byte digest, then the packets, which follow
+The writer's output is the 32-byte digest, then the packets, which follow
 each other with nothing between them. Because a ``Word``
 packet starts with its size tag, the reader reads those four bytes, then that
 many more, and hands the whole packet to the generated decoder.
@@ -99,13 +99,13 @@ Checking the XTCE definition
 
 The packets carry no field names or types, so the reader can read them only
 if it was built from the same definition as the writer. To check, the writer sends
-the 16-byte MD5 digest of ``to_from.xtce``, before any packet. The reader
+the 32-byte SHA-256 digest of ``to_from.xtce``, before any packet. The reader
 computes the digest of its own copy of ``to_from.xtce`` and compares. If they
 match, it prints
 
 ::
 
-   XTCE digest: <32 hex digits>, the same on both sides
+   XTCE digest: <64 hex digits>, the same on both sides
 
 and goes on; if they don't, it prints both digests to standard error and
 exits with status 1, before it reads a packet.
@@ -123,7 +123,7 @@ runtime computes it the same way:
    * - Language
      - Function
    * - Rust
-     - ``tcsxtce_parse::digest::digest_file_bytes(path)``, giving ``[u8; 16]``
+     - ``tcsxtce_parse::digest::digest_file_bytes(path)``, giving ``[u8; 32]``
    * - C, C++
      - ``xtce_digest_file_bytes(path, out, &err)``, from
        ``libtcsxtce-parse``, declared by ``tcsxtce.h``
@@ -213,7 +213,7 @@ Building and running
    ...
    to: python from: python
    cat build/c-c.txt
-   XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+   XTCE digest: 5bc755ec84bd9cb07c2c2f4c54ab50fabbfff134f20379c1a2dfaaeea4a86b60, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor ...
    to-from: the 4 writers wrote the same bytes, and the 16 reader/writer pairs printed the same words
 

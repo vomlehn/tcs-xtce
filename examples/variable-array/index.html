@@ -376,7 +376,7 @@ to 15 words, and the words differ in length. Words are split at spaces, so
 punctuation stays with its word.</p>
 <p>Each program has two threads:</p>
 <ul class="simple">
-<li>The <strong>sender</strong> connects to the receiver and sends the 16-byte digest of
+<li>The <strong>sender</strong> connects to the receiver and sends the 32-byte digest of
 <tt class="docutils literal">variable_array.xtce</tt>. Then, for each array in turn, it
 serializes the whole array into one <tt class="docutils literal">Paragraph</tt> packet, writes the
 packet's length as a <tt class="docutils literal">Length</tt> packet, then writes the <tt class="docutils literal">Paragraph</tt>
@@ -422,7 +422,7 @@ more, which is the whole <tt class="docutils literal">Paragraph</tt> and nothing
 rejects a larger <tt class="docutils literal">ByteCount</tt> before reading it. (A <tt class="docutils literal">ValidRange</tt> on
 <tt class="docutils literal">ByteCountType</tt> wouldn't do this: tcs-xtce uses ranges to bound counts
 and sizes, but doesn't check other integers against them.)</p>
-<p>On the wire, after the 16-byte digest, the two arrays look like this:</p>
+<p>On the wire, after the 32-byte digest, the two arrays look like this:</p>
 <pre class="literal-block">
 00000197                         Length: 407 bytes
 03 0e 00000005 4c6f72656d ...    array 1: 3 lines, the first has 14 words, &quot;Lorem&quot;, ...
@@ -437,11 +437,11 @@ conflict with other programs or with each other.</p>
 <h1>Checking the XTCE definition</h1>
 <p>The packets carry no field names or types, so the receiver can read them only
 if it was built from the same definition as the sender. To check, the sender sends
-the 16-byte MD5 digest of <tt class="docutils literal">variable_array.xtce</tt>, before any packet. The receiver
+the 32-byte SHA-256 digest of <tt class="docutils literal">variable_array.xtce</tt>, before any packet. The receiver
 computes the digest of its own copy of <tt class="docutils literal">variable_array.xtce</tt> and compares. If they
 match, it prints</p>
 <pre class="literal-block">
-XTCE digest: &lt;32 hex digits&gt;, the same on both sides
+XTCE digest: &lt;64 hex digits&gt;, the same on both sides
 </pre>
 <p>and goes on; if they don't, it prints both digests to standard error and
 exits with status 1, before it reads a packet.</p>
@@ -459,7 +459,7 @@ runtime computes it the same way:</p>
 </thead>
 <tbody valign="top">
 <tr><td>Rust</td>
-<td><tt class="docutils literal"><span class="pre">tcsxtce_parse::digest::digest_file_bytes(path)</span></tt>, giving <tt class="docutils literal">[u8; 16]</tt></td>
+<td><tt class="docutils literal"><span class="pre">tcsxtce_parse::digest::digest_file_bytes(path)</span></tt>, giving <tt class="docutils literal">[u8; 32]</tt></td>
 </tr>
 <tr><td>C, C++</td>
 <td><tt class="docutils literal">xtce_digest_file_bytes(path, out, &amp;err)</tt>, from
@@ -615,7 +615,7 @@ that they print the same thing:</p>
 <pre class="literal-block">
 $ make
 ...
-XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
+XTCE digest: d35ac544d5b55268e594e07cdfef58fe9c8efb901b8188b9570e475f77199f9a, the same on both sides
 Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
 labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
 laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in

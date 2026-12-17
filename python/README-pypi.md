@@ -10,7 +10,7 @@ center. It is the Rust crate
 module, so that Python packs and unpacks packets exactly as Rust, C and
 C++ do.
 
-Two programs that exchange packets compare the XTCE digest, an MD5
+Two programs that exchange packets compare the XTCE digest, a SHA-256
 digest of what an XTCE document means, to check that they were built from
 the same definitions, rather than describing the data in every message.
 The generated code carries its document's digest; computing the digest of

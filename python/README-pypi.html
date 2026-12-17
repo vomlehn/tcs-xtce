@@ -245,7 +245,7 @@ aboard and in the mission operations center. It is the Rust crate <a
 href="https://crates.io/crates/tcsxtce">tcsxtce</a>, through an
 extension module, so that Python packs and unpacks packets exactly as
 Rust, C and C++ do.</p>
-<p>Two programs that exchange packets compare the XTCE digest, an MD5
+<p>Two programs that exchange packets compare the XTCE digest, a SHA-256
 digest of what an XTCE document means, to check that they were built
 from the same definitions, rather than describing the data in every
 message. The generated code carries its document’s digest; computing the

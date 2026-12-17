@@ -383,7 +383,7 @@ of its own copy (see <a class="reference internal" href="#checking-the-xtce-defi
 <p>Each language's program takes one argument:</p>
 <dl class="docutils">
 <dt><tt class="docutils literal">write</tt></dt>
-<dd>Writes the 16-byte digest of <tt class="docutils literal">to_from.xtce</tt> to standard output, then
+<dd>Writes the 32-byte digest of <tt class="docutils literal">to_from.xtce</tt> to standard output, then
 serializes each word into a <tt class="docutils literal">Word</tt> packet and writes the packets, one
 after another.</dd>
 <dt><tt class="docutils literal">read</tt></dt>
@@ -412,7 +412,7 @@ piped to the reader's standard input:</p>
 <pre class="literal-block">
 $ ./to-from python c
 to: python from: c
-XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+XTCE digest: 5bc755ec84bd9cb07c2c2f4c54ab50fabbfff134f20379c1a2dfaaeea4a86b60, the same on both sides
 Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
 </pre>
 <p>Here the C program wrote the packets and the Python program read them.
@@ -435,7 +435,7 @@ together occupy at most 288 bits, so a word holds up to 32 bytes of UTF-8;</li>
 most significant byte first, followed by its bytes, with no terminator or
 padding. <tt class="docutils literal">&quot;Lorem&quot;</tt> is <tt class="docutils literal">00000005 4c6f72656d</tt>, and <tt class="docutils literal">&quot;sit&quot;</tt> is
 <tt class="docutils literal">00000003 736974</tt>. A word longer than 32 bytes can't be serialized.</p>
-<p>The writer's output is the 16-byte digest, then the packets, which follow
+<p>The writer's output is the 32-byte digest, then the packets, which follow
 each other with nothing between them. Because a <tt class="docutils literal">Word</tt>
 packet starts with its size tag, the reader reads those four bytes, then that
 many more, and hands the whole packet to the generated decoder.</p>
@@ -449,11 +449,11 @@ many more, and hands the whole packet to the generated decoder.</p>
 <h1>Checking the XTCE definition</h1>
 <p>The packets carry no field names or types, so the reader can read them only
 if it was built from the same definition as the writer. To check, the writer sends
-the 16-byte MD5 digest of <tt class="docutils literal">to_from.xtce</tt>, before any packet. The reader
+the 32-byte SHA-256 digest of <tt class="docutils literal">to_from.xtce</tt>, before any packet. The reader
 computes the digest of its own copy of <tt class="docutils literal">to_from.xtce</tt> and compares. If they
 match, it prints</p>
 <pre class="literal-block">
-XTCE digest: &lt;32 hex digits&gt;, the same on both sides
+XTCE digest: &lt;64 hex digits&gt;, the same on both sides
 </pre>
 <p>and goes on; if they don't, it prints both digests to standard error and
 exits with status 1, before it reads a packet.</p>
@@ -471,7 +471,7 @@ runtime computes it the same way:</p>
 </thead>
 <tbody valign="top">
 <tr><td>Rust</td>
-<td><tt class="docutils literal"><span class="pre">tcsxtce_parse::digest::digest_file_bytes(path)</span></tt>, giving <tt class="docutils literal">[u8; 16]</tt></td>
+<td><tt class="docutils literal"><span class="pre">tcsxtce_parse::digest::digest_file_bytes(path)</span></tt>, giving <tt class="docutils literal">[u8; 32]</tt></td>
 </tr>
 <tr><td>C, C++</td>
 <td><tt class="docutils literal">xtce_digest_file_bytes(path, out, &amp;err)</tt>, from
@@ -566,7 +566,7 @@ to: c from: rust
 ...
 to: python from: python
 cat build/c-c.txt
-XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+XTCE digest: 5bc755ec84bd9cb07c2c2f4c54ab50fabbfff134f20379c1a2dfaaeea4a86b60, the same on both sides
 Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor ...
 to-from: the 4 writers wrote the same bytes, and the 16 reader/writer pairs printed the same words
 </pre>

@@ -566,7 +566,7 @@ command. Two documents get the same digest only when they say the same
 thing, and so define the same packets, with the same fields, types and
 order. (It errs the other way: some edits that change nothing tcs-xtce
 generates still change the digest.) A program checks this once, before
-any packets, rather than in every message: the sender sends the 16-byte
+any packets, rather than in every message: the sender sends the 32-byte
 digest of its document first, and the receiver compares it with the
 digest of its own. The <tt class="docutils literal"><span class="pre">to-from</span></tt>, <tt class="docutils literal"><span class="pre">variable-array</span></tt> and
 <tt class="docutils literal">housekeeping</tt> examples do this.</p>
@@ -2302,7 +2302,7 @@ other.</p>
 </div>
 <div class="section" id="xtce-digest">
 <h2><a class="toc-backref" href="#toc-entry-27">xtce-digest</a></h2>
-<p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> prints an MD5 digest of what each XTCE document given to
+<p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> prints a SHA-256 digest of what each XTCE document given to
 it means, so that a change to a mission database that would change the
 generated data structures and methods can be noticed, and an edit that
 only rearranges the document can be told apart from one that doesn't.</p>
@@ -2326,7 +2326,7 @@ the same digests, and its <tt class="docutils literal">checked_digest</tt> check
 <p>It reads the files in the order given. For each one it prints the file
 name as given, a colon, a space and the digest, in hex:</p>
 <pre class="code text literal-block">
-tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
+tests/mission/demo.xtce: 51d06b84b099d65fe4599d1e4ccc78cd9ed837dfc75182ea7a9876b6afc1b62a
 </pre>
 <p>Each file gets its own digest, computed afresh, so a file gives the same
 digest wherever it appears in the list. A file that can't be read, isn't
@@ -2339,7 +2339,7 @@ document as written and wouldn't cover what it includes (see <a class="reference
 documents: XInclude</a>).</p>
 <p>A mission split across several documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several
 documents</a>) has one digest for the whole set, which <tt class="docutils literal"><span class="pre">--set</span></tt> prints,
-alone on a line. It is the MD5 digest of the documents' canonical
+alone on a line. It is the SHA-256 hash of the documents' canonical
 encodings (described below), sorted by their bytes and joined. So the
 order the files are given in doesn't matter, a set of one document has
 that document's digest, and changing any document of the set changes it.
@@ -2349,7 +2349,7 @@ them that a document is missing from one of the sets.</p>
 <p>Every runtime computes the same digest, so that a program in any
 language can compute its document's digest, send it, and compare it with
 the digest it receives. Each has functions that give the digest of a
-document in memory or in a file, as 16 bytes (to send) or as 32 lowercase
+document in memory or in a file, as 32 bytes (to send) or as 64 lowercase
 hex digits (to print):</p>
 <table border="1" class="docutils">
 <caption>The digest functions</caption>
@@ -2361,13 +2361,15 @@ hex digits (to print):</p>
 </thead>
 <tbody valign="top">
 <tr><td>Rust (<tt class="docutils literal"><span class="pre">tcsxtce_parse::digest</span></tt>)</td>
-<td><tt class="docutils literal"><span class="pre">digest_bytes(&amp;[u8])</span> <span class="pre">-&gt;</span> [u8; 16]</tt>, <tt class="docutils literal"><span class="pre">digest(&amp;[u8])</span></tt>,
+<td><tt class="docutils literal"><span class="pre">digest_bytes(&amp;[u8])</span> <span class="pre">-&gt;</span> [u8; DIGEST_SIZE]</tt> (<tt class="docutils literal">DIGEST_SIZE</tt> is
+32), <tt class="docutils literal"><span class="pre">digest(&amp;[u8])</span></tt>,
 <tt class="docutils literal"><span class="pre">digest_string(&amp;str)</span></tt>, <tt class="docutils literal">digest_file_bytes(path)</tt>,
-<tt class="docutils literal">digest_file(path)</tt>, <tt class="docutils literal"><span class="pre">hex(&amp;[u8;</span> 16])</tt>; for a set,
+<tt class="docutils literal">digest_file(path)</tt>, <tt class="docutils literal"><span class="pre">hex(&amp;[u8;</span> DIGEST_SIZE])</tt>; for a set,
 <tt class="docutils literal"><span class="pre">digest_set_bytes(&amp;[D])</span></tt>, <tt class="docutils literal"><span class="pre">digest_set(&amp;[D])</span></tt> (each <tt class="docutils literal">D</tt> bytes),
 <tt class="docutils literal"><span class="pre">digest_files_bytes(&amp;[P])</span></tt> and <tt class="docutils literal"><span class="pre">digest_files(&amp;[P])</span></tt> (each <tt class="docutils literal">P</tt>
 a path); <tt class="docutils literal"><span class="pre">checked_digest(&amp;[u8])</span></tt>, which checks the document
-first; <tt class="docutils literal"><span class="pre">encoding(&amp;[u8])</span></tt>, the canonical encoding</td>
+first; <tt class="docutils literal"><span class="pre">encoding(&amp;[u8])</span></tt>, the canonical encoding;
+<tt class="docutils literal"><span class="pre">sha256(&amp;[u8])</span></tt>, the hash alone</td>
 <td><tt class="docutils literal"><span class="pre">Err(tcsxtce_parse::Error)</span></tt></td>
 </tr>
 <tr><td>C and C++ (<tt class="docutils literal">tcsxtce.h</tt>, from <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>)</td>
@@ -2376,7 +2378,9 @@ first; <tt class="docutils literal"><span class="pre">encoding(&amp;[u8])</span>
 <tt class="docutils literal">xtce_digest_string(text, hex, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest_file_bytes(path, out, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest_file(path, hex, &amp;err)</tt>,
-<tt class="docutils literal">xtce_digest_hex(out, hex)</tt>; for a set,
+<tt class="docutils literal">xtce_digest_hex(out, hex)</tt>, with <tt class="docutils literal">out</tt> of
+<tt class="docutils literal">XTCE_DIGEST_SIZE</tt> (32) bytes and <tt class="docutils literal">hex</tt> of
+<tt class="docutils literal">XTCE_DIGEST_HEX_SIZE</tt> (65); for a set,
 <tt class="docutils literal">xtce_digest_set_bytes(docs, n, out, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest_set(docs, n, hex, &amp;err)</tt> (<tt class="docutils literal">docs</tt> an array of
 <tt class="docutils literal">xtce_bytes_ref</tt>, which <tt class="docutils literal">XTCE_REF(p, len)</tt> makes),
@@ -2397,8 +2401,8 @@ module)</td>
 <tt class="docutils literal">digest_file_bytes(path)</tt>, <tt class="docutils literal">digest_file(path)</tt>; for a set,
 <tt class="docutils literal">digest_set_bytes(documents)</tt>, <tt class="docutils literal">digest_set(documents)</tt>,
 <tt class="docutils literal">digest_files_bytes(paths)</tt> and <tt class="docutils literal">digest_files(paths)</tt>;
-<tt class="docutils literal">checked_digest(data)</tt>, <tt class="docutils literal">encoding(data)</tt> and <tt class="docutils literal">UNORDERED</tt>, as
-in Rust. A document is <tt class="docutils literal">str</tt>, or bytes-like UTF-8 or UTF-16, a
+<tt class="docutils literal">checked_digest(data)</tt>, <tt class="docutils literal">encoding(data)</tt>, <tt class="docutils literal">DIGEST_SIZE</tt>
+and <tt class="docutils literal">UNORDERED</tt>, as in Rust. A document is <tt class="docutils literal">str</tt>, or bytes-like UTF-8 or UTF-16, a
 path <tt class="docutils literal">str</tt> or <tt class="docutils literal">os.PathLike</tt>, and a set any iterable</td>
 <td><tt class="docutils literal">XtceError</tt>, and <tt class="docutils literal">OSError</tt> for a file that can't be read</td>
 </tr>
@@ -2407,8 +2411,9 @@ path <tt class="docutils literal">str</tt> or <tt class="docutils literal">os.Pa
 <pre class="code python literal-block">
 <span class="keyword namespace">from</span><span class="whitespace"> </span><span class="name namespace">tcsxtce_parse.digest</span><span class="whitespace"> </span><span class="keyword namespace">import</span> <span class="name">digest_file</span><span class="punctuation">,</span> <span class="name">digest_file_bytes</span><span class="whitespace">
 
-</span><span class="name">digest_file</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span>        <span class="comment single"># '6d2d1d775d75a68089fddade8e95c585'</span><span class="whitespace">
-</span><span class="name">digest_file_bytes</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span>  <span class="comment single"># the same 16 bytes</span>
+</span><span class="name">digest_file</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span><span class="whitespace">
+</span><span class="comment single"># '51d06b84b099d65fe4599d1e4ccc78cd9ed837dfc75182ea7a9876b6afc1b62a'</span><span class="whitespace">
+</span><span class="name">digest_file_bytes</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span>  <span class="comment single"># the same 32 bytes</span>
 </pre>
 <p>The document must be well-formed XML 1.0 whose root element is
 <tt class="docutils literal">SpaceSystem</tt>, in UTF-8 or UTF-16, the two encodings XML 1.0 requires
@@ -2608,7 +2613,7 @@ generator changed;</li>
 <li>builds and runs the C, C++, Rust and Python programs;</li>
 <li>checks that their output is identical.</li>
 </ul>
-<p>Every example that sends packets first sends the 16-byte digest of its
+<p>Every example that sends packets first sends the 32-byte digest of its
 XTCE file, and the side that receives them checks it against the digest
 of its own copy before it reads a packet (see <a class="reference internal" href="#exchanging-data-between-programs">Exchanging data between
 programs</a>).</p>
@@ -2671,9 +2676,9 @@ rounded to the nearest step of each calibrator. It then shows the errors
 for a missing heater power, a temperature out of range and a packet cut
 short, and its own check's for a wrong <tt class="docutils literal">PacketLength</tt>:</p>
 <pre class="literal-block">
-XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
-decode at 21: 7 bytes -&gt; Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
-decode at 28: 7 bytes -&gt; Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
+XTCE digest: 0e258e7f37416b6e82934474c8290962360508fc61a04752d192a2be5436c789, the same on both sides
+decode at 37: 7 bytes -&gt; Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
+decode at 44: 7 bytes -&gt; Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
 encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -&gt; error:Missing (HeaterPower has no value, but its include condition requires one)
 </pre>
 <p>See the <a class="reference external" href="../examples/housekeeping/index.html">housekeeping README</a> for
@@ -2754,7 +2759,7 @@ the writer's output to the reader:</p>
 <pre class="literal-block">
 $ ./to-from python c
 to: python from: c
-XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+XTCE digest: 5bc755ec84bd9cb07c2c2f4c54ab50fabbfff134f20379c1a2dfaaeea4a86b60, the same on both sides
 Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do ...
 </pre>
 <p><tt class="docutils literal">make</tt> in the example's directory checks that the four writers write the
@@ -2820,7 +2825,7 @@ It then prints each line, with spaces between the words,
 or exits with status 1 if anything differs. The lengths let the receiver
 find where each packet ends, since a TCP stream doesn't keep writes apart:</p>
 <pre class="literal-block">
-XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
+XTCE digest: d35ac544d5b55268e594e07cdfef58fe9c8efb901b8188b9570e475f77199f9a, the same on both sides
 Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
 labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
 laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
@@ -2885,10 +2890,10 @@ that the digest of the set doesn't depend on the order of the
 documents, records three packets after it, and decodes them again as a
 <tt class="docutils literal">CcsdsKind</tt>; a wheel turned 1001 times can't be encoded:</p>
 <pre class="literal-block">
-set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
+set digest: 4f466b56b6693f083844da00bfa94213524f25a73977fb7e10edfbe172551da0 (dt.xtce, pus.xtce, rover.xtce)
 set digest: the same for rover.xtce, dt.xtce, pus.xtce
 ...
-decode at 39: 14 bytes -&gt; Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
+decode at 55: 14 bytes -&gt; Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
 encode Hk{..., left_turns=1001, right_turns=0} -&gt; error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
 </pre>
 <p>See the <a class="reference external" href="../examples/split-mission/index.html">split-mission README</a>

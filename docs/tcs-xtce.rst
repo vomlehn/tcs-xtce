@@ -137,7 +137,7 @@ command. Two documents get the same digest only when they say the same
 thing, and so define the same packets, with the same fields, types and
 order. (It errs the other way: some edits that change nothing tcs-xtce
 generates still change the digest.) A program checks this once, before
-any packets, rather than in every message: the sender sends the 16-byte
+any packets, rather than in every message: the sender sends the 32-byte
 digest of its document first, and the receiver compares it with the
 digest of its own. The ``to-from``, ``variable-array`` and
 ``housekeeping`` examples do this.
@@ -1877,7 +1877,7 @@ other.
 xtce-digest
 -----------
 
-``xtce-digest`` prints an MD5 digest of what each XTCE document given to
+``xtce-digest`` prints a SHA-256 digest of what each XTCE document given to
 it means, so that a change to a mission database that would change the
 generated data structures and methods can be noticed, and an edit that
 only rearranges the document can be told apart from one that doesn't.
@@ -1907,7 +1907,7 @@ name as given, a colon, a space and the digest, in hex:
 
 .. code-block:: text
 
-   tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
+   tests/mission/demo.xtce: 51d06b84b099d65fe4599d1e4ccc78cd9ed837dfc75182ea7a9876b6afc1b62a
 
 Each file gets its own digest, computed afresh, so a file gives the same
 digest wherever it appears in the list. A file that can't be read, isn't
@@ -1922,7 +1922,7 @@ documents: XInclude`_).
 
 A mission split across several documents (see `Missions in several
 documents`_) has one digest for the whole set, which ``--set`` prints,
-alone on a line. It is the MD5 digest of the documents' canonical
+alone on a line. It is the SHA-256 hash of the documents' canonical
 encodings (described below), sorted by their bytes and joined. So the
 order the files are given in doesn't matter, a set of one document has
 that document's digest, and changing any document of the set changes it.
@@ -1933,7 +1933,7 @@ them that a document is missing from one of the sets.
 Every runtime computes the same digest, so that a program in any
 language can compute its document's digest, send it, and compare it with
 the digest it receives. Each has functions that give the digest of a
-document in memory or in a file, as 16 bytes (to send) or as 32 lowercase
+document in memory or in a file, as 32 bytes (to send) or as 64 lowercase
 hex digits (to print):
 
 .. list-table:: The digest functions
@@ -1944,13 +1944,15 @@ hex digits (to print):
      - Functions
      - Errors
    * - Rust (``tcsxtce_parse::digest``)
-     - ``digest_bytes(&[u8]) -> [u8; 16]``, ``digest(&[u8])``,
+     - ``digest_bytes(&[u8]) -> [u8; DIGEST_SIZE]`` (``DIGEST_SIZE`` is
+       32), ``digest(&[u8])``,
        ``digest_string(&str)``, ``digest_file_bytes(path)``,
-       ``digest_file(path)``, ``hex(&[u8; 16])``; for a set,
+       ``digest_file(path)``, ``hex(&[u8; DIGEST_SIZE])``; for a set,
        ``digest_set_bytes(&[D])``, ``digest_set(&[D])`` (each ``D`` bytes),
        ``digest_files_bytes(&[P])`` and ``digest_files(&[P])`` (each ``P``
        a path); ``checked_digest(&[u8])``, which checks the document
-       first; ``encoding(&[u8])``, the canonical encoding
+       first; ``encoding(&[u8])``, the canonical encoding;
+       ``sha256(&[u8])``, the hash alone
      - ``Err(tcsxtce_parse::Error)``
    * - C and C++ (``tcsxtce.h``, from ``libtcsxtce-parse``)
      - ``xtce_digest_bytes(data, len, out, &err)``,
@@ -1958,7 +1960,9 @@ hex digits (to print):
        ``xtce_digest_string(text, hex, &err)``,
        ``xtce_digest_file_bytes(path, out, &err)``,
        ``xtce_digest_file(path, hex, &err)``,
-       ``xtce_digest_hex(out, hex)``; for a set,
+       ``xtce_digest_hex(out, hex)``, with ``out`` of
+       ``XTCE_DIGEST_SIZE`` (32) bytes and ``hex`` of
+       ``XTCE_DIGEST_HEX_SIZE`` (65); for a set,
        ``xtce_digest_set_bytes(docs, n, out, &err)``,
        ``xtce_digest_set(docs, n, hex, &err)`` (``docs`` an array of
        ``xtce_bytes_ref``, which ``XTCE_REF(p, len)`` makes),
@@ -1978,8 +1982,8 @@ hex digits (to print):
        ``digest_file_bytes(path)``, ``digest_file(path)``; for a set,
        ``digest_set_bytes(documents)``, ``digest_set(documents)``,
        ``digest_files_bytes(paths)`` and ``digest_files(paths)``;
-       ``checked_digest(data)``, ``encoding(data)`` and ``UNORDERED``, as
-       in Rust. A document is ``str``, or bytes-like UTF-8 or UTF-16, a
+       ``checked_digest(data)``, ``encoding(data)``, ``DIGEST_SIZE``
+       and ``UNORDERED``, as in Rust. A document is ``str``, or bytes-like UTF-8 or UTF-16, a
        path ``str`` or ``os.PathLike``, and a set any iterable
      - ``XtceError``, and ``OSError`` for a file that can't be read
 
@@ -1987,8 +1991,9 @@ hex digits (to print):
 
    from tcsxtce_parse.digest import digest_file, digest_file_bytes
 
-   digest_file("tests/mission/demo.xtce")        # '6d2d1d775d75a68089fddade8e95c585'
-   digest_file_bytes("tests/mission/demo.xtce")  # the same 16 bytes
+   digest_file("tests/mission/demo.xtce")
+   # '51d06b84b099d65fe4599d1e4ccc78cd9ed837dfc75182ea7a9876b6afc1b62a'
+   digest_file_bytes("tests/mission/demo.xtce")  # the same 32 bytes
 
 The document must be well-formed XML 1.0 whose root element is
 ``SpaceSystem``, in UTF-8 or UTF-16, the two encodings XML 1.0 requires
@@ -2200,7 +2205,7 @@ directory, or ``make examples`` at the top level:
 * builds and runs the C, C++, Rust and Python programs;
 * checks that their output is identical.
 
-Every example that sends packets first sends the 16-byte digest of its
+Every example that sends packets first sends the 32-byte digest of its
 XTCE file, and the side that receives them checks it against the digest
 of its own copy before it reads a packet (see `Exchanging data between
 programs`_).
@@ -2273,9 +2278,9 @@ short, and its own check's for a wrong ``PacketLength``:
 
 ::
 
-   XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
-   decode at 21: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
-   decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
+   XTCE digest: 0e258e7f37416b6e82934474c8290962360508fc61a04752d192a2be5436c789, the same on both sides
+   decode at 37: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
+   decode at 44: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
    encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
 
 See the `housekeeping README <../examples/housekeeping/index.html>`__ for
@@ -2367,7 +2372,7 @@ the writer's output to the reader:
 
    $ ./to-from python c
    to: python from: c
-   XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+   XTCE digest: 5bc755ec84bd9cb07c2c2f4c54ab50fabbfff134f20379c1a2dfaaeea4a86b60, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do ...
 
 ``make`` in the example's directory checks that the four writers write the
@@ -2442,7 +2447,7 @@ find where each packet ends, since a TCP stream doesn't keep writes apart:
 
 ::
 
-   XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
+   XTCE digest: d35ac544d5b55268e594e07cdfef58fe9c8efb901b8188b9570e475f77199f9a, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
    labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
    laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
@@ -2517,10 +2522,10 @@ documents, records three packets after it, and decodes them again as a
 
 ::
 
-   set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
+   set digest: 4f466b56b6693f083844da00bfa94213524f25a73977fb7e10edfbe172551da0 (dt.xtce, pus.xtce, rover.xtce)
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
    ...
-   decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
+   decode at 55: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
    encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
 
 See the `split-mission README <../examples/split-mission/index.html>`__

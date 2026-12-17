@@ -1840,7 +1840,7 @@ pub fn xtce_dyn_mission_free(m: Option<repr_c::Box<xtce_dyn_mission>>) {
 /// # Arguments
 ///
 /// * `m`   - The mission.
-/// * `out` - Where its 16 bytes go; nothing is written if it is smaller.
+/// * `out` - Where its 32 bytes go; nothing is written if it is smaller.
 #[ffi_export]
 pub fn xtce_dyn_mission_digest(
     m: &xtce_dyn_mission,
