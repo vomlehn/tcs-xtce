@@ -20,149 +20,9 @@ use num_traits::ToPrimitive;
 
 use crate::dynxtce::interp::{self, Algorithm, Look, Val};
 
-/// What an alarm monitor keeps for one parameter, as the runtime's
-/// `AlarmState` keeps it: whether it is in alarm, its runs of samples in
-/// and out of alarm, and its last values and their times, for change
-/// ranges.
-#[derive(Debug, Clone)]
-struct State {
-    /// The samples in alarm in a row.
-    violations: u32,
-    /// The samples out of alarm in a row.
-    conformances: u32,
-    /// The level reported last, 0 for none.
-    level: u8,
-    /// The last values, as many as the change ranges look back at.
-    values: Vec<f64>,
-    /// Their times.
-    times: Vec<f64>,
-    /// How many values are kept.
-    len: usize,
-    /// Where the next value goes.
-    next: usize,
-}
-
-impl State {
-    /// Makes the state of a parameter not in alarm, with no samples.
-    ///
-    /// # Arguments
-    ///
-    /// * `h` - The samples its change ranges look back at.
-    ///
-    /// # Returns
-    ///
-    /// The state.
-    fn new(h: usize) -> Self {
-        State {
-            violations: 0,
-            conformances: 0,
-            level: 0,
-            values: vec![0.0; h],
-            times: vec![0.0; h],
-            len: 0,
-            next: 0,
-        }
-    }
-
-    /// Takes a sample's own level and decides the level to report, as
-    /// the runtime's `AlarmState::update` does.
-    ///
-    /// # Arguments
-    ///
-    /// * `level`           - The sample's own level, 0 for none.
-    /// * `min_violations`  - The samples in alarm in a row that raise it.
-    /// * `min_conformance` - The samples out of alarm in a row that clear
-    ///                       it.
-    ///
-    /// # Returns
-    ///
-    /// The level to report, 0 for none.
-    fn update(
-        &mut self,
-        level: u8,
-        min_violations: u32,
-        min_conformance: u32,
-    ) -> u8 {
-        if level > 0 {
-            self.violations += 1;
-            self.conformances = 0;
-            if self.level > 0 || self.violations >= min_violations {
-                self.level = level;
-            }
-        } else {
-            self.conformances += 1;
-            self.violations = 0;
-            if self.level > 0 && self.conformances >= min_conformance {
-                self.level = 0;
-            }
-        }
-        self.level
-    }
-
-    /// Works out how much a value changed since an earlier sample, as the
-    /// runtime's `AlarmState::change` does.
-    ///
-    /// # Arguments
-    ///
-    /// * `x`          - The value.
-    /// * `t`          - Its time, in seconds.
-    /// * `k`          - How many samples back the earlier one is.
-    /// * `per_second` - Whether to divide the change by the time between.
-    /// * `percent`    - Whether the change is a percentage of the earlier
-    ///                  value.
-    ///
-    /// # Returns
-    ///
-    /// The change, or `None` when there is no such sample or no change can
-    /// be worked out.
-    fn change(
-        &self,
-        x: f64,
-        t: f64,
-        k: usize,
-        per_second: bool,
-        percent: bool,
-    ) -> Option<f64> {
-        let h = self.values.len();
-        if k == 0 || self.len < k {
-            return None;
-        }
-        let i = (self.next + h - k) % h;
-        let (then, t_then) = (self.values[i], self.times[i]);
-        let mut d = x - then;
-        if percent {
-            if then == 0.0 {
-                return None;
-            }
-            d = d / then.abs() * 100.0;
-        }
-        if per_second {
-            let dt = t - t_then;
-            if dt.is_nan() || dt <= 0.0 {
-                return None;
-            }
-            d /= dt;
-        }
-        Some(d)
-    }
-
-    /// Remembers a sample, forgetting the oldest once the state is full.
-    ///
-    /// # Arguments
-    ///
-    /// * `x` - The value.
-    /// * `t` - Its time, in seconds.
-    fn push(&mut self, x: f64, t: f64) {
-        let h = self.values.len();
-        if h == 0 {
-            return;
-        }
-        self.values[self.next] = x;
-        self.times[self.next] = t;
-        self.next = (self.next + 1) % h;
-        self.len = (self.len + 1).min(h);
-    }
-}
+/// What an alarm monitor keeps for one parameter: the runtime's alarm
+/// state, its samples kept in vectors sized when the monitor is made.
+type State = pk::AlarmStateIn<Vec<f64>>;
 
 /// The alarm state of each parameter of a mission whose alarms depend on
 /// earlier samples, which [`crate::dynxtce::Mission::monitor_alarms`] reads and
@@ -219,7 +79,11 @@ impl Monitored {
     pub(crate) fn monitor(&self, mission: u64) -> Monitor {
         Monitor {
             mission,
-            states: self.history.iter().map(|&h| State::new(h)).collect(),
+            states: self
+                .history
+                .iter()
+                .map(|&h| State::with_storage(vec![0.0; h], vec![0.0; h]))
+                .collect(),
         }
     }
 }
