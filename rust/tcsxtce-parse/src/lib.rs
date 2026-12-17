@@ -11,6 +11,9 @@
 //!   which [`Document`] holds. Serialization writes into managed
 //!   [`Buffer`]s that are preallocated and reused for as long as their
 //!   owner is alive.
+//! - [`behaviour`] finds what XTCE says a mission's data does, beside how
+//!   it is laid out, which a build without the `behaviour` feature
+//!   refuses unless `--allow-behaviour` allows it.
 //! - [`compile`] and [`model`] resolve a mission's documents into the
 //!   model of its packets, which [`dump`] writes as canonical text.
 //! - [`dynxtce`] is the run-time codec: it reads a mission's documents
@@ -43,6 +46,7 @@
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]
 
+pub mod behaviour;
 pub mod compile;
 pub mod digest;
 pub mod document;

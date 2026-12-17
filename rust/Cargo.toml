@@ -24,8 +24,6 @@ include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 [dependencies]
 # The packet runtime, which the definitions generated run on.
 tcsxtce = { path = "tcsxtce", version = "=0.8.1" }
-# Reads the documents, and computes their digests.
-tcsxtce-parse = { path = "tcsxtce-parse", version = "=0.8.1" }
 # Lays out the C and Python it writes.
 tcs-xtce-format = { path = "tcs-xtce-format", version = "=0.8.1" }
 # The model's integers of any size, as tcsxtce-parse holds them.
@@ -33,6 +31,22 @@ num-bigint = "0.4"
 num-traits = "0.2"
 # The commands' command lines.
 clap = { version = "4", features = ["derive"] }
+
+# Reads the documents, and computes their digests: without its default
+# features, so that this crate's own behaviour feature says whether it
+# evaluates behaviour.
+[dependencies.tcsxtce-parse]
+path = "tcsxtce-parse"
+version = "=0.8.1"
+default-features = false
+
+[features]
+default = ["behaviour"]
+# What XTCE says a mission's data does, beside how it is laid out:
+# calibrators, alarms, algorithms and verifiers. Without it, a document
+# that has any is refused unless --allow-behaviour allows its kind; see
+# "Structure and behaviour" in the manual.
+behaviour = ["tcsxtce-parse/behaviour"]
 
 [dev-dependencies]
 # The directories the command line's tests write into.
