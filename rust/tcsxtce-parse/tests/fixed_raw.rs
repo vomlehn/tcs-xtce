@@ -1,7 +1,8 @@
 //! Packs meta-commands whose base's ArgumentAssignment fixes an
 //! argument, with the argument set raw: a raw value that is the fixed
 //! one is taken, and one that isn't is refused, naming the argument and
-//! what the assignment requires.
+//! what the assignment requires. Unpacked, such an argument keeps the
+//! raw and engineering values the packet held, as any other does.
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{numbered, Datum, Mission, NodeId, Resolutions};
@@ -166,4 +167,52 @@ fn an_engineering_value_is_still_checked() {
     assert_eq!(m.pack(node, &store, &mut out).unwrap(), [1, 0]);
     store.set(slot, Datum::Enum(1)).unwrap();
     assert!(m.pack(node, &store, &mut out).is_err());
+}
+
+/// Unpacks a packet of an abstract meta-command, and gives the raw and
+/// engineering values of one argument of the meta-command it is.
+///
+/// # Arguments
+///
+/// * `m`      - The mission.
+/// * `root`   - The abstract meta-command's path.
+/// * `packet` - The packet.
+/// * `name`   - The argument's name.
+///
+/// # Returns
+///
+/// The path of the meta-command the packet is, and the argument's raw
+/// and engineering values, `None` where the store has none.
+fn unpack_arg(
+    m: &Mission,
+    root: &str,
+    packet: &[u8],
+    name: &str,
+) -> (String, Option<String>, Option<String>) {
+    let root = m.meta_command(m.top(), root).unwrap();
+    let mut scratch = m.scratch();
+    let node = m.unpack(root, packet, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let slot = m.argument_slots(node, name).unwrap().get(0).unwrap();
+    (
+        m.path_of_node(node).to_string(),
+        store.get_raw(slot).map(|d| format!("{d:?}")),
+        store.get(slot).map(|d| format!("{d:?}")),
+    )
+}
+
+#[test]
+fn an_unpacked_fixed_argument_keeps_its_values() {
+    let m = mission();
+    let (path, raw, eng) = unpack_arg(&m, "/Demo/SetMode", &[1, 1], "NewMode");
+    assert_eq!(path, "/Demo/Drive");
+    assert_eq!(raw.as_deref(), Some("Enum(1)"));
+    assert_eq!(eng.as_deref(), Some("Enum(1)"));
+    // 28000 raw is 28.0 through the calibrator.
+    let (path, raw, eng) =
+        unpack_arg(&m, "/Demo/SetLevel", &[2, 0x6d, 0x60], "Level");
+    assert_eq!(path, "/Demo/Full");
+    assert_eq!(raw.as_deref(), Some("Int(28000)"));
+    assert_eq!(eng.as_deref(), Some("Float(28.0)"));
 }
