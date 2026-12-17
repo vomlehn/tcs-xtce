@@ -4565,14 +4565,14 @@ does not say what happens when no lookup matches.</p>
 <p>Open: The 1.2 result when no condition is true is undefined, and 1.3 cannot
 be read without a default.</p>
 <ul class="simple">
-<li>refuse: reject a 1.2 list without a default</li>
-<li>fail-on-no-match: keep no default and report an error for a sample where
-nothing matches</li>
-<li>answer-supplied: take the default from the answers file (the converter's
-current approach)</li>
+<li>reject: refuse a 1.2 DiscreteLookupList with no defaultValue (the default)</li>
+<li>fail-on-no-match: read it, and fail the decode or encode where no lookup
+holds</li>
 </ul>
-<p>Recommended: fail-on-no-match, as it invents no value and fails exactly
-where 1.2 is silent; answer-supplied as a further choice.</p>
+<p>Decided: decision 5: an open point, reject by default, offering
+fail-on-no-match. Supplying a value is not a tcs-xtce reading, though
+tcs-xtcee convert --answers may give a real default for a permanent upgrade.
+(the user, 2026-12-17)</p>
 </li>
 <li><p id="v1213-049"><strong>1213-049</strong> <tt class="docutils literal"><span class="pre">.../DynamicValue/LinearAdjustment</span></tt> (in
 <tt class="docutils literal">LinearAdjustmentType</tt>); 1.2 line 5729, 1.3 line 6147.</p>
@@ -4581,13 +4581,11 @@ intercept defaults to 0 but slope has no default and no documentation (1.1
 defaulted it to 0).</p>
 <p>Open: What a 1.2 LinearAdjustment without slope means is unsaid.</p>
 <ul class="simple">
-<li>reject: refuse a 1.2 LinearAdjustment that omits slope</li>
-<li>slope-1: no scaling, as 1.3's default</li>
-<li>slope-0: multiply by zero, as 1.1's default and the editor converter's
-current guess</li>
+<li>reject: refuse a 1.2 LinearAdjustment with no slope (the default)</li>
+<li>slope-1: read the slope as 1</li>
 </ul>
-<p>Recommended: Default reject, offering slope-1, since 1.2 dropped 1.1's
-default of 0 and 1.3 then named 1, the identity.</p>
+<p>Decided: decision 6: an open point, reject by default, offering slope-1; no
+slope-0 reading for 1.2. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1213-050"><strong>1213-050</strong> <tt class="docutils literal"><span class="pre">.../LinearAdjustment/&#64;slope</span></tt> (in <tt class="docutils literal">LinearAdjustmentType</tt>);
 1.2 line 5733, 1.3 line 6151.</p>
@@ -4595,11 +4593,11 @@ default of 0 and 1.3 then named 1, the identity.</p>
 an absent slope has no stated meaning.</p>
 <p>Open: 1.2 does not say what a LinearAdjustment without slope does.</p>
 <ul class="simple">
-<li>refuse: reject a 1.2 LinearAdjustment without slope</li>
-<li>slope-one: use slope 1, the identity, as 1.3 does</li>
+<li>reject: refuse a 1.2 LinearAdjustment with no slope (the default)</li>
+<li>slope-1: read the slope as 1</li>
 </ul>
-<p>Recommended: slope-one as an option, as it is the only sensible reading and
-matches 1.3's wording; refuse remains the default.</p>
+<p>Decided: decision 6: an open point, reject by default, offering slope-1; no
+slope-0 reading for 1.2. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1213-053"><strong>1213-053</strong> <tt class="docutils literal"><span class="pre">.../StringDataEncoding/Variable</span></tt> (in
 <tt class="docutils literal">VariableStringType</tt>), and 1 other places; 1.2 line 4103, 1.3 line 4372.</p>
@@ -4611,17 +4609,16 @@ the string ends at a 00 terminator (the element's default, which XSD applies
 only to a present empty element) or fills the dynamic size; with both, 1.2
 says the terminator has no function.</p>
 <ul class="simple">
-<li>refuse: reject a 1.2 Variable with neither or both</li>
-<li>terminator-00: treat neither as TerminationChar 00 (the converter's
-current guess)</li>
-<li>whole-allocation: the string occupies the whole dynamic size with no
-terminator (not expressible in a 1.3 Variable)</li>
-<li>drop-terminator: with both present, ignore TerminationChar as 1.2's note
-says</li>
+<li>reject: refuse a 1.2 Variable string with neither LeadingSize nor
+TerminationChar (the default)</li>
+<li>terminator-00: the string ends at a 00 terminator</li>
+<li>whole-allocation: the string fills its whole size, trailing zeros falling
+under string-fixed-padding</li>
 </ul>
-<p>Recommended: refuse by default; offer terminator-00 and whole-allocation for
-neither, and drop-terminator for both, since 1.2 states the last and the
-first two are both plausible.</p>
+<p>Decided: decision 7: with both LeadingSize and TerminationChar, 1.2's own
+text says the terminator has no function, so that case is category ii: the
+size tag decides. With neither, an open point, reject by default, offering
+terminator-00 and whole-allocation. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a> (both
 present); compare <a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>.</p>
 </li>

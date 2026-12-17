@@ -6387,16 +6387,15 @@ Open points (category iii), 1.2-1.3
    Open: The 1.2 result when no condition is true is undefined, and 1.3 cannot
    be read without a default.
 
-   - refuse: reject a 1.2 list without a default
+   - reject: refuse a 1.2 DiscreteLookupList with no defaultValue (the default)
 
-   - fail-on-no-match: keep no default and report an error for a sample where
-     nothing matches
+   - fail-on-no-match: read it, and fail the decode or encode where no lookup
+     holds
 
-   - answer-supplied: take the default from the answers file (the converter's
-     current approach)
-
-   Recommended: fail-on-no-match, as it invents no value and fails exactly
-   where 1.2 is silent; answer-supplied as a further choice.
+   Decided: decision 5: an open point, reject by default, offering
+   fail-on-no-match. Supplying a value is not a tcs-xtce reading, though
+   tcs-xtcee convert --answers may give a real default for a permanent upgrade.
+   (the user, 2026-12-17)
 
 5. .. _v1213-049:
 
@@ -6409,15 +6408,12 @@ Open points (category iii), 1.2-1.3
 
    Open: What a 1.2 LinearAdjustment without slope means is unsaid.
 
-   - reject: refuse a 1.2 LinearAdjustment that omits slope
+   - reject: refuse a 1.2 LinearAdjustment with no slope (the default)
 
-   - slope-1: no scaling, as 1.3's default
+   - slope-1: read the slope as 1
 
-   - slope-0: multiply by zero, as 1.1's default and the editor converter's
-     current guess
-
-   Recommended: Default reject, offering slope-1, since 1.2 dropped 1.1's
-   default of 0 and 1.3 then named 1, the identity.
+   Decided: decision 6: an open point, reject by default, offering slope-1; no
+   slope-0 reading for 1.2. (the user, 2026-12-17)
 
 6. .. _v1213-050:
 
@@ -6429,12 +6425,12 @@ Open points (category iii), 1.2-1.3
 
    Open: 1.2 does not say what a LinearAdjustment without slope does.
 
-   - refuse: reject a 1.2 LinearAdjustment without slope
+   - reject: refuse a 1.2 LinearAdjustment with no slope (the default)
 
-   - slope-one: use slope 1, the identity, as 1.3 does
+   - slope-1: read the slope as 1
 
-   Recommended: slope-one as an option, as it is the only sensible reading and
-   matches 1.3's wording; refuse remains the default.
+   Decided: decision 6: an open point, reject by default, offering slope-1; no
+   slope-0 reading for 1.2. (the user, 2026-12-17)
 
 7. .. _v1213-053:
 
@@ -6450,20 +6446,18 @@ Open points (category iii), 1.2-1.3
    only to a present empty element) or fills the dynamic size; with both, 1.2
    says the terminator has no function.
 
-   - refuse: reject a 1.2 Variable with neither or both
+   - reject: refuse a 1.2 Variable string with neither LeadingSize nor
+     TerminationChar (the default)
 
-   - terminator-00: treat neither as TerminationChar 00 (the converter's
-     current guess)
+   - terminator-00: the string ends at a 00 terminator
 
-   - whole-allocation: the string occupies the whole dynamic size with no
-     terminator (not expressible in a 1.3 Variable)
+   - whole-allocation: the string fills its whole size, trailing zeros falling
+     under string-fixed-padding
 
-   - drop-terminator: with both present, ignore TerminationChar as 1.2's note
-     says
-
-   Recommended: refuse by default; offer terminator-00 and whole-allocation for
-   neither, and drop-terminator for both, since 1.2 states the last and the
-   first two are both plausible.
+   Decided: decision 7: with both LeadingSize and TerminationChar, 1.2's own
+   text says the terminator has no function, so that case is category ii: the
+   size tag decides. With neither, an open point, reject by default, offering
+   terminator-00 and whole-allocation. (the user, 2026-12-17)
 
    Related issue: `contradictory 7 <xtce-issues.html#contradictory-7>`__ (both
    present); compare `contradictory 73 <xtce-issues.html#contradictory-73>`__.
