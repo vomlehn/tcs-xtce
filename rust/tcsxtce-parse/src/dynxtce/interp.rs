@@ -6027,10 +6027,12 @@ pub(crate) fn write_value(
 ///
 /// # Arguments
 ///
-/// * `w`  - The writer.
-/// * `vt` - The value's type.
-/// * `v`  - The raw value: `RawInt`, `RawBig` or `RawU128` for an integer
-///          encoding, `RawFloat` for a float encoding.
+/// * `w`     - The writer.
+/// * `vt`    - The value's type.
+/// * `v`     - The raw value: `RawInt`, `RawBig` or `RawU128` for an
+///             integer encoding, `RawFloat` for a float encoding.
+/// * `rules` - The rules, which say whether a float too large for its
+///             encoding is refused (undefined 98).
 ///
 /// # Errors
 ///
