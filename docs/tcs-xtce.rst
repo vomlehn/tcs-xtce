@@ -12696,6 +12696,7 @@ Building
    make fmt                   # format the Rust and Python code
    make html                  # remake the HTML pages of the documents
    make doc-check             # fail where rustdoc, Doxygen or pydoc warns
+   make xref-check            # fail on a broken or one-way document link
    make clean                 # remove what was built
 
 If the build stops, `Building tcs-xtce from source

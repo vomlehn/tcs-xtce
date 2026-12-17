@@ -18,6 +18,10 @@
 #   make line-width      check that no line of code is wider than 80 columns
 #   make html            remake the HTML pages of docs/ and the examples
 #   make html-check      fail where a committed page is behind its source
+#   make xref-check      fail where a link between the documents is broken
+#                        or one-way, or a message names a part of the
+#                        manual or an issue that doesn't exist (part of
+#                        make test)
 #   make embedded-docs   make the program documentation, as HTML, from
 #                        the comments in the code: every Rust crate's, the
 #                        C and C++ headers' and the Python packages', in
@@ -417,7 +421,7 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       stream-check digest-check float-check ccsds-check rebuild-check \
       examples \
       test-editor line-width doc-headers html-check doc-check clippy \
-      operational-names release-set rust-current
+      xref-check operational-names release-set rust-current
 
 # Every non-trivial function, hand-written or generated, has a header that
 # describes it, its parameters and what it returns.  Last, with line-width,
@@ -426,6 +430,18 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
 doc-headers:
 	$(PYTHON) -I tests/doc_headers_test.py
 	$(PYTHON) -I tests/doc_headers.py
+
+# Fail where a link between the documents is broken or runs one way only,
+# or where a message in the code names a part of the manual or an issue
+# that doesn't exist: each issue in docs/xtce-issues.rst and its reading
+# (or plan) in docs/tcs-xtce.rst link to each other, each --resolve-open
+# name is in a reading, and so on; tests/xref_check.py's head lists every
+# check. xref_check_test.py checks first that each check fails as it
+# should.
+.PHONY: xref-check
+xref-check:
+	$(PYTHON) -I tests/xref_check_test.py
+	$(PYTHON) -I tests/xref_check.py
 
 # Every line of code, hand-written or generated, fits in 80 columns.  It comes
 # last in `test` so that the code the examples generate exists by then.
