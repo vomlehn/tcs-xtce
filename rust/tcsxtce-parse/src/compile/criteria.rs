@@ -1445,6 +1445,44 @@ pub fn initial(
     scalar_initial(vt, value, where_, &here, vx)
 }
 
+/// Reads a value of a type from text in the form a document's
+/// initialValue gives it, as [`initial`] reads one, for a value a program
+/// gives while it runs: XTCE's own text for a scalar, and JSON for an
+/// array or an aggregate, whose members the JSON leaves out start with
+/// the type's own initialValue.
+///
+/// # Arguments
+///
+/// * `vt`   - The type of the value.
+/// * `text` - The text.
+/// * `here` - Names the value, for error messages.
+/// * `vx`   - The leap seconds and resolutions a value is read with.
+///
+/// # Returns
+///
+/// The value, as [`initial`] gives it.
+///
+/// # Errors
+///
+/// As [`initial`]'s.
+pub fn value_text(
+    vt: &VType,
+    text: &str,
+    here: &str,
+    vx: ValueRules<'_>,
+) -> Result<Lit> {
+    if vt.kind == "array" || vt.kind == "aggregate" {
+        return super::json::compound_value(
+            vt,
+            text,
+            vt.initial.as_ref(),
+            here,
+            vx,
+        );
+    }
+    scalar_initial(vt, InitialValue::Text(text), here, here, vx)
+}
+
 /// Reads the initialValue of a type that isn't an array or an aggregate,
 /// as [`initial`] does.
 ///
@@ -2037,6 +2075,159 @@ fn time_literal(
         return Ok(None);
     }
     Ok(Some(whole as f64 + fraction(at_frac) - fraction(start.1)))
+}
+
+/// Writes a time's value in XTCE's form, as [`time_literal`] reads it:
+/// an xs:duration of seconds for a relative time, and an xs:dateTime of
+/// UTC, ending in `Z`, for an absolute one, counted from its Epoch. The
+/// text is a candidate: the caller reads it back to check that it gives
+/// the same value, as the arithmetic of a fraction of a second, or of a
+/// leap-second table, may not.
+///
+/// # Arguments
+///
+/// * `vt` - The time's type, a float whose `doc` says which it is.
+/// * `v`  - The seconds.
+/// * `vx` - The leap seconds, for the TAI, GPS and J2000 epochs.
+///
+/// # Returns
+///
+/// The text, or `None` if the type isn't a time.
+///
+/// # Errors
+///
+/// Why the value has no such text: it isn't a finite number, its type
+/// counts from another value or has no Epoch, or its date and time is
+/// outside years 1 to 9999, outside the leap-second table, or in a leap
+/// second, which a reader of xs:dateTime takes as the next day's first.
+pub(crate) fn time_text(
+    vt: &VType,
+    v: f64,
+    vx: ValueRules<'_>,
+) -> std::result::Result<Option<String>, String> {
+    let relative = vt.doc.starts_with("relative time, seconds ");
+    let absolute = vt.doc.strip_prefix("absolute time, seconds ");
+    if !relative && absolute.is_none() {
+        return Ok(None);
+    }
+    if !v.is_finite() {
+        return Err(format!(
+            "{} isn't a finite number of seconds, and XTCE writes a time as \
+             an xs:{}, which has no form for it",
+            crate::pyfmt::g(v),
+            if relative { "duration" } else { "dateTime" }
+        ));
+    }
+    if relative {
+        // Display writes the fewest digits that read back as the same
+        // double, with no exponent, as xs:duration's seconds need.
+        let sign = if v.is_sign_negative() { "-" } else { "" };
+        return Ok(Some(format!("{sign}PT{}S", v.abs())));
+    }
+    let r = absolute.expect("an absolute time");
+    if let Some(other) = r.strip_prefix("after ") {
+        return Err(format!(
+            "type {}'s ReferenceTime is an OffsetFrom {other}, whose value \
+             only run time gives, so no xs:dateTime gives this time \
+             (undefined 15)",
+            vt.key
+        ));
+    }
+    let epoch = r.strip_prefix("since epoch ").unwrap_or("");
+    if epoch.is_empty() {
+        return Err(format!(
+            "type {} has no Epoch to count a date and time from",
+            vt.key
+        ));
+    }
+    let far = || {
+        format!(
+            "{} seconds from epoch {epoch} is outside years 1 to 9999, which \
+             an xs:dateTime as tcs-xtce reads it gives",
+            crate::pyfmt::g(v)
+        )
+    };
+    // The whole seconds and the fraction of the instant, as UTC counts
+    // them from 1970-01-01T00:00:00 without leap seconds.
+    let (utc, frac) = match epoch {
+        "TAI" | "J2000" | "GPS" => {
+            let (whole, part) = epoch_tai(epoch);
+            let t = v + part;
+            let w = t.floor();
+            if w.abs() >= 9.2e18 {
+                return Err(far());
+            }
+            let tai = u64::try_from(whole + w as i128).map_err(|_| far())?;
+            let table = vx.leap.table();
+            let at = tcsccsds::utc::TaiTime {
+                seconds: tai,
+                picos: 0,
+            };
+            let Some(c) = tcsccsds::utc::tai_to_utc(&at, &table) else {
+                return Err(format!(
+                    "{} seconds from epoch {epoch} is before 1972-01-01, \
+                     when UTC took its present form, or past the end of the \
+                     leap-second table, so no date and time of UTC gives it",
+                    crate::pyfmt::g(v)
+                ));
+            };
+            if c.second == 60 {
+                return Err(format!(
+                    "{} seconds from epoch {epoch} falls in a leap second, \
+                     {:04}-{:02}-{:02}T23:59:60Z, which xs:dateTime as \
+                     tcs-xtce reads it doesn't give",
+                    crate::pyfmt::g(v),
+                    c.year,
+                    c.month,
+                    c.day
+                ));
+            }
+            let days =
+                days_from_civil(c.year.into(), c.month.into(), c.day.into());
+            let secs = i128::from(c.hour) * 3600
+                + i128::from(c.minute) * 60
+                + i128::from(c.second);
+            (days * 86_400 + secs, t - w)
+        }
+        e => {
+            let (start, start_frac) = if e == "UNIX" {
+                (0, 0.0)
+            } else {
+                match date_time_seconds(e, false) {
+                    Some((s, f, _)) => (s, fraction(f)),
+                    None => {
+                        return Err(format!(
+                            "type {}'s epoch {} is no date",
+                            vt.key,
+                            repr(e)
+                        ))
+                    }
+                }
+            };
+            let t = v + start_frac;
+            let w = t.floor();
+            if w.abs() >= 9.2e18 {
+                return Err(far());
+            }
+            (start + w as i128, t - w)
+        }
+    };
+    let days = i64::try_from(utc.div_euclid(86_400)).map_err(|_| far())?;
+    let of_day = utc.rem_euclid(86_400);
+    let (y, mo, d) = civil_from_days(days).ok_or_else(far)?;
+    // The fraction's fewest digits that read back as it, without its
+    // leading 0.
+    let frac = if frac == 0.0 {
+        String::new()
+    } else {
+        format!("{frac}").trim_start_matches('0').to_string()
+    };
+    Ok(Some(format!(
+        "{y:04}-{mo:02}-{d:02}T{:02}:{:02}:{:02}{frac}Z",
+        of_day / 3600,
+        of_day / 60 % 60,
+        of_day % 60
+    )))
 }
 
 /// Gives an epoch's instant as seconds of TAI since 1958-01-01T00:00:00

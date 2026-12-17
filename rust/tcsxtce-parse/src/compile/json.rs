@@ -185,7 +185,36 @@ pub fn compound_initial(
     where_: &str,
     vx: ValueRules<'_>,
 ) -> Result<Lit> {
-    let here = format!("{where_}'s initialValue");
+    compound_value(vt, text, base, &format!("{where_}'s initialValue"), vx)
+}
+
+/// Reads an array's or an aggregate's value from the JSON XTCE gives its
+/// initialValue in, as [`compound_initial`] does, naming it as the
+/// caller does: for a value a program gives as text while it runs.
+///
+/// # Arguments
+///
+/// * `vt`   - The array's or aggregate's type.
+/// * `text` - The JSON.
+/// * `base` - The value a member the JSON doesn't give starts with
+///            otherwise, as [`compound_initial`]'s.
+/// * `here` - Names the value, for error messages.
+/// * `vx`   - The leap seconds and resolutions a value is read with.
+///
+/// # Returns
+///
+/// The value, as [`compound_initial`] gives it.
+///
+/// # Errors
+///
+/// As [`compound_initial`]'s.
+pub fn compound_value(
+    vt: &VType,
+    text: &str,
+    base: Option<&Lit>,
+    here: &str,
+    vx: ValueRules<'_>,
+) -> Result<Lit> {
     let v = match parse(text) {
         Ok(v) => v,
         Err(e) => {
@@ -202,7 +231,7 @@ pub fn compound_initial(
             ))
         }
     };
-    value(vt, &v, base, &here, vx)
+    value(vt, &v, base, here, vx)
 }
 
 /// The issue, and the departure, of what Yamcs reads in an initialValue's
@@ -518,8 +547,8 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
 /// # Returns
 ///
 /// The elements, the first dimension fastest.
-fn column_order(rows: Vec<Lit>, sizes: &[usize]) -> Vec<Lit> {
-    let mut placed: Vec<(usize, Lit)> = rows
+pub(crate) fn column_order<T>(rows: Vec<T>, sizes: &[usize]) -> Vec<T> {
+    let mut placed: Vec<(usize, T)> = rows
         .into_iter()
         .enumerate()
         .map(|(row, x)| {
