@@ -2767,7 +2767,7 @@ impl Mission {
                 }
             }
         }
-        self.check_fixed(node.index, values)?;
+        self.check_fixed(node.index, values, &ws.vals)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
             Ok(b) => b,
@@ -2906,32 +2906,54 @@ impl Mission {
 
     /// Checks, before packing, that each value a node fixes, such as an
     /// argument assignment's, that the program set has the value it
-    /// fixes. One unpacking filled is written over.
+    /// fixes: one set as an engineering value is that value, and one set
+    /// raw is the raw value encoding it gives. One unpacking filled is
+    /// written over.
     ///
     /// # Arguments
     ///
     /// * `node`  - The node's place.
     /// * `store` - The current values.
+    /// * `vals`  - The values of the packet, which a calibrator turning
+    ///             the fixed value into a raw one reads.
     ///
     /// # Errors
     ///
     /// Requires, naming the slot, its value and the criterion, for one
     /// that doesn't.
-    fn check_fixed(&self, node: usize, store: &Store) -> Result<(), RunError> {
+    fn check_fixed(
+        &self,
+        node: usize,
+        store: &Store,
+        vals: &dyn Look,
+    ) -> Result<(), RunError> {
         for (slot, want, criterion) in &self.fixed_checks[node] {
             if !store.program_set[*slot] {
                 continue;
             }
-            let slot = SlotId {
-                mission: self.id,
-                index: *slot,
+            let i = *slot as i64;
+            let (is, got) = match store.raw_set[*slot] {
+                true => match store.raws.val(i) {
+                    Some(r) => (
+                        interp::raw_is(&self.slot_types[*slot], want, r, vals),
+                        Some(r),
+                    ),
+                    None => (false, None),
+                },
+                false => {
+                    let v = store.values.val(i);
+                    (v.map(to_datum) == Some(to_datum(want)), v)
+                }
             };
-            if store.get(slot) == Some(to_datum(want)) {
+            if is {
                 continue;
             }
             return Err(RunError::Requires {
-                place: Place::Slot(slot),
-                got: shown(store.values.val(slot.index as i64)),
+                place: Place::Slot(SlotId {
+                    mission: self.id,
+                    index: *slot,
+                }),
+                got: shown(got),
                 criterion: *criterion,
             });
         }
