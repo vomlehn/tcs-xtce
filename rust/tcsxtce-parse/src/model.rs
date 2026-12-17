@@ -637,6 +637,38 @@ impl Num {
     }
 }
 
+/// Compares a float with an integer exactly, as numbers, without rounding
+/// the integer to a float: 2^53 is less than 2^53 + 1, which a double
+/// can't hold, and an infinity is beyond every integer.
+///
+/// # Arguments
+///
+/// * `a` - The float.
+/// * `b` - The integer.
+///
+/// # Returns
+///
+/// How the float compares with the integer, or `None` if it is NaN.
+pub fn cmp_float_int(a: f64, b: &BigInt) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    if a.is_nan() {
+        return None;
+    }
+    if a.is_infinite() {
+        return Some(if a > 0.0 { Greater } else { Less });
+    }
+    // The whole part decides, unless it is the integer; then the fraction
+    // does.
+    let whole = a.trunc();
+    let w = num_traits::FromPrimitive::from_f64(whole)
+        .map(|w: BigInt| w.cmp(b))
+        .expect("a finite float is an integer once truncated");
+    match w {
+        Equal => a.partial_cmp(&whole),
+        o => Some(o),
+    }
+}
+
 impl ToTree for Num {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
