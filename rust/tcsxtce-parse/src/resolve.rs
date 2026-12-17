@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 180] = [
+pub const ISSUES: [Issue; 181] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -96,6 +96,15 @@ pub const ISSUES: [Issue; 180] = [
         "absent-compare",
         &["reject", "absent-lowest", "false"],
         &["absent-lowest"],
+    ),
+    // Where an absolute path starts (undefined 100): refused where it
+    // names something, as the readings never name the same thing; its
+    // first name a root's, as tcs-xtce 0 read it; or that of a
+    // SpaceSystem within the root of the reference's own tree.
+    was(
+        "absolute-path",
+        &["reject", "root-named", "root-implied"],
+        &["root-named"],
     ),
     // An abstract container or meta-command packed or unpacked as a packet
     // of its own (contradictory 61): refused at run time, as tcs-xtce 0
@@ -2016,8 +2025,9 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 87] = [
+    const OLD_DEFAULTS: [(&str, &str); 88] = [
         ("absent-compare", "absent-lowest"),
+        ("absolute-path", "root-named"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),

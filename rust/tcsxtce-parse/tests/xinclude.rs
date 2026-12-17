@@ -105,7 +105,9 @@ fn compiled(f: &Files, name: &str) -> Result<Mission, String> {
 fn compile(f: &Files, name: &str, doc: &Document) -> Result<Mission, Error> {
     let sources = vec![SourceDocument::of(f.name(name).into(), doc)];
     let mut c = Compiler::with_sources(vec![&doc.root], false, sources)?;
-    c.resolve = resolve("xinclude:xml");
+    // The parts name the top's types by absolute paths starting with its
+    // root's name (undefined 100).
+    c.resolve = resolve("xinclude:xml,absolute-path:root-named");
     c.compile()
 }
 

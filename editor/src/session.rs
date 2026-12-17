@@ -1093,6 +1093,10 @@ mod tests {
         let user = file(dir.path(), "r.xtce", &params(&["/dt/u8", "/dt/u8"]));
         let mut s = Session::new();
         s.state_dir = Some(dir.path().join("state"));
+        // Its absolute paths start with a root's name (undefined 100).
+        s.set_resolutions(
+            Resolutions::parse(["absolute-path:root-named"]).unwrap(),
+        );
         let (a, _) = s.open(&types).unwrap();
         let (b, _) = s.open(&user).unwrap();
         assert!(s.problems(b).is_empty(), "{:?}", s.problems(b));

@@ -571,7 +571,11 @@ is one such mission):
        <ParameterRefEntry parameterRef="..."/> <!-- of type /dt/uint16 -->
 
 * An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
-  document's root SpaceSystem.
+  document's root SpaceSystem under ``--resolve-open
+  absolute-path:root-named``. XTCE doesn't say whether the first name is
+  instead that of a SpaceSystem within the root (`undefined 100`_), so
+  tcs-xtce refuses an absolute path by default; give
+  ``absolute-path:root-named`` for this example.
 * A relative path, such as ``../cfs-ccsds/cfs-cmd``, names what it
   points to from the SpaceSystem it appears in. Yamcs also looks one
   that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
@@ -7532,6 +7536,37 @@ Alarms, algorithms and names
     like) follow the reading the mission was read with, and under
     ``reject`` refuse such a path with a ``LookupError`` that says why.
 
+100. .. _reading-undefined-100:
+
+     **The first name of an absolute path** (`undefined 100`_). By
+     default, ``--resolve-open absolute-path:reject``, tcs-xtce refuses as
+     unsupported an absolute path, one that starts with ``/``, that names
+     something under either reading below, naming what it is under each
+     and suggesting a relative path, which ``..`` takes up the tree, in
+     its place. The two readings never name the same thing, so every
+     absolute path that names something is refused; one that names
+     nothing under either is an unresolved reference, an issue in the
+     document. Under ``absolute-path:root-named`` the first name after
+     ``/`` is the name of a root SpaceSystem, the top element of one of
+     the documents read, so that ``/Sat/Bus/Voltage``, written anywhere in
+     any of them, is ``Voltage`` in ``Bus`` in the root ``Sat``; this lets
+     one document name what another defines (see `Missions in several
+     documents`_).
+     tcs-xtce 0 read it so, which ``absolute-path:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give too. Under ``absolute-path:root-implied``,
+     ``/`` stands for the root of the document the reference is in, as
+     ``/`` stands for the top directory of a Unix file system, and the
+     first name is that of a SpaceSystem within it: written in a document
+     whose root is ``Sat``, ``/Bus/Voltage`` is ``Voltage`` in ``Bus`` in
+     ``Sat``. An absolute path can then name nothing in another document;
+     a relative path can, climbing above its root with ``..``, such as
+     ``../PUS/pus-tm`` written in the root ``PUS17``. The run-time
+     codec's lookups by path (``Mission::parameter`` and the like) take an
+     absolute path as tcs-xtce writes a qualified name, the root's name
+     first, under every reading: it is the interface's own form, not a
+     reference in a document. The editor, tcs-xtcee, finds references by
+     the reading it is given, as the parser does.
+
 Incomplete
 ----------
 
@@ -9437,6 +9472,7 @@ Alarms, algorithms and names
 .. _undefined 97: xtce-issues.html#undefined-97
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
+.. _undefined 100: xtce-issues.html#undefined-100
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9661,6 +9697,23 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``absolute-path``
+     - ``reject``
+     - An absolute path that names something is refused as unsupported,
+       as XTCE doesn't say whether its first name is a root SpaceSystem's
+       or one's within the root, and the two never name the same thing
+       (`undefined 100`_).
+   * -
+     - ``root-named``
+     - The first name after ``/`` is the name of a root SpaceSystem, the
+       top element of one of the documents read. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``root-implied``
+     - ``/`` is the root of the document the reference is in, and the
+       first name after it is a SpaceSystem's within that root, as ``/``
+       is the top directory of a Unix file system. Source: the Element
+       Description's "Unix-like" paths (3.3.3.1).
    * - ``abstract-packet``
      - ``reject``
      - An abstract container or meta-command is no packet: the generated

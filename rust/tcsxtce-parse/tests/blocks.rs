@@ -297,9 +297,10 @@ fn a_loop_of_meta_command_refs_across_documents_names_its_place() {
         )
     };
     let (a, b) = (space("A", "B", 4), space("B", "A", 0));
+    // Each names the other's root by an absolute path (undefined 100).
     let e = Mission::read_from_with(
         numbered([a.as_bytes(), b.as_bytes()]),
-        &Resolutions::default(),
+        &Resolutions::parse(["absolute-path:root-named"]).unwrap(),
     )
     .expect_err("the loop is refused")
     .to_string();

@@ -247,18 +247,25 @@ fn own_ancillary_text(name: &str, within: &[String]) -> String {
 }
 
 /// Lists the keys a reference may name, in the order they are tried:
-/// an absolute path names one; an unqualified name is looked for in the
-/// SpaceSystem it is written in, then, if `upward_names`, in each one that
-/// encloses it; a relative path is taken from that SpaceSystem, then, if
-/// `upward_paths` and it doesn't start with `.` or `..`, from each one
-/// that encloses it, up to the top.
+/// an absolute path names one under each reading of `absolute-path`
+/// (undefined 100), the first name after `/` a root's under `root-named`
+/// and a SpaceSystem's within the root of `cur`'s tree under
+/// `root-implied`, and both, in that order, under `reject`; an
+/// unqualified name is looked for in the SpaceSystem it is written in,
+/// then, if `upward_names`, in each one that encloses it; a relative path
+/// is taken from that SpaceSystem, then, if `upward_paths` and it doesn't
+/// start with `.` or `..`, from each one that encloses it, up to the top.
 ///
 /// # Arguments
 ///
 /// * `r`            - The reference, trimmed.
-/// * `cur`          - The key of the SpaceSystem it is written in.
+/// * `cur`          - The key of the SpaceSystem it is written in; empty
+///                    for the top of the tree, where an absolute path is
+///                    read as `root-named` reads it.
 /// * `upward_names` - Whether unqualified names are looked for upward.
 /// * `upward_paths` - Whether relative paths are looked for upward.
+/// * `absolute`     - The reading of `absolute-path`: `reject`,
+///                    `root-named` or `root-implied`.
 ///
 /// # Returns
 ///
@@ -268,17 +275,29 @@ pub fn candidates_with(
     cur: &[String],
     upward_names: bool,
     upward_paths: bool,
+    absolute: &str,
 ) -> Vec<Key> {
     let parts: Vec<&str> = r.split('/').collect();
     let mut out = Vec::new();
     if r.starts_with('/') {
-        out.push(
-            parts[1..]
-                .iter()
-                .filter(|p| !p.is_empty())
-                .map(|p| p.to_string())
-                .collect(),
-        );
+        let named: Key = parts[1..]
+            .iter()
+            .filter(|p| !p.is_empty())
+            .map(|p| p.to_string())
+            .collect();
+        let implied = cur.first().map(|root| {
+            let mut k = vec![root.clone()];
+            k.extend(named.iter().cloned());
+            k
+        });
+        match (absolute, implied) {
+            ("root-implied", Some(implied)) => out.push(implied),
+            ("reject", Some(implied)) => {
+                out.push(named);
+                out.push(implied);
+            }
+            _ => out.push(named),
+        }
     } else if parts.len() == 1 {
         let top = if upward_names { 1 } else { cur.len().max(1) };
         for i in (top..=cur.len()).rev() {
@@ -308,20 +327,25 @@ pub fn candidates_with(
 }
 
 /// What looking a reference up under `--resolve-open name-scope`
-/// (contradictory 29) and `path-scope` (undefined 91) finds.
+/// (contradictory 29), `path-scope` (undefined 91) and `absolute-path`
+/// (undefined 100) finds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scoped<T> {
     /// It names this, as the readings resolve it.
     Found(T),
     /// It names this only from a SpaceSystem enclosing the one it is
-    /// written in, which the issue's `reject` reading refuses, since the
-    /// readings differ on it.
+    /// written in, or is an absolute path that names something under one
+    /// reading of where it starts, which the issue's `reject` reading
+    /// refuses, since the readings differ on it.
     Refused {
         /// The issue that refuses it: `name-scope` for an unqualified
-        /// name, `path-scope` for a relative path.
+        /// name, `path-scope` for a relative path, `absolute-path` for an
+        /// absolute one.
         tag: &'static str,
-        /// The keys tried, the last the one it was found at: one SpaceSystem
-        /// up from the reference's for each before it.
+        /// The keys tried: for `name-scope` and `path-scope`, the last
+        /// the one it was found at, one SpaceSystem up from the
+        /// reference's for each before it; for `absolute-path`, the key
+        /// under `root-named`, then the key under `root-implied`.
         tried: Vec<Key>,
         /// What it names there.
         value: T,
@@ -334,14 +358,17 @@ pub enum Scoped<T> {
 }
 
 /// Looks a reference up as the parser does, under the readings of
-/// `--resolve-open name-scope` (contradictory 29) and `path-scope`
-/// (undefined 91): an unqualified name is looked for in each SpaceSystem
-/// enclosing the one it is written in too, unless `name-scope` is
-/// `local`, and a relative path not starting with `.` or `..` from each
-/// enclosing SpaceSystem, unless `path-scope` is `exact`; under `reject`,
-/// either found only so is refused.  The parser's references, its
-/// run-time lookups and the editor's all look up through this, so that
-/// they agree.
+/// `--resolve-open name-scope` (contradictory 29), `path-scope`
+/// (undefined 91) and `absolute-path` (undefined 100): an unqualified
+/// name is looked for in each SpaceSystem enclosing the one it is written
+/// in too, unless `name-scope` is `local`, and a relative path not
+/// starting with `.` or `..` from each enclosing SpaceSystem, unless
+/// `path-scope` is `exact`; under `reject`, either found only so is
+/// refused. An absolute path starts at a root named by its first name
+/// under `absolute-path:root-named`, and within the root of `cur`'s tree
+/// under `root-implied`; under `reject`, one that names something under
+/// either is refused. The parser's references, its run-time lookups and
+/// the editor's all look up through this, so that they agree.
 ///
 /// # Arguments
 ///
@@ -351,6 +378,8 @@ pub enum Scoped<T> {
 ///                  `local`.
 /// * `path_scope` - The reading of `path-scope`: `reject`, `exact` or
 ///                  `upward`.
+/// * `absolute`   - The reading of `absolute-path`: `reject`,
+///                  `root-named` or `root-implied`.
 /// * `found`      - Gives what a key names, if anything.
 ///
 /// # Returns
@@ -362,12 +391,31 @@ pub fn scoped<T>(
     cur: &[String],
     name_scope: &str,
     path_scope: &str,
+    absolute: &str,
     mut found: impl FnMut(&Key) -> Option<T>,
 ) -> Scoped<T> {
     let upward_names = name_scope != "local";
     let upward_paths = path_scope != "exact";
     let unqualified = !r.contains('/');
-    let tries = candidates_with(r, cur, upward_names, upward_paths);
+    let tries = candidates_with(r, cur, upward_names, upward_paths, absolute);
+    if r.starts_with('/') && tries.len() == 2 {
+        // absolute-path:reject: what either reading names, the readings
+        // differ on, as the two keys differ.
+        let mut first = None;
+        for key in &tries {
+            if let Some(v) = found(key) {
+                first.get_or_insert(v);
+            }
+        }
+        return match first {
+            Some(value) => Scoped::Refused {
+                tag: "absolute-path",
+                tried: tries,
+                value,
+            },
+            None => Scoped::Missing(tries),
+        };
+    }
     for (i, key) in tries.iter().enumerate() {
         let Some(value) = found(key) else {
             continue;
@@ -399,9 +447,10 @@ pub fn scoped<T>(
 /// * `what`  - What it names, such as `parameter`, for the message.
 /// * `r`     - The reference.
 /// * `cur`   - The key of the SpaceSystem it is written in.
-/// * `tried` - The keys tried, as [`Scoped::Refused`] gives them: one
-///             SpaceSystem up from `cur` for each before the last; used
-///             only for `path-scope`.
+/// * `tried` - The keys tried, as [`Scoped::Refused`] gives them: for
+///             `path-scope`, one SpaceSystem up from `cur` for each before
+///             the last; for `absolute-path`, the key under each reading;
+///             unused for `name-scope`.
 /// * `key`   - The key of what it names.
 ///
 /// # Returns
@@ -410,8 +459,9 @@ pub fn scoped<T>(
 ///
 /// # Panics
 ///
-/// If `tag` isn't `name-scope` or `path-scope`, or is `path-scope` and
-/// `tried` is empty.
+/// If `tag` isn't `name-scope`, `path-scope` or `absolute-path`, or is
+/// `path-scope` and `tried` is empty, or `absolute-path` and `tried`
+/// doesn't hold two keys.
 pub fn scope_refusal(
     tag: &str,
     what: &str,
@@ -450,6 +500,27 @@ pub fn scope_refusal(
                      another doesn't (undefined 91)",
                     qname(cur),
                     qname(key)
+                ),
+            )
+        }
+        "absolute-path" => {
+            let [named, implied] = tried else {
+                panic!("absolute-path tries two keys, not {}", tried.len());
+            };
+            crate::resolve::rejection(
+                tag,
+                &where_,
+                &format!(
+                    "it is an absolute path, and XTCE doesn't say whether \
+                     the first name after / is a root SpaceSystem's or one \
+                     within the root (undefined 100): read the first way \
+                     it is {}, read the second way, from {}, the root of \
+                     its own document, it is {}, and the two don't name \
+                     the same thing; name it by a relative path, with .. \
+                     to go up, instead",
+                    qname(named),
+                    qname(&cur[..1]),
+                    qname(implied)
                 ),
             )
         }
@@ -2279,8 +2350,10 @@ impl<'a> Compiler<'a> {
 
     /// Resolves an XTCE name reference relative to a SpaceSystem.
     ///
-    /// Absolute paths start with `/` and the name of a document's root.
-    /// Relative paths may use `.` and `..`. An unqualified name is looked
+    /// Absolute paths start with `/`, and then the name of a document's
+    /// root or of a SpaceSystem within the root of `cur`'s tree, as
+    /// `--resolve-open absolute-path` says (undefined 100). Relative paths
+    /// may use `.` and `..`. An unqualified name is looked
     /// up from `cur` and then from each enclosing SpaceSystem, as
     /// `--resolve-open name-scope` says (contradictory 29); a relative path
     /// that doesn't start with `.` or `..` is too, as `--resolve-open
@@ -2352,7 +2425,8 @@ impl<'a> Compiler<'a> {
         };
         let name_scope = self.resolve.get("name-scope");
         let path_scope = self.resolve.get("path-scope");
-        match scoped(r, cur, name_scope, path_scope, found) {
+        let absolute = self.resolve.get("absolute-path");
+        match scoped(r, cur, name_scope, path_scope, absolute, found) {
             Scoped::Found(k) => return k,
             Scoped::Refused { tag, tried, value } => {
                 return crate::model::unsupported(scope_refusal(
@@ -2462,7 +2536,9 @@ impl<'a> Compiler<'a> {
             return Ok(());
         }
         let upward_paths = self.upward_paths();
-        for key in candidates_with(r, cur, upward_names, upward_paths) {
+        let absolute = self.resolve.get("absolute-path");
+        for key in candidates_with(r, cur, upward_names, upward_paths, absolute)
+        {
             // The steps that should be SpaceSystems: all but the last,
             // and the last too where a SpaceSystem is what is named.
             let n = if what == "SpaceSystem" {
@@ -2579,7 +2655,11 @@ impl<'a> Compiler<'a> {
         if self.resolve.is("parameter-set-ref", "reject") {
             return crate::resolve::rejected(
                 "parameter-set-ref",
-                &format!("parameter reference {} in {}", repr(ref_), qname(cur)),
+                &format!(
+                    "parameter reference {} in {}",
+                    repr(ref_),
+                    qname(cur)
+                ),
                 &format!(
                     "it finds {} only by way of the ParameterRef that \
                      includes it in SpaceSystem {}; XTCE doesn't say whether \

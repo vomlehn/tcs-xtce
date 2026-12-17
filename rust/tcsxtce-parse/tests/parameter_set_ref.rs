@@ -137,7 +137,7 @@ fn reject_refuses_a_name_found_only_through_a_parameter_ref() {
     assert!(got.contains("finds /Sat/B/X only by way"), "{got}");
     assert_rejected(&got);
     // So does the default of this version.
-    let opts = Options::current("");
+    let opts = Options::current("absolute-path:root-named");
     let got = try_compile_with(&[text.as_str()], &opts)
         .expect_err("refused")
         .to_string();
@@ -217,7 +217,8 @@ fn ignore_refuses_a_reference_that_names_nothing() {
 fn tcsxtce_0_ignores_a_parameter_ref() {
     // tcs-xtce 0 skipped a ParameterSet's ParameterRef.
     for pin in [
-        "name-scope:upward,parameter-set-ref:tcsxtce-0",
+        "name-scope:upward,absolute-path:root-named,\
+         parameter-set-ref:tcsxtce-0",
         "all:tcsxtce-0",
     ] {
         let opts = Options::current(pin);
