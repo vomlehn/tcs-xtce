@@ -3183,7 +3183,12 @@ Calibrators
    enumeration's value or a boolean as 1 or 0), as for a criterion; an
    absolute time only under ``--resolve-open time-operand:type-epoch``,
    and never a string, binary data, an array or an aggregate
-   (`undefined 56`_). Every
+   (`undefined 56`_). A ``ParameterInstanceRefOperand`` naming the
+   parameter being calibrated, with ``useCalibratedValue="false"``, is
+   its raw value, the value calibrated, as the schema says the raw value
+   is named (``MathOperationCalibratorType``); naming its calibrated
+   value, as ``useCalibratedValue`` does when it isn't given, is refused
+   as unsupported. Every
    operator is supported, with the operands from the bottom of the stack
    first:
 

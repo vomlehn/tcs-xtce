@@ -2586,8 +2586,14 @@ impl<'a> Compiler<'a> {
                 let xr = XRef::param(&r.ref_.value);
                 // A whole array or aggregate is found, for math_operand to
                 // refuse.
-                let (local, member, vt, name) =
-                    self.value_ref_whole(&xr, &r.path, scope, where_, None)?;
+                let (local, member, vt, name) = self.value_ref_whole(
+                    &xr,
+                    &r.path,
+                    scope,
+                    where_,
+                    None,
+                    "a MathAlgorithm's ParameterInstanceRefOperand naming",
+                )?;
                 if !holds(known, &local) {
                     return unsupported(format!(
                         "{where_}: input {name} is computed by the packet"

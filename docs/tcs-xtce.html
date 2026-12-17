@@ -3499,7 +3499,12 @@ another value of the packet decoded before this one (a number, an
 enumeration's value or a boolean as 1 or 0), as for a criterion; an
 absolute time only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-operand:type-epoch</span></tt>,
 and never a string, binary data, an array or an aggregate
-(<a class="reference external" href="xtce-issues.html#undefined-56">undefined 56</a>). Every
+(<a class="reference external" href="xtce-issues.html#undefined-56">undefined 56</a>). A <tt class="docutils literal">ParameterInstanceRefOperand</tt> naming the
+parameter being calibrated, with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, is
+its raw value, the value calibrated, as the schema says the raw value
+is named (<tt class="docutils literal">MathOperationCalibratorType</tt>); naming its calibrated
+value, as <tt class="docutils literal">useCalibratedValue</tt> does when it isn't given, is refused
+as unsupported. Every
 operator is supported, with the operands from the bottom of the stack
 first:</p>
 <ul class="simple">

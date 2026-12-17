@@ -232,3 +232,111 @@ fn a_checksum_field_is_an_operand_as_received() {
     let mut scratch = m.scratch();
     assert!(m.unpack(p, &[5, 6, 10], &mut scratch).is_err());
 }
+
+/// Gives a mission whose packet P holds X, Y and Z, each an 8-bit
+/// unsigned integer, where Y is calibrated by a MathOperationCalibrator
+/// computing 4 `operand` * 1 +.
+///
+/// # Arguments
+///
+/// * `operand` - The operand's XML.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn calibrated_y(operand: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><MathOperationCalibrator>{operand}
+            <ValueOperand>4</ValueOperand><Operator>*</Operator>
+            <ValueOperand>1</ValueOperand><Operator>+</Operator>
+            </MathOperationCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="X" parameterTypeRef="U8"/>
+          <Parameter name="Y" parameterTypeRef="F"/>
+          <Parameter name="Z" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y"/>
+          <ParameterRefEntry parameterRef="Z"/>
+        </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Y's own raw value as an operand.
+const RAW_Y: &str = r#"<ParameterInstanceRefOperand parameterRef="Y"
+    useCalibratedValue="false"/>"#;
+
+#[test]
+fn an_operand_naming_its_own_raw_value_is_the_value_calibrated() {
+    // Before, it was refused as a criterion or IncludeCondition referring
+    // forward; the schema's MathOperationCalibratorType says this is how
+    // the raw value is named.
+    let m = Mission::read_from_with(
+        numbered([calibrated_y(RAW_Y).as_bytes()]),
+        &Resolutions::parse(["calibrated-rounding:half-up"]).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let y = m.parameter(m.top(), "/Sat/Y").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &[9, 3, 7], &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert!(matches!(store.get(y), Some(Datum::Float(v)) if v == 13.0));
+    // A MathOperationCalibrator isn't inverted for encoding, whichever
+    // operand names the raw value.
+    let this = Mission::read_from_with(
+        numbered([calibrated_y("<ThisParameterOperand/>").as_bytes()]),
+        &Resolutions::parse([
+            "calibrated-rounding:half-up,calibrator-this:raw",
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let got = xtce::round_trip(&m, "/Sat/P", false, &[9, 3, 7]);
+    assert_eq!(got, xtce::round_trip(&this, "/Sat/P", false, &[9, 3, 7]));
+    assert!(got.unwrap_err().contains("cannot be inverted for encoding"));
+}
+
+#[test]
+fn an_operand_naming_its_own_calibrated_value_is_refused() {
+    // useCalibratedValue is true when it isn't given.
+    for attr in ["", r#" useCalibratedValue="true""#] {
+        let operand =
+            format!(r#"<ParameterInstanceRefOperand parameterRef="Y"{attr}/>"#);
+        let text = calibrated_y(&operand);
+        assert_unsupported(
+            &text,
+            "ParameterInstanceRefOperand naming the calibrated value of \
+             /Sat/Y, the parameter it calibrates",
+        );
+        assert_unsupported(&text, "give the operand useCalibratedValue");
+    }
+}
+
+#[test]
+fn an_operand_decoded_after_the_value_says_what_refers_forward() {
+    // Before, it was called a criterion or IncludeCondition.
+    let text = calibrated_y(
+        r#"<ParameterInstanceRefOperand parameterRef="Z"
+            useCalibratedValue="false"/>"#,
+    );
+    assert_unsupported(
+        &text,
+        "a MathOperationCalibrator's ParameterInstanceRefOperand naming \
+         /Sat/Z, which the packet decodes after it",
+    );
+    assert!(!xtce::unsupported(&text).contains("IncludeCondition"));
+}
