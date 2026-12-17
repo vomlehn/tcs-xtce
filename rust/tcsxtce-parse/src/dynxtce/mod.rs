@@ -26,7 +26,9 @@ pub use crate::model::{
     ParameterToSet, Percent, Position, Postfix, Reason, SetValue, Significance,
     Verifier, Window,
 };
-pub use wide::{from_big, from_le_bytes, to_big, WideInt, WIDE_BYTES};
+pub use wide::{
+    from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
+};
 
 pub use crate::packet::AlarmLevel;
 pub use crate::packet::{Derived, OutputError};

@@ -295,6 +295,33 @@ class DynamicTest(unittest.TestCase):
                                     "^no parameter X: looked for /Sat/Sub/X$"):
             m.parameter(sub, "X")
 
+    def test_a_value_outside_its_type_is_refused_when_set(self):
+        # X is unsigned, calibrated through y = x - 10: -1 would be raw 9,
+        # which decodes to another value.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="I" signed="false"'
+               b' sizeInBits="8"><IntegerDataEncoding sizeInBits="8">'
+               b"<DefaultCalibrator><PolynomialCalibrator>"
+               b'<Term coefficient="-10" exponent="0"/>'
+               b'<Term coefficient="1" exponent="1"/>'
+               b"</PolynomialCalibrator></DefaultCalibrator>"
+               b"</IntegerDataEncoding></IntegerParameterType>"
+               b"</ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="I"/></ParameterSet>'
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["calibrated-rounding:half-up"])
+        x = m.parameter(m.top, "/Sat/X")
+        store = m.store()
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/X: -1 is negative, but its type "
+                                    r"is unsigned: an unsigned 8-bit "
+                                    r'integer \(sizeInBits="8" '
+                                    r'signed="false"\) holds 0 to 255'):
+            store.set(x, -1)
+        store.set(x, 0)
+        self.assertEqual(store.get(x), 0)
+
     def test_an_issue_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'

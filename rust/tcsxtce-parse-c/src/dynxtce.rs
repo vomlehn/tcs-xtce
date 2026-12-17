@@ -269,8 +269,9 @@ pub struct xtce_dyn_result {
     pub error: i32,
     /// For `XTCE_DYN_ERROR_PACKET` and `XTCE_DYN_ERROR_SET_ENCODE`, what
     /// the runtime found: an `XTCE_PK_` code, or `XTCE_DYN_PACKET_UNSET`;
-    /// for `XTCE_DYN_ERROR_COPIES`, an `XTCE_DYN_COPIES_` code; 0 for the
-    /// others.
+    /// for `XTCE_DYN_ERROR_COPIES`, an `XTCE_DYN_COPIES_` code; for
+    /// `XTCE_DYN_ERROR_SET_RANGE`, 1 for a signed type, 0 for an unsigned
+    /// one; 0 for the others.
     pub packet: i32,
     /// The number the error carries, 0 if it carries none: the bytes a
     /// value needs (`SET_SHORT`), the scalars a type has (`SET_COUNT`),
@@ -278,8 +279,8 @@ pub struct xtce_dyn_result {
     /// names (`UNSUPPORTED`), the place of a name in the codec's list
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
     /// names, the other slot named, as its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`), or the criterion, as the mission numbers names
-    /// (`REQUIRES`).
+    /// (`COPIES`), the criterion, as the mission numbers names
+    /// (`REQUIRES`), or the type's `sizeInBits` (`SET_RANGE`).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -287,10 +288,12 @@ pub struct xtce_dyn_result {
     /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
     /// (`UNSUPPORTED`; `SIZE_MAX` for a value of a type), or the slot, as
     /// its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`, `COMPUTED`, `REQUIRES`); `SIZE_MAX` for none.
+    /// (`COPIES`, `COMPUTED`, `REQUIRES`, and `SET_RANGE` from
+    /// `xtce_dyn_store_set`); `SIZE_MAX` for none.
     pub at: usize,
-    /// For `XTCE_DYN_ERROR_REQUIRES`, what the value is: an
-    /// `XTCE_DYN_GOT_` code; `XTCE_DYN_GOT_NONE` for the others.
+    /// For `XTCE_DYN_ERROR_REQUIRES` and `XTCE_DYN_ERROR_SET_RANGE`, what
+    /// the value is: an `XTCE_DYN_GOT_` code; `XTCE_DYN_GOT_NONE` for the
+    /// others.
     pub got_kind: i32,
     /// The value, for `XTCE_DYN_GOT_INT` and `XTCE_DYN_GOT_BOOL` (0 or
     /// 1); 0 for the others.
@@ -530,6 +533,12 @@ pub const XTCE_DYN_ERROR_NO_STEP_ARGUMENT: i32 = 50;
 pub const XTCE_DYN_ERROR_NO_ALGORITHM_INPUT: i32 = 51;
 /// No issue of the `xtce_dyn_read_error` is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_ISSUE: i32 = 52;
+/// An integer is outside the values its type holds by the type's own
+/// `sizeInBits`, `n`, and `signed`, `packet` (1 signed, 0 unsigned): a
+/// calibrated integer type, or one held as text.  `got_i` is the value,
+/// `got_kind` being `XTCE_DYN_GOT_INT`, or `XTCE_DYN_GOT_NONE` for one an
+/// `int64_t` doesn't hold; from `xtce_dyn_store_set`, `at` is the slot.
+pub const XTCE_DYN_ERROR_SET_RANGE: i32 = 53;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -828,6 +837,26 @@ fn number(m: &Mission) -> u64 {
 ///
 /// The result.
 fn set_error(status: c_int, e: &SetError) -> xtce_dyn_result {
+    if let SetError::Range {
+        given,
+        bits,
+        signed,
+    } = e
+    {
+        let got = tcsxtce_parse::dynxtce::to_i128(given)
+            .and_then(|x| i64::try_from(x).ok());
+        let (got_kind, got_i) = match got {
+            Some(x) => (XTCE_DYN_GOT_INT, x),
+            None => (XTCE_DYN_GOT_NONE, 0),
+        };
+        return xtce_dyn_result {
+            n: *bits as usize,
+            packet: i32::from(*signed),
+            got_kind,
+            got_i,
+            ..fail(status, XTCE_DYN_ERROR_SET_RANGE)
+        };
+    }
     let (error, n, packet) = match e {
         SetError::Kind { want } => {
             let i = place(&SetError::WANTS, want);
@@ -877,6 +906,13 @@ fn set_error_of(r: &xtce_dyn_result) -> Option<SetError> {
         XTCE_DYN_ERROR_SET_COUNT => SetError::Count { want: r.n },
         XTCE_DYN_ERROR_SET_SHORT => SetError::Short { need: r.n },
         XTCE_DYN_ERROR_SET_ENCODE => SetError::Encode(packet_error(r.packet)?),
+        XTCE_DYN_ERROR_SET_RANGE if r.got_kind == XTCE_DYN_GOT_INT => {
+            SetError::Range {
+                given: tcsxtce_parse::dynxtce::from_i128(i128::from(r.got_i)),
+                bits: u32::try_from(r.n).ok()?,
+                signed: r.packet != 0,
+            }
+        }
         _ => return None,
     })
 }
@@ -1117,6 +1153,13 @@ fn describe(
 ) -> fmt::Result {
     let m = m.filter(|m| r.mission != 0 && number(m) == r.mission);
     let what = || LookupError::WHATS.get(r.n).copied().unwrap_or("name");
+    if r.error == XTCE_DYN_ERROR_SET_RANGE {
+        if let Some((m, slot)) =
+            m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?)))
+        {
+            write!(f, "{}: ", m.path_of_slot(slot))?;
+        }
+    }
     if let Some(e) = set_error_of(r) {
         return write!(f, "{e}");
     }
@@ -1228,6 +1271,14 @@ fn describe(
                 ),
             }
         }
+        // One too wide for the result to hold.
+        XTCE_DYN_ERROR_SET_RANGE => write!(
+            f,
+            "the integer given is outside the values a {} {}-bit integer \
+             holds",
+            if r.packet != 0 { "signed" } else { "unsigned" },
+            r.n
+        ),
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
             Some((_, t)) => f.write_str(t),
             None => write!(f, "unknown error {e}"),
@@ -4789,6 +4840,11 @@ fn put_value(
         };
         match r {
             Ok(()) => OK,
+            Err(e @ SetError::Range { .. }) => xtce_dyn_result {
+                mission: number(&m.m),
+                at: Mission::slot_raw(h).1,
+                ..set_error(XTCE_DYN_STATUS_SET, &e)
+            },
             Err(e) => set_error(XTCE_DYN_STATUS_SET, &e),
         }
     })

@@ -349,6 +349,26 @@ impl Mission {
         s
     }
 
+    /// Describes why a value couldn't be given to a slot, naming the
+    /// slot's path.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - What [`Store::set`] or [`Store::set_raw`] gave.
+    /// * `slot` - The slot the value was given for.
+    ///
+    /// # Returns
+    ///
+    /// The slot's path, then what the error says; only what it says for
+    /// another mission's slot.
+    pub fn describe_set(&self, e: &SetError, slot: SlotId) -> String {
+        if slot.mission == self.id {
+            format!("{}: {e}", self.path_of_slot(slot))
+        } else {
+            e.to_string()
+        }
+    }
+
     /// Writes what a packing or unpacking error says, naming its field,
     /// as [`Mission::describe`] gives it, without allocating.
     ///
@@ -811,6 +831,19 @@ pub enum SetError {
     },
     /// The runtime couldn't encode the value, and why.
     Encode(PacketError),
+    /// An integer is outside the values its type holds by the type's own
+    /// `sizeInBits` and `signed` attributes: a calibrated integer type,
+    /// whose engineering value they limit rather than its encoding's, or
+    /// one held as text. Such a value would be encoded as a raw value
+    /// that decodes to another value, or not at all.
+    Range {
+        /// The value given.
+        given: WideInt,
+        /// The type's `sizeInBits`.
+        bits: u32,
+        /// The type's `signed`.
+        signed: bool,
+    },
 }
 
 impl SetError {
@@ -848,7 +881,111 @@ impl fmt::Display for SetError {
                 write!(f, "the value needs {need} bytes")
             }
             SetError::Encode(e) => write!(f, "can't encode the value: {e}"),
+            SetError::Range {
+                given,
+                bits,
+                signed,
+            } => write_range(f, given, *bits, *signed),
         }
+    }
+}
+
+/// Writes what a [`SetError::Range`] says: the value given, the values
+/// its type holds, and why.
+///
+/// # Arguments
+///
+/// * `f`      - Where the text goes.
+/// * `given`  - The value given.
+/// * `bits`   - The type's `sizeInBits`.
+/// * `signed` - The type's `signed`.
+///
+/// # Returns
+///
+/// Ok.
+///
+/// # Errors
+///
+/// What writing to `f` gives.
+fn write_range(
+    f: &mut dyn fmt::Write,
+    given: &WideInt,
+    bits: u32,
+    signed: bool,
+) -> fmt::Result {
+    use crate::dynxtce::wide;
+    match (wide::to_i128(given), wide::to_u128(given)) {
+        (Some(v), _) => write!(f, "{v}")?,
+        (None, Some(u)) => write!(f, "{u}")?,
+        (None, None) => write!(f, "{}", wide::to_big(given))?,
+    }
+    let negative = given < &wide::from_i128(0);
+    let sign = if signed { "a signed" } else { "an unsigned" };
+    f.write_str(match (negative, signed) {
+        (true, false) => " is negative, but its type is unsigned",
+        (true, true) => " is less than its type holds",
+        (false, _) => " is more than its type holds",
+    })?;
+    write!(
+        f,
+        ": {sign} {bits}-bit integer (sizeInBits=\"{bits}\" \
+         signed=\"{signed}\") holds "
+    )?;
+    let bits = bits.clamp(1, 128);
+    if signed {
+        let hi = (u128::MAX >> (128 - bits + 1)) as i128;
+        write!(f, "{} to {hi}", -hi - 1)?;
+    } else {
+        write!(f, "0 to {}", u128::MAX >> (128 - bits))?;
+    }
+    f.write_str(
+        ". Give a value in that range, or widen the type in the XTCE \
+         document",
+    )
+}
+
+/// Checks an integer given for a calibrated integer type, or one held
+/// as text, against the values the type holds by its own `sizeInBits` and
+/// `signed` attributes.
+///
+/// # Arguments
+///
+/// * `vt`    - The slot's type.
+/// * `value` - The value given.
+///
+/// # Errors
+///
+/// Range, if the type doesn't hold the value.
+fn check_size(vt: &VType, value: Datum<'_>) -> Result<(), SetError> {
+    use crate::dynxtce::wide;
+    let Some((bits, signed)) = vt.eng.filter(|_| vt.kind == "int") else {
+        return Ok(());
+    };
+    let given = match value {
+        Datum::Int(i) => wide::from_i128(i),
+        Datum::UInt(u) => wide::from_u128(u),
+        Datum::Big(b) => *b,
+        _ => return Ok(()),
+    };
+    let bits = u32::try_from(bits).unwrap_or(u32::MAX);
+    let fits = match (wide::to_i128(&given), wide::to_u128(&given)) {
+        (Some(v), _) if signed => {
+            bits >= 128
+                || (-(1i128 << (bits - 1))..1i128 << (bits - 1)).contains(&v)
+        }
+        (Some(v), _) => v >= 0 && (bits >= 127 || v < 1i128 << bits),
+        // 2^127 or more.
+        (None, Some(_)) => !signed && bits >= 128,
+        (None, None) => false,
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(SetError::Range {
+            given,
+            bits,
+            signed,
+        })
     }
 }
 
@@ -1616,6 +1753,8 @@ pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 ///
 /// # Errors
 ///
+/// Range, if it is an integer outside the values a calibrated integer
+/// type, or one held as text, holds by its own `sizeInBits` and `signed`;
 /// OutOfRange, if it is outside the type's valid ranges, isn't one of
 /// an enumeration's values (unless `unlisted-enum:accept` was given), or
 /// is a string with fewer or more characters than its
@@ -1626,6 +1765,7 @@ pub(crate) fn check_datum(
     value: Datum<'_>,
     rules: interp::Rules,
 ) -> Result<(), SetError> {
+    check_size(vt, value)?;
     match value {
         Datum::Enum(x) => {
             if !rules.accept_unlisted
@@ -1781,6 +1921,9 @@ impl Store {
     /// # Errors
     ///
     /// Kind, if the value is of another kind than the slot's type;
+    /// Range, if it is an integer outside the values a calibrated integer
+    /// type, or one held as text, holds by its own `sizeInBits` and
+    /// `signed` attributes, such as a negative value of an unsigned one;
     /// OutOfRange, if it is outside the type's valid ranges, isn't one of
     /// an enumeration's values (unless `--resolve-open
     /// unlisted-enum:accept` was given), or is longer than the slot holds;
