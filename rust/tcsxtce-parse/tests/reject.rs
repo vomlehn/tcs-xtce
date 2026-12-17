@@ -105,6 +105,55 @@ fn size_tag_unit_rejects_a_tag_in_every_character_set() {
 }
 
 #[test]
+fn size_tag_unit_rejects_a_us_ascii_tag_in_a_fixed_size() {
+    // A LeadingSize inside a Fixed SizeInBits has the same question as
+    // one in a Variable (undefined 12), US-ASCII's too.
+    let fixed = |end: &str| {
+        format!(
+            r#"<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><SizeInBits><Fixed><FixedValue>40</FixedValue>
+            </Fixed>{end}</SizeInBits></StringDataEncoding>
+            </StringParameterType>"#
+        )
+    };
+    assert_rejects_types(
+        &fixed(r#"<LeadingSize sizeInBitsOfSizeTag="8"/>"#),
+        &fixed(""),
+        "size-tag-unit:reject",
+    );
+}
+
+#[test]
+fn size_tag_unit_rejects_a_us_ascii_tag_in_an_argument_type() {
+    // An argument's string has the same question as a parameter's
+    // (undefined 12), US-ASCII's too.
+    let go = |size: &str| {
+        mission(
+            "",
+            &format!(
+                r#"<ArgumentTypeSet>
+                <StringArgumentType name="T"><StringDataEncoding
+                  encoding="US-ASCII">{size}</StringDataEncoding>
+                </StringArgumentType></ArgumentTypeSet>
+                <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+                  <Argument name="X" argumentTypeRef="T"/></ArgumentList>
+                <CommandContainer name="GoC"><EntryList>
+                  <ArgumentRefEntry argumentRef="X"/>
+                </EntryList></CommandContainer></MetaCommand>
+                </MetaCommandSet>"#
+            ),
+        )
+    };
+    assert_rejects(
+        &go(r#"<Variable maxSizeInBits="128">
+            <LeadingSize sizeInBitsOfSizeTag="8"/></Variable>"#),
+        &go(r#"<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+            </SizeInBits>"#),
+        "size-tag-unit:reject",
+    );
+}
+
+#[test]
 fn string_size_includes_rejects_a_size_with_a_tag_or_terminator() {
     // Whether a string's sizes count its size tag or terminator
     // (undefined 12).
