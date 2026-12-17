@@ -1005,7 +1005,7 @@ pub struct Mission {
     /// The slots.
     slots: Vec<SlotEntry>,
     /// The digest of the documents.
-    digest: [u8; 16],
+    digest: [u8; crate::digest::DIGEST_SIZE],
     /// What the interpreter knows of the nodes, made once.
     plan: interp::Plan,
     /// Each slot's storage, as it starts.
@@ -2310,7 +2310,9 @@ impl Mission {
     ///
     /// Read, if a document's bytes aren't XML the digest takes, such as
     /// one with a DOCTYPE.
-    fn digest_of(docs: &[(DocumentName, Document)]) -> Result<[u8; 16], Error> {
+    fn digest_of(
+        docs: &[(DocumentName, Document)],
+    ) -> Result<[u8; crate::digest::DIGEST_SIZE], Error> {
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for (i, (name, d)) in docs.iter().enumerate() {
             let read = |e: crate::Error| Error::read(i, name, e);
@@ -2328,7 +2330,7 @@ impl Mission {
             .map_err(|e| Error::Read(Issue::new(e.to_string()).into()))
     }
 
-    /// Gives the mission's digest: the MD5 digest of what its documents
+    /// Gives the mission's digest: the SHA-256 digest of what its documents
     /// mean, which `xtce-digest` and every language's runtime compute the
     /// same, so that two programs can check that they were built from the
     /// same XTCE.
@@ -2336,7 +2338,7 @@ impl Mission {
     /// # Returns
     ///
     /// The digest.
-    pub fn digest(&self) -> [u8; 16] {
+    pub fn digest(&self) -> [u8; crate::digest::DIGEST_SIZE] {
         self.digest
     }
 

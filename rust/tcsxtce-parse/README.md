@@ -31,7 +31,7 @@ the packet runtime, and need not carry this crate.
   given their XTCE when they run, where generating code beforehand isn't
   possible. The same packets come out as from the definitions tcs-xtce
   generates.
-* Computes the MD5 digest of what a document, or a set of documents,
+* Computes the SHA-256 digest of what a document, or a set of documents,
   means (`digest`), which two programs compare to check that they were
   built from the same XTCE.
 

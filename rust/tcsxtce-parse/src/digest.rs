@@ -1,4 +1,4 @@
-//! An MD5 digest of what an XTCE document means.
+//! A SHA-256 digest of what an XTCE document means.
 //!
 //! Two programs that exchange packets were built from the same packet
 //! definitions if their XTCE documents have the same digest, so each can
@@ -23,8 +23,8 @@
 //! document whose includes are put in place first (by
 //! [`Document::read_at`](crate::Document::read_at)) has none.
 //! Computing the digest allocates memory, so do it at start-up, not in
-//! code that must not allocate.  It is the MD5 digest
-//! of this encoding of the root element ([`encoding`]):
+//! code that must not allocate.  It is the SHA-256 hash
+//! (FIPS 180-4) of this encoding of the root element ([`encoding`]):
 //!
 //! * an element is `E` followed by three fields: its name, its attributes
 //!   and its content;
@@ -48,8 +48,8 @@
 //! spaces.
 //!
 //! A mission whose definitions are split across several documents has one
-//! digest for the set ([`digest_set`], [`digest_files`]): the MD5 digest of
-//! the documents' encodings, sorted by their bytes and concatenated.  It
+//! digest for the set ([`digest_set`], [`digest_files`]): the SHA-256 hash
+//! of the documents' encodings, sorted by their bytes and concatenated.  It
 //! doesn't depend on the order the documents are given in, and the digest
 //! of a set of one document is that document's digest.
 
@@ -99,9 +99,13 @@ pub const UNORDERED: &[&str] = &[
     "PolynomialCalibrator",
 ];
 
+/// The bytes of a digest: a SHA-256 hash's 32.  In hex it is twice as
+/// many digits.
+pub const DIGEST_SIZE: usize = 32;
+
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 
-/// Computes the MD5 digest of the XTCE document `data`, as 16 bytes: what
+/// Computes the digest of the XTCE document `data`, as 32 bytes: what
 /// programs send each other to compare.
 ///
 /// # Arguments
@@ -116,11 +120,11 @@ const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 ///
 /// Fails, as [`encoding`] does, if the document is malformed or isn't
 /// one this module reads (see the module documentation).
-pub fn digest_bytes(data: &[u8]) -> Result<[u8; 16]> {
-    Ok(md5(&encoding(data)?))
+pub fn digest_bytes(data: &[u8]) -> Result<[u8; DIGEST_SIZE]> {
+    Ok(sha256(&encoding(data)?))
 }
 
-/// The MD5 digest of the XTCE document `data` (UTF-8 or UTF-16), in lowercase
+/// The digest of the XTCE document `data` (UTF-8 or UTF-16), in lowercase
 /// hex.
 pub fn digest(data: &[u8]) -> Result<String> {
     Ok(hex(&digest_bytes(data)?))
@@ -131,7 +135,7 @@ pub fn digest_string(text: &str) -> Result<String> {
     digest(text.as_bytes())
 }
 
-/// Computes the digest of the XTCE document in the file `path`, as 16
+/// Computes the digest of the XTCE document in the file `path`, as 32
 /// bytes.
 ///
 /// # Arguments
@@ -146,7 +150,7 @@ pub fn digest_string(text: &str) -> Result<String> {
 ///
 /// Fails with an error naming `path` if the file can't be read, and
 /// as [`digest_bytes`] does on its contents.
-pub fn digest_file_bytes(path: impl AsRef<Path>) -> Result<[u8; 16]> {
+pub fn digest_file_bytes(path: impl AsRef<Path>) -> Result<[u8; DIGEST_SIZE]> {
     let path = path.as_ref();
     let data = std::fs::read(path)
         .map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
@@ -158,8 +162,8 @@ pub fn digest_file(path: impl AsRef<Path>) -> Result<String> {
     Ok(hex(&digest_file_bytes(path)?))
 }
 
-/// Computes the MD5 digest of the set of XTCE documents `documents` (each
-/// UTF-8 or UTF-16), as 16 bytes.
+/// Computes the digest of the set of XTCE documents `documents` (each
+/// UTF-8 or UTF-16), as 32 bytes.
 ///
 /// # Arguments
 ///
@@ -172,13 +176,15 @@ pub fn digest_file(path: impl AsRef<Path>) -> Result<String> {
 /// # Errors
 ///
 /// Fails, as [`encoding`] does, on the first document it can't read.
-pub fn digest_set_bytes<D: AsRef<[u8]>>(documents: &[D]) -> Result<[u8; 16]> {
+pub fn digest_set_bytes<D: AsRef<[u8]>>(
+    documents: &[D],
+) -> Result<[u8; DIGEST_SIZE]> {
     let mut codes = documents
         .iter()
         .map(|d| encoding(d.as_ref()))
         .collect::<Result<Vec<_>>>()?;
     codes.sort();
-    Ok(md5(&codes.concat()))
+    Ok(sha256(&codes.concat()))
 }
 
 /// The digest of the set of XTCE documents `documents`, in lowercase hex.
@@ -187,7 +193,7 @@ pub fn digest_set<D: AsRef<[u8]>>(documents: &[D]) -> Result<String> {
 }
 
 /// Computes the digest of the set of XTCE documents in the files `paths`,
-/// as 16 bytes.
+/// as 32 bytes.
 ///
 /// # Arguments
 ///
@@ -201,7 +207,9 @@ pub fn digest_set<D: AsRef<[u8]>>(documents: &[D]) -> Result<String> {
 ///
 /// Fails with an error naming the first file that can't be read, and
 /// as [`digest_set_bytes`] does on their contents.
-pub fn digest_files_bytes<P: AsRef<Path>>(paths: &[P]) -> Result<[u8; 16]> {
+pub fn digest_files_bytes<P: AsRef<Path>>(
+    paths: &[P],
+) -> Result<[u8; DIGEST_SIZE]> {
     let documents = paths
         .iter()
         .map(|p| {
@@ -247,13 +255,13 @@ pub fn checked_digest(data: &[u8]) -> Result<String> {
     digest(data)
 }
 
-/// 16 bytes as lowercase hex.
-pub fn hex(d: &[u8; 16]) -> String {
+/// A digest's 32 bytes as lowercase hex: 64 digits.
+pub fn hex(d: &[u8; DIGEST_SIZE]) -> String {
     d.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Computes the canonical encoding of the XTCE document `data`, whose MD5
-/// digest is its digest.
+/// Computes the canonical encoding of the XTCE document `data`, whose SHA-256
+/// hash is its digest.
 ///
 /// # Arguments
 ///
@@ -468,77 +476,19 @@ fn flush(text: &mut String, items: &mut Vec<Vec<u8>>) {
     text.clear();
 }
 
-// --- MD5 (RFC 1321) ----------------------------------------------------------
-
-/// Computes the MD5 digest of `data`.
+/// Computes the SHA-256 hash of `data`, as FIPS 180-4 defines it, with the
+/// RustCrypto `sha2` crate, which allocates nothing.
 ///
 /// # Arguments
 ///
-/// * `data` - The bytes to digest.
+/// * `data` - The bytes to hash.
 ///
 /// # Returns
 ///
-/// The digest, 16 bytes.
-pub fn md5(data: &[u8]) -> [u8; 16] {
-    const S: [u32; 64] = [
-        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14,
-        20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16,
-        23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10,
-        15, 21, 6, 10, 15, 21,
-    ];
-    // K[i] = floor(abs(sin(i + 1)) * 2^32), written out so the result
-    // doesn't depend on a math library.
-    const K: [u32; 64] = [
-        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a,
-        0xa8304613, 0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be,
-        0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340,
-        0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
-        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8,
-        0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c,
-        0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
-        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
-        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
-        0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1,
-        0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
-    ];
-    let mut msg = data.to_vec();
-    let bits = (data.len() as u64).wrapping_mul(8);
-    msg.push(0x80);
-    while msg.len() % 64 != 56 {
-        msg.push(0);
-    }
-    msg.extend_from_slice(&bits.to_le_bytes());
-    let (mut a0, mut b0, mut c0, mut d0) =
-        (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
-    for chunk in msg.chunks(64) {
-        let m: Vec<u32> = chunk
-            .chunks(4)
-            .map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
-            .collect();
-        let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
-        for i in 0..64 {
-            let (f, g) = match i / 16 {
-                0 => ((b & c) | (!b & d), i),
-                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
-                2 => (b ^ c ^ d, (3 * i + 5) % 16),
-                _ => (c ^ (b | !d), (7 * i) % 16),
-            };
-            let f = f.wrapping_add(a).wrapping_add(K[i]).wrapping_add(m[g]);
-            a = d;
-            d = c;
-            c = b;
-            b = b.wrapping_add(f.rotate_left(S[i]));
-        }
-        a0 = a0.wrapping_add(a);
-        b0 = b0.wrapping_add(b);
-        c0 = c0.wrapping_add(c);
-        d0 = d0.wrapping_add(d);
-    }
-    let mut out = [0u8; 16];
-    for (i, v) in [a0, b0, c0, d0].iter().enumerate() {
-        out[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
-    }
-    out
+/// The hash, [`DIGEST_SIZE`] bytes.
+pub fn sha256(data: &[u8]) -> [u8; DIGEST_SIZE] {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(data).into()
 }
 
 #[cfg(test)]
@@ -546,13 +496,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn md5_matches_rfc_1321() {
-        assert_eq!(hex(&md5(b"")), "d41d8cd98f00b204e9800998ecf8427e");
-        assert_eq!(hex(&md5(b"abc")), "900150983cd24fb0d6963f7d28e17f72");
+    fn sha256_matches_fips_180_4() {
+        // FIPS 180-4's SHA-256 examples, of one block and of two.
         assert_eq!(
-            hex(&md5(b"12345678901234567890123456789012345678901234567890\
-                       123456789012345678901234567890")),
-            "57edf4a22be3c955ac49da2e2107b67a"
+            hex(&sha256(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            hex(&sha256(
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+            )),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        // The empty message, from NIST's SHA-256 test vectors.
+        assert_eq!(
+            hex(&sha256(b"")),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
     }
 
@@ -577,7 +536,7 @@ mod tests {
         both.extend(encoding(a.as_bytes()).unwrap());
         assert_eq!(digest_set(&[a]).unwrap(), digest_string(a).unwrap());
         assert_eq!(digest_set(&[b, a]).unwrap(), digest_set(&[a, b]).unwrap());
-        assert_ne!(digest_set(&[a, b]).unwrap(), hex(&md5(&both)));
+        assert_ne!(digest_set(&[a, b]).unwrap(), hex(&sha256(&both)));
         assert!(digest_set(&[a, "<other/>"]).is_err());
     }
 

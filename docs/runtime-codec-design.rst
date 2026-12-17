@@ -643,7 +643,7 @@ The interface
         pub fn field_name(&self, e: &CodecError) -> &str;
         pub fn describe(&self, e: &RunError) -> String;
         pub fn unbounded(&self) -> &[SlotId];
-        pub fn digest(&self) -> [u8; 16];
+        pub fn digest(&self) -> [u8; 32];
 
         // Make storage
         pub fn store(&self) -> Store;

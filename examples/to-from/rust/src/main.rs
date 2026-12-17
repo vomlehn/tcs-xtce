@@ -21,7 +21,7 @@ use std::io::{self, Read, Write};
 use std::process;
 
 use tcsxtce::packet::{Codec, Packet};
-use tcsxtce_parse::digest::{digest_file_bytes, hex};
+use tcsxtce_parse::digest::{digest_file_bytes, hex, DIGEST_SIZE};
 use to_from::Word;
 
 const LOREM_IPSUM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing \
@@ -32,9 +32,8 @@ const LOREM_IPSUM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing \
     sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt \
     mollit anim id est laborum.";
 
-/// The XTCE file that describes a `Word`, and the size of its digest.
+/// The XTCE file that describes a `Word`.
 const XTCE: &str = "to_from.xtce";
-const DIGEST_BYTES: usize = 16;
 
 /// The size of a `Word`'s size tag: 32 bits, most significant byte first,
 /// as `to_from.xtce` gives it.
@@ -109,7 +108,7 @@ fn read() {
 
     // The writer's digest must be the digest of this program's XTCE file:
     // then both read and write a Word the same way.
-    let mut theirs = [0u8; DIGEST_BYTES];
+    let mut theirs = [0u8; DIGEST_SIZE];
     if !read_all(&mut input, &mut theirs, "the writer's XTCE digest") {
         fail("input ended before the writer's XTCE digest");
     }

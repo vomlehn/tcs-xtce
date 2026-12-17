@@ -4235,7 +4235,7 @@ typedef struct xtce_parse_error {
 
 /* --- digests ----------------------------------------------------------- */
 
-/* An MD5 digest of what an XTCE document means.  Two programs that
+/* A SHA-256 digest of what an XTCE document means.  Two programs that
  * exchange packets were built from the same packet definitions if their
  * XTCE documents have the same digest, so each can send the other its
  * digest and compare, rather than describing the data in every message.
@@ -4251,8 +4251,8 @@ typedef struct xtce_parse_error {
  * root element other than SpaceSystem.
  *
  * A mission whose definitions are split across several documents has one
- * digest for the set (xtce_digest_set, xtce_digest_files): the MD5 digest
- * of the documents' encodings, sorted by their bytes and concatenated.  It
+ * digest for the set (xtce_digest_set, xtce_digest_files): the SHA-256
+ * hash of the documents' encodings, sorted by their bytes and concatenated.  It
  * doesn't depend on the order the documents are given in, and the digest
  * of a set of one document is that document's digest.
  *
@@ -4262,9 +4262,9 @@ typedef struct xtce_parse_error {
  * of threads may compute digests at once. */
 
 /* The bytes of a digest. */
-#define XTCE_DIGEST_SIZE 16
-/* The size of a digest in hex: 32 hex digits and a NUL. */
-#define XTCE_DIGEST_HEX_SIZE 33
+#define XTCE_DIGEST_SIZE 32
+/* The size of a digest in hex: 64 hex digits and a NUL. */
+#define XTCE_DIGEST_HEX_SIZE 65
 
 /* Documents the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -4284,26 +4284,26 @@ typedef struct xtce_strings_ref {
 	size_t len;
 } xtce_strings_ref;
 
-/** Computes the MD5 digest of bytes; called as (data, len, out), where
- * `data` may be NULL when `len` is 0.
+/** Computes the SHA-256 hash (FIPS 180-4) of bytes; called as (data,
+ * len, out), where `data` may be NULL when `len` is 0.
  *
  * @param data  The bytes.
- * @param out   Filled in with the 16 bytes of the digest. */
-void xtce_md5(xtce_bytes_ref data, xtce_bytes_mut out);
-#define xtce_md5(data, len, out)                                          \
-	xtce_md5(XTCE_REF0((const void*)(data), (len)),                  \
-		 XTCE_MUT((out), XTCE_DIGEST_SIZE))
+ * @param out   Filled in with the 32 bytes of the hash. */
+void xtce_sha256(xtce_bytes_ref data, xtce_bytes_mut out);
+#define xtce_sha256(data, len, out)                                       \
+	xtce_sha256(XTCE_REF0((const void*)(data), (len)),               \
+		    XTCE_MUT((out), XTCE_DIGEST_SIZE))
 
 /** Writes a digest as lowercase hex; called as (d, hex).
  *
- * @param d    The 16 bytes of the digest.
- * @param hex  Filled in with 32 hex digits and a NUL. */
+ * @param d    The 32 bytes of the digest.
+ * @param hex  Filled in with 64 hex digits and a NUL. */
 void xtce_digest_hex(xtce_bytes_ref d, xtce_bytes_mut hex);
 #define xtce_digest_hex(d, hex)                                           \
 	xtce_digest_hex(XTCE_REF((d), XTCE_DIGEST_SIZE),                 \
 			XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE))
 
-/** Computes the digest of an XTCE document, as 16 bytes: what programs
+/** Computes the digest of an XTCE document, as 32 bytes: what programs
  * send each other to compare; called as (data, len, out, err).
  *
  * @param data  The document.
@@ -4321,7 +4321,7 @@ int xtce_digest_bytes(xtce_bytes_ref data, xtce_bytes_mut out,
  * (data, len, hex, err).
  *
  * @param data  The document.
- * @param hex   Filled in with 32 hex digits and a NUL.
+ * @param hex   Filled in with 64 hex digits and a NUL.
  * @param err   Filled in on failure; may be NULL.
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
@@ -4335,7 +4335,7 @@ int xtce_digest(xtce_bytes_ref data, xtce_bytes_mut hex,
  * lowercase hex; called as (text, hex, err).
  *
  * @param text  The document, NUL-terminated.
- * @param hex   Filled in with 32 hex digits and a NUL.
+ * @param hex   Filled in with 64 hex digits and a NUL.
  * @param err   Filled in on failure; may be NULL.
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
@@ -4345,7 +4345,7 @@ int xtce_digest_string(const char* text, xtce_bytes_mut hex,
 	xtce_digest_string((text), XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE),\
 			   (err))
 
-/** Computes the digest of the XTCE document in a file, as 16 bytes;
+/** Computes the digest of the XTCE document in a file, as 32 bytes;
  * called as (path, out, err).
  *
  * @param path  The file's name.
@@ -4363,7 +4363,7 @@ int xtce_digest_file_bytes(const char* path, xtce_bytes_mut out,
  * called as (path, hex, err).
  *
  * @param path  The file's name.
- * @param hex   Filled in with 32 hex digits and a NUL.
+ * @param hex   Filled in with 64 hex digits and a NUL.
  * @param err   Filled in on failure; may be NULL.
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
@@ -4373,7 +4373,7 @@ int xtce_digest_file(const char* path, xtce_bytes_mut hex,
 	xtce_digest_file((path), XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE),  \
 			 (err))
 
-/** Computes the digest of a set of XTCE documents, as 16 bytes; called as
+/** Computes the digest of a set of XTCE documents, as 32 bytes; called as
  * (docs, n, out, err), where `docs` points to `n` xtce_bytes_ref, which
  * XTCE_REF makes.
  *
@@ -4393,7 +4393,7 @@ int xtce_digest_set_bytes(xtce_bytes_refs docs, xtce_bytes_mut out,
  * called as (docs, n, hex, err), as xtce_digest_set_bytes is.
  *
  * @param docs  The documents, in any order.
- * @param hex   Filled in with 32 hex digits and a NUL.
+ * @param hex   Filled in with 64 hex digits and a NUL.
  * @param err   Filled in on failure; may be NULL.
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
@@ -4403,7 +4403,7 @@ int xtce_digest_set(xtce_bytes_refs docs, xtce_bytes_mut hex,
 	xtce_digest_set(XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),  \
 			XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
 
-/** Computes the digest of the set of XTCE documents in some files, as 16
+/** Computes the digest of the set of XTCE documents in some files, as 32
  * bytes; called as (paths, n, out, err).
  *
  * @param paths  The files' names, in any order.
@@ -4422,7 +4422,7 @@ int xtce_digest_files_bytes(xtce_strings_ref paths, xtce_bytes_mut out,
  * lowercase hex; called as (paths, n, hex, err).
  *
  * @param paths  The files' names, in any order.
- * @param hex    Filled in with 32 hex digits and a NUL.
+ * @param hex    Filled in with 64 hex digits and a NUL.
  * @param err    Filled in on failure; may be NULL.
  * @return       XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *               *err. */
@@ -4432,8 +4432,8 @@ int xtce_digest_files(xtce_strings_ref paths, xtce_bytes_mut hex,
 	xtce_digest_files(XTCE_LIT_(xtce_strings_ref, (paths), (size_t)(n)),\
 			  XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
 
-/** Computes the canonical encoding of an XTCE document, whose MD5 digest
- * is its digest, copying as much of it as fits; called as (data, len, out,
+/** Computes the canonical encoding of an XTCE document, whose SHA-256
+ * hash is its digest, copying as much of it as fits; called as (data, len, out,
  * cap, total, err), where `out` may be NULL when `cap` is 0.
  *
  * @param data   The document.
@@ -12950,10 +12950,10 @@ void xtce_dyn_mission_free(xtce_dyn_mission* m);
 /** Gives a mission's digest, as xtce-digest computes it.
  *
  * @param m    The mission.
- * @param out  Where its 16 bytes go. */
+ * @param out  Where its XTCE_DIGEST_SIZE bytes go. */
 void xtce_dyn_mission_digest(const xtce_dyn_mission* m, xtce_bytes_mut out);
 #define xtce_dyn_mission_digest(m, out) \
-	xtce_dyn_mission_digest((m), XTCE_MUT(out, 16))
+	xtce_dyn_mission_digest((m), XTCE_MUT(out, XTCE_DIGEST_SIZE))
 
 /** Gives the mission's top SpaceSystem.
  *
@@ -16498,9 +16498,9 @@ public:
 
 	/** Gives the mission's digest, as xtce-digest computes it.
 	 *
-	 * @return  Its 16 bytes. */
-	std::array<std::uint8_t, 16> digest() const noexcept {
-		std::array<std::uint8_t, 16> d{};
+	 * @return  Its XTCE_DIGEST_SIZE bytes. */
+	std::array<std::uint8_t, XTCE_DIGEST_SIZE> digest() const noexcept {
+		std::array<std::uint8_t, XTCE_DIGEST_SIZE> d{};
 		xtce_dyn_mission_digest(get(), d.data());
 		return d;
 	}

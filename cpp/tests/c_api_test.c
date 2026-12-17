@@ -1,5 +1,6 @@
 /* Exercises libtcsxtce-parse's C interface to the XTCE tree: read,
- * inspect, change, write, compare, and the errors of each. */
+ * inspect, change, write, compare, and the errors of each; and the hash
+ * under the digest. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,6 +124,19 @@ static void errors(void) {
 	CHECK(strstr(err.message, "/nonexistent.xtce") != NULL);
 }
 
+/** Checks the hash under the digest against FIPS 180-4's SHA-256 example
+ * of one block, "abc", and the digest's sizes. */
+static void sha256(void) {
+	uint8_t h[XTCE_DIGEST_SIZE];
+	char hex[XTCE_DIGEST_HEX_SIZE];
+	CHECK(XTCE_DIGEST_SIZE == 32);
+	CHECK(XTCE_DIGEST_HEX_SIZE == 65);
+	xtce_sha256("abc", 3, h);
+	xtce_digest_hex(h, hex);
+	CHECK(strcmp(hex, "ba7816bf8f01cfea414140de5dae2223"
+		      "b00361a396177a9cb410ff61f20015ad") == 0);
+}
+
 /** Runs the checks, exiting with status 1 at the first that fails.
  *
  * @return  0 when every check passes. */
@@ -133,6 +147,7 @@ int main(void) {
 	read_change_write();
 	own_tree();
 	errors();
+	sha256();
 	puts("c_api_test: ok");
 	return 0;
 }

@@ -1,187 +1,187 @@
 yamcs/BogusSAT-1.xml: schema invalid; rejected by the binding
-  digest bb3f0aa70d79e61213b48a0dd5e04769
+  digest c6ad032d0a4ef55dc3882f3c6556b1cb7b7ad94155edabf971c30fe069a9062d
 yamcs/BogusSAT-2.xml: schema invalid; rejected by the binding
-  digest da4c0fa02dac76749bb8f5abc316751a
+  digest 260522980cbc20bc30cc7cf1d9d7d73294a8b5dce5745326fd03421745461e05
 yamcs/VariableBinary.xml: schema valid; loaded by the binding
   not compiled: 89:4: meta-command /VariableBinaryTest/Command1: data is binary data of size -1, which --resolve-open negative-size:rest-of-packet reads as the rest of the packet, but an entry follows it: make it the packet's last entry, or give it a size
-  digest 5202e1a10e6c6019564ec93ef3453cf8
+  digest 32c245c29e13ad55f65fa3c8e8cdb3a6d0acd55a4b499738dd37f135508eafd4
 yamcs/a1.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
-  digest 05e642a7244c06705dbc8da64c1e6e8a
+  digest 0fb2efe1f0caa265d93b36768fa21da2c9016363297af9bdffc8d0791985cc0b
 yamcs/a2.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
-  digest c5f0036f64ff95f593fcf55c10e4145b
+  digest aa0c6dae0bf23f349ac25ee08187d2a7b75760ec9e393468a8818adb88cf5fc3
 yamcs/arg-locations.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
-  digest 2c1e49e2dc1a09fcfd52986e41533d7b
+  digest dd61f06c9a7be5ab61e23029f7b6686e4db69c4b22aaa917e67658298df631f3
 yamcs/array-arg.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
-  digest db63d2ac9e4f6475456c7f956c48fa43
+  digest 5808891066e8f3bf3844df02bb64302984d90c578a3d390c429c89527a3b5c08
 yamcs/array-in-array-arg.xml: schema valid; loaded by the binding
   0 packets, 1 not supported
     unsupported: 54:13: /ArrayInArrayArgTest/cmd1: type /ArrayInArrayArgTest/aggr_type: member inner_array is of array type /ArrayInArrayArgTest/inner_array, which the schema allows but MemberType's documentation says is "not supported" (contradictory 77): make the member not an array, or give --resolve-open aggregate-array:allow or --match-implementation aggregate-array:yamcs to lay it out packed, as Yamcs does. XTCE leaves how to read this open; --resolve-open aggregate-array:reject rejects it: change the document, or give aggregate-array its other resolution, allow
-  digest 0e619e214ae176428e20314d56278a5c
+  digest d8473b158baf06c55ca45d64fc9f0e61376cc5d5f1754f6db5f6a62ea1bff958
 yamcs/array-tm.xml: schema valid; loaded by the binding
   4 packets, 0 not supported
-  digest 15c3f57998b3b0e13cd1a0f46d6de508
+  digest 65b70b9659727395fc63b0a59f8cf896cf3aba5b6f740f1b4ba8731850939ccd
 yamcs/b.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
-  digest eaeaf8e407e5c200eb1c01b27a13b836
+  digest 240a36b6acd5d1c2bc0e31741666202429ab8874711a9cdedeb417707c36a608
 yamcs/booleans.xml: schema valid; loaded by the binding
   4 packets, 0 not supported
-  digest 67749fd5f2f4420d4d862cf86ae870c0
+  digest dbbe204d183e799b749632328eaaa367db5ff7852f71fec70c0cba5afa9e4b46
 yamcs/ccsds-green-book.xml: schema invalid; rejected by the binding
-  digest 3394e6935b006a927780006ac08fd0bc
+  digest 6662df60d1956294d9927174f25d79878e2f010661ce05ac687e7ed9f55ee34f
 yamcs/container-entry.xml: schema invalid (facets only); rejected by the binding
-  digest b1ef9b15ff10fb93de6c899532d7378a
+  digest 6ada6c523ec970db3e1a00fb8b7e6a83a60b0fa97ba8f20e5aa6a14684b91d30
 yamcs/embedded-tc.xml: schema valid; loaded by the binding
   2 packets, 2 not supported
     unsupported: 73:4: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
     unsupported: 113:4: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
-  digest 54fa721a8c5b8f84f8a1f1fba2e83703
+  digest d9ff04a20104ef43c60f22398d2ed56851bb25a77108ea22eb8699da6607494c
 yamcs/empty-match-criteria.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
-  digest 32d35128ba15e823f67a9c0984d2302a
+  digest f0aaa7a0199b561dc2706e6b0527930a204559ddc1726d878eea2ed8933416b2
 yamcs/enum-arg.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
-  digest 2e09ba15413087ac27bdb167e793ea86
+  digest b1385486dc01271bef5f5ed80c65846a52fa593dd2f35fcd2b6db8eba56ec472
 yamcs/ref-xtce.xml: schema invalid; rejected by the binding
-  digest 8520442fad4876228a50d34dcf4568fb
+  digest 6e4ed85ed4c61b4515d804d832679bf8ab9e27979a67d856b4a360107ff9d28e
 yamcs/refsolver1.xml: schema valid; loaded by the binding
   with refsolver3.xml, refsolver2.xml
   0 packets, 0 not supported
-  digest 1ff30bb773b6adc83203cbc12af39814
+  digest c410058c932f1c11f98424c6e38e6888248679b66a4f8ddf6f47a7b0160eb6fc
 yamcs/refsolver2.xml: schema valid; loaded by the binding
   with refsolver3.xml
   0 packets, 0 not supported
-  digest 5108351672d0a7da326d859f827b300c
+  digest e635ff4e39473b2482de96ac64cd6583fa113f26f1156166a9ef55b2facab219
 yamcs/refsolver3.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
-  digest 93b25335dd27b35ec8b947814009786c
+  digest 94d28a882ab9321bbfef81142a0b73adf0521fe3182eabf5bb6d7e69be1e3529
 yamcs/strings-cmd.xml: schema valid; loaded by the binding
   4 packets, 2 not supported
     unsupported: 125:4: /StringsCmd/command3: type /StringsCmd/string3: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
     unsupported: 153:4: /StringsCmd/command5: type /StringsCmd/string5: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-  digest ff23a09fefa83eff320e82e722b31b53
+  digest 620b0899413dc13fc6cd318c779337f794b21e902b8b92abc8686114e127ad86
 yamcs/strings-tm.xml: schema invalid; rejected by the binding
-  digest 268da767ca1b981a0422dc5693a5eb3d
+  digest fee21ce3ff9ae96fbc09d499c5c0654cd6bb87d6fa29c92c2d9400798dc4c930
 yamcs/test_float_add_js.xml: schema invalid; rejected by the binding
-  digest 393b70b40d66ffef3eb5fb788f85d872
+  digest 3ad4052ee9491f76ee120d8b103058b162d103a627e8af00e659a8f83a174cc3
 xtcetools/BogusSAT-2.xml: schema invalid; rejected by the binding
-  digest 0815c3843111c49bd96f7ac85bb1d777
+  digest 771099bf556a35d8c86cae6f5d361c2b86b584bc2c9c76788f9f350f97de647d
 xtcetools/ccsds_sana_registrations_scid.xml: schema invalid; rejected by the binding
   digest error
 xtcetools/Diagnostic_Log_Packets.xml: schema valid; loaded by the binding
   3 packets, 0 not supported
-  digest 0e2165422143c20cae1344e482a49f16
+  digest 613f616a2eb7ee351daf8bd648402f7a83ba1eb1b31668eef2e15fd11b45a583
 xtcetools/GovSat_2_0_1.xml: schema invalid; rejected by the binding
-  digest 8f08b46e1af0b99a56fc074007bfadfd
+  digest 47c0fdf861cc4b06c8d395442d2c396d6579b3db08dad666a53163535e36d622
 xtcetools/BogusSAT-1-Bad.xml: schema invalid; rejected by the binding
-  digest d8f592b50e45a88726db6b6faaf16546
+  digest 7258499388f135a54bd60c4ee4753cc668cac8859efb1617a0d5a66d9e2077b5
 xtcetools/BogusSAT-1.xml: schema invalid; rejected by the binding
-  digest af3089575c0ce062d27411ce23fe6528
+  digest 5ab0689ba0ef834b900b0d2924c009f07c0275b168dc6e2d86c905fd9d1a13b6
 xtcetools/UnitTest-BadAttr.xml: schema invalid; rejected by the binding
-  digest 4f75f5dc040cf63c508c4842617ea36f
+  digest 1903246dee0d5769371975b084551aaf52d6d630b6258501731b45fee767e5a2
 xtcetools/UnitTest-BadForm.xml: schema invalid; rejected by the binding
   digest error
 xtcetools/UnitTest-Convert-DefNS.xml: schema invalid; rejected by the binding
-  digest 868987f9e7479c92789f02923147836c
+  digest 44bc26740b3f33bcd83dc6d48fdeff7c860a11e1db1912423a3997143efcd2c4
 xtcetools/UnitTest-Convert-NS.xml: schema invalid; rejected by the binding
-  digest 868987f9e7479c92789f02923147836c
+  digest 44bc26740b3f33bcd83dc6d48fdeff7c860a11e1db1912423a3997143efcd2c4
 xtcetools/UnitTests.xml: schema invalid; rejected by the binding
-  digest d8da0089d63dbc83c07df665a81244f5
+  digest a872c8c939329cfa5e01a3fc6da9b3bac0085ea2992f294bfe36027de70101e6
 yamcs-examples/pus-dt.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
-  digest df682ff1dfa3bb010bccdfd178890118
+  digest e70c9b8633c8340589c8042ee401f079747da86e3c4a7de8974da54ff11304db
 yamcs-examples/pus-landing.xml: schema invalid; rejected by the binding
-  digest 692b1413f8e6464b3ae6a14805aac56c
+  digest 211872bd114867537fb227ef544e958fa06e099c7dc538f006cb7edd30478ef6
 yamcs-examples/pus-xtce-verif.xml: schema valid; loaded by the binding
   with pus-dt.xml
   9 packets, 0 not supported
-  digest 39b703e4178618851e55548f68a51fa0
+  digest 0b43810ae3b50c78ec1e68435aeccaa846db59067d322c30e2483f5eba0fe443
 yamcs-examples/pus.xml: schema valid; loaded by the binding
   with pus-dt.xml
   9 packets, 0 not supported
-  digest 8d9e89731c42b37a9b7bda42df99298b
+  digest 87e58f9863feda582cabaa36934f1593bab1473828bafc90c971caec9b85171a
 yamcs-examples/pus5.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   13 packets, 1 not supported
     unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-  digest 120787fc48c0885faaa90cdb5027fbae
+  digest edf838fb92e743fb58cae54231b29e94b552e5ba4188daa0a0389a9411d1b65d
 yamcs-examples/pus11.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   38 packets, 1 not supported
     unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
-  digest f2ebc28f0b05eeba9d791d0f1a77d8d1
+  digest 297798236378a57ecbd28a9e628d6c8984f1c588f97d9ff466d8bd7f6dd7ba78
 yamcs-examples/pus17.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   12 packets, 0 not supported
-  digest 3ff642d0627b85f986f1724b4a4fb453
+  digest bb517e0185f2c3f37d673ff7df5b533df448b399f66fed388de131f40b59aa2d
 yamcs-examples/pus19.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml, pus5.xml
   22 packets, 2 not supported
     unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
     unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
-  digest 8719ead36d09565f8a7b3f19557c205a
+  digest f2e15115082908b0919740e9e8d93ea051527268c4a0b939d342633498a65561
 yamcs-examples/pus20.xml: schema valid; loaded by the binding
   not compiled: 32:4: unresolved meta-command reference '/PUS/pus-tc' in /PUS20
-  digest a07f5d808a077fd76a0c310321eb65fc
+  digest 6003609ad7b35f4983f8e42b2d99191c95876fdd7d570421cc53ad57f1727854
 yamcs-examples/pus22.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   39 packets, 0 not supported
-  digest c9783457b8dd03d0238806505664f50e
+  digest f7718c336505a1120537689deb9a825617079a31b4147c688d5c10e7a34e7408
 yamcs-examples/pus23.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   9 packets, 0 not supported
-  digest 8b7c387bf1994ea1f6629fb457b0269c
+  digest 720151d843041cc764f198326fa58df69a8ef516f727fa5588d84ef112f12c8c
 yamcs-examples/downstream-direct.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
-  digest 8e004f3dd9e6922ba64d6509fcbf0a18
+  digest 02fa84b002ef3fdeb80feeed17942ecf865c079c3e6f5d3d25e284ee49cc09e6
 yamcs-examples/downstream-embedded.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
-  digest e959372fbc917d533c02e06681e372f3
+  digest e4016b0efab3fa0a5932c0b987758fbb25d0ab38ee437a8b0b1278047730b4df
 yamcs-examples/packet-viewer.xml: schema valid; loaded by the binding
   not compiled: 263:5: SpaceSystem /myproject: two containers are named 'CCSDSPacket' (the other at yamcs-examples/packet-viewer.xml: 133:4)
-  digest 7b00068808f52c343d81f6d48b99dcc4
+  digest 8945d21f3d4608b2ee50c2ebb03631052037fc86ca54f15c4814ea5a2b008aec
 yamcs-xtce/basetype.xml: schema invalid; rejected by the binding
-  digest e7216dc80a4195a72bcc72ffb1d11903
+  digest dd51e14c317b69d2e5d13fe1706f28f5bb7c082658a5c372b8b56f192de9773e
 yamcs-xtce/indirect-param.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
-  digest 72c94a8769bc8c804cb911ac5d46a1cf
+  digest 1ceaf6bf3518742f9d989a271ee37b4633ff3aeecd8370f81117b36961e2ea5b
 yamcs-xtce/ipre-no-instance.xml: schema invalid; rejected by the binding
-  digest c694f5c4c30b645ad36a93ac037bfcb1
+  digest b5df6c7ee47d0ef3f8c3e9ff24f5f54b9227f9fb51b35486cffa18438e3e228f
 yamcs-xtce/ranges-test.xml: schema valid; loaded by the binding
   3 packets, 0 not supported
-  digest fec6a44776025588b7a6fd099c8ef402
+  digest 625536ba7394952bc695a66036e9d50ccd22885ad5fe1865eceb4ff92bebdb1b
 yamcs-xtce/to-string.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
-  digest 85a218ee79c14e3f3dce7a1926c93067
+  digest c2fa2a1f9a75b36a9866d40d4e04d0ef734b4a201e8d1c8c7b22f252def264a2
 yamcs-quickstart/xtce.xml: schema valid; loaded by the binding
   not compiled: 280:5: SpaceSystem /myproject: two containers are named 'CCSDSPacket' (the other at yamcs-quickstart/xtce.xml: 136:4)
-  digest f4e9c3a82122855c10f71a5c4fbb39c4
+  digest d6e4c43cc875e8f3ee6e17de4f8126617e7695b69b2a4315b21226c984240438
 yamcs-cfs/CFE_EVS.xml: schema invalid (facets only); loaded by the binding
   with cfs-ccsds.xml
   not compiled: yamcs-cfs/CFE_EVS.xml: 83:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/' or white space
-  digest e8b4c653f16d5263e9a27d5e1a0bd95a
+  digest fc3cbd7284a25207f441e8a2262f82363ecdf00abc3327507ae4691667d71588
 yamcs-cfs/cfs-ccsds.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
-  digest 16846b8720855125a6b630fb58943b66
+  digest 0dddccd258b27d51a891b56db56a8bb0548a546c5ab815f1dbe393c498efe9cf
 yamcs-cfs/auto_generated.xml: schema invalid; rejected by the binding
-  digest 63a404f31532f7ba4beb0a374dd4cf6e
+  digest f802bf8a35b4fc551acdeee75c6e9c3357f057019376546abb3da335c6de0cf0
 yamcs-cfs/cfs.xml: schema invalid; rejected by the binding
-  digest f734f02c8115ee66eaa3a61236326157
+  digest 76c76383d21817ea01fc075f671dd6ca3f8105749d48954735371d1eb298428c
 yamcs-cfs/tutorial.xml: schema invalid; rejected by the binding
-  digest 51d78ba9ef5ab2f366459606f42a5ff5
+  digest 23432e51a13268bbd02c812a911bfd3e285fcc3f96adcf7a614a490ef316d2e6
 yamcs-cfs/ocpoc.xml: schema invalid; rejected by the binding
-  digest 2c8841271cb1758d2684ad621de8c618
+  digest 9275cf4cb4b647e1749a0787c5a871f789fa297b12f574119a97be963d3a963a
 mission pus (8 documents): 84 packets, 3 not supported
     unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
     unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
     unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
-  digest b14361bd5ad38569f5a2030542fb3e1e
+  digest 28f062c63d45f2a73b2263a1574d3cfdb1bd121a81398e132936bb3aea3bed95
 mission pus-verifiers (2 documents): 9 packets, 0 not supported
-  digest 6aada7e9d6a206b424f7360fa678e71e
+  digest 0f72d38088aaa217dfa29ee4f3e8394a24ec588dfbba7f196c3c8f0c6e30515d
 mission cfs-evs (2 documents): not compiled: yamcs-cfs/CFE_EVS.xml: 83:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/' or white space
-  digest 41d1d27c9d7d408db62e317c0b938349
+  digest 53c9a3d66637d9c1e2be54af86e3cb2bf4cff168cd6cfe1570a72924f2d765b7
 mission refsolver (3 documents): 0 packets, 0 not supported
-  digest d43fced894ac31e6a9a2037f09d0a602
+  digest 66534ae8ef921ed6218c36e193c6b2ea395cc9c815116c9a9fe1042b124ef569
