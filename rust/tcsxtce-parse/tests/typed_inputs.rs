@@ -143,7 +143,8 @@ fn describe_all(x: &Inputs<'_>) -> String {
 ///
 /// What Look's function was given, described.
 fn inputs_of(hex: &str) -> String {
-    let r = Resolutions::parse(["fixed-string:field"]).unwrap();
+    let r = Resolutions::parse(["fixed-string:field,boolean-value:boolean"])
+        .unwrap();
     let mut m =
         Mission::read_from_with(numbered([mission(DOC, "").as_bytes()]), &r)
             .unwrap();

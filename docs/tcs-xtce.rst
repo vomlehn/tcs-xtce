@@ -7400,6 +7400,33 @@ Types and encodings
    ``boolean-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A value
    in neither form is an issue under both.
 
+22. .. _reading-ambiguous-22:
+
+    **A boolean's engineering value** (`ambiguous 22`_). The Element
+    Description writes a boolean's value as an ``xs:boolean`` ("For
+    Boolean, xsd:boolean is used", 660.1-G-2, 3.4.3.2.6, p. 3-9), but the
+    schema calls ``oneStringValue`` the "Enumeration string representing
+    the 1 value" (XTCE 1.3 schema, ``BooleanDataType``, line 3410), which
+    reads as the value being that text, as an enumeration's is its
+    label. Under ``--resolve-open boolean-value:boolean``, tcs-xtce 0's
+    reading, a boolean's engineering value is true for raw 1 and false
+    for raw 0, in every language. Under ``boolean-value:string`` it is
+    the text of ``oneStringValue`` for 1 and of ``zeroStringValue`` for
+    0, both ways: the run-time codec's slots give and take that text, and
+    refuse any other text, or ``true`` or ``false``. Criteria, alarms
+    and algorithms read the value as before, and the documents' boolean
+    values are written as `reading-ambiguous-8`_ says. The generated
+    code doesn't hold the text yet, and generating code for a mission
+    with a boolean is refused under ``string``, as is the run-time
+    codec's decoding or encoding of a value of such a type alone, outside
+    a packet.
+
+    By default tcs-xtce refuses every boolean type as unsupported
+    (``--resolve-open boolean-value:reject``), as the readings give every
+    boolean value differently. The reading of tcs-xtce 0 is
+    ``boolean-value:boolean``, which ``boolean-value:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
+
 18. .. _reading-ambiguous-18:
 
     **How the JSON** ``initialValue`` **of an array of several
@@ -8871,6 +8898,7 @@ Alarms, algorithms and names
 .. _ambiguous 18: xtce-issues.html#ambiguous-18
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _ambiguous 20: xtce-issues.html#ambiguous-20
+.. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -9417,6 +9445,23 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lowercase``
      - It is ``true`` or ``false``, as the Element Description says.
+   * - ``boolean-value``
+     - ``reject``
+     - Every boolean type, a parameter's or an argument's, is refused as
+       unsupported (`ambiguous 22`_).
+   * -
+     - ``boolean``
+     - A boolean's engineering value is true for raw 1 and false for raw
+       0. It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       the Element Description, 3.4.3.2.6, p. 3-9, "For Boolean,
+       xsd:boolean is used".
+   * -
+     - ``string``
+     - A boolean's engineering value is the text of its
+       ``oneStringValue`` for raw 1 and of its ``zeroStringValue`` for raw
+       0, in the run-time codec; the generators refuse it. Source: the
+       schema's ``oneStringValue``, "Enumeration string representing the
+       1 value".
    * - ``boolean-values``
      - ``reject``
      - A boolean value written in a document that is an ``xs:boolean``

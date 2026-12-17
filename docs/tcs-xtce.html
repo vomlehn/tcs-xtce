@@ -7527,6 +7527,32 @@ tcs-xtce 0 is <tt class="docutils literal"><span class="pre">boolean-values:eith
 in neither form is an issue under both.</p>
 </li>
 </ol>
+<ol class="arabic" start="22">
+<li><p id="reading-ambiguous-22"><strong>A boolean's engineering value</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-22">ambiguous 22</a>). The Element
+Description writes a boolean's value as an <tt class="docutils literal">xs:boolean</tt> (&quot;For
+Boolean, xsd:boolean is used&quot;, 660.1-G-2, 3.4.3.2.6, p. 3-9), but the
+schema calls <tt class="docutils literal">oneStringValue</tt> the &quot;Enumeration string representing
+the 1 value&quot; (XTCE 1.3 schema, <tt class="docutils literal">BooleanDataType</tt>, line 3410), which
+reads as the value being that text, as an enumeration's is its
+label. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-value:boolean</span></tt>, tcs-xtce 0's
+reading, a boolean's engineering value is true for raw 1 and false
+for raw 0, in every language. Under <tt class="docutils literal"><span class="pre">boolean-value:string</span></tt> it is
+the text of <tt class="docutils literal">oneStringValue</tt> for 1 and of <tt class="docutils literal">zeroStringValue</tt> for
+0, both ways: the run-time codec's slots give and take that text, and
+refuse any other text, or <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. Criteria, alarms
+and algorithms read the value as before, and the documents' boolean
+values are written as <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a> says. The generated
+code doesn't hold the text yet, and generating code for a mission
+with a boolean is refused under <tt class="docutils literal">string</tt>, as is the run-time
+codec's decoding or encoding of a value of such a type alone, outside
+a packet.</p>
+<p>By default tcs-xtce refuses every boolean type as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-value:reject</span></tt>), as the readings give every
+boolean value differently. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">boolean-value:boolean</span></tt>, which <tt class="docutils literal"><span class="pre">boolean-value:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+</li>
+</ol>
 <ol class="arabic simple" start="18">
 <li><p id="reading-ambiguous-18"><strong>How the JSON</strong> <tt class="docutils literal">initialValue</tt> <strong>of an array of several
 dimensions is laid out</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>). By default, tcs-xtce
@@ -9297,6 +9323,26 @@ schema says (<a class="reference external" href="xtce-issues.html#contradictory-
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">lowercase</tt></td>
 <td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">boolean-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Every boolean type, a parameter's or an argument's, is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-22">ambiguous 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">boolean</tt></td>
+<td>A boolean's engineering value is true for raw 1 and false for raw
+0. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+the Element Description, 3.4.3.2.6, p. 3-9, &quot;For Boolean,
+xsd:boolean is used&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">string</tt></td>
+<td>A boolean's engineering value is the text of its
+<tt class="docutils literal">oneStringValue</tt> for raw 1 and of its <tt class="docutils literal">zeroStringValue</tt> for raw
+0, in the run-time codec; the generators refuse it. Source: the
+schema's <tt class="docutils literal">oneStringValue</tt>, &quot;Enumeration string representing the
+1 value&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">boolean-values</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

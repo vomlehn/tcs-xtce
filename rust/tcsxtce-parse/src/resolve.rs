@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 172] = [
+pub const ISSUES: [Issue; 173] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -245,6 +245,14 @@ pub const ISSUES: [Issue; 172] = [
         "boolean-strings",
         &["reject", "capitalized", "lowercase"],
         &["capitalized"],
+    ),
+    // A boolean's engineering value (ambiguous 22): every boolean type
+    // refused, true or false, as tcs-xtce 0 read it, or the text of its
+    // oneStringValue or zeroStringValue.
+    was(
+        "boolean-value",
+        &["reject", "boolean", "string"],
+        &["boolean"],
     ),
     // A boolean value written in a document (ambiguous 8): refused where
     // it is an xs:boolean and not one of the type's strings, or the other
@@ -1894,7 +1902,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 81] = [
+    const OLD_DEFAULTS: [(&str, &str); 82] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1915,6 +1923,7 @@ mod tests {
         ("bit-order-scope", "per-byte"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
+        ("boolean-value", "boolean"),
         ("boolean-values", "either"),
         ("calendar-units", "mean"),
         ("calibrated-rounding", "half-up"),

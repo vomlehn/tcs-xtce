@@ -1205,6 +1205,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-20">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-22">22</a></td>
+<td>A boolean's engineering value</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-22">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5297,6 +5302,38 @@ xsd:boolean is used&quot;; 4.3.2.4.7.2, &quot;oneStringValue Attribute&quot;, p.
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-8">ambiguous 8 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-22-a-boolean-s-engineering-value">
+<span id="ambiguous-22"></span><h3>Ambiguous 22: A boolean's engineering value</h3>
+<p>A boolean's raw values are 0 and 1, but its engineering value can be read
+two ways. The Element Description, saying how a comparison's value is
+written, gives a boolean's as an <tt class="docutils literal">xs:boolean</tt>, true or false. The
+schema calls <tt class="docutils literal">oneStringValue</tt> the enumeration string that represents
+the 1 value, and the Element Description says it is the string
+associated with 1, which reads as the value being that text, as an
+enumeration's value is its label. The type is &quot;a simplified form of the
+EnumeratedDataType&quot;, in the schema's words. <a class="reference internal" href="#ambiguous-8">Ambiguous 8</a> is about how a
+boolean value is written in a document; this is about what the value is.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BooleanDataType</tt> (line 3396), its annotation (line
+3398): &quot;This type is a simplified form of the EnumeratedDataType&quot;; its
+<tt class="docutils literal">oneStringValue</tt> (lines 3408 and 3410) and <tt class="docutils literal">ArgumentBooleanDataType</tt>'s
+(lines 3383 and 3385): &quot;Enumeration string representing the 1 value&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same annotations: <tt class="docutils literal">BooleanDataType</tt> (line 3243),
+<tt class="docutils literal">oneStringValue</tt> (lines 3255 and 3257); <tt class="docutils literal">ArgumentBooleanDataType</tt>
+(line 3218), <tt class="docutils literal">oneStringValue</tt> (lines 3230 and 3232).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BooleanDataType</tt> (line 1995), &quot;Contains a boolean
+value&quot;, and <tt class="docutils literal">oneStringValue</tt> (line 2007), without annotation.</li>
+<li>660.1-G-2: 3.4.3.2.6, &quot;value Attribute&quot;, pp. 3-8 and 3-9: &quot;For Boolean,
+xsd:boolean is used&quot;; 4.3.2.4.7.2, &quot;oneStringValue Attribute&quot;, p. 4-98:
+it sets &quot;the string associated with value '1'&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-22">ambiguous 22 in the manual</a>.</p>
 </div>
 <div class="section" id="ambiguous-18-how-the-json-initialvalue-of-an-array-of-several-dimensions-is-laid-out">
 <span id="ambiguous-18"></span><h3>Ambiguous 18: How the JSON <tt class="docutils literal">initialValue</tt> of an array of several dimensions is laid out</h3>

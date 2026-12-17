@@ -4913,3 +4913,66 @@ fn unlisted_boolean_values() {
     assert!(cs.contains("raw.hi != 0 || raw.lo > 1u"));
     assert!(rust::emit(&g, "test.xtce", true).contains("1 => true"));
 }
+
+#[test]
+fn boolean_value() {
+    // A boolean's value is true or false, or the text ON or OFF; reject
+    // refuses every boolean type.
+    let doc = boolean_doc(1);
+    let why = refused(&doc, "boolean-value:reject");
+    assert!(why.contains("boolean-value:reject rejects it"), "{why}");
+    assert!(why.contains("(ambiguous 22)"), "{why}");
+    assert_default_rejects(&doc, "boolean-value");
+    let node_of =
+        |m: &dynxtce::Mission| m.container(m.top(), "/Sat/P").unwrap();
+    for (flags, one, zero) in [
+        (
+            "boolean-value:boolean",
+            Datum::Bool(true),
+            Datum::Bool(false),
+        ),
+        ("boolean-value:string", Datum::Str("ON"), Datum::Str("OFF")),
+    ] {
+        let m = runtime(&doc, flags);
+        let slot = m.parameter(m.top(), "/Sat/S").unwrap();
+        let node = node_of(&m);
+        for (h, want) in [("80", &one), ("00", &zero)] {
+            let mut scratch = m.scratch();
+            m.unpack(node, &unhex(h), &mut scratch).unwrap();
+            let mut store = m.store();
+            store.commit(&scratch).unwrap();
+            assert_eq!(store.get(slot).as_ref(), Some(want), "{flags} {h}");
+            // What it decodes to packs back to the same bits.
+            let mut store = m.store();
+            store.set(slot, *want).unwrap();
+            let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(4);
+            assert_eq!(m.pack(node, &store, &mut out).unwrap(), &unhex(h)[..]);
+        }
+        let generated_ok = tcs_xtce::emit::generate(
+            &generated(&doc, flags),
+            "test.xtce",
+            "rust",
+            false,
+            None,
+        );
+        if flags.ends_with("string") {
+            let mut store = m.store();
+            // Only the type's two strings are its values.
+            assert!(store.set(slot, Datum::Str("on")).is_err());
+            let e = store.set(slot, Datum::Bool(true)).unwrap_err();
+            assert!(e.to_string().contains("string values"), "{e}");
+            // A value of the type alone isn't decoded as text yet.
+            let ty = m.slot_type(slot);
+            let mut space = m.value_space(&ty);
+            let mut out = [Datum::Int(0)];
+            let e = m.decode(&ty, &[0x80], &mut space, &mut out).unwrap_err();
+            let e = m.describe(&e);
+            assert!(e.contains("boolean-value:boolean"), "{e}");
+            // Nor do the generators write it yet.
+            let e = generated_ok.unwrap_err().to_string();
+            assert!(e.contains("give boolean-value:boolean"), "{e}");
+        } else {
+            assert!(generated_ok.is_ok(), "{flags}");
+        }
+    }
+}

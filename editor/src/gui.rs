@@ -5165,11 +5165,10 @@ mod tests {
     fn readings_are_set_in_their_dialog_and_kept() {
         let (app, dir) = editor(&["examples/housekeeping/housekeeping.xtce"]);
         let w = win(&app, 0);
-        // With none, the calibrated values are refused, naming the flag.
+        // With none, the boolean is refused, naming the flag.
         w.invoke_show_layout();
         assert!(
-            w.get_status()
-                .contains("--resolve-open calibrated-rounding"),
+            w.get_status().contains("boolean-value:reject rejects it"),
             "{}",
             w.get_status()
         );
@@ -5186,12 +5185,23 @@ mod tests {
         assert!(d.get_error().contains("sideways"), "{}", d.get_error());
         assert!(app.borrow().readings_dialog.is_some());
         assert!(app.borrow().readings.resolve_open.is_empty());
-        d.set_resolve_open("calibrated-rounding:half-up\n".into());
+        d.set_resolve_open(
+            "calibrated-rounding:half-up\nboolean-value:boolean\n\
+             unlisted-enum:runtime-error\n"
+                .into(),
+        );
         d.invoke_done(true);
         assert!(app.borrow().readings_dialog.is_none());
-        assert!(w.get_status().contains("1 reading"), "{}", w.get_status());
+        assert!(w.get_status().contains("3 readings"), "{}", w.get_status());
         let kept = settings::load(Some(&dir.path().join("settings")));
-        assert_eq!(kept.readings.resolve_open, ["calibrated-rounding:half-up"]);
+        assert_eq!(
+            kept.readings.resolve_open,
+            [
+                "calibrated-rounding:half-up",
+                "boolean-value:boolean",
+                "unlisted-enum:runtime-error"
+            ]
+        );
         w.invoke_show_layout();
         assert!(app.borrow().layouts.len() == 1, "{}", w.get_status());
     }

@@ -15,6 +15,7 @@ array-order:row-major
 binary-partial:right-aligned
 binary-span:exact-bits
 boolean-strings:capitalized
+boolean-value:boolean
 boolean-values:either
 calendar-units:mean
 calibration-precision:libm

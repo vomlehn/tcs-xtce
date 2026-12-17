@@ -47,6 +47,7 @@
 --resolve-open base-assignments:optional
 --resolve-open argument-no-value:zero
 --resolve-open starting-index:offset
+--resolve-open boolean-value:boolean
 --resolve-open boolean-values:either
 --resolve-open size-tag-unit:bytes
 --resolve-open string-size-includes:counted-in

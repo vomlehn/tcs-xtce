@@ -2205,6 +2205,11 @@ pub struct VType {
     /// Whether it is a relative time, whose value is seconds. Not in the
     /// dump: `doc` already says so.
     pub relative_time: bool,
+    /// Whether it is a boolean whose engineering value is the text of
+    /// its `one_string` or `zero_string`, as `--resolve-open
+    /// boolean-value:string` asks (ambiguous 22), rather than true or
+    /// false. Not in the dump: the mission's resolutions say so.
+    pub bool_text: bool,
 }
 value_record!(
     VType,
@@ -2268,6 +2273,7 @@ impl VType {
             pattern: None,
             absolute_time: false,
             relative_time: false,
+            bool_text: false,
         }
     }
 

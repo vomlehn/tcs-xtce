@@ -1586,7 +1586,8 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
 }
 
 /// Converts a value to a datum as its type has it: a time's float as a
-/// time.
+/// time, and a boolean as the text of its oneStringValue or
+/// zeroStringValue under `--resolve-open boolean-value:string`.
 ///
 /// # Arguments
 ///
@@ -1596,7 +1597,28 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
 /// # Returns
 ///
 /// The datum.
-pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
+pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &'v VType) -> Datum<'v> {
+    match timed_datum(v, vt) {
+        Datum::Bool(true) if vt.bool_text => Datum::Str(&vt.one_string),
+        Datum::Bool(false) if vt.bool_text => Datum::Str(&vt.zero_string),
+        d => d,
+    }
+}
+
+/// Converts a value to a datum as its type has it, as [`typed_datum`]
+/// does, but for a boolean, which stays true or false: for a value
+/// decoded alone, whose type [`crate::dynxtce::Mission::decode`] refuses
+/// under `--resolve-open boolean-value:string`.
+///
+/// # Arguments
+///
+/// * `v`  - The value, a single one.
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The datum.
+pub(crate) fn timed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
     match to_datum(v) {
         Datum::Float(x) if crate::dynxtce::time_kind(vt).is_some() => {
             Datum::Time(x)
@@ -1675,7 +1697,11 @@ pub(crate) fn put_datum(
     d: Datum<'_>,
 ) -> Result<(), SetError> {
     let kind = || SetError::Kind {
-        want: kind_name(&vt.kind),
+        want: if vt.bool_text {
+            "string"
+        } else {
+            kind_name(&vt.kind)
+        },
     };
     match (vt.kind.as_str(), d) {
         ("int", Datum::Int(i)) if vt.wide() => {
@@ -1700,7 +1726,18 @@ pub(crate) fn put_datum(
             *dst = Val::Float(x)
         }
         ("float", Datum::Int(i)) => *dst = Val::Float(i as f64),
-        ("bool", Datum::Bool(b)) => *dst = Val::Bool(b),
+        ("bool", Datum::Bool(b)) if !vt.bool_text => *dst = Val::Bool(b),
+        // Under boolean-value:string the value is one of the type's two
+        // strings (ambiguous 22).
+        ("bool", Datum::Str(s)) if vt.bool_text => {
+            *dst = if s == vt.one_string {
+                Val::Bool(true)
+            } else if s == vt.zero_string {
+                Val::Bool(false)
+            } else {
+                return Err(SetError::OutOfRange);
+            }
+        }
         ("string", Datum::Str(s)) => {
             if s.len() > cap {
                 return Err(SetError::OutOfRange);
@@ -2926,7 +2963,8 @@ impl Mission {
                 mission: self.id,
                 index: *slot,
             };
-            if store.get(slot) == Some(to_datum(want)) {
+            let want = typed_datum(want, &store.types[slot.index]);
+            if store.get(slot) == Some(want) {
                 continue;
             }
             return Err(RunError::Requires {

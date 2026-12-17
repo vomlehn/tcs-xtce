@@ -1878,6 +1878,20 @@ impl Compiler<'_> {
             super::alarms::check_alarm_labels(&t, &vt, &where_)?;
         }
         if vt.kind == "bool" {
+            match self.resolve.get("boolean-value") {
+                "reject" => {
+                    return rejected(
+                        "boolean-value",
+                        &where_,
+                        "it is a boolean type, whose engineering value the \
+                         Element Description gives as an xs:boolean, true or \
+                         false, and the schema as the text of its \
+                         oneStringValue or zeroStringValue (ambiguous 22)",
+                    );
+                }
+                "string" => vt.bool_text = true,
+                _ => {}
+            }
             let (one, zero) = t.bool_strings();
             // The schema's defaults are True and False; the Element
             // Description's true and false (contradictory 39).

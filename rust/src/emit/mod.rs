@@ -12,7 +12,7 @@ pub mod rust;
 use std::fmt;
 
 use tcs_xtce_format::wrap::{wrap, Lang, WIDTH};
-use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::model::{Encoding, Mission, VType};
 
 /// Why a generator could not write a mission's definitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +57,8 @@ pub const LANGS: [&str; 4] = ["c", "c++", "rust", "python"];
 ///
 /// # Errors
 ///
-/// If the generator can't write the language, or the layout fails.
+/// If the generator can't write the language, as for a boolean read as
+/// text, or the layout fails.
 ///
 /// # Panics
 ///
@@ -69,6 +70,17 @@ pub fn generate(
     alloc: bool,
     prefix: Option<&str>,
 ) -> Result<String, Error> {
+    if let Some(key) = text_boolean(mission) {
+        return Err(Error {
+            message: format!(
+                "type {key}: a boolean whose value is the text of its \
+                 oneStringValue or zeroStringValue, as --resolve-open \
+                 boolean-value:string reads it (ambiguous 22), which the \
+                 generated code doesn't hold yet: give boolean-value:boolean, \
+                 or read the document with the run-time codec"
+            ),
+        });
+    }
     match lang {
         // Generated Rust must follow standard formatting, like all Rust
         // here.
@@ -87,4 +99,43 @@ pub fn generate(
         ))),
         l => panic!("unknown language {l}"),
     }
+}
+
+/// Finds a boolean type whose value is text, under `--resolve-open
+/// boolean-value:string`, among the types of a mission's values and
+/// aggregates, and their members and elements.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// The key of the first, if there is one.
+fn text_boolean(mission: &Mission) -> Option<&str> {
+    /// Finds one in a type.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// Its key or a member's or element's, if there is one.
+    fn within(vt: &VType) -> Option<&str> {
+        match &vt.enc {
+            Encoding::Aggregate(e) => {
+                e.members.iter().find_map(|m| within(&m.vtype))
+            }
+            Encoding::Array(e) => within(&e.elem),
+            _ => vt.bool_text.then_some(vt.key.as_str()),
+        }
+    }
+    mission
+        .recs
+        .locals
+        .iter()
+        .filter_map(|l| l.vtype.as_deref())
+        .chain(mission.aggregates.iter().map(|t| &**t))
+        .find_map(within)
 }
