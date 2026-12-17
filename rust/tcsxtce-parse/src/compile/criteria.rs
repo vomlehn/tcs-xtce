@@ -2428,7 +2428,8 @@ fn fraction_or_number(s: &str) -> f64 {
     tcsxtce::numtext::xs_double(s).unwrap_or(0.0)
 }
 
-/// Compares two numbers, exactly when both are ints.
+/// Compares two numbers exactly, an int with a float too, without
+/// rounding the int to a float.
 ///
 /// # Arguments
 ///
@@ -2439,9 +2440,14 @@ fn fraction_or_number(s: &str) -> f64 {
 ///
 /// How the first compares with the second, or `None` if either is NaN.
 fn num_cmp(a: &Num, b: &Num) -> Option<std::cmp::Ordering> {
+    use crate::model::cmp_float_int;
     match (a, b) {
         (Num::Int(x), Num::Int(y)) => Some(x.cmp(y)),
-        _ => a.as_f64().partial_cmp(&b.as_f64()),
+        (Num::Float(x), Num::Float(y)) => x.partial_cmp(y),
+        (Num::Float(x), Num::Int(y)) => cmp_float_int(*x, y),
+        (Num::Int(x), Num::Float(y)) => {
+            cmp_float_int(*y, x).map(std::cmp::Ordering::reverse)
+        }
     }
 }
 
@@ -4381,5 +4387,23 @@ impl Compiler<'_> {
             }
         }
         self.hook_inputs(hook, inputs, path, scope, where_, arg_key, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    #[test]
+    fn an_int_compares_with_a_float_exactly() {
+        // 2^53 + 1 is no double: rounded to one it equalled 2^53.
+        let two53 = BigInt::from(1u64 << 53);
+        let big = Num::Int(&two53 + 1);
+        let f = Num::Float(9007199254740992.0);
+        assert_eq!(num_cmp(&big, &f), Some(Greater));
+        assert_eq!(num_cmp(&f, &big), Some(Less));
+        assert_eq!(num_cmp(&Num::Int(two53), &f), Some(Equal));
+        assert_eq!(num_cmp(&Num::Int(1.into()), &Num::Float(f64::NAN)), None);
     }
 }
