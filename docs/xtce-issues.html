@@ -1040,6 +1040,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-96">96</a></td>
+<td>A value outside a spline that doesn't extrapolate</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-96">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2763,6 +2768,37 @@ out gives.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-72">undefined 72 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-96-a-value-outside-a-spline-that-doesn-t-extrapolate">
+<span id="undefined-96"></span><h3>Undefined 96: A value outside a spline that doesn't extrapolate</h3>
+<p>A spline calibrator's <tt class="docutils literal">extrapolate</tt> is false by default, and the
+documents say only what happens when it is true: the calibration then
+goes on past the end points. Nothing says what a raw value outside the
+points is when it is false: an error, or the nearer end point's
+calibrated value. Only such a value relies on the point, not the
+document.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SplineCalibratorType</tt> (line 2900), its
+<tt class="docutils literal">extrapolate</tt> (line 2918), <tt class="docutils literal">boolean</tt>, default <tt class="docutils literal">false</tt>, its
+annotation (line 2920): &quot;Extrapolation allows the closest outside point
+and the associated interpolation to extend outside of the range of the
+points in the spline function&quot;, nothing on a value outside when it is
+false.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">SplineCalibratorType</tt> (line 2757), its
+<tt class="docutils literal">extrapolate</tt> (line 2775) and annotation (line 2777).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A, p. 50, the attribute,
+without annotation.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SplineCalibrator</tt>'s <tt class="docutils literal">extrapolate</tt> (line 1590),
+default <tt class="docutils literal">false</tt>, without annotation.</li>
+<li>660.1-G-2: 4.3.2.2.6.2.5, &quot;extrapolate Attribute&quot;, p. 4-41: &quot;If
+extrapolate is set to 'true', the values after the end points of the
+specified spline will be extrapolated&quot;, nothing on false.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-96">undefined 96 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">

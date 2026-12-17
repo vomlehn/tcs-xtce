@@ -792,6 +792,46 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("{plain}")).s))
 }
 
 #[test]
+fn spline_outside() {
+    // A spline through (0, 0) and (10, 20) that doesn't extrapolate:
+    // a raw value outside refused at run time, or the nearer end point's
+    // value, in the generated Python run and the Rust and C emitted.
+    let doc = container(
+        r#"<FloatParameterType name="T">
+            <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+            <DefaultCalibrator><SplineCalibrator>
+            <SplinePoint raw="0" calibrated="0"/>
+            <SplinePoint raw="10" calibrated="20"/>
+            </SplineCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let script = r#"for b in (b"\x05", b"\xfb", b"\x0f"):
+    print(attempt(lambda: sat.P.decode(b).s))
+"#;
+    let r = "spline-outside:runtime-error";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["10.0", "error Calibration", "error Calibration"]);
+    }
+    let r = "spline-outside:clamp";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["10.0", "0.0", "20.0"]);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains(".clamp(0.0, 10.0)"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    let cs = c::emit(&generated(&doc, ""), "test.xtce", None).unwrap();
+    assert!(!cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+}
+
+#[test]
 fn fixed_string() {
     let doc = container(
         r#"<StringParameterType name="T"><StringDataEncoding><SizeInBits><Fixed>
@@ -832,36 +872,6 @@ print(sat.P(s="ABCD").to_bytes())
     let m = runtime(&doc, r);
     let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
     assert_eq!(got, [format!("{:?}", Datum::Str("AB"))]);
-}
-
-#[test]
-fn charset_byte_order() {
-    let doc = string_doc("UTF-16LE", "mostSignificantByteFirst");
-    let script = "print(sat.P(s=\"A\").to_bytes().hex())\n";
-    if let Some(got) = in_python(&doc, "", script) {
-        assert_eq!(got, ["024100"]);
-    }
-    let m = generated(&doc, "");
-    assert!(
-        m.warnings
-            .iter()
-            .any(|w| w.contains("UTF-16LE's own byte order")),
-        "{:?}",
-        m.warnings
-    );
-    if let Some(got) =
-        in_python(&doc, "charset-byte-order:attribute-wins", script)
-    {
-        assert_eq!(got, ["020041"]);
-    }
-    refused(&doc, "charset-byte-order:reject");
-    assert_default_rejects(&doc, "charset-byte-order");
-    // A written byteOrder wins under written-wins.
-    if let Some(got) =
-        in_python(&doc, "charset-byte-order:written-wins", script)
-    {
-        assert_eq!(got, ["020041"]);
-    }
 }
 
 #[test]
@@ -910,6 +920,36 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
     assert!(cs.contains("false, false, false, true};"), "{cs}");
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
+    }
+}
+
+#[test]
+fn charset_byte_order() {
+    let doc = string_doc("UTF-16LE", "mostSignificantByteFirst");
+    let script = "print(sat.P(s=\"A\").to_bytes().hex())\n";
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["024100"]);
+    }
+    let m = generated(&doc, "");
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("UTF-16LE's own byte order")),
+        "{:?}",
+        m.warnings
+    );
+    if let Some(got) =
+        in_python(&doc, "charset-byte-order:attribute-wins", script)
+    {
+        assert_eq!(got, ["020041"]);
+    }
+    refused(&doc, "charset-byte-order:reject");
+    assert_default_rejects(&doc, "charset-byte-order");
+    // A written byteOrder wins under written-wins.
+    if let Some(got) =
+        in_python(&doc, "charset-byte-order:written-wins", script)
+    {
+        assert_eq!(got, ["020041"]);
     }
 }
 

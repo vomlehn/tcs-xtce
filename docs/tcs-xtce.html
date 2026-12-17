@@ -6260,6 +6260,28 @@ absent; when it is there, it gives the size as any value does. A
 under both (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 </li>
 </ol>
+<ol class="arabic" start="96">
+<li><p id="reading-undefined-96"><strong>A value outside a spline that doesn't extrapolate</strong> (<a class="reference external" href="xtce-issues.html#undefined-96">undefined
+96</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-outside:runtime-error</span></tt>, the
+default, decoding fails with <tt class="docutils literal">Calibration</tt> for a raw value outside
+the points of a spline whose <tt class="docutils literal">extrapolate</tt> is false, as tcs-xtce
+always has, and so does encoding an engineering value that only such a
+raw value would give. Under <tt class="docutils literal"><span class="pre">spline-outside:clamp</span></tt> such a raw value
+takes the calibrated value of the nearer end point; encoding is as
+under <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, the end point's raw value giving its own
+calibrated value. A spline through (0, 0) and (10, 20) gives the raw
+value 15 no value under one, and 20 under the other. Both readings are
+tcs-xtce's own, applied alike in the generated Rust, C and Python and
+in the run-time codec.</p>
+<p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has no
+<tt class="docutils literal">reject</tt>, an exception the user approved to the rule that the most
+restrictive reading is the default: a spline that doesn't extrapolate
+is the common case, and only a value outside its points relies on the
+point, which the default refuses when it comes. Yamcs extends the
+first or last segment whatever <tt class="docutils literal">extrapolate</tt> says (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with
+other XTCE implementations</a>).</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
@@ -8846,13 +8868,18 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.</p>
-<p>Every issue has the resolution <tt class="docutils literal">reject</tt>, which rejects a document only
-where the issue's readings would give it different results: a document
+<p>Every issue but <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has the resolution <tt class="docutils literal">reject</tt>, which
+rejects a document only where the issue's readings would give it
+different results: a document
 that never reaches the gap is read as every reading reads it. Where that
 depends on data seen only at run time, <tt class="docutils literal">reject</tt> refuses the construct
 that could make them differ. The table below gives what each issue's
 <tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
-and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
+and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.
+<tt class="docutils literal"><span class="pre">spline-outside</span></tt> has no <tt class="docutils literal">reject</tt>, and its default is
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved: only a value a packet
+holds or a program gives relies on it, never the document (see
+<a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -10887,6 +10914,19 @@ point and those after it (or as many before it as the end of the
 points needs), and a point's own <tt class="docutils literal">order</tt> covers the segment that
 starts at it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-outside</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding fails with <tt class="docutils literal">Calibration</tt> for a raw value outside the
+points of a spline whose <tt class="docutils literal">extrapolate</tt> is false, and so does
+encoding one (<a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>). There is no <tt class="docutils literal">reject</tt>, as only
+such a value relies on the point (see <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">clamp</tt></td>
+<td>Such a raw value takes the calibrated value of the nearer end
+point. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

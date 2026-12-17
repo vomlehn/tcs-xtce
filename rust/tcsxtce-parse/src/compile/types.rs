@@ -4402,11 +4402,17 @@ impl Compiler<'_> {
                 let head = &orders[..orders.len() - 1];
                 let uniform = head.iter().all(|o| *o == head[0])
                     && (orders[0] == 0 || orders[0] == 1);
+                // A raw value outside the points of a spline that doesn't
+                // extrapolate is undefined: refused at run time, or the
+                // nearer end point's value under spline-outside:clamp.
+                let extrapolate = s.extrapolate.unwrap_or(false);
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
                     order: orders[0],
-                    extrapolate: s.extrapolate.unwrap_or(false),
+                    extrapolate,
                     orders: if uniform { Vec::new() } else { orders },
+                    clamp: !extrapolate
+                        && self.resolve.is("spline-outside", "clamp"),
                 }))
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {

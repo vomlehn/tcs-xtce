@@ -2568,6 +2568,24 @@ impl<'m> CEmitter<'m> {
             Some(c @ Calibrator::Spline(s)) => {
                 let ext = tf(s.extrapolate);
                 let t = self.table(c);
+                // Under spline-outside:clamp a value outside the points
+                // takes the nearer end point's: the raw value, confined to
+                // them, goes through `dst`, a NaN staying one.
+                let x = match s.clamped() {
+                    Some((lo, hi)) => {
+                        let (lo, hi) = (flt(lo), flt(hi));
+                        self.line(&format!("{dst} = {x};"), depth);
+                        self.line(
+                            &format!(
+                                "{dst} = {dst} < {lo} ? {lo} : {dst} > {hi} \
+                                 ? {hi} : {dst};"
+                            ),
+                            depth,
+                        );
+                        dst.to_string()
+                    }
+                    None => x.to_string(),
+                };
                 let text = match &self.table_of(c).orders {
                     Some(o) => format!(
                         "XTCE_PK_TRY(xtce_pk_spline_orders({x}, {t}, {o}, \

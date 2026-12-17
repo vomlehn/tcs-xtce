@@ -1970,6 +1970,11 @@ impl ValueExprs for Cx<'_> {
         pb(b)
     }
 
+    fn clamp(&self, x: &str, lo: f64, hi: f64) -> String {
+        // max and min keep a NaN that comes first.
+        format!("min(max({x}, {}), {})", flt(lo), flt(hi))
+    }
+
     fn list(&self, items: &[String]) -> String {
         if items.is_empty() {
             return "()".into();

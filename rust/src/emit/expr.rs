@@ -373,6 +373,20 @@ pub trait ValueExprs: Exprs<Acc = String> {
     /// The literal.
     fn boolean(&self, b: bool) -> &'static str;
 
+    /// Gives a double confined to a range, NaN kept as NaN.
+    ///
+    /// # Arguments
+    ///
+    /// * `x`  - The expression for the double.
+    /// * `lo` - The range's lowest value.
+    /// * `hi` - Its highest value, not below `lo`.
+    ///
+    /// # Returns
+    ///
+    /// The expression: `lo` where `x` is below it, `hi` where above, and
+    /// `x` otherwise.
+    fn clamp(&self, x: &str, lo: f64, hi: f64) -> String;
+
     /// Gives a constant sequence.
     ///
     /// # Arguments
@@ -558,6 +572,10 @@ pub trait ValueExprs: Exprs<Acc = String> {
             Some(Calibrator::Spline(s)) => {
                 let ext = self.boolean(s.extrapolate);
                 let points = self.points(s);
+                // Under spline-outside:clamp a value outside the points
+                // takes the nearer end point's.
+                let clamped = s.clamped().map(|(lo, hi)| self.clamp(x, lo, hi));
+                let x = clamped.as_deref().unwrap_or(x);
                 let call = if s.orders.is_empty() {
                     let order = s.order.to_string();
                     self.call("spline", &[x, &points, &order, ext, f])

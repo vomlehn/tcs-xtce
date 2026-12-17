@@ -1905,8 +1905,31 @@ pub struct Spline {
     pub extrapolate: bool,
     /// The order of the segment from each point, when they differ.
     pub orders: Vec<i64>,
+    /// Whether a raw value outside the points, where it doesn't
+    /// extrapolate, takes the nearer end point's calibrated value
+    /// (`--resolve-open spline-outside:clamp`), rather than being refused.
+    pub clamp: bool,
 }
-value_record!(Spline, "Spline", [points, order, extrapolate, orders]);
+value_record!(
+    Spline,
+    "Spline",
+    [points, order, extrapolate, orders, clamp]
+);
+
+impl Spline {
+    /// Gives the range of raw values a spline that clamps confines its
+    /// input to.
+    ///
+    /// # Returns
+    ///
+    /// The first and last points' raw values, where it clamps; `None`
+    /// otherwise.
+    pub fn clamped(&self) -> Option<(f64, f64)> {
+        let first = self.points.first()?;
+        let last = self.points.last()?;
+        self.clamp.then_some((first.0, last.0))
+    }
+}
 
 impl Spline {
     /// Says whether the spline can be inverted for encoding.

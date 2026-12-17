@@ -495,6 +495,16 @@ the zero string (ignoring case), where the schema gives two strings,
 <dd>A calibrated value becomes an integer by Java's <tt class="docutils literal">Math.round</tt>, a
 negative one 0 for an unsigned type, and a float without a calibrator
 by a cast, which truncates (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>).</dd>
+<dt>A spline that doesn't extrapolate</dt>
+<dd>A spline calibrator extends its first or last segment to a raw value
+outside its points whatever its <tt class="docutils literal">extrapolate</tt> says
+(<tt class="docutils literal">SplineCalibratorProc.calibrate</tt>, lines 22 to 47, which never reads
+it, and draws every segment as a straight line whatever its
+<tt class="docutils literal">order</tt>), so a spline with <tt class="docutils literal">extrapolate</tt> false, its default, gives
+such a value one, where neither reading of <a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>, refusing it or taking the nearer
+end point's value, does; the Element Description says only that with
+<tt class="docutils literal">extrapolate</tt> true &quot;the values after the end points of the specified
+spline will be extrapolated&quot; (660.1-G-2, 4.3.2.2.6.2.5, p. 4-41).</dd>
 <dt>The size of a string</dt>
 <dd>Yamcs's manual says a string's <tt class="docutils literal">maxSizeInBits</tt> &quot;refers to the size
 of the buffer&quot;, so the size tag and terminator are inside it

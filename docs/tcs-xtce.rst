@@ -6034,6 +6034,29 @@ Types and encodings
     ``DiscreteLookupList`` whose criteria compare such a value is refused
     under both (see `Limitations`_).
 
+96. .. _reading-undefined-96:
+
+    **A value outside a spline that doesn't extrapolate** (`undefined
+    96`_). Under ``--resolve-open spline-outside:runtime-error``, the
+    default, decoding fails with ``Calibration`` for a raw value outside
+    the points of a spline whose ``extrapolate`` is false, as tcs-xtce
+    always has, and so does encoding an engineering value that only such a
+    raw value would give. Under ``spline-outside:clamp`` such a raw value
+    takes the calibrated value of the nearer end point; encoding is as
+    under ``runtime-error``, the end point's raw value giving its own
+    calibrated value. A spline through (0, 0) and (10, 20) gives the raw
+    value 15 no value under one, and 20 under the other. Both readings are
+    tcs-xtce's own, applied alike in the generated Rust, C and Python and
+    in the run-time codec.
+
+    Refusing the document isn't offered, so ``spline-outside`` has no
+    ``reject``, an exception the user approved to the rule that the most
+    restrictive reading is the default: a spline that doesn't extrapolate
+    is the common case, and only a value outside its points relies on the
+    point, which the default refuses when it comes. Yamcs extends the
+    first or last segment whatever ``extrapolate`` says (see `Issues with
+    other XTCE implementations <xtce-implementation-issues.html#yamcs>`__).
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -8895,6 +8918,7 @@ Alarms, algorithms and names
 .. _undefined 91: xtce-issues.html#undefined-91
 .. _undefined 92: xtce-issues.html#undefined-92
 .. _undefined 93: xtce-issues.html#undefined-93
+.. _undefined 96: xtce-issues.html#undefined-96
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9041,13 +9065,18 @@ option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.
 
-Every issue has the resolution ``reject``, which rejects a document only
-where the issue's readings would give it different results: a document
+Every issue but ``spline-outside`` has the resolution ``reject``, which
+rejects a document only where the issue's readings would give it
+different results: a document
 that never reaches the gap is read as every reading reads it. Where that
 depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
+``spline-outside`` has no ``reject``, and its default is
+``runtime-error``, an exception the user approved: only a value a packet
+holds or a program gives relies on it, never the document (see
+`reading-undefined-96`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -10767,6 +10796,17 @@ The issues, each with its resolutions, the default first:
        points needs), and a point's own ``order`` covers the segment that
        starts at it. It was the default before 1.0; ``tcsxtce-0`` takes
        it. Source: tcs-xtce's own.
+   * - ``spline-outside``
+     - ``runtime-error``
+     - Decoding fails with ``Calibration`` for a raw value outside the
+       points of a spline whose ``extrapolate`` is false, and so does
+       encoding one (`undefined 96`_). There is no ``reject``, as only
+       such a value relies on the point (see `reading-undefined-96`_).
+       Source: tcs-xtce's own.
+   * -
+     - ``clamp``
+     - Such a raw value takes the calibrated value of the nearer end
+       point. Source: tcs-xtce's own.
    * - ``starting-index``
      - ``reject``
      - An array type with a dimension whose ``StartingIndex`` isn't a

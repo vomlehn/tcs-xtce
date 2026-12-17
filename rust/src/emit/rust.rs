@@ -3116,6 +3116,10 @@ impl ValueExprs for Cx<'_> {
         tf(b)
     }
 
+    fn clamp(&self, x: &str, lo: f64, hi: f64) -> String {
+        format!("({x}).clamp({}, {})", flt(lo), flt(hi))
+    }
+
     fn list(&self, items: &[String]) -> String {
         format!("&[{}]", items.join(", "))
     }

@@ -141,6 +141,18 @@ Rounding to an integer
    by a cast, which truncates (`undefined 14
    <xtce-issues.html#undefined-14>`__).
 
+A spline that doesn't extrapolate
+   A spline calibrator extends its first or last segment to a raw value
+   outside its points whatever its ``extrapolate`` says
+   (``SplineCalibratorProc.calibrate``, lines 22 to 47, which never reads
+   it, and draws every segment as a straight line whatever its
+   ``order``), so a spline with ``extrapolate`` false, its default, gives
+   such a value one, where neither reading of `undefined 96
+   <xtce-issues.html#undefined-96>`__, refusing it or taking the nearer
+   end point's value, does; the Element Description says only that with
+   ``extrapolate`` true "the values after the end points of the specified
+   spline will be extrapolated" (660.1-G-2, 4.3.2.2.6.2.5, p. 4-41).
+
 The size of a string
    Yamcs's manual says a string's ``maxSizeInBits`` "refers to the size
    of the buffer", so the size tag and terminator are inside it

@@ -21,6 +21,7 @@ mod xtce;
 
 use tcsxtce_parse::dynxtce::{Datum, SetError};
 use tcsxtce_parse::regex::{compile_pattern, compile_restriction};
+use tcsxtce_parse::resolve::Resolutions;
 use xtce::{
     assert_reject_only, assert_rejected, decoded, encoded, resolved,
     round_trip, runtime, typed,
@@ -1374,4 +1375,63 @@ fn lsb_first_fill_shares_octets_only_with_its_own() {
         let p = &p[..if after.is_empty() { 2 } else { 3 }];
         assert_eq!(round_trip(&m, "/Sat/P", false, p), Ok(p.to_vec()));
     }
+}
+
+/// A mission whose parameter X is a float held in a signed byte, through
+/// a spline from (0, 0) to (10, 20), y = 2x, that doesn't extrapolate.
+///
+/// # Arguments
+///
+/// * `extrapolate` - The spline's extrapolate attribute, as written.
+///
+/// # Returns
+///
+/// The document.
+fn spline(extrapolate: &str) -> String {
+    typed(
+        &format!(
+            r#"<FloatParameterType name="F">
+             <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+               <DefaultCalibrator><SplineCalibrator{extrapolate}>
+                 <SplinePoint raw="0" calibrated="0"/>
+                 <SplinePoint raw="10" calibrated="20"/>
+               </SplineCalibrator></DefaultCalibrator>
+             </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        "F",
+    )
+}
+
+#[test]
+fn a_value_outside_a_spline_is_an_error_or_clamped() {
+    // Inside the points every reading agrees: 5 gives 10.
+    for r in ["", "spline-outside:runtime-error", "spline-outside:clamp"] {
+        let m = runtime(&spline(""), r);
+        assert_eq!(decoded(&m, &[5]), Ok("Float(10.0)".into()), "{r}");
+    }
+    // Outside them, refused at run time by default, as tcs-xtce always
+    // has, decoding and encoding alike; the document is taken.
+    for r in ["", "spline-outside:runtime-error"] {
+        let m = runtime(&spline(""), r);
+        assert_eq!(decoded(&m, &[0xfb]), Err("Calibration"), "{r}");
+        assert_eq!(decoded(&m, &[15]), Err("Calibration"), "{r}");
+        assert!(encoded(&m, Datum::Float(30.0)).is_err(), "{r}");
+    }
+    // clamp: the nearer end point's value.
+    let m = runtime(&spline(""), "spline-outside:clamp");
+    assert_eq!(decoded(&m, &[0xfb]), Ok("Float(0.0)".into()));
+    assert_eq!(decoded(&m, &[15]), Ok("Float(20.0)".into()));
+    assert_eq!(encoded(&m, Datum::Float(20.0)), Ok(vec![10]));
+    // A spline that extrapolates is the same under either reading.
+    for r in ["spline-outside:runtime-error", "spline-outside:clamp"] {
+        let m = runtime(&spline(r#" extrapolate="true""#), r);
+        assert_eq!(decoded(&m, &[15]), Ok("Float(30.0)".into()), "{r}");
+    }
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["spline-outside:reject"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are runtime-error, clamp"),
+        "{got}"
+    );
 }

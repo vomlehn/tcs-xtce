@@ -3,11 +3,12 @@
 //! first the default. See "Where XTCE is undefined, incomplete,
 //! ambiguous or contradictory" in docs/tcs-xtce.rst.
 //!
-//! Every issue has the resolution `reject`, its default, which rejects a
-//! document only where the issue's readings would give it different
-//! results, as unsupported rather than invalid. An issue may be pinned
-//! to the resolution a tcs-xtce major version took by default with
-//! `tcsxtce-<major>`, or every issue at once with `all:tcsxtce-<major>`.
+//! Every issue but those in [`NO_REJECT`] has the resolution `reject`,
+//! its default, which rejects a document only where the issue's readings
+//! would give it different results, as unsupported rather than invalid.
+//! An issue may be pinned to the resolution a tcs-xtce major version took
+//! by default with `tcsxtce-<major>`, or every issue at once with
+//! `all:tcsxtce-<major>`.
 
 use crate::model::Error;
 
@@ -27,6 +28,12 @@ pub struct Issue {
     /// version 0's other default alone.
     pub versions: &'static [&'static str],
 }
+
+/// The issues whose default is not `reject`, as the user approved for each:
+/// only a value a program gives or a packet holds relies on them, never a
+/// document, so refusing the document would refuse every one that could
+/// meet them. Their default refuses that value at run time.
+pub const NO_REJECT: [&str; 1] = ["spline-outside"];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -79,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 170] = [
+pub const ISSUES: [Issue; 171] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -750,6 +757,11 @@ pub const ISSUES: [Issue; 170] = [
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
     was("spline-order", &["reject", "per-segment"], &["per-segment"]),
+    // A raw value outside the points of a spline calibrator whose
+    // extrapolate is false (undefined 96): refused at run time, in
+    // decoding and encoding, or the nearer end point's calibrated value.
+    // No reject: only a value outside relies on the point.
+    issue("spline-outside", &["runtime-error", "clamp"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -1787,6 +1799,11 @@ mod tests {
     #[test]
     fn every_issue_rejects_and_its_versions_fit() {
         for is in ISSUES {
+            if NO_REJECT.contains(&is.tag) {
+                assert!(!is.resolutions.contains(&"reject"), "{}", is.tag);
+                assert_eq!(is.resolutions[0], "runtime-error", "{}", is.tag);
+                continue;
+            }
             assert!(is.resolutions.contains(&"reject"), "{}", is.tag);
             assert_eq!(is.resolutions[0], "reject", "{}", is.tag);
             assert!(!is.versions.is_empty(), "{}", is.tag);
@@ -1977,11 +1994,12 @@ mod tests {
         let all = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
         let none = Resolutions::default();
         for is in ISSUES {
-            assert_eq!(none.get(is.tag), "reject", "{}", is.tag);
+            let first = is.resolutions[0];
+            assert_eq!(none.get(is.tag), first, "{}", is.tag);
             let old = OLD_DEFAULTS
                 .iter()
                 .find(|(t, _)| *t == is.tag)
-                .map_or("reject", |(_, o)| *o);
+                .map_or(first, |(_, o)| *o);
             assert_eq!(all.get(is.tag), old, "{}", is.tag);
             let one =
                 Resolutions::parse([format!("{}:tcsxtce-0", is.tag).as_str()])
@@ -1992,12 +2010,13 @@ mod tests {
 
     #[test]
     fn version_1_pins_give_the_defaults() {
-        // 1.0 made reject every issue's default, so tcsxtce-1 gives it,
-        // not major version 0's other default.
+        // 1.0 made reject the default of every issue that has one, so
+        // tcsxtce-1 gives it, not major version 0's other default; an issue
+        // without reject keeps its first resolution.
         for (i, is) in ISSUES.iter().enumerate() {
             let mut r = Resolutions::default();
             r.pin(i, 1, "all:tcsxtce-1").unwrap();
-            assert_eq!(r.get(is.tag), "reject", "{}", is.tag);
+            assert_eq!(r.get(is.tag), is.resolutions[0], "{}", is.tag);
         }
     }
 
