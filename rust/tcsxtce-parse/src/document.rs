@@ -56,9 +56,38 @@ pub fn to_xml<T: XmlElement>(
 /// document given as bytes has no file to find what it includes from
 /// ([`Document::read_at`] reads one that has).
 pub fn from_xml<T: XmlElement>(bytes: &[u8], tag: &str) -> Result<T> {
+    from_xml_resolved(bytes, tag, &Resolutions::default())
+}
+
+/// Deserializes an element named `tag` from `bytes`, as [`from_xml`]
+/// does, reading its numbers as `--resolve-open` says: a finite number
+/// too large for a double is refused unless `double-overflow:infinity`
+/// reads it as an infinity (undefined 99).
+///
+/// # Arguments
+///
+/// * `bytes`   - The XML text of a whole document, in UTF-8 or UTF-16.
+/// * `tag`     - The local name the root element must have.
+/// * `resolve` - How to resolve what XTCE leaves open; an `xi:include`
+///               is refused whatever it says, as in [`from_xml`].
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// As [`from_xml`]'s, and a number too large for a double under
+/// `double-overflow:reject`, the default.
+pub fn from_xml_resolved<T: XmlElement>(
+    bytes: &[u8],
+    tag: &str,
+    resolve: &Resolutions,
+) -> Result<T> {
     let text = decode(bytes)?;
     crate::xinclude::refuse(&text, &Resolutions::default())?;
     let mut r = Reader::new(&text)?;
+    r.resolve_open(resolve);
     let root = r.root()?;
     if root.local_name() != tag {
         return Err(Error::new(format!(
@@ -159,7 +188,9 @@ impl Document {
     ///               found from, and messages name it and those by; `None`
     ///               for bytes from no file, whose includes are refused.
     /// * `resolve` - How to resolve what XTCE leaves open; `xinclude`
-    ///               says how an `xi:include` is read.
+    ///               says how an `xi:include` is read, and
+    ///               `double-overflow` how a number too large for a
+    ///               double is.
     ///
     /// # Returns
     ///
@@ -213,12 +244,18 @@ impl Document {
         match crate::xinclude::expand(&text, path, resolve)? {
             None => {
                 self.input.load(bytes);
-                self.parse_input()
+                self.root = from_xml_resolved(
+                    self.input.as_bytes(),
+                    ROOT_ELEMENT,
+                    resolve,
+                )?;
+                Ok(())
             }
             Some(x) => {
                 self.input.load(x.text.as_bytes());
-                self.root = from_xml(x.text.as_bytes(), ROOT_ELEMENT)
-                    .map_err(|e| x.origins.relocate(&x.text, e))?;
+                self.root =
+                    from_xml_resolved(x.text.as_bytes(), ROOT_ELEMENT, resolve)
+                        .map_err(|e| x.origins.relocate(&x.text, e))?;
                 self.origins = Some(Arc::new(x.origins));
                 Ok(())
             }

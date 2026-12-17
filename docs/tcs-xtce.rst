@@ -3851,8 +3851,9 @@ Criteria
    Schema 1.0's form (``1.5``, ``-.5E1``, ``7.``, ``INF``, ``-INF``,
    ``NaN``), with only XML's space, tab, carriage return and line feed
    around it, as for every number (``+INF``, which XML Schema 1.1
-   added, and Python's ``inf``, ``nan`` and ``1_000`` are refused); an
-   enumeration one of its labels, or, as the Green Book's examples have
+   added, and Python's ``inf``, ``nan`` and ``1_000`` are refused, and
+   one too large for a double is read as `reading-undefined-99`_ says);
+   an enumeration one of its labels, or, as the Green Book's examples have
    it, one of
    its values (any other number is refused); a boolean ``true``,
    ``false``, ``1`` or ``0``, or the type's ``oneStringValue`` or
@@ -6244,6 +6245,26 @@ Types and encodings
     absent; when it is there, it gives the size as any value does. A
     ``DiscreteLookupList`` whose criteria compare such a value is refused
     under both (see `Limitations`_).
+
+99. .. _reading-undefined-99:
+
+    **A number too large for a double** (`undefined 99`_). By default
+    tcs-xtce refuses a finite number written in a document as an
+    ``xs:double`` that is beyond the largest 64-bit float (about
+    1.8E308), such as ``1E400``, ``-1E400`` or ``1.8E308``
+    (``--resolve-open double-overflow:reject``), naming it and where it
+    is: in an attribute, such as a polynomial's ``coefficient`` or a
+    float type's ``initialValue``, as the document is read; in a
+    comparison's ``value`` or an argument assignment's for a float, or
+    a ``ValueOperand``, as unsupported. ``double-overflow:infinity`` reads
+    it as the infinity of its sign, as XML Schema 1.1 and IEEE 754's
+    overflow do; it is tcs-xtce 0's reading, which
+    ``double-overflow:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    ``INF``, ``-INF`` and ``NaN`` are read under both, and a number too
+    small for a double rounds to zero, or to the nearest double, as any
+    number does. A number held as text in a packet is
+    `reading-undefined-19`_, which refuses one too large with
+    ``OutOfRange``.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -9186,6 +9207,7 @@ Alarms, algorithms and names
 .. _undefined 92: xtce-issues.html#undefined-92
 .. _undefined 93: xtce-issues.html#undefined-93
 .. _undefined 94: xtce-issues.html#undefined-94
+.. _undefined 99: xtce-issues.html#undefined-99
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -10210,6 +10232,16 @@ The issues, each with its resolutions, the default first:
        decoded; decoding fails with ``Ambiguous`` where two are equally
        deep. Source: tcs-xtce's own, the most specific subtype the
        criteria identify (XTCE 1.3, 6.1.2.3.1, p. 9).
+   * - ``double-overflow``
+     - ``reject``
+     - A finite number written as an ``xs:double`` beyond the largest
+       64-bit float (about 1.8E308), such as ``1E400``, is refused
+       (`undefined 99`_); ``INF``, ``-INF`` and ``NaN`` are read.
+   * -
+     - ``infinity``
+     - It is read as the infinity of its sign. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: XML Schema 1.1 Part 2, 3.3.5,
+       and IEEE 754-2019, 7.4.
    * - ``dynamic-match``
      - ``reject``
      - A ``ContainerRefEntry`` to an abstract container that others derive

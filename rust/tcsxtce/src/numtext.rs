@@ -261,6 +261,26 @@ pub fn xs_double(s: &str) -> Option<f64> {
     double_lexical(xml_trim(s).as_bytes())
 }
 
+/// Says whether a value read as an `xs:double` is a finite number too
+/// large for a double, which [`double_lexical`] reads as an infinity of
+/// its sign: XML Schema 1.0 doesn't say what such a number is.
+///
+/// # Arguments
+///
+/// * `s` - The value as written.
+/// * `x` - What it was read as.
+///
+/// # Returns
+///
+/// Whether `x` is an infinity that `s` doesn't spell as `INF` or `-INF`.
+pub fn double_overflowed(s: &str, x: f64) -> bool {
+    x.is_infinite() && !matches!(xml_trim(s), "INF" | "-INF")
+}
+
+/// The largest finite double, in words, for messages that refuse a
+/// number beyond it.
+pub const DOUBLE_MAX_TEXT: &str = "the largest 64-bit float (about 1.8E308)";
+
 /// Writes a number in the canonical form of XML Schema 1.0's
 /// `xs:double`: `INF`, `-INF` or `NaN`; `0.0E0` for zero (`-0.0E0` for
 /// negative zero); else a `-` if negative, one non-zero digit, a `.`,

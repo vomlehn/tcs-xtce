@@ -502,6 +502,41 @@ pub fn child(path: &[String], name: &str) -> Key {
     k
 }
 
+/// Reads a number written in XML Schema 1.0's form for an `xs:double`,
+/// refusing a finite one too large for a double unless `--resolve-open
+/// double-overflow:infinity` reads it as an infinity of its sign
+/// (undefined 99). `INF`, `-INF` and `NaN` are read under either.
+///
+/// # Arguments
+///
+/// * `s`       - The text, as written.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - Where it is written, for the message.
+///
+/// # Returns
+///
+/// Its value, or `None` if it isn't in that form.
+///
+/// # Errors
+///
+/// Unsupported, under `double-overflow:reject`, the default, for a
+/// finite number too large for a double.
+pub(crate) fn xs_double(
+    s: &str,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<Option<f64>> {
+    let Some(x) = tcsxtce::numtext::xs_double(s) else {
+        return Ok(None);
+    };
+    if tcsxtce::numtext::double_overflowed(s, x)
+        && !resolve.is("double-overflow", "infinity")
+    {
+        return unsupported(crate::resolve::double_overflow(where_, s));
+    }
+    Ok(Some(x))
+}
+
 /// Reads an unsigned integer written only in the digits of a base, as
 /// XML Schema's forms of a number write one, and nothing else: no sign,
 /// prefix, space or `_`, which Python's `int()` takes.
