@@ -4229,8 +4229,14 @@ including SpaceSystem then finds the parameter as though it were
 declared there, and under which name; whether it is the same parameter
 or a copy with values of its own; whether the name may be one a
 parameter declared there has; and whether a ``ParameterRef`` may name
-another. A document that relies on one reading may find another
-parameter of the same name, in an enclosing SpaceSystem, under another.
+another. It may also have no effect on names at all, the parameter
+being reachable only by its own path. A document that relies on one
+reading may find another parameter of the same name, in an enclosing
+SpaceSystem, or none, under another. The Element Description answers
+the like question for a ``MetaCommandRef``: the SpaceSystem that holds
+one "acts as if" the meta-command were in its ``MetaCommandSet``; it says
+nothing of the kind for a ``ParameterRef``, and the answer for one
+element is no more than an analogy for the other.
 
 Locations:
 
@@ -4246,7 +4252,10 @@ Locations:
 * XTCE 1.1 schema: the same, lines 2864 and 2866.
 * 660.1-G-2: 4.3.3.1, "General", p. 4-121: "A ParameterSet may also
   define a ParameterRef, which is used to import a Parameter defined in
-  another SpaceSystem into this SpaceSystem ParameterSet."
+  another SpaceSystem into this SpaceSystem ParameterSet."; by analogy
+  only, 4.4.5.4.2, "MetaCommandRef Element", p. 4-180: "The SpaceSystem
+  containing the MetaCommandRef acts as if the MetaCommand being
+  referenced is in the MetaCommandSet."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 69 in the manual

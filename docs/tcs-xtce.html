@@ -7501,20 +7501,36 @@ gave it, is an issue in the document. A raw value, under
 </ol>
 <ol class="arabic simple" start="69">
 <li><p id="reading-undefined-69"><strong>What a ParameterSet's ParameterRef includes</strong> (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).
-tcs-xtce rejects a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt>, in telemetry
-or in commanding. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:alias</span></tt> gives the
-parameter it names a second name, its own, in the SpaceSystem that
-holds the <tt class="docutils literal">ParameterRef</tt>: a reference there, or from a SpaceSystem
-within it, finds the parameter as it would one declared there, by the
-same rules (see <a class="reference internal" href="#reading-contradictory-29">reading-contradictory-29</a>). It is the same
-parameter, compiled once, where it is defined, not a copy. The
-reference is resolved as any parameter reference is; the name must be
-free there, so a parameter declared there or another <tt class="docutils literal">ParameterRef</tt>
-with the same name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is
-followed to the parameter at the end of the chain, and a chain that
-loops is refused, naming each link. One that names the parameter
-through an alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>)
-is not implemented, as its name isn't known until it is resolved.</p>
+By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:reject</span></tt>, tcs-xtce
+refuses as unsupported a reference, in telemetry or in commanding,
+that would find a parameter only by way of a <tt class="docutils literal">ParameterSet</tt>'s
+<tt class="docutils literal">ParameterRef</tt>, and a <tt class="docutils literal">ParameterRef</tt> that would give a
+SpaceSystem a name a parameter declared there, or another
+<tt class="docutils literal">ParameterRef</tt>, has already, as only there do the readings differ;
+a <tt class="docutils literal">ParameterRef</tt> that no name finds a parameter through is taken.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:also-here</span></tt> gives the parameter it
+names a second name, its own, in the SpaceSystem that holds the
+<tt class="docutils literal">ParameterRef</tt>: a reference there, or from a SpaceSystem within it,
+finds the parameter as it would one declared there, by the same rules
+(see <a class="reference internal" href="#reading-contradictory-29">reading-contradictory-29</a>). It is the same parameter, compiled
+once, where it is defined, not a copy. The reference is resolved as
+any parameter reference is; the name must be free there, so a
+parameter declared there or another <tt class="docutils literal">ParameterRef</tt> with the same
+name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is followed to
+the parameter at the end of the chain, and a chain that loops is
+refused, naming each link. One that names the parameter through an
+alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>) is not
+implemented, as its name isn't known until it is resolved. The
+Element Description says a SpaceSystem holding a <tt class="docutils literal">MetaCommandRef</tt>
+&quot;acts as if&quot; the meta-command were its own (660.1-G-2, 4.4.5.4.2, p.
+4-180), which this reading carries over to a <tt class="docutils literal">ParameterRef</tt> by
+analogy only. Under <tt class="docutils literal"><span class="pre">parameter-set-ref:ignore</span></tt> a <tt class="docutils literal">ParameterRef</tt>
+has no effect on names: its reference must name a parameter, and the
+parameter is found only by its own path. tcs-xtce 0 skipped a
+<tt class="docutils literal">ParameterRef</tt>, which <tt class="docutils literal"><span class="pre">parameter-set-ref:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> read as <tt class="docutils literal">ignore</tt>. The run-time codec's lookups by
+name (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) find a parameter by its own
+path only, under every reading.</p>
 </li>
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). By default tcs-xtce rejects as unsupported a
@@ -11108,14 +11124,23 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-set-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> is rejected, as XTCE doesn't
-say how a name finds the parameter it includes (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).</td>
+<td>A reference that would find a parameter only by way of a
+<tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt>, or a <tt class="docutils literal">ParameterRef</tt> whose
+name is had already in its SpaceSystem, is refused as unsupported,
+as XTCE doesn't say how a name finds the parameter it includes
+(<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">alias</tt></td>
+<td><tt class="docutils literal"><span class="pre">also-here</span></tt></td>
 <td>The parameter is found under its own name in the <tt class="docutils literal">ParameterRef</tt>'s
 SpaceSystem too, as one declared there would be; it stays one
-parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>).</td>
+parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>). Source, by analogy: the
+Element Description's <tt class="docutils literal">MetaCommandRef</tt>, 4.4.5.4.2.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>A <tt class="docutils literal">ParameterRef</tt> has no effect on names; its reference must name
+a parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

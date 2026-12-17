@@ -674,9 +674,15 @@ pub const ISSUES: [Issue; 180] = [
         &["overwrite"],
     ),
     // A ParameterSet's ParameterRef, which includes a parameter defined
-    // in another SpaceSystem (undefined 69): refused, or the parameter
-    // found under its own name in the ParameterRef's SpaceSystem too.
-    issue("parameter-set-ref", &["reject", "alias"]),
+    // in another SpaceSystem (undefined 69): refused where a name finds a
+    // parameter only by way of one; the parameter found under its own
+    // name in the ParameterRef's SpaceSystem too; or no effect on names,
+    // as tcs-xtce 0, which skipped one, read it.
+    was(
+        "parameter-set-ref",
+        &["reject", "also-here", "ignore"],
+        &["ignore"],
+    ),
     // How a meta-command's parameters to set combine with its base's
     // (contradictory 75): refused where both give some, or as the
     // specification or the Element Description says.
@@ -2006,7 +2012,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 86] = [
+    const OLD_DEFAULTS: [(&str, &str); 87] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2068,6 +2074,7 @@ mod tests {
         ("name-scope", "upward"),
         ("non-abstract-base", "derived"),
         ("overlap", "overwrite"),
+        ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
