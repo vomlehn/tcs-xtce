@@ -3262,7 +3262,9 @@ impl Mission {
     /// samples an alarm monitor keeps, and recording this one there: each
     /// member and element has its own. A sample whose ValidityCondition
     /// doesn't hold is neither counted nor recorded, nor is an element
-    /// not decoded.
+    /// not decoded. Under `--resolve-open change-too-few:no-level`, a
+    /// sample a change range has too few samples before to judge has no
+    /// level (`None`): it is recorded, but not counted.
     ///
     /// # Arguments
     ///

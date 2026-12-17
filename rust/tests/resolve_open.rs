@@ -1823,6 +1823,55 @@ print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
 }
 
 #[test]
+fn change_too_few() {
+    // Incomplete 9: the first sample has no earlier one to take a change
+    // from. A change of 5 or less either way is a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            rangeForm="inside"><WarningRange minInclusive="-5"
+            maxInclusive="5"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-too-few:reject");
+    assert!(why.contains("(incomplete 9)"), "{why}");
+    assert_default_rejects(&doc, "change-too-few");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 12, 30)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name if level is not None else None)
+"#;
+    for (flags, want, waits) in [
+        (
+            "change-too-few:normal",
+            ["NORMAL", "WARNING", "NORMAL"],
+            false,
+        ),
+        (
+            "change-too-few:no-level",
+            ["None", "WARNING", "NORMAL"],
+            true,
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert_eq!(rs.contains("pk::Delta::Wait => wait = true,"), waits);
+        assert_eq!(cs.contains("if (got == XTCE_PK_DELTA_WAIT)"), waits);
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
 fn command_base() {
     // Ping derives from Cmd, which places Op, and assigns Op 1, but its
     // CommandContainer has no BaseContainer.

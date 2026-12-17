@@ -312,6 +312,39 @@ fn a_percentage_of_a_sample_of_0_fails_the_monitor() {
     assert!(got[1].contains("can't be judged"), "{got:?}");
 }
 
+#[test]
+fn change_alarms_before_enough_samples_follow_change_too_few() {
+    // Incomplete 9: the schema waits for the samples a change is taken
+    // over, but doesn't say what the level is until then. A change of 5
+    // or less either way is a warning.
+    let both = r#"minInclusive="-5" maxInclusive="5""#;
+    let text = alarmed("", &change(both));
+    assert_rejects(&text, &alarmed("", WARNING), "change-too-few:reject");
+    let got = resolved(&text, "change-too-few:reject").unwrap_err();
+    assert!(got.contains("its ChangeAlarmRanges can't judge"), "{got}");
+    assert!(got.contains("(incomplete 9)"), "{got}");
+    assert!(got.contains("normal, no-level"), "{got}");
+    let normal = runtime(&text, "change-too-few:normal");
+    let want = ["Some(Normal)", "Some(Warning)", "Some(Normal)"];
+    assert_eq!(levels(&normal, &[10, 12, 30]), want);
+    // The first sample has no level, but is recorded: the second's change
+    // is taken from it.
+    let no_level = runtime(&text, "change-too-few:no-level");
+    let want = ["None", "Some(Warning)", "Some(Normal)"];
+    assert_eq!(levels(&no_level, &[10, 12, 30]), want);
+    // Nor is it counted: under minViolations="2", a first sample of 10,
+    // in the static warning range, and a second of 12 raise the warning
+    // under normal, as both are in alarm, but not under no-level.
+    let static_too = format!("{WARNING}{}", change(r#"minInclusive="100""#));
+    let counted = alarmed(r#"minViolations="2""#, &static_too);
+    let normal = runtime(&counted, "change-too-few:normal");
+    let want = ["Some(Normal)", "Some(Warning)"];
+    assert_eq!(levels(&normal, &[10, 12]), want);
+    let no_level = runtime(&counted, "change-too-few:no-level");
+    let want = ["None", "Some(Normal)"];
+    assert_eq!(levels(&no_level, &[10, 12]), want);
+}
+
 /// A mission whose parameter X is a string of 4 bytes with a critical
 /// string alarm.
 ///

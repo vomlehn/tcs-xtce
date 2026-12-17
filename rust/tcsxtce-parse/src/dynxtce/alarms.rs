@@ -296,6 +296,10 @@ struct Live<'s> {
     /// Whether a change range's change was a percentage of a sample of
     /// 0, which can't be judged.
     fault: bool,
+    /// Whether a change range had too few samples before this one to
+    /// judge it, under `--resolve-open change-too-few:no-level`, so that
+    /// it has no level.
+    wait: bool,
 }
 
 /// Raises a level to the one an alarm definition gives a value.
@@ -329,8 +333,11 @@ fn alarm_def(
                     }
                 }
                 Delta::PercentOfZero => l.fault = true,
-                // No time between the samples, or too few of them: the
-                // range raises nothing.
+                // Too few samples before it: no level, under
+                // change-too-few:no-level.
+                Delta::Wait if c.no_level => l.wait = true,
+                // No time between the samples, or too few of them under
+                // change-too-few:normal: the range raises nothing.
                 _ => {}
             }
         }
@@ -487,7 +494,9 @@ fn level_of(
 ///
 /// # Returns
 ///
-/// The level.
+/// The level, or `None` when a change range had too few samples before
+/// this one to judge it, under `--resolve-open change-too-few:no-level`:
+/// the sample is recorded, but not counted.
 ///
 /// # Errors
 ///
@@ -499,17 +508,18 @@ fn value_level(
     vt: &VType,
     vals: &dyn Look,
     state: Option<(&mut State, f64)>,
-) -> Result<AlarmLevel, ()> {
+) -> Result<Option<AlarmLevel>, ()> {
     let mut live = state.map(|(s, t)| Live {
         s,
         t,
         mv: 1,
         mc: 1,
         fault: false,
+        wait: false,
     });
     let lv = level_of(a, x, vt, vals, live.as_mut());
     let Some(l) = live else {
-        return Ok(AlarmLevel::from_index(lv));
+        return Ok(Some(AlarmLevel::from_index(lv)));
     };
     if l.fault {
         return Err(());
@@ -521,7 +531,10 @@ fn value_level(
             l.s.push(v, l.t);
         }
     }
-    Ok(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc)))
+    if l.wait {
+        return Ok(None);
+    }
+    Ok(Some(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))))
 }
 
 /// Where [`visit`] is inside a field: the indices so far and the place of
@@ -620,7 +633,9 @@ fn visit(
 ///               record this one; `None` to count only this one.
 /// * `f`       - Called with each value's name (XTCE names, `[]` where
 ///               each index goes), its indices and its level, `None` when
-///               the value is absent or not valid.
+///               the value is absent or not valid, or when a change range
+///               has too few samples before it to judge it under
+///               `--resolve-open change-too-few:no-level`.
 ///
 /// # Errors
 ///
@@ -671,7 +686,7 @@ pub(crate) fn levels<'n>(
                 _ => None,
             };
             match value_level(a, x, vt, vals, state) {
-                Ok(lv) => f(&site.xtce, index, Some(lv)),
+                Ok(lv) => f(&site.xtce, index, lv),
                 Err(()) => fault = true,
             }
         });

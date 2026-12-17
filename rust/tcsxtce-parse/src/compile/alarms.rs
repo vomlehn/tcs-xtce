@@ -814,6 +814,8 @@ impl Compiler<'_> {
             let percent =
                 cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
             let of_later = percent && change_percent(&self.resolve, where_)?;
+            let no_level =
+                change_too_few(&self.resolve, where_, "ChangeAlarmRanges")?;
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second,
@@ -824,6 +826,7 @@ impl Compiler<'_> {
                     .filter(|n| *n != 0)
                     .unwrap_or(1),
                 absolute,
+                no_level,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -862,6 +865,11 @@ impl Compiler<'_> {
                 where_,
                 "a ChangePerSecondAlarmRanges's change per time",
             )?;
+            let no_level = change_too_few(
+                &self.resolve,
+                where_,
+                "ChangePerSecondAlarmRanges",
+            )?;
             d.change = Some(Change {
                 bands: range_bands(
                     RangesRef::Time(cr),
@@ -873,6 +881,7 @@ impl Compiler<'_> {
                 of_later: false,
                 samples: 1,
                 absolute: false,
+                no_level,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1212,6 +1221,45 @@ fn change_percent(res: &Resolutions, where_: &str) -> Result<bool> {
              (ambiguous 25)",
         ),
         r => Ok(r == "of-later"),
+    }
+}
+
+/// Reads what a change alarm gives a sample with fewer samples before it
+/// than it compares with, as `--resolve-open change-too-few` says
+/// (incomplete 9): the schema says only that the alarm waits for them
+/// before it triggers.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+/// * `ranges` - The ranges' element, for the message.
+///
+/// # Returns
+///
+/// Whether such a sample has no level at all, rather than the ranges
+/// raising nothing.
+///
+/// # Errors
+///
+/// Unsupported, under `change-too-few:reject`.
+fn change_too_few(
+    res: &Resolutions,
+    where_: &str,
+    ranges: &str,
+) -> Result<bool> {
+    match res.get("change-too-few") {
+        "reject" => rejected(
+            "change-too-few",
+            where_,
+            &format!(
+                "its {ranges} can't judge a monitor's first samples, which \
+                 have too few samples before them to take a change from, \
+                 and XTCE doesn't say whether such a sample's level is \
+                 normal or it has none (incomplete 9)"
+            ),
+        ),
+        r => Ok(r == "no-level"),
     }
 }
 

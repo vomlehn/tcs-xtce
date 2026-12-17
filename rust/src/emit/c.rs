@@ -7352,6 +7352,9 @@ impl<'m> CEmitter<'m> {
             );
         }
         self.line("int lv = 0;", 1);
+        if live && al.waits() {
+            self.line("bool wait = false;", 1);
+        }
         self.line("(void)p;", 1);
         self.line("(void)x;", 1);
         self.bind_raws(raws.0, raws.1, 1);
@@ -7431,6 +7434,11 @@ impl<'m> CEmitter<'m> {
                     ),
                     1,
                 );
+            }
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if (wait)", 1);
+                self.line("return XTCE_PK_ABSENT;", 2);
             }
             self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
         } else {
@@ -7571,6 +7579,12 @@ impl<'m> CEmitter<'m> {
                         depth + 1,
                     );
                     self.line("return XTCE_PK_UNJUDGED;", depth + 2);
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("if (got == XTCE_PK_DELTA_WAIT)", depth + 1);
+                        self.line("wait = true;", depth + 2);
+                    }
                     self.line("if (got == XTCE_PK_DELTA_CHANGE) {", depth + 1);
                     if c.absolute {
                         // change-sign:absolute compares the change's size.

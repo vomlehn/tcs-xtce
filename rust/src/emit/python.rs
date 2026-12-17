@@ -3934,7 +3934,12 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(if raws.0.is_empty() {
+                returns: Some(if live && a.alarm.waits() {
+                    "The level, or None when its change ranges have too few \
+                     samples before this one to judge it (--resolve-open \
+                     change-too-few:no-level), or the packet's raw values \
+                     weren't kept."
+                } else if raws.0.is_empty() {
                     "The level."
                 } else {
                     "The level, or None when the packet's raw values weren't \
@@ -3949,6 +3954,9 @@ impl<'m> PythonEmitter<'m> {
         }
         self.line("lv = 0", 2);
         let al = &a.alarm;
+        if live && al.waits() {
+            self.line("wait = False", 2);
+        }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
             let cond = |t: &[Term]| {
@@ -4008,6 +4016,11 @@ impl<'m> PythonEmitter<'m> {
         if live {
             if al.history() != 0 {
                 self.line("s.push(pk.int_float(x), t)", 2);
+            }
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if wait:", 2);
+                self.line("return None", 3);
             }
             self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
         } else {
@@ -4235,6 +4248,12 @@ impl<'m> PythonEmitter<'m> {
                         ),
                         depth + 1,
                     );
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("if got == pk.DELTA_WAIT:", depth);
+                        self.line("wait = True", depth + 1);
+                    }
                     self.line("if got == pk.DELTA_CHANGE:", depth);
                     if c.absolute {
                         // change-sign:absolute compares the change's size.

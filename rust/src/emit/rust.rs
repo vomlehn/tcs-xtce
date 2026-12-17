@@ -5384,10 +5384,15 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(
+                returns: Some(if live && a.alarm.waits() {
                     "The level, 0 (normal) to 5 (severe), or `None` when a \
-                     value it reads is absent.",
-                ),
+                     value it reads is absent, or when its change ranges \
+                     have too few samples before this one to judge it \
+                     (--resolve-open change-too-few:no-level)."
+                } else {
+                    "The level, 0 (normal) to 5 (severe), or `None` when a \
+                     value it reads is absent."
+                }),
                 errors: live.then_some(MONITOR_FAILS),
                 ..Doc::default()
             },
@@ -5416,6 +5421,9 @@ impl<'m> RustEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
+        if live && al.waits() {
+            self.line("let mut wait = false;", 2);
+        }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
             let cond = |t: &[Term]| {
@@ -5482,6 +5490,12 @@ impl<'m> RustEmitter<'m> {
                     &format!("s.push({}, t);", math_value(vt, "x", Lang::Rust)),
                     2,
                 );
+            }
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if wait {", 2);
+                self.line("return Ok(None);", 3);
+                self.line("}", 2);
             }
             self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
         } else {
@@ -5736,8 +5750,14 @@ impl<'m> RustEmitter<'m> {
                         ),
                         depth + 1,
                     );
-                    // No time between the samples, or too few of them:
-                    // the range raises nothing.
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("pk::Delta::Wait => wait = true,", depth + 1);
+                    }
+                    // No time between the samples, or too few of them
+                    // under change-too-few:normal: the range raises
+                    // nothing.
                     self.line("_ => {}", depth + 1);
                     self.line("}", depth);
                 }

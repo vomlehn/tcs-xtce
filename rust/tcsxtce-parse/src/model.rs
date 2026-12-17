@@ -2517,11 +2517,15 @@ pub struct Change {
     /// as `--resolve-open change-sign:absolute` reads ChangeAlarmRanges,
     /// rather than with the signed change.
     pub absolute: bool,
+    /// Whether a sample with too few samples before it to judge has no
+    /// level at all, as `--resolve-open change-too-few:no-level` reads
+    /// it, rather than the change ranges raising nothing.
+    pub no_level: bool,
 }
 value_record!(
     Change,
     "Change",
-    [bands, per_second, percent, of_later, samples, absolute]
+    [bands, per_second, percent, of_later, samples, absolute, no_level]
 );
 
 impl Change {
@@ -2730,6 +2734,19 @@ impl Alarm {
     /// Whether any of its definitions' does.
     pub fn stateful(&self) -> bool {
         self.defs().iter().any(|d| d.stateful())
+    }
+
+    /// Says whether a sample may have no level, as its change ranges
+    /// have too few samples before it to judge it, under
+    /// `--resolve-open change-too-few:no-level`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any of its definitions' change ranges give no level then.
+    pub fn waits(&self) -> bool {
+        self.defs()
+            .iter()
+            .any(|d| d.change.as_ref().is_some_and(|c| c.no_level))
     }
 
     /// Gives the samples of the value that its change ranges look back at.

@@ -4498,10 +4498,13 @@ Alarms
      as a percentage of the earlier or the later sample, as
      ``--resolve-open change-percent`` says (`ambiguous 25`_); a
      percentage of a sample of 0 fails the monitor with
-     ``PercentOfZero``. Until there is such a sample, or when the times
-     are equal, the change raises nothing. A range that isn't symmetric about zero is refused
-     by default, as the schema compares the change's absolute value with
-     it and the Element Description's examples the signed change
+     ``PercentOfZero``. Until there is such a sample, the value's level is
+     as ``--resolve-open change-too-few`` says (`incomplete 9`_): the
+     change raises nothing, or the value has no level; when the times are
+     equal, the change raises nothing. A range that isn't symmetric about
+     zero is refused by default, as the schema compares the change's
+     absolute value with it and the Element Description's examples the
+     signed change
      (`contradictory 27`_): ``--resolve-open change-sign:signed`` compares
      the signed change, ``change-sign:absolute`` its absolute value.
    * ``ChangePerSecondAlarmRanges`` of relative times: the same, per
@@ -7681,6 +7684,28 @@ Types and encodings
    left open too; tcs-xtce refuses it with ``Calibration``, as it did
    before, under every reading here.
 
+Alarms, algorithms and names
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+9. .. _reading-incomplete-9:
+
+   **A change alarm before enough samples exist** (`incomplete 9`_).
+   By default tcs-xtce refuses, as unsupported, every
+   ``ChangeAlarmRanges`` and ``ChangePerSecondAlarmRanges``, naming the
+   alarm (``--resolve-open change-too-few:reject``), as every one meets
+   samples with too few before them: its first ones.
+   ``--resolve-open change-too-few:normal`` lets the change ranges raise
+   nothing on such a sample, so that the value's level is normal unless
+   another part of its alarm raises one, as tcs-xtce always has;
+   ``tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+   ``change-too-few:no-level`` gives the value no level at all on such a
+   sample, as it isn't judged, whatever the rest of its alarm says: the
+   monitor reports it as it reports an absent value (``None``,
+   ``XTCE_PK_ABSENT``), records the sample for the changes to come, and
+   leaves the runs that ``minViolations`` and ``minConformance`` count
+   as they were. A monitor's first sample, and each sample until
+   ``spanOfInterestInSamples`` are kept, has too few.
+
 Documents
 ~~~~~~~~~
 
@@ -9446,6 +9471,7 @@ Alarms, algorithms and names
 .. _incomplete 6: xtce-issues.html#incomplete-6
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
+.. _incomplete 9: xtce-issues.html#incomplete-9
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -10204,6 +10230,21 @@ The issues, each with its resolutions, the default first:
      - The change's absolute value is compared with the ranges; a range
        with a negative bound that isn't symmetric about zero is refused
        as unsupported. Source: the schema's ``ChangeAlarmRangesType``.
+   * - ``change-too-few``
+     - ``reject``
+     - Every ``ChangeAlarmRanges`` and ``ChangePerSecondAlarmRanges`` is
+       refused as unsupported, as each meets samples with too few before
+       them (`incomplete 9`_).
+   * -
+     - ``normal``
+     - The change ranges raise nothing on a sample with too few before
+       it. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``ChangeAlarmRangesType``, which waits for
+       the samples before it triggers.
+   * -
+     - ``no-level``
+     - A sample with too few before it has no level, as an absent value
+       has none; it is recorded, but not counted. Source: tcs-xtce's own.
    * - ``charset-byte-order``
      - ``reject``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
