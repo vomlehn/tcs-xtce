@@ -672,13 +672,15 @@ initial remainder, final XOR and reflection options.</p>
 exponent, width the highest exponent), but 1.1 says nothing about initial
 remainder, final XOR or reflection, which real CRCs vary in.</p>
 <ul class="simple">
-<li>plain-crc: zero initial remainder, no final XOR, no reflection, as 1.2
-means by their absence</li>
-<li>refuse: reject a 1.1 CRC since its full algorithm is unstated</li>
+<li>reject: refuse a 1.1 CRC (the default)</li>
+<li>plain-crc: an initial remainder of zero, no final XOR, and no reflection
+of data or remainder</li>
 </ul>
-<p>Recommended: Offer plain-crc (the editor's 11-crc-polynomial conversion
-already assumes it), with refuse as the restrictive default under the
-project's rule, and let the user choose.</p>
+<p>Decided: decision 11: an open point, reject by default, offering plain-crc.
+Common protocols, CCSDS's among them, use other initial values, so
+plain-crc is often not what a document meant; tcs-xtcee convert --answers
+can state the real values for a permanent upgrade. There is no CCSDS
+reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-59">contradictory 59</a>.</p>
 </li>
 <li><p id="v1112-097"><strong>1112-097</strong> <tt class="docutils literal"><span class="pre">.../CRC/&#64;reflectData</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.2 line 3747.</p>
@@ -689,15 +691,15 @@ remainder, final XOR, reflection of data or remainder, or width, all needed
 to compute a CRC. 1.2 adds them with defaults (no reflection; init and
 final XOR absent).</p>
 <ul class="simple">
-<li>refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters</li>
-<li>as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-remainder, no final XOR, width from the highest exponent)</li>
-<li>answers: take each missing parameter from a user-supplied answers file,
-defaulting to refusal</li>
+<li>reject: refuse a 1.1 CRC (the default)</li>
+<li>plain-crc: an initial remainder of zero, no final XOR, and no reflection
+of data or remainder</li>
 </ul>
-<p>Recommended: answers with refusal as the default: common CRCs (e.g.
-CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-silently can give wrong checks.</p>
+<p>Decided: decision 11: an open point, reject by default, offering plain-crc.
+Common protocols, CCSDS's among them, use other initial values, so
+plain-crc is often not what a document meant; tcs-xtcee convert --answers
+can state the real values for a permanent upgrade. There is no CCSDS
+reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-63">undefined 63</a>.</p>
 </li>
 <li><p id="v1112-098"><strong>1112-098</strong> <tt class="docutils literal"><span class="pre">.../CRC/&#64;reflectRemainder</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.2 line 3748.</p>
@@ -707,15 +709,15 @@ remainder, final XOR, reflection of data or remainder, or width, all needed
 to compute a CRC. 1.2 adds them with defaults (no reflection; init and
 final XOR absent).</p>
 <ul class="simple">
-<li>refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters</li>
-<li>as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-remainder, no final XOR, width from the highest exponent)</li>
-<li>answers: take each missing parameter from a user-supplied answers file,
-defaulting to refusal</li>
+<li>reject: refuse a 1.1 CRC (the default)</li>
+<li>plain-crc: an initial remainder of zero, no final XOR, and no reflection
+of data or remainder</li>
 </ul>
-<p>Recommended: answers with refusal as the default: common CRCs (e.g.
-CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-silently can give wrong checks.</p>
+<p>Decided: decision 11: an open point, reject by default, offering plain-crc.
+Common protocols, CCSDS's among them, use other initial values, so
+plain-crc is often not what a document meant; tcs-xtcee convert --answers
+can state the real values for a permanent upgrade. There is no CCSDS
+reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-63">undefined 63</a>.</p>
 </li>
 <li><p id="v1112-100"><strong>1112-100</strong> <tt class="docutils literal"><span class="pre">.../ErrorDetectCorrect/CRC</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.1 line
@@ -727,15 +729,15 @@ remainder, final XOR, reflection of data or remainder, or width, all needed
 to compute a CRC. 1.2 adds them with defaults (no reflection; init and
 final XOR absent).</p>
 <ul class="simple">
-<li>refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters</li>
-<li>as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-remainder, no final XOR, width from the highest exponent)</li>
-<li>answers: take each missing parameter from a user-supplied answers file,
-defaulting to refusal</li>
+<li>reject: refuse a 1.1 CRC (the default)</li>
+<li>plain-crc: an initial remainder of zero, no final XOR, and no reflection
+of data or remainder</li>
 </ul>
-<p>Recommended: answers with refusal as the default: common CRCs (e.g.
-CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-silently can give wrong checks.</p>
+<p>Decided: decision 11: an open point, reject by default, offering plain-crc.
+Common protocols, CCSDS's among them, use other initial values, so
+plain-crc is often not what a document meant; tcs-xtcee convert --answers
+can state the real values for a permanent upgrade. There is no CCSDS
+reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-63">undefined 63</a>.</p>
 </li>
 <li><p id="v1112-101"><strong>1112-101</strong> <tt class="docutils literal"><span class="pre">.../CRC/FinalXOR</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.2 line 3744.</p>
@@ -746,15 +748,15 @@ remainder, final XOR, reflection of data or remainder, or width, all needed
 to compute a CRC. 1.2 adds them with defaults (no reflection; init and
 final XOR absent).</p>
 <ul class="simple">
-<li>refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters</li>
-<li>as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-remainder, no final XOR, width from the highest exponent)</li>
-<li>answers: take each missing parameter from a user-supplied answers file,
-defaulting to refusal</li>
+<li>reject: refuse a 1.1 CRC (the default)</li>
+<li>plain-crc: an initial remainder of zero, no final XOR, and no reflection
+of data or remainder</li>
 </ul>
-<p>Recommended: answers with refusal as the default: common CRCs (e.g.
-CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-silently can give wrong checks.</p>
+<p>Decided: decision 11: an open point, reject by default, offering plain-crc.
+Common protocols, CCSDS's among them, use other initial values, so
+plain-crc is often not what a document meant; tcs-xtcee convert --answers
+can state the real values for a permanent upgrade. There is no CCSDS
+reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-63">undefined 63</a>.</p>
 </li>
 <li><p id="v1112-102"><strong>1112-102</strong> <tt class="docutils literal"><span class="pre">.../CRC/InitRemainder</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.2 line 3743.</p>
@@ -765,15 +767,15 @@ remainder, final XOR, reflection of data or remainder, or width, all needed
 to compute a CRC. 1.2 adds them with defaults (no reflection; init and
 final XOR absent).</p>
 <ul class="simple">
-<li>refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters</li>
-<li>as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-remainder, no final XOR, width from the highest exponent)</li>
-<li>answers: take each missing parameter from a user-supplied answers file,
-defaulting to refusal</li>
+<li>reject: refuse a 1.1 CRC (the default)</li>
+<li>plain-crc: an initial remainder of zero, no final XOR, and no reflection
+of data or remainder</li>
 </ul>
-<p>Recommended: answers with refusal as the default: common CRCs (e.g.
-CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-silently can give wrong checks.</p>
+<p>Decided: decision 11: an open point, reject by default, offering plain-crc.
+Common protocols, CCSDS's among them, use other initial values, so
+plain-crc is often not what a document meant; tcs-xtcee convert --answers
+can state the real values for a permanent upgrade. There is no CCSDS
+reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-21">ambiguous 21</a>.</p>
 </li>
 <li><p id="v1112-121"><strong>1112-121</strong> <tt class="docutils literal"><span class="pre">.../Condition/Value</span></tt>; 1.1 line 2389, 1.2 line 4375.</p>
@@ -904,14 +906,13 @@ never says.</p>
 byte order applies without one (1.1's ByteOrderList could also be present),
 is unstated.</p>
 <ul class="simple">
-<li>bom-required: read 1.1 UTF-16 as 1.2 does, a mark required</li>
-<li>unicode-scheme: a mark is optional; without one, big-endian (the Unicode
-default for the UTF-16 scheme)</li>
-<li>byte-order-list: no mark; the encoding's ByteOrderList (or its default,
-most significant byte first) decides</li>
+<li>reject: refuse 1.1 UTF-16 data (the default)</li>
+<li>mark-required: the data starts with a byte order mark, as 1.2 requires</li>
+<li>mark-or-big-endian: a byte order mark if present, big-endian without one;
+encoding writes no mark</li>
 </ul>
-<p>Recommended: unicode-scheme, since 1.1 named the Unicode scheme without
-narrowing it; offer the others as options.</p>
+<p>Decided: decision 17: an open point, reject by default, offering
+mark-required and mark-or-big-endian. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>.</p>
 </li>
 <li><p id="v1112-202"><strong>1112-202</strong> <tt class="docutils literal"><span class="pre">.../StringDataEncoding/&#64;encoding=UTF-16</span></tt> (in
@@ -923,17 +924,13 @@ endianness; 1.1 said nothing on a mark or on UTF-16 byte order.</p>
 a byte order mark, so whether 1.1 UTF-16 data carries a mark, and which
 byte order it has without one, is undefined.</p>
 <ul class="simple">
-<li>refuse: refuse a 1.1 UTF-16 string encoding, naming the option that
-allows one</li>
-<li>mark-required: read and write a byte order mark as 1.2 and 1.3 require,
-refusing data without one</li>
-<li>mark-or-big-endian: honor a mark when present, otherwise take big-endian
-(the RFC 2781 rule), and write big-endian without a mark</li>
+<li>reject: refuse 1.1 UTF-16 data (the default)</li>
+<li>mark-required: the data starts with a byte order mark, as 1.2 requires</li>
+<li>mark-or-big-endian: a byte order mark if present, big-endian without one;
+encoding writes no mark</li>
 </ul>
-<p>Recommended: mark-required as the offered reading, with refuse as the
-default per the restrictive-default rule: 1.2 kept the same enumeration
-value and only spelled out what it requires, so it most likely states 1.1's
-intent.</p>
+<p>Decided: decision 17: an open point, reject by default, offering
+mark-required and mark-or-big-endian. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-226"><strong>1112-226</strong> <tt class="docutils literal"><span class="pre">.../MemberList/Member</span></tt> (in <tt class="docutils literal">MemberType</tt>); 1.1 line 1891,
 1.2 line 3539.</p>

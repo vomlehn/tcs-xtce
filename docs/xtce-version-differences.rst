@@ -344,14 +344,16 @@ Open points (category iii), 1.1-1.2
     exponent, width the highest exponent), but 1.1 says nothing about initial
     remainder, final XOR or reflection, which real CRCs vary in.
 
-    - plain-crc: zero initial remainder, no final XOR, no reflection, as 1.2
-      means by their absence
+    - reject: refuse a 1.1 CRC (the default)
 
-    - refuse: reject a 1.1 CRC since its full algorithm is unstated
+    - plain-crc: an initial remainder of zero, no final XOR, and no reflection
+      of data or remainder
 
-    Recommended: Offer plain-crc (the editor's 11-crc-polynomial conversion
-    already assumes it), with refuse as the restrictive default under the
-    project's rule, and let the user choose.
+    Decided: decision 11: an open point, reject by default, offering plain-crc.
+    Common protocols, CCSDS's among them, use other initial values, so
+    plain-crc is often not what a document meant; tcs-xtcee convert --answers
+    can state the real values for a permanent upgrade. There is no CCSDS
+    reading. (the user, 2026-12-17)
 
     Related issue: `contradictory 59 <xtce-issues.html#contradictory-59>`__.
 
@@ -367,17 +369,16 @@ Open points (category iii), 1.1-1.2
     to compute a CRC. 1.2 adds them with defaults (no reflection; init and
     final XOR absent).
 
-    - refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters
+    - reject: refuse a 1.1 CRC (the default)
 
-    - as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-      remainder, no final XOR, width from the highest exponent)
+    - plain-crc: an initial remainder of zero, no final XOR, and no reflection
+      of data or remainder
 
-    - answers: take each missing parameter from a user-supplied answers file,
-      defaulting to refusal
-
-    Recommended: answers with refusal as the default: common CRCs (e.g.
-    CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-    silently can give wrong checks.
+    Decided: decision 11: an open point, reject by default, offering plain-crc.
+    Common protocols, CCSDS's among them, use other initial values, so
+    plain-crc is often not what a document meant; tcs-xtcee convert --answers
+    can state the real values for a permanent upgrade. There is no CCSDS
+    reading. (the user, 2026-12-17)
 
     Related issue: `undefined 63 <xtce-issues.html#undefined-63>`__.
 
@@ -392,17 +393,16 @@ Open points (category iii), 1.1-1.2
     to compute a CRC. 1.2 adds them with defaults (no reflection; init and
     final XOR absent).
 
-    - refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters
+    - reject: refuse a 1.1 CRC (the default)
 
-    - as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-      remainder, no final XOR, width from the highest exponent)
+    - plain-crc: an initial remainder of zero, no final XOR, and no reflection
+      of data or remainder
 
-    - answers: take each missing parameter from a user-supplied answers file,
-      defaulting to refusal
-
-    Recommended: answers with refusal as the default: common CRCs (e.g.
-    CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-    silently can give wrong checks.
+    Decided: decision 11: an open point, reject by default, offering plain-crc.
+    Common protocols, CCSDS's among them, use other initial values, so
+    plain-crc is often not what a document meant; tcs-xtcee convert --answers
+    can state the real values for a permanent upgrade. There is no CCSDS
+    reading. (the user, 2026-12-17)
 
     Related issue: `undefined 63 <xtce-issues.html#undefined-63>`__.
 
@@ -419,17 +419,16 @@ Open points (category iii), 1.1-1.2
     to compute a CRC. 1.2 adds them with defaults (no reflection; init and
     final XOR absent).
 
-    - refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters
+    - reject: refuse a 1.1 CRC (the default)
 
-    - as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-      remainder, no final XOR, width from the highest exponent)
+    - plain-crc: an initial remainder of zero, no final XOR, and no reflection
+      of data or remainder
 
-    - answers: take each missing parameter from a user-supplied answers file,
-      defaulting to refusal
-
-    Recommended: answers with refusal as the default: common CRCs (e.g.
-    CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-    silently can give wrong checks.
+    Decided: decision 11: an open point, reject by default, offering plain-crc.
+    Common protocols, CCSDS's among them, use other initial values, so
+    plain-crc is often not what a document meant; tcs-xtcee convert --answers
+    can state the real values for a permanent upgrade. There is no CCSDS
+    reading. (the user, 2026-12-17)
 
     Related issue: `undefined 63 <xtce-issues.html#undefined-63>`__.
 
@@ -445,17 +444,16 @@ Open points (category iii), 1.1-1.2
     to compute a CRC. 1.2 adds them with defaults (no reflection; init and
     final XOR absent).
 
-    - refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters
+    - reject: refuse a 1.1 CRC (the default)
 
-    - as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-      remainder, no final XOR, width from the highest exponent)
+    - plain-crc: an initial remainder of zero, no final XOR, and no reflection
+      of data or remainder
 
-    - answers: take each missing parameter from a user-supplied answers file,
-      defaulting to refusal
-
-    Recommended: answers with refusal as the default: common CRCs (e.g.
-    CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-    silently can give wrong checks.
+    Decided: decision 11: an open point, reject by default, offering plain-crc.
+    Common protocols, CCSDS's among them, use other initial values, so
+    plain-crc is often not what a document meant; tcs-xtcee convert --answers
+    can state the real values for a permanent upgrade. There is no CCSDS
+    reading. (the user, 2026-12-17)
 
     Related issue: `undefined 63 <xtce-issues.html#undefined-63>`__.
 
@@ -471,17 +469,16 @@ Open points (category iii), 1.1-1.2
     to compute a CRC. 1.2 adds them with defaults (no reflection; init and
     final XOR absent).
 
-    - refuse-1.1-crc: refuse a 1.1 CRC until the user states its parameters
+    - reject: refuse a 1.1 CRC (the default)
 
-    - as-1.2-defaults: read it with 1.2's defaults (no reflection, zero init
-      remainder, no final XOR, width from the highest exponent)
+    - plain-crc: an initial remainder of zero, no final XOR, and no reflection
+      of data or remainder
 
-    - answers: take each missing parameter from a user-supplied answers file,
-      defaulting to refusal
-
-    Recommended: answers with refusal as the default: common CRCs (e.g.
-    CRC-16-CCITT, CRC-32) differ exactly in these parameters, so guessing
-    silently can give wrong checks.
+    Decided: decision 11: an open point, reject by default, offering plain-crc.
+    Common protocols, CCSDS's among them, use other initial values, so
+    plain-crc is often not what a document meant; tcs-xtcee convert --answers
+    can state the real values for a permanent upgrade. There is no CCSDS
+    reading. (the user, 2026-12-17)
 
     Related issue: `ambiguous 21 <xtce-issues.html#ambiguous-21>`__.
 
@@ -667,16 +664,15 @@ Open points (category iii), 1.1-1.2
     byte order applies without one (1.1's ByteOrderList could also be present),
     is unstated.
 
-    - bom-required: read 1.1 UTF-16 as 1.2 does, a mark required
+    - reject: refuse 1.1 UTF-16 data (the default)
 
-    - unicode-scheme: a mark is optional; without one, big-endian (the Unicode
-      default for the UTF-16 scheme)
+    - mark-required: the data starts with a byte order mark, as 1.2 requires
 
-    - byte-order-list: no mark; the encoding's ByteOrderList (or its default,
-      most significant byte first) decides
+    - mark-or-big-endian: a byte order mark if present, big-endian without one;
+      encoding writes no mark
 
-    Recommended: unicode-scheme, since 1.1 named the Unicode scheme without
-    narrowing it; offer the others as options.
+    Decided: decision 17: an open point, reject by default, offering
+    mark-required and mark-or-big-endian. (the user, 2026-12-17)
 
     Related issue: `contradictory 1 <xtce-issues.html#contradictory-1>`__.
 
@@ -693,19 +689,15 @@ Open points (category iii), 1.1-1.2
     a byte order mark, so whether 1.1 UTF-16 data carries a mark, and which
     byte order it has without one, is undefined.
 
-    - refuse: refuse a 1.1 UTF-16 string encoding, naming the option that
-      allows one
+    - reject: refuse 1.1 UTF-16 data (the default)
 
-    - mark-required: read and write a byte order mark as 1.2 and 1.3 require,
-      refusing data without one
+    - mark-required: the data starts with a byte order mark, as 1.2 requires
 
-    - mark-or-big-endian: honor a mark when present, otherwise take big-endian
-      (the RFC 2781 rule), and write big-endian without a mark
+    - mark-or-big-endian: a byte order mark if present, big-endian without one;
+      encoding writes no mark
 
-    Recommended: mark-required as the offered reading, with refuse as the
-    default per the restrictive-default rule: 1.2 kept the same enumeration
-    value and only spelled out what it requires, so it most likely states 1.1's
-    intent.
+    Decided: decision 17: an open point, reject by default, offering
+    mark-required and mark-or-big-endian. (the user, 2026-12-17)
 
 26. .. _v1112-226:
 
