@@ -584,6 +584,7 @@ built-wheel:
 
 .PHONY: test-editor
 test-editor: $(EDITOR_XSD) $(RUST_GEN) $(RT_NATIVE)
+	cd rust && $(CARGO) test --release -p tcs-xtce-schema
 	cd editor && $(CARGO) test --release
 
 .PHONY: editor-check
