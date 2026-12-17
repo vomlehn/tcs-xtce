@@ -830,6 +830,10 @@ pub struct Compiler<'a> {
     /// The leap seconds that a date and time written for a time counted
     /// from the TAI, GPS or J2000 epochs is converted with.
     pub leap: crate::leap::LeapTable,
+    /// The kinds of behaviour `--allow-behaviour` allows, which a build
+    /// without the `behaviour` feature reads without evaluating them
+    /// instead of refusing the documents.
+    pub allow_behaviour: crate::behaviour::Allowed,
     /// While compiling an entry list under `--resolve-open
     /// end-not-last:fit`: the Fills that end the packet a distance after
     /// an entry located from its end, added at the end of the list.
@@ -1116,6 +1120,7 @@ impl<'a> Compiler<'a> {
             skip_unsupported,
             resolve: crate::resolve::Resolutions::default(),
             leap: crate::leap::LeapTable::default(),
+            allow_behaviour: crate::behaviour::Allowed::NONE,
             tail_fills: Vec::new(),
             ptypes: Table::default(),
             params: Table::default(),
@@ -2783,6 +2788,25 @@ pub fn compile_documents(
     c.compile()
 }
 
+/// Finds a document's elements that hold behaviour, for a build that
+/// refuses them: one without the `behaviour` feature.
+///
+/// # Arguments
+///
+/// * `text` - The document's text, with any includes in place.
+///
+/// # Returns
+///
+/// The elements, as [`crate::behaviour::find`] gives them; none in a
+/// build with the feature, which reads them all.
+fn behaviour_of(text: &[u8]) -> Vec<crate::behaviour::Found> {
+    if crate::behaviour::BUILT {
+        Vec::new()
+    } else {
+        crate::behaviour::find(text)
+    }
+}
+
 /// A document the parser reads, as messages name it.
 #[derive(Debug, Clone)]
 pub struct SourceDocument {
@@ -2795,6 +2819,10 @@ pub struct SourceDocument {
     /// Where each place in it came from, for a document whose includes
     /// were put in place; `None` when it is one file as read.
     pub origins: Option<std::sync::Arc<crate::xinclude::Origins>>,
+    /// Its elements that hold behaviour, which a build without the
+    /// `behaviour` feature refuses unless `--allow-behaviour` allows
+    /// them.
+    pub behaviour: Vec<crate::behaviour::Found>,
 }
 
 impl SourceDocument {
@@ -2818,6 +2846,7 @@ impl SourceDocument {
             lines,
             foreign: crate::namespace::first_foreign(text),
             origins: None,
+            behaviour: behaviour_of(text),
         }
     }
 
@@ -2841,6 +2870,7 @@ impl SourceDocument {
                 lines: Lines::default(),
                 foreign: o.foreign().cloned(),
                 origins: Some(o.clone()),
+                behaviour: behaviour_of(doc.input().as_ref()),
             },
         }
     }
