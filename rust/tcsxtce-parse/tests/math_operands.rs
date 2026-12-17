@@ -5,9 +5,10 @@ mod xtce;
 
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
+use tcsxtce_parse::model::Error;
 use xtce::{
     assert_invalid, assert_rejects, assert_unsupported, compile, mission,
-    resolved,
+    resolved, try_compile_with, Options,
 };
 
 /// The parameter types the operands are of: an enumeration E, a boolean
@@ -311,32 +312,58 @@ fn an_operand_naming_its_own_raw_value_is_the_value_calibrated() {
 }
 
 #[test]
-fn an_operand_naming_its_own_calibrated_value_is_refused() {
-    // useCalibratedValue is true when it isn't given.
+fn an_operand_naming_its_own_calibrated_value_is_an_issue() {
+    // useCalibratedValue is true when it isn't given. It may be the value
+    // the calibrator computes or the one it computed before (ambiguous
+    // 23).
     for attr in ["", r#" useCalibratedValue="true""#] {
         let operand =
             format!(r#"<ParameterInstanceRefOperand parameterRef="Y"{attr}/>"#);
         let text = calibrated_y(&operand);
         assert_unsupported(
             &text,
-            "ParameterInstanceRefOperand naming the calibrated value of \
-             /Sat/Y, the parameter it calibrates",
+            "the MathOperationCalibrator of type /Sat/F calibrates /Sat/Y, \
+             and its ParameterInstanceRefOperand names the calibrated value \
+             of /Sat/Y",
         );
-        assert_unsupported(&text, "give the operand useCalibratedValue");
+        assert_unsupported(&text, "calibrated-self:reject rejects it");
+        match try_compile_with(
+            &[&text],
+            &Options::resolving("calibrated-self:circular"),
+        ) {
+            Err(Error::Cycle(m)) => {
+                let m: String = m.into();
+                assert!(
+                    m.contains(
+                        "a loop: the MathOperationCalibrator of type /Sat/F \
+                         calibrates /Sat/Y"
+                    ),
+                    "{m}"
+                );
+                assert!(m.contains("useCalibratedValue=\"false\""), "{m}");
+            }
+            Err(e) => panic!("{}, not Cycle: {e}", e.class()),
+            Ok(_) => panic!("compiled, but has a loop"),
+        }
     }
 }
 
 #[test]
-fn an_operand_decoded_after_the_value_says_what_refers_forward() {
-    // Before, it was called a criterion or IncludeCondition.
+fn an_operand_decoded_after_the_value_is_an_input_with_no_value_yet() {
+    // Before, it was called a criterion or IncludeCondition, and refused
+    // as contradictory 79, which is about conditions.
     let text = calibrated_y(
         r#"<ParameterInstanceRefOperand parameterRef="Z"
             useCalibratedValue="false"/>"#,
     );
     assert_unsupported(
         &text,
-        "a MathOperationCalibrator's ParameterInstanceRefOperand naming \
-         /Sat/Z, which the packet decodes after it",
+        "a MathOperationCalibrator's ParameterInstanceRefOperand names \
+         /Sat/Z, which the packet decodes after the value the calibrator \
+         calibrates, so it has no value yet when the calibrator runs \
+         (undefined 85)",
     );
-    assert!(!xtce::unsupported(&text).contains("IncludeCondition"));
+    assert_unsupported(&text, "hook-input-order:reject rejects it");
+    let m = xtce::unsupported(&text);
+    assert!(!m.contains("IncludeCondition") && !m.contains("79"), "{m}");
 }

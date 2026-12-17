@@ -3503,8 +3503,10 @@ and never a string, binary data, an array or an aggregate
 parameter being calibrated, with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, is
 its raw value, the value calibrated, as the schema says the raw value
 is named (<tt class="docutils literal">MathOperationCalibratorType</tt>); naming its calibrated
-value, as <tt class="docutils literal">useCalibratedValue</tt> does when it isn't given, is refused
-as unsupported. Every
+value, as <tt class="docutils literal">useCalibratedValue</tt> does when it isn't given, is
+<a class="reference external" href="xtce-issues.html#ambiguous-23">ambiguous 23</a>. An operand naming a value the packet decodes after
+the one calibrated has no value yet, and is refused (<a class="reference external" href="xtce-issues.html#undefined-85">undefined
+85</a>). Every
 operator is supported, with the operands from the bottom of the stack
 first:</p>
 <ul class="simple">
@@ -7178,7 +7180,9 @@ the others drop the alarm.</p>
 decodes after the algorithm runs, and a parameter's value as an
 input of an <tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt> or a
 <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt>, which run before the
-packets the stream carries are decoded (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+packets the stream carries are decoded, and a
+<tt class="docutils literal">MathOperationCalibrator</tt>'s <tt class="docutils literal">ParameterInstanceRefOperand</tt> naming
+a value the packet decodes after the one calibrated (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">hook-input-order:reject</span></tt>, its only resolution). No reading is
 reasonable, as such an input has no value yet when the algorithm
 runs. Give an input decoded before the algorithm runs, or a
@@ -7557,6 +7561,25 @@ dimensions is laid out</strong> (<a class="reference external" href="xtce-issues
 refuses one as unsupported. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-dimensions:nested</span></tt>
 reads it as Yamcs does: arrays inside arrays, the first dimension
 outermost, each with as many values as its dimension has.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="23">
+<li><p id="reading-ambiguous-23"><strong>A calibrator's operand naming the calibrated value of its own
+parameter</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-23">ambiguous 23</a>). By default tcs-xtce refuses a
+<tt class="docutils literal">MathOperationCalibrator</tt> whose <tt class="docutils literal">ParameterInstanceRefOperand</tt>
+names the calibrated value of the parameter it calibrates
+(<tt class="docutils literal">useCalibratedValue</tt> true, its default) as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-self:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">calibrated-self:circular</span></tt> reads it as the value the calibrator is
+computing, the schema's &quot;current value&quot; of instance 0 (XTCE 1.3
+schema, <tt class="docutils literal">ParameterInstanceRefType</tt>, line 1035), and refuses it as
+a loop, naming the calibrator's type and the parameter. The value the
+calibrator computed for the packet before, as the operand's &quot;last
+received/assigned value&quot; (<tt class="docutils literal">MathOperationCalibratorType</tt>, line 2876)
+can be read, is a reasonable reading too, but isn't offered: it would
+need the calibrated value kept from one packet to the next, and costs
+too much. With <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> the operand names the
+raw value, the value being calibrated, and this point doesn't arise.</p>
 </li>
 </ol>
 </div>
@@ -8284,7 +8307,10 @@ then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
 unqualified references &quot;first refer to the entries in that
 container&quot;) and its example in 4.3.4.9.3 (p. 4-151) read them (see
 <a class="reference internal" href="#reading-contradictory-17">reading-contradictory-17</a>). A value the packet doesn't hold at all
-is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A
+<tt class="docutils literal">MathOperationCalibrator</tt>'s operand naming a value decoded later is
+not a condition: it is an input with no value yet (see
+<a class="reference internal" href="#reading-undefined-85">reading-undefined-85</a>).</p>
 <p>For such <tt class="docutils literal">RestrictionCriteria</tt>, <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt> is
 planned too, though not yet implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>): the
 criteria would be tested before the derived container's entries are
@@ -9392,6 +9418,18 @@ It was the default before 1.0; <tt class="docutils literal"><span class="pre">tc
 <td>Every one is truncated towards zero, as C converts a float to an
 integer (ISO C, 6.3.1.4). Source: ISO C.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">calibrated-self</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">MathOperationCalibrator</tt> whose <tt class="docutils literal">ParameterInstanceRefOperand</tt>
+names the calibrated value of the parameter it calibrates is
+rejected (<a class="reference external" href="xtce-issues.html#ambiguous-23">ambiguous 23</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">circular</tt></td>
+<td>It is refused as a loop: the operand is the value the calibrator
+computes, which would then depend on itself. Source: the XTCE 1.3
+schema, <tt class="docutils literal">ParameterInstanceRefType</tt> (line 1035).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A document that uses an elementary function -- a power, a logarithm, a
@@ -10064,9 +10102,10 @@ derived container is tried from the same place (<a class="reference external" hr
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An input of a checksum's or transform's algorithm that the packet
-decodes after the algorithm runs, or a parameter's value as an
+decodes after the algorithm runs, a parameter's value as an
 input of a stream's <tt class="docutils literal">InvertAlgorithm</tt> or <tt class="docutils literal">DecodingAlgorithm</tt>,
-is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). It is the only
+or a <tt class="docutils literal">MathOperationCalibrator</tt>'s operand naming a value decoded
+after the one calibrated, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). It is the only
 resolution, as no reading is reasonable (see
 <a class="reference internal" href="#reading-undefined-85">reading-undefined-85</a>).</td>
 </tr>

@@ -3187,8 +3187,10 @@ Calibrators
    parameter being calibrated, with ``useCalibratedValue="false"``, is
    its raw value, the value calibrated, as the schema says the raw value
    is named (``MathOperationCalibratorType``); naming its calibrated
-   value, as ``useCalibratedValue`` does when it isn't given, is refused
-   as unsupported. Every
+   value, as ``useCalibratedValue`` does when it isn't given, is
+   `ambiguous 23`_. An operand naming a value the packet decodes after
+   the one calibrated has no value yet, and is refused (`undefined
+   85`_). Every
    operator is supported, with the operands from the bottom of the stack
    first:
 
@@ -7024,7 +7026,9 @@ Alarms, algorithms and names
     decodes after the algorithm runs, and a parameter's value as an
     input of an ``AutoInvert``'s ``InvertAlgorithm`` or a
     ``CustomStream``'s ``DecodingAlgorithm``, which run before the
-    packets the stream carries are decoded (``--resolve-open
+    packets the stream carries are decoded, and a
+    ``MathOperationCalibrator``'s ``ParameterInstanceRefOperand`` naming
+    a value the packet decodes after the one calibrated (``--resolve-open
     hook-input-order:reject``, its only resolution). No reading is
     reasonable, as such an input has no value yet when the algorithm
     runs. Give an input decoded before the algorithm runs, or a
@@ -7429,6 +7433,25 @@ Types and encodings
     refuses one as unsupported. ``--resolve-open json-dimensions:nested``
     reads it as Yamcs does: arrays inside arrays, the first dimension
     outermost, each with as many values as its dimension has.
+
+23. .. _reading-ambiguous-23:
+
+    **A calibrator's operand naming the calibrated value of its own
+    parameter** (`ambiguous 23`_). By default tcs-xtce refuses a
+    ``MathOperationCalibrator`` whose ``ParameterInstanceRefOperand``
+    names the calibrated value of the parameter it calibrates
+    (``useCalibratedValue`` true, its default) as unsupported
+    (``--resolve-open calibrated-self:reject``).
+    ``calibrated-self:circular`` reads it as the value the calibrator is
+    computing, the schema's "current value" of instance 0 (XTCE 1.3
+    schema, ``ParameterInstanceRefType``, line 1035), and refuses it as
+    a loop, naming the calibrator's type and the parameter. The value the
+    calibrator computed for the packet before, as the operand's "last
+    received/assigned value" (``MathOperationCalibratorType``, line 2876)
+    can be read, is a reasonable reading too, but isn't offered: it would
+    need the calibrated value kept from one packet to the next, and costs
+    too much. With ``useCalibratedValue="false"`` the operand names the
+    raw value, the value being calibrated, and this point doesn't arise.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -8224,7 +8247,10 @@ Containers and streams
     unqualified references "first refer to the entries in that
     container") and its example in 4.3.4.9.3 (p. 4-151) read them (see
     `reading-contradictory-17`_). A value the packet doesn't hold at all
-    is refused as unsupported (see `Not implemented`_).
+    is refused as unsupported (see `Not implemented`_). A
+    ``MathOperationCalibrator``'s operand naming a value decoded later is
+    not a condition: it is an input with no value yet (see
+    `reading-undefined-85`_).
 
     For such ``RestrictionCriteria``, ``forward-condition:history`` is
     planned too, though not yet implemented (see `Not implemented`_): the
@@ -8910,6 +8936,7 @@ Alarms, algorithms and names
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _ambiguous 20: xtce-issues.html#ambiguous-20
 .. _ambiguous 21: xtce-issues.html#ambiguous-21
+.. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -9506,6 +9533,16 @@ The issues, each with its resolutions, the default first:
      - ``toward-zero``
      - Every one is truncated towards zero, as C converts a float to an
        integer (ISO C, 6.3.1.4). Source: ISO C.
+   * - ``calibrated-self``
+     - ``reject``
+     - A ``MathOperationCalibrator`` whose ``ParameterInstanceRefOperand``
+       names the calibrated value of the parameter it calibrates is
+       rejected (`ambiguous 23`_).
+   * -
+     - ``circular``
+     - It is refused as a loop: the operand is the value the calibrator
+       computes, which would then depend on itself. Source: the XTCE 1.3
+       schema, ``ParameterInstanceRefType`` (line 1035).
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a
@@ -10075,9 +10112,10 @@ The issues, each with its resolutions, the default first:
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet
-       decodes after the algorithm runs, or a parameter's value as an
+       decodes after the algorithm runs, a parameter's value as an
        input of a stream's ``InvertAlgorithm`` or ``DecodingAlgorithm``,
-       is refused as unsupported (`undefined 85`_). It is the only
+       or a ``MathOperationCalibrator``'s operand naming a value decoded
+       after the one calibrated, is refused as unsupported (`undefined 85`_). It is the only
        resolution, as no reading is reasonable (see
        `reading-undefined-85`_).
    * - ``included-assignment``
