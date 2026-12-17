@@ -485,6 +485,12 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        ``--match-implementation=element-namespace:yamcs``, which reads
        elements in any namespace or none; it may be given more than once
        (see `Matching other implementations: --match-implementation`_)
+   * - ``--allow-behaviour KIND[,...]``
+     - In a build without the ``behaviour`` feature, read documents with
+       these kinds of behaviour instead of refusing them: ``alarms``,
+       ``algorithms``, ``calibrators``, ``verifiers``, or ``all``; it may
+       be given more than once (see `Structure and behaviour:
+       --allow-behaviour`_)
    * - ``--size-report``
      - Write a size report instead of code (see `Size report`_), to
        ``OUTPUT`` or standard output
@@ -11361,6 +11367,56 @@ on the ``Resolutions`` it is read with; in C,
 ``xtce_dyn_mission_read_match``; in C++, ``tcsxtce::Mission::make(docs,
 resolve, dynamic, matched)``; in Python, ``Mission(docs,
 match_implementation=[...])``.
+
+Structure and behaviour: --allow-behaviour
+------------------------------------------
+
+An XTCE document says two things about a mission's data: its
+*structure*, how the data is laid out in packets, and its *behaviour*,
+what is done with the values once they are decoded. The names are
+UML's, for the two halves of a model: what a thing is made of, and what
+it does. A program that only lays out or takes apart packets, such as a
+test tool or a recorder, needs the structure alone, and may be built
+without the code that evaluates behaviour, by leaving out the
+``behaviour`` Cargo feature of ``tcsxtce-parse``, and of ``tcs-xtce``
+for the command line. It is on by default.
+
+A build without it refuses a document that has behaviour, naming the
+document, line and column of each element that holds it, unless
+``--allow-behaviour`` allows its kind. These elements hold behaviour,
+with the kind each is:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Kind
+     - Elements
+   * - ``alarms``
+     - ``ContextAlarmList``, ``DefaultAlarm``,
+       ``ParametersToSuspendAlarmsOnSet``
+   * - ``algorithms``
+     - ``AlgorithmSet``, and an algorithm written anywhere else:
+       ``CustomAlgorithm``, ``DecodingAlgorithm``, ``EncodingAlgorithm``,
+       ``FromBinaryTransformAlgorithm``, ``InputAlgorithm``,
+       ``InvertAlgorithm``, ``MathAlgorithm``,
+       ``ToBinaryTransformAlgorithm``
+   * - ``calibrators``
+     - ``ContextCalibratorList``, ``DefaultCalibrator``
+   * - ``verifiers``
+     - ``VerifierSet``
+
+An element inside one of these, such as a ``ContextCalibrator``'s
+``Calibrator``, is covered by the one around it. ``ValidityCondition``,
+``Interlock``, ``TransmissionConstraint`` and significance aren't
+refused, though an algorithm written in one is.
+
+``--allow-behaviour`` takes a comma-separated list of kinds, or ``all``,
+and may be given more than once; the kinds of every one given are
+allowed. A build with the ``behaviour`` feature evaluates every kind,
+whatever it says. The run-time codec takes the same choice, in Rust as
+``Options::allow_behaviour``, which ``Allowed::parse`` reads from the
+option's values.
 
 Documents written for other implementations
 -------------------------------------------
