@@ -3237,7 +3237,11 @@ Calibrators
    On an integer type the calibrated value is rounded (see "Rounding to
    an integer" below) to an integer of the type's ``sizeInBits`` (default 32)
    and ``signed`` (default true); decoding fails with ``OutOfRange`` if it
-   doesn't fit. A value given for such a type that the type doesn't
+   doesn't fit, in the run-time codec and the generated code alike, even
+   where the field that holds it, of 8, 16, 32, 64 or 128 bits, would: a
+   signed 4-bit type holds -8 to 7, and a calibrated value of 8 fails. An
+   uncalibrated integer type holds what its ``IntegerDataEncoding``
+   holds, whatever its own ``sizeInBits``. A value given for such a type that the type doesn't
    hold, such as a negative value of an unsigned type, is refused when it
    is set: the run-time codec's ``Store.set`` and ``encode`` refuse it
    with a ``Range`` error that says the value, the range and why, and the

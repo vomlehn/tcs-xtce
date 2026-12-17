@@ -22,6 +22,7 @@ use tcsxtce_parse::pyfmt;
 pub use tcsxtce_parse::compile::mission::{
     checks_hooks, items_hooks, term_hooks, terms_hooks,
 };
+pub use tcsxtce_parse::compile::types::field_range;
 pub use tcsxtce_parse::text::{
     code_unit, encode_text, find_unit, whole_field, wire_cap,
 };
@@ -1036,26 +1037,6 @@ pub fn str_cap(vt: &VType) -> i64 {
         (3 * w + 1) / 2
     } else {
         w
-    }
-}
-
-/// Gives the smallest and largest value of an integer's generated field.
-///
-/// # Arguments
-///
-/// * `vt` - The integer's type.
-///
-/// # Returns
-///
-/// The range of its width and signedness.
-pub fn field_range(vt: &VType) -> (BigInt, BigInt) {
-    let bits = vt.width() as u32;
-    let one = BigInt::from(1);
-    if vt.signed() {
-        let h = &one << (bits - 1);
-        (-h.clone(), h - one)
-    } else {
-        (BigInt::from(0), (&one << bits) - one)
     }
 }
 

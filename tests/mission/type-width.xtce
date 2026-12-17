@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Calibrated integer types narrower than the fields that hold their
+     values, for decoding's check that a calibrated value fits its type's
+     own sizeInBits and signed. The Makefile generates its Rust and C
+     with calibrated-rounding:half-away; rust/tests/type_width.rs tests
+     the Rust, generates its Python and reads it into the run-time codec
+     itself, and cpp/tests/type_width_test.c tests the C.
+
+     Container P holds three bytes, each an 8-bit unsigned raw value.
+     S, a signed 4-bit type, holds -8 to 7, and U, an unsigned 4-bit
+     type, holds 0 to 15; each is its raw value less 10, and is held in an
+     8-bit field. V is an uncalibrated 4-bit unsigned type, which holds
+     what its 8-bit encoding holds, 0 to 255, as its sizeInBits is only a
+     hint. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Width">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="S4" sizeInBits="4" signed="true">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="-10" exponent="0"/>
+              <Term coefficient="1" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
+      <IntegerParameterType name="U4" sizeInBits="4" signed="false">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="-10" exponent="0"/>
+              <Term coefficient="1" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
+      <IntegerParameterType name="W4" sizeInBits="4" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="S" parameterTypeRef="S4"/>
+      <Parameter name="U" parameterTypeRef="U4"/>
+      <Parameter name="V" parameterTypeRef="W4"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="U"/>
+          <ParameterRefEntry parameterRef="V"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

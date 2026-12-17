@@ -941,10 +941,11 @@ impl RangeOf {
         if vt.kind != "int" {
             return None;
         }
-        let (of, bits) = match (vt.eng, &vt.enc) {
-            (Some((bits, false)), _) => (RangeOf::UnsignedType, bits),
-            (Some((bits, true)), _) => (RangeOf::SignedType, bits),
-            (None, Encoding::Int(e)) => (
+        if let Some(own) = RangeOf::of_own(vt) {
+            return Some(own);
+        }
+        let (of, bits) = match &vt.enc {
+            Encoding::Int(e) => (
                 match e.encoding.as_str() {
                     "unsigned" => RangeOf::Unsigned,
                     "twosComplement" => RangeOf::TwosComplement,
@@ -959,6 +960,62 @@ impl RangeOf {
             _ => return None,
         };
         Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the limit's kind of a calibrated integer type, or one held as
+    /// text, by its own `sizeInBits` and `signed`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for any other type.
+    fn of_own(vt: &VType) -> Option<(RangeOf, u32)> {
+        let (bits, signed) = vt.eng?;
+        let of = if signed {
+            RangeOf::SignedType
+        } else {
+            RangeOf::UnsignedType
+        };
+        Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the values a calibrated integer type, or one held as text,
+    /// holds by its own `sizeInBits` and `signed`: those a calibrated
+    /// value is rounded into, which decoding and setting refuse a value
+    /// outside of.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value and the largest; `None` for any other type.
+    pub fn own_limits(vt: &VType) -> Option<(i128, u128)> {
+        let (of, bits) = RangeOf::of_own(vt)?;
+        Some(of.limits(bits))
+    }
+
+    /// Gives the values an integer's generated field holds, by its width
+    /// (8, 16, 32, 64 or 128) and signedness.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The integer's type.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value and the largest.
+    pub fn field_limits(vt: &VType) -> (i128, u128) {
+        let of = if vt.signed() {
+            RangeOf::SignedType
+        } else {
+            RangeOf::UnsignedType
+        };
+        of.limits(u32::try_from(vt.width()).unwrap_or(128))
     }
 
     /// Gives the words that name the limit, as XTCE writes it.

@@ -3553,7 +3553,11 @@ different values in different packets.</p>
 <p class="last">On an integer type the calibrated value is rounded (see &quot;Rounding to
 an integer&quot; below) to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (default 32)
 and <tt class="docutils literal">signed</tt> (default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it
-doesn't fit. A value given for such a type that the type doesn't
+doesn't fit, in the run-time codec and the generated code alike, even
+where the field that holds it, of 8, 16, 32, 64 or 128 bits, would: a
+signed 4-bit type holds -8 to 7, and a calibrated value of 8 fails. An
+uncalibrated integer type holds what its <tt class="docutils literal">IntegerDataEncoding</tt>
+holds, whatever its own <tt class="docutils literal">sizeInBits</tt>. A value given for such a type that the type doesn't
 hold, such as a negative value of an unsigned type, is refused when it
 is set: the run-time codec's <tt class="docutils literal">Store.set</tt> and <tt class="docutils literal">encode</tt> refuse it
 with a <tt class="docutils literal">Range</tt> error that says the value, the range and why, and the
