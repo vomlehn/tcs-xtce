@@ -5240,7 +5240,9 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 High priority
-   * ``--resolve-open trailing-data``, for `undefined 92`_, a packet
+   * .. _planned-undefined-92:
+
+     ``--resolve-open trailing-data``, for `undefined 92`_, a packet
      longer than its container: ``runtime-error`` would make decoding
      fail where the packet goes on after the container ends, and
      ``ignore-trailing`` would ignore the octets after it. It would have
@@ -5249,7 +5251,9 @@ High priority
      leniency, and ``ignore-trailing`` selectable: until then, decoding
      ignores those octets, as ``ignore-trailing`` would (see `Known
      limitations`_). Evidence: none; core; cost: small.
-   * ``--resolve-open check-encode``, for `undefined 93`_, who fills in
+   * .. _planned-undefined-93:
+
+     ``--resolve-open check-encode``, for `undefined 93`_, who fills in
      an error check's field when encoding: ``reject`` would refuse to
      encode a container with an error check that names its field,
      ``compute`` would compute the check and write it into the field,
@@ -5259,7 +5263,9 @@ High priority
      detection" under `Supported XTCE`_): the generated code has no field
      for it, and the run-time codec refuses a value the program sets that
      differs from the one it computes. Evidence: none; core; cost: small.
-   * ``--resolve-open restriction-encode``, for `incomplete 7`_,
+   * .. _planned-incomplete-7:
+
+     ``--resolve-open restriction-encode``, for `incomplete 7`_,
      encoding a container whose ``RestrictionCriteria``, its own or a
      base's, fixes values: ``reject`` would refuse to encode it,
      ``fill-missing`` would set each fixed value the program doesn't give
@@ -5270,7 +5276,9 @@ High priority
      run-time codec starts each such value at the one fixed and refuses
      one the program sets that differs. Evidence: none; core; cost:
      small.
-   * ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
+   * .. _planned-ambiguous-21:
+
+     ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
      ``InitRemainder`` is applied: ``reject`` would refuse a CRC whose
      ``InitRemainder`` isn't zero, ``direct-register`` would combine each
      data bit with the bit shifted out of the top of the register, and

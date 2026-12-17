@@ -1038,12 +1038,12 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#undefined-92">92</a></td>
 <td>A packet longer than its container</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-92">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-93">93</a></td>
 <td>Who fills in an error check's field when encoding</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-93">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-94">94</a></td>
 <td>No context and no default calibrator</td>
@@ -1121,7 +1121,7 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#incomplete-7">7</a></td>
 <td>Encoding a container whose <tt class="docutils literal">RestrictionCriteria</tt> fixes values</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-incomplete-7">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#incomplete-8">8</a></td>
 <td>Extrapolating a spline</td>
@@ -1249,7 +1249,7 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#ambiguous-21">21</a></td>
 <td>When a CRC's <tt class="docutils literal">InitRemainder</tt> is applied</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-ambiguous-21">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#ambiguous-22">22</a></td>
 <td>A boolean's engineering value</td>
@@ -3337,6 +3337,7 @@ is included when the condition holds.</li>
 <p>A condition on a value that comes later in the packet was listed here,
 but the Green Book contradicts itself on it, so it is <a class="reference internal" href="#contradictory-79">contradictory 79</a>
 now. The number is kept, so that the others don't change.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-35">undefined 35 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-36-how-a-received-command-is-recognised">
 <span id="undefined-36"></span><h3>Undefined 36: How a received command is recognised</h3>
@@ -3763,7 +3764,7 @@ has no <tt class="docutils literal">reject</tt>, as any document can meet a long
 built, <tt class="docutils literal"><span class="pre">runtime-error</span></tt> will be the default, and <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt>
 selectable, replacing what tcs-xtce does now, which is to ignore those
 octets (see <a class="reference external" href="tcs-xtce.html#known-limitations">Known limitations in
-the manual</a>). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented
+the manual</a>). See <a class="reference external" href="tcs-xtce.html#planned-undefined-92">Not implemented
 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-93-who-fills-in-an-error-check-s-field-when-encoding">
@@ -3805,7 +3806,7 @@ EntryList&quot;, though no error check of its container names it.</li>
 refused), <tt class="docutils literal">compute</tt> (the encoder computes the check and writes it into
 the field, and refuses a value given for the field that differs, as
 tcs-xtce does now) and <tt class="docutils literal"><span class="pre">caller-value</span></tt> (the field holds
-the value it is given). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
+the value it is given). See <a class="reference external" href="tcs-xtce.html#planned-undefined-93">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-97-a-value-given-for-an-entry-left-out">
 <span id="undefined-97"></span><h3>Undefined 97: A value given for an entry left out</h3>
@@ -4065,6 +4066,7 @@ extends a container other than its <tt class="docutils literal">BaseMetaCommand<
 but the schema and the Green Book each say both that it may and that it
 may not, so it is <a class="reference internal" href="#contradictory-80">contradictory 80</a> now. The number is kept, so that
 the others don't change.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-80">undefined 80 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-81-checks-and-transforms-in-a-command-s-base-containers">
 <span id="undefined-81"></span><h3>Undefined 81: Checks and transforms in a command's base containers</h3>
@@ -5278,7 +5280,7 @@ expressions true.&quot; Nothing of telemetry, or of a value given.</li>
 base's, fixes a value is refused), <tt class="docutils literal"><span class="pre">fill-missing</span></tt> (the encoder sets
 each fixed value not given, and refuses one given that differs) and
 <tt class="docutils literal"><span class="pre">must-give</span></tt> (every fixed value must be given, and one that differs is
-refused). tcs-xtce does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would now. See <a class="reference external" href="tcs-xtce.html#not-implemented">Not
+refused). tcs-xtce does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would now. See <a class="reference external" href="tcs-xtce.html#planned-incomplete-7">Not
 implemented in the manual</a>.</p>
 </div>
 </div>
@@ -5913,7 +5915,7 @@ set in the shift register before computing the CRC&quot;.</li>
 whose <tt class="docutils literal">InitRemainder</tt> isn't zero is refused, as only there do the
 readings differ), <tt class="docutils literal"><span class="pre">direct-register</span></tt> (the direct algorithm, the one
 tcs-xtce uses now) and <tt class="docutils literal"><span class="pre">augmented-register</span></tt> (the augmented
-algorithm). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
+algorithm). See <a class="reference external" href="tcs-xtce.html#planned-ambiguous-21">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="ambiguous-24-which-container-a-packet-is-when-its-base-isn-t-abstract">
 <span id="ambiguous-24"></span><h3>Ambiguous 24: Which container a packet is when its base isn't abstract</h3>
