@@ -1603,7 +1603,9 @@ formats the message.
      - A string or binary value is longer than its encoding allows
    * - ``Calibration``
      - A value is outside the range of a spline calibrator without
-       extrapolation
+       extrapolation, or no context calibrator's criteria hold for it and
+       its encoding has no default calibrator, under ``--resolve-open
+       context-no-match:runtime-error`` (`undefined 94`_)
    * - ``NotInvertible``
      - Encoding a field whose calibrator can't be inverted
    * - ``Missing``
@@ -5627,6 +5629,32 @@ Types and encodings
     unsupported (``--resolve-open unlisted-enum:reject``); the reading above is
     ``unlisted-enum:runtime-error``, which ``unlisted-enum:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
+
+94. .. _reading-undefined-94:
+
+    **No context and no default calibrator** (`undefined 94`_). An
+    encoding's ``DefaultCalibrator`` applies "when no Context Calibrators
+    are provided or evaluate to true" (XTCE 1.3 schema,
+    ``IntegerDataEncodingType``, line 4148), but it is optional, and
+    nothing says what the engineering value is where there is none and
+    no context matches. Under ``--resolve-open context-no-match:raw``,
+    tcs-xtce 0's reading, it is the raw value, as for a type with no
+    calibrator (a time's units, scale and offset still apply). Under
+    ``context-no-match:runtime-error`` decoding and encoding refuse the
+    value with ``Calibration``.
+
+    By default tcs-xtce refuses as unsupported an encoding with context
+    calibrators and no ``DefaultCalibrator`` (``--resolve-open
+    context-no-match:reject``), unless its contexts always match: as far
+    as tcs-xtce can tell, where one context compares a value that is
+    never absent with a constant by ``==`` and another compares it with
+    the same constant by ``!=``. Contexts that cover every value in some
+    other way, such as by ranges, are refused all the same. The reading
+    of tcs-xtce 0 is ``context-no-match:raw``, which
+    ``context-no-match:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    `Contradictory 13`_, a context that replaces the default with
+    nothing, is near it.
+
 14. .. _reading-undefined-14:
 
     **Rounding to an integer** (`undefined 14`_). tcs-xtce (see
@@ -7741,6 +7769,8 @@ Types and encodings
 
     **A context with no calibrator** (`contradictory 13`_). tcs-xtce
     follows the schema, which requires the context's ``Calibrator``.
+    Where an encoding has no ``DefaultCalibrator`` and no context
+    matches, see `reading-undefined-94`_.
 14. .. _reading-contradictory-14:
 
     ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
@@ -8793,6 +8823,7 @@ Alarms, algorithms and names
 .. _undefined 90: xtce-issues.html#undefined-90
 
 .. _undefined 91: xtce-issues.html#undefined-91
+.. _undefined 94: xtce-issues.html#undefined-94
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9731,6 +9762,21 @@ The issues, each with its resolutions, the default first:
      - The first context whose ``ContextMatch`` holds and that raises a
        level gives it; when none does, the default. Source: the Green
        Book, 4.3.2.3.4 (p. 4-53).
+   * - ``context-no-match``
+     - ``reject``
+     - An encoding with context calibrators and no ``DefaultCalibrator``
+       is refused as unsupported, unless its contexts always match: one
+       compares a value that is never absent with a constant by ``==``,
+       another with the same constant by ``!=`` (`undefined 94`_).
+   * -
+     - ``raw``
+     - Where no context matches, the engineering value is the raw value,
+       as for a type with no calibrator. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``runtime-error``
+     - Where no context matches, decoding and encoding refuse the value
+       with ``Calibration``. Source: tcs-xtce's own.
    * - ``crc-direction``
      - ``reject``
      - A CRC with both a ``direction`` and ``reflectData="true"`` is rejected;

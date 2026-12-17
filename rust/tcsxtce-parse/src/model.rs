@@ -1899,7 +1899,11 @@ pub struct Spline {
     /// The order of the segment from each point, when they differ.
     pub orders: Vec<i64>,
 }
-value_record!(Spline, "Spline", [points, order, extrapolate, clamp, orders]);
+value_record!(
+    Spline,
+    "Spline",
+    [points, order, extrapolate, clamp, orders]
+);
 
 impl Spline {
     /// Says whether the spline can be inverted for encoding.
@@ -2052,8 +2056,20 @@ pub struct ContextCal {
     pub default: Option<Box<Calibrator>>,
     /// Whether the cases are bound to a packet's values.
     pub bound: bool,
+    /// Whether a value no case holds for fails with `Calibration`, as
+    /// `--resolve-open context-no-match:runtime-error` asks where the
+    /// document gives no default (undefined 94); `default` is then
+    /// `None`.
+    pub refuse_unmatched: bool,
+    /// Whether the document gives no DefaultCalibrator, though `default`
+    /// may hold one made for a time's scale and offset.
+    pub no_default: bool,
 }
-value_record!(ContextCal, "ContextCal", [cases, default, bound]);
+value_record!(
+    ContextCal,
+    "ContextCal",
+    [cases, default, bound, refuse_unmatched, no_default]
+);
 
 /// A command calibrator read as the Element Description reads it
 /// (`--resolve-open command-calibrator:direct`): its curve gives the raw

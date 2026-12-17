@@ -4709,7 +4709,10 @@ fn spline_extrapolate() {
     // the line, and is refused under clamp, as no raw value gives it.
     let doc = spline_doc();
     let why = refused(&doc, "spline-extrapolate:reject");
-    assert!(why.contains("spline-extrapolate:reject rejects it"), "{why}");
+    assert!(
+        why.contains("spline-extrapolate:reject rejects it"),
+        "{why}"
+    );
     assert!(why.contains("(incomplete 8)"), "{why}");
     assert_default_rejects(&doc, "spline-extrapolate");
     // A spline whose end segments are flat gives the same under both, so
@@ -4722,7 +4725,12 @@ print(attempt(lambda: sat.P(v=30.0).to_bytes().hex()))
 "#;
     for (flags, below, above, encoded) in [
         ("spline-extrapolate:end-segment", "-10.0", "30.0", "0f"),
-        ("spline-extrapolate:clamp", "0.0", "20.0", "error Calibration"),
+        (
+            "spline-extrapolate:clamp",
+            "0.0",
+            "20.0",
+            "error Calibration",
+        ),
     ] {
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, ["10.0", below, above, encoded], "{flags}");
@@ -4741,6 +4749,93 @@ print(attempt(lambda: sat.P(v=30.0).to_bytes().hex()))
         let clamp = flags.ends_with("clamp");
         assert_eq!(rs.contains("clamp(0.0_f64, 10.0_f64)"), clamp, "{flags}");
         assert_eq!(cs.contains("< 0.0 ? 0.0 :"), clamp, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+/// Builds a document whose container P holds an 8-bit Mode, then V,
+/// calibrated by y = 2x while Mode is 1, with no default calibrator, and
+/// any further cases given.
+///
+/// # Arguments
+///
+/// * `more` - Further ContextCalibrator elements.
+///
+/// # Returns
+///
+/// The document.
+fn no_default_doc(more: &str) -> String {
+    container(
+        &format!(
+            r#"{}<FloatParameterType name="ByMode" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8"><ContextCalibratorList>
+            <ContextCalibrator><ContextMatch><Comparison
+            parameterRef="Mode" value="1"/></ContextMatch><Calibrator>
+            <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator></Calibrator></ContextCalibrator>{more}
+            </ContextCalibratorList></IntegerDataEncoding>
+            </FloatParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="Mode" parameterTypeRef="U8"/><Parameter
+            name="V" parameterTypeRef="ByMode"/>"#,
+        r#"<ParameterRefEntry parameterRef="Mode"/><ParameterRefEntry
+            parameterRef="V"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn context_no_match() {
+    // With Mode 1 the context gives 2 x 3 = 6; with Mode 0 none matches,
+    // and V is its raw value, 3, or refused. Encoding 3 with Mode 0 is
+    // likewise sent as 3 or refused.
+    let doc = no_default_doc("");
+    let why = refused(&doc, "context-no-match:reject");
+    assert!(why.contains("context-no-match:reject rejects it"), "{why}");
+    assert!(why.contains("(undefined 94)"), "{why}");
+    assert_default_rejects(&doc, "context-no-match");
+    // Contexts for Mode == 1 and Mode != 1 always match, so the readings
+    // agree.
+    let ne = r#"<ContextCalibrator><ContextMatch><Comparison
+        parameterRef="Mode" value="1" comparisonOperator="!="/>
+        </ContextMatch><Calibrator><PolynomialCalibrator><Term
+        coefficient="1" exponent="1"/></PolynomialCalibrator></Calibrator>
+        </ContextCalibrator>"#;
+    generated(&no_default_doc(ne), "context-no-match:reject");
+    let script = r#"for h in ("0103", "0003"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[1]))
+print(attempt(lambda: sat.P(mode=0, v=3.0).to_bytes().hex()))
+"#;
+    for (flags, unmatched, encoded) in [
+        ("context-no-match:raw", "3.0", "0003"),
+        ("context-no-match:runtime-error", "error Calibration", ""),
+    ] {
+        let encoded = if encoded.is_empty() { unmatched } else { encoded };
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["6.0", unmatched, encoded], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let ps = ["/Sat/V".to_string()];
+        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+        assert_eq!(show("0103").unwrap(), ["Float(6.0)"], "{flags}");
+        match show("0003") {
+            Ok(v) => assert_eq!(v, ["Float(3.0)"], "{flags}"),
+            Err(e) => {
+                assert!(unmatched.starts_with("error"), "{flags}: {e}");
+                assert!(e.contains("calibration range"), "{flags}: {e}");
+            }
+        }
+        // The generated Rust and C refuse it under runtime-error alone,
+        // and the C compiles.
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let refuse = flags.ends_with("runtime-error");
+        assert_eq!(rs.contains("PacketError::Calibration"), refuse, "{flags}");
+        assert_eq!(cs.contains("XTCE_PK_CALIBRATION"), refuse, "{flags}");
         if support::have_cc() {
             support::assert_compiles(&cs, &["c", "c++"]);
         }

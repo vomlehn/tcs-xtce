@@ -963,7 +963,9 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
 ///
 /// # Errors
 ///
-/// BadSize, if a criterion reads an element that isn't there.
+/// BadSize, if a criterion reads an element that isn't there;
+/// Calibration, if no case holds and there is no default, under
+/// `--resolve-open context-no-match:runtime-error` (undefined 94).
 fn choose<'c>(
     c: &'c crate::model::ContextCal,
     vals: &dyn Look,
@@ -982,6 +984,9 @@ fn choose<'c>(
         if ok {
             return Ok(Some(cal));
         }
+    }
+    if c.refuse_unmatched {
+        return Err(PacketError::Calibration { field: F });
     }
     Ok(c.default.as_deref())
 }

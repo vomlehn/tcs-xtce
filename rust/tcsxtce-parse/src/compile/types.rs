@@ -992,8 +992,16 @@ pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
                     }
                 })
                 .collect(),
-            default: affine(c.default.map(|d| *d), a, b).map(Box::new),
+            // Under context-no-match:runtime-error no default is made: a
+            // value no case holds for fails.
+            default: if c.refuse_unmatched {
+                None
+            } else {
+                affine(c.default.map(|d| *d), a, b).map(Box::new)
+            },
             bound: c.bound,
+            refuse_unmatched: c.refuse_unmatched,
+            no_default: c.no_default,
         }),
         Some(Calibrator::Direct(_)) => unreachable!(
             "a time's direct calibrator, which command_calibrator refuses"
@@ -1073,6 +1081,8 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
                 .collect(),
             default: c.default.map(|d| Box::new(direct_curve(*d))),
             bound: c.bound,
+            refuse_unmatched: c.refuse_unmatched,
+            no_default: c.no_default,
         }),
         d @ Calibrator::Direct(_) => d,
         curve => Calibrator::Direct(Direct {
@@ -4186,10 +4196,19 @@ impl Compiler<'_> {
                 self.one_calibrator(&cc.calibrator, path, where_)?,
             ));
         }
+        // With no default, a value no context matches is the raw value
+        // under context-no-match:raw and refused under runtime-error
+        // (undefined 94); reject refuses the encoding once its criteria
+        // are bound, unless they always match.
+        let no_default = default.is_none();
+        let refuse_unmatched =
+            no_default && self.resolve.is("context-no-match", "runtime-error");
         Ok(Some(Calibrator::Context(ContextCal {
             cases,
             default: default.map(Box::new),
             bound: false,
+            refuse_unmatched,
+            no_default,
         })))
     }
 

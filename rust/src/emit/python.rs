@@ -1992,6 +1992,10 @@ impl ValueExprs for Cx<'_> {
         format!("min(max({x}, {lo}), {hi})")
     }
 
+    fn uncalibrated(&self, f: &str) -> String {
+        format!("pk.uncalibrated({f})")
+    }
+
     fn not_invertible(&self, f: &str) -> String {
         format!("pk.not_invertible({f})")
     }

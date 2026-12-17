@@ -235,6 +235,20 @@ def not_invertible(field: str):
     raise PacketError("NotInvertible", field)
 
 
+def uncalibrated(field: str):
+    """Raises ``Calibration`` for ``field``, whose value no context
+    calibrator's criteria hold for, under ``--resolve-open
+    context-no-match:runtime-error``: in generated expressions.
+
+    Args:
+        field: The field's name.
+
+    Raises:
+        PacketError: Always, of kind ``Calibration``.
+    """
+    raise PacketError("Calibration", field)
+
+
 def present(value, field: str):
     """Gives a value that may be absent, which a size or count comes from
     (``--resolve-open size-absent:runtime-error``).

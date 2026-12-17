@@ -2021,7 +2021,9 @@ termination character</td>
 </tr>
 <tr><td><tt class="docutils literal">Calibration</tt></td>
 <td>A value is outside the range of a spline calibrator without
-extrapolation</td>
+extrapolation, or no context calibrator's criteria hold for it and
+its encoding has no default calibrator, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-no-match:runtime-error</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal">NotInvertible</tt></td>
 <td>Encoding a field whose calibrator can't be inverted</td>
@@ -5869,6 +5871,32 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">unlisted-enum:runtime-error</span></tt>, which <tt class="docutils literal"><span class="pre">unlisted-enum:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
+</ol>
+<ol class="arabic" start="94">
+<li><p id="reading-undefined-94"><strong>No context and no default calibrator</strong> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>). An
+encoding's <tt class="docutils literal">DefaultCalibrator</tt> applies &quot;when no Context Calibrators
+are provided or evaluate to true&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">IntegerDataEncodingType</tt>, line 4148), but it is optional, and
+nothing says what the engineering value is where there is none and
+no context matches. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-no-match:raw</span></tt>,
+tcs-xtce 0's reading, it is the raw value, as for a type with no
+calibrator (a time's units, scale and offset still apply). Under
+<tt class="docutils literal"><span class="pre">context-no-match:runtime-error</span></tt> decoding and encoding refuse the
+value with <tt class="docutils literal">Calibration</tt>.</p>
+<p>By default tcs-xtce refuses as unsupported an encoding with context
+calibrators and no <tt class="docutils literal">DefaultCalibrator</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-no-match:reject</span></tt>), unless its contexts always match: as far
+as tcs-xtce can tell, where one context compares a value that is
+never absent with a constant by <tt class="docutils literal">==</tt> and another compares it with
+the same constant by <tt class="docutils literal">!=</tt>. Contexts that cover every value in some
+other way, such as by ranges, are refused all the same. The reading
+of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">context-no-match:raw</span></tt>, which
+<tt class="docutils literal"><span class="pre">context-no-match:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+<a class="reference external" href="xtce-issues.html#contradictory-13">Contradictory 13</a>, a context that replaces the default with
+nothing, is near it.</p>
+</li>
+</ol>
+<ol class="arabic" start="14">
 <li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see
 &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a
 calibrator, half up, with a negative value 0 for an unsigned integer,
@@ -7836,7 +7864,9 @@ as <a class="reference external" href="xtce-issues.html#incomplete-3">incomplete
 reading either.</p>
 </li>
 <li><p id="reading-contradictory-13"><strong>A context with no calibrator</strong> (<a class="reference external" href="xtce-issues.html#contradictory-13">contradictory 13</a>). tcs-xtce
-follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.</p>
+follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.
+Where an encoding has no <tt class="docutils literal">DefaultCalibrator</tt> and no context
+matches, see <a class="reference internal" href="#reading-undefined-94">reading-undefined-94</a>.</p>
 </li>
 <li><p id="reading-contradictory-14"><tt class="docutils literal">ErrorDetectCorrect</tt> <strong>in a data encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>).
 tcs-xtce refuses a <tt class="docutils literal">Parity</tt> there as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -9675,6 +9705,24 @@ holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
 <td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds and that raises a
 level gives it; when none does, the default. Source: the Green
 Book, 4.3.2.3.4 (p. 4-53).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-no-match</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An encoding with context calibrators and no <tt class="docutils literal">DefaultCalibrator</tt>
+is refused as unsupported, unless its contexts always match: one
+compares a value that is never absent with a constant by <tt class="docutils literal">==</tt>,
+another with the same constant by <tt class="docutils literal">!=</tt> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">raw</tt></td>
+<td>Where no context matches, the engineering value is the raw value,
+as for a type with no calibrator. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Where no context matches, decoding and encoding refuse the value
+with <tt class="docutils literal">Calibration</tt>. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

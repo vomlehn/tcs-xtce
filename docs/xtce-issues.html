@@ -1029,6 +1029,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-91">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-94">94</a></td>
+<td>No context and no default calibrator</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-94">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2139,6 +2144,45 @@ with value '1'&quot;. None says what an unlisted value is.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-13">undefined 13 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-94-no-context-and-no-default-calibrator">
+<span id="undefined-94"></span><h3>Undefined 94: No context and no default calibrator</h3>
+<p>An integer or float encoding's <tt class="docutils literal">DefaultCalibrator</tt> is optional, and
+applies when none of its context calibrators' criteria hold. Where it has
+context calibrators and no default, and none of their criteria hold,
+nothing says whether the engineering value is the raw value, as for a
+type with no calibrator, or whether the value is in error. The schema
+says only that a context that doesn't match &quot;results in the default
+element being used&quot;. <a class="reference internal" href="#contradictory-13">Contradictory 13</a> is near it: a context that
+replaces the default with nothing, which the schema describes and can't
+express.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IntegerDataEncodingType</tt>'s <tt class="docutils literal">DefaultCalibrator</tt>
+(line 4146), whose annotation (line 4148) applies it &quot;when no Context
+Calibrators are provided or evaluate to true&quot;, and its
+<tt class="docutils literal">ContextCalibratorList</tt> (line 4151); <tt class="docutils literal">FloatDataEncodingType</tt>'s
+(lines 4053, 4055 and 4058); <tt class="docutils literal">ContextMatchType</tt> (line 4712), whose
+annotation (line 4714) says &quot;It is possible that no match evaluates to
+true, which results in the default element being used&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">IntegerDataEncodingType</tt>'s <tt class="docutils literal">DefaultCalibrator</tt>
+(lines 3910 and 3912) and <tt class="docutils literal">ContextCalibratorList</tt> (line 3915), and
+<tt class="docutils literal">FloatDataEncodingType</tt>'s (lines 3817 and 3822), annotated as in 1.3;
+<tt class="docutils literal">ContextMatchType</tt> (line 4438) without the sentence.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">IntegerDataEncodingType</tt>'s <tt class="docutils literal">DefaultCalibrator</tt>
+(line 2175) and <tt class="docutils literal">ContextCalibratorList</tt> (line 2176), &quot;Use the first
+one that tests true&quot;; <tt class="docutils literal">FloatDataEncodingType</tt>'s (lines 2210 and
+2211). Neither says what applies when none does.</li>
+<li>660.1-G-2: 4.3.2.2.5.7.4, &quot;DefaultCalibrator and ContextCalibratorList
+Elements&quot;, p. 4-36: the <tt class="docutils literal">DefaultCalibrator</tt> &quot;may be used to define a
+calibrator that will apply by default&quot;, without saying what applies
+where there is none.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-94">undefined 94 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-14-rounding-to-an-integer">
 <span id="undefined-14"></span><h3>Undefined 14: Rounding to an integer</h3>
@@ -6272,6 +6316,8 @@ without an empty one.</li>
 <li>660.0-B-2: not addressed (its Annex A's XTCE 1.2 schema lacks the
 sentence).</li>
 </ul>
+<p><a class="reference internal" href="#undefined-94">Undefined 94</a> is near it: an encoding with no default, where no
+context matches.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-13">contradictory 13 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-14-errordetectcorrect-in-a-data-encoding">

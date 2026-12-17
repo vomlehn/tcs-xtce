@@ -467,6 +467,19 @@ pub trait ValueExprs: Exprs<Acc = String> {
     /// The expression: `lo` below the range, `hi` above it, else `x`.
     fn clamp(&self, x: &str, lo: &str, hi: &str) -> String;
 
+    /// Gives the expression failing with Calibration, for a value no
+    /// context calibrator's criteria hold for, under `--resolve-open
+    /// context-no-match:runtime-error` (undefined 94).
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - The field's name, as a string literal.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn uncalibrated(&self, f: &str) -> String;
+
     /// Gives the expression failing with NotInvertible.
     ///
     /// # Arguments
@@ -598,6 +611,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 let body = self.choose(
                     c,
                     &|c| self.apply_cal(c, "x", f, place),
+                    f,
                     place,
                 );
                 self.bind("x", x, &body)
@@ -654,6 +668,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 let body = self.choose(
                     c,
                     &|c| self.invert_cal(c, "y", f, place),
+                    f,
                     place,
                 );
                 self.bind("y", y, &body)
@@ -672,16 +687,19 @@ pub trait ValueExprs: Exprs<Acc = String> {
     ///
     /// * `cal`   - The context calibrator.
     /// * `body`  - Gives the expression for one of its calibrators.
+    /// * `f`     - The field's name, as a string literal, for errors.
     /// * `place` - Gives the expression for a Local that the criteria use.
     ///
     /// # Returns
     ///
     /// The expression: `body` of the calibrator of the first case whose
-    /// criteria hold, else of the default.
+    /// criteria hold, else of the default; else failing with Calibration
+    /// under `context-no-match:runtime-error`.
     fn choose(
         &self,
         cal: &ContextCal,
         body: &dyn Fn(Option<&Calibrator>) -> String,
+        f: &str,
         place: PlaceOf<'_, String>,
     ) -> String {
         let cases: Vec<(String, String)> = cal
@@ -696,7 +714,12 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 (self.all(&t), body(Some(c)))
             })
             .collect();
-        self.chain(&cases, &body(cal.default.as_deref()))
+        let otherwise = if cal.refuse_unmatched {
+            self.uncalibrated(f)
+        } else {
+            body(cal.default.as_deref())
+        };
+        self.chain(&cases, &otherwise)
     }
 
     /// Gives the expression for the value a bound DynSize adjusts.
