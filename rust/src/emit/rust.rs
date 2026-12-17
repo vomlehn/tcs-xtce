@@ -3144,6 +3144,10 @@ impl ValueExprs for Cx<'_> {
         format!("{{ let {var}: f64 = {x}; {body} }}")
     }
 
+    fn clamp(&self, x: &str, lo: &str, hi: &str) -> String {
+        format!("({x}).clamp({lo}, {hi})")
+    }
+
     fn not_invertible(&self, f: &str) -> String {
         format!("return Err(PacketError::NotInvertible {{ field: {f} }})")
     }

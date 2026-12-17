@@ -42,6 +42,7 @@ repeat-count:count-all
 calibrated-rounding:half-up
 segment-order:msb-first
 size-tag-unit:bytes
+spline-extrapolate:end-segment
 spline-order:per-segment
 starting-index:offset
 string-bit-order:per-byte

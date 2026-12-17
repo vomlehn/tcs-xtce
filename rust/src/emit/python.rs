@@ -1988,6 +1988,10 @@ impl ValueExprs for Cx<'_> {
         format!("(lambda {var}: {body})({x})")
     }
 
+    fn clamp(&self, x: &str, lo: &str, hi: &str) -> String {
+        format!("min(max({x}, {lo}), {hi})")
+    }
+
     fn not_invertible(&self, f: &str) -> String {
         format!("pk.not_invertible({f})")
     }

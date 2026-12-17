@@ -1602,7 +1602,8 @@ formats the message.
    * - ``TooLong``
      - A string or binary value is longer than its encoding allows
    * - ``Calibration``
-     - A value is outside the range of a spline calibrator without extrapolation
+     - A value is outside the range of a spline calibrator without
+       extrapolation
    * - ``NotInvertible``
      - Encoding a field whose calibrator can't be inverted
    * - ``Missing``
@@ -3171,9 +3172,13 @@ Calibrators
    flat at its first point; order 1 interpolates linearly; order *k*
    interpolates with the polynomial through *k* + 1 points, the segment's
    first point and those after it (or as many before it as the end of the
-   points needs). Outside the points, the first or last segment
-   extrapolates when ``extrapolate`` is true; otherwise decoding fails
-   with ``Calibration``. In the demo, ``Curve`` is quadratic and ``Steps``
+   points needs). Outside the points, a spline with ``extrapolate`` true
+   is read as `reading-incomplete-8`_ says: by default it is refused
+   unless the segment at each end is flat; under ``--resolve-open
+   spline-extrapolate:end-segment`` the first or last segment
+   extrapolates, and under ``spline-extrapolate:clamp`` the value is the
+   nearer end point's. With ``extrapolate`` false, decoding fails with
+   ``Calibration``. In the demo, ``Curve`` is quadratic and ``Steps``
    flat, then linear, then quadratic.
 
    A ``MathOperationCalibrator`` is its postfix expression, compiled into
@@ -7156,6 +7161,38 @@ Types and encodings
    the date it starts from, such as an absolute time's epoch; and a
    month of 30 days with a year of 365.
 
+8. .. _reading-incomplete-8:
+
+   **Extrapolating a spline** (`incomplete 8`_). A spline calibrator's
+   ``extrapolate`` lets a raw value outside its points be calibrated, but
+   neither the schema ("Extrapolation allows the closest outside point
+   and the associated interpolation to extend outside of the range of
+   the points", XTCE 1.3 schema, ``SplineCalibratorType``, line 2920) nor
+   the Element Description ("the values after the end points ... will be
+   extrapolated", 660.1-G-2, 4.3.2.2.6.2.5, p. 4-41) says fully what the
+   value then is: whether a value below the first point, not "after" an
+   end point, extrapolates too, and whether the end segment's line
+   extends or the end point's value holds. Under ``--resolve-open
+   spline-extrapolate:end-segment``, tcs-xtce 0's reading, a value below
+   the first point or above the last extends the interpolation of the
+   segment at that end: a straight line for order 1, and the segment's
+   polynomial for a higher order. Under ``spline-extrapolate:clamp`` it
+   takes the calibrated value of the nearer end point, and encoding
+   refuses an engineering value outside the points' with
+   ``Calibration``, as without ``extrapolate``. The two agree where the
+   segment at each end is flat (order 0), which keeps its point's value
+   either way.
+
+   By default tcs-xtce refuses as unsupported a spline with
+   ``extrapolate`` true and a segment at an end that isn't flat
+   (``--resolve-open spline-extrapolate:reject``), whether or not its
+   encoding can hold a raw value outside the points. The reading of
+   tcs-xtce 0 is ``spline-extrapolate:end-segment``, which
+   ``spline-extrapolate:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+   What a value outside the points is when ``extrapolate`` is false is
+   left open too; tcs-xtce refuses it with ``Calibration``, as it did
+   before, under every reading here.
+
 Documents
 ~~~~~~~~~
 
@@ -8762,6 +8799,7 @@ Alarms, algorithms and names
 .. _incomplete 4: xtce-issues.html#incomplete-4
 .. _incomplete 5: xtce-issues.html#incomplete-5
 .. _incomplete 6: xtce-issues.html#incomplete-6
+.. _incomplete 8: xtce-issues.html#incomplete-8
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -10624,6 +10662,21 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``spline-extrapolate``
+     - ``reject``
+     - A spline calibrator with ``extrapolate`` true and a segment at an
+       end that isn't flat (order 0) is refused as unsupported
+       (`incomplete 8`_).
+   * -
+     - ``end-segment``
+     - Below the first point and above the last, the interpolation of the
+       segment at that end is extended. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the schema's "the closest outside
+       point and the associated interpolation".
+   * -
+     - ``clamp``
+     - Below the first point and above the last, the value is that end
+       point's calibrated value. Source: tcs-xtce's own.
    * - ``spline-order``
      - ``reject``
      - A spline calibrator with a segment of order above 1, or whose

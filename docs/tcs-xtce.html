@@ -2020,7 +2020,8 @@ termination character</td>
 <td>A string or binary value is longer than its encoding allows</td>
 </tr>
 <tr><td><tt class="docutils literal">Calibration</tt></td>
-<td>A value is outside the range of a spline calibrator without extrapolation</td>
+<td>A value is outside the range of a spline calibrator without
+extrapolation</td>
 </tr>
 <tr><td><tt class="docutils literal">NotInvertible</tt></td>
 <td>Encoding a field whose calibrator can't be inverted</td>
@@ -3488,9 +3489,13 @@ own <tt class="docutils literal">order</tt> to the segment that starts at it. A 
 flat at its first point; order 1 interpolates linearly; order <em>k</em>
 interpolates with the polynomial through <em>k</em> + 1 points, the segment's
 first point and those after it (or as many before it as the end of the
-points needs). Outside the points, the first or last segment
-extrapolates when <tt class="docutils literal">extrapolate</tt> is true; otherwise decoding fails
-with <tt class="docutils literal">Calibration</tt>. In the demo, <tt class="docutils literal">Curve</tt> is quadratic and <tt class="docutils literal">Steps</tt>
+points needs). Outside the points, a spline with <tt class="docutils literal">extrapolate</tt> true
+is read as <a class="reference internal" href="#reading-incomplete-8">reading-incomplete-8</a> says: by default it is refused
+unless the segment at each end is flat; under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-extrapolate:end-segment</span></tt> the first or last segment
+extrapolates, and under <tt class="docutils literal"><span class="pre">spline-extrapolate:clamp</span></tt> the value is the
+nearer end point's. With <tt class="docutils literal">extrapolate</tt> false, decoding fails with
+<tt class="docutils literal">Calibration</tt>. In the demo, <tt class="docutils literal">Curve</tt> is quadratic and <tt class="docutils literal">Steps</tt>
 flat, then linear, then quadratic.</p>
 <p>A <tt class="docutils literal">MathOperationCalibrator</tt> is its postfix expression, compiled into
 ordinary code in each language: <tt class="docutils literal">ThisParameterOperand</tt> is the raw
@@ -7297,6 +7302,37 @@ the date it starts from, such as an absolute time's epoch; and a
 month of 30 days with a year of 365.</p>
 </li>
 </ol>
+<ol class="arabic" start="8">
+<li><p id="reading-incomplete-8"><strong>Extrapolating a spline</strong> (<a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>). A spline calibrator's
+<tt class="docutils literal">extrapolate</tt> lets a raw value outside its points be calibrated, but
+neither the schema (&quot;Extrapolation allows the closest outside point
+and the associated interpolation to extend outside of the range of
+the points&quot;, XTCE 1.3 schema, <tt class="docutils literal">SplineCalibratorType</tt>, line 2920) nor
+the Element Description (&quot;the values after the end points ... will be
+extrapolated&quot;, 660.1-G-2, 4.3.2.2.6.2.5, p. 4-41) says fully what the
+value then is: whether a value below the first point, not &quot;after&quot; an
+end point, extrapolates too, and whether the end segment's line
+extends or the end point's value holds. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-extrapolate:end-segment</span></tt>, tcs-xtce 0's reading, a value below
+the first point or above the last extends the interpolation of the
+segment at that end: a straight line for order 1, and the segment's
+polynomial for a higher order. Under <tt class="docutils literal"><span class="pre">spline-extrapolate:clamp</span></tt> it
+takes the calibrated value of the nearer end point, and encoding
+refuses an engineering value outside the points' with
+<tt class="docutils literal">Calibration</tt>, as without <tt class="docutils literal">extrapolate</tt>. The two agree where the
+segment at each end is flat (order 0), which keeps its point's value
+either way.</p>
+<p>By default tcs-xtce refuses as unsupported a spline with
+<tt class="docutils literal">extrapolate</tt> true and a segment at an end that isn't flat
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-extrapolate:reject</span></tt>), whether or not its
+encoding can hold a raw value outside the points. The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">spline-extrapolate:end-segment</span></tt>, which
+<tt class="docutils literal"><span class="pre">spline-extrapolate:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+What a value outside the points is when <tt class="docutils literal">extrapolate</tt> is false is
+left open too; tcs-xtce refuses it with <tt class="docutils literal">Calibration</tt>, as it did
+before, under every reading here.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="documents">
 <h3>Documents</h3>
@@ -10750,6 +10786,24 @@ SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-extrapolate</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A spline calibrator with <tt class="docutils literal">extrapolate</tt> true and a segment at an
+end that isn't flat (order 0) is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">end-segment</span></tt></td>
+<td>Below the first point and above the last, the interpolation of the
+segment at that end is extended. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema's &quot;the closest outside
+point and the associated interpolation&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">clamp</tt></td>
+<td>Below the first point and above the last, the value is that end
+point's calibrated value. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">spline-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

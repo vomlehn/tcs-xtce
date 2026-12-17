@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 170] = [
+pub const ISSUES: [Issue; 171] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -747,6 +747,15 @@ pub const ISSUES: [Issue; 170] = [
     // base is in another SpaceSystem, or the base's or the derived
     // command's.
     issue("space-system-at-risk", &["reject", "defining", "issuing"]),
+    // A spline calibrator's extrapolate="true" (incomplete 8): refused
+    // where a segment at an end isn't flat, the end segment's
+    // interpolation extended past the points at both ends, as tcs-xtce 0
+    // read it, or the nearer end point's calibrated value.
+    was(
+        "spline-extrapolate",
+        &["reject", "end-segment", "clamp"],
+        &["end-segment"],
+    ),
     // A spline calibrator's order above 1, or points' orders that differ
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
@@ -1876,7 +1885,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 79] = [
+    const OLD_DEFAULTS: [(&str, &str); 80] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1943,6 +1952,7 @@ mod tests {
         ("significance-inheritance", "override"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
+        ("spline-extrapolate", "end-segment"),
         ("spline-order", "per-segment"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),

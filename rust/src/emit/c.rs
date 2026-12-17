@@ -2563,6 +2563,16 @@ impl<'m> CEmitter<'m> {
             Some(c @ Calibrator::Spline(s)) => {
                 let ext = tf(s.extrapolate);
                 let t = self.table(c);
+                // Under spline-extrapolate:clamp (incomplete 8), a value
+                // outside the points takes the nearer end point's value; a
+                // NaN stays one, as in the other languages.
+                let clamped = s.clamp_range().map(|(lo, hi)| {
+                    let (lo, hi) = (flt(lo), flt(hi));
+                    format!(
+                        "(({x}) < {lo} ? {lo} : ({x}) > {hi} ? {hi} : ({x}))"
+                    )
+                });
+                let x = clamped.as_deref().unwrap_or(x);
                 let text = match &self.table_of(c).orders {
                     Some(o) => format!(
                         "XTCE_PK_TRY(xtce_pk_spline_orders({x}, {t}, {o}, \

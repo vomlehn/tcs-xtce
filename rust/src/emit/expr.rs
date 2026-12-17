@@ -454,6 +454,19 @@ pub trait ValueExprs: Exprs<Acc = String> {
     /// The expression.
     fn bind(&self, var: &str, x: &str, body: &str) -> String;
 
+    /// Gives a double clamped to a range.
+    ///
+    /// # Arguments
+    ///
+    /// * `x`  - The expression for the double.
+    /// * `lo` - The range's lower end, a literal.
+    /// * `hi` - Its upper end, a literal.
+    ///
+    /// # Returns
+    ///
+    /// The expression: `lo` below the range, `hi` above it, else `x`.
+    fn clamp(&self, x: &str, lo: &str, hi: &str) -> String;
+
     /// Gives the expression failing with NotInvertible.
     ///
     /// # Arguments
@@ -558,6 +571,12 @@ pub trait ValueExprs: Exprs<Acc = String> {
             Some(Calibrator::Spline(s)) => {
                 let ext = self.boolean(s.extrapolate);
                 let points = self.points(s);
+                // Under spline-extrapolate:clamp (incomplete 8), a value
+                // outside the points takes the nearer end point's value.
+                let clamped = s.clamp_range().map(|(lo, hi)| {
+                    self.clamp(x, &self.double(lo), &self.double(hi))
+                });
+                let x = clamped.as_deref().unwrap_or(x);
                 let call = if s.orders.is_empty() {
                     let order = s.order.to_string();
                     self.call("spline", &[x, &points, &order, ext, f])

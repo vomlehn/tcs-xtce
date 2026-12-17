@@ -4678,3 +4678,71 @@ fn alarm_context_counts() {
         generated(&ok, flags);
     }
 }
+
+/// Builds a document whose container P holds one float, V, calibrated by
+/// a spline of order 1 through (0, 0) and (10, 20) that may extrapolate:
+/// y = 2x between its points.
+///
+/// # Returns
+///
+/// The document.
+fn spline_doc() -> String {
+    container(
+        r#"<FloatParameterType name="Line" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+            <DefaultCalibrator><SplineCalibrator order="1"
+            extrapolate="true"><SplinePoint raw="0" calibrated="0"/>
+            <SplinePoint raw="10" calibrated="20"/></SplineCalibrator>
+            </DefaultCalibrator></IntegerDataEncoding>
+            </FloatParameterType>"#,
+        r#"<Parameter name="V" parameterTypeRef="Line"/>"#,
+        r#"<ParameterRefEntry parameterRef="V"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn spline_extrapolate() {
+    // Raw 5 is inside the points; -5 and 15 are outside them, where
+    // end-segment extends y = 2x and clamp gives the end point's value.
+    // Encoding 30, above the last point's 20, finds raw 15 by extending
+    // the line, and is refused under clamp, as no raw value gives it.
+    let doc = spline_doc();
+    let why = refused(&doc, "spline-extrapolate:reject");
+    assert!(why.contains("spline-extrapolate:reject rejects it"), "{why}");
+    assert!(why.contains("(incomplete 8)"), "{why}");
+    assert_default_rejects(&doc, "spline-extrapolate");
+    // A spline whose end segments are flat gives the same under both, so
+    // it isn't refused.
+    let flat = doc.replace(r#"order="1""#, r#"order="0""#);
+    generated(&flat, "spline-extrapolate:reject");
+    let script = r#"for h in ("05", "fb", "0f"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[0]))
+print(attempt(lambda: sat.P(v=30.0).to_bytes().hex()))
+"#;
+    for (flags, below, above, encoded) in [
+        ("spline-extrapolate:end-segment", "-10.0", "30.0", "0f"),
+        ("spline-extrapolate:clamp", "0.0", "20.0", "error Calibration"),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["10.0", below, above, encoded], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let ps = ["/Sat/V".to_string()];
+        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+        assert_eq!(show("05").unwrap(), ["Float(10.0)"], "{flags}");
+        assert_eq!(show("fb").unwrap(), [format!("Float({below})")]);
+        assert_eq!(show("0f").unwrap(), [format!("Float({above})")]);
+        // The generated Rust and C clamp under clamp alone, and the C
+        // compiles.
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let clamp = flags.ends_with("clamp");
+        assert_eq!(rs.contains("clamp(0.0_f64, 10.0_f64)"), clamp, "{flags}");
+        assert_eq!(cs.contains("< 0.0 ? 0.0 :"), clamp, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
