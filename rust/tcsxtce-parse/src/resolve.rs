@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 170] = [
+pub const ISSUES: [Issue; 171] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -90,6 +90,11 @@ pub const ISSUES: [Issue; 170] = [
         &["reject", "absent-lowest", "false"],
         &["absent-lowest"],
     ),
+    // An abstract container or meta-command packed or unpacked as a packet
+    // of its own (contradictory 61): refused at run time, as tcs-xtce 0
+    // did, as the schema says one is never instantiated; or a packet of
+    // its own entries, as the Green Book's inheritance example makes one.
+    issue("abstract-packet", &["reject", "pack"]),
     // An aggregate's member of an array type, which the schema allows
     // and MemberType's documentation says is "not supported"
     // (contradictory 77): refused, as tcs-xtce 0 did, or laid out packed,

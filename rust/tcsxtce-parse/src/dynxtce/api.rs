@@ -747,6 +747,22 @@ impl Mission {
     }
 }
 
+/// Says whether unpacking or measuring a node classifies a packet as one
+/// of the nodes derived from it, rather than decoding the node alone: an
+/// abstract one, or one the document marks abstract that `--resolve-open
+/// abstract-packet:pack` makes a packet of its own (contradictory 61).
+///
+/// # Arguments
+///
+/// * `n` - The node.
+///
+/// # Returns
+///
+/// Whether it does.
+fn classified(n: &Node) -> bool {
+    n.abstract_ || n.abstract_packet
+}
+
 /// Why the codec can't run a node's packets, as
 /// [`Mission::why_unsupported`] gives it, borrowed from the mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -754,7 +770,8 @@ impl Mission {
 pub enum Unsupported<'m> {
     /// What the node or one it builds on uses that the codec doesn't run.
     Uses(&'m str),
-    /// The node, named by its key, is abstract, which no packet is.
+    /// The node, named by its key, is abstract, which no packet is under
+    /// `--resolve-open abstract-packet:reject`.
     Abstract(&'m str),
 }
 
@@ -763,7 +780,7 @@ impl fmt::Display for Unsupported<'_> {
         match self {
             Unsupported::Uses(w) => f.write_str(w),
             Unsupported::Abstract(k) => {
-                write!(f, "{k}: an abstract container or meta-command")
+                f.write_str(&crate::dynxtce::interp::abstract_refusal(k))
             }
         }
     }
@@ -2114,7 +2131,7 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if n.get(self.plan.recs()).abstract_ {
+        let got = if classified(n.get(self.plan.recs())) {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -2168,7 +2185,7 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if n.get(self.plan.recs()).abstract_ {
+        let got = if classified(n.get(self.plan.recs())) {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),

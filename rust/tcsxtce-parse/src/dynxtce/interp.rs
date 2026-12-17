@@ -3926,12 +3926,9 @@ impl Plan {
                     .map(|w| p.register(&format!("{at}{w}"))),
                 all: unsupported(n, recs)
                     .map(|w| p.register(&format!("{at}{w}"))),
-                abstract_: m.abstract_.then(|| {
-                    p.register(&format!(
-                        "{}: an abstract container or meta-command",
-                        m.key
-                    ))
-                }),
+                abstract_: m
+                    .abstract_
+                    .then(|| p.register(&abstract_refusal(&m.key))),
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
@@ -4454,6 +4451,28 @@ impl Plan {
     pub fn abstract_reason(&self, n: &Shared<Node>) -> Option<u32> {
         self.info(n).abstract_
     }
+}
+
+/// Words the refusal to pack an abstract container or meta-command as a
+/// packet of its own, as `--resolve-open abstract-packet:reject` refuses
+/// it (contradictory 61), naming the resolution that packs it.
+///
+/// # Arguments
+///
+/// * `key` - The container's or meta-command's key.
+///
+/// # Returns
+///
+/// The message.
+pub(crate) fn abstract_refusal(key: &str) -> String {
+    crate::resolve::rejection(
+        "abstract-packet",
+        key,
+        "an abstract container or meta-command, packed as a packet of its \
+         own: the schema says an abstract container is never instantiated, \
+         and the Green Book's inheritance example makes a packet of one \
+         (contradictory 61)",
+    )
 }
 
 /// Storage that decoding and encoding reuse, made once from a plan: the

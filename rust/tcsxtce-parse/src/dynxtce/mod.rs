@@ -3525,7 +3525,8 @@ impl Mission {
 
     /// Says whether a container or meta-command is abstract: whether it is
     /// only ever the base of others, and so is unpacked by classifying a
-    /// packet as one of them.
+    /// packet as one of them. Under `--resolve-open abstract-packet:pack`
+    /// none is, as each is a packet of its own entries.
     ///
     /// # Arguments
     ///

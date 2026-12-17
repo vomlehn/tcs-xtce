@@ -1895,6 +1895,118 @@ fn dynamic_container_matching_is_refused() {
     }
 }
 
+/// The Green Book's inheritance example (660.1-G-2, 4.3.4.9.5.3): abstract
+/// AllMyPackets holds ID and Length, and abstract MyPacket1, derived from
+/// it where ID is 10, holds Volt; and abstract meta-command Cmd sends Op
+/// (contradictory 61).
+///
+/// # Returns
+///
+/// The document.
+fn abstract_doc() -> String {
+    let params: String = ["ID", "Length", "Volt"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet><ContainerSet>
+            <SequenceContainer name="AllMyPackets" abstract="true">
+            <EntryList><ParameterRefEntry parameterRef="ID"/>
+            <ParameterRefEntry parameterRef="Length"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="MyPacket1" abstract="true">
+            <EntryList><ParameterRefEntry parameterRef="Volt"/></EntryList>
+            <BaseContainer containerRef="AllMyPackets"><RestrictionCriteria>
+            <Comparison parameterRef="ID" value="10"/></RestrictionCriteria>
+            </BaseContainer></SequenceContainer></ContainerSet>"#,
+            u(8)
+        ),
+        r#"<ArgumentTypeSet><IntegerArgumentType name="A8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            </ArgumentTypeSet><MetaCommandSet>
+            <MetaCommand name="Cmd" abstract="true"><ArgumentList>
+            <Argument name="Op" argumentTypeRef="A8" initialValue="7"/>
+            </ArgumentList><CommandContainer name="CmdC"><EntryList>
+            <ArgumentRefEntry argumentRef="Op"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#,
+    )
+}
+
+#[test]
+fn abstract_packet() {
+    // Contradictory 61. Under reject, no abstract container or meta-command
+    // is a packet: the generated code has none of them, the run-time codec
+    // refuses to pack one, naming the resolution that packs it, and a
+    // packet whose deepest match is abstract fails with NoMatch.
+    let doc = abstract_doc();
+    for flags in ["", "abstract-packet:reject"] {
+        let m = runtime(&doc, flags);
+        let p1 = m.container(m.top(), "/Sat/MyPacket1").unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        let e = m.describe(&m.pack(p1, &m.store(), &mut out).unwrap_err());
+        assert!(
+            e.contains("/Sat/MyPacket1")
+                && e.contains("--resolve-open abstract-packet:reject")
+                && e.contains("other resolution, pack")
+                && e.contains("(contradictory 61)"),
+            "{e}"
+        );
+        let cmd = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+        let e = m.describe(&m.pack(cmd, &m.store(), &mut out).unwrap_err());
+        assert!(e.contains("abstract-packet:reject"), "{e}");
+        let all = "/Sat/AllMyPackets";
+        let got = unpacked(&m, all, &unhex("0a0203"), &[], debug);
+        let e = got.unwrap_err();
+        assert!(e.contains("matches"), "{e}");
+        let rs = rust::emit(&generated(&doc, flags), "test.xtce", true);
+        assert!(!rs.contains("pub struct MyPacket1 "), "{rs}");
+    }
+    // Under pack, each is a packet of its own entries: MyPacket1 is the
+    // three entries ID, Length and Volt, "when ID is equal to 10", as the
+    // example says, and AllMyPackets the two of its own otherwise.
+    let flags = "abstract-packet:pack";
+    let m = runtime(&doc, flags);
+    let all = m.container(m.top(), "/Sat/AllMyPackets").unwrap();
+    let mut scratch = m.scratch();
+    for (h, path) in
+        [("0a0203", "/Sat/MyPacket1"), ("0b02", "/Sat/AllMyPackets")]
+    {
+        let got = m.unpack(all, &unhex(h), &mut scratch).unwrap();
+        assert_eq!(m.path_of_node(got), path, "{h}");
+    }
+    let mut store = m.store();
+    for (p, v) in [("/Sat/ID", 10), ("/Sat/Length", 2), ("/Sat/Volt", 3)] {
+        let slot = m.parameter(m.top(), p).unwrap();
+        store.set(slot, Datum::Int(v)).unwrap();
+    }
+    let p1 = m.container(m.top(), "/Sat/MyPacket1").unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    assert_eq!(m.pack(p1, &store, &mut out).unwrap(), unhex("0a0203"));
+    let cmd = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+    assert_eq!(m.pack(cmd, &m.store(), &mut out).unwrap(), unhex("07"));
+    let script = r#"for h in ["0a0203", "0b02"]:
+    p = sat.AllMyPacketsKind.decode(bytes.fromhex(h))
+    print(type(p).__name__, vals(p), p.to_bytes().hex())
+print(sat.Cmd().to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(
+            got,
+            ["MyPacket1 [2, 3] 0a0203", "AllMyPackets [11, 2] 0b02", "07",]
+        );
+    }
+    let gen = generated(&doc, flags);
+    let rs = rust::emit(&gen, "test.xtce", true);
+    assert!(rs.contains("pub struct MyPacket1 "), "{rs}");
+    if have_cc() {
+        let cs = c::emit(&gen, "test.xtce", None).unwrap();
+        assert!(cs.contains("MyPacket1"), "{cs}");
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+}
+
 /// A mission whose container Main includes abstract Abs, which holds X,
 /// then T. CA, holding A, derives from Abs where X is 1; CB, holding B,
 /// where X is at least 1, so that both match a packet whose X is 1

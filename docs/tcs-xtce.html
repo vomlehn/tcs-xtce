@@ -1792,7 +1792,9 @@ Decoding a kind reads the root's entries, then tries each child in
 document order and takes the first whose criteria match; the messages
 of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
-is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>.</p>
+is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> makes it a packet (see
+<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).</p>
 <p>Encoding checks every criterion that involves a field (for example the
 demo's <tt class="docutils literal">Temperature &lt; 40</tt> for <tt class="docutils literal">ScienceHousekeeping</tt>). It writes the
 fixed values and fails with <tt class="docutils literal">Mismatch</tt> if a criterion doesn't hold.</p>
@@ -6275,7 +6277,9 @@ holds, the container decoded is the packet, or decoding fails with
 <tt class="docutils literal">NoMatch</tt> if it is abstract. Only a concrete container is taken: an
 abstract one whose criteria hold, with none derived from it that
 does, is passed over, as an abstract container is never a packet
-(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152). Every container is tried, so a
+(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152), unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> makes it one (see <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
+Every container is tried, so a
 packet too short for the entries of any of them fails with
 <tt class="docutils literal">Truncated</tt> (and the like), even where another container fits it:
 which of the two is meant hasn't been decided, and this, the
@@ -8253,7 +8257,31 @@ by criteria on its own values, which the generated code and the
 run-time codec don't yet check after a packet's entries.</p>
 </li>
 <li><p id="reading-contradictory-61"><strong>The inheritance example's abstract packet</strong> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>).
-tcs-xtce follows the schema: an abstract container is never a packet.</p>
+By default tcs-xtce follows the schema: an abstract container or
+meta-command is never a packet (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:reject</span></tt>). The document isn't refused, as the
+readings differ only in what a program asks of the container: the
+generated code has no packet for it, the run-time codec refuses to
+pack one as unsupported, naming <tt class="docutils literal"><span class="pre">abstract-packet:pack</span></tt>, and
+decoding a packet whose deepest match is abstract fails with
+<tt class="docutils literal">NoMatch</tt>. tcs-xtce 0 did the same, which <tt class="docutils literal"><span class="pre">abstract-packet:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> reads the Green Book's
+inheritance example, whose abstract <tt class="docutils literal">MyPacket1</tt> &quot;constructs a packet
+with the three entries: ID, Length, and Volt&quot; (660.1-G-2, 4.3.4.9.5.3,
+p. 4-154): an abstract container or meta-command is a packet of its
+own entries, with its bases', as a concrete one is. The generated code
+has a packet for it, and it is a member of its kind, so that decoding
+may end at it; the run-time codec packs it, and unpacking it still
+classifies a packet as one of those derived from it, as it does an
+abstract one, the packet being the abstract container itself where
+none of theirs holds. Everything tcs-xtce asks of a concrete
+container or meta-command is then asked of it too, such as a value
+for each argument it sends (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>). It changes nothing of
+a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container
+(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), or of a <tt class="docutils literal">BlockMetaCommand</tt>'s step that names
+an abstract meta-command, which is refused under every resolution
+(<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).</p>
 </li>
 </ol>
 <ol class="arabic" start="79">
@@ -8888,6 +8916,21 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal">false</tt></td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">abstract-packet</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An abstract container or meta-command is no packet: the generated
+code has none for it, the run-time codec refuses to pack one, and
+decoding a packet whose deepest match is abstract fails with
+<tt class="docutils literal">NoMatch</tt> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>). No document is refused, as the
+readings differ only in what a program asks of it. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">pack</tt></td>
+<td>An abstract container or meta-command is a packet of its own
+entries, encoded and decoded as a concrete one is. Source: the
+Green Book, 4.3.4.9.5.3, p. 4-154.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

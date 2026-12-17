@@ -1380,7 +1380,9 @@ Decoding a kind reads the root's entries, then tries each child in
 document order and takes the first whose criteria match; the messages
 of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
-is abstract, decoding fails with ``NoMatch``.
+is abstract, decoding fails with ``NoMatch``, unless ``--resolve-open
+abstract-packet:pack`` makes it a packet (see
+`reading-contradictory-61`_).
 
 Encoding checks every criterion that involves a field (for example the
 demo's ``Temperature < 40`` for ``ScienceHousekeeping``). It writes the
@@ -6052,7 +6054,9 @@ Containers and streams
     ``NoMatch`` if it is abstract. Only a concrete container is taken: an
     abstract one whose criteria hold, with none derived from it that
     does, is passed over, as an abstract container is never a packet
-    (660.1-G-2, 4.3.4.9.5.2 e, p. 4-152). Every container is tried, so a
+    (660.1-G-2, 4.3.4.9.5.2 e, p. 4-152), unless ``--resolve-open
+    abstract-packet:pack`` makes it one (see `reading-contradictory-61`_).
+    Every container is tried, so a
     packet too short for the entries of any of them fails with
     ``Truncated`` (and the like), even where another container fits it:
     which of the two is meant hasn't been decided, and this, the
@@ -8193,7 +8197,32 @@ Containers and streams
 61. .. _reading-contradictory-61:
 
     **The inheritance example's abstract packet** (`contradictory 61`_).
-    tcs-xtce follows the schema: an abstract container is never a packet.
+    By default tcs-xtce follows the schema: an abstract container or
+    meta-command is never a packet (``--resolve-open
+    abstract-packet:reject``). The document isn't refused, as the
+    readings differ only in what a program asks of the container: the
+    generated code has no packet for it, the run-time codec refuses to
+    pack one as unsupported, naming ``abstract-packet:pack``, and
+    decoding a packet whose deepest match is abstract fails with
+    ``NoMatch``. tcs-xtce 0 did the same, which ``abstract-packet:tcsxtce-0``
+    and ``all:tcsxtce-0`` give.
+
+    ``--resolve-open abstract-packet:pack`` reads the Green Book's
+    inheritance example, whose abstract ``MyPacket1`` "constructs a packet
+    with the three entries: ID, Length, and Volt" (660.1-G-2, 4.3.4.9.5.3,
+    p. 4-154): an abstract container or meta-command is a packet of its
+    own entries, with its bases', as a concrete one is. The generated code
+    has a packet for it, and it is a member of its kind, so that decoding
+    may end at it; the run-time codec packs it, and unpacking it still
+    classifies a packet as one of those derived from it, as it does an
+    abstract one, the packet being the abstract container itself where
+    none of theirs holds. Everything tcs-xtce asks of a concrete
+    container or meta-command is then asked of it too, such as a value
+    for each argument it sends (`undefined 37`_). It changes nothing of
+    a ``ContainerRefEntry`` to an abstract container
+    (`contradictory 22`_), or of a ``BlockMetaCommand``'s step that names
+    an abstract meta-command, which is refused under every resolution
+    (`undefined 60`_).
 
 79. .. _reading-contradictory-79:
 
@@ -9080,6 +9109,19 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``abstract-packet``
+     - ``reject``
+     - An abstract container or meta-command is no packet: the generated
+       code has none for it, the run-time codec refuses to pack one, and
+       decoding a packet whose deepest match is abstract fails with
+       ``NoMatch`` (`contradictory 61`_). No document is refused, as the
+       readings differ only in what a program asks of it. ``tcsxtce-0``
+       takes it.
+   * -
+     - ``pack``
+     - An abstract container or meta-command is a packet of its own
+       entries, encoded and decoded as a concrete one is. Source: the
+       Green Book, 4.3.4.9.5.3, p. 4-154.
    * - ``aggregate-array``
      - ``reject``
      - An aggregate's member of an array type is refused as unsupported
