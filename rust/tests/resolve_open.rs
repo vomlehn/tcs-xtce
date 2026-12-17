@@ -1947,15 +1947,14 @@ fn abstract_packet() {
         let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
         let e = m.describe(&m.pack(p1, &m.store(), &mut out).unwrap_err());
         assert!(
-            e.contains("/Sat/MyPacket1")
-                && e.contains("--resolve-open abstract-packet:reject")
-                && e.contains("other resolution, pack")
-                && e.contains("(contradictory 61)"),
+            e.contains("/Sat/MyPacket1 is abstract")
+                && e.contains("--resolve-open abstract-packet:pack")
+                && e.contains("(contradictory 61"),
             "{e}"
         );
         let cmd = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
         let e = m.describe(&m.pack(cmd, &m.store(), &mut out).unwrap_err());
-        assert!(e.contains("abstract-packet:reject"), "{e}");
+        assert!(e.contains("abstract-packet:pack"), "{e}");
         let all = "/Sat/AllMyPackets";
         let got = unpacked(&m, all, &unhex("0a0203"), &[], debug);
         let e = got.unwrap_err();
@@ -2726,6 +2725,35 @@ for f in (2.5, -2.5):
         }
         if let Some(got) = in_python(&rounded_doc("false"), flags, unsigned) {
             assert_eq!(got, [negative], "{flags}: unsigned");
+        }
+    }
+}
+
+#[test]
+fn python_refuses_a_value_its_type_does_not_hold() {
+    // C is unsigned: -1 would be raw fe, which decodes to 0 half up, or is
+    // refused, never -1. Its smallest and largest values are written.
+    let script = r#"for c in (-1, 0, 255, 256):
+    print(attempt(lambda: sat.P(c=c, f=0).to_bytes().hex()))
+"#;
+    for flags in [
+        "calibrated-rounding:half-up",
+        "calibrated-rounding:half-away",
+        "calibrated-rounding:half-even",
+        "calibrated-rounding:toward-zero",
+    ] {
+        if let Some(got) = in_python(&rounded_doc("false"), flags, script) {
+            assert_eq!(
+                got,
+                [
+                    "error OutOfRange",
+                    "0000",
+                    "error OutOfRange",
+                    "error \
+                  OutOfRange"
+                ],
+                "{flags}"
+            );
         }
     }
 }

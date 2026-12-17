@@ -242,55 +242,77 @@ pub enum CopyFault {
     Count,
 }
 
+// Without its mission, an error holds only the numbers the mission gives
+// its names; Mission::describe and Mission::write_error name them, as the
+// document does. Display says what each number is, and how to name it.
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        /// What each message without names ends with.
+        const NAME: &str = "Mission::describe gives the names";
         match self {
-            // The field is a number here: Mission::describe names it.
-            RunError::Packet(e) => write!(f, "#{}: {}", e.field, e.error),
-            // The reason is a number here: Mission::describe gives it.
-            RunError::Unsupported(w) => write!(f, "not supported yet: #{w}"),
+            RunError::Packet(e) => write!(
+                f,
+                "{} (field number {} of the mission; {NAME})",
+                e.error, e.field
+            ),
+            RunError::Unsupported(w) => write!(
+                f,
+                "not supported yet: the mission's reason number {w} \
+                 (Mission::describe gives its text)"
+            ),
             RunError::Foreign => {
                 f.write_str("a handle or store of another mission")
             }
-            // The slots are numbers here: Mission::describe names them.
             RunError::Copies { fault, slot, other } => {
                 let (s, o) = (slot.index, other.index);
                 match fault {
                     CopyFault::Gap => write!(
                         f,
-                        "slot #{s} is set but slot #{o}, of an earlier \
-                         copy, is not"
+                        "a value of a later copy is set, but none of an \
+                         earlier copy is: copies are packed from the \
+                         first, with none left out (slot numbers {s} and \
+                         {o} of the mission; {NAME})"
                     ),
                     CopyFault::Partial => write!(
                         f,
-                        "slot #{s} has no value, but slot #{o}, of the \
-                         same copy, has one"
+                        "a member of a copy has no value, but another of \
+                         the same copy has: set every member of a copy, or \
+                         none (slot numbers {s} and {o} of the mission; \
+                         {NAME})"
                     ),
                     CopyFault::Count => write!(
                         f,
-                        "slot #{s} is set, but not to what the copies set \
-                         from slot #{o} on give"
+                        "a count is set, but not to the number of copies \
+                         set (slot numbers {s} and {o} of the mission; \
+                         {NAME})"
                     ),
                 }
             }
             RunError::Computed { slot } => write!(
                 f,
-                "slot #{} is set, but not to what the packet works out",
+                "a value is set, but not to what the packet works out from \
+                 the size or count it gives (slot number {} of the \
+                 mission; {NAME})",
                 slot.index
             ),
             RunError::Requires {
                 place, criterion, ..
-            } => match place {
-                Place::Slot(slot) => write!(
+            } => {
+                let what = match place {
+                    Place::Slot(_) => "slot",
+                    Place::Whole { .. } => "field",
+                };
+                let n = match place {
+                    Place::Slot(slot) => slot.index as i64,
+                    Place::Whole { field, .. } => *field,
+                };
+                write!(
                     f,
-                    "slot #{} doesn't meet criterion #{criterion}",
-                    slot.index
-                ),
-                Place::Whole { field, .. } => write!(
-                    f,
-                    "field #{field} doesn't meet criterion #{criterion}"
-                ),
-            },
+                    "a value doesn't meet a criterion its container \
+                     requires ({what} number {n} and criterion number \
+                     {criterion} of the mission; {NAME})"
+                )
+            }
         }
     }
 }
@@ -347,6 +369,26 @@ impl Mission {
         let mut s = String::new();
         let _ = self.write_error_in(e, Some(from), &mut s);
         s
+    }
+
+    /// Describes why a value couldn't be given to a slot, naming the
+    /// slot's path.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - What [`Store::set`] or [`Store::set_raw`] gave.
+    /// * `slot` - The slot the value was given for.
+    ///
+    /// # Returns
+    ///
+    /// The slot's path, then what the error says; only what it says for
+    /// another mission's slot.
+    pub fn describe_set(&self, e: &SetError, slot: SlotId) -> String {
+        if slot.mission == self.id {
+            format!("{}: {e}", self.path_of_slot(slot))
+        } else {
+            e.to_string()
+        }
     }
 
     /// Writes what a packing or unpacking error says, naming its field,
@@ -828,6 +870,153 @@ pub enum SetError {
     },
     /// The runtime couldn't encode the value, and why.
     Encode(PacketError),
+    /// An integer is outside the values its slot holds: a calibrated
+    /// integer type's, or one held as text's, by the type's own
+    /// `sizeInBits` and `signed`, or an uncalibrated integer type's by its
+    /// IntegerDataEncoding. Such a value would be encoded as a raw value
+    /// that decodes to another value, or refused only when packed.
+    Range {
+        /// The value given.
+        given: WideInt,
+        /// The type's `sizeInBits`, or the encoding's.
+        bits: u32,
+        /// What limits the value.
+        of: RangeOf,
+    },
+}
+
+/// What limits the values a [`SetError::Range`] is about, in the order
+/// the C bridge numbers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RangeOf {
+    /// A calibrated integer type, or one held as text, with
+    /// `signed="false"`.
+    UnsignedType,
+    /// Such a type with `signed="true"`, XTCE's default.
+    SignedType,
+    /// An `unsigned` IntegerDataEncoding.
+    Unsigned,
+    /// A `twosComplement` IntegerDataEncoding.
+    TwosComplement,
+    /// A `signMagnitude` IntegerDataEncoding.
+    SignMagnitude,
+    /// A `onesComplement` IntegerDataEncoding.
+    OnesComplement,
+    /// A `BCD` IntegerDataEncoding: a decimal digit in each byte, and one
+    /// in a leading 4 bits.
+    Bcd,
+    /// A `packedBCD` IntegerDataEncoding: a decimal digit in each 4 bits.
+    PackedBcd,
+}
+
+impl RangeOf {
+    /// Every kind, in the order the C bridge numbers them.
+    pub const ALL: [RangeOf; 8] = [
+        RangeOf::UnsignedType,
+        RangeOf::SignedType,
+        RangeOf::Unsigned,
+        RangeOf::TwosComplement,
+        RangeOf::SignMagnitude,
+        RangeOf::OnesComplement,
+        RangeOf::Bcd,
+        RangeOf::PackedBcd,
+    ];
+
+    /// Gives the values a slot of this kind and size holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The type's or encoding's size in bits, 1 to 128.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value, 0 or less, and the largest, 0 or more.
+    pub fn limits(self, bits: u32) -> (i128, u128) {
+        let bits = bits.clamp(1, 128);
+        // 2^(bits - 1) - 1: the largest value of a signed encoding.
+        let half = u128::MAX.checked_shr(129 - bits).unwrap_or(0);
+        let digits = match self {
+            RangeOf::Bcd => bits / 8 + u32::from(bits % 8 == 4),
+            RangeOf::PackedBcd => bits / 4,
+            _ => 0,
+        };
+        match self {
+            RangeOf::UnsignedType | RangeOf::Unsigned => {
+                (0, u128::MAX >> (128 - bits))
+            }
+            RangeOf::SignedType | RangeOf::TwosComplement => {
+                (-(half as i128) - 1, half)
+            }
+            RangeOf::SignMagnitude | RangeOf::OnesComplement => {
+                (-(half as i128), half)
+            }
+            RangeOf::Bcd | RangeOf::PackedBcd => {
+                (0, 10u128.saturating_pow(digits) - 1)
+            }
+        }
+    }
+
+    /// Says whether the limit is the type's own, not its encoding's.
+    ///
+    /// # Returns
+    ///
+    /// True for a calibrated integer type or one held as text.
+    pub fn of_type(self) -> bool {
+        matches!(self, RangeOf::UnsignedType | RangeOf::SignedType)
+    }
+
+    /// Gives the limit's kind of a slot's type.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The slot's type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for a type whose integers no such
+    /// limit holds, such as one with a float encoding.
+    fn of(vt: &VType) -> Option<(RangeOf, u32)> {
+        if vt.kind != "int" {
+            return None;
+        }
+        let (of, bits) = match (vt.eng, &vt.enc) {
+            (Some((bits, false)), _) => (RangeOf::UnsignedType, bits),
+            (Some((bits, true)), _) => (RangeOf::SignedType, bits),
+            (None, Encoding::Int(e)) => (
+                match e.encoding.as_str() {
+                    "unsigned" => RangeOf::Unsigned,
+                    "twosComplement" => RangeOf::TwosComplement,
+                    "signMagnitude" => RangeOf::SignMagnitude,
+                    "onesComplement" => RangeOf::OnesComplement,
+                    "BCD" => RangeOf::Bcd,
+                    "packedBCD" => RangeOf::PackedBcd,
+                    _ => return None,
+                },
+                e.bits,
+            ),
+            _ => return None,
+        };
+        Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the words that name the limit, as XTCE writes it.
+    ///
+    /// # Returns
+    ///
+    /// The name: the type's `signed`, or the encoding's `encoding`.
+    fn xtce(self) -> &'static str {
+        match self {
+            RangeOf::UnsignedType => "signed=\"false\"",
+            RangeOf::SignedType => "signed=\"true\"",
+            RangeOf::Unsigned => "encoding=\"unsigned\"",
+            RangeOf::TwosComplement => "encoding=\"twosComplement\"",
+            RangeOf::SignMagnitude => "encoding=\"signMagnitude\"",
+            RangeOf::OnesComplement => "encoding=\"onesComplement\"",
+            RangeOf::Bcd => "encoding=\"BCD\"",
+            RangeOf::PackedBcd => "encoding=\"packedBCD\"",
+        }
+    }
 }
 
 impl SetError {
@@ -865,7 +1054,107 @@ impl fmt::Display for SetError {
                 write!(f, "the value needs {need} bytes")
             }
             SetError::Encode(e) => write!(f, "can't encode the value: {e}"),
+            SetError::Range { given, bits, of } => {
+                write_range(f, given, *bits, *of)
+            }
         }
+    }
+}
+
+/// Writes what a [`SetError::Range`] says: the value given, the values
+/// its slot holds, and why.
+///
+/// # Arguments
+///
+/// * `f`     - Where the text goes.
+/// * `given` - The value given.
+/// * `bits`  - The type's or encoding's size in bits.
+/// * `of`    - What limits the value.
+///
+/// # Returns
+///
+/// Ok.
+///
+/// # Errors
+///
+/// What writing to `f` gives.
+fn write_range(
+    f: &mut dyn fmt::Write,
+    given: &WideInt,
+    bits: u32,
+    of: RangeOf,
+) -> fmt::Result {
+    use crate::dynxtce::wide;
+    match (wide::to_i128(given), wide::to_u128(given)) {
+        (Some(v), _) => write!(f, "{v}")?,
+        (None, Some(u)) => write!(f, "{u}")?,
+        (None, None) => write!(f, "{}", wide::to_big(given))?,
+    }
+    let negative = given < &wide::from_i128(0);
+    let (lo, hi) = of.limits(bits);
+    let (whose, what) = if of.of_type() {
+        ("type", "the type in the XTCE document")
+    } else {
+        ("encoding", "the IntegerDataEncoding in the XTCE document")
+    };
+    if negative && lo == 0 && of.of_type() {
+        f.write_str(" is negative, but its type is unsigned")?;
+    } else if negative && lo == 0 {
+        f.write_str(" is negative, but its encoding holds no negative values")?;
+    } else if negative {
+        write!(f, " is less than its {whose} holds")?;
+    } else {
+        write!(f, " is more than its {whose} holds")?;
+    }
+    if of.of_type() {
+        let sign = if lo == 0 { "an unsigned" } else { "a signed" };
+        write!(f, ": {sign} {bits}-bit integer")?;
+    } else {
+        write!(f, ": its IntegerDataEncoding")?;
+    }
+    write!(
+        f,
+        " (sizeInBits=\"{bits}\" {}) holds {lo} to {hi}. Give a value in \
+         that range, or widen {what}",
+        of.xtce()
+    )
+}
+
+/// Checks an integer given for a slot against the values the slot holds:
+/// a calibrated integer type's, or one held as text's, by the type's own
+/// `sizeInBits` and `signed`, or an uncalibrated integer type's by its
+/// IntegerDataEncoding.
+///
+/// # Arguments
+///
+/// * `vt`    - The slot's type.
+/// * `value` - The value given.
+///
+/// # Errors
+///
+/// Range, if the slot doesn't hold the value.
+fn check_size(vt: &VType, value: Datum<'_>) -> Result<(), SetError> {
+    use crate::dynxtce::wide;
+    let Some((of, bits)) = RangeOf::of(vt) else {
+        return Ok(());
+    };
+    let given = match value {
+        Datum::Int(i) => wide::from_i128(i),
+        Datum::UInt(u) => wide::from_u128(u),
+        Datum::Big(b) => *b,
+        _ => return Ok(()),
+    };
+    let (lo, hi) = of.limits(bits);
+    let fits = match (wide::to_i128(&given), wide::to_u128(&given)) {
+        (Some(v), _) if v < 0 => v >= lo,
+        (Some(v), _) => v as u128 <= hi,
+        (None, Some(u)) => u <= hi,
+        (None, None) => false,
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(SetError::Range { given, bits, of })
     }
 }
 
@@ -1633,6 +1922,9 @@ pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 ///
 /// # Errors
 ///
+/// Range, if it is an integer outside the values a calibrated integer
+/// type, or one held as text, holds by its own `sizeInBits` and `signed`,
+/// or an uncalibrated one's IntegerDataEncoding holds;
 /// OutOfRange, if it is outside the type's valid ranges, isn't one of
 /// an enumeration's values (unless `unlisted-enum:accept` was given), or
 /// is a string with fewer or more characters than its
@@ -1643,6 +1935,7 @@ pub(crate) fn check_datum(
     value: Datum<'_>,
     rules: interp::Rules,
 ) -> Result<(), SetError> {
+    check_size(vt, value)?;
     match value {
         Datum::Enum(x) => {
             if !rules.accept_unlisted
@@ -1798,6 +2091,10 @@ impl Store {
     /// # Errors
     ///
     /// Kind, if the value is of another kind than the slot's type;
+    /// Range, if it is an integer outside the values a calibrated integer
+    /// type, or one held as text, holds by its own `sizeInBits` and
+    /// `signed` attributes, such as a negative value of an unsigned one,
+    /// or that an uncalibrated one's IntegerDataEncoding holds;
     /// OutOfRange, if it is outside the type's valid ranges, isn't one of
     /// an enumeration's values (unless `--resolve-open
     /// unlisted-enum:accept` was given), or is longer than the slot holds;
@@ -2784,7 +3081,7 @@ impl Mission {
                 }
             }
         }
-        self.check_fixed(node.index, values)?;
+        self.check_fixed(node.index, values, &ws.vals)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
             Ok(b) => b,
@@ -2923,32 +3220,54 @@ impl Mission {
 
     /// Checks, before packing, that each value a node fixes, such as an
     /// argument assignment's, that the program set has the value it
-    /// fixes. One unpacking filled is written over.
+    /// fixes: one set as an engineering value is that value, and one set
+    /// raw is the raw value encoding it gives. One unpacking filled is
+    /// written over.
     ///
     /// # Arguments
     ///
     /// * `node`  - The node's place.
     /// * `store` - The current values.
+    /// * `vals`  - The values of the packet, which a calibrator turning
+    ///             the fixed value into a raw one reads.
     ///
     /// # Errors
     ///
     /// Requires, naming the slot, its value and the criterion, for one
     /// that doesn't.
-    fn check_fixed(&self, node: usize, store: &Store) -> Result<(), RunError> {
+    fn check_fixed(
+        &self,
+        node: usize,
+        store: &Store,
+        vals: &dyn Look,
+    ) -> Result<(), RunError> {
         for (slot, want, criterion) in &self.fixed_checks[node] {
             if !store.program_set[*slot] {
                 continue;
             }
-            let slot = SlotId {
-                mission: self.id,
-                index: *slot,
+            let i = *slot as i64;
+            let (is, got) = match store.raw_set[*slot] {
+                true => match store.raws.val(i) {
+                    Some(r) => (
+                        interp::raw_is(&self.slot_types[*slot], want, r, vals),
+                        Some(r),
+                    ),
+                    None => (false, None),
+                },
+                false => {
+                    let v = store.values.val(i);
+                    (v.map(to_datum) == Some(to_datum(want)), v)
+                }
             };
-            if store.get(slot) == Some(to_datum(want)) {
+            if is {
                 continue;
             }
             return Err(RunError::Requires {
-                place: Place::Slot(slot),
-                got: shown(store.values.val(slot.index as i64)),
+                place: Place::Slot(SlotId {
+                    mission: self.id,
+                    index: *slot,
+                }),
+                got: shown(got),
                 criterion: *criterion,
             });
         }

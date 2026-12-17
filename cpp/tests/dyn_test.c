@@ -1013,6 +1013,80 @@ static void run_name_scope(void)
 	}
 }
 
+/** Sets a negative value of an unsigned calibrated integer type, and 300
+ * for an uncalibrated 8-bit one, each refused when it is set, saying the
+ * slot, the value, the range and why: rather than encoded as a raw value
+ * that decodes to another value, or refused only when packed. */
+static void run_range(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"I\" signed=\"false\""
+		" sizeInBits=\"8\"><IntegerDataEncoding sizeInBits=\"8\">"
+		"<DefaultCalibrator><PolynomialCalibrator>"
+		"<Term coefficient=\"-10\" exponent=\"0\"/>"
+		"<Term coefficient=\"1\" exponent=\"1\"/>"
+		"</PolynomialCalibrator></DefaultCalibrator>"
+		"</IntegerDataEncoding></IntegerParameterType>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"I\"/>"
+		"<Parameter name=\"Y\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	char msg[512];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"calibrated-rounding:half-up",
+						&m, NULL),
+		NULL, "an unsigned calibrated type"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	d = xtce_dyn_int_datum(-1);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED_TYPE
+	      && r.got_kind == XTCE_DYN_GOT_INT
+	      && r.got_i == -1
+	      && strstr(msg, "/Sat/X: -1 is negative, but its type is "
+			"unsigned: an unsigned 8-bit integer") == msg
+	      && strstr(msg, "holds 0 to 255") != NULL,
+	      msg);
+	d = xtce_dyn_int_datum(0);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "0 is in range");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Y", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/Y");
+	d = xtce_dyn_int_datum(300);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED && r.got_i == 300
+	      && strstr(msg, "/Sat/Y: 300 is more than its encoding "
+			"holds") == msg
+	      && strstr(msg, "holds 0 to 255") != NULL,
+	      msg);
+	d = xtce_dyn_int_datum(255);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "255 is in range");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -3232,6 +3306,7 @@ int main(int argc, char **argv)
 	run_unlisted(docs, readings);
 	run_issue();
 	run_name_scope();
+	run_range();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");

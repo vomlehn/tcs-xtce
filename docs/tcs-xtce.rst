@@ -3246,7 +3246,18 @@ Calibrators
    On an integer type the calibrated value is rounded (see "Rounding to
    an integer" below) to an integer of the type's ``sizeInBits`` (default 32)
    and ``signed`` (default true); decoding fails with ``OutOfRange`` if it
-   doesn't fit.
+   doesn't fit. A value given for such a type that the type doesn't
+   hold, such as a negative value of an unsigned type, is refused when it
+   is set: the run-time codec's ``Store.set`` and ``encode`` refuse it
+   with a ``Range`` error that says the value, the range and why, and the
+   generated Python's encoder with ``OutOfRange``, before the inverse
+   calibrator could make it a raw value that decodes to another value.
+   The generated Rust, C and C++ hold the value in a field of the type's
+   width and signedness, which holds no such negative value. The run-time
+   codec refuses in the same way, when it is set, an integer that an
+   uncalibrated integer type's ``IntegerDataEncoding`` doesn't hold, such
+   as 300 for an 8-bit ``unsigned`` encoding, rather than only when the
+   packet is packed.
 
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an
@@ -5330,7 +5341,9 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
-* The run-time codec packs no abstract container, as no packet is one.
+* The run-time codec packs no abstract container, as no packet is one,
+  unless ``--resolve-open abstract-packet:pack`` makes it one (see
+  `reading-contradictory-61`_).
   It can't decode or encode alone a type whose size or count another
   value gives, as that value isn't there; generated code has no such
   codec either. A parameter whose array's size another value gives,

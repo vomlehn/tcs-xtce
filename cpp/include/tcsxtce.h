@@ -12409,7 +12409,8 @@ typedef struct xtce_dyn_result {
 	int32_t error;
 	/* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
 	 * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
-	 * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; 0 for the
+	 * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; for
+	 * XTCE_DYN_ERROR_SET_RANGE, an XTCE_DYN_RANGE_ code; 0 for the
 	 * others. */
 	int32_t packet;
 	/* The number the error carries, 0 if it carries none: the bytes a
@@ -12418,8 +12419,9 @@ typedef struct xtce_dyn_result {
 	 * names (UNSUPPORTED), the place of a name in the codec's list
 	 * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
 	 * the other slot named, as its xtce_dyn_slot's `index`
-	 * (COPIES), or the criterion, as the mission numbers names
-	 * (REQUIRES). */
+	 * (COPIES), the criterion, as the mission numbers names
+	 * (REQUIRES), or the type's or encoding's sizeInBits
+	 * (SET_RANGE). */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -12427,10 +12429,12 @@ typedef struct xtce_dyn_result {
 	 * numbers them (PACKET), the node, as its xtce_dyn_node's
 	 * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
 	 * slot, as its xtce_dyn_slot's
-	 * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
+	 * `index` (COPIES, COMPUTED, REQUIRES, and SET_RANGE from
+	 * xtce_dyn_store_set); SIZE_MAX for none. */
 	size_t at;
-	/* For XTCE_DYN_ERROR_REQUIRES, what the value is: an
-	 * XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the others. */
+	/* For XTCE_DYN_ERROR_REQUIRES and XTCE_DYN_ERROR_SET_RANGE, what
+	 * the value is: an XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the
+	 * others. */
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
 	 * 0 for the others. */
@@ -12611,6 +12615,30 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_NO_ALGORITHM_INPUT 51
 /* No issue of the xtce_dyn_read_error is at the place asked for. */
 #define XTCE_DYN_ERROR_NO_ISSUE 52
+/* An integer is outside the values its slot holds: `packet`, an
+ * XTCE_DYN_RANGE_ code, says what limits it, and `n` its sizeInBits.
+ * `got_i` is the value, `got_kind` being XTCE_DYN_GOT_INT, or
+ * XTCE_DYN_GOT_NONE for one an int64_t doesn't hold; from
+ * xtce_dyn_store_set, `at` is the slot. */
+#define XTCE_DYN_ERROR_SET_RANGE 53
+
+/* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
+ * type, or one held as text, with signed="false". */
+#define XTCE_DYN_RANGE_UNSIGNED_TYPE 0
+/* Such a type with signed="true". */
+#define XTCE_DYN_RANGE_SIGNED_TYPE 1
+/* An uncalibrated integer's unsigned IntegerDataEncoding. */
+#define XTCE_DYN_RANGE_UNSIGNED 2
+/* Its twosComplement IntegerDataEncoding. */
+#define XTCE_DYN_RANGE_TWOS_COMPLEMENT 3
+/* Its signMagnitude IntegerDataEncoding. */
+#define XTCE_DYN_RANGE_SIGN_MAGNITUDE 4
+/* Its onesComplement IntegerDataEncoding. */
+#define XTCE_DYN_RANGE_ONES_COMPLEMENT 5
+/* Its BCD IntegerDataEncoding. */
+#define XTCE_DYN_RANGE_BCD 6
+/* Its packedBCD IntegerDataEncoding. */
+#define XTCE_DYN_RANGE_PACKED_BCD 7
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
