@@ -1332,7 +1332,7 @@ The digest (xtce-digest)
 
 Packets carry no field names, tags or lengths, so two programs can read
 each other's packets only if they were built from documents that define
-the same packets. ``xtce-digest`` gives them a way to check: an MD5
+the same packets. ``xtce-digest`` gives them a way to check: a SHA-256
 digest of what a document means, which they can compare once, when they
 start talking, instead of describing the data in every message.
 
@@ -1350,9 +1350,10 @@ different documents can't run together into the same bytes.
 The digest errs on the side of changing: anything that changes the
 document's meaning changes it, and so do some edits that change nothing
 tcs-xtce generates, such as a description. A false alarm costs a look at
-the document; a missed change would cost corrupted data. MD5 is used for
-its speed and ubiquity, not for security: it detects accidental
-differences, not deliberate collisions.
+the document; a missed change would cost corrupted data. The hash is SHA-256
+(FIPS 180-4), which is widely implemented; it detects accidental
+differences and, unlike MD5, which it replaced, resists deliberate
+collisions too.
 
 A program in any language can compute its digest and check the one it
 receives: ``tcsxtce_parse::digest`` in Rust, and the same Rust through
@@ -1363,8 +1364,8 @@ that must not read XTCE, such as one that flies, can be given its digest
 as a constant computed when it is built instead. The encoding is
 specified in the Rust module's documentation. The Rust has its own small
 XML reader for it, since the reader the XML binding uses is driven by
-the schema and doesn't keep namespaces, and its own MD5, from RFC 1321,
-with the constant table written out rather than computed with ``sin``.
+the schema and doesn't keep namespaces; the hash itself is the RustCrypto
+``sha2`` crate's, which allocates nothing.
 
 Byte-identical digests need every reader to agree on details XML leaves
 to the parser, so the encoding pins them down: the document must be
@@ -1381,7 +1382,7 @@ against each other and against known digests. The ``UNORDERED`` list is
 written out in each runtime and must stay the same in all of them.
 
 A mission split across several documents has one digest for the set:
-the MD5 digest of the documents' encodings, sorted by their bytes and
+the SHA-256 hash of the documents' encodings, sorted by their bytes and
 joined. Each encoding is self-delimiting (it is one length-prefixed
 element), so joining them is unambiguous; sorting makes the order of the
 files irrelevant, as it is to the parser; and a set of one document has

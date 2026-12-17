@@ -32,6 +32,7 @@ pub mod buffer;
 pub mod error;
 pub mod fixed;
 pub mod flat;
+pub mod hex;
 mod math;
 pub mod numtext;
 pub mod packet;
@@ -68,6 +69,7 @@ const _: () = {
     assert_send_sync::<fixed::FixedVec<u8, 1>>();
     assert_send_sync::<fixed::FixedString<1>>();
     assert_send_sync::<PacketError>();
+    assert_send_sync::<hex::HexError>();
     #[cfg(feature = "alloc")]
     assert_send_sync::<Codec>();
     #[cfg(feature = "std")]

@@ -1013,6 +1013,94 @@ static void run_name_scope(void)
 	}
 }
 
+/** Sets a negative value of an unsigned calibrated integer type, a raw
+ * value of 256 for its 8-bit encoding, and 300 for an uncalibrated 8-bit
+ * one, each refused when it is set, saying the slot, the value, the range
+ * and why: rather than encoded as a raw value that decodes to another
+ * value, or refused only when packed. */
+static void run_range(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"I\" signed=\"false\""
+		" sizeInBits=\"8\"><IntegerDataEncoding sizeInBits=\"8\">"
+		"<DefaultCalibrator><PolynomialCalibrator>"
+		"<Term coefficient=\"-10\" exponent=\"0\"/>"
+		"<Term coefficient=\"1\" exponent=\"1\"/>"
+		"</PolynomialCalibrator></DefaultCalibrator>"
+		"</IntegerDataEncoding></IntegerParameterType>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"I\"/>"
+		"<Parameter name=\"Y\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	char msg[512];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"calibrated-rounding:half-up",
+						&m, NULL),
+		NULL, "an unsigned calibrated type"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	d = xtce_dyn_int_datum(-1);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED_TYPE
+	      && r.got_kind == XTCE_DYN_GOT_INT
+	      && r.got_i == -1
+	      && strstr(msg, "/Sat/X: -1 is negative, but its type is "
+			"unsigned: an unsigned 8-bit integer") == msg
+	      && strstr(msg, "holds 0 to 255") != NULL,
+	      msg);
+	d = xtce_dyn_int_datum(0);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "0 is in range");
+	/* A raw value is checked against the encoding when it is set too. */
+	d = xtce_dyn_int_datum(256);
+	r = xtce_dyn_store_set_raw(m, store, slot, &d);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED && r.got_i == 256
+	      && strstr(msg, "/Sat/X: 256 is more than its encoding "
+			"holds") == msg
+	      && strstr(msg, "holds 0 to 255") != NULL,
+	      msg);
+	d = xtce_dyn_int_datum(255);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m, "raw 255 fits");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Y", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/Y");
+	d = xtce_dyn_int_datum(300);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED && r.got_i == 300
+	      && strstr(msg, "/Sat/Y: 300 is more than its encoding "
+			"holds") == msg
+	      && strstr(msg, "holds 0 to 255") != NULL,
+	      msg);
+	d = xtce_dyn_int_datum(255);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "255 is in range");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -1866,6 +1954,19 @@ static void run_interface(xtce_dyn_mission *m)
 	check(ok(xtce_dyn_store_get(m, store, seq, &d, &has), m, "get")
 	      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 42,
 	      "SeqCount is 42");
+	{
+		/* APID, which Housekeeping's restriction criteria fix,
+		 * keeps the raw value the packet held, as any entry does. */
+		xtce_dyn_slot apid;
+
+		ok(xtce_dyn_parameter(m, top, "/Demo/APID", &apid, NULL, 0,
+				      NULL),
+		   m, "APID");
+		check(ok(xtce_dyn_store_get_raw(m, store, apid, &d, &has), m,
+			 "get_raw")
+		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
+		      "a fixed APID's raw value is 100");
+	}
 	d.kind = XTCE_DYN_KIND_ENUM;
 	d.i = 99;
 	r = xtce_dyn_store_set(m, store, mode, &d);
@@ -3232,6 +3333,7 @@ int main(int argc, char **argv)
 	run_unlisted(docs, readings);
 	run_issue();
 	run_name_scope();
+	run_range();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");

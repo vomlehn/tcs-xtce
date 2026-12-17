@@ -249,6 +249,74 @@ fn bcd_of_whole_bytes_under_nibbles() {
 }
 
 #[test]
+fn bcd_of_6_10_or_14_bits_is_refused_by_every_codec() {
+    // A size that isn't 4-bit groups has no layout (bcd-bits): the
+    // compiler, which every generator reads through, and the run-time
+    // codec both refuse it, so neither counts its digits.
+    use tcsxtce_parse::dynxtce::{numbered, Mission, Resolutions};
+    for bits in [6, 10, 14] {
+        for encoding in ["BCD", "packedBCD"] {
+            for resolve in ["", "bcd-size:nibbles"] {
+                let text = bcd(bits, encoding);
+                let got = resolved(&text, resolve).unwrap_err();
+                assert!(got.contains("aren't whole 4-bit groups"), "{got}");
+                let flags = Resolutions::parse([resolve]).unwrap();
+                let read = Mission::read_from_with(
+                    numbered([text.as_bytes()]),
+                    &flags,
+                );
+                let said = match read {
+                    Err(e) => e.to_string(),
+                    Ok(m) => m.unsupported().join("\n"),
+                };
+                assert!(
+                    said.contains("aren't whole 4-bit groups"),
+                    "{bits} {encoding} {resolve}: {said}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_compiler_and_run_time_codec_agree_on_what_encodings_hold() {
+    // compile::types::int_range, which the generators read, and
+    // RangeOf::limits, which the run-time codec's Store reads, for every
+    // size each encoding takes: BCD's in 4-bit groups only (bcd-bits).
+    use num_bigint::BigInt;
+    use tcsxtce_parse::compile::types::int_range;
+    use tcsxtce_parse::dynxtce::RangeOf;
+    use tcsxtce_parse::model::{IntEnc, Order};
+    for (encoding, of) in [
+        ("unsigned", RangeOf::Unsigned),
+        ("twosComplement", RangeOf::TwosComplement),
+        ("signMagnitude", RangeOf::SignMagnitude),
+        ("onesComplement", RangeOf::OnesComplement),
+        ("BCD", RangeOf::Bcd),
+        ("packedBCD", RangeOf::PackedBcd),
+    ] {
+        for bits in 1..=128u32 {
+            let bcd = encoding.ends_with("BCD");
+            if bcd && bits % 4 != 0 {
+                continue;
+            }
+            let e = IntEnc {
+                bits: i64::from(bits),
+                encoding: encoding.into(),
+                order: Order::Be,
+                lsb: false,
+            };
+            let (lo, hi) = of.limits(bits);
+            assert_eq!(
+                int_range(&e),
+                (BigInt::from(lo), BigInt::from(hi)),
+                "{encoding} {bits}"
+            );
+        }
+    }
+}
+
+#[test]
 fn bcd_of_4_bit_groups_holds_a_digit_in_each() {
     // packedBCD of 12 bits holds three digits; BCD of 12 bits a digit in
     // its first 4 bits, then one in its byte; BCD of 4 bits one digit.

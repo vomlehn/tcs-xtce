@@ -11,12 +11,15 @@
 //!   which [`Document`] holds. Serialization writes into managed
 //!   [`Buffer`]s that are preallocated and reused for as long as their
 //!   owner is alive.
+//! - [`behaviour`] finds what XTCE says a mission's data does, beside how
+//!   it is laid out, which a build without the `behaviour` feature
+//!   refuses unless `--allow-behaviour` allows it.
 //! - [`compile`] and [`model`] resolve a mission's documents into the
 //!   model of its packets, which [`dump`] writes as canonical text.
 //! - [`dynxtce`] is the run-time codec: it reads a mission's documents
 //!   while a program runs and packs and unpacks their packets with values
 //!   held dynamically.
-//! - [`digest`] is the MD5 digest of what a document means, which two
+//! - [`digest`] is the SHA-256 digest of what a document means, which two
 //!   programs compare to check that they were built from the same XTCE.
 //!
 //! The packet runtime that the definitions `tcs-xtce` generates run on is
@@ -43,6 +46,7 @@
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]
 
+pub mod behaviour;
 pub mod compile;
 pub mod digest;
 pub mod document;
@@ -58,7 +62,6 @@ pub mod model;
 pub mod names;
 pub mod namespace;
 pub mod pyfmt;
-pub mod pyparse;
 pub mod regex;
 pub mod resolve;
 pub mod stages;

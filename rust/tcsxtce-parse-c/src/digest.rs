@@ -3,7 +3,7 @@
 //!
 //! Each function that can fail returns `XTCE_PARSE_OK`, or
 //! `XTCE_PARSE_FAILED` after filling in the `xtce_parse_error` it was
-//! given, which may be NULL. A digest is 16 bytes, or 32 lowercase hex
+//! given, which may be NULL. A digest is 32 bytes, or 64 lowercase hex
 //! digits and a NUL; a buffer C gives for one that is smaller is an
 //! error.
 
@@ -18,7 +18,7 @@ use tcsxtce_parse::Error;
 use crate::error::{give, xtce_parse_error, XTCE_PARSE_FAILED, XTCE_PARSE_OK};
 
 /// The bytes of a digest.
-const BYTES: usize = 16;
+const BYTES: usize = digest::DIGEST_SIZE;
 /// The size of a digest in hex, with its NUL.
 const HEX: usize = 2 * BYTES + 1;
 
@@ -92,24 +92,24 @@ fn status(r: Result<(), Error>, err: Option<&mut xtce_parse_error>) -> c_int {
     give(r.map(|()| XTCE_PARSE_OK), err, XTCE_PARSE_FAILED)
 }
 
-/// Computes the MD5 digest of bytes.
+/// Computes the SHA-256 hash (FIPS 180-4) of bytes.
 ///
 /// # Arguments
 ///
 /// * `data` - The bytes.
-/// * `out`  - Where the 16 bytes of the digest go; if it is smaller,
+/// * `out`  - Where the 32 bytes of the hash go; if it is smaller,
 ///            nothing is written.
 #[ffi_export]
-pub fn xtce_md5(data: c_slice::Ref<'_, u8>, out: c_slice::Mut<'_, u8>) {
-    let _ = put_bytes(digest::md5(data.as_slice()), out.as_slice());
+pub fn xtce_sha256(data: c_slice::Ref<'_, u8>, out: c_slice::Mut<'_, u8>) {
+    let _ = put_bytes(digest::sha256(data.as_slice()), out.as_slice());
 }
 
 /// Writes a digest as lowercase hex.
 ///
 /// # Arguments
 ///
-/// * `d`   - The digest: its first 16 bytes.
-/// * `hex` - Where the 32 hex digits and a NUL go; if it is smaller, or
+/// * `d`   - The digest: its first 32 bytes.
+/// * `hex` - Where the 64 hex digits and a NUL go; if it is smaller, or
 ///           `d` is, nothing is written.
 #[ffi_export]
 pub fn xtce_digest_hex(d: c_slice::Ref<'_, u8>, hex: c_slice::Mut<'_, u8>) {
@@ -119,7 +119,7 @@ pub fn xtce_digest_hex(d: c_slice::Ref<'_, u8>, hex: c_slice::Mut<'_, u8>) {
     }
 }
 
-/// Computes the digest of an XTCE document, as 16 bytes.
+/// Computes the digest of an XTCE document, as 32 bytes.
 ///
 /// # Arguments
 ///
@@ -145,7 +145,7 @@ pub fn xtce_digest_bytes(
 /// # Arguments
 ///
 /// * `data` - The document.
-/// * `hex`  - Where the 32 hex digits and a NUL go.
+/// * `hex`  - Where the 64 hex digits and a NUL go.
 /// * `err`  - Filled in on failure; may be NULL.
 ///
 /// # Returns
@@ -167,7 +167,7 @@ pub fn xtce_digest(
 /// # Arguments
 ///
 /// * `text` - The document, NUL-terminated.
-/// * `hex`  - Where the 32 hex digits and a NUL go.
+/// * `hex`  - Where the 64 hex digits and a NUL go.
 /// * `err`  - Filled in on failure; may be NULL.
 ///
 /// # Returns
@@ -183,7 +183,7 @@ pub fn xtce_digest_string(
     status(r.and_then(|d| put_hex(d, hex.as_slice())), err)
 }
 
-/// Computes the digest of the XTCE document in a file, as 16 bytes.
+/// Computes the digest of the XTCE document in a file, as 32 bytes.
 ///
 /// # Arguments
 ///
@@ -209,7 +209,7 @@ pub fn xtce_digest_file_bytes(
 /// # Arguments
 ///
 /// * `path` - The file's name.
-/// * `hex`  - Where the 32 hex digits and a NUL go.
+/// * `hex`  - Where the 64 hex digits and a NUL go.
 /// * `err`  - Filled in on failure; may be NULL.
 ///
 /// # Returns
@@ -240,13 +240,13 @@ pub fn xtce_digest_file(
 /// Fails on the first document that can't be read.
 fn set_bytes(
     docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
-) -> Result<[u8; 16], Error> {
+) -> Result<[u8; BYTES], Error> {
     let docs: Vec<&[u8]> =
         docs.as_slice().iter().map(|d| d.as_slice()).collect();
     digest::digest_set_bytes(&docs)
 }
 
-/// Computes the digest of a set of XTCE documents, as 16 bytes.
+/// Computes the digest of a set of XTCE documents, as 32 bytes.
 ///
 /// # Arguments
 ///
@@ -272,7 +272,7 @@ pub fn xtce_digest_set_bytes(
 /// # Arguments
 ///
 /// * `docs` - The documents, in any order.
-/// * `hex`  - Where the 32 hex digits and a NUL go.
+/// * `hex`  - Where the 64 hex digits and a NUL go.
 /// * `err`  - Filled in on failure; may be NULL.
 ///
 /// # Returns
@@ -303,7 +303,7 @@ pub fn xtce_digest_set(
 /// Fails on the first name that isn't UTF-8 or file that can't be read.
 fn files_bytes(
     paths: c_slice::Ref<'_, char_p::Ref<'_>>,
-) -> Result<[u8; 16], Error> {
+) -> Result<[u8; BYTES], Error> {
     let paths = paths
         .as_slice()
         .iter()
@@ -312,7 +312,7 @@ fn files_bytes(
     digest::digest_files_bytes(&paths)
 }
 
-/// Computes the digest of the set of XTCE documents in some files, as 16
+/// Computes the digest of the set of XTCE documents in some files, as 32
 /// bytes.
 ///
 /// # Arguments
@@ -340,7 +340,7 @@ pub fn xtce_digest_files_bytes(
 /// # Arguments
 ///
 /// * `paths` - The files' names, in any order.
-/// * `hex`   - Where the 32 hex digits and a NUL go.
+/// * `hex`   - Where the 64 hex digits and a NUL go.
 /// * `err`   - Filled in on failure; may be NULL.
 ///
 /// # Returns
@@ -356,7 +356,7 @@ pub fn xtce_digest_files(
     status(r.and_then(|d| put_hex(d, hex.as_slice())), err)
 }
 
-/// Computes the canonical encoding of an XTCE document, whose MD5 digest
+/// Computes the canonical encoding of an XTCE document, whose SHA-256 hash
 /// is its digest, copying as much of it as fits into a buffer.
 ///
 /// # Arguments

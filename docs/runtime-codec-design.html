@@ -395,7 +395,12 @@ they are only in the type's description, which the codec reads in one
 place; a time encoded as text or bytes keeps its text or bytes.</li>
 <li><tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> leaves the slot without an engineering value until
 one is set or unpacked: <tt class="docutils literal">get</tt> gives none, and <tt class="docutils literal">get_raw</tt> the raw
-value.</li>
+value. Packing writes a raw value as it is, but everything that reads
+it while packing, such as a criterion, an IncludeCondition or a size,
+reads the engineering value decoding the same
+bits would give (<tt class="docutils literal"><span class="pre">interp::eng_of_raw</span></tt>), unless it compares the raw
+value. A value a node fixes, such as an ArgumentAssignment's, set raw,
+must be the raw value encoding the fixed value gives.</li>
 <li>Packing, unpacking, <tt class="docutils literal"><span class="pre">Store::set</span></tt> and <tt class="docutils literal"><span class="pre">Store::commit</span></tt> allocate
 nothing once the store and scratch are made, integers of more than 64
 bits included, unless the mission was read with dynamic allocations
@@ -575,7 +580,11 @@ value used to be ignored. One unpacking filled, or none, is written
 over, so a packet unpacked into a store, then changed, packs again. A
 slot a field of the packet reads, such as SetLimits' LimitKind, which
 its conditional copy of Limits' container reads, is that field's, and
-the field's own criteria check it.</li>
+the field's own criteria check it. Unpacking keeps such a value as it
+keeps a field's: once the scratch is committed, Housekeeping's APID
+gives 100 through <tt class="docutils literal"><span class="pre">Store::get</span></tt>, and the raw value the packet held
+through <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>, which for a calibrated value is the one
+before its calibrator.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::required</span></tt> gives the value a node requires a slot to hold,
 whether packing writes it or checks it: SetMode's APID gives 300, each
 copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes
@@ -1008,7 +1017,7 @@ impl Mission {
     pub fn field_name(&amp;self, e: &amp;CodecError) -&gt; &amp;str;
     pub fn describe(&amp;self, e: &amp;RunError) -&gt; String;
     pub fn unbounded(&amp;self) -&gt; &amp;[SlotId];
-    pub fn digest(&amp;self) -&gt; [u8; 16];
+    pub fn digest(&amp;self) -&gt; [u8; 32];
 
     // Make storage
     pub fn store(&amp;self) -&gt; Store;

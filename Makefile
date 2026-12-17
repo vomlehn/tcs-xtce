@@ -200,8 +200,10 @@ PICK_GEN  := rust/tests/mission/derived_first.rs \
 # for rust/tests/algorithm_output.rs to run; that test generates its C and
 # Python itself.
 AO       := tests/mission/algorithm-output.xtce
-# Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34).
+# Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34),
+# and its booleans true or false (ambiguous 22).
 AO_RES   := algorithm-output:typed,valid-range:runtime-error
+AO_RES   := $(AO_RES),boolean-value:boolean
 AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
             rust/tests/mission/algorithm_output_half_away.rs \
             rust/tests/mission/algorithm_output_half_even.rs
@@ -224,6 +226,15 @@ SPAN_TOOL := $(TCS_XTCE) $(SPAN) --source-name $(SPAN)
 SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
              rust/tests/mission/check_span_to_field.rs \
              cpp/tests/mission/check_span.h $(SPAN_TO)
+# Calibrated integer types narrower than their fields, for decoding's check
+# that a calibrated value fits its type's own sizeInBits and signed. Its
+# Rust and C are generated with calibrated-rounding:half-away and
+# wide-calibration:double, for
+# rust/tests/type_width.rs and cpp/tests/type_width_test.c; the Rust test
+# generates its Python itself.
+TW       := tests/mission/type-width.xtce
+TW_RES   := calibrated-rounding:half-away,wide-calibration:double
+TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -250,7 +261,7 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN) \
-          $(SPAN_GEN)
+          $(SPAN_GEN) $(TW_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -280,26 +291,30 @@ $(PYO3_GEN): $(XSD) $(BINDING)
 	$(RS_GEN) --pyo3 $@
 	@touch $@
 
+# copy_changed, which copies what cargo built only when it changed.
+include copy-changed.mk
+
+# A prerequisite that is always out of date, so that a rule that has it
+# always runs.
+.PHONY: FORCE
+FORCE:
+
 # Built by cargo, as maturin builds it for the wheels, and copied where
 # Python looks for it: a shared library is .so to Python on Linux and
-# macOS alike.
-$(NATIVE): $(PYO3_GEN) $(RUST_GEN) \
-           $(wildcard rust/tcsxtce-parse-python/src/*.rs \
-                      rust/tcsxtce-parse-python/Cargo.toml \
-                      rust/tcsxtce/src/*.rs rust/tcsxtce-parse/src/*.rs \
-                      rust/tcsxtce-parse/src/*/*.rs)
+# macOS alike.  Cargo knows every source it is built from, so it is asked
+# every time, and the module is copied only when it changed: a list of
+# sources here would miss some, as it once missed rust/tcsxtce/src/flat.
+NATIVE_OUT := $(call release_dir,rust/tcsxtce-parse-python)/$(NATIVE_LIB)
+$(NATIVE): $(PYO3_GEN) $(RUST_GEN) FORCE
 	cd rust/tcsxtce-parse-python && $(CARGO) build --release
-	cp $(call release_dir,rust/tcsxtce-parse-python)/$(NATIVE_LIB) $@
-	@touch $@
+	$(call copy_changed,$(NATIVE_OUT),$@)
 
 # Built by cargo, as maturin builds it for the wheels, and copied where
 # Python looks for it, as $(NATIVE) is.
-$(RT_NATIVE): $(wildcard rust/tcsxtce-python/src/*.rs \
-              rust/tcsxtce-python/Cargo.toml rust/tcsxtce/src/*.rs \
-              rust/tcsxtce/src/flat/*.rs)
+RT_NATIVE_OUT := $(call release_dir,rust/tcsxtce-python)/$(NATIVE_LIB)
+$(RT_NATIVE): FORCE
 	cd rust/tcsxtce-python && $(CARGO) build --release
-	cp $(call release_dir,rust/tcsxtce-python)/$(NATIVE_LIB) $@
-	@touch $@
+	$(call copy_changed,$(RT_NATIVE_OUT),$@)
 
 $(SAMPLES): $(XSD) $(BINDING)
 	$(RS_GEN) --sample tests/samples
@@ -368,19 +383,26 @@ $(SPAN_GEN) &: $(SPAN) $(TCS_XTCE)
 		--resolve-open check-span:exclude-field
 	@touch $(SPAN_GEN)
 
+$(TW_GEN) &: $(TW) $(TCS_XTCE)
+	$(TCS_XTCE) $(TW) --source-name $(TW) rust/tests/mission/type_width.rs \
+		--lang rust --resolve-open $(TW_RES)
+	$(TCS_XTCE) $(TW) --source-name $(TW) cpp/tests/mission/type_width.h \
+		--lang c --resolve-open $(TW_RES)
+	@touch $(TW_GEN)
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(OVER_GEN) $(SPAN_GEN)
+         $(OVER_GEN) $(SPAN_GEN) $(TW_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(OVER_GEN) $(SPAN_GEN) fmt-check
+      $(AO_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -392,7 +414,8 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 .PHONY: test
 test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
-      stream-check digest-check float-check ccsds-check examples \
+      stream-check digest-check float-check ccsds-check rebuild-check \
+      examples \
       test-editor line-width doc-headers html-check doc-check clippy \
       operational-names release-set rust-current
 
@@ -608,6 +631,13 @@ digest-check: rust cpp $(RT_NATIVE) $(NATIVE)
 	sh tests/digest_check.sh $(call release_dir,rust)/examples/digest_tool \
 		cpp/build/digest_tool cpp/build/digest_tool_cxx
 
+# cpp/Makefile relinks a C program when the library it links changes, and
+# the top Makefile copies a Python module again when cargo builds a changed
+# one, and each only then.
+.PHONY: rebuild-check
+rebuild-check:
+	sh tests/rebuild-check.sh
+
 .PHONY: float-check
 float-check: rust cpp $(RT_NATIVE)
 	sh tests/float_check.sh $(call release_dir,rust)/examples/float_tool \
@@ -803,7 +833,7 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) pyalign
+           $(SPAN_GEN) $(TW_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

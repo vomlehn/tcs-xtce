@@ -341,7 +341,10 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
     ),
     (
         &["examples/housekeeping/housekeeping.xtce"],
-        Some("calibrated-rounding:half-up"),
+        Some(
+            "calibrated-rounding:half-up,boolean-value:boolean,\
+             unlisted-enum:runtime-error",
+        ),
     ),
     (
         &["examples/simple-string/simple_string.xtce"],
@@ -353,7 +356,10 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
             "examples/split-mission/dt.xtce",
             "examples/split-mission/rover.xtce",
         ],
-        Some("unlisted-enum:runtime-error,valid-range:runtime-error"),
+        Some(
+            "unlisted-enum:runtime-error,valid-range:runtime-error,\
+             boolean-value:boolean",
+        ),
     ),
     (
         &["examples/to-from/to_from.xtce"],

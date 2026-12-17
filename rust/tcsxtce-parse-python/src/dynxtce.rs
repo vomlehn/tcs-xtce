@@ -1279,6 +1279,9 @@ impl Mission {
             resolve,
             dynamic_allocations,
             leap_seconds,
+            // This library is built with the behaviour feature, which
+            // evaluates every kind whatever is allowed.
+            allow_behaviour: tcsxtce_parse::behaviour::Allowed::NONE,
         };
         let names: Vec<xd::DocumentName> = match names {
             None => (0..texts.len()).map(xd::DocumentName::numbered).collect(),
@@ -1318,7 +1321,7 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Its 16 bytes.
+    /// Its 32 bytes.
     fn digest<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
         PyBytes::new(py, &self.m.digest())
     }
@@ -2875,7 +2878,7 @@ impl Store {
         let d = datum(&ty, value, false, &mut w, &mut t, &mut b)?;
         self.s
             .set(h, d)
-            .map_err(|e| SetError::new_err(e.to_string()))
+            .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
     }
 
     /// Gives a slot a raw value, which packing writes as it is.
@@ -2901,7 +2904,7 @@ impl Store {
         let d = datum(&ty, value, true, &mut w, &mut t, &mut b)?;
         self.s
             .set_raw(h, d)
-            .map_err(|e| SetError::new_err(e.to_string()))
+            .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
     }
 
     /// Takes a slot's value away.

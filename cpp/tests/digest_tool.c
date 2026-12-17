@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
  * @return      0; a document that can't be read prints "error". */
 int main(int argc, char** argv) {
 	int i;
-	char hex[33];
+	char hex[XTCE_DIGEST_HEX_SIZE];
 	if (argc > 1 && strcmp(argv[1], "--set") == 0) {
 		if (xtce_digest_files((const char* const*)argv + 2,
 				      (size_t)argc - 2, hex, NULL) == 0)

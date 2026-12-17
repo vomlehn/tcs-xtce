@@ -31,6 +31,9 @@ tcsxtce = { path = "../tcsxtce", version = "=0.8.1" }
 tcsccsds = { path = "../../ccsds/rust", version = "=0.3.1" }
 # The hash that a leap-seconds.list carries, checked when one is read.
 sha1 = "0.10"
+# SHA-256, the hash of the digest of what a document means. Without std it
+# still hashes on the stack, allocating nothing.
+sha2 = { version = "0.10", default-features = false }
 # The model's integers of any size, as Python's are.
 num-bigint = "0.4"
 num-traits = "0.2"
@@ -51,6 +54,12 @@ percent-encoding = "2.3"
 tempfile = "3"
 
 [features]
+default = ["behaviour"]
+# What XTCE says a mission's data does, beside how it is laid out:
+# calibrators, alarms, algorithms and verifiers. Without it, a document
+# that has any is refused, naming where, unless --allow-behaviour allows
+# its kind; see "Structure and behaviour" in the manual.
+behaviour = []
 # CORE-MATH's elementary functions, correctly rounded, which the run-time
 # codec computes with for a mission read with --resolve-open
 # calibration-precision:correctly-rounded; without it, reading such a

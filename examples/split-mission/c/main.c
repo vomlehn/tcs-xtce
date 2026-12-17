@@ -21,7 +21,6 @@
 #include <tcsxtce.h>
 
 #define N_PACKETS 3
-#define DIGEST_BYTES 16
 
 /* The mission's documents: those the others build on first. */
 static const char* const DOCUMENTS[] = {"dt.xtce", "pus.xtce", "rover.xtce"};
@@ -102,10 +101,10 @@ static int same(const rover_CcsdsKind* a, const rover_CcsdsKind* b) {
  *
  * @return  0. */
 int main(void) {
-	static uint8_t stream[DIGEST_BYTES +
+	static uint8_t stream[XTCE_DIGEST_SIZE +
 			      N_PACKETS * rover_CcsdsKind_MAX_BYTES];
 	rover_CcsdsKind packets[N_PACKETS], got;
-	uint8_t set[DIGEST_BYTES], other[DIGEST_BYTES];
+	uint8_t set[XTCE_DIGEST_SIZE], other[XTCE_DIGEST_SIZE];
 	uint8_t out[rover_CcsdsKind_MAX_BYTES];
 	char text[512], h[256], msg[128];
 	size_t len, at, n, i;
@@ -115,10 +114,10 @@ int main(void) {
 	/* The digest of the set is the same in any order. */
 	digest(DOCUMENTS, set);
 	printf("set digest: %s (%s, %s, %s)\n",
-	       hex(set, DIGEST_BYTES, h, sizeof h), DOCUMENTS[0],
+	       hex(set, XTCE_DIGEST_SIZE, h, sizeof h), DOCUMENTS[0],
 	       DOCUMENTS[1], DOCUMENTS[2]);
 	digest(SHUFFLED, other);
-	if (memcmp(other, set, DIGEST_BYTES) != 0)
+	if (memcmp(other, set, XTCE_DIGEST_SIZE) != 0)
 		fail("the digest depends on the order of the documents");
 	printf("set digest: the same for %s, %s, %s\n", SHUFFLED[0],
 	       SHUFFLED[1], SHUFFLED[2]);
@@ -137,8 +136,8 @@ int main(void) {
 	e->event = rover_EventType_OVERHEAT;
 	e->event_data = 85;
 	hk(&packets[2], 3, 27.75, 38.5, 0, 3);
-	memcpy(stream, set, DIGEST_BYTES);
-	n = DIGEST_BYTES;
+	memcpy(stream, set, XTCE_DIGEST_SIZE);
+	n = XTCE_DIGEST_SIZE;
 	for (i = 0; i < N_PACKETS; ++i) {
 		rover_CcsdsKind_describe(&packets[i], text, sizeof text);
 		if (rover_CcsdsKind_encode(&packets[i], stream + n,
@@ -156,10 +155,10 @@ int main(void) {
 	/* Reading it back: check the digest, then split the stream by each
 	 * packet's length (the bytes after its 6-byte header, minus one). */
 	digest(DOCUMENTS, other);
-	if (memcmp(stream, other, DIGEST_BYTES) != 0)
+	if (memcmp(stream, other, XTCE_DIGEST_SIZE) != 0)
 		fail("the stream's digest isn't that of these documents");
 	printf("set digest: the stream's matches\n");
-	at = DIGEST_BYTES;
+	at = XTCE_DIGEST_SIZE;
 	for (i = 0; i < N_PACKETS; ++i) {
 		len = (size_t)((stream[at + 4] << 8) | stream[at + 5]) + 7;
 		if (rover_CcsdsKind_decode(&got, stream + at, len, &err)) {

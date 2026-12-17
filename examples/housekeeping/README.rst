@@ -20,7 +20,7 @@ heater is on, the heater's power. It shows three things:
 
 Each program does the same thing:
 
-1. It starts a stream with the 16-byte digest of ``housekeeping.xtce``, as
+1. It starts a stream with the 32-byte digest of ``housekeeping.xtce``, as
    a recorder would start a file. It encodes four readings, two with the
    heater off and two with it on, and appends each packet to the stream:
    one after another, with nothing between them.
@@ -44,13 +44,13 @@ Checking the XTCE definition
 
 The packets carry no field names or types, so the program that reads it can read them only
 if it was built from the same definition as the program that wrote the stream. To check, the stream starts with
-the 16-byte MD5 digest of ``housekeeping.xtce``, before any packet. The program that reads it
+the 32-byte SHA-256 digest of ``housekeeping.xtce``, before any packet. The program that reads it
 computes the digest of its own copy of ``housekeeping.xtce`` and compares. If they
 match, it prints
 
 ::
 
-   XTCE digest: <32 hex digits>, the same on both sides
+   XTCE digest: <64 hex digits>, the same on both sides
 
 and goes on; if they don't, it prints both digests to standard error and
 exits with status 1, before it reads a packet.
@@ -68,7 +68,7 @@ runtime computes it the same way:
    * - Language
      - Function
    * - Rust
-     - ``tcsxtce_parse::digest::digest_file_bytes(path)``, giving ``[u8; 16]``
+     - ``tcsxtce_parse::digest::digest_file_bytes(path)``, giving ``[u8; 32]``
    * - C, C++
      - ``xtce_digest_file_bytes(path, out, &err)``, from
        ``libtcsxtce-parse``, declared by ``tcsxtce.h``
@@ -257,12 +257,12 @@ that they print the same thing:
    encode Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5} -> 0005125cdc0120
    encode Status{packet_length=5, heater_on=true, temperature=-20.01, bus_voltage=26.9, heater_power=12.74} -> 000511e0d7032f
    encode Status{packet_length=3, heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none} -> 00030370e0
-   stream: the XTCE digest, then 4 packets, 40 bytes
-   XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
-   decode at 16: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=21.5, bus_voltage=28.25, heater_power=none}
-   decode at 21: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
-   decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
-   decode at 35: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none}
+   stream: the XTCE digest, then 4 packets, 56 bytes
+   XTCE digest: 0e258e7f37416b6e82934474c8290962360508fc61a04752d192a2be5436c789, the same on both sides
+   decode at 32: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=21.5, bus_voltage=28.25, heater_power=none}
+   decode at 37: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
+   decode at 44: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
+   decode at 51: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none}
    encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
    encode Status{packet_length=3, heater_on=false, temperature=300.0, bus_voltage=28.0, heater_power=none} -> error:OutOfRange (value of Temperature is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
    decode 0005125c (cut short) -> error:Truncated (packet too short for BusVoltage)

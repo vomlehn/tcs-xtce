@@ -771,6 +771,25 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// Refuses, in a build without the `behaviour` feature, the elements
+    /// holding behaviour that `allow_behaviour` doesn't allow, naming
+    /// where each is.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, listing each element refused.
+    fn refuse_behaviour(&self) -> Result<()> {
+        let found = self.sources.iter().enumerate().flat_map(|(d, s)| {
+            s.behaviour
+                .iter()
+                .map(move |f| (*f, Some(s.location(d, f.offset))))
+        });
+        match crate::behaviour::refusal(found, self.allow_behaviour) {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -784,8 +803,11 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if something can't be compiled and `skip_unsupported`
     /// isn't set, the message listing the root causes, or whatever it is
     /// set to if a SpaceSystem has AncillaryData of a removed tcs-xtce
-    /// extension; Cycle, for a loop in the documents.
+    /// extension; Cycle, for a loop in the documents. Unsupported too,
+    /// whatever `skip_unsupported` says, in a build without the
+    /// `behaviour` feature, for behaviour `allow_behaviour` doesn't allow.
     pub fn compile(&mut self) -> Result<Mission> {
+        self.refuse_behaviour()?;
         // Both rest on the resolutions, which are known only now.
         self.refuse_block_clashes()?;
         self.import_commands()?;
@@ -2650,8 +2672,14 @@ impl<'a> Compiler<'a> {
                 let xr = XRef::param(&r.ref_.value);
                 // A whole array or aggregate is found, for math_operand to
                 // refuse.
-                let (local, member, vt, name) =
-                    self.value_ref_whole(&xr, &r.path, scope, where_, None)?;
+                let (local, member, vt, name) = self.value_ref_whole(
+                    &xr,
+                    &r.path,
+                    scope,
+                    where_,
+                    None,
+                    "a MathAlgorithm's ParameterInstanceRefOperand naming",
+                )?;
                 if !holds(known, &local) {
                     return unsupported(format!(
                         "{where_}: input {name} is computed by the packet"

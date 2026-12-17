@@ -263,8 +263,8 @@ fn each_scalar<E>(
 ///
 /// # Errors
 ///
-/// Count, for the wrong number of values; Kind or OutOfRange, as setting
-/// a slot of the type gives, OutOfRange also if the encoding can't hold
+/// Count, for the wrong number of values; Kind, Range or OutOfRange, as
+/// setting a slot of the type gives, OutOfRange also if the encoding can't hold
 /// it; Short, if `out` is too small; Encode, if the runtime can't encode
 /// the value otherwise.
 pub(crate) fn encode<'v>(
@@ -358,7 +358,7 @@ pub(crate) fn decode<'s>(
     let used = r.position().div_ceil(8);
     let mut i = 0;
     walk(vt, &space.val, &mut |t, x| {
-        let d = api::typed_datum(x, t);
+        let d = api::timed_datum(x, t);
         let label = match d {
             Datum::Enum(v) => crate::dynxtce::enum_label(t, v),
             _ => None,

@@ -16,6 +16,7 @@ bcd-size:nibbles
 binary-partial:right-aligned
 binary-span:exact-bits
 boolean-strings:capitalized
+boolean-value:boolean
 boolean-values:either
 calendar-units:mean
 calibration-precision:libm
@@ -44,6 +45,7 @@ repeat-count:count-all
 calibrated-rounding:half-up
 segment-order:msb-first
 size-tag-unit:bytes
+spline-extrapolate:end-segment
 spline-order:per-segment
 starting-index:offset
 string-bit-order:per-byte

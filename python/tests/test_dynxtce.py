@@ -295,6 +295,53 @@ class DynamicTest(unittest.TestCase):
                                     "^no parameter X: looked for /Sat/Sub/X$"):
             m.parameter(sub, "X")
 
+    def test_a_value_outside_its_type_is_refused_when_set(self):
+        # X is unsigned, calibrated through y = x - 10: -1 would be raw 9,
+        # which decodes to another value. Y is an uncalibrated 8-bit one.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="I" signed="false"'
+               b' sizeInBits="8"><IntegerDataEncoding sizeInBits="8">'
+               b"<DefaultCalibrator><PolynomialCalibrator>"
+               b'<Term coefficient="-10" exponent="0"/>'
+               b'<Term coefficient="1" exponent="1"/>'
+               b"</PolynomialCalibrator></DefaultCalibrator>"
+               b"</IntegerDataEncoding></IntegerParameterType>"
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType>" b"</ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="I"/>'
+               b'<Parameter name="Y" parameterTypeRef="U8"/></ParameterSet>'
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["calibrated-rounding:half-up"])
+        x = m.parameter(m.top, "/Sat/X")
+        store = m.store()
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/X: -1 is negative, but its type "
+                                    r"is unsigned: an unsigned 8-bit "
+                                    r'integer \(sizeInBits="8" '
+                                    r'signed="false"\) holds 0 to 255'):
+            store.set(x, -1)
+        store.set(x, 0)
+        self.assertEqual(store.get(x), 0)
+        # X's raw value is checked against its encoding when it is set.
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/X: 256 is more than its encoding "
+                                    r"holds: .* holds 0 to 255"):
+            store.set_raw(x, 256)
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/X: -1 is negative, but its "
+                                    r"encoding holds no negative values"):
+            store.set_raw(x, -1)
+        store.set_raw(x, 255)
+        # Y's encoding holds 0 to 255: 300 is refused when it is set, not
+        # only when it is packed.
+        y = m.parameter(m.top, "/Sat/Y")
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/Y: 300 is more than its encoding "
+                                    r"holds: .* holds 0 to 255"):
+            store.set(y, 300)
+
     def test_an_issue_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'
@@ -466,6 +513,10 @@ class DynamicTest(unittest.TestCase):
         seq = m.parameter(m.top, "/Demo/SeqCount")
         mode = m.parameter(m.top, "/Demo/Mode")
         self.assertEqual(store.get(seq), 42)
+        # APID, which Housekeeping's restriction criteria fix, keeps the
+        # raw value the packet held, as any entry does.
+        apid = m.parameter(m.top, "/Demo/APID")
+        self.assertEqual(store.get_raw(apid), 100)
         self.assertEqual(m.kind(mode), "enum")
         store.set(mode, "Safe")
         self.assertEqual(store.get(mode), "Safe")

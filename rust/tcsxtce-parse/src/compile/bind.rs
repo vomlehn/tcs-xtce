@@ -22,9 +22,9 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
-    Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef, InputSetElem,
-    IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek, Order, Result,
-    Seek, Span, VType, ValueRef,
+    Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
+    InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
+    Order, Result, Seek, Span, Term, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -947,7 +947,9 @@ impl Compiler<'_> {
     ) -> Result<Shared<Local>> {
         let vt = local.get(&self.recs).vt().clone();
         let vt = self.bind_sizes(&vt, scope, where_, arg_key)?;
-        let vt = self.bind_calibrators(&vt, scope, where_, arg_key)?;
+        let own = local.get(&self.recs).key.clone();
+        let vt =
+            self.bind_calibrators(&vt, scope, where_, arg_key, Some(&own))?;
         let name = local.get(&self.recs).name.clone();
         let vt = self.bind_transforms(&vt, scope, where_, arg_key, &name)?;
         local.get_mut(&mut self.recs).vtype = Some(vt);
@@ -1153,6 +1155,48 @@ impl Compiler<'_> {
         }))
     }
 
+    /// Says whether some context calibrator's criteria always hold,
+    /// so that a value never lacks a calibrator where the document gives
+    /// no default (undefined 94): known where one case is a single
+    /// comparison of a value with a constant by `==` and another the same
+    /// comparison by `!=`, of a value that is never absent. Other
+    /// criteria may all fail, as far as tcs-xtce can tell.
+    ///
+    /// # Arguments
+    ///
+    /// * `cases` - The cases, bound.
+    ///
+    /// # Returns
+    ///
+    /// Whether they are known to cover every value.
+    fn always_matches(&self, cases: &[CalCase]) -> bool {
+        let single = |case: &CalCase| -> Option<&Criterion> {
+            match case {
+                CalCase::Bound(terms, _) => match terms.as_slice() {
+                    [Term::Criterion(c)] => Some(c.get(&self.recs)),
+                    _ => None,
+                },
+                CalCase::Unbound(..) => None,
+            }
+        };
+        let comps: Vec<&Criterion> = cases
+            .iter()
+            .filter_map(single)
+            .filter(|c| c.other.is_none() && c.value.is_some())
+            .filter(|c| !c.local.get(&self.recs).optional)
+            .collect();
+        comps.iter().any(|a| {
+            comps.iter().any(|b| {
+                a.op == "=="
+                    && b.op == "!="
+                    && a.local == b.local
+                    && a.path == b.path
+                    && a.raw == b.raw
+                    && a.value == b.value
+            })
+        })
+    }
+
     /// Binds the calibrators in a type that use other values of the
     /// packet to those in the scope.
     ///
@@ -1162,6 +1206,10 @@ impl Compiler<'_> {
     /// * `scope`   - The Locals decoded before the value.
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument.
+    /// * `own`     - The key of the parameter or argument whose type it is,
+    ///               which its calibrator calibrates; `None` for an array
+    ///               element's or aggregate member's type, whose calibrator
+    ///               calibrates only a part of it.
     ///
     /// # Returns
     ///
@@ -1177,11 +1225,12 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        own: Option<&str>,
     ) -> Result<Arc<VType>> {
         match &vt.enc {
             Encoding::Array(e) => {
-                let elem =
-                    self.bind_calibrators(&e.elem, scope, where_, arg_key)?;
+                let elem = self
+                    .bind_calibrators(&e.elem, scope, where_, arg_key, None)?;
                 if Arc::ptr_eq(&elem, &e.elem) {
                     return Ok(vt.clone());
                 }
@@ -1194,14 +1243,15 @@ impl Compiler<'_> {
                 }))
             }
             Encoding::Aggregate(_) => self.map_members(vt, |c, t| {
-                c.bind_calibrators(t, scope, where_, arg_key)
+                c.bind_calibrators(t, scope, where_, arg_key, None)
             }),
             _ => {
                 if !needs_binding(vt.calibrator.as_ref(), &self.recs) {
                     return Ok(vt.clone());
                 }
                 let cal = vt.calibrator.clone().unwrap();
-                let cal = self.bind_cal(&cal, scope, where_, arg_key)?;
+                let own = own.map(|p| (p, vt.key.as_str()));
+                let cal = self.bind_cal(&cal, scope, where_, arg_key, own)?;
                 Ok(Arc::new(VType {
                     calibrator: Some(cal),
                     ..(**vt).clone()
@@ -1218,6 +1268,9 @@ impl Compiler<'_> {
     /// * `scope`   - The Locals decoded before the value.
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument.
+    /// * `own`     - The key of the parameter or argument it calibrates, as
+    ///               [`Compiler::bind_calibrators`] gives it, and of the
+    ///               type that has the calibrator.
     ///
     /// # Returns
     ///
@@ -1234,6 +1287,7 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        own: Option<(&str, &str)>,
     ) -> Result<Calibrator> {
         match cal {
             Calibrator::Context(c) => {
@@ -1259,27 +1313,45 @@ impl Compiler<'_> {
                             ));
                         }
                     }
-                    let k = self.bind_cal(k, scope, where_, arg_key)?;
+                    let k = self.bind_cal(k, scope, where_, arg_key, own)?;
                     cases.push(CalCase::Bound(terms, k));
                 }
                 let default = match &c.default {
                     Some(d) => Some(Box::new(
-                        self.bind_cal(d, scope, where_, arg_key)?,
+                        self.bind_cal(d, scope, where_, arg_key, own)?,
                     )),
                     None => None,
                 };
+                if c.no_default
+                    && self.resolve.is("context-no-match", "reject")
+                    && !self.always_matches(&cases)
+                {
+                    return crate::resolve::rejected(
+                        "context-no-match",
+                        where_,
+                        "its encoding has context calibrators and no \
+                         DefaultCalibrator, and none of the contexts' \
+                         criteria may hold: XTCE doesn't say whether the \
+                         value is then its raw value or in error \
+                         (undefined 94); give a DefaultCalibrator, or \
+                         contexts that compare one value with a constant \
+                         by == and by !=",
+                    );
+                }
                 Ok(Calibrator::Context(ContextCal {
                     cases,
                     default,
                     bound: true,
+                    refuse_unmatched: c.refuse_unmatched,
+                    no_default: c.no_default,
                 }))
             }
             Calibrator::Math(m) => Ok(Calibrator::Math(MathOp {
-                expr: self.bind_expr(&m.expr, scope, where_, arg_key)?,
+                expr: self.bind_expr(&m.expr, scope, where_, arg_key, own)?,
             })),
             Calibrator::Direct(d) => Ok(Calibrator::Direct(Direct {
                 curve: Box::new(
-                    self.bind_cal(&d.curve, scope, where_, arg_key)?,
+                    self.bind_cal(&d.curve, scope, where_, arg_key, own)?,
                 ),
             })),
             other => Ok(other.clone()),
@@ -1294,28 +1366,35 @@ impl Compiler<'_> {
     /// * `scope`   - The Locals decoded before the value.
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument.
+    /// * `own`     - The key of the parameter it calibrates, as
+    ///               [`Compiler::bind_calibrators`] gives it, and of the
+    ///               type that has the calibrator.
     ///
     /// # Returns
     ///
-    /// A copy whose ValueRefs hold the Locals they use.
+    /// A copy whose ValueRefs hold the Locals they use, and in which an
+    /// operand naming the raw value of the parameter calibrated is that
+    /// raw value, the value calibrated (see `own_operand`).
     ///
     /// # Errors
     ///
     /// Unsupported, if a value used is optional, isn't a number, or is
-    /// raw but calibrated.
+    /// raw but calibrated, or is the calibrated value of the parameter
+    /// calibrated.
     pub fn bind_expr(
         &mut self,
         e: &Expr,
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        own: Option<(&str, &str)>,
     ) -> Result<Expr> {
         match e {
             Expr::Const(_) | Expr::Raw => Ok(e.clone()),
             Expr::Op(op, args) => {
                 let mut out = Vec::new();
                 for a in args {
-                    out.push(self.bind_expr(a, scope, where_, arg_key)?);
+                    out.push(self.bind_expr(a, scope, where_, arg_key, own)?);
                 }
                 Ok(Expr::Op(op.clone(), out))
             }
@@ -1324,6 +1403,12 @@ impl Compiler<'_> {
                     let r = r.get(&self.recs);
                     (r.ref_.clone(), r.path.clone())
                 };
+                if let Some(e) =
+                    self.own_operand(&rf.value, &path, scope, where_, own)?
+                {
+                    return Ok(e);
+                }
+                self.forward_operand(&rf.value, &path, scope, where_)?;
                 // A whole array or aggregate is found, for math_operand to
                 // refuse.
                 let (local, member, vt, name) = self.value_ref_whole(
@@ -1332,6 +1417,8 @@ impl Compiler<'_> {
                     scope,
                     where_,
                     arg_key,
+                    "a MathOperationCalibrator's ParameterInstanceRefOperand \
+                     naming",
                 )?;
                 if local.get(&self.recs).optional {
                     return unsupported(format!(
@@ -1368,6 +1455,133 @@ impl Compiler<'_> {
                 )))
             }
         }
+    }
+
+    /// Reads a MathOperationCalibrator's ParameterInstanceRefOperand that
+    /// names the current value of the parameter the calibrator calibrates
+    /// (not an earlier copy of it in the packet). With
+    /// `useCalibratedValue="false"` it names the raw value, the value
+    /// being calibrated: the schema's MathOperationCalibratorType says
+    /// "If the raw value is needed, specify it explicitly using
+    /// ParameterInstanceRefOperand". Its calibrated value, which
+    /// useCalibratedValue's default asks for, is either the value the
+    /// calibrator computes or the one it computed before (ambiguous 23):
+    /// refused under `--resolve-open calibrated-self:reject`, and as a
+    /// loop under `calibrated-self:circular`.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The operand.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `scope`  - The Locals decoded before the value.
+    /// * `where_` - What it is in, for error messages.
+    /// * `own`    - The key of the parameter calibrated, if known, and of
+    ///              the type that has the calibrator.
+    ///
+    /// # Returns
+    ///
+    /// [`Expr::Raw`] if it names the raw value calibrated; `None` if it
+    /// names another value, for [`Compiler::bind_expr`] to bind.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it names the calibrated value of the parameter
+    /// calibrated, under `calibrated-self:reject`; Cycle, under
+    /// `calibrated-self:circular`; invalid, if it names no parameter.
+    fn own_operand(
+        &self,
+        r: &x::ParameterInstanceRefType,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        own: Option<(&str, &str)>,
+    ) -> Result<Option<Expr>> {
+        let Some((own, ty)) = own else {
+            return Ok(None);
+        };
+        let (key, members) = self.param_ref(&r.parameter_ref, path)?;
+        if r.instance.unwrap_or(0) != 0
+            || !members.is_empty()
+            || qname(&key) != own
+            || scope.iter().any(|l| l.get(&self.recs).key == own)
+        {
+            return Ok(None);
+        }
+        if r.use_calibrated_value == Some(false) {
+            return Ok(Some(Expr::Raw));
+        }
+        if self.resolve.is("calibrated-self", "circular") {
+            return Err(crate::model::Error::Cycle(
+                format!(
+                    "{where_}: a loop: the MathOperationCalibrator of type \
+                     {ty} calibrates {own}, and its \
+                     ParameterInstanceRefOperand names the calibrated value \
+                     of {own}, which is what the calibrator computes, so \
+                     the value depends on itself (useCalibratedValue is \
+                     true when it isn't given): to use the raw value being \
+                     calibrated, give the operand useCalibratedValue=\"false\""
+                )
+                .into(),
+            ));
+        }
+        crate::resolve::rejected(
+            "calibrated-self",
+            where_,
+            &format!(
+                "the MathOperationCalibrator of type {ty} calibrates {own}, \
+                 and its ParameterInstanceRefOperand names the calibrated \
+                 value of {own} (useCalibratedValue is true when it isn't \
+                 given), which may be the value the calibrator is computing \
+                 or the one it computed for the packet before (ambiguous \
+                 23): to use the raw value being calibrated, give the \
+                 operand useCalibratedValue=\"false\""
+            ),
+        )
+    }
+
+    /// Refuses a MathOperationCalibrator's ParameterInstanceRefOperand
+    /// naming a parameter the packet decodes after the value calibrated,
+    /// which has no value yet when the calibrator runs (undefined 85),
+    /// under `--resolve-open hook-input-order:reject`, its only
+    /// resolution.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The operand.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `scope`  - The Locals decoded before the value.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it names such a parameter; invalid, if it names no
+    /// parameter.
+    fn forward_operand(
+        &self,
+        r: &x::ParameterInstanceRefType,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<()> {
+        let (key, _) = self.param_ref(&r.parameter_ref, path)?;
+        let pkey = qname(&key);
+        if !self.ahead.contains(&pkey)
+            || scope.iter().any(|l| l.get(&self.recs).key == pkey)
+        {
+            return Ok(());
+        }
+        crate::resolve::rejected_only(
+            "hook-input-order",
+            where_,
+            &format!(
+                "a MathOperationCalibrator's ParameterInstanceRefOperand \
+                 names {pkey}, which the packet decodes after the value \
+                 the calibrator calibrates, so it has no value yet when \
+                 the calibrator runs (undefined 85): put {pkey} before \
+                 that value in the packet, or name a value decoded before \
+                 it"
+            ),
+        )
     }
 
     /// Checks that a value can be an operand of a MathOperation, whose

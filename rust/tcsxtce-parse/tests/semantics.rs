@@ -1159,14 +1159,12 @@ fn a_one_bit_twos_complement_integer_holds_0_and_minus_1_on_request() {
         let mut out = Buffer::with_capacity(1);
         assert_eq!(m.pack(p, &store, &mut out).unwrap(), &[byte]);
     }
-    // 1 is outside what the field holds.
+    // 1 is outside what the field holds: refused when it is set.
     let mut store = m.store();
-    store.set(x, Datum::Int(1)).unwrap();
-    store
-        .set(m.parameter(m.top(), "/Sat/Y").unwrap(), Datum::Int(5))
-        .unwrap();
-    let mut out = Buffer::with_capacity(1);
-    assert!(m.pack(p, &store, &mut out).is_err());
+    assert!(matches!(
+        store.set(x, Datum::Int(1)),
+        Err(tcsxtce_parse::dynxtce::SetError::Range { .. })
+    ));
 }
 
 /// A container P holding an enumeration M whose labels' ranges overlap,

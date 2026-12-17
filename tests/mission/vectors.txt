@@ -42,7 +42,7 @@ tm 0904c02a001f0064ff9c011017878787878787878787878787878780000000000110007fff90 
 tm 0904c02a00200064ff9c01101787878787878787878787878787878780000000000110007fff90  # targets, name too long
 tm 0904c02a00090064ff9c02102616c706  # targets truncated in a name
 tc 112ec006000505007dffff01  # goto
-tc 112ec006000505007dffff02  # goto, hold not 0 or 1
+tc 112ec006000505007dffff02  # goto, hold not 0 or 1, which unlisted-enum:runtime-error refuses
 tm 090ec02a00087d0e010203deadbeef  # dump, bytes after the records ignored
 tm 010ec02a00017d08  # dump, no records
 tm 090ec02a00027d09aa  # dump, a calibrated count rounds away from zero
@@ -217,7 +217,7 @@ tm 0a39c02a000dffffffffffffffffffffffffffff  # wide operand: the largest 104-bit
 tm 0a3dc02a000c00000000000000000311223377  # wide sized: WideBlob of the 3 bytes a 72-bit WideLen gives
 tm 0a3dc02a000900000000000000000077  # wide sized: no bytes
 tm 0a3dc02a000c01000000000000000311223377  # wide sized: a WideLen past 2^64, beyond its ValidRange, which fails
-tm 0a3ec02a0011004000000000000000400000000000000000  # wide choice: WideEnum HIGH, and WideFlag true from a raw value past 64 bits
+tm 0a3ec02a0011004000000000000000400000000000000000  # wide choice: WideEnum HIGH, and WideFlag a raw value past 64 bits, not 0 or 1, refused
 tm 0a3ec02a0011ffffffffffffffffff000000000000000000  # wide choice: WideEnum BELOW, -1 in 72 bits, and WideFlag false
 tm 0a3ec02a0011010000000000000000000000000000000001  # wide choice: a WideEnum of 2^64, which no label lists, refused
 tm 0a3fc02a001400000000000000000b123400000000000000005177  # wide framed: a 72-bit WideBoxLen of 11, and a 72-bit WideBoxSum of 51, the sum of the box before it
@@ -363,7 +363,7 @@ tm 0aa8c02a001200400000006300000000000001013c00000000  # member alarms: roll 2 w
 tm 0ab2c02a0014074040000000757075700105140102030405060708  # raw compared: RawChosen, every raw include condition holds
 tm 0ab2c02a000d960a3f800000646e757000090101  # raw compared: raw RawCount 150 >= 100, the others don't hold
 tm 0ab2c02a001008403fc00000646e646e01040202030405  # raw compared: raw RawGain 1.5 not > 1.5, raw RawOn and RawAlt both dn
-tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, true but not raw 1, which re-encodes as raw 1
+tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, not 0 or 1, refused
 tm 0a52c02a000902346162000a510007e0  # placed: two copies, PlBoth overlapping PlLen and PlGap, PlText "ab", PlTail after PlGap bits; the second copy starts mid-byte
 tm 0a52c02a000000  # placed: a PlCount of 0, which a count can't be
 tm 0a52c02a000301080055  # placed: an empty PlText, PlTail a byte after it

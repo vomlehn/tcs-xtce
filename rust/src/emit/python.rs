@@ -1263,6 +1263,8 @@ impl<'m> Cx<'m> {
             IntRole::Enum => {
                 format!("pk.enum_value({}, {})", ident(vt), signed(raw))
             }
+            // A raw value other than 0 and 1 is refused (undefined 13).
+            IntRole::Flag if e.bits > 1 => format!("pk.flag({raw}, {f})"),
             IntRole::Flag => format!("{raw} != 0"),
             IntRole::Real => {
                 self.apply_cal(vt.calibrator.as_ref(), &as_float, f, r.place)
@@ -1369,9 +1371,19 @@ impl<'m> Cx<'m> {
                         if !invertible(vt) {
                             return not_inv();
                         }
+                        // Python's int holds any value; one the field's
+                        // type doesn't hold, such as a negative value of
+                        // an unsigned type, would be written as a raw value
+                        // that decodes to another.
+                        let (lo, lim) =
+                            tcsxtce_parse::compile::types::eng_limits(vt);
+                        let eng = format!(
+                            "float((_eng := {x}, pk.allowed(_eng, {lo} <= \
+                             _eng < {lim}, \"OutOfRange\", {f}))[1])"
+                        );
                         let y = self.invert_cal(
                             vt.calibrator.as_ref(),
-                            &format!("float({x})"),
+                            &eng,
                             f,
                             r.place,
                         );
@@ -1970,11 +1982,6 @@ impl ValueExprs for Cx<'_> {
         pb(b)
     }
 
-    fn clamp(&self, x: &str, lo: f64, hi: f64) -> String {
-        // max and min keep a NaN that comes first.
-        format!("min(max({x}, {}), {})", flt(lo), flt(hi))
-    }
-
     fn list(&self, items: &[String]) -> String {
         if items.is_empty() {
             return "()".into();
@@ -2004,6 +2011,14 @@ impl ValueExprs for Cx<'_> {
 
     fn bind(&self, var: &str, x: &str, body: &str) -> String {
         format!("(lambda {var}: {body})({x})")
+    }
+
+    fn clamp(&self, x: &str, lo: &str, hi: &str) -> String {
+        format!("min(max({x}, {lo}), {hi})")
+    }
+
+    fn uncalibrated(&self, f: &str) -> String {
+        format!("pk.uncalibrated({f})")
     }
 
     fn not_invertible(&self, f: &str) -> String {

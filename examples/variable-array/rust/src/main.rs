@@ -23,7 +23,7 @@ use std::process;
 use std::thread;
 
 use tcsxtce::packet::{Codec, Packet};
-use tcsxtce_parse::digest::{digest_file_bytes, hex};
+use tcsxtce_parse::digest::{digest_file_bytes, hex, DIGEST_SIZE};
 use variable_array::{Length, Line, Paragraph};
 
 /// The lorem ipsum paragraph in five lines, as two arrays: three lines, then
@@ -45,9 +45,8 @@ const PARAGRAPHS: [&[&str]; 2] = [
     ],
 ];
 
-/// The XTCE file that describes the packets, and the size of its digest.
+/// The XTCE file that describes the packets.
 const XTCE: &str = "variable_array.xtce";
-const DIGEST_BYTES: usize = 16;
 
 fn fail(msg: &str) -> ! {
     eprintln!("variable-array: {msg}");
@@ -215,7 +214,7 @@ fn receive(listener: TcpListener) {
 
     // The sender's digest must be the digest of this side's XTCE file: then
     // both read and write the packets the same way.
-    let mut theirs = [0u8; DIGEST_BYTES];
+    let mut theirs = [0u8; DIGEST_SIZE];
     if !read_all(&mut stream, &mut theirs, "the sender's XTCE digest") {
         fail("stream closed before the sender's XTCE digest");
     }

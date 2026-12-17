@@ -44,14 +44,14 @@ use super::common::{
     int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
     invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
+    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    region, region_skip, resolved, rounding, scaled_time, seek_call,
+    site_level_summary, site_state, size_args, size_span, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -2422,6 +2422,53 @@ impl<'m> CEmitter<'m> {
         );
     }
 
+    /// Fails with XTCE_PK_OUT_OF_RANGE, in an encoder, for a calibrated
+    /// integer's value that its type doesn't hold by its own `sizeInBits`
+    /// and `signed`, though its field does: the inverse calibrator would
+    /// make it a raw value that decodes to another value, or fails to
+    /// decode. A type of more than 64 bits is compared in its 128-bit
+    /// structure.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn refuse_past_type(&mut self, vt: &VType, x: &str, f: &str, depth: usize) {
+        let t = if vt.wide() {
+            let (lo, hi) = past_type_bounds(vt);
+            let s = vt.signed();
+            let tests: Vec<String> = [
+                lo.map(|v| {
+                    format!("{} < 0", wide_cmp_fn(s, x, &wide_lit(&v, s)))
+                }),
+                hi.map(|v| {
+                    format!("{} > 0", wide_cmp_fn(s, x, &wide_lit(&v, s)))
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            if tests.is_empty() {
+                return;
+            }
+            tests.join(" || ")
+        } else {
+            match past_type(vt, &format!("({x})")) {
+                Some(t) => t,
+                None => return,
+            }
+        };
+        self.line(&format!("if ({t})"), depth);
+        self.line(
+            &format!(
+                "return xtce_pk_fail(w->err, XTCE_PK_OUT_OF_RANGE, {f}, NULL);"
+            ),
+            depth + 1,
+        );
+    }
+
     /// Declares `double y`, the raw value whose calibration is `y`; where
     /// `--resolve-open valid-range-domain:raw` applies the type's
     /// ValidRange to the raw value, one outside it, rounded as an integer
@@ -2484,7 +2531,10 @@ impl<'m> CEmitter<'m> {
     ///             into a double first.
     /// * `depth` - The indentation level.
     /// * `place` - Gives the Acc of a Local that a case's criteria use.
-    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `fail`  - The field's name, as a C string literal, and the C
+    ///             expression for the xtce_pk_error to fail with: a value
+    ///             no case holds for fails, naming the field, under
+    ///             `--resolve-open context-no-match:runtime-error`.
     /// * `body`  - Writes, as `body(self, c, v, depth)`, the statements for
     ///             calibrator `c` of the first case that holds (or the
     ///             default) on the copy `v`.
@@ -2494,9 +2544,10 @@ impl<'m> CEmitter<'m> {
         x: &str,
         depth: usize,
         place: Place<'_>,
-        err: &str,
+        fail: (&str, &str),
         body: &CaseBody<'m, '_>,
     ) {
+        let (f, err) = fail;
         let recs = self.cx.recs;
         let v = format!("c{depth}");
         self.line("{", depth);
@@ -2524,7 +2575,18 @@ impl<'m> CEmitter<'m> {
             body(self, Some(c), &v, depth + 2);
         }
         self.line("} else {", depth + 1);
-        body(self, cal.default.as_deref(), &v, depth + 2);
+        if cal.refuse_unmatched {
+            // context-no-match:runtime-error (undefined 94).
+            self.line(
+                &format!(
+                    "return xtce_pk_fail({err}, XTCE_PK_CALIBRATION, {f}, \
+                     NULL);"
+                ),
+                depth + 2,
+            );
+        } else {
+            body(self, cal.default.as_deref(), &v, depth + 2);
+        }
         self.line("}", depth + 1);
         self.line("}", depth);
     }
@@ -2568,24 +2630,17 @@ impl<'m> CEmitter<'m> {
             Some(c @ Calibrator::Spline(s)) => {
                 let ext = tf(s.extrapolate);
                 let t = self.table(c);
-                // Under spline-outside:clamp a value outside the points
-                // takes the nearer end point's: the raw value, confined to
-                // them, goes through `dst`, a NaN staying one.
-                let x = match s.clamped() {
-                    Some((lo, hi)) => {
-                        let (lo, hi) = (flt(lo), flt(hi));
-                        self.line(&format!("{dst} = {x};"), depth);
-                        self.line(
-                            &format!(
-                                "{dst} = {dst} < {lo} ? {lo} : {dst} > {hi} \
-                                 ? {hi} : {dst};"
-                            ),
-                            depth,
-                        );
-                        dst.to_string()
-                    }
-                    None => x.to_string(),
-                };
+                // Under spline-extrapolate:clamp (incomplete 8) or
+                // spline-outside:clamp (undefined 96), a value outside the
+                // points takes the nearer end point's value; a NaN stays
+                // one, as in the other languages.
+                let clamped = s.clamp_range().map(|(lo, hi)| {
+                    let (lo, hi) = (flt(lo), flt(hi));
+                    format!(
+                        "(({x}) < {lo} ? {lo} : ({x}) > {hi} ? {hi} : ({x}))"
+                    )
+                });
+                let x = clamped.as_deref().unwrap_or(x);
                 let text = match &self.table_of(c).orders {
                     Some(o) => format!(
                         "XTCE_PK_TRY(xtce_pk_spline_orders({x}, {t}, {o}, \
@@ -2613,11 +2668,16 @@ impl<'m> CEmitter<'m> {
                 let e = self.cx.math_expr(&m.expr, x, place);
                 self.line(&format!("{dst} = {e};"), depth);
             }
-            Some(Calibrator::Context(c)) => {
-                self.cases(c, x, depth, place, err, &|s: &mut Self, c, v, d| {
+            Some(Calibrator::Context(c)) => self.cases(
+                c,
+                x,
+                depth,
+                place,
+                (f, err),
+                &|s: &mut Self, c, v, d| {
                     s.apply_cal(c, v, dst, f, d, place, err)
-                })
-            }
+                },
+            ),
             // Its curve gives the raw value, so the engineering value is
             // the curve's inverse.
             Some(Calibrator::Direct(d)) => {
@@ -2684,11 +2744,16 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            Calibrator::Context(c) => {
-                self.cases(c, y, depth, place, err, &|s: &mut Self, c, v, d| {
+            Calibrator::Context(c) => self.cases(
+                c,
+                y,
+                depth,
+                place,
+                (f, err),
+                &|s: &mut Self, c, v, d| {
                     s.invert_cal(c, v, dst, f, d, place, err)
-                })
-            }
+                },
+            ),
             // Its curve gives the raw value of the engineering value.
             Calibrator::Direct(d) => {
                 self.apply_cal(Some(&d.curve), y, dst, f, depth, place, err)
@@ -3209,6 +3274,18 @@ impl<'m> CEmitter<'m> {
                         self.line(&format!("{dst} = {raw};"), d);
                     }
                     IntRole::Flag => {
+                        // A raw value other than 0 and 1 is refused
+                        // (undefined 13).
+                        if e.bits > 1 {
+                            self.line(
+                                &format!(
+                                    "if (raw > 1u) return xtce_pk_fail(\
+                                     r->err, XTCE_PK_INVALID_VALUE, {f}, \
+                                     NULL);"
+                                ),
+                                d,
+                            );
+                        }
                         self.line(&format!("{dst} = raw != 0;"), d)
                     }
                     IntRole::Real => {
@@ -3635,7 +3712,15 @@ impl<'m> CEmitter<'m> {
         let d = depth + 1;
         self.line("{", depth);
         self.read_wide_raw(e, f, d);
-        self.line(&format!("{dst} = (raw.lo | raw.hi) != 0;"), d);
+        // A raw value other than 0 and 1 is refused (undefined 13).
+        self.line(
+            &format!(
+                "if (raw.hi != 0 || raw.lo > 1u) return xtce_pk_fail(r->err, \
+                 XTCE_PK_INVALID_VALUE, {f}, NULL);"
+            ),
+            d,
+        );
+        self.line(&format!("{dst} = raw.lo != 0;"), d);
         self.line("}", depth);
     }
 
@@ -3718,6 +3803,7 @@ impl<'m> CEmitter<'m> {
         self.line("{", depth);
         self.line("xtce_u128 raw;", d);
         let y = if vt.kind == "int" {
+            self.refuse_past_type(vt, x, f, d);
             int_to_double(vt, x)
         } else {
             x.to_string()
@@ -4310,6 +4396,7 @@ impl<'m> CEmitter<'m> {
                 );
                 match int_role(vt) {
                     IntRole::Rounded => {
+                        self.refuse_past_type(vt, x, f, d);
                         let y = int_to_double(vt, x);
                         self.uncalibrate(vt, &y, f, d, r);
                         self.line(&to_int, d);
