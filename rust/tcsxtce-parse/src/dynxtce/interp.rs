@@ -16,11 +16,11 @@ use crate::buffer::Buffer;
 use crate::compile::layout::most_overlay_bytes;
 use crate::dump::Shared;
 use crate::model::{
-    copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator, Check,
-    Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick, DynSize,
-    Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission,
-    Node, Num, Order, PathStep, RawInput, Records, Require, Spec, Term,
-    Transform, TrialError, VType, TRIAL_ERROR,
+    and_text, copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator,
+    Check, Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick,
+    DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member,
+    Mission, Node, Num, Order, PathStep, RawInput, Records, Require, Spec,
+    Term, Transform, TrialError, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -3883,6 +3883,11 @@ pub struct Plan {
     /// The numbers of the names of each node's own criteria, in order, as
     /// `container: criterion`, for a Mismatch.
     criteria_ids: HashMap<String, Vec<u32>>,
+    /// The number of the name of each value inside an entry with an
+    /// include condition, as `field: condition`, for an Excluded: by the
+    /// value's Local and the condition's first criterion (see
+    /// [`term_key`]).
+    excluded_ids: HashMap<(i64, (u8, usize)), u32>,
     /// The numbers of the names of each custom algorithm's inputs, as
     /// `input NAME of the algorithm ALGORITHM`, in order, by the index of
     /// its hook among the model's hooks, for a refused input.
@@ -3893,6 +3898,11 @@ pub struct Plan {
     /// Whether decoding checks that a FixedValueEntry's bits are its
     /// value, as `--resolve-open fixed-value-check:check` asks.
     pub check_fixed: bool,
+    /// Whether encoding refuses a value the program gave for an entry
+    /// whose include condition doesn't hold, which is left out of the
+    /// packet, as `--resolve-open excluded-value:runtime-error`, the
+    /// default, asks; `excluded-value:ignore` drops it.
+    pub check_excluded: bool,
     /// How decoding picks the packet among the containers or
     /// meta-commands derived from one whose criteria hold, as
     /// `--resolve-open derived-match` reads it.
@@ -3974,6 +3984,25 @@ pub(crate) fn each_value(
     }
 }
 
+/// Gives a key that tells a criterion apart from every other without
+/// allocating: its kind and its record's place in its table.
+///
+/// # Arguments
+///
+/// * `t` - The criterion.
+///
+/// # Returns
+///
+/// The key.
+fn term_key(t: &Term) -> (u8, usize) {
+    match t {
+        Term::Criterion(x) => (0, x.index()),
+        Term::Custom(x) => (1, x.index()),
+        Term::AllOf(x) => (2, x.index()),
+        Term::AnyOf(x) => (3, x.index()),
+    }
+}
+
 impl Plan {
     /// Gives the functions the application has supplied.
     ///
@@ -4036,9 +4065,11 @@ impl Plan {
             name_ids: HashMap::new(),
             mismatch_ids: HashMap::new(),
             criteria_ids: HashMap::new(),
+            excluded_ids: HashMap::new(),
             input_ids: HashMap::new(),
             check_unused: false,
             check_fixed: false,
+            check_excluded: true,
             pick: DerivedPick::First,
             rules: Rules::default(),
             size,
@@ -4202,6 +4233,7 @@ impl Plan {
     /// * `items` - The items.
     /// * `recs`  - The records of the model.
     fn register_items(&mut self, items: &[Item], recs: &Records) {
+        self.register_excluded(items, recs);
         for it in walk(items, true, recs) {
             match it {
                 Item::Transform(t) => {
@@ -4273,6 +4305,62 @@ impl Plan {
         self.name_ids.insert(name.to_string(), id);
         self.names.push(name.to_string());
         id
+    }
+
+    /// Numbers the name of each value inside an entry with an include
+    /// condition, as `field: condition`, for an Excluded about it, through
+    /// the conditions and transforms among some items; the entries of the
+    /// copies of repeated containers are numbered as `register_items`
+    /// reaches them.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `recs`  - The records of the model.
+    fn register_excluded(&mut self, items: &[Item], recs: &Records) {
+        for it in items {
+            match it {
+                Item::Cond(c) => {
+                    if let (0, Some(t)) = (c.group, c.criteria.first()) {
+                        let text = and_text(&c.criteria, recs);
+                        let key = term_key(t);
+                        each_value(
+                            &c.items,
+                            &mut |l| {
+                                let l = l.get(recs);
+                                let name = format!("{}: {text}", l.name);
+                                let id = self.register(&name);
+                                self.excluded_ids.insert((l.id, key), id);
+                            },
+                            recs,
+                        );
+                    }
+                    self.register_excluded(&c.items, recs);
+                }
+                Item::Transform(t) => {
+                    self.register_excluded(&t.get(recs).items, recs)
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Finds the number of the name of a value inside an entry whose
+    /// include condition doesn't hold, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`    - The value.
+    /// * `cond` - The include condition's criteria.
+    ///
+    /// # Returns
+    ///
+    /// The number of `field: condition`, or the field's own.
+    pub fn excluded_id(&self, l: &Local, cond: &[Term]) -> u32 {
+        cond.first()
+            .and_then(|t| self.excluded_ids.get(&(l.id, term_key(t))))
+            .copied()
+            .unwrap_or_else(|| self.name_id(&l.name))
     }
 
     /// Gives the number of the name of a custom algorithm's input, as
@@ -4688,6 +4776,12 @@ pub struct Workspace {
     /// Whether each value is a size or count the packet computes from
     /// what it sizes, when encoding.
     derived: Vec<bool>,
+    /// Whether the program gave each of the node's fields its value, when
+    /// encoding: it set one of the field's slots, rather than unpacking
+    /// filling them, and the packet neither fixes nor works out the
+    /// value. Packing sets it, and encoding clears it for a value it
+    /// fixes or works out.
+    pub given: Vec<bool>,
     /// Buffers for strings.
     bufs: Bufs,
     /// The data of each transformed container, by the Mark it starts at.
@@ -4855,6 +4949,7 @@ impl Workspace {
             segs: vec![0; p.size],
             computed: vec![0; p.size],
             derived: vec![false; p.size],
+            given: vec![false; p.size],
             fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
@@ -7106,9 +7201,71 @@ struct Enc<'w, 'b> {
     ws: &'w mut Workspace,
     /// The plan, which numbers the names errors are about.
     plan: &'w Plan,
+    /// Whether the program gave the list of copies of a repeated container
+    /// being written, so that the values of its entries are ones it gave.
+    copy_given: bool,
 }
 
 impl Enc<'_, '_> {
+    /// Says whether the program gave a value that encoding takes from it:
+    /// one of the node's fields it set, or an entry of a copy of a list it
+    /// set, and not a checksum field or a value the packet works out.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value.
+    ///
+    /// # Returns
+    ///
+    /// Whether it did.
+    fn given(&self, l: &Local) -> bool {
+        let i = l.id as usize;
+        !l.computed()
+            && !self.ws.derived[i]
+            && (self.ws.given[i]
+                || (self.copy_given && self.ws.vals.val(l.id).is_some()))
+    }
+
+    /// Checks, under `--resolve-open excluded-value:runtime-error`, that
+    /// the program gave no value for an entry whose include condition
+    /// doesn't hold, which is left out of the packet with every entry
+    /// inside it (undefined 97).
+    ///
+    /// # Arguments
+    ///
+    /// * `c` - The entry's condition, which doesn't hold.
+    ///
+    /// # Errors
+    ///
+    /// Excluded, naming the first value given and the condition.
+    fn excluded(&self, c: &Cond) -> CodecResult<()> {
+        if c.group != 0 || !self.plan.check_excluded {
+            return Ok(());
+        }
+        let recs = self.plan.recs();
+        let mut found = None;
+        each_value(
+            &c.items,
+            &mut |l| {
+                let l = l.get(recs);
+                if found.is_none() && self.given(l) {
+                    found = Some(self.plan.excluded_id(l, &c.criteria));
+                }
+            },
+            recs,
+        );
+        match found {
+            Some(field) => Err(CodecError {
+                error: PacketError::Excluded {
+                    field: F,
+                    condition: F,
+                },
+                field,
+            }),
+            None => Ok(()),
+        }
+    }
+
     /// Gives the position of a Mark.
     ///
     /// # Arguments
@@ -7486,6 +7643,8 @@ impl Enc<'_, '_> {
                     if ok {
                         alts.take(c);
                         self.alternative(c, start, &mut alts, where_)?;
+                    } else {
+                        self.excluded(c)?;
                     }
                 }
                 Item::Verify(v) => {
@@ -7604,6 +7763,8 @@ impl Enc<'_, '_> {
     ) -> CodecResult<()> {
         let (e, _, body) = parts;
         let fail = at(self.plan, &l.name);
+        let outer = self.copy_given;
+        self.copy_given = self.given(l);
         // The list, out of the values while its copies' values are set.
         let list = self.ws.vals.take(l.id);
         let got = (|| {
@@ -7627,6 +7788,7 @@ impl Enc<'_, '_> {
             Ok(())
         })();
         self.ws.vals.put(l.id, list);
+        self.copy_given = outer;
         got
     }
 
@@ -7786,6 +7948,7 @@ pub fn encode<'b>(
         let mut x = ws.vals.take(l.id);
         lit_assign(&mut x, l.vt(), lit);
         ws.vals.put(l.id, x);
+        ws.given[l.id as usize] = false;
     }
     // Sizes and counts come from the lengths of what they size.
     ws.derived.fill(false);
@@ -7829,6 +7992,7 @@ pub fn encode<'b>(
         }
         ws.vals.put(l.id, Val::Int(x as i128));
         ws.derived[l.id as usize] = true;
+        ws.given[l.id as usize] = false;
     }
     field_criteria(plan, n, nb, &ws.vals, false)?;
     let mut w = BitWriter::new(out);
@@ -7837,6 +8001,7 @@ pub fn encode<'b>(
             w: &mut w,
             ws,
             plan,
+            copy_given: false,
         };
         e.chain(n)?;
         e.items(&n.get(plan.recs()).own_items, &n.get(plan.recs()).key)?;

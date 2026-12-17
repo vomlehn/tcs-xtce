@@ -1708,8 +1708,9 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 ``tcsxtce.packet.PacketError`` (a Python ``ValueError``). In C and C++
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
-criterion in ``detail``. Each error carries a *kind* that is the same in
-every language: ``kind()`` in Rust, ``.kind`` in Python, and
+criterion in ``detail``, or for ``Excluded``, the include condition.
+Each error carries a *kind* that is the same in every language:
+``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
 formats the message.
 
@@ -1787,6 +1788,11 @@ formats the message.
        over one another, disagree: when encoding, in the bits they give
        where they overlap; when the run-time codec decodes, in the values
        of a parameter they both hold (``XTCE_PK_BAD_OVERLAY``, 20, in C)
+   * - ``Excluded``
+     - With ``--resolve-open excluded-value:runtime-error``, the default,
+       encoding is given a value for a field whose include condition
+       doesn't hold, so its entry is left out of the packet and the value
+       would be lost (`undefined 97`_; ``XTCE_PK_EXCLUDED``, 21, in C)
 
 
 Canonical text
@@ -6912,6 +6918,36 @@ Containers and streams
     codec, as there is no value to give it before the packet is written.
     It is tcs-xtce's own reading.
 
+97. .. _reading-undefined-97:
+
+    **A value given for an entry left out** (`undefined 97`_). When a
+    packet or command is encoded, an entry whose ``IncludeCondition``
+    doesn't hold is left out, and so is every entry inside it, such as
+    those of a container it includes. Under ``--resolve-open
+    excluded-value:runtime-error``, the default, encoding fails with
+    ``Excluded`` (``XTCE_PK_EXCLUDED`` in C), naming the field and the
+    condition, if a value is given for a field of such an entry: in the
+    generated Rust and Python, a field that isn't ``None``; in the
+    generated C, one whose ``has_`` flag is set; in the run-time codec, a
+    slot the program set, not one unpacking filled. Under
+    ``excluded-value:ignore`` the value is dropped, and the packet is
+    written without it. A size or count the packet works out, a value
+    the packet fixes, and a checksum field are never a value given. With
+    ``flag`` 0 and ``extra`` included only where ``flag`` is 1, ``extra``
+    given 0xAA makes encoding fail under one, and gives ``flag`` and what
+    follows it under the other. Both readings are tcs-xtce's own, applied
+    alike in the generated Rust, C and Python and in the run-time codec.
+    The choices of an ``IndirectParameterRefEntry`` and the containers
+    derived from an abstract one that a container includes aren't
+    ``IncludeCondition`` entries, and this doesn't apply to them.
+
+    Refusing the document isn't offered, so ``excluded-value`` has no
+    ``reject``, an exception the user approved to the rule that the most
+    restrictive reading is the default: only a value a program gives
+    relies on the point, never the document, and refusing it there would
+    refuse every ``IncludeCondition``. The default refuses the value when
+    it comes.
+
 Commands
 ~~~~~~~~
 
@@ -9371,6 +9407,7 @@ Alarms, algorithms and names
 .. _undefined 93: xtce-issues.html#undefined-93
 .. _undefined 94: xtce-issues.html#undefined-94
 .. _undefined 96: xtce-issues.html#undefined-96
+.. _undefined 97: xtce-issues.html#undefined-97
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _incomplete 1: xtce-issues.html#incomplete-1
@@ -9523,7 +9560,8 @@ option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.
 
-Every issue but ``spline-outside`` has the resolution ``reject``, which
+Every issue but ``excluded-value`` and ``spline-outside`` has the
+resolution ``reject``, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -9531,10 +9569,10 @@ depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
-``spline-outside`` has no ``reject``, and its default is
-``runtime-error``, an exception the user approved: only a value a packet
-holds or a program gives relies on it, never the document (see
-`reading-undefined-96`_).
+``excluded-value`` and ``spline-outside`` have no ``reject``, and their
+default is ``runtime-error``, an exception the user approved for each:
+only a value a packet holds or a program gives relies on them, never the
+document (see `reading-undefined-97`_ and `reading-undefined-96`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -10543,6 +10581,17 @@ The issues, each with its resolutions, the default first:
        which encoding it writes, is its lowest value of its own. A
        ``value`` given twice is still refused, and so is a label left
        with no values.
+   * - ``excluded-value``
+     - ``runtime-error``
+     - Encoding fails with ``Excluded`` if a value is given for a field of
+       an entry whose ``IncludeCondition`` doesn't hold, which is left out
+       of the packet (`undefined 97`_). There is no ``reject``, as only
+       such a value relies on the point (see `reading-undefined-97`_).
+       Source: tcs-xtce's own.
+   * -
+     - ``ignore``
+     - Such a value is dropped, and the packet is written without it.
+       Source: tcs-xtce's own.
    * - ``external-algorithms``
      - ``reject``
      - Definitions of one name whose ``ExternalAlgorithmSet`` differs,

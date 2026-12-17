@@ -473,20 +473,7 @@ pub fn mc_node_key(key: &Key) -> Key {
     out
 }
 
-/// Gives the text of a set of criteria, as a Require writes it.
-///
-/// # Arguments
-///
-/// * `terms` - The criteria.
-/// * `recs`  - The records of the model.
-///
-/// # Returns
-///
-/// Each one's text, joined by `and`.
-pub(super) fn and_text(terms: &[Term], recs: &Records) -> String {
-    let t: Vec<String> = terms.iter().map(|t| t.text(recs)).collect();
-    t.join(" and ")
-}
+pub(super) use crate::model::and_text;
 
 /// Makes the criterion that an argument assignment fixes.
 ///

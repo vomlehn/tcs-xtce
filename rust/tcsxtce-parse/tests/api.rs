@@ -1376,8 +1376,14 @@ fn a_raw_value_set_raw_is_compared_as_its_raw_value() {
     store.set(b, Datum::Int(9)).unwrap();
     store.set_raw(f, Datum::Int(6)).unwrap();
     assert_eq!(pack(&m, p, &store).unwrap(), [6, 9]);
+    // B, given, would be lost where it is left out: refused, as
+    // --resolve-open excluded-value:runtime-error asks (undefined 97).
     store.set_raw(f, Datum::Int(5)).unwrap();
+    let e = pack(&m, p, &store).unwrap_err();
+    assert!(m.describe(&e).contains("excluded-value:ignore"), "{e:?}");
+    store.clear(b);
     assert_eq!(pack(&m, p, &store).unwrap(), [5]);
+    store.set(b, Datum::Int(9)).unwrap();
     store.set(f, Datum::Float(3.0)).unwrap();
     assert_eq!(pack(&m, p, &store).unwrap(), [6, 9]);
     // Unpacked, the raw value is compared too.
@@ -2082,6 +2088,13 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     store
         .set(m.entry(sl, "PacketLength").unwrap(), Datum::Int(6))
         .unwrap();
+    // The copy's values, set, would be lost: refused, as --resolve-open
+    // excluded-value:runtime-error, the default, asks (undefined 97).
+    let e = pack(&m, sl, &store).unwrap_err();
+    assert!(m.describe(&e).contains("excluded-value:ignore"), "{e:?}");
+    for n in ["LimitsContainer[1].Lo", "LimitsContainer[1].Hi"] {
+        store.clear(m.entry(sl, n).unwrap());
+    }
     assert_eq!(
         pack(&m, sl, &store).unwrap(),
         bytes("112ec003000612000700010002")

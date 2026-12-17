@@ -32,12 +32,13 @@ use super::common::{
     invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
     lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
     outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refuses_overflow, region, region_skip,
-    resolved, rounding, scaled_time, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, unscaled_time, validity_inputs,
-    validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    raws_field, raws_read, record_raws, refuses_excluded, refuses_overflow,
+    region, region_skip, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
+    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
+    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -5073,6 +5074,25 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
     }
 
     fn close_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
+        let cx = self.e.cx;
+        if !c.excluded.is_empty() && refuses_excluded(cx.m) {
+            // A value given for an entry left out (undefined 97).
+            let text = pstr(&c.text);
+            for lc in &c.excluded {
+                let x = match self.copied.get(lc) {
+                    Some(x) => x.clone(),
+                    None => cx.place(self.n, lc, self.names),
+                };
+                self.e.line(&format!("elif {x} is not None:"), at.depth);
+                self.e.line(
+                    &format!(
+                        "raise pk.PacketError(\"Excluded\", {}, {text})",
+                        pstr(&cx.local(lc).name)
+                    ),
+                    at.depth + 1,
+                );
+            }
+        }
         let Some(o) = Alternative::overlaid(c.alternative) else {
             return;
         };

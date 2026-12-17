@@ -833,6 +833,64 @@ fn spline_outside() {
 }
 
 #[test]
+fn excluded_value() {
+    // N, then A only where N is 1, then C: a value given for A where N
+    // isn't 1 refused by default, or dropped, in the generated Python run
+    // and the Rust and C emitted (undefined 97).
+    let doc = container(
+        &u(8),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+           <Parameter name="A" parameterTypeRef="U8"/>
+           <Parameter name="C" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+           <ParameterRefEntry parameterRef="A"><IncludeCondition>
+             <Comparison parameterRef="N" value="1"/>
+           </IncludeCondition></ParameterRefEntry>
+           <ParameterRefEntry parameterRef="C"/>"#,
+        "",
+    );
+    let script = r#"for p in (sat.P(n=1, a=0xaa, c=0xbb), sat.P(n=0, c=0xbb),
+          sat.P(n=0, a=0xaa, c=0xbb), sat.P(n=1, c=0xbb)):
+    print(attempt(lambda: p.to_bytes().hex()))
+"#;
+    for r in ["", "excluded-value:runtime-error"] {
+        if let Some(got) = in_python(&doc, r, script) {
+            let want = ["01aabb", "00bb", "error Excluded", "error Missing"];
+            assert_eq!(got, want, "{r}");
+        }
+        let g = generated(&doc, r);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("} else if self.a.is_some() {"), "{rs}");
+        assert!(rs.contains("condition: \"/Sat/N == 1\""), "{rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains("if (p->has_a)"), "{cs}");
+        assert!(cs.contains("XTCE_PK_EXCLUDED, \"A\""), "{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    let r = "excluded-value:ignore";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["01aabb", "00bb", "00bb", "error Missing"]);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(!rs.contains("PacketError::Excluded"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(!cs.contains("XTCE_PK_EXCLUDED"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["excluded-value:reject"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are runtime-error, ignore"),
+        "{got}"
+    );
+}
+
+#[test]
 fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
     // UTF-16BE "A€" padded with one zero code unit: a zero byte that is
     // half of a code unit ends nothing. The generated Python reads it

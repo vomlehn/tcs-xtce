@@ -100,12 +100,20 @@ pub enum PacketError {
     /// run-time codec decodes, in the values of a parameter they both
     /// hold.
     BadOverlay { container: &'static str },
+    /// When encoding, `field` has a value, but an include condition,
+    /// `condition`, doesn't hold, so the entry holding it is left out of
+    /// the packet and its value would be lost, under `--resolve-open
+    /// excluded-value:runtime-error` (undefined 97).
+    Excluded {
+        field: &'static str,
+        condition: &'static str,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 20] = [
+    pub const KINDS: [&'static str; 21] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -126,6 +134,7 @@ impl PacketError {
         "NoSpace",
         "Ambiguous",
         "BadOverlay",
+        "Excluded",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -156,6 +165,7 @@ impl PacketError {
             Self::NoSpace { .. } => "NoSpace",
             Self::Ambiguous { .. } => "Ambiguous",
             Self::BadOverlay { .. } => "BadOverlay",
+            Self::Excluded { .. } => "Excluded",
         }
     }
 
@@ -166,7 +176,8 @@ impl PacketError {
     ///
     /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
     /// * `first`  - The field, container or algorithm it is about.
-    /// * `second` - The criterion of a `Mismatch`; ignored by the others.
+    /// * `second` - The criterion of a `Mismatch`, or the condition of an
+    ///              `Excluded`; ignored by the others.
     ///
     /// # Returns
     ///
@@ -201,6 +212,10 @@ impl PacketError {
             "NoSpace" => Self::NoSpace { field },
             "Ambiguous" => Self::Ambiguous { container: field },
             "BadOverlay" => Self::BadOverlay { container: field },
+            "Excluded" => Self::Excluded {
+                field,
+                condition: second,
+            },
             _ => return None,
         })
     }
@@ -213,13 +228,15 @@ impl PacketError {
     /// # Returns
     ///
     /// The field, container or algorithm the error is about, and the
-    /// criterion of a `Mismatch` (empty for every other error).
+    /// criterion of a `Mismatch` or the condition of an `Excluded` (empty
+    /// for every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
                 container,
                 criterion,
             } => (container, criterion),
+            Self::Excluded { field, condition } => (field, condition),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
@@ -251,7 +268,8 @@ impl PacketError {
 ///
 /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`  - The field, container or algorithm it is about.
-/// * `second` - The criterion of a `Mismatch`; ignored by the others.
+/// * `second` - The criterion of a `Mismatch`, or the condition of an
+///              `Excluded`; ignored by the others.
 /// * `f`      - Where the message is written.
 ///
 /// # Returns
@@ -284,6 +302,14 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
              they agree"
         ),
         "Mismatch" => write!(f, "{n} requires {second}"),
+        "Excluded" => write!(
+            f,
+            "{n} has a value, but its entry is left out of the packet, as \
+             its include condition {second} doesn't hold, so the value \
+             would be lost: give it no value, or make the condition hold; \
+             --resolve-open excluded-value:ignore drops such a value \
+             instead"
+        ),
         "OutOfRange" => write!(
             f,
             "value of {n} is outside its valid range, its encoding, its \

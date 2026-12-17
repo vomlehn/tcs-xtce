@@ -505,6 +505,11 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
+                    // A value's name is `field: condition`.
+                    (PacketError::Excluded { .. }, Some((n, t))) => {
+                        crate::packet::write_error_message("Excluded", n, t, f)
+                            .unwrap_or(Ok(()))
+                    }
                     _ => write!(f, "{name}: {}", c.error),
                 }
             }
@@ -3352,6 +3357,7 @@ impl Mission {
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
+        ws.given.fill(false);
         for (_, l) in &n.get(self.plan.recs()).fields {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
@@ -3364,13 +3370,20 @@ impl Mission {
                 }
                 continue;
             }
-            let Some((first, _)) = self.slot_run(l) else {
+            let Some((first, count)) = self.slot_run(l) else {
                 continue;
             };
             let mut x = ws.vals.take(l.id);
             let mut at = first;
             match gather(vt, &mut x, values, &mut at) {
-                Gathered::Whole => ws.vals.put(l.id, x),
+                Gathered::Whole => {
+                    ws.vals.put(l.id, x);
+                    // One the program set, not one unpacking filled.
+                    ws.given[l.id as usize] = values.program_set
+                        [first..first + count]
+                        .iter()
+                        .any(|&s| s);
+                }
                 Gathered::Missing => ws.vals.restore(l.id, x),
                 Gathered::BadShape => {
                     ws.vals.restore(l.id, x);
