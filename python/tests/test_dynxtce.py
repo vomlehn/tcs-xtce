@@ -324,6 +324,16 @@ class DynamicTest(unittest.TestCase):
             store.set(x, -1)
         store.set(x, 0)
         self.assertEqual(store.get(x), 0)
+        # X's raw value is checked against its encoding when it is set.
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/X: 256 is more than its encoding "
+                                    r"holds: .* holds 0 to 255"):
+            store.set_raw(x, 256)
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/X: -1 is negative, but its "
+                                    r"encoding holds no negative values"):
+            store.set_raw(x, -1)
+        store.set_raw(x, 255)
         # Y's encoding holds 0 to 255: 300 is refused when it is set, not
         # only when it is packed.
         y = m.parameter(m.top, "/Sat/Y")
@@ -503,6 +513,10 @@ class DynamicTest(unittest.TestCase):
         seq = m.parameter(m.top, "/Demo/SeqCount")
         mode = m.parameter(m.top, "/Demo/Mode")
         self.assertEqual(store.get(seq), 42)
+        # APID, which Housekeeping's restriction criteria fix, keeps the
+        # raw value the packet held, as any entry does.
+        apid = m.parameter(m.top, "/Demo/APID")
+        self.assertEqual(store.get_raw(apid), 100)
         self.assertEqual(m.kind(mode), "enum")
         store.set(mode, "Safe")
         self.assertEqual(store.get(mode), "Safe")

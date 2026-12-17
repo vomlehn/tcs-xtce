@@ -18,7 +18,7 @@ import sys
 
 from tcsxtce import XtceError
 from tcsxtce.packet import Codec, PacketError
-from tcsxtce_parse.digest import digest_file_bytes
+from tcsxtce_parse.digest import DIGEST_SIZE, digest_file_bytes
 
 from to_from import Word
 
@@ -32,9 +32,8 @@ LOREM_IPSUM = ("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed "
                "mollit anim id est laborum.")
 
 
-# The XTCE file that describes a Word, and the size of its digest.
+# The XTCE file that describes a Word.
 XTCE = "to_from.xtce"
-DIGEST_BYTES = 16
 
 # The size of a Word's size tag: 32 bits, most significant byte first, as
 # to_from.xtce gives it.
@@ -72,8 +71,8 @@ def read() -> None:
 
     # The writer's digest must be the digest of this program's XTCE file:
     # then both read and write a Word the same way.
-    theirs = stream.read(DIGEST_BYTES)
-    if len(theirs) != DIGEST_BYTES:
+    theirs = stream.read(DIGEST_SIZE)
+    if len(theirs) != DIGEST_SIZE:
         raise Failed("input ended before the writer's XTCE digest")
     ours = digest_file_bytes(XTCE)
     if theirs != ours:

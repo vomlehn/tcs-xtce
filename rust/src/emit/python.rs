@@ -1263,6 +1263,8 @@ impl<'m> Cx<'m> {
             IntRole::Enum => {
                 format!("pk.enum_value({}, {})", ident(vt), signed(raw))
             }
+            // A raw value other than 0 and 1 is refused (undefined 13).
+            IntRole::Flag if e.bits > 1 => format!("pk.flag({raw}, {f})"),
             IntRole::Flag => format!("{raw} != 0"),
             IntRole::Real => {
                 self.apply_cal(vt.calibrator.as_ref(), &as_float, f, r.place)
@@ -1999,6 +2001,14 @@ impl ValueExprs for Cx<'_> {
 
     fn bind(&self, var: &str, x: &str, body: &str) -> String {
         format!("(lambda {var}: {body})({x})")
+    }
+
+    fn clamp(&self, x: &str, lo: &str, hi: &str) -> String {
+        format!("min(max({x}, {lo}), {hi})")
+    }
+
+    fn uncalibrated(&self, f: &str) -> String {
+        format!("pk.uncalibrated({f})")
     }
 
     fn not_invertible(&self, f: &str) -> String {

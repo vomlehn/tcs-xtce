@@ -137,7 +137,7 @@ command. Two documents get the same digest only when they say the same
 thing, and so define the same packets, with the same fields, types and
 order. (It errs the other way: some edits that change nothing tcs-xtce
 generates still change the digest.) A program checks this once, before
-any packets, rather than in every message: the sender sends the 16-byte
+any packets, rather than in every message: the sender sends the 32-byte
 digest of its document first, and the receiver compares it with the
 digest of its own. The ``to-from``, ``variable-array`` and
 ``housekeeping`` examples do this.
@@ -825,6 +825,137 @@ Python
    ``ValueError``, carries ``document``, ``name``, ``line`` and
    ``column``, its first issue's, each ``None`` where it isn't known, and
    ``issues``, a list of ``Issue``, each with those and its ``message``.
+
+
+Values as text, fields by name, and packets in hexadecimal
+----------------------------------------------------------
+
+Tools and tests that run the run-time codec, such as a conformance
+suite's adapter or a test script, give and take values as text and
+packets as hexadecimal digits. The Rust crates have what they need, so
+that each tool doesn't convert values its own way. The C and Python
+bridges don't have these yet.
+
+**A value as text.** A value's text is what a document's
+``initialValue`` attribute holds for its type: XTCE's own text for a
+scalar, and the JSON that XTCE 1.3 gives an array's or an aggregate's
+``initialValue`` in. ``Mission::read_text(&Type, text, each)`` reads it
+with the same reader as a document's ``initialValue``, and with the
+readings of ``--resolve-open`` the mission was read with: a document's
+value and a tool's mean the same. It gives each scalar, as a
+``Datum``, to ``each(place, Option<Datum>)``, in the order of the
+value's slots. ``Mission::value_text(&Type, &[Option<Datum>], &mut dyn
+fmt::Write)`` writes a value from its scalars in that order. Every text
+it writes is read back before it is given, so it always reads back as
+the same value; a value with no such text is refused with
+``ValueError::Write``, saying why, rather than written in a form of its
+own. The forms are:
+
+.. list-table:: A value's text
+   :header-rows: 1
+   :widths: auto
+
+   * - Kind
+     - Text
+     - Refused
+   * - Integer, of any size
+     - Base 10, such as ``-128`` or ``340282366920938463463374607431768211455``
+     - In JSON, one outside 64 bits, which the reader of an
+       ``initialValue``'s JSON doesn't take
+   * - Float
+     - ``xs:double``'s canonical form, the fewest digits that read back
+       as the same double: ``1.0E-1``, ``-0.0E0``, ``INF``, ``-INF``,
+       ``NaN``
+     - In JSON, NaN and the infinities, which JSON has no form for. A NaN
+       reads back as a NaN, without its sign and payload
+   * - Enumeration
+     - Its label; a value no label has exactly is written as its number,
+       which ``--resolve-open enum-number`` decides about
+     - A value that no form reads back as
+   * - Boolean
+     - The type's own string, ``oneStringValue`` or ``zeroStringValue``,
+       else ``true`` or ``false``; in JSON, ``true`` or ``false``
+     - Under ``--resolve-open boolean-values:reject``, the default, a
+       boolean whose strings aren't ``true`` and ``false``, as a document's
+       is
+   * - String
+     - The string, with each backslash doubled, as XTCE's C escapes read
+       it; in JSON, a JSON string
+     - One that doesn't fit its field, or its type's character count or
+       pattern
+   * - Binary
+     - ``hexBinary``, upper-case
+     - One shorter than a fixed size, unless ``--resolve-open
+       initial-binary-short:pad``
+   * - Relative time
+     - An ``xs:duration`` of seconds, such as ``PT1.5S`` or ``-PT0S``
+     - NaN and the infinities
+   * - Absolute time
+     - An ``xs:dateTime`` of UTC, such as ``2020-01-01T00:00:00.5Z``
+     - One outside years 1 to 9999; for the TAI, GPS and J2000 epochs,
+       one before 1972, past the leap-second table or in a leap second
+       (``23:59:60``), which ``xs:dateTime`` as tcs-xtce reads it doesn't
+       give; one whose type counts from another value
+   * - Array
+     - A JSON array, nested a level for each dimension in the document's
+       order, the last fastest, under ``--resolve-open
+       json-dimensions:nested``
+     - One of more than one dimension under ``json-dimensions:reject``,
+       the default; one of more than one dimension, one of whose sizes
+       another value gives; one of fixed size some of whose elements
+       have no value
+   * - Aggregate
+     - A JSON object of its members, in order, leaving out those with no
+       value
+     -
+
+Binary data whose size, and an array whose count, another value gives
+are read whole, taking the size the text gives, whatever
+``--resolve-open initial-binary-size`` and ``initial-array-count`` say:
+those govern a document's ``initialValue``, which must be fitted to a
+size the document doesn't know, while text given at run time carries
+its own size, as their ``current`` reading takes it. Every other point
+is read as the mission's readings say, as a document's ``initialValue``
+is. Under ``--resolve-open boolean-values:reject``, the default, that
+means a boolean outside JSON whose type's strings aren't ``true`` and
+``false`` is refused both ways -- and XTCE's default strings are
+``True`` and ``False``, so under the default reading every such
+boolean is; ``boolean-values:either`` reads and writes them. The
+members of an aggregate that its JSON leaves out start with their
+type's ``initialValue``, as they do in a document, or with no value
+where the type gives none. Reading and writing text
+allocate, as the reader does: they are for tools, not for programs that
+mustn't allocate once started, which give and take ``Datum`` values.
+
+**Fields by name.** ``Mission::set_field(&mut Store, node, name, Form,
+Datum)`` and ``Mission::get_field(&Store, node, name, Form)`` give and
+get a field of a container or meta-command by the name
+``Mission::entry`` takes, such as ``Voltage`` or ``Att.q[2]``; ``Form``
+says whether the value is the engineering value
+(``Form::Engineering``) or the raw one (``Form::Raw``). An engineering
+value the store lacks, but that a restriction criterion of the node
+fixes, is given as ``Mission::required`` gives it.
+``Mission::set_field_text`` and ``Mission::get_field_text`` do the same
+with the value's text, for a scalar or, as an engineering value, an
+aggregate's or array's whole; setting checks every slot of the field
+before it changes any. Each refusal is a ``ValueError`` that names the
+field as ``NAME of CONTAINER`` and says what was expected:
+``ValueError::Kind`` gives the kind the field holds and the kind given,
+``Set`` what setting the slot refused, ``Read`` what the reader of an
+``initialValue`` says of the text, and ``Lookup`` a field the node
+doesn't have.
+
+**A packet in hexadecimal.** ``tcsxtce::hex::packet_from_hex(text)``
+reads a packet written as two hexadecimal digits for each octet, upper or
+lower case, such as ``01c0FF``, and refuses anything else with a
+``HexError`` that says what it found and where: ``Empty``, ``Odd`` for
+an odd number of digits, and ``NotHex``, giving the place and the
+character, for a space, a separator, a ``0x`` prefix, a sign or any
+other character. ``packet_from_hex_into(text, &mut buf)`` writes into
+the caller's buffer and allocates nothing, refusing with ``TooLong`` a
+packet the buffer can't hold and writing nothing into it unless the
+text is good. This is apart from the ``hexBinary`` of a document's
+values.
 
 
 Code without dynamic allocation
@@ -1610,7 +1741,10 @@ formats the message.
    * - ``TooLong``
      - A string or binary value is longer than its encoding allows
    * - ``Calibration``
-     - A value is outside the range of a spline calibrator without extrapolation
+     - A value is outside the range of a spline calibrator without
+       extrapolation, or no context calibrator's criteria hold for it and
+       its encoding has no default calibrator, under ``--resolve-open
+       context-no-match:runtime-error`` (`undefined 94`_)
    * - ``NotInvertible``
      - Encoding a field whose calibrator can't be inverted
    * - ``Missing``
@@ -1623,7 +1757,8 @@ formats the message.
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
        a DEC reserved operand, or a digit above 9 for a check digit; or an
-       enumerated value that no label lists (`undefined 13`_); or a
+       enumerated value that no label lists, or a boolean's raw value other
+       than 0 and 1 (`undefined 13`_); or a
        ``FixedValueEntry``'s bits aren't its value, under ``--resolve-open
        fixed-value-check:check`` (`undefined 10`_)
    * - ``BadChecksum``
@@ -1885,7 +2020,7 @@ other.
 xtce-digest
 -----------
 
-``xtce-digest`` prints an MD5 digest of what each XTCE document given to
+``xtce-digest`` prints a SHA-256 digest of what each XTCE document given to
 it means, so that a change to a mission database that would change the
 generated data structures and methods can be noticed, and an edit that
 only rearranges the document can be told apart from one that doesn't.
@@ -1915,7 +2050,7 @@ name as given, a colon, a space and the digest, in hex:
 
 .. code-block:: text
 
-   tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
+   tests/mission/demo.xtce: 51d06b84b099d65fe4599d1e4ccc78cd9ed837dfc75182ea7a9876b6afc1b62a
 
 Each file gets its own digest, computed afresh, so a file gives the same
 digest wherever it appears in the list. A file that can't be read, isn't
@@ -1930,7 +2065,7 @@ documents: XInclude`_).
 
 A mission split across several documents (see `Missions in several
 documents`_) has one digest for the whole set, which ``--set`` prints,
-alone on a line. It is the MD5 digest of the documents' canonical
+alone on a line. It is the SHA-256 hash of the documents' canonical
 encodings (described below), sorted by their bytes and joined. So the
 order the files are given in doesn't matter, a set of one document has
 that document's digest, and changing any document of the set changes it.
@@ -1941,7 +2076,7 @@ them that a document is missing from one of the sets.
 Every runtime computes the same digest, so that a program in any
 language can compute its document's digest, send it, and compare it with
 the digest it receives. Each has functions that give the digest of a
-document in memory or in a file, as 16 bytes (to send) or as 32 lowercase
+document in memory or in a file, as 32 bytes (to send) or as 64 lowercase
 hex digits (to print):
 
 .. list-table:: The digest functions
@@ -1952,13 +2087,15 @@ hex digits (to print):
      - Functions
      - Errors
    * - Rust (``tcsxtce_parse::digest``)
-     - ``digest_bytes(&[u8]) -> [u8; 16]``, ``digest(&[u8])``,
+     - ``digest_bytes(&[u8]) -> [u8; DIGEST_SIZE]`` (``DIGEST_SIZE`` is
+       32), ``digest(&[u8])``,
        ``digest_string(&str)``, ``digest_file_bytes(path)``,
-       ``digest_file(path)``, ``hex(&[u8; 16])``; for a set,
+       ``digest_file(path)``, ``hex(&[u8; DIGEST_SIZE])``; for a set,
        ``digest_set_bytes(&[D])``, ``digest_set(&[D])`` (each ``D`` bytes),
        ``digest_files_bytes(&[P])`` and ``digest_files(&[P])`` (each ``P``
        a path); ``checked_digest(&[u8])``, which checks the document
-       first; ``encoding(&[u8])``, the canonical encoding
+       first; ``encoding(&[u8])``, the canonical encoding;
+       ``sha256(&[u8])``, the hash alone
      - ``Err(tcsxtce_parse::Error)``
    * - C and C++ (``tcsxtce.h``, from ``libtcsxtce-parse``)
      - ``xtce_digest_bytes(data, len, out, &err)``,
@@ -1966,7 +2103,9 @@ hex digits (to print):
        ``xtce_digest_string(text, hex, &err)``,
        ``xtce_digest_file_bytes(path, out, &err)``,
        ``xtce_digest_file(path, hex, &err)``,
-       ``xtce_digest_hex(out, hex)``; for a set,
+       ``xtce_digest_hex(out, hex)``, with ``out`` of
+       ``XTCE_DIGEST_SIZE`` (32) bytes and ``hex`` of
+       ``XTCE_DIGEST_HEX_SIZE`` (65); for a set,
        ``xtce_digest_set_bytes(docs, n, out, &err)``,
        ``xtce_digest_set(docs, n, hex, &err)`` (``docs`` an array of
        ``xtce_bytes_ref``, which ``XTCE_REF(p, len)`` makes),
@@ -1986,8 +2125,8 @@ hex digits (to print):
        ``digest_file_bytes(path)``, ``digest_file(path)``; for a set,
        ``digest_set_bytes(documents)``, ``digest_set(documents)``,
        ``digest_files_bytes(paths)`` and ``digest_files(paths)``;
-       ``checked_digest(data)``, ``encoding(data)`` and ``UNORDERED``, as
-       in Rust. A document is ``str``, or bytes-like UTF-8 or UTF-16, a
+       ``checked_digest(data)``, ``encoding(data)``, ``DIGEST_SIZE``
+       and ``UNORDERED``, as in Rust. A document is ``str``, or bytes-like UTF-8 or UTF-16, a
        path ``str`` or ``os.PathLike``, and a set any iterable
      - ``XtceError``, and ``OSError`` for a file that can't be read
 
@@ -1995,8 +2134,9 @@ hex digits (to print):
 
    from tcsxtce_parse.digest import digest_file, digest_file_bytes
 
-   digest_file("tests/mission/demo.xtce")        # '6d2d1d775d75a68089fddade8e95c585'
-   digest_file_bytes("tests/mission/demo.xtce")  # the same 16 bytes
+   digest_file("tests/mission/demo.xtce")
+   # '51d06b84b099d65fe4599d1e4ccc78cd9ed837dfc75182ea7a9876b6afc1b62a'
+   digest_file_bytes("tests/mission/demo.xtce")  # the same 32 bytes
 
 The document must be well-formed XML 1.0 whose root element is
 ``SpaceSystem``, in UTF-8 or UTF-16, the two encodings XML 1.0 requires
@@ -2212,7 +2352,7 @@ directory, or ``make examples`` at the top level:
 * builds and runs the C, C++, Rust and Python programs;
 * checks that their output is identical.
 
-Every example that sends packets first sends the 16-byte digest of its
+Every example that sends packets first sends the 32-byte digest of its
 XTCE file, and the side that receives them checks it against the digest
 of its own copy before it reads a packet (see `Exchanging data between
 programs`_).
@@ -2285,9 +2425,9 @@ short, and its own check's for a wrong ``PacketLength``:
 
 ::
 
-   XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
-   decode at 21: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
-   decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
+   XTCE digest: 0e258e7f37416b6e82934474c8290962360508fc61a04752d192a2be5436c789, the same on both sides
+   decode at 37: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
+   decode at 44: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
    encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
 
 See the `housekeeping README <../examples/housekeeping/index.html>`__ for
@@ -2379,7 +2519,7 @@ the writer's output to the reader:
 
    $ ./to-from python c
    to: python from: c
-   XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+   XTCE digest: 5bc755ec84bd9cb07c2c2f4c54ab50fabbfff134f20379c1a2dfaaeea4a86b60, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do ...
 
 ``make`` in the example's directory checks that the four writers write the
@@ -2454,7 +2594,7 @@ find where each packet ends, since a TCP stream doesn't keep writes apart:
 
 ::
 
-   XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
+   XTCE digest: d35ac544d5b55268e594e07cdfef58fe9c8efb901b8188b9570e475f77199f9a, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
    labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
    laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
@@ -2529,10 +2669,10 @@ documents, records three packets after it, and decodes them again as a
 
 ::
 
-   set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
+   set digest: 4f466b56b6693f083844da00bfa94213524f25a73977fb7e10edfbe172551da0 (dt.xtce, pus.xtce, rover.xtce)
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
    ...
-   decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
+   decode at 55: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
    encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
 
 See the `split-mission README <../examples/split-mission/index.html>`__
@@ -3186,9 +3326,13 @@ Calibrators
    flat at its first point; order 1 interpolates linearly; order *k*
    interpolates with the polynomial through *k* + 1 points, the segment's
    first point and those after it (or as many before it as the end of the
-   points needs). Outside the points, the first or last segment
-   extrapolates when ``extrapolate`` is true; otherwise decoding fails
-   with ``Calibration``. In the demo, ``Curve`` is quadratic and ``Steps``
+   points needs). Outside the points, a spline with ``extrapolate`` true
+   is read as `reading-incomplete-8`_ says: by default it is refused
+   unless the segment at each end is flat; under ``--resolve-open
+   spline-extrapolate:end-segment`` the first or last segment
+   extrapolates, and under ``spline-extrapolate:clamp`` the value is the
+   nearer end point's. With ``extrapolate`` false, decoding fails with
+   ``Calibration``. In the demo, ``Curve`` is quadratic and ``Steps``
    flat, then linear, then quadratic.
 
    A ``MathOperationCalibrator`` is its postfix expression, compiled into
@@ -3198,7 +3342,14 @@ Calibrators
    enumeration's value or a boolean as 1 or 0), as for a criterion; an
    absolute time only under ``--resolve-open time-operand:type-epoch``,
    and never a string, binary data, an array or an aggregate
-   (`undefined 56`_). Every
+   (`undefined 56`_). A ``ParameterInstanceRefOperand`` naming the
+   parameter being calibrated, with ``useCalibratedValue="false"``, is
+   its raw value, the value calibrated, as the schema says the raw value
+   is named (``MathOperationCalibratorType``); naming its calibrated
+   value, as ``useCalibratedValue`` does when it isn't given, is
+   `ambiguous 23`_. An operand naming a value the packet decodes after
+   the one calibrated has no value yet, and is refused (`undefined
+   85`_). Every
    operator is supported, with the operands from the bottom of the stack
    first:
 
@@ -3246,18 +3397,28 @@ Calibrators
    On an integer type the calibrated value is rounded (see "Rounding to
    an integer" below) to an integer of the type's ``sizeInBits`` (default 32)
    and ``signed`` (default true); decoding fails with ``OutOfRange`` if it
-   doesn't fit. A value given for such a type that the type doesn't
+   doesn't fit, in the run-time codec and the generated code alike, even
+   where the field that holds it, of 8, 16, 32, 64 or 128 bits, would: a
+   signed 4-bit type holds -8 to 7, and a calibrated value of 8 fails. An
+   uncalibrated integer type holds what its ``IntegerDataEncoding``
+   holds, whatever its own ``sizeInBits``. A value given for such a type that the type doesn't
    hold, such as a negative value of an unsigned type, is refused when it
    is set: the run-time codec's ``Store.set`` and ``encode`` refuse it
    with a ``Range`` error that says the value, the range and why, and the
-   generated Python's encoder with ``OutOfRange``, before the inverse
-   calibrator could make it a raw value that decodes to another value.
-   The generated Rust, C and C++ hold the value in a field of the type's
-   width and signedness, which holds no such negative value. The run-time
+   generated encoders with ``OutOfRange``, before the inverse calibrator
+   could make it a raw value that decodes to another value. In the
+   generated Rust, C and C++ the value's field, of the type's signedness
+   and of 8 to 128 bits, holds no negative value of an unsigned type,
+   and their encoders refuse one it holds that the type doesn't, such as
+   8 for a signed 4-bit type. The run-time
    codec refuses in the same way, when it is set, an integer that an
    uncalibrated integer type's ``IntegerDataEncoding`` doesn't hold, such
    as 300 for an 8-bit ``unsigned`` encoding, rather than only when the
-   packet is packed.
+   packet is packed; so does ``Store.set_raw``, in Rust, C and Python,
+   for any raw value its ``IntegerDataEncoding`` doesn't hold, and
+   ``Store.set`` for an enumeration's value that no label lists, kept
+   under ``--resolve-open unlisted-enum:accept``, that its encoding
+   doesn't hold.
 
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an
@@ -3695,7 +3856,11 @@ Criteria
    ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
    ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
    (``-0x1F`` is refused), as an ``initialValue`` may be too (see
-   `reading-contradictory-46`_); an
+   `reading-contradictory-46`_); a float an ``xs:double`` in XML
+   Schema 1.0's form (``1.5``, ``-.5E1``, ``7.``, ``INF``, ``-INF``,
+   ``NaN``), with only XML's space, tab, carriage return and line feed
+   around it, as for every number (``+INF``, which XML Schema 1.1
+   added, and Python's ``inf``, ``nan`` and ``1_000`` are refused); an
    enumeration one of its labels, or, as the Green Book's examples have
    it, one of
    its values (any other number is refused); a boolean ``true``,
@@ -5728,19 +5893,61 @@ Types and encodings
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
-    (`undefined 13`_). tcs-xtce: an integer boolean is true for any raw
-    value but 0; a string boolean must be one of its two strings exactly,
-    and decoding fails with ``OutOfRange`` otherwise. tcs-xtce fails on
-    invalid data, so
+    (`undefined 13`_). Under ``--resolve-open unlisted-enum:runtime-error``
     decoding and encoding refuse a raw value that no label of an
-    enumeration lists with ``InvalidValue``;
-    ``--resolve-open unlisted-enum:accept`` keeps it. A range's label encodes as its first value, and a label
-    given twice as its first.
+    enumeration lists with ``InvalidValue``, and decoding refuses a
+    boolean's raw value other than 0 and 1 in the same way: 0 is false and
+    1 true. ``unlisted-enum:accept`` keeps an enumeration's unlisted
+    value. In the run-time codec it keeps a boolean's other raw value too:
+    the slot holds that integer, as decoded, and encoding writes it back
+    unchanged; a program may set such an integer as well, if the encoding
+    holds it, and 0 and 1 set false and true. A criterion finds such a
+    value neither true nor false: comparing it with either by ``==``
+    doesn't hold, and by ``!=`` does; its raw value compares as the
+    integer it is. The generated
+    code holds a boolean as true or false only, and so generating code
+    for a boolean held in more than one bit is refused under ``accept``,
+    naming ``unlisted-enum:runtime-error`` and the run-time codec as the
+    ways on. A string boolean must be
+    one of its two strings exactly, and decoding fails with
+    ``OutOfRange`` otherwise, under every reading: none of them settles
+    it. A range's label encodes as its first value, and a label given
+    twice as its first.
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open unlisted-enum:reject``); the reading above is
-    ``unlisted-enum:runtime-error``, which ``unlisted-enum:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    By default tcs-xtce refuses as unsupported an enumerated type whose
+    integer encoding can hold a value that no label lists, and a boolean
+    type held in an integer of more than one bit, which can hold a raw
+    value other than 0 and 1 (``--resolve-open unlisted-enum:reject``).
+    The reading of tcs-xtce 0 is ``unlisted-enum:runtime-error``, which
+    ``unlisted-enum:tcsxtce-0`` and ``all:tcsxtce-0`` give too; tcs-xtce
+    0 read a boolean's raw value other than 0 as true, and
+    ``unlisted-enum:tcsxtce-0`` now refuses one other than 0 and 1.
+
+94. .. _reading-undefined-94:
+
+    **No context and no default calibrator** (`undefined 94`_). An
+    encoding's ``DefaultCalibrator`` applies "when no Context Calibrators
+    are provided or evaluate to true" (XTCE 1.3 schema,
+    ``IntegerDataEncodingType``, line 4148), but it is optional, and
+    nothing says what the engineering value is where there is none and
+    no context matches. Under ``--resolve-open context-no-match:raw``,
+    tcs-xtce 0's reading, it is the raw value, as for a type with no
+    calibrator (a time's units, scale and offset still apply). Under
+    ``context-no-match:runtime-error`` decoding and encoding refuse the
+    value with ``Calibration``.
+
+    By default tcs-xtce refuses as unsupported an encoding with context
+    calibrators and no ``DefaultCalibrator`` (``--resolve-open
+    context-no-match:reject``), unless its contexts always match: as far
+    as tcs-xtce can tell, where one context compares a value that is
+    never absent with a constant by ``==`` and another compares it with
+    the same constant by ``!=``. Contexts that cover every value in some
+    other way, such as by ranges, are refused all the same. The reading
+    of tcs-xtce 0 is ``context-no-match:raw``, which
+    ``context-no-match:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    `Contradictory 13`_, a context that replaces the default with
+    nothing, is near it.
+
 14. .. _reading-undefined-14:
 
     **Rounding to an integer** (`undefined 14`_). tcs-xtce (see
@@ -6979,8 +7186,8 @@ Alarms, algorithms and names
     operand-kind:reject``, its only resolution), as no reasonable reading
     exists: XTCE defines its math operators on numbers only, and gives no
     number for text, bytes or a structure. A ``ValueOperand`` that isn't
-    a decimal number is an issue in the document (XTCE 1.1 made it a
-    ``double``). A raw value, under
+    a number in XML Schema 1.0's form for a ``double``, the type XTCE 1.1
+    gave it, is an issue in the document. A raw value, under
     ``useCalibratedValue="false"``, is the number encoded.
 
 69. .. _reading-undefined-69:
@@ -7066,7 +7273,9 @@ Alarms, algorithms and names
     decodes after the algorithm runs, and a parameter's value as an
     input of an ``AutoInvert``'s ``InvertAlgorithm`` or a
     ``CustomStream``'s ``DecodingAlgorithm``, which run before the
-    packets the stream carries are decoded (``--resolve-open
+    packets the stream carries are decoded, and a
+    ``MathOperationCalibrator``'s ``ParameterInstanceRefOperand`` naming
+    a value the packet decodes after the one calibrated (``--resolve-open
     hook-input-order:reject``, its only resolution). No reading is
     reasonable, as such an input has no value yet when the algorithm
     runs. Give an input decoded before the algorithm runs, or a
@@ -7294,6 +7503,38 @@ Types and encodings
    the date it starts from, such as an absolute time's epoch; and a
    month of 30 days with a year of 365.
 
+8. .. _reading-incomplete-8:
+
+   **Extrapolating a spline** (`incomplete 8`_). A spline calibrator's
+   ``extrapolate`` lets a raw value outside its points be calibrated, but
+   neither the schema ("Extrapolation allows the closest outside point
+   and the associated interpolation to extend outside of the range of
+   the points", XTCE 1.3 schema, ``SplineCalibratorType``, line 2920) nor
+   the Element Description ("the values after the end points ... will be
+   extrapolated", 660.1-G-2, 4.3.2.2.6.2.5, p. 4-41) says fully what the
+   value then is: whether a value below the first point, not "after" an
+   end point, extrapolates too, and whether the end segment's line
+   extends or the end point's value holds. Under ``--resolve-open
+   spline-extrapolate:end-segment``, tcs-xtce 0's reading, a value below
+   the first point or above the last extends the interpolation of the
+   segment at that end: a straight line for order 1, and the segment's
+   polynomial for a higher order. Under ``spline-extrapolate:clamp`` it
+   takes the calibrated value of the nearer end point, and encoding
+   refuses an engineering value outside the points' with
+   ``Calibration``, as without ``extrapolate``. The two agree where the
+   segment at each end is flat (order 0), which keeps its point's value
+   either way.
+
+   By default tcs-xtce refuses as unsupported a spline with
+   ``extrapolate`` true and a segment at an end that isn't flat
+   (``--resolve-open spline-extrapolate:reject``), whether or not its
+   encoding can hold a raw value outside the points. The reading of
+   tcs-xtce 0 is ``spline-extrapolate:end-segment``, which
+   ``spline-extrapolate:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+   What a value outside the points is when ``extrapolate`` is false is
+   left open too; tcs-xtce refuses it with ``Calibration``, as it did
+   before, under every reading here.
+
 Documents
 ~~~~~~~~~
 
@@ -7464,6 +7705,33 @@ Types and encodings
    ``boolean-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A value
    in neither form is an issue under both.
 
+22. .. _reading-ambiguous-22:
+
+    **A boolean's engineering value** (`ambiguous 22`_). The Element
+    Description writes a boolean's value as an ``xs:boolean`` ("For
+    Boolean, xsd:boolean is used", 660.1-G-2, 3.4.3.2.6, p. 3-9), but the
+    schema calls ``oneStringValue`` the "Enumeration string representing
+    the 1 value" (XTCE 1.3 schema, ``BooleanDataType``, line 3410), which
+    reads as the value being that text, as an enumeration's is its
+    label. Under ``--resolve-open boolean-value:boolean``, tcs-xtce 0's
+    reading, a boolean's engineering value is true for raw 1 and false
+    for raw 0, in every language. Under ``boolean-value:string`` it is
+    the text of ``oneStringValue`` for 1 and of ``zeroStringValue`` for
+    0, both ways: the run-time codec's slots give and take that text, and
+    refuse any other text, or ``true`` or ``false``. Criteria, alarms
+    and algorithms read the value as before, and the documents' boolean
+    values are written as `reading-ambiguous-8`_ says. The generated
+    code doesn't hold the text yet, and generating code for a mission
+    with a boolean is refused under ``string``, as is the run-time
+    codec's decoding or encoding of a value of such a type alone, outside
+    a packet.
+
+    By default tcs-xtce refuses every boolean type as unsupported
+    (``--resolve-open boolean-value:reject``), as the readings give every
+    boolean value differently. The reading of tcs-xtce 0 is
+    ``boolean-value:boolean``, which ``boolean-value:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
+
 18. .. _reading-ambiguous-18:
 
     **How the JSON** ``initialValue`` **of an array of several
@@ -7471,6 +7739,25 @@ Types and encodings
     refuses one as unsupported. ``--resolve-open json-dimensions:nested``
     reads it as Yamcs does: arrays inside arrays, the first dimension
     outermost, each with as many values as its dimension has.
+
+23. .. _reading-ambiguous-23:
+
+    **A calibrator's operand naming the calibrated value of its own
+    parameter** (`ambiguous 23`_). By default tcs-xtce refuses a
+    ``MathOperationCalibrator`` whose ``ParameterInstanceRefOperand``
+    names the calibrated value of the parameter it calibrates
+    (``useCalibratedValue`` true, its default) as unsupported
+    (``--resolve-open calibrated-self:reject``).
+    ``calibrated-self:circular`` reads it as the value the calibrator is
+    computing, the schema's "current value" of instance 0 (XTCE 1.3
+    schema, ``ParameterInstanceRefType``, line 1035), and refuses it as
+    a loop, naming the calibrator's type and the parameter. The value the
+    calibrator computed for the packet before, as the operand's "last
+    received/assigned value" (``MathOperationCalibratorType``, line 2876)
+    can be read, is a reasonable reading too, but isn't offered: it would
+    need the calibrated value kept from one packet to the next, and costs
+    too much. With ``useCalibratedValue="false"`` the operand names the
+    raw value, the value being calibrated, and this point doesn't arise.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -7846,6 +8133,8 @@ Types and encodings
 
     **A context with no calibrator** (`contradictory 13`_). tcs-xtce
     follows the schema, which requires the context's ``Calibrator``.
+    Where an encoding has no ``DefaultCalibrator`` and no context
+    matches, see `reading-undefined-94`_.
 14. .. _reading-contradictory-14:
 
     ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
@@ -8291,7 +8580,10 @@ Containers and streams
     unqualified references "first refer to the entries in that
     container") and its example in 4.3.4.9.3 (p. 4-151) read them (see
     `reading-contradictory-17`_). A value the packet doesn't hold at all
-    is refused as unsupported (see `Not implemented`_).
+    is refused as unsupported (see `Not implemented`_). A
+    ``MathOperationCalibrator``'s operand naming a value decoded later is
+    not a condition: it is an input with no value yet (see
+    `reading-undefined-85`_).
 
     For such ``RestrictionCriteria``, ``forward-condition:history`` is
     planned too, though not yet implemented (see `Not implemented`_): the
@@ -8938,6 +9230,7 @@ Alarms, algorithms and names
 .. _undefined 91: xtce-issues.html#undefined-91
 .. _undefined 92: xtce-issues.html#undefined-92
 .. _undefined 93: xtce-issues.html#undefined-93
+.. _undefined 94: xtce-issues.html#undefined-94
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
@@ -8946,6 +9239,7 @@ Alarms, algorithms and names
 .. _incomplete 5: xtce-issues.html#incomplete-5
 .. _incomplete 6: xtce-issues.html#incomplete-6
 .. _incomplete 7: xtce-issues.html#incomplete-7
+.. _incomplete 8: xtce-issues.html#incomplete-8
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -8978,6 +9272,8 @@ Alarms, algorithms and names
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _ambiguous 20: xtce-issues.html#ambiguous-20
 .. _ambiguous 21: xtce-issues.html#ambiguous-21
+.. _ambiguous 22: xtce-issues.html#ambiguous-22
+.. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -9537,6 +9833,23 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lowercase``
      - It is ``true`` or ``false``, as the Element Description says.
+   * - ``boolean-value``
+     - ``reject``
+     - Every boolean type, a parameter's or an argument's, is refused as
+       unsupported (`ambiguous 22`_).
+   * -
+     - ``boolean``
+     - A boolean's engineering value is true for raw 1 and false for raw
+       0. It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       the Element Description, 3.4.3.2.6, p. 3-9, "For Boolean,
+       xsd:boolean is used".
+   * -
+     - ``string``
+     - A boolean's engineering value is the text of its
+       ``oneStringValue`` for raw 1 and of its ``zeroStringValue`` for raw
+       0, in the run-time codec; the generators refuse it. Source: the
+       schema's ``oneStringValue``, "Enumeration string representing the
+       1 value".
    * - ``boolean-values``
      - ``reject``
      - A boolean value written in a document that is an ``xs:boolean``
@@ -9587,6 +9900,16 @@ The issues, each with its resolutions, the default first:
      - ``toward-zero``
      - Every one is truncated towards zero, as C converts a float to an
        integer (ISO C, 6.3.1.4). Source: ISO C.
+   * - ``calibrated-self``
+     - ``reject``
+     - A ``MathOperationCalibrator`` whose ``ParameterInstanceRefOperand``
+       names the calibrated value of the parameter it calibrates is
+       rejected (`ambiguous 23`_).
+   * -
+     - ``circular``
+     - It is refused as a loop: the operand is the value the calibrator
+       computes, which would then depend on itself. Source: the XTCE 1.3
+       schema, ``ParameterInstanceRefType`` (line 1035).
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a
@@ -9891,6 +10214,21 @@ The issues, each with its resolutions, the default first:
      - The first context whose ``ContextMatch`` holds and that raises a
        level gives it; when none does, the default. Source: the Green
        Book, 4.3.2.3.4 (p. 4-53).
+   * - ``context-no-match``
+     - ``reject``
+     - An encoding with context calibrators and no ``DefaultCalibrator``
+       is refused as unsupported, unless its contexts always match: one
+       compares a value that is never absent with a constant by ``==``,
+       another with the same constant by ``!=`` (`undefined 94`_).
+   * -
+     - ``raw``
+     - Where no context matches, the engineering value is the raw value,
+       as for a type with no calibrator. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``runtime-error``
+     - Where no context matches, decoding and encoding refuse the value
+       with ``Calibration``. Source: tcs-xtce's own.
    * - ``crc-direction``
      - ``reject``
      - A CRC with both a ``direction`` and ``reflectData="true"`` is rejected;
@@ -10167,9 +10505,10 @@ The issues, each with its resolutions, the default first:
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet
-       decodes after the algorithm runs, or a parameter's value as an
+       decodes after the algorithm runs, a parameter's value as an
        input of a stream's ``InvertAlgorithm`` or ``DecodingAlgorithm``,
-       is refused as unsupported (`undefined 85`_). It is the only
+       or a ``MathOperationCalibrator``'s operand naming a value decoded
+       after the one calibrated, is refused as unsupported (`undefined 85`_). It is the only
        resolution, as no reading is reasonable (see
        `reading-undefined-85`_).
    * - ``included-assignment``
@@ -10833,6 +11172,21 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``spline-extrapolate``
+     - ``reject``
+     - A spline calibrator with ``extrapolate`` true and a segment at an
+       end that isn't flat (order 0) is refused as unsupported
+       (`incomplete 8`_).
+   * -
+     - ``end-segment``
+     - Below the first point and above the last, the interpolation of the
+       segment at that end is extended. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the schema's "the closest outside
+       point and the associated interpolation".
+   * -
+     - ``clamp``
+     - Below the first point and above the last, the value is that end
+       point's calibrated value. Source: tcs-xtce's own.
    * - ``spline-order``
      - ``reject``
      - A spline calibrator with a segment of order above 1, or whose
@@ -11028,16 +11382,21 @@ The issues, each with its resolutions, the default first:
    * - ``unlisted-enum``
      - ``reject``
      - An enumerated type whose encoding can hold a value that no label lists is
-       rejected.
+       rejected, and so is a boolean type held in an integer of more than
+       one bit, which can hold a raw value other than 0 and 1.
    * -
      - ``runtime-error``
-     - Decoding and encoding refuse an enumerated value that no label lists with
+     - Decoding and encoding refuse an enumerated value that no label lists,
+       and decoding a boolean's raw value other than 0 and 1, with
        ``InvalidValue`` (`undefined 13`_). It was the default before 1.0;
        ``tcsxtce-0`` takes it.
    * -
      - ``accept``
-     - Both take it: the generated code keeps the raw
-       value, and the run-time codec's Python ``decode`` gives its number.
+     - Both take an enumerated value that no label lists: the generated
+       code keeps the raw value, and the run-time codec's Python ``decode``
+       gives its number. The run-time codec keeps a boolean's raw value
+       other than 0 and 1 as that integer, and encodes it back unchanged;
+       the generators refuse a boolean held in more than one bit.
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a

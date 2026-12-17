@@ -38,6 +38,10 @@ use crate::pyfmt::repr;
 /// Gives the key of an argument from its name, in a command.
 pub type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
 
+/// What a criterion's or IncludeCondition's reference is, for
+/// [`Compiler::value_ref_whole`]'s messages.
+pub const CRITERION: &str = "a criterion or IncludeCondition on";
+
 /// A reference to a value of the packet, as any of XTCE's reference
 /// elements gives it.
 #[derive(Debug, Clone)]
@@ -792,7 +796,7 @@ pub fn literal(
     where_: &str,
     vx: ValueRules<'_>,
 ) -> Result<Lit> {
-    let s = text.trim();
+    let s = tcsxtce::numtext::xml_trim(text);
     if vt.kind == "array" || vt.kind == "aggregate" {
         return invalid(format!(
             "{where_}: value {} for {} type {}",
@@ -832,9 +836,9 @@ pub fn literal(
             let v = match time_literal(vt, s, text, where_, vx)? {
                 Some(v) => v,
                 None if time => return bad(),
-                None => match crate::pyparse::float(s) {
+                None => match tcsxtce::numtext::xs_double(s) {
                     Some(v) => v,
-                    None => return bad(),
+                    None => return not_double(text, &vt.key, where_),
                 },
             };
             check_valid(vt, &Num::Float(v), text, where_)?;
@@ -1017,6 +1021,30 @@ fn truncated(
     Ok(Some(cut.to_string()))
 }
 
+/// Refuses a value that should be an `xs:double` and isn't one.
+///
+/// # Arguments
+///
+/// * `text`   - The value as written.
+/// * `key`    - The type's name.
+/// * `where_` - Where it is written.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Invalid, saying what was found, where, and the form expected.
+fn not_double<T>(text: &str, key: &str, where_: &str) -> Result<T> {
+    invalid(format!(
+        "{where_}: value {} for type {key} is not a number in {}; \
+         write it in that form",
+        repr(text),
+        tcsxtce::numtext::DOUBLE_FORM
+    ))
+}
+
 /// Refuses a value outside what a type's encoding holds.
 ///
 /// # Arguments
@@ -1183,7 +1211,7 @@ pub fn raw_literal(
     where_: &str,
     resolve: &crate::resolve::Resolutions,
 ) -> Result<Lit> {
-    let s = text.trim();
+    let s = tcsxtce::numtext::xml_trim(text);
     let bad = || -> Result<Lit> {
         invalid(format!(
             "{where_}: value {} does not fit the raw value of {} type {}",
@@ -1222,9 +1250,10 @@ pub fn raw_literal(
             }
             Ok(Lit::Int(v))
         }
-        Encoding::Float(_) => {
-            crate::pyparse::float(s).map_or_else(bad, |v| Ok(Lit::Float(v)))
-        }
+        Encoding::Float(_) => tcsxtce::numtext::xs_double(s).map_or_else(
+            || not_double(text, &vt.key, where_),
+            |v| Ok(Lit::Float(v)),
+        ),
         Encoding::String(_) => Ok(Lit::Str(text.to_string())),
         _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
     }
@@ -1443,6 +1472,44 @@ pub fn initial(
         );
     }
     scalar_initial(vt, value, where_, &here, vx)
+}
+
+/// Reads a value of a type from text in the form a document's
+/// initialValue gives it, as [`initial`] reads one, for a value a program
+/// gives while it runs: XTCE's own text for a scalar, and JSON for an
+/// array or an aggregate, whose members the JSON leaves out start with
+/// the type's own initialValue.
+///
+/// # Arguments
+///
+/// * `vt`   - The type of the value.
+/// * `text` - The text.
+/// * `here` - Names the value, for error messages.
+/// * `vx`   - The leap seconds and resolutions a value is read with.
+///
+/// # Returns
+///
+/// The value, as [`initial`] gives it.
+///
+/// # Errors
+///
+/// As [`initial`]'s.
+pub fn value_text(
+    vt: &VType,
+    text: &str,
+    here: &str,
+    vx: ValueRules<'_>,
+) -> Result<Lit> {
+    if vt.kind == "array" || vt.kind == "aggregate" {
+        return super::json::compound_value(
+            vt,
+            text,
+            vt.initial.as_ref(),
+            here,
+            vx,
+        );
+    }
+    scalar_initial(vt, InitialValue::Text(text), here, here, vx)
 }
 
 /// Reads the initialValue of a type that isn't an array or an aggregate,
@@ -1900,7 +1967,7 @@ fn fraction(f: &str) -> f64 {
     if f.is_empty() {
         0.0
     } else {
-        crate::pyparse::float(f).unwrap_or(0.0)
+        tcsxtce::numtext::xs_double(f).unwrap_or(0.0)
     }
 }
 
@@ -2039,6 +2106,159 @@ fn time_literal(
     Ok(Some(whole as f64 + fraction(at_frac) - fraction(start.1)))
 }
 
+/// Writes a time's value in XTCE's form, as [`time_literal`] reads it:
+/// an xs:duration of seconds for a relative time, and an xs:dateTime of
+/// UTC, ending in `Z`, for an absolute one, counted from its Epoch. The
+/// text is a candidate: the caller reads it back to check that it gives
+/// the same value, as the arithmetic of a fraction of a second, or of a
+/// leap-second table, may not.
+///
+/// # Arguments
+///
+/// * `vt` - The time's type, a float whose `doc` says which it is.
+/// * `v`  - The seconds.
+/// * `vx` - The leap seconds, for the TAI, GPS and J2000 epochs.
+///
+/// # Returns
+///
+/// The text, or `None` if the type isn't a time.
+///
+/// # Errors
+///
+/// Why the value has no such text: it isn't a finite number, its type
+/// counts from another value or has no Epoch, or its date and time is
+/// outside years 1 to 9999, outside the leap-second table, or in a leap
+/// second, which a reader of xs:dateTime takes as the next day's first.
+pub(crate) fn time_text(
+    vt: &VType,
+    v: f64,
+    vx: ValueRules<'_>,
+) -> std::result::Result<Option<String>, String> {
+    let relative = vt.doc.starts_with("relative time, seconds ");
+    let absolute = vt.doc.strip_prefix("absolute time, seconds ");
+    if !relative && absolute.is_none() {
+        return Ok(None);
+    }
+    if !v.is_finite() {
+        return Err(format!(
+            "{} isn't a finite number of seconds, and XTCE writes a time as \
+             an xs:{}, which has no form for it",
+            crate::pyfmt::g(v),
+            if relative { "duration" } else { "dateTime" }
+        ));
+    }
+    if relative {
+        // Display writes the fewest digits that read back as the same
+        // double, with no exponent, as xs:duration's seconds need.
+        let sign = if v.is_sign_negative() { "-" } else { "" };
+        return Ok(Some(format!("{sign}PT{}S", v.abs())));
+    }
+    let r = absolute.expect("an absolute time");
+    if let Some(other) = r.strip_prefix("after ") {
+        return Err(format!(
+            "type {}'s ReferenceTime is an OffsetFrom {other}, whose value \
+             only run time gives, so no xs:dateTime gives this time \
+             (undefined 15)",
+            vt.key
+        ));
+    }
+    let epoch = r.strip_prefix("since epoch ").unwrap_or("");
+    if epoch.is_empty() {
+        return Err(format!(
+            "type {} has no Epoch to count a date and time from",
+            vt.key
+        ));
+    }
+    let far = || {
+        format!(
+            "{} seconds from epoch {epoch} is outside years 1 to 9999, which \
+             an xs:dateTime as tcs-xtce reads it gives",
+            crate::pyfmt::g(v)
+        )
+    };
+    // The whole seconds and the fraction of the instant, as UTC counts
+    // them from 1970-01-01T00:00:00 without leap seconds.
+    let (utc, frac) = match epoch {
+        "TAI" | "J2000" | "GPS" => {
+            let (whole, part) = epoch_tai(epoch);
+            let t = v + part;
+            let w = t.floor();
+            if w.abs() >= 9.2e18 {
+                return Err(far());
+            }
+            let tai = u64::try_from(whole + w as i128).map_err(|_| far())?;
+            let table = vx.leap.table();
+            let at = tcsccsds::utc::TaiTime {
+                seconds: tai,
+                picos: 0,
+            };
+            let Some(c) = tcsccsds::utc::tai_to_utc(&at, &table) else {
+                return Err(format!(
+                    "{} seconds from epoch {epoch} is before 1972-01-01, \
+                     when UTC took its present form, or past the end of the \
+                     leap-second table, so no date and time of UTC gives it",
+                    crate::pyfmt::g(v)
+                ));
+            };
+            if c.second == 60 {
+                return Err(format!(
+                    "{} seconds from epoch {epoch} falls in a leap second, \
+                     {:04}-{:02}-{:02}T23:59:60Z, which xs:dateTime as \
+                     tcs-xtce reads it doesn't give",
+                    crate::pyfmt::g(v),
+                    c.year,
+                    c.month,
+                    c.day
+                ));
+            }
+            let days =
+                days_from_civil(c.year.into(), c.month.into(), c.day.into());
+            let secs = i128::from(c.hour) * 3600
+                + i128::from(c.minute) * 60
+                + i128::from(c.second);
+            (days * 86_400 + secs, t - w)
+        }
+        e => {
+            let (start, start_frac) = if e == "UNIX" {
+                (0, 0.0)
+            } else {
+                match date_time_seconds(e, false) {
+                    Some((s, f, _)) => (s, fraction(f)),
+                    None => {
+                        return Err(format!(
+                            "type {}'s epoch {} is no date",
+                            vt.key,
+                            repr(e)
+                        ))
+                    }
+                }
+            };
+            let t = v + start_frac;
+            let w = t.floor();
+            if w.abs() >= 9.2e18 {
+                return Err(far());
+            }
+            (start + w as i128, t - w)
+        }
+    };
+    let days = i64::try_from(utc.div_euclid(86_400)).map_err(|_| far())?;
+    let of_day = utc.rem_euclid(86_400);
+    let (y, mo, d) = civil_from_days(days).ok_or_else(far)?;
+    // The fraction's fewest digits that read back as it, without its
+    // leading 0.
+    let frac = if frac == 0.0 {
+        String::new()
+    } else {
+        format!("{frac}").trim_start_matches('0').to_string()
+    };
+    Ok(Some(format!(
+        "{y:04}-{mo:02}-{d:02}T{:02}:{:02}:{:02}{frac}Z",
+        of_day / 3600,
+        of_day / 60 % 60,
+        of_day % 60
+    )))
+}
+
 /// Gives an epoch's instant as seconds of TAI since 1958-01-01T00:00:00
 /// TAI, as tcs-xtce reads undefined 15: TAI's start, GPS's
 /// 1980-01-06T00:00:00 UTC (19 seconds of TAI later), and J2000's
@@ -2133,7 +2353,7 @@ fn tai_seconds(
 ///
 /// Their value.
 fn fraction_or_number(s: &str) -> f64 {
-    crate::pyparse::float(s).unwrap_or(0.0)
+    tcsxtce::numtext::xs_double(s).unwrap_or(0.0)
 }
 
 /// Compares two numbers, exactly when both are ints.
@@ -2819,7 +3039,8 @@ impl Compiler<'_> {
         where_: &str,
         arg_key: ArgKey<'_>,
     ) -> Result<Found> {
-        let found = self.value_ref_whole(r, path, scope, where_, arg_key)?;
+        let found =
+            self.value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?;
         if found.2.kind == "array" || found.2.kind == "aggregate" {
             return unsupported(format!(
                 "{where_}: criterion on {}, which is an {}",
@@ -2840,6 +3061,8 @@ impl Compiler<'_> {
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its name;
     ///               `None` elsewhere.
+    /// * `what`    - What the reference is, put before the value's name in
+    ///               a message, such as [`CRITERION`].
     ///
     /// # Returns
     ///
@@ -2855,6 +3078,7 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        what: &str,
     ) -> Result<Found> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
@@ -2885,12 +3109,11 @@ impl Compiler<'_> {
                     "forward-condition",
                     where_,
                     &format!(
-                        "a criterion or IncludeCondition on {pkey}, which the \
-                         packet decodes after it; the Green Book (5.8.4) \
-                         says a condition \"cannot refer 'forward'\", though \
-                         its own example there does (contradictory 79): \
-                         move the condition after {pkey}, or name a value \
-                         decoded before it"
+                        "{what} {pkey}, which the packet decodes after it; \
+                         the Green Book (5.8.4) says a condition \"cannot \
+                         refer 'forward'\", though its own example there \
+                         does (contradictory 79): put {pkey} before it in \
+                         the packet, or name a value decoded before it"
                     ),
                 );
             }
@@ -3396,10 +3619,10 @@ impl Compiler<'_> {
         whole: bool,
     ) -> Result<Side> {
         let (local, member, vt, name) = if whole {
-            self.value_ref_whole(r, path, scope, where_, arg_key)?
+            self.value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?
         } else {
-            let found =
-                self.value_ref_whole(r, path, scope, where_, arg_key)?;
+            let found = self
+                .value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?;
             // Nothing says how a whole array or aggregate is compared
             // (undefined 77): refused, or with == and != only, as a JSON
             // initialValue gives it.

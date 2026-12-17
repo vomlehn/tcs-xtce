@@ -22,6 +22,7 @@ use tcsxtce_parse::pyfmt;
 pub use tcsxtce_parse::compile::mission::{
     checks_hooks, items_hooks, term_hooks, terms_hooks,
 };
+pub use tcsxtce_parse::compile::types::field_range;
 pub use tcsxtce_parse::text::{
     code_unit, encode_text, find_unit, whole_field, wire_cap,
 };
@@ -582,6 +583,53 @@ impl Rounding {
     }
 }
 
+/// Gives the bounds of the values a calibrated integer's type holds by
+/// its own `sizeInBits` and `signed` where they are narrower than its
+/// generated field's: encoding refuses a value past them with OutOfRange
+/// before the inverse calibrator could make it a raw value that decodes
+/// to another value, or fails to decode.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+///
+/// # Returns
+///
+/// The smallest value, where the field holds smaller ones, and the
+/// largest, where the field holds larger ones.
+pub fn past_type_bounds(vt: &VType) -> (Option<BigInt>, Option<BigInt>) {
+    let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
+    let (flo, fhi) = field_range(vt);
+    let hi = lim - 1;
+    ((lo > flo).then_some(lo), (hi < fhi).then_some(hi))
+}
+
+/// Gives the test that a calibrated integer's value is outside the
+/// values its type holds by its own `sizeInBits` and `signed`, though its
+/// wider generated field holds it (see [`past_type_bounds`]), for a field
+/// of a native integer type.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+/// * `x`  - The expression for the value, in the field's type.
+///
+/// # Returns
+///
+/// The test, comparing `x` with integer literals, in a form Rust, C and
+/// C++ all read; `None` when the field holds only what the type does.
+pub fn past_type(vt: &VType, x: &str) -> Option<String> {
+    let (lo, hi) = past_type_bounds(vt);
+    let tests: Vec<String> = [
+        lo.map(|v| format!("{x} < {v}")),
+        hi.map(|v| format!("{x} > {v}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!tests.is_empty()).then(|| tests.join(" || "))
+}
+
 /// Gives the engineering bounds a calibrated integer is rounded into.
 ///
 /// # Arguments
@@ -1056,26 +1104,6 @@ pub fn str_cap(vt: &VType) -> i64 {
         (3 * w + 1) / 2
     } else {
         w
-    }
-}
-
-/// Gives the smallest and largest value of an integer's generated field.
-///
-/// # Arguments
-///
-/// * `vt` - The integer's type.
-///
-/// # Returns
-///
-/// The range of its width and signedness.
-pub fn field_range(vt: &VType) -> (BigInt, BigInt) {
-    let bits = vt.width() as u32;
-    let one = BigInt::from(1);
-    if vt.signed() {
-        let h = &one << (bits - 1);
-        (-h.clone(), h - one)
-    } else {
-        (BigInt::from(0), (&one << bits) - one)
     }
 }
 

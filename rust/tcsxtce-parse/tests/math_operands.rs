@@ -5,9 +5,10 @@ mod xtce;
 
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
+use tcsxtce_parse::model::Error;
 use xtce::{
     assert_invalid, assert_rejects, assert_unsupported, compile, mission,
-    resolved,
+    resolved, try_compile_with, Options,
 };
 
 /// The parameter types the operands are of: an enumeration E, a boolean
@@ -172,6 +173,26 @@ fn a_constant_must_be_a_decimal_number() {
     }
 }
 
+/// A constant is read in XML Schema 1.0's form for a double, as XTCE 1.1
+/// typed it; the forms only Python's `float()` or XML Schema 1.1 take,
+/// which the reader once took, are refused.
+#[test]
+fn a_constant_takes_only_the_xml_schema_double_forms() {
+    for algo in [false, true] {
+        for text in ["1_000.5", "1e", "inf", "Infinity", "+INF", "nan"] {
+            let operand = format!("<ValueOperand>{text}</ValueOperand>");
+            assert_invalid(
+                &doc("U8", &operand, algo),
+                &format!("'{text}' is not a number in XML Schema 1.0's form"),
+            );
+        }
+        for text in ["INF", "-INF", "NaN", "1e3", "+1.", "-.5", " 2 "] {
+            let operand = format!("<ValueOperand>{text}</ValueOperand>");
+            compile(&doc("U8", &operand, algo));
+        }
+    }
+}
+
 /// Gives a mission whose packet P holds X, then S, the sum8 of the bytes
 /// before it, then Y, which a MathOperationCalibrator calibrates by adding S
 /// to Y's raw value.
@@ -231,4 +252,138 @@ fn a_checksum_field_is_an_operand_as_received() {
     assert!(matches!(store.get(y), Some(Datum::Float(v)) if v == 15.0));
     let mut scratch = m.scratch();
     assert!(m.unpack(p, &[5, 6, 10], &mut scratch).is_err());
+}
+
+/// Gives a mission whose packet P holds X, Y and Z, each an 8-bit
+/// unsigned integer, where Y is calibrated by a MathOperationCalibrator
+/// computing 4 `operand` * 1 +.
+///
+/// # Arguments
+///
+/// * `operand` - The operand's XML.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn calibrated_y(operand: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><MathOperationCalibrator>{operand}
+            <ValueOperand>4</ValueOperand><Operator>*</Operator>
+            <ValueOperand>1</ValueOperand><Operator>+</Operator>
+            </MathOperationCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="X" parameterTypeRef="U8"/>
+          <Parameter name="Y" parameterTypeRef="F"/>
+          <Parameter name="Z" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y"/>
+          <ParameterRefEntry parameterRef="Z"/>
+        </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Y's own raw value as an operand.
+const RAW_Y: &str = r#"<ParameterInstanceRefOperand parameterRef="Y"
+    useCalibratedValue="false"/>"#;
+
+#[test]
+fn an_operand_naming_its_own_raw_value_is_the_value_calibrated() {
+    // Before, it was refused as a criterion or IncludeCondition referring
+    // forward; the schema's MathOperationCalibratorType says this is how
+    // the raw value is named.
+    let m = Mission::read_from_with(
+        numbered([calibrated_y(RAW_Y).as_bytes()]),
+        &Resolutions::parse(["calibrated-rounding:half-up"]).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let y = m.parameter(m.top(), "/Sat/Y").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &[9, 3, 7], &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert!(matches!(store.get(y), Some(Datum::Float(v)) if v == 13.0));
+    // A MathOperationCalibrator isn't inverted for encoding, whichever
+    // operand names the raw value.
+    let this = Mission::read_from_with(
+        numbered([calibrated_y("<ThisParameterOperand/>").as_bytes()]),
+        &Resolutions::parse([
+            "calibrated-rounding:half-up,calibrator-this:raw",
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let got = xtce::round_trip(&m, "/Sat/P", false, &[9, 3, 7]);
+    assert_eq!(got, xtce::round_trip(&this, "/Sat/P", false, &[9, 3, 7]));
+    assert!(got.unwrap_err().contains("cannot be inverted for encoding"));
+}
+
+#[test]
+fn an_operand_naming_its_own_calibrated_value_is_an_issue() {
+    // useCalibratedValue is true when it isn't given. It may be the value
+    // the calibrator computes or the one it computed before (ambiguous
+    // 23).
+    for attr in ["", r#" useCalibratedValue="true""#] {
+        let operand =
+            format!(r#"<ParameterInstanceRefOperand parameterRef="Y"{attr}/>"#);
+        let text = calibrated_y(&operand);
+        assert_unsupported(
+            &text,
+            "the MathOperationCalibrator of type /Sat/F calibrates /Sat/Y, \
+             and its ParameterInstanceRefOperand names the calibrated value \
+             of /Sat/Y",
+        );
+        assert_unsupported(&text, "calibrated-self:reject rejects it");
+        match try_compile_with(
+            &[&text],
+            &Options::resolving("calibrated-self:circular"),
+        ) {
+            Err(Error::Cycle(m)) => {
+                let m: String = m.into();
+                assert!(
+                    m.contains(
+                        "a loop: the MathOperationCalibrator of type /Sat/F \
+                         calibrates /Sat/Y"
+                    ),
+                    "{m}"
+                );
+                assert!(m.contains("useCalibratedValue=\"false\""), "{m}");
+            }
+            Err(e) => panic!("{}, not Cycle: {e}", e.class()),
+            Ok(_) => panic!("compiled, but has a loop"),
+        }
+    }
+}
+
+#[test]
+fn an_operand_decoded_after_the_value_is_an_input_with_no_value_yet() {
+    // Before, it was called a criterion or IncludeCondition, and refused
+    // as contradictory 79, which is about conditions.
+    let text = calibrated_y(
+        r#"<ParameterInstanceRefOperand parameterRef="Z"
+            useCalibratedValue="false"/>"#,
+    );
+    assert_unsupported(
+        &text,
+        "a MathOperationCalibrator's ParameterInstanceRefOperand names \
+         /Sat/Z, which the packet decodes after the value the calibrator \
+         calibrates, so it has no value yet when the calibrator runs \
+         (undefined 85)",
+    );
+    assert_unsupported(&text, "hook-input-order:reject rejects it");
+    let m = xtce::unsupported(&text);
+    assert!(!m.contains("IncludeCondition") && !m.contains("79"), "{m}");
 }

@@ -23,7 +23,6 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::{Derived, PacketError};
-use num_traits::ToPrimitive;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
@@ -837,7 +836,7 @@ impl fmt::Display for Unsupported<'_> {
 /// # Returns
 ///
 /// The same name, or `another kind` for one this runtime doesn't fill.
-fn kind_name(kind: &str) -> &'static str {
+pub(crate) fn kind_name(kind: &str) -> &'static str {
     let (other, kinds) = SetError::WANTS.split_last().expect("kinds");
     kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
 }
@@ -975,15 +974,22 @@ impl RangeOf {
     /// # Returns
     ///
     /// The kind and the bits; `None` for a type whose integers no such
-    /// limit holds, such as one with a float encoding.
+    /// limit holds, such as one with a float encoding. An enumeration's
+    /// is its IntegerDataEncoding's.
     fn of(vt: &VType) -> Option<(RangeOf, u32)> {
-        if vt.kind != "int" {
-            return None;
+        match vt.kind.as_str() {
+            "int" => {
+                if let Some(own) = RangeOf::of_own(vt) {
+                    return Some(own);
+                }
+            }
+            // An enumeration's value is held as its encoding holds it,
+            // whether or not a label lists it.
+            "enum" => {}
+            _ => return None,
         }
-        let (of, bits) = match (vt.eng, &vt.enc) {
-            (Some((bits, false)), _) => (RangeOf::UnsignedType, bits),
-            (Some((bits, true)), _) => (RangeOf::SignedType, bits),
-            (None, Encoding::Int(e)) => (
+        let (of, bits) = match &vt.enc {
+            Encoding::Int(e) => (
                 match e.encoding.as_str() {
                     "unsigned" => RangeOf::Unsigned,
                     "twosComplement" => RangeOf::TwosComplement,
@@ -998,6 +1004,62 @@ impl RangeOf {
             _ => return None,
         };
         Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the limit's kind of a calibrated integer type, or one held as
+    /// text, by its own `sizeInBits` and `signed`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for any other type.
+    fn of_own(vt: &VType) -> Option<(RangeOf, u32)> {
+        let (bits, signed) = vt.eng?;
+        let of = if signed {
+            RangeOf::SignedType
+        } else {
+            RangeOf::UnsignedType
+        };
+        Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the values a calibrated integer type, or one held as text,
+    /// holds by its own `sizeInBits` and `signed`: those a calibrated
+    /// value is rounded into, which decoding and setting refuse a value
+    /// outside of.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value and the largest; `None` for any other type.
+    pub fn own_limits(vt: &VType) -> Option<(i128, u128)> {
+        let (of, bits) = RangeOf::of_own(vt)?;
+        Some(of.limits(bits))
+    }
+
+    /// Gives the values an integer's generated field holds, by its width
+    /// (8, 16, 32, 64 or 128) and signedness.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The integer's type.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value and the largest.
+    pub fn field_limits(vt: &VType) -> (i128, u128) {
+        let of = if vt.signed() {
+            RangeOf::SignedType
+        } else {
+            RangeOf::UnsignedType
+        };
+        of.limits(u32::try_from(vt.width()).unwrap_or(128))
     }
 
     /// Gives the words that name the limit, as XTCE writes it.
@@ -1122,8 +1184,8 @@ fn write_range(
 
 /// Checks an integer given for a slot against the values the slot holds:
 /// a calibrated integer type's, or one held as text's, by the type's own
-/// `sizeInBits` and `signed`, or an uncalibrated integer type's by its
-/// IntegerDataEncoding.
+/// `sizeInBits` and `signed`, or an uncalibrated integer type's, an
+/// enumeration's or a raw value's by its IntegerDataEncoding.
 ///
 /// # Arguments
 ///
@@ -1139,7 +1201,7 @@ fn check_size(vt: &VType, value: Datum<'_>) -> Result<(), SetError> {
         return Ok(());
     };
     let given = match value {
-        Datum::Int(i) => wide::from_i128(i),
+        Datum::Int(i) | Datum::Enum(i) => wide::from_i128(i),
         Datum::UInt(u) => wide::from_u128(u),
         Datum::Big(b) => *b,
         _ => return Ok(()),
@@ -1892,7 +1954,8 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
 }
 
 /// Converts a value to a datum as its type has it: a time's float as a
-/// time.
+/// time, and a boolean as the text of its oneStringValue or
+/// zeroStringValue under `--resolve-open boolean-value:string`.
 ///
 /// # Arguments
 ///
@@ -1902,7 +1965,28 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
 /// # Returns
 ///
 /// The datum.
-pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
+pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &'v VType) -> Datum<'v> {
+    match timed_datum(v, vt) {
+        Datum::Bool(true) if vt.bool_text => Datum::Str(&vt.one_string),
+        Datum::Bool(false) if vt.bool_text => Datum::Str(&vt.zero_string),
+        d => d,
+    }
+}
+
+/// Converts a value to a datum as its type has it, as [`typed_datum`]
+/// does, but for a boolean, which stays true or false: for a value
+/// decoded alone, whose type [`crate::dynxtce::Mission::decode`] refuses
+/// under `--resolve-open boolean-value:string`.
+///
+/// # Arguments
+///
+/// * `v`  - The value, a single one.
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The datum.
+pub(crate) fn timed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
     match to_datum(v) {
         Datum::Float(x) if crate::dynxtce::time_kind(vt).is_some() => {
             Datum::Time(x)
@@ -1924,8 +2008,8 @@ pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 ///
 /// Range, if it is an integer outside the values a calibrated integer
 /// type, or one held as text, holds by its own `sizeInBits` and `signed`,
-/// or an uncalibrated one's IntegerDataEncoding holds;
-/// OutOfRange, if it is outside the type's valid ranges, isn't one of
+/// or an uncalibrated one's or an enumeration's IntegerDataEncoding
+/// holds; OutOfRange, if it is outside the type's valid ranges, isn't one of
 /// an enumeration's values (unless `unlisted-enum:accept` was given), or
 /// is a string with fewer or more characters than its
 /// SizeRangeInCharacters allows, or that doesn't match its
@@ -1935,7 +2019,11 @@ pub(crate) fn check_datum(
     value: Datum<'_>,
     rules: interp::Rules,
 ) -> Result<(), SetError> {
-    check_size(vt, value)?;
+    // An enumeration's value is first one of its labels' values, unless
+    // unlisted-enum:accept keeps others, and then one its encoding holds.
+    if !matches!(value, Datum::Enum(_)) {
+        check_size(vt, value)?;
+    }
     match value {
         Datum::Enum(x) => {
             if !rules.accept_unlisted
@@ -1943,6 +2031,7 @@ pub(crate) fn check_datum(
             {
                 return Err(SetError::OutOfRange);
             }
+            check_size(vt, value)?;
         }
         Datum::Int(x) if vt.kind == "int" && !vt.wide() => {
             interp::check_valid(vt, &Val::Int(x))
@@ -1985,7 +2074,11 @@ pub(crate) fn put_datum(
     d: Datum<'_>,
 ) -> Result<(), SetError> {
     let kind = || SetError::Kind {
-        want: kind_name(&vt.kind),
+        want: if vt.bool_text {
+            "string"
+        } else {
+            kind_name(&vt.kind)
+        },
     };
     match (vt.kind.as_str(), d) {
         ("int", Datum::Int(i)) if vt.wide() => {
@@ -2010,7 +2103,35 @@ pub(crate) fn put_datum(
             *dst = Val::Float(x)
         }
         ("float", Datum::Int(i)) => *dst = Val::Float(i as f64),
-        ("bool", Datum::Bool(b)) => *dst = Val::Bool(b),
+        ("bool", Datum::Bool(b)) if !vt.bool_text => *dst = Val::Bool(b),
+        // Under unlisted-enum:accept a boolean's raw value other than 0
+        // and 1 is kept as an integer (undefined 13); 0 and 1 are false
+        // and true.
+        ("bool", Datum::Int(i)) if vt.bool_raw => {
+            let bits = match &vt.enc {
+                Encoding::Int(e) => e.bits as u32,
+                _ => 1,
+            };
+            if i < 0 || (bits < 128 && i >= 1i128 << bits) {
+                return Err(SetError::OutOfRange);
+            }
+            *dst = match i {
+                0 => Val::Bool(false),
+                1 => Val::Bool(true),
+                _ => Val::Int(i),
+            }
+        }
+        // Under boolean-value:string the value is one of the type's two
+        // strings (ambiguous 22).
+        ("bool", Datum::Str(s)) if vt.bool_text => {
+            *dst = if s == vt.one_string {
+                Val::Bool(true)
+            } else if s == vt.zero_string {
+                Val::Bool(false)
+            } else {
+                return Err(SetError::OutOfRange);
+            }
+        }
         ("string", Datum::Str(s)) => {
             if s.len() > cap {
                 return Err(SetError::OutOfRange);
@@ -2171,7 +2292,8 @@ impl Store {
     /// # Errors
     ///
     /// Kind, if the value is of another kind than the encoding's;
-    /// OutOfRange, if it is longer than the slot holds; Foreign, for
+    /// Range, if it is an integer that the IntegerDataEncoding doesn't
+    /// hold; OutOfRange, if it is longer than the slot holds; Foreign, for
     /// another mission's slot.
     pub fn set_raw(
         &mut self,
@@ -2183,6 +2305,8 @@ impl Store {
         }
         let i = slot.index;
         let rt = self.raw_types[i].clone();
+        // Checked before the slot changes, as set checks.
+        check_size(&rt, value)?;
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
             self.raws.restore(i as i64, x);
@@ -2192,6 +2316,47 @@ impl Store {
         self.values.absent(i as i64);
         self.raw_set[i] = true;
         self.program_set[i] = true;
+        Ok(())
+    }
+
+    /// Checks a value as [`Store::set`] or [`Store::set_raw`] checks it,
+    /// without giving it to the slot, so that a whole value can be checked
+    /// before any of its slots changes.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`  - The slot.
+    /// * `value` - The value.
+    /// * `raw`   - Whether it is a raw value, as `set_raw` takes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::set`]'s, or [`Store::set_raw`]'s for a raw value.
+    pub(crate) fn check(
+        &self,
+        slot: SlotId,
+        value: Datum<'_>,
+        raw: bool,
+    ) -> Result<(), SetError> {
+        if slot.mission != self.mission {
+            return Err(SetError::Foreign);
+        }
+        let i = slot.index;
+        let vt = if raw {
+            &self.raw_types[i]
+        } else {
+            &self.types[i]
+        };
+        if raw {
+            check_size(vt, value)?;
+        } else {
+            check_datum(vt, value, self.rules)?;
+        }
+        let mut x = Val::Bool(false);
+        put_datum(vt, self.caps[i], &mut x, value)?;
+        if !raw && vt.wide() && interp::check_valid(vt, &x).is_err() {
+            return Err(SetError::OutOfRange);
+        }
         Ok(())
     }
 
@@ -2284,30 +2449,9 @@ impl Mission {
                 continue;
             };
             let vt = &self.slot_types[index];
-            let wide;
-            let d = match lit {
-                Lit::Int(b) if vt.kind == "enum" => {
-                    Datum::Enum(b.to_i128().expect("a label's value"))
-                }
-                Lit::Int(b) => match b.to_i128() {
-                    Some(v) if vt.width() <= 128 => Datum::Int(v),
-                    _ => {
-                        wide = crate::dynxtce::wide::from_big(b)
-                            .expect("an integer its type holds");
-                        Datum::Big(&wide)
-                    }
-                },
-                Lit::Float(x) if crate::dynxtce::time_kind(vt).is_some() => {
-                    Datum::Time(*x)
-                }
-                Lit::Float(x) => Datum::Float(*x),
-                Lit::Bool(b) => Datum::Bool(*b),
-                Lit::Str(s) => Datum::Str(s),
-                Lit::Bytes(b) => Datum::Binary(b),
-                Lit::Array(_) | Lit::Aggregate(_) => {
-                    unreachable!("a slot is a scalar's, given its own value")
-                }
-            };
+            let mut wide = None;
+            let d = crate::dynxtce::text::lit_datum(vt, lit, &mut wide)
+                .expect("a scalar's value, which its type holds");
             let slot = SlotId {
                 mission: self.id,
                 index,
@@ -2496,9 +2640,9 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
-        // The values packing computes, packet lengths and checksums,
-        // which a program may still read.
-        for l in &self.nodes[id.index].computed {
+        // The values packing computes, packet lengths and checksums, and
+        // those its inheritance fixes, which a program may still read.
+        for l in &self.nodes[id.index].kept {
             self.keep(l.get(self.plan.recs()), scratch);
         }
         scratch.last = Some(id.index);

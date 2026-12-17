@@ -187,3 +187,137 @@ fn a_value_past_64_bits_is_refused_not_cut_short() {
     let e = m.store().set(x, Datum::Int((1 << 64) + 5)).unwrap_err();
     assert!(matches!(e, SetError::Range { .. }), "{e:?}");
 }
+
+#[test]
+fn a_decoded_value_past_the_type_size_is_refused() {
+    // A signed 4-bit type holds -8 to 7: raw 18 and 28 calibrate to 8 and
+    // 18, which its 8-bit field holds and the type doesn't; raw 1 to -9.
+    let text = shifted(r#"sizeInBits="4" signed="true""#);
+    for (r, m) in roundings(&text) {
+        for raw in [1u8, 18, 28] {
+            assert_eq!(decoded(&m, &[raw]), Err("OutOfRange"), "{r} {raw}");
+        }
+        assert_eq!(decoded(&m, &[2]), Ok("Int(-8)".into()), "{r}");
+        assert_eq!(decoded(&m, &[17]), Ok("Int(7)".into()), "{r}");
+    }
+    // An unsigned 4-bit type holds 0 to 15.
+    let text = shifted(r#"sizeInBits="4" signed="false""#);
+    for (r, m) in roundings(&text) {
+        assert_eq!(decoded(&m, &[26]), Err("OutOfRange"), "{r}");
+        // half-up makes a negative value of an unsigned integer 0, as
+        // Java's Math.round does (see undefined 14 in the manual).
+        let below = if r.ends_with("half-up") {
+            Ok("Int(0)".into())
+        } else {
+            Err("OutOfRange")
+        };
+        assert_eq!(decoded(&m, &[9]), below, "{r}");
+        assert_eq!(decoded(&m, &[25]), Ok("Int(15)".into()), "{r}");
+    }
+}
+
+#[test]
+fn an_uncalibrated_value_is_bounded_by_its_encoding_only() {
+    // An uncalibrated type's sizeInBits is only a hint (see the manual):
+    // a 4-bit type in an 8-bit encoding holds what the encoding holds.
+    let text = typed(
+        r#"<IntegerParameterType name="I" sizeInBits="4" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType>"#,
+        "I",
+    );
+    let m = runtime(&text, "");
+    assert_eq!(decoded(&m, &[200]), Ok("Int(200)".into()));
+    assert_eq!(decoded(&m, &[255]), Ok("Int(255)".into()));
+}
+
+#[test]
+fn a_raw_value_its_encoding_does_not_hold_is_refused_when_set() {
+    // set_raw checks the raw value against the IntegerDataEncoding as set
+    // checks a value, rather than leaving it for packing to refuse.
+    for (encoding, bits, lo, hi, says) in [
+        ("unsigned", 8, 0, 255, "0 to 255"),
+        ("twosComplement", 8, -128, 127, "-128 to 127"),
+        ("signMagnitude", 8, -127, 127, "-127 to 127"),
+        ("onesComplement", 8, -127, 127, "-127 to 127"),
+        ("BCD", 16, 0, 99, "0 to 99"),
+        ("packedBCD", 8, 0, 99, "0 to 99"),
+    ] {
+        let m = runtime(&plain(encoding, bits), "");
+        let x = m.parameter(m.top(), "/Sat/X").unwrap();
+        let mut store = m.store();
+        for v in [lo - 1, hi + 1] {
+            let e = store.set_raw(x, Datum::Int(v)).unwrap_err();
+            assert!(matches!(e, SetError::Range { .. }), "{encoding}: {e:?}");
+            let said = m.describe_set(&e, x);
+            assert!(said.starts_with(&format!("/Sat/X: {v} is ")), "{said}");
+            assert!(said.contains(says), "{encoding}: {said}");
+            // The slot is left as it was.
+            assert_eq!(store.get_raw(x), None, "{encoding}");
+        }
+        for v in [lo, hi] {
+            store.set_raw(x, Datum::Int(v)).unwrap();
+            let p = m.container(m.top(), "/Sat/P").unwrap();
+            let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+            let b = m.pack(p, &store, &mut out).unwrap().to_vec();
+            assert_eq!(decoded(&m, &b), Ok(format!("Int({v})")), "{encoding}");
+        }
+    }
+}
+
+#[test]
+fn a_calibrated_raw_value_is_bounded_by_its_encoding() {
+    // X's type holds 0 to 255 by its own size; its raw value, before the
+    // calibrator, what its 8-bit unsigned encoding holds.
+    let text = shifted(r#"sizeInBits="8" signed="false""#);
+    let m = runtime(&text, "calibrated-rounding:half-up");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut store = m.store();
+    for v in [-1, 256] {
+        let e = store.set_raw(x, Datum::Int(v)).unwrap_err();
+        assert!(matches!(e, SetError::Range { .. }), "{v}: {e:?}");
+        assert!(e.to_string().contains("0 to 255"), "{e}");
+    }
+    store.set_raw(x, Datum::Int(0)).unwrap();
+    store.set_raw(x, Datum::Int(255)).unwrap();
+}
+
+/// A mission whose parameter X is an enumeration of one label in an
+/// 8-bit unsigned encoding.
+///
+/// # Returns
+///
+/// The document.
+fn enumerated() -> String {
+    typed(
+        r#"<EnumeratedParameterType name="E">
+             <IntegerDataEncoding sizeInBits="8"/>
+             <EnumerationList><Enumeration value="1" label="One"/>
+             </EnumerationList></EnumeratedParameterType>"#,
+        "E",
+    )
+}
+
+#[test]
+fn an_unlisted_value_must_fit_the_encoding_when_set() {
+    // unlisted-enum:accept keeps a value no label lists, as its encoding
+    // holds it: one the encoding doesn't hold is refused when set, as
+    // packing would refuse it.
+    let m = runtime(&enumerated(), "unlisted-enum:accept");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut store = m.store();
+    for v in [-1, 256] {
+        let e = store.set(x, Datum::Enum(v)).unwrap_err();
+        assert!(matches!(e, SetError::Range { .. }), "{v}: {e:?}");
+        assert!(e.to_string().contains("0 to 255"), "{e}");
+        let e = store.set_raw(x, Datum::Int(v)).unwrap_err();
+        assert!(matches!(e, SetError::Range { .. }), "raw {v}: {e:?}");
+    }
+    let b = encoded(&m, Datum::Enum(200)).unwrap();
+    assert_eq!(b, [200]);
+    // Under the default a value no label lists is refused as before.
+    let m = runtime(&enumerated(), "unlisted-enum:runtime-error");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let e = m.store().set(x, Datum::Enum(256)).unwrap_err();
+    assert!(matches!(e, SetError::OutOfRange), "{e:?}");
+}

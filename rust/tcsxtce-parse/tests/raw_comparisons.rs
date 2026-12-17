@@ -128,6 +128,61 @@ fn a_raw_constant_must_fit_the_encoding() {
     assert!(msg.contains("raw value"), "{msg}");
 }
 
+/// A float's value in a comparison, calibrated or raw, is read in XML
+/// Schema 1.0's form for a double; the forms only Python's `float()` or
+/// XML Schema 1.1 take, which the reader once took, are refused.
+#[test]
+fn a_float_constant_takes_only_the_xml_schema_double_forms() {
+    let float_doc = |raw_cmp: bool, value: &str| {
+        let types = r#"<FloatParameterType name="G">
+              <FloatDataEncoding sizeInBits="64"/></FloatParameterType>
+            <IntegerParameterType name="U8">
+              <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+        mission(
+            &format!(
+                r#"<ParameterTypeSet>{types}</ParameterTypeSet>
+                <ParameterSet>
+                  <Parameter name="X" parameterTypeRef="G"/>
+                  <Parameter name="Y" parameterTypeRef="U8"/>
+                </ParameterSet>
+                <ContainerSet>
+                  <SequenceContainer name="P"><EntryList>
+                    <ParameterRefEntry parameterRef="X"/>
+                    <ParameterRefEntry parameterRef="Y">
+                      <IncludeCondition><Comparison parameterRef="X"
+                        value="{value}" comparisonOperator="&lt;"
+                        useCalibratedValue="{}"/></IncludeCondition>
+                    </ParameterRefEntry>
+                  </EntryList></SequenceContainer>
+                </ContainerSet>"#,
+                !raw_cmp
+            ),
+            "",
+        )
+    };
+    for raw_cmp in [false, true] {
+        for text in ["1_000.5", "1e", "0x10", "inf", "+INF", "nan", "1\u{a0}"] {
+            let msg = invalid(&float_doc(raw_cmp, text));
+            assert!(
+                msg.contains("is not a number in XML Schema 1.0's form"),
+                "{text:?}: {msg}"
+            );
+        }
+        for text in ["INF", "-INF", "NaN", "1e3", "-.5", "+1.", " 2 "] {
+            compile(&float_doc(raw_cmp, text));
+        }
+    }
+}
+
+/// An integer's value in a comparison may have XML's white space around
+/// it, and no other.
+#[test]
+fn an_integer_constant_refuses_other_space() {
+    let msg = invalid(&doc(&raw("X", "==", "5\u{a0}"), ""));
+    assert!(msg.contains("raw value"), "{msg}");
+    compile(&doc(&raw("X", "==", " 5\n"), ""));
+}
+
 /// Builds the mission of [`doc`] with `X`'s encoding 96 bits wide.
 ///
 /// # Arguments

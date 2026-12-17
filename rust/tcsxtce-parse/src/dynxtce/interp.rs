@@ -964,7 +964,9 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
 ///
 /// # Errors
 ///
-/// BadSize, if a criterion reads an element that isn't there.
+/// BadSize, if a criterion reads an element that isn't there;
+/// Calibration, if no case holds and there is no default, under
+/// `--resolve-open context-no-match:runtime-error` (undefined 94).
 fn choose<'c>(
     c: &'c crate::model::ContextCal,
     vals: &dyn Look,
@@ -983,6 +985,9 @@ fn choose<'c>(
         if ok {
             return Ok(Some(cal));
         }
+    }
+    if c.refuse_unmatched {
+        return Err(PacketError::Calibration { field: F });
     }
     Ok(c.default.as_deref())
 }
@@ -1011,6 +1016,9 @@ fn apply(cal: Option<&Calibrator>, x: f64, vals: &dyn Look) -> pk::Result<f64> {
             polynomial(p, x, vals.rules().correctly_rounded)
         }
         Some(Calibrator::Spline(s)) => {
+            // Under spline-extrapolate:clamp (incomplete 8), a value
+            // outside the points takes the nearer end point's value.
+            let x = s.clamp_range().map_or(x, |(lo, hi)| x.clamp(lo, hi));
             if s.orders.is_empty() {
                 pk::spline(x, &s.points, s.order as u32, s.extrapolate, F)?
             } else {
@@ -1540,7 +1548,7 @@ fn tail_back(t: &crate::model::TailSeek, vals: &dyn Look) -> pk::Result<usize> {
 }
 
 /// Rounds a calibrated integer's engineering value to the integer its
-/// generated field holds.
+/// type holds by its own `sizeInBits` and `signed`.
 ///
 /// # Arguments
 ///
@@ -1554,20 +1562,34 @@ fn tail_back(t: &crate::model::TailSeek, vals: &dyn Look) -> pk::Result<usize> {
 ///
 /// # Errors
 ///
-/// OutOfRange, if the field can't hold it.
+/// OutOfRange, if the type can't hold it.
 fn round_int(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<i128> {
-    let w = vt.width() as i32;
-    let (lo, lim) = if vt.signed() {
-        (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
-    } else {
-        (0.0, 2f64.powi(w))
-    };
+    let (lo, lim) = rounding_bounds(vt);
     let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
     Ok(if vt.signed() {
         v as i64 as i128
     } else {
         v as u64 as i128
     })
+}
+
+/// Gives the bounds a calibrated integer's engineering value is rounded
+/// into: those its type holds by its own `sizeInBits` and `signed`, not
+/// its generated field's wider ones.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The smallest value, and one more than the largest, as doubles.
+fn rounding_bounds(vt: &VType) -> (f64, f64) {
+    let (lo, hi) = crate::dynxtce::RangeOf::own_limits(vt)
+        .unwrap_or_else(|| crate::dynxtce::RangeOf::field_limits(vt));
+    // Every limit is 0 or a power of two, give or take one, which a
+    // double holds as the power of two: the bound above the largest.
+    (lo as f64, hi as f64 + 1.0)
 }
 
 /// Rounds a calibrated integer's engineering value to the integer its
@@ -1594,12 +1616,7 @@ fn put_rounded(
         *dst = Val::Int(round_int(vt, y, vals)?);
         return Ok(());
     }
-    let w = vt.width() as i32;
-    let (lo, lim) = if vt.signed() {
-        (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
-    } else {
-        (0.0, 2f64.powi(w))
-    };
+    let (lo, lim) = rounding_bounds(vt);
     // Every whole double in the range converts exactly.
     let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
     let x = if vt.signed() {
@@ -1847,7 +1864,20 @@ fn read_plain(
             } else if vt.kind == "bool" {
                 let w = crate::dynxtce::wide::Wide { signed: false, ..w };
                 let x = crate::dynxtce::wide::read(r, w)?;
-                Val::Bool(x != crate::dynxtce::wide::from_i128(0))
+                let wide = crate::dynxtce::wide::from_i128;
+                // A raw value other than 0 and 1 is refused, or kept under
+                // unlisted-enum:accept (undefined 13), while an i128 holds
+                // it.
+                if x != wide(0) && x != wide(1) {
+                    match crate::dynxtce::wide::to_i128(&x) {
+                        Some(raw) if vt.bool_raw => Val::Int(raw),
+                        _ => {
+                            return Err(PacketError::InvalidValue { field: F })
+                        }
+                    }
+                } else {
+                    Val::Bool(x != wide(0))
+                }
             } else {
                 let x = crate::dynxtce::wide::read(r, w)?;
                 put_big(dst, x);
@@ -1875,6 +1905,13 @@ fn read_plain(
                     Val::Enum(pk::to_signed(raw, bits, enc))
                 }
                 "enum" => Val::Enum(raw as i64),
+                // A raw value other than 0 and 1 is kept under
+                // unlisted-enum:accept, and refused under runtime-error
+                // (undefined 13).
+                "bool" if raw > 1 && vt.bool_raw => Val::Int(raw as i128),
+                "bool" if raw > 1 => {
+                    return Err(PacketError::InvalidValue { field: F });
+                }
                 "bool" => Val::Bool(raw != 0),
                 _ => Val::Float(calibrate(
                     vt,
@@ -6266,6 +6303,12 @@ fn int_bits(
         ("int", Val::Int(x)) => pk::from_unsigned(*x as u64, bits, F)?,
         ("enum", Val::Enum(x)) => pk::from_signed(*x, bits, enc, F)?,
         ("bool", Val::Bool(b)) => *b as u64,
+        // A raw value kept under unlisted-enum:accept (undefined 13).
+        ("bool", Val::Int(x)) if vt.bool_raw => {
+            let x = u64::try_from(*x)
+                .map_err(|_| PacketError::OutOfRange { field: F })?;
+            pk::from_unsigned(x, bits, F)?
+        }
         (_, Val::Float(x)) => {
             let y = uncalibrate(vt, *x, vals)?;
             pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
@@ -6486,6 +6529,10 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
         }
         (Encoding::Int(e), Val::Bool(b)) if e.bits > 64 => {
             Ok(KeptRaw::Val(Val::Int(*b as i128)))
+        }
+        // A raw value kept under unlisted-enum:accept (undefined 13).
+        (Encoding::Int(e), Val::Int(x)) if e.bits > 64 && vt.bool_raw => {
+            Ok(KeptRaw::Val(Val::Int(*x)))
         }
         (Encoding::Int(e), Val::Float(x)) if e.bits > 64 => {
             wide(e, uncalibrate(vt, *x, vals)?)
@@ -6827,6 +6874,17 @@ fn write_plain(
                         ..w_
                     };
                     let x = crate::dynxtce::wide::from_i128(*b as i128);
+                    crate::dynxtce::wide::write(w, w_, &x)
+                }
+                // A raw value kept under unlisted-enum:accept (undefined
+                // 13).
+                Val::Int(x) if vt.bool_raw => {
+                    let w_ = crate::dynxtce::wide::Wide {
+                        signed: false,
+                        bcd: None,
+                        ..w_
+                    };
+                    let x = crate::dynxtce::wide::from_i128(*x);
                     crate::dynxtce::wide::write(w, w_, &x)
                 }
                 Val::Big(x) => crate::dynxtce::wide::write(w, w_, x),

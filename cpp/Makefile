@@ -29,7 +29,13 @@ all: libs $(BUILD)/xtce_roundtrip $(BUILD)/packet_tool \
 libs: tcsxtce-lib parse-lib
 
 # libtcsxtce, the packet runtime that tcsxtce.h declares, built by cargo from
-# rust/tcsxtce-c.  Cargo decides what to rebuild, so it is asked every time.
+# rust/tcsxtce-c.  Cargo decides what to rebuild, so it is asked every time:
+# each library's own rule runs it, through FORCE, and copy_changed leaves
+# the library's time as it was when nothing changed.  The rule is the
+# library file's, with its recipe, so that make reads the file's time again
+# once cargo has run and relinks what links it exactly when it changed; a
+# file whose only rule is a phony prerequisite with no recipe never counts
+# as newer, and its programs went on linking the old library.
 # Both libraries are built with the c profile, where a panic aborts, into
 # rust/target/c.
 CARGO       ?= cargo
@@ -40,18 +46,22 @@ TCSXTCE_LIB := $(BUILD)/libtcsxtce.a
 # library.
 RT_LIBS     := $(TCSXTCE_LIB) -lm
 
-# Copies a static library, $(1), to $(2), leaving $(2) as it was when the
-# library is unchanged, so that what links it isn't relinked.
-copy_changed = cp $(1) $(2).tmp; cmp -s $(2).tmp $(2) 2>/dev/null && \
-	rm $(2).tmp || mv $(2).tmp $(2)
+# copy_changed, which copies a library cargo built only when it changed,
+# so that what links it is relinked only then.
+include ../copy-changed.mk
+
+# A prerequisite that is always out of date, so that a rule that has it
+# always runs.
+.PHONY: FORCE
+FORCE:
 
 .PHONY: tcsxtce-lib
-tcsxtce-lib: | $(BUILD)
+tcsxtce-lib: $(TCSXTCE_LIB)
+
+$(TCSXTCE_LIB): FORCE | $(BUILD)
 	cd ../rust && $(CARGO) build --profile c -p tcsxtce-c
 	$(call copy_changed,$(CARGO_OUT)/libtcsxtce_c.a,$(TCSXTCE_LIB))
 	cp $(CARGO_OUT)/libtcsxtce_c.so $(BUILD)/libtcsxtce.so
-
-$(TCSXTCE_LIB): tcsxtce-lib
 
 # libtcsxtce-parse, which reads XTCE, computes digests and is the run-time
 # codec, built by cargo from rust/tcsxtce-parse-c, as libtcsxtce is.  It
@@ -63,13 +73,13 @@ PARSE_LIB   := $(BUILD)/libtcsxtce-parse.a
 PARSE_LIBS  := $(PARSE_LIB) -lm -lpthread -ldl
 
 .PHONY: parse-lib
-parse-lib: | $(BUILD)
+parse-lib: $(PARSE_LIB)
+
+$(PARSE_LIB): FORCE | $(BUILD)
 	cd ../rust && $(CARGO) build --profile c -p tcsxtce-parse-c
 	$(call copy_changed,$(CARGO_OUT)/libtcsxtce_parse_c.a,$(PARSE_LIB))
 	cp $(CARGO_OUT)/libtcsxtce_parse_c.so \
 		$(BUILD)/libtcsxtce-parse.so
-
-$(PARSE_LIB): parse-lib
 
 # The two libraries again as LLVM bitcode, for cross-language link-time
 # optimization (rustc's -Clinker-plugin-lto), in build/lto: a C program
@@ -176,6 +186,16 @@ $(BUILD)/check_span_test_cxx: tests/check_span_test.c $(SPAN_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs generated with --resolve-open calibrated-rounding:half-away.
+TW_DEPS := tests/mission/type_width.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/type_width_test: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
@@ -214,6 +234,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/packet_test $(BUILD)/packet_test_cxx \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
+      $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
@@ -227,6 +248,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/assigned_test_cxx
 	$(BUILD)/check_span_test
 	$(BUILD)/check_span_test_cxx
+	$(BUILD)/type_width_test
+	$(BUILD)/type_width_test_cxx
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
 

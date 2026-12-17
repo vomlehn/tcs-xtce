@@ -582,7 +582,11 @@ value used to be ignored. One unpacking filled, or none, is written
 over, so a packet unpacked into a store, then changed, packs again. A
 slot a field of the packet reads, such as SetLimits' LimitKind, which
 its conditional copy of Limits' container reads, is that field's, and
-the field's own criteria check it.</li>
+the field's own criteria check it. Unpacking keeps such a value as it
+keeps a field's: once the scratch is committed, Housekeeping's APID
+gives 100 through <tt class="docutils literal"><span class="pre">Store::get</span></tt>, and the raw value the packet held
+through <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>, which for a calibrated value is the one
+before its calibrator.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::required</span></tt> gives the value a node requires a slot to hold,
 whether packing writes it or checks it: SetMode's APID gives 300, each
 copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes
@@ -1015,7 +1019,7 @@ impl Mission {
     pub fn field_name(&amp;self, e: &amp;CodecError) -&gt; &amp;str;
     pub fn describe(&amp;self, e: &amp;RunError) -&gt; String;
     pub fn unbounded(&amp;self) -&gt; &amp;[SlotId];
-    pub fn digest(&amp;self) -&gt; [u8; 16];
+    pub fn digest(&amp;self) -&gt; [u8; 32];
 
     // Make storage
     pub fn store(&amp;self) -&gt; Store;

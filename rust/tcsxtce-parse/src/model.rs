@@ -1887,12 +1887,23 @@ pub struct Spline {
     pub points: Vec<(f64, f64)>,
     /// The order of every segment, when `orders` is empty.
     pub order: i64,
-    /// Whether it extrapolates beyond its points.
+    /// Whether a raw value outside its points extends the interpolation
+    /// of the segment at that end (`--resolve-open
+    /// spline-extrapolate:end-segment`); when this and `clamp` are both
+    /// false, such a value fails with `Calibration`.
     pub extrapolate: bool,
+    /// Whether a raw value outside its points takes the calibrated value
+    /// of the nearer end point (`--resolve-open
+    /// spline-extrapolate:clamp`); `extrapolate` is then false.
+    pub clamp: bool,
     /// The order of the segment from each point, when they differ.
     pub orders: Vec<i64>,
 }
-value_record!(Spline, "Spline", [points, order, extrapolate, orders]);
+value_record!(
+    Spline,
+    "Spline",
+    [points, order, extrapolate, clamp, orders]
+);
 
 impl Spline {
     /// Says whether the spline can be inverted for encoding.
@@ -1907,6 +1918,18 @@ impl Spline {
         }
         let mut w = self.points.windows(2);
         w.clone().all(|p| p[0].1 < p[1].1) || w.all(|p| p[0].1 > p[1].1)
+    }
+
+    /// Gives the raw values a value is clamped to before the spline is
+    /// evaluated, under `--resolve-open spline-extrapolate:clamp`.
+    ///
+    /// # Returns
+    ///
+    /// The first and last points' raw values, or `None` if the spline
+    /// doesn't clamp.
+    pub fn clamp_range(&self) -> Option<(f64, f64)> {
+        let (first, last) = (self.points.first()?, self.points.last()?);
+        self.clamp.then_some((first.0, last.0))
     }
 }
 
@@ -2033,8 +2056,20 @@ pub struct ContextCal {
     pub default: Option<Box<Calibrator>>,
     /// Whether the cases are bound to a packet's values.
     pub bound: bool,
+    /// Whether a value no case holds for fails with `Calibration`, as
+    /// `--resolve-open context-no-match:runtime-error` asks where the
+    /// document gives no default (undefined 94); `default` is then
+    /// `None`.
+    pub refuse_unmatched: bool,
+    /// Whether the document gives no DefaultCalibrator, though `default`
+    /// may hold one made for a time's scale and offset.
+    pub no_default: bool,
 }
-value_record!(ContextCal, "ContextCal", [cases, default, bound]);
+value_record!(
+    ContextCal,
+    "ContextCal",
+    [cases, default, bound, refuse_unmatched, no_default]
+);
 
 /// A command calibrator read as the Element Description reads it
 /// (`--resolve-open command-calibrator:direct`): its curve gives the raw
@@ -2170,6 +2205,17 @@ pub struct VType {
     /// Whether it is a relative time, whose value is seconds. Not in the
     /// dump: `doc` already says so.
     pub relative_time: bool,
+    /// Whether it is a boolean whose engineering value is the text of
+    /// its `one_string` or `zero_string`, as `--resolve-open
+    /// boolean-value:string` asks (ambiguous 22), rather than true or
+    /// false. Not in the dump: the mission's resolutions say so.
+    pub bool_text: bool,
+    /// Whether it is a boolean held in an integer of more than one bit
+    /// whose raw values other than 0 and 1 the run-time codec keeps, as
+    /// `--resolve-open unlisted-enum:accept` asks (undefined 13): such a
+    /// value is that integer, decoded and encoded unchanged. Not in the
+    /// dump: the mission's resolutions say so.
+    pub bool_raw: bool,
 }
 value_record!(
     VType,
@@ -2233,6 +2279,8 @@ impl VType {
             pattern: None,
             absolute_time: false,
             relative_time: false,
+            bool_text: false,
+            bool_raw: false,
         }
     }
 
