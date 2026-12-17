@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Algorithms whose output parameters' raw and engineering values
+     differ, which the readings of the resolve-open issue algorithm-output-value
+     (undefined 100) take the value an algorithm computes as: an
+     integer and floats with calibrators, and an enumeration. The Makefile
+     generates its Rust under algorithm-output:typed and
+     algorithm-output:double, with algorithm-output-value:raw and
+     algorithm-output-value:engineering, for
+     rust/tests/algorithm_output_value.rs to run; that test generates its C
+     and Python too.
+
+     Packet P holds X, a byte. AoCal, X / 4, is of a 16-bit unsigned
+     integer type held in a byte, calibrated 10 + 2x; AoMode, X / 4, of an
+     enumeration with OFF for 0 and ON for 1 to 2; AoCtx, X / 2, of a float
+     calibrated 3x, or 1000 + x where X is 10; AoSpline, X, of a float
+     calibrated by a spline from (0, 0) to (4, 40); and AoPlain, X - 1, of
+     an uncalibrated byte. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="Cal" sizeInBits="16" signed="false">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="10" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
+      <EnumeratedParameterType name="Mode">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="OFF"/>
+          <Enumeration value="1" maxValue="2" label="ON"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+      <FloatParameterType name="Ctx" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="3" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+          <ContextCalibratorList>
+            <ContextCalibrator>
+              <ContextMatch>
+                <Comparison parameterRef="X" value="10"/>
+              </ContextMatch>
+              <Calibrator>
+                <PolynomialCalibrator>
+                  <Term coefficient="1000" exponent="0"/>
+                  <Term coefficient="1" exponent="1"/>
+                </PolynomialCalibrator>
+              </Calibrator>
+            </ContextCalibrator>
+          </ContextCalibratorList>
+        </FloatDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="Spl" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <SplineCalibrator>
+              <SplinePoint raw="0" calibrated="0"/>
+              <SplinePoint raw="4" calibrated="40"/>
+            </SplineCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </FloatParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="AoCal" parameterTypeRef="Cal"/>
+      <Parameter name="AoMode" parameterTypeRef="Mode"/>
+      <Parameter name="AoCtx" parameterTypeRef="Ctx"/>
+      <Parameter name="AoSpline" parameterTypeRef="Spl"/>
+      <Parameter name="AoPlain" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+    <AlgorithmSet>
+      <MathAlgorithm name="MakeCal">
+        <MathOperation outputParameterRef="AoCal">
+          <ParameterInstanceRefOperand parameterRef="X"/>
+          <ValueOperand>4</ValueOperand>
+          <Operator>/</Operator>
+          <TriggerSet>
+            <OnParameterUpdateTrigger parameterRef="X"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+      <MathAlgorithm name="MakeMode">
+        <MathOperation outputParameterRef="AoMode">
+          <ParameterInstanceRefOperand parameterRef="X"/>
+          <ValueOperand>4</ValueOperand>
+          <Operator>/</Operator>
+          <TriggerSet>
+            <OnParameterUpdateTrigger parameterRef="X"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+      <MathAlgorithm name="MakeCtx">
+        <MathOperation outputParameterRef="AoCtx">
+          <ParameterInstanceRefOperand parameterRef="X"/>
+          <ValueOperand>2</ValueOperand>
+          <Operator>/</Operator>
+          <TriggerSet>
+            <OnParameterUpdateTrigger parameterRef="X"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+      <MathAlgorithm name="MakeSpline">
+        <MathOperation outputParameterRef="AoSpline">
+          <ParameterInstanceRefOperand parameterRef="X"/>
+          <TriggerSet>
+            <OnParameterUpdateTrigger parameterRef="X"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+      <MathAlgorithm name="MakePlain">
+        <MathOperation outputParameterRef="AoPlain">
+          <ParameterInstanceRefOperand parameterRef="X"/>
+          <ValueOperand>1</ValueOperand>
+          <Operator>-</Operator>
+          <TriggerSet>
+            <OnParameterUpdateTrigger parameterRef="X"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+    </AlgorithmSet>
+  </TelemetryMetaData>
+</SpaceSystem>

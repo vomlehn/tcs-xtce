@@ -203,10 +203,26 @@ AO       := tests/mission/algorithm-output.xtce
 # Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34),
 # and its booleans true or false (ambiguous 22).
 AO_RES   := algorithm-output:typed,valid-range:runtime-error
-AO_RES   := $(AO_RES),boolean-value:boolean
+AO_RES   := $(AO_RES),boolean-value:boolean,algorithm-output-value:raw
 AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
             rust/tests/mission/algorithm_output_half_away.rs \
             rust/tests/mission/algorithm_output_half_even.rs
+# A mission whose algorithms' outputs are of types whose raw and
+# engineering values differ: a calibrated integer, calibrated floats and an
+# enumeration (undefined 100). Its Rust is generated with --resolve-open
+# algorithm-output-value:raw under algorithm-output:typed and
+# algorithm-output:double, and with algorithm-output-value:engineering
+# under algorithm-output:double, for rust/tests/algorithm_output_value.rs
+# to run; that test generates its C and Python itself.
+AOV      := tests/mission/algorithm-output-value.xtce
+AOV_RES  := calibrated-rounding:half-away
+AOV_TYPED  := algorithm-output:typed
+AOV_DOUBLE := algorithm-output:double
+AOV_RAW  := algorithm-output-value:raw
+AOV_ENG  := algorithm-output-value:engineering
+AOV_GEN  := rust/tests/mission/algorithm_output_value_typed_raw.rs \
+            rust/tests/mission/algorithm_output_value_double_raw.rs \
+            rust/tests/mission/algorithm_output_value_double_eng.rs
 # The Green Book's pattern with dynamic secondary header matching, read
 # with --resolve-open dynamic-match:overlay and derived-match:first. Its
 # C and Python are generated in rust/tests/dynamic_overlay.rs.
@@ -260,7 +276,7 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN) \
+          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
           $(SPAN_GEN) $(TW_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
@@ -367,6 +383,18 @@ $(AO_GEN) &: $(AO) $(TCS_XTCE)
 		--resolve-open $(AO_RES),calibrated-rounding:half-even
 	@touch $(AO_GEN)
 
+$(AOV_GEN) &: $(AOV) $(TCS_XTCE)
+	$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+		rust/tests/mission/algorithm_output_value_typed_raw.rs \
+		--lang rust --resolve-open $(AOV_RES),$(AOV_TYPED),$(AOV_RAW)
+	$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+		rust/tests/mission/algorithm_output_value_double_raw.rs \
+		--lang rust --resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_RAW)
+	$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+		rust/tests/mission/algorithm_output_value_double_eng.rs \
+		--lang rust --resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_ENG)
+	@touch $(AOV_GEN)
+
 $(OVER_GEN): $(OVER) $(TCS_XTCE)
 	$(TCS_XTCE) $(OVER) --source-name $(OVER) $@ --lang rust \
 		--resolve-open $(OVER_RES)
@@ -392,13 +420,13 @@ $(TW_GEN) &: $(TW) $(TCS_XTCE)
 
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(OVER_GEN) $(SPAN_GEN) $(TW_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
@@ -832,7 +860,7 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN) \
+           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
            $(SPAN_GEN) $(TW_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
