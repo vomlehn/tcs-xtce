@@ -1375,10 +1375,11 @@ pub fn round_all(reading: &str) -> Option<crate::packet::Rounding> {
 ///
 /// # Returns
 ///
-/// The rounding: `all`, or else half up through a calibrator, negatives
-/// made 0 for an unsigned integer, as Yamcs's `NumericCalibratorProc`
-/// does, and towards zero without one, as its `ArgumentTypeProcessor`
-/// does.
+/// The rounding: `all`, or else half up through a calibrator, a decoded
+/// value that rounds below 0 made 0 for an unsigned integer type, as
+/// Yamcs's `NumericCalibratorProc` does (a raw value encoded that rounds
+/// below 0 is out of range for an unsigned encoding), and towards zero
+/// without one, as its `ArgumentTypeProcessor` does.
 pub fn rounding(
     all: Option<crate::packet::Rounding>,
     calibrated: bool,

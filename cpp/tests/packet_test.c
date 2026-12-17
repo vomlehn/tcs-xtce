@@ -212,9 +212,9 @@ static int run_orders(void) {
 
 /** Checks the runtime's four ways of rounding a value to an integer,
  * which --resolve-open calibrated-rounding chooses among: half away from zero;
- * half up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
- * do; towards zero, as a Java or C cast does; and half to even, IEEE 754's
- * default. */
+ * half up, with a decoded value below 0 made 0 for an unsigned integer, as
+ * Yamcs's calibrators do, and an encoded one out of range; towards zero, as
+ * a Java or C cast does; and half to even, IEEE 754's default. */
 static void test_rounding(void) {
 	double v = 0;
 	uint64_t raw = 0;
@@ -243,8 +243,15 @@ static void test_rounding(void) {
 	CHECK(xtce_pk_round_to_int(-2.5, -128, 128, XTCE_PK_ROUND_HALF_UP,
 				   "x", &err, &v) == 0 &&
 	      v == -2);
-	/* Into an unsigned encoding. */
+	/* Into an unsigned encoding: out of range half up too, never 0,
+	 * where it rounds below 0; 0 where it rounds to 0. */
 	CHECK(xtce_pk_double_to_int(-3.7, 8, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.6, 16, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.3, 16, XTCE_PK_UNSIGNED,
 				    XTCE_PK_ROUND_HALF_UP, "x", &err,
 				    &raw) == 0 &&
 	      raw == 0);
