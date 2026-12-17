@@ -3082,6 +3082,10 @@ fn holds(op: &str, o: Option<std::cmp::Ordering>) -> bool {
 ///
 /// How the value compares with it.
 fn cmp_lit(v: &Val, vt: &VType, lit: &Lit) -> Option<std::cmp::Ordering> {
+    // No arm takes Val::RawInt or Val::RawU128, a raw value the program
+    // set, and none needs to: a comparison of a raw value reads the raw
+    // value encoding keeps, which kept_raw has made an Int (or a wide
+    // Big), and one of the engineering value reads it through eng_view.
     match (v, lit) {
         (Val::Big(a) | Val::RawBig(a), Lit::Int(b)) => {
             Some(crate::dynxtce::wide::cmp_big(a, b))
