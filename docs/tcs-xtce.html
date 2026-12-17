@@ -2128,7 +2128,7 @@ if bytes are left over</td>
 <tt class="docutils literal">tcsxtce.packet.PacketError</tt> (a Python <tt class="docutils literal">ValueError</tt>). In C and C++
 they are the code a function returns, plus the <tt class="docutils literal">xtce_pk_error</tt> it
 fills in: <tt class="docutils literal">code</tt>, the <tt class="docutils literal">field</tt> involved and, for <tt class="docutils literal">Mismatch</tt>, the
-criterion in <tt class="docutils literal">detail</tt>, or for <tt class="docutils literal">Excluded</tt>, the include condition.
+criterion in <tt class="docutils literal">detail</tt>, or for <tt class="docutils literal">Excluded</tt>, why the field is left out.
 Each error carries a <em>kind</em> that is the same in every language:
 <tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
@@ -2231,9 +2231,10 @@ of a parameter they both hold (<tt class="docutils literal">XTCE_PK_BAD_OVERLAY<
 </tr>
 <tr><td><tt class="docutils literal">Excluded</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">excluded-value:runtime-error</span></tt>, the default,
-encoding is given a value for a field whose include condition
-doesn't hold, so its entry is left out of the packet and the value
-would be lost (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>; <tt class="docutils literal">XTCE_PK_EXCLUDED</tt>, 21, in C)</td>
+encoding is given a value for a field that is left out of the
+packet, as its include condition doesn't hold or another
+alternative was chosen, so that the value would be lost
+(<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>; <tt class="docutils literal">XTCE_PK_EXCLUDED</tt>, 21, in C)</td>
 </tr>
 </tbody>
 </table>
@@ -7120,8 +7121,8 @@ packet or command is encoded, an entry whose <tt class="docutils literal">Includ
 doesn't hold is left out, and so is every entry inside it, such as
 those of a container it includes. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">excluded-value:runtime-error</span></tt>, the default, encoding fails with
-<tt class="docutils literal">Excluded</tt> (<tt class="docutils literal">XTCE_PK_EXCLUDED</tt> in C), naming the field and the
-condition, if a value is given for a field of such an entry: in the
+<tt class="docutils literal">Excluded</tt> (<tt class="docutils literal">XTCE_PK_EXCLUDED</tt> in C), naming the field and why
+it is left out, if a value is given for a field of such an entry: in the
 generated Rust and Python, a field that isn't <tt class="docutils literal">None</tt>; in the
 generated C, one whose <tt class="docutils literal">has_</tt> flag is set; in the run-time codec, a
 slot the program set, not one unpacking filled. Under
@@ -7131,10 +7132,24 @@ the packet fixes, and a checksum field are never a value given. With
 <tt class="docutils literal">flag</tt> 0 and <tt class="docutils literal">extra</tt> included only where <tt class="docutils literal">flag</tt> is 1, <tt class="docutils literal">extra</tt>
 given 0xAA makes encoding fail under one, and gives <tt class="docutils literal">flag</tt> and what
 follows it under the other. Both readings are tcs-xtce's own, applied
-alike in the generated Rust, C and Python and in the run-time codec.
-The choices of an <tt class="docutils literal">IndirectParameterRefEntry</tt> and the containers
-derived from an abstract one that a container includes aren't
-<tt class="docutils literal">IncludeCondition</tt> entries, and this doesn't apply to them.</p>
+alike in the generated Rust, C and Python and in the run-time codec.</p>
+<p>The same holds for two other constructs that leave out a value
+given, though they aren't <tt class="docutils literal">IncludeCondition</tt> entries: the
+parameters an <tt class="docutils literal">IndirectParameterRefEntry</tt> can hold but its
+selecting value didn't choose, and the entries of the containers
+derived from an abstract one that a container includes but that
+weren't chosen, as <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> or <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>
+chooses them. <tt class="docutils literal">Excluded</tt> then says which selecting value chose
+which parameter, or which container was chosen instead, or that none
+was. Only a value that ends up nowhere in the packet is refused: the
+entries of the abstract container itself are always written, and a
+value that is also written where an alternative taken holds it, or
+outside the group, isn't refused. In the generated code each entry is
+a field of its own, so this happens only in the run-time codec, where
+the entries of one parameter in containers laid over one another
+(<tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>) share its slots; there, another entry of
+one parameter in the packet has no slots of its own, and so is a
+field of its own as well.</p>
 <p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">excluded-value</span></tt> has no
 <tt class="docutils literal">reject</tt>, an exception the user approved to the rule that the most
 restrictive reading is the default: only a value a program gives
@@ -10558,11 +10573,14 @@ with no values.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">excluded-value</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
-<td>Encoding fails with <tt class="docutils literal">Excluded</tt> if a value is given for a field of
-an entry whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold, which is left out
-of the packet (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>). There is no <tt class="docutils literal">reject</tt>, as only
-such a value relies on the point (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>).
-Source: tcs-xtce's own.</td>
+<td>Encoding fails with <tt class="docutils literal">Excluded</tt> if a value is given for a field
+that is left out of the packet: one of an entry whose
+<tt class="docutils literal">IncludeCondition</tt> doesn't hold, a parameter an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> didn't choose, or an entry of a
+container derived from an included abstract one that wasn't
+chosen (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>). There is no <tt class="docutils literal">reject</tt>, as only such a
+value relies on the point (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>). Source:
+tcs-xtce's own.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">ignore</tt></td>

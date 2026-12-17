@@ -21,7 +21,6 @@ use super::layout::{
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, AlgorithmDef, Bin, Compiler, Included, Table};
 use crate::dump::{Mut, Shared};
-use crate::model::Choice;
 use crate::model::InitialFill;
 use crate::model::Issue;
 use crate::model::Lit;
@@ -34,6 +33,7 @@ use crate::model::{
     PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
     TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
+use crate::model::{Alt, Choice};
 use crate::names::{snake, Namer};
 
 /// One segment of a value an entry list holds in segments: the segment,
@@ -782,6 +782,7 @@ impl<'a> Compiler<'a> {
                         items: out,
                         group: 0,
                         choice: Choice::Exclusive,
+                        alt: Alt::Entry,
                     }));
                 }
             }
@@ -1065,6 +1066,10 @@ impl<'a> Compiler<'a> {
                 items,
                 group,
                 choice,
+                alt: Alt::Container {
+                    base: qname(base),
+                    container: qname(&k),
+                },
             }));
         }
         Ok(out)
@@ -1949,6 +1954,10 @@ impl<'a> Compiler<'a> {
                         })],
                         group,
                         choice: Choice::Exclusive,
+                        alt: Alt::Parameter {
+                            selector: pkey.clone(),
+                            parameter: qname(key),
+                        },
                     }));
                     continue;
                 }
@@ -1964,6 +1973,10 @@ impl<'a> Compiler<'a> {
                 })],
                 group,
                 choice: Choice::Exclusive,
+                alt: Alt::Parameter {
+                    selector: pkey.clone(),
+                    parameter: qname(key),
+                },
             }));
             chosen.push(lc);
         }

@@ -21,13 +21,13 @@ use super::layout::check_aligned;
 use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
-use crate::model::Choice;
 use crate::model::Records;
 use crate::model::{
     invalid, unsupported, walk, Cond, Count, Criterion, DynSize, Fixed, Item,
     Key, Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
     MAX_FIELD_BITS,
 };
+use crate::model::{Alt, Choice};
 
 /// The arguments visible in a meta-command: each one's name, with the key
 /// of the meta-command that has it and its definition.
@@ -1643,6 +1643,7 @@ impl<'a> Compiler<'a> {
                         items: out,
                         group: 0,
                         choice: Choice::Exclusive,
+                        alt: Alt::Entry,
                     }));
                 }
             }

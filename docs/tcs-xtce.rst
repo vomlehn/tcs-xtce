@@ -1708,7 +1708,7 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 ``tcsxtce.packet.PacketError`` (a Python ``ValueError``). In C and C++
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
-criterion in ``detail``, or for ``Excluded``, the include condition.
+criterion in ``detail``, or for ``Excluded``, why the field is left out.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -1790,9 +1790,10 @@ formats the message.
        of a parameter they both hold (``XTCE_PK_BAD_OVERLAY``, 20, in C)
    * - ``Excluded``
      - With ``--resolve-open excluded-value:runtime-error``, the default,
-       encoding is given a value for a field whose include condition
-       doesn't hold, so its entry is left out of the packet and the value
-       would be lost (`undefined 97`_; ``XTCE_PK_EXCLUDED``, 21, in C)
+       encoding is given a value for a field that is left out of the
+       packet, as its include condition doesn't hold or another
+       alternative was chosen, so that the value would be lost
+       (`undefined 97`_; ``XTCE_PK_EXCLUDED``, 21, in C)
 
 
 Canonical text
@@ -6925,8 +6926,8 @@ Containers and streams
     doesn't hold is left out, and so is every entry inside it, such as
     those of a container it includes. Under ``--resolve-open
     excluded-value:runtime-error``, the default, encoding fails with
-    ``Excluded`` (``XTCE_PK_EXCLUDED`` in C), naming the field and the
-    condition, if a value is given for a field of such an entry: in the
+    ``Excluded`` (``XTCE_PK_EXCLUDED`` in C), naming the field and why
+    it is left out, if a value is given for a field of such an entry: in the
     generated Rust and Python, a field that isn't ``None``; in the
     generated C, one whose ``has_`` flag is set; in the run-time codec, a
     slot the program set, not one unpacking filled. Under
@@ -6937,9 +6938,24 @@ Containers and streams
     given 0xAA makes encoding fail under one, and gives ``flag`` and what
     follows it under the other. Both readings are tcs-xtce's own, applied
     alike in the generated Rust, C and Python and in the run-time codec.
-    The choices of an ``IndirectParameterRefEntry`` and the containers
-    derived from an abstract one that a container includes aren't
-    ``IncludeCondition`` entries, and this doesn't apply to them.
+
+    The same holds for two other constructs that leave out a value
+    given, though they aren't ``IncludeCondition`` entries: the
+    parameters an ``IndirectParameterRefEntry`` can hold but its
+    selecting value didn't choose, and the entries of the containers
+    derived from an abstract one that a container includes but that
+    weren't chosen, as ``dynamic-match:first`` or ``dynamic-match:overlay``
+    chooses them. ``Excluded`` then says which selecting value chose
+    which parameter, or which container was chosen instead, or that none
+    was. Only a value that ends up nowhere in the packet is refused: the
+    entries of the abstract container itself are always written, and a
+    value that is also written where an alternative taken holds it, or
+    outside the group, isn't refused. In the generated code each entry is
+    a field of its own, so this happens only in the run-time codec, where
+    the entries of one parameter in containers laid over one another
+    (``dynamic-match:overlay``) share its slots; there, another entry of
+    one parameter in the packet has no slots of its own, and so is a
+    field of its own as well.
 
     Refusing the document isn't offered, so ``excluded-value`` has no
     ``reject``, an exception the user approved to the rule that the most
@@ -10583,11 +10599,14 @@ The issues, each with its resolutions, the default first:
        with no values.
    * - ``excluded-value``
      - ``runtime-error``
-     - Encoding fails with ``Excluded`` if a value is given for a field of
-       an entry whose ``IncludeCondition`` doesn't hold, which is left out
-       of the packet (`undefined 97`_). There is no ``reject``, as only
-       such a value relies on the point (see `reading-undefined-97`_).
-       Source: tcs-xtce's own.
+     - Encoding fails with ``Excluded`` if a value is given for a field
+       that is left out of the packet: one of an entry whose
+       ``IncludeCondition`` doesn't hold, a parameter an
+       ``IndirectParameterRefEntry`` didn't choose, or an entry of a
+       container derived from an included abstract one that wasn't
+       chosen (`undefined 97`_). There is no ``reject``, as only such a
+       value relies on the point (see `reading-undefined-97`_). Source:
+       tcs-xtce's own.
    * -
      - ``ignore``
      - Such a value is dropped, and the packet is written without it.

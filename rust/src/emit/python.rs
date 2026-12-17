@@ -5057,9 +5057,24 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
             .collect();
+        let arm = c.choice.as_ref().filter(|a| a.checked);
+        let arm = arm.filter(|_| refuses_excluded(cx.m));
+        if let Some(a) = arm.filter(|a| a.index == 0) {
+            // The alternatives taken, for the check after the last.
+            self.e.line(
+                &format!("{} = [False] * {}", a.taken(), a.count),
+                at.depth,
+            );
+        }
         self.e.line(&format!("if {}:", and(&t)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = True")) {
             self.e.line(&x, at.depth + 1);
+        }
+        if let Some(a) = arm {
+            self.e.line(
+                &format!("{}[{}] = True", a.taken(), a.index),
+                at.depth + 1,
+            );
         }
         if let Some(o) = o {
             let w = pstr(at.where_);
@@ -5093,19 +5108,58 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
                 );
             }
         }
-        let Some(o) = Alternative::overlaid(c.alternative) else {
-            return;
-        };
-        let w = pstr(at.where_);
-        self.e.line(
-            &format!(
-                "{1} = w.overlay_close({0}, {1}, {2}, {w})",
-                o.start, o.far, o.saved
-            ),
-            at.depth + 1,
-        );
-        if o.last {
-            self.e.line(&format!("w.seek({}, 0, {w})", o.far), at.depth);
+        if let Some(o) = Alternative::overlaid(c.alternative) {
+            let w = pstr(at.where_);
+            self.e.line(
+                &format!(
+                    "{1} = w.overlay_close({0}, {1}, {2}, {w})",
+                    o.start, o.far, o.saved
+                ),
+                at.depth + 1,
+            );
+            if o.last {
+                self.e.line(&format!("w.seek({}, 0, {w})", o.far), at.depth);
+            }
+        }
+        let check =
+            c.choice.as_ref().and_then(|a| Some((a, a.check.as_ref()?)));
+        if let Some((a, k)) = check.filter(|_| refuses_excluded(cx.m)) {
+            // A value given that the group leaves out (undefined 97): why,
+            // by the first alternative taken, the last for none.
+            let (taken, why, d) = (a.taken(), a.why(), at.depth);
+            self.e.line(
+                &format!(
+                    "{why} = next((k for k, t in enumerate({taken}) if t), {})",
+                    a.count
+                ),
+                d,
+            );
+            self.e.line(&format!("{why} = ("), d);
+            for r in &k.reasons {
+                self.e.line(&format!("{},", pstr(r)), d + 1);
+            }
+            self.e.line(&format!(")[{why}]"), d);
+            for (lc, holding) in &k.values {
+                let x = match self.copied.get(lc) {
+                    Some(x) => x.clone(),
+                    None => cx.place(self.n, lc, self.names),
+                };
+                let t: Vec<String> = holding
+                    .iter()
+                    .map(|h| format!("not {taken}[{h}]"))
+                    .collect();
+                self.e.line(
+                    &format!("if {x} is not None and {}:", t.join(" and ")),
+                    d,
+                );
+                self.e.line(
+                    &format!(
+                        "raise pk.PacketError(\"Excluded\", {}, {why})",
+                        pstr(&cx.local(lc).name)
+                    ),
+                    d + 1,
+                );
+            }
         }
     }
 
