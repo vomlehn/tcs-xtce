@@ -1013,9 +1013,10 @@ static void run_name_scope(void)
 	}
 }
 
-/** Sets a negative value of an unsigned calibrated integer type, which is
- * refused when it is set, saying the slot, the value, the range and why,
- * rather than encoded as a raw value that decodes to another value. */
+/** Sets a negative value of an unsigned calibrated integer type, and 300
+ * for an uncalibrated 8-bit one, each refused when it is set, saying the
+ * slot, the value, the range and why: rather than encoded as a raw value
+ * that decodes to another value, or refused only when packed. */
 static void run_range(void)
 {
 	static const char doc[] =
@@ -1028,8 +1029,12 @@ static void run_range(void)
 		"<Term coefficient=\"1\" exponent=\"1\"/>"
 		"</PolynomialCalibrator></DefaultCalibrator>"
 		"</IntegerDataEncoding></IntegerParameterType>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>"
 		"</ParameterTypeSet><ParameterSet>"
 		"<Parameter name=\"X\" parameterTypeRef=\"I\"/>"
+		"<Parameter name=\"Y\" parameterTypeRef=\"U8\"/>"
 		"</ParameterSet></TelemetryMetaData></SpaceSystem>";
 	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
@@ -1054,7 +1059,8 @@ static void run_range(void)
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
 	check(r.status == XTCE_DYN_STATUS_SET
 	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
-	      && r.packet == 0 && r.got_kind == XTCE_DYN_GOT_INT
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED_TYPE
+	      && r.got_kind == XTCE_DYN_GOT_INT
 	      && r.got_i == -1
 	      && strstr(msg, "/Sat/X: -1 is negative, but its type is "
 			"unsigned: an unsigned 8-bit integer") == msg
@@ -1062,6 +1068,21 @@ static void run_range(void)
 	      msg);
 	d = xtce_dyn_int_datum(0);
 	ok(xtce_dyn_store_set(m, store, slot, &d), m, "0 is in range");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Y", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/Y");
+	d = xtce_dyn_int_datum(300);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE && r.n == 8
+	      && r.packet == XTCE_DYN_RANGE_UNSIGNED && r.got_i == 300
+	      && strstr(msg, "/Sat/Y: 300 is more than its encoding "
+			"holds") == msg
+	      && strstr(msg, "holds 0 to 255") != NULL,
+	      msg);
+	d = xtce_dyn_int_datum(255);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "255 is in range");
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
 }

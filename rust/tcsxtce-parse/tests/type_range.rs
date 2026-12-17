@@ -123,3 +123,67 @@ fn a_value_out_of_range_is_refused_by_encode_too() {
     let got = m.encode(&t, &[Datum::Int(-1)], &mut space, &mut out);
     assert!(matches!(got, Err(SetError::Range { .. })), "{got:?}");
 }
+
+/// A mission whose parameter X is an uncalibrated integer type held in
+/// an IntegerDataEncoding.
+///
+/// # Arguments
+///
+/// * `encoding` - The encoding's `encoding` attribute.
+/// * `bits`     - Its `sizeInBits`.
+///
+/// # Returns
+///
+/// The document.
+fn plain(encoding: &str, bits: u32) -> String {
+    typed(
+        &format!(
+            r#"<IntegerParameterType name="I" sizeInBits="64">
+                 <IntegerDataEncoding sizeInBits="{bits}"
+                   encoding="{encoding}"/>
+               </IntegerParameterType>"#
+        ),
+        "I",
+    )
+}
+
+#[test]
+fn a_value_its_encoding_does_not_hold_is_refused_when_set() {
+    // Each encoding's smallest and largest values, and those just past.
+    for (encoding, bits, lo, hi, says) in [
+        ("unsigned", 8, 0, 255, "0 to 255"),
+        ("twosComplement", 8, -128, 127, "-128 to 127"),
+        ("signMagnitude", 8, -127, 127, "-127 to 127"),
+        ("onesComplement", 8, -127, 127, "-127 to 127"),
+        ("BCD", 16, 0, 99, "0 to 99"),
+        ("packedBCD", 8, 0, 99, "0 to 99"),
+    ] {
+        let m = runtime(&plain(encoding, bits), "");
+        let x = m.parameter(m.top(), "/Sat/X").unwrap();
+        for v in [lo - 1, hi + 1] {
+            let e = m.store().set(x, Datum::Int(v)).unwrap_err();
+            assert!(matches!(e, SetError::Range { .. }), "{encoding}: {e:?}");
+            let said = m.describe_set(&e, x);
+            assert!(said.starts_with(&format!("/Sat/X: {v} is ")), "{said}");
+            assert!(said.contains(says), "{encoding}: {said}");
+            assert!(
+                said.contains(&format!(r#"encoding="{encoding}""#)),
+                "{said}"
+            );
+        }
+        for v in [lo, hi] {
+            let b = encoded(&m, Datum::Int(v)).unwrap();
+            assert_eq!(decoded(&m, &b), Ok(format!("Int({v})")), "{encoding}");
+        }
+    }
+}
+
+#[test]
+fn a_value_past_64_bits_is_refused_not_cut_short() {
+    // An i128 given for a 64-bit field is refused, not cut to its low 64
+    // bits.
+    let m = runtime(&plain("unsigned", 64), "");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let e = m.store().set(x, Datum::Int((1 << 64) + 5)).unwrap_err();
+    assert!(matches!(e, SetError::Range { .. }), "{e:?}");
+}

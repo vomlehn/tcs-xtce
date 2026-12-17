@@ -831,19 +831,153 @@ pub enum SetError {
     },
     /// The runtime couldn't encode the value, and why.
     Encode(PacketError),
-    /// An integer is outside the values its type holds by the type's own
-    /// `sizeInBits` and `signed` attributes: a calibrated integer type,
-    /// whose engineering value they limit rather than its encoding's, or
-    /// one held as text. Such a value would be encoded as a raw value
-    /// that decodes to another value, or not at all.
+    /// An integer is outside the values its slot holds: a calibrated
+    /// integer type's, or one held as text's, by the type's own
+    /// `sizeInBits` and `signed`, or an uncalibrated integer type's by its
+    /// IntegerDataEncoding. Such a value would be encoded as a raw value
+    /// that decodes to another value, or refused only when packed.
     Range {
         /// The value given.
         given: WideInt,
-        /// The type's `sizeInBits`.
+        /// The type's `sizeInBits`, or the encoding's.
         bits: u32,
-        /// The type's `signed`.
-        signed: bool,
+        /// What limits the value.
+        of: RangeOf,
     },
+}
+
+/// What limits the values a [`SetError::Range`] is about, in the order
+/// the C bridge numbers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RangeOf {
+    /// A calibrated integer type, or one held as text, with
+    /// `signed="false"`.
+    UnsignedType,
+    /// Such a type with `signed="true"`, XTCE's default.
+    SignedType,
+    /// An `unsigned` IntegerDataEncoding.
+    Unsigned,
+    /// A `twosComplement` IntegerDataEncoding.
+    TwosComplement,
+    /// A `signMagnitude` IntegerDataEncoding.
+    SignMagnitude,
+    /// A `onesComplement` IntegerDataEncoding.
+    OnesComplement,
+    /// A `BCD` IntegerDataEncoding: a decimal digit in each byte, and one
+    /// in a leading 4 bits.
+    Bcd,
+    /// A `packedBCD` IntegerDataEncoding: a decimal digit in each 4 bits.
+    PackedBcd,
+}
+
+impl RangeOf {
+    /// Every kind, in the order the C bridge numbers them.
+    pub const ALL: [RangeOf; 8] = [
+        RangeOf::UnsignedType,
+        RangeOf::SignedType,
+        RangeOf::Unsigned,
+        RangeOf::TwosComplement,
+        RangeOf::SignMagnitude,
+        RangeOf::OnesComplement,
+        RangeOf::Bcd,
+        RangeOf::PackedBcd,
+    ];
+
+    /// Gives the values a slot of this kind and size holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The type's or encoding's size in bits, 1 to 128.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value, 0 or less, and the largest, 0 or more.
+    pub fn limits(self, bits: u32) -> (i128, u128) {
+        let bits = bits.clamp(1, 128);
+        // 2^(bits - 1) - 1: the largest value of a signed encoding.
+        let half = u128::MAX.checked_shr(129 - bits).unwrap_or(0);
+        let digits = match self {
+            RangeOf::Bcd => bits / 8 + u32::from(bits % 8 == 4),
+            RangeOf::PackedBcd => bits / 4,
+            _ => 0,
+        };
+        match self {
+            RangeOf::UnsignedType | RangeOf::Unsigned => {
+                (0, u128::MAX >> (128 - bits))
+            }
+            RangeOf::SignedType | RangeOf::TwosComplement => {
+                (-(half as i128) - 1, half)
+            }
+            RangeOf::SignMagnitude | RangeOf::OnesComplement => {
+                (-(half as i128), half)
+            }
+            RangeOf::Bcd | RangeOf::PackedBcd => {
+                (0, 10u128.saturating_pow(digits) - 1)
+            }
+        }
+    }
+
+    /// Says whether the limit is the type's own, not its encoding's.
+    ///
+    /// # Returns
+    ///
+    /// True for a calibrated integer type or one held as text.
+    pub fn of_type(self) -> bool {
+        matches!(self, RangeOf::UnsignedType | RangeOf::SignedType)
+    }
+
+    /// Gives the limit's kind of a slot's type.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The slot's type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for a type whose integers no such
+    /// limit holds, such as one with a float encoding.
+    fn of(vt: &VType) -> Option<(RangeOf, u32)> {
+        if vt.kind != "int" {
+            return None;
+        }
+        let (of, bits) = match (vt.eng, &vt.enc) {
+            (Some((bits, false)), _) => (RangeOf::UnsignedType, bits),
+            (Some((bits, true)), _) => (RangeOf::SignedType, bits),
+            (None, Encoding::Int(e)) => (
+                match e.encoding.as_str() {
+                    "unsigned" => RangeOf::Unsigned,
+                    "twosComplement" => RangeOf::TwosComplement,
+                    "signMagnitude" => RangeOf::SignMagnitude,
+                    "onesComplement" => RangeOf::OnesComplement,
+                    "BCD" => RangeOf::Bcd,
+                    "packedBCD" => RangeOf::PackedBcd,
+                    _ => return None,
+                },
+                e.bits,
+            ),
+            _ => return None,
+        };
+        Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the words that name the limit, as XTCE writes it.
+    ///
+    /// # Returns
+    ///
+    /// The name: the type's `signed`, or the encoding's `encoding`.
+    fn xtce(self) -> &'static str {
+        match self {
+            RangeOf::UnsignedType => "signed=\"false\"",
+            RangeOf::SignedType => "signed=\"true\"",
+            RangeOf::Unsigned => "encoding=\"unsigned\"",
+            RangeOf::TwosComplement => "encoding=\"twosComplement\"",
+            RangeOf::SignMagnitude => "encoding=\"signMagnitude\"",
+            RangeOf::OnesComplement => "encoding=\"onesComplement\"",
+            RangeOf::Bcd => "encoding=\"BCD\"",
+            RangeOf::PackedBcd => "encoding=\"packedBCD\"",
+        }
+    }
 }
 
 impl SetError {
@@ -881,24 +1015,22 @@ impl fmt::Display for SetError {
                 write!(f, "the value needs {need} bytes")
             }
             SetError::Encode(e) => write!(f, "can't encode the value: {e}"),
-            SetError::Range {
-                given,
-                bits,
-                signed,
-            } => write_range(f, given, *bits, *signed),
+            SetError::Range { given, bits, of } => {
+                write_range(f, given, *bits, *of)
+            }
         }
     }
 }
 
 /// Writes what a [`SetError::Range`] says: the value given, the values
-/// its type holds, and why.
+/// its slot holds, and why.
 ///
 /// # Arguments
 ///
-/// * `f`      - Where the text goes.
-/// * `given`  - The value given.
-/// * `bits`   - The type's `sizeInBits`.
-/// * `signed` - The type's `signed`.
+/// * `f`     - Where the text goes.
+/// * `given` - The value given.
+/// * `bits`  - The type's or encoding's size in bits.
+/// * `of`    - What limits the value.
 ///
 /// # Returns
 ///
@@ -911,7 +1043,7 @@ fn write_range(
     f: &mut dyn fmt::Write,
     given: &WideInt,
     bits: u32,
-    signed: bool,
+    of: RangeOf,
 ) -> fmt::Result {
     use crate::dynxtce::wide;
     match (wide::to_i128(given), wide::to_u128(given)) {
@@ -920,33 +1052,39 @@ fn write_range(
         (None, None) => write!(f, "{}", wide::to_big(given))?,
     }
     let negative = given < &wide::from_i128(0);
-    let sign = if signed { "a signed" } else { "an unsigned" };
-    f.write_str(match (negative, signed) {
-        (true, false) => " is negative, but its type is unsigned",
-        (true, true) => " is less than its type holds",
-        (false, _) => " is more than its type holds",
-    })?;
+    let (lo, hi) = of.limits(bits);
+    let (whose, what) = if of.of_type() {
+        ("type", "the type in the XTCE document")
+    } else {
+        ("encoding", "the IntegerDataEncoding in the XTCE document")
+    };
+    if negative && lo == 0 && of.of_type() {
+        f.write_str(" is negative, but its type is unsigned")?;
+    } else if negative && lo == 0 {
+        f.write_str(" is negative, but its encoding holds no negative values")?;
+    } else if negative {
+        write!(f, " is less than its {whose} holds")?;
+    } else {
+        write!(f, " is more than its {whose} holds")?;
+    }
+    if of.of_type() {
+        let sign = if lo == 0 { "an unsigned" } else { "a signed" };
+        write!(f, ": {sign} {bits}-bit integer")?;
+    } else {
+        write!(f, ": its IntegerDataEncoding")?;
+    }
     write!(
         f,
-        ": {sign} {bits}-bit integer (sizeInBits=\"{bits}\" \
-         signed=\"{signed}\") holds "
-    )?;
-    let bits = bits.clamp(1, 128);
-    if signed {
-        let hi = (u128::MAX >> (128 - bits + 1)) as i128;
-        write!(f, "{} to {hi}", -hi - 1)?;
-    } else {
-        write!(f, "0 to {}", u128::MAX >> (128 - bits))?;
-    }
-    f.write_str(
-        ". Give a value in that range, or widen the type in the XTCE \
-         document",
+        " (sizeInBits=\"{bits}\" {}) holds {lo} to {hi}. Give a value in \
+         that range, or widen {what}",
+        of.xtce()
     )
 }
 
-/// Checks an integer given for a calibrated integer type, or one held
-/// as text, against the values the type holds by its own `sizeInBits` and
-/// `signed` attributes.
+/// Checks an integer given for a slot against the values the slot holds:
+/// a calibrated integer type's, or one held as text's, by the type's own
+/// `sizeInBits` and `signed`, or an uncalibrated integer type's by its
+/// IntegerDataEncoding.
 ///
 /// # Arguments
 ///
@@ -955,10 +1093,10 @@ fn write_range(
 ///
 /// # Errors
 ///
-/// Range, if the type doesn't hold the value.
+/// Range, if the slot doesn't hold the value.
 fn check_size(vt: &VType, value: Datum<'_>) -> Result<(), SetError> {
     use crate::dynxtce::wide;
-    let Some((bits, signed)) = vt.eng.filter(|_| vt.kind == "int") else {
+    let Some((of, bits)) = RangeOf::of(vt) else {
         return Ok(());
     };
     let given = match value {
@@ -967,25 +1105,17 @@ fn check_size(vt: &VType, value: Datum<'_>) -> Result<(), SetError> {
         Datum::Big(b) => *b,
         _ => return Ok(()),
     };
-    let bits = u32::try_from(bits).unwrap_or(u32::MAX);
+    let (lo, hi) = of.limits(bits);
     let fits = match (wide::to_i128(&given), wide::to_u128(&given)) {
-        (Some(v), _) if signed => {
-            bits >= 128
-                || (-(1i128 << (bits - 1))..1i128 << (bits - 1)).contains(&v)
-        }
-        (Some(v), _) => v >= 0 && (bits >= 127 || v < 1i128 << bits),
-        // 2^127 or more.
-        (None, Some(_)) => !signed && bits >= 128,
+        (Some(v), _) if v < 0 => v >= lo,
+        (Some(v), _) => v as u128 <= hi,
+        (None, Some(u)) => u <= hi,
         (None, None) => false,
     };
     if fits {
         Ok(())
     } else {
-        Err(SetError::Range {
-            given,
-            bits,
-            signed,
-        })
+        Err(SetError::Range { given, bits, of })
     }
 }
 
@@ -1754,7 +1884,8 @@ pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 /// # Errors
 ///
 /// Range, if it is an integer outside the values a calibrated integer
-/// type, or one held as text, holds by its own `sizeInBits` and `signed`;
+/// type, or one held as text, holds by its own `sizeInBits` and `signed`,
+/// or an uncalibrated one's IntegerDataEncoding holds;
 /// OutOfRange, if it is outside the type's valid ranges, isn't one of
 /// an enumeration's values (unless `unlisted-enum:accept` was given), or
 /// is a string with fewer or more characters than its
@@ -1923,7 +2054,8 @@ impl Store {
     /// Kind, if the value is of another kind than the slot's type;
     /// Range, if it is an integer outside the values a calibrated integer
     /// type, or one held as text, holds by its own `sizeInBits` and
-    /// `signed` attributes, such as a negative value of an unsigned one;
+    /// `signed` attributes, such as a negative value of an unsigned one,
+    /// or that an uncalibrated one's IntegerDataEncoding holds;
     /// OutOfRange, if it is outside the type's valid ranges, isn't one of
     /// an enumeration's values (unless `--resolve-open
     /// unlisted-enum:accept` was given), or is longer than the slot holds;

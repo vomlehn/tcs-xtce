@@ -3238,7 +3238,11 @@ Calibrators
    generated Python's encoder with ``OutOfRange``, before the inverse
    calibrator could make it a raw value that decodes to another value.
    The generated Rust, C and C++ hold the value in a field of the type's
-   width and signedness, which holds no such negative value.
+   width and signedness, which holds no such negative value. The run-time
+   codec refuses in the same way, when it is set, an integer that an
+   uncalibrated integer type's ``IntegerDataEncoding`` doesn't hold, such
+   as 300 for an 8-bit ``unsigned`` encoding, rather than only when the
+   packet is packed.
 
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an

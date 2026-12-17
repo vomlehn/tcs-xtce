@@ -297,7 +297,7 @@ class DynamicTest(unittest.TestCase):
 
     def test_a_value_outside_its_type_is_refused_when_set(self):
         # X is unsigned, calibrated through y = x - 10: -1 would be raw 9,
-        # which decodes to another value.
+        # which decodes to another value. Y is an uncalibrated 8-bit one.
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
                b'<IntegerParameterType name="I" signed="false"'
@@ -307,8 +307,11 @@ class DynamicTest(unittest.TestCase):
                b'<Term coefficient="1" exponent="1"/>'
                b"</PolynomialCalibrator></DefaultCalibrator>"
                b"</IntegerDataEncoding></IntegerParameterType>"
-               b"</ParameterTypeSet><ParameterSet>"
-               b'<Parameter name="X" parameterTypeRef="I"/></ParameterSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType>" b"</ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="I"/>'
+               b'<Parameter name="Y" parameterTypeRef="U8"/></ParameterSet>'
                b"</TelemetryMetaData></SpaceSystem>")
         m = Mission([doc], resolve_open=["calibrated-rounding:half-up"])
         x = m.parameter(m.top, "/Sat/X")
@@ -321,6 +324,13 @@ class DynamicTest(unittest.TestCase):
             store.set(x, -1)
         store.set(x, 0)
         self.assertEqual(store.get(x), 0)
+        # Y's encoding holds 0 to 255: 300 is refused when it is set, not
+        # only when it is packed.
+        y = m.parameter(m.top, "/Sat/Y")
+        with self.assertRaisesRegex(SetError,
+                                    r"^/Sat/Y: 300 is more than its encoding "
+                                    r"holds: .* holds 0 to 255"):
+            store.set(y, 300)
 
     def test_an_issue_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'

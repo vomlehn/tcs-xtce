@@ -48,7 +48,7 @@ use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, DocumentName,
     Error as ReadError, InputView, Inputs, Issue, LookupError, Measured,
-    Mission, Monitor, NodeId, Options, OwnedDeframer, Place, Reason,
+    Mission, Monitor, NodeId, Options, OwnedDeframer, Place, RangeOf, Reason,
     Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots, Source,
     SpaceSystemId, Store, Type, ValueSpace, WideInt, WIDE_BYTES,
 };
@@ -270,8 +270,8 @@ pub struct xtce_dyn_result {
     /// For `XTCE_DYN_ERROR_PACKET` and `XTCE_DYN_ERROR_SET_ENCODE`, what
     /// the runtime found: an `XTCE_PK_` code, or `XTCE_DYN_PACKET_UNSET`;
     /// for `XTCE_DYN_ERROR_COPIES`, an `XTCE_DYN_COPIES_` code; for
-    /// `XTCE_DYN_ERROR_SET_RANGE`, 1 for a signed type, 0 for an unsigned
-    /// one; 0 for the others.
+    /// `XTCE_DYN_ERROR_SET_RANGE`, an `XTCE_DYN_RANGE_` code; 0 for the
+    /// others.
     pub packet: i32,
     /// The number the error carries, 0 if it carries none: the bytes a
     /// value needs (`SET_SHORT`), the scalars a type has (`SET_COUNT`),
@@ -280,7 +280,8 @@ pub struct xtce_dyn_result {
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
     /// names, the other slot named, as its `xtce_dyn_slot`'s `index`
     /// (`COPIES`), the criterion, as the mission numbers names
-    /// (`REQUIRES`), or the type's `sizeInBits` (`SET_RANGE`).
+    /// (`REQUIRES`), or the type's or encoding's `sizeInBits`
+    /// (`SET_RANGE`).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -533,12 +534,30 @@ pub const XTCE_DYN_ERROR_NO_STEP_ARGUMENT: i32 = 50;
 pub const XTCE_DYN_ERROR_NO_ALGORITHM_INPUT: i32 = 51;
 /// No issue of the `xtce_dyn_read_error` is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_ISSUE: i32 = 52;
-/// An integer is outside the values its type holds by the type's own
-/// `sizeInBits`, `n`, and `signed`, `packet` (1 signed, 0 unsigned): a
-/// calibrated integer type, or one held as text.  `got_i` is the value,
-/// `got_kind` being `XTCE_DYN_GOT_INT`, or `XTCE_DYN_GOT_NONE` for one an
-/// `int64_t` doesn't hold; from `xtce_dyn_store_set`, `at` is the slot.
+/// An integer is outside the values its slot holds: `packet`, an
+/// `XTCE_DYN_RANGE_` code, says what limits it, and `n` its `sizeInBits`.
+/// `got_i` is the value, `got_kind` being `XTCE_DYN_GOT_INT`, or
+/// `XTCE_DYN_GOT_NONE` for one an `int64_t` doesn't hold; from
+/// `xtce_dyn_store_set`, `at` is the slot.
 pub const XTCE_DYN_ERROR_SET_RANGE: i32 = 53;
+
+/// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
+/// type, or one held as text, with `signed="false"`.
+pub const XTCE_DYN_RANGE_UNSIGNED_TYPE: i32 = 0;
+/// Such a type with `signed="true"`.
+pub const XTCE_DYN_RANGE_SIGNED_TYPE: i32 = 1;
+/// An uncalibrated integer's `unsigned` IntegerDataEncoding.
+pub const XTCE_DYN_RANGE_UNSIGNED: i32 = 2;
+/// Its `twosComplement` IntegerDataEncoding.
+pub const XTCE_DYN_RANGE_TWOS_COMPLEMENT: i32 = 3;
+/// Its `signMagnitude` IntegerDataEncoding.
+pub const XTCE_DYN_RANGE_SIGN_MAGNITUDE: i32 = 4;
+/// Its `onesComplement` IntegerDataEncoding.
+pub const XTCE_DYN_RANGE_ONES_COMPLEMENT: i32 = 5;
+/// Its `BCD` IntegerDataEncoding.
+pub const XTCE_DYN_RANGE_BCD: i32 = 6;
+/// Its `packedBCD` IntegerDataEncoding.
+pub const XTCE_DYN_RANGE_PACKED_BCD: i32 = 7;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -837,12 +856,7 @@ fn number(m: &Mission) -> u64 {
 ///
 /// The result.
 fn set_error(status: c_int, e: &SetError) -> xtce_dyn_result {
-    if let SetError::Range {
-        given,
-        bits,
-        signed,
-    } = e
-    {
+    if let SetError::Range { given, bits, of } = e {
         let got = tcsxtce_parse::dynxtce::to_i128(given)
             .and_then(|x| i64::try_from(x).ok());
         let (got_kind, got_i) = match got {
@@ -851,7 +865,10 @@ fn set_error(status: c_int, e: &SetError) -> xtce_dyn_result {
         };
         return xtce_dyn_result {
             n: *bits as usize,
-            packet: i32::from(*signed),
+            packet: RangeOf::ALL
+                .iter()
+                .position(|k| k == of)
+                .map_or(-1, |i| i as i32),
             got_kind,
             got_i,
             ..fail(status, XTCE_DYN_ERROR_SET_RANGE)
@@ -910,7 +927,7 @@ fn set_error_of(r: &xtce_dyn_result) -> Option<SetError> {
             SetError::Range {
                 given: tcsxtce_parse::dynxtce::from_i128(i128::from(r.got_i)),
                 bits: u32::try_from(r.n).ok()?,
-                signed: r.packet != 0,
+                of: *RangeOf::ALL.get(usize::try_from(r.packet).ok()?)?,
             }
         }
         _ => return None,
@@ -1274,9 +1291,8 @@ fn describe(
         // One too wide for the result to hold.
         XTCE_DYN_ERROR_SET_RANGE => write!(
             f,
-            "the integer given is outside the values a {} {}-bit integer \
-             holds",
-            if r.packet != 0 { "signed" } else { "unsigned" },
+            "the integer given is outside the values its {}-bit type or \
+             encoding holds",
             r.n
         ),
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
@@ -5865,5 +5881,32 @@ mod tests {
         assert_eq!((o.present, o.error), (false, pk::XTCE_PK_INVALID_VALUE));
         let o = xtce_dyn_output::of(Derived::Absent);
         assert_eq!((o.present, o.error), (false, 0));
+    }
+
+    #[test]
+    fn range_codes_follow_the_kinds_of_limit() {
+        // Each XTCE_DYN_RANGE_ code is its kind's place in RangeOf::ALL,
+        // and a result carries the kind there and back.
+        let codes = [
+            (XTCE_DYN_RANGE_UNSIGNED_TYPE, RangeOf::UnsignedType),
+            (XTCE_DYN_RANGE_SIGNED_TYPE, RangeOf::SignedType),
+            (XTCE_DYN_RANGE_UNSIGNED, RangeOf::Unsigned),
+            (XTCE_DYN_RANGE_TWOS_COMPLEMENT, RangeOf::TwosComplement),
+            (XTCE_DYN_RANGE_SIGN_MAGNITUDE, RangeOf::SignMagnitude),
+            (XTCE_DYN_RANGE_ONES_COMPLEMENT, RangeOf::OnesComplement),
+            (XTCE_DYN_RANGE_BCD, RangeOf::Bcd),
+            (XTCE_DYN_RANGE_PACKED_BCD, RangeOf::PackedBcd),
+        ];
+        assert_eq!(codes.len(), RangeOf::ALL.len());
+        for (code, of) in codes {
+            let e = SetError::Range {
+                given: tcsxtce_parse::dynxtce::from_i128(-1),
+                bits: 8,
+                of,
+            };
+            let r = set_error(XTCE_DYN_STATUS_SET, &e);
+            assert_eq!(r.packet, code, "{of:?}");
+            assert_eq!(set_error_of(&r), Some(e));
+        }
     }
 }
