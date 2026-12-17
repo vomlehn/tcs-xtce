@@ -1975,6 +1975,40 @@ fn fraction(f: &str) -> f64 {
     }
 }
 
+/// Refuses a time's value too far from zero, or from its epoch, for the
+/// seconds tcs-xtce counts it in: their whole part must be below 2^63,
+/// a limitation of its own, not XTCE's.
+///
+/// # Arguments
+///
+/// * `text`    - The value as written.
+/// * `where_`  - Where it is written.
+/// * `found`   - What the value is, such as "a duration of 10 seconds".
+/// * `instead` - What to write instead, such as "a shorter duration".
+///
+/// # Returns
+///
+/// Never a value: always the error.
+///
+/// # Errors
+///
+/// Unsupported, always.
+fn too_large_time<T>(
+    text: &str,
+    where_: &str,
+    found: &str,
+    instead: &str,
+) -> Result<T> {
+    unsupported(format!(
+        "{where_}: value {} is {found}, which is too large: tcs-xtce takes \
+         a time's value only within {} seconds (2^63 - 1, about 292 billion \
+         years) of zero or of its epoch, a limitation of its own; write \
+         {instead}",
+        repr(text),
+        i64::MAX
+    ))
+}
+
 /// Reads a time's value in XTCE's form: an xs:duration for a relative
 /// time, and an xs:dateTime for an absolute one, counted from its Epoch.
 ///
@@ -1998,7 +2032,8 @@ fn fraction(f: &str) -> f64 {
 /// it can be counted from, its ReferenceTime is an OffsetFrom (the issue
 /// `offset-from-value`), or its epoch is TAI, GPS or J2000 and it has no
 /// time zone (unless `time-zone:utc`) or is outside what the leap-second
-/// table covers.
+/// table covers; and for a duration, or a date and time from its Epoch, of
+/// 2^63 seconds or more.
 fn time_literal(
     vt: &VType,
     s: &str,
@@ -2020,26 +2055,51 @@ fn time_literal(
                 )?;
             }
         }
-        let mut whole: i128 = 0;
+        // The whole seconds, counted exactly, so that a duration of any
+        // length is measured against the limit, its seconds too.
+        let mut whole = BigInt::from(0);
         for (p, n) in parts.iter().zip(DURATION_PARTS) {
             if let Some(p) = p {
-                // A part this long is past what the seconds may be.
-                if p.trim_start_matches('0').len() > 20 {
-                    return Ok(None);
-                }
-                whole += p.parse::<i128>().unwrap_or(0) * n;
+                whole += BigInt::parse_bytes(p.as_bytes(), 10)
+                    .expect("xs_duration gives digits")
+                    * n;
             }
         }
-        if whole >= 1 << 63 {
-            return Ok(None);
+        let below = whole.clone();
+        if let Some(sd) = secs.map(|x| digits(x).0).filter(|d| !d.is_empty()) {
+            whole += BigInt::parse_bytes(sd.as_bytes(), 10)
+                .expect("xs_duration gives digits");
         }
-        let v = whole as f64 + secs.map_or(0.0, fraction_or_number);
+        if whole >= BigInt::from(1) << 63 {
+            let sign = if neg { "-" } else { "" };
+            return too_large_time(
+                text,
+                where_,
+                &format!("a duration of {sign}{whole} seconds"),
+                "a shorter duration",
+            );
+        }
+        let below = i128::try_from(below).expect("below 2^63");
+        let v = below as f64 + secs.map_or(0.0, fraction_or_number);
         return Ok(Some(if neg { -v } else { v }));
     }
     let Some(r) = vt.doc.strip_prefix("absolute time, seconds ") else {
         return Ok(None);
     };
     let Some((at, at_frac, zoned)) = date_time_seconds(s, true) else {
+        // A year too long for date_time_seconds to count is too far from
+        // any epoch, where the rest is in the form.
+        let (yd, rest) = digits(s.strip_prefix('-').unwrap_or(s));
+        if yd.len() > 30
+            && date_time_seconds(&format!("2000{rest}"), true).is_some()
+        {
+            return too_large_time(
+                text,
+                where_,
+                "a date and time whose year has more than 30 digits",
+                "a date and time nearer the epoch",
+            );
+        }
         return Ok(None);
     };
     if let Some(other) = r.strip_prefix("after ") {
@@ -2105,7 +2165,15 @@ fn time_literal(
     };
     let whole = at - start.0;
     if whole.abs() >= 1 << 63 {
-        return Ok(None);
+        return too_large_time(
+            text,
+            where_,
+            &format!(
+                "a date and time {whole} seconds from the epoch of type {}",
+                vt.key
+            ),
+            "a date and time nearer the epoch",
+        );
     }
     Ok(Some(whole as f64 + fraction(at_frac) - fraction(start.1)))
 }
