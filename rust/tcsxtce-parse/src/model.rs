@@ -4077,8 +4077,16 @@ pub struct Node {
     pub key: String,
     /// Its name.
     pub name: String,
-    /// Whether it is abstract.
+    /// Whether it is abstract: no packet is it. Under `--resolve-open
+    /// abstract-packet:pack` (contradictory 61) none is, as each is a
+    /// packet of its own entries.
     pub abstract_: bool,
+    /// Whether the document marks it abstract and `--resolve-open
+    /// abstract-packet:pack` makes it a packet all the same: the run-time
+    /// codec still unpacks it by classifying a packet as one of those
+    /// derived from it, as it does an abstract one, and the packet may be
+    /// it. Not part of the canonical text.
+    pub abstract_packet: bool,
     /// Its base.
     pub base: Option<Shared<Node>>,
     /// Its restriction criteria, or a meta-command's assignments.
@@ -4702,6 +4710,19 @@ impl Local {
 }
 
 impl Node {
+    /// Says whether the document marks the node abstract, whether or not
+    /// `--resolve-open abstract-packet:pack` makes it a packet all the
+    /// same (contradictory 61): unpacking or measuring it classifies a
+    /// packet as one of the nodes derived from it, and it is never a
+    /// concrete base (ambiguous 24).
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    pub fn declared_abstract(&self) -> bool {
+        self.abstract_ || self.abstract_packet
+    }
+
     /// Lists the raw values that the packet's alarm and validity
     /// conditions compare, which its record keeps when it is decoded.
     ///

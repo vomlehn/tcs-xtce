@@ -1517,7 +1517,9 @@ Decoding a kind reads the root's entries, then tries each child in
 document order and takes the first whose criteria match; the messages
 of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
-is abstract, decoding fails with ``NoMatch``.
+is abstract, decoding fails with ``NoMatch``, unless ``--resolve-open
+abstract-packet:pack`` makes it a packet (see
+`reading-contradictory-61`_).
 
 Encoding checks every criterion that involves a field (for example the
 demo's ``Temperature < 40`` for ``ScienceHousekeeping``). It writes the
@@ -2263,7 +2265,11 @@ Integers
 Floats
    ``float_from_raw(raw, bits)`` and ``float_to_raw(value, bits)`` for
    IEEE 754 binary32 and binary64. Converting to 32 bits rounds to
-   nearest, and overflows to infinity. ``float_decode(format, bits, raw,
+   nearest, and overflows to infinity. ``float_fit(value, bits, field)``
+   fails with ``OutOfRange`` for a finite value an IEEE encoding of
+   ``bits`` bits would hold as an infinity, and gives back any other, as
+   ``--resolve-open float-overflow:reject`` asks (see
+   `reading-undefined-98`_). ``float_decode(format, bits, raw,
    field)`` and ``float_encode(format, bits, value, field)`` convert every
    float format (see "Float encoding" under `Supported XTCE`_): Rust
    ``FloatFormat::Ieee``,
@@ -3205,9 +3211,12 @@ Float encoding
    64 for D_floating), ``IBM`` (hexadecimal, 32, 64 or 128 bits) and ``TI``
    (TMS320C3x, 16, 32 or 40 bits), in any bit and byte order. Engineering
    values are doubles: decoding rounds to the nearest double, and encoding
-   to the nearest value of the format, ties to even. IEEE formats overflow
-   to infinity; the others have no infinity or NaN, so encoding a value
-   too large for them, an infinity or NaN fails with ``OutOfRange``.
+   to the nearest value of the format, ties to even. Encoding a finite
+   value too large for an IEEE format fails with ``OutOfRange``, unless
+   ``--resolve-open float-overflow:ieee-overflow`` lets it overflow to
+   infinity (see `reading-undefined-98`_); the other formats have no
+   infinity or NaN, so encoding a value too large for them, an infinity
+   or NaN fails with ``OutOfRange``.
    MIL-STD-1750A and IBM values too small to normalize are encoded
    unnormalized at the smallest exponent; DEC and TI values too small for
    them become zero. Decoding a DEC reserved operand (sign set, exponent
@@ -3414,6 +3423,20 @@ Calibrators
    ``Store.set`` for an enumeration's value that no label lists, kept
    under ``--resolve-open unlisted-enum:accept``, that its encoding
    doesn't hold.
+
+   The run-time codec packs a raw value set with ``Store.set_raw`` as it
+   is, but whatever reads that value while the packet is packed, such as
+   a criterion, an ``IncludeCondition``, a size or a custom algorithm's
+   input, reads the engineering value decoding the same bits would give,
+   unless it reads the raw value (``useCalibratedValue="false"``). Where
+   an algorithm's input reads it and no engineering value of its type
+   gives it, such as a raw value of 100 that a calibrator multiplying by
+   10 makes 1000, which an 8-bit unsigned type doesn't hold, packing
+   fails rather than give the algorithm no value for the input, and the
+   algorithm isn't called: Rust's ``RunError::RawInput``, C's
+   ``XTCE_DYN_ERROR_RAW_INPUT`` and Python's ``PacketError`` name the
+   value, its raw value and the input, and say what to set, or which
+   ``--resolve-open`` reading takes the raw value where one does.
 
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an
@@ -5517,7 +5540,9 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
-* The run-time codec packs no abstract container, as no packet is one.
+* The run-time codec packs no abstract container, as no packet is one,
+  unless ``--resolve-open abstract-packet:pack`` makes it one (see
+  `reading-contradictory-61`_).
   It can't decode or encode alone a type whose size or count another
   value gives, as that value isn't there; generated code has no such
   codec either. A parameter whose array's size another value gives,
@@ -6300,6 +6325,23 @@ Types and encodings
     first or last segment whatever ``extrapolate`` says (see `Issues with
     other XTCE implementations <xtce-implementation-issues.html#yamcs>`__).
 
+98. .. _reading-undefined-98:
+
+    **A float value too large for its encoding** (`undefined 98`_). By
+    default tcs-xtce refuses to encode a finite value that an IEEE 754
+    encoding narrower than a double would hold as an infinity, such as
+    1e300 for a 32-bit encoding: encoding fails with ``OutOfRange``
+    (``--resolve-open float-overflow:reject``), in the generated Rust, C
+    and Python and in the run-time codec, a raw value set as it is too.
+    No document is refused, as any such encoding may meet such a value:
+    the readings differ only in the values a program gives.
+    ``float-overflow:ieee-overflow`` encodes it as the infinity of its
+    sign, as IEEE 754's rounding to nearest gives, and as tcs-xtce 0 did;
+    ``float-overflow:tcsxtce-0`` and ``all:tcsxtce-0`` give it too. The
+    other float formats have no infinity, and refuse such a value with
+    ``OutOfRange`` under both; an infinity or a NaN is encoded as it is
+    under both.
+
 99. .. _reading-undefined-99:
 
     **A number too large for a double** (`undefined 99`_). By default
@@ -6361,7 +6403,9 @@ Containers and streams
     ``NoMatch`` if it is abstract. Only a concrete container is taken: an
     abstract one whose criteria hold, with none derived from it that
     does, is passed over, as an abstract container is never a packet
-    (660.1-G-2, 4.3.4.9.5.2 e, p. 4-152). Every container is tried, so a
+    (660.1-G-2, 4.3.4.9.5.2 e, p. 4-152), unless ``--resolve-open
+    abstract-packet:pack`` makes it one (see `reading-contradictory-61`_).
+    Every container is tried, so a
     packet too short for the entries of any of them fails with
     ``Truncated`` (and the like), even where another container fits it:
     which of the two is meant hasn't been decided, and this, the
@@ -8607,7 +8651,32 @@ Containers and streams
 61. .. _reading-contradictory-61:
 
     **The inheritance example's abstract packet** (`contradictory 61`_).
-    tcs-xtce follows the schema: an abstract container is never a packet.
+    By default tcs-xtce follows the schema: an abstract container or
+    meta-command is never a packet (``--resolve-open
+    abstract-packet:reject``). The document isn't refused, as the
+    readings differ only in what a program asks of the container: the
+    generated code has no packet for it, the run-time codec refuses to
+    pack one as unsupported, naming ``abstract-packet:pack``, and
+    decoding a packet whose deepest match is abstract fails with
+    ``NoMatch``. tcs-xtce 0 did the same, which ``abstract-packet:tcsxtce-0``
+    and ``all:tcsxtce-0`` give.
+
+    ``--resolve-open abstract-packet:pack`` reads the Green Book's
+    inheritance example, whose abstract ``MyPacket1`` "constructs a packet
+    with the three entries: ID, Length, and Volt" (660.1-G-2, 4.3.4.9.5.3,
+    p. 4-154): an abstract container or meta-command is a packet of its
+    own entries, with its bases', as a concrete one is. The generated code
+    has a packet for it, and it is a member of its kind, so that decoding
+    may end at it; the run-time codec packs it, and unpacking it still
+    classifies a packet as one of those derived from it, as it does an
+    abstract one, the packet being the abstract container itself where
+    none of theirs holds. Everything tcs-xtce asks of a concrete
+    container or meta-command is then asked of it too, such as a value
+    for each argument it sends (`undefined 37`_). It changes nothing of
+    a ``ContainerRefEntry`` to an abstract container
+    (`contradictory 22`_), or of a ``BlockMetaCommand``'s step that names
+    an abstract meta-command, which is refused under every resolution
+    (`undefined 60`_).
 
 79. .. _reading-contradictory-79:
 
@@ -9294,6 +9363,7 @@ Alarms, algorithms and names
 .. _undefined 93: xtce-issues.html#undefined-93
 .. _undefined 94: xtce-issues.html#undefined-94
 .. _undefined 96: xtce-issues.html#undefined-96
+.. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
@@ -9518,6 +9588,19 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``abstract-packet``
+     - ``reject``
+     - An abstract container or meta-command is no packet: the generated
+       code has none for it, the run-time codec refuses to pack one, and
+       decoding a packet whose deepest match is abstract fails with
+       ``NoMatch`` (`contradictory 61`_). No document is refused, as the
+       readings differ only in what a program asks of it. ``tcsxtce-0``
+       takes it.
+   * -
+     - ``pack``
+     - An abstract container or meta-command is a packet of its own
+       entries, encoded and decoded as a concrete one is. Source: the
+       Green Book, 4.3.4.9.5.3, p. 4-154.
    * - ``aggregate-array``
      - ``reject``
      - An aggregate's member of an array type is refused as unsupported
@@ -10505,6 +10588,17 @@ The issues, each with its resolutions, the default first:
        16-bit ``MILSTD_1750A``, is refused as unsupported (`contradictory 6`_).
        It is the only resolution, as no reasonable reading exists (see
        `reading-contradictory-6`_).
+   * - ``float-overflow``
+     - ``reject``
+     - A finite value that an IEEE 754 encoding narrower than a double
+       would hold as an infinity is refused with ``OutOfRange`` when it
+       is encoded (`undefined 98`_). No document is refused, as any such
+       encoding may meet such a value.
+   * -
+     - ``ieee-overflow``
+     - It is encoded as the infinity of its sign, as IEEE 754 rounds it.
+       It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       IEEE 754.
    * - ``float-size``
      - ``reject``
      - A ``FloatDataEncoding`` of a size the 1.3 schema says is only valid

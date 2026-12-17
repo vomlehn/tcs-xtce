@@ -1056,8 +1056,9 @@ class GivenInputsTest(unittest.TestCase):
 
     def test_a_raw_value_of_2_127_or_more_is_given_whole(self):
         # U, a float halved from a 128-bit unsigned encoding, has the raw
-        # value 2^127 + 5, which Peek is given while P is packed; S is
-        # Peek's checksum, 7.
+        # value 2^127 + 5; Peek is given its engineering value, 2^126 as a
+        # double, while P is packed, as decoding gives it; S is Peek's
+        # checksum, 7.
         doc = (
             '<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
             'name="Sat"><TelemetryMetaData><ParameterTypeSet>'
@@ -1089,11 +1090,51 @@ class GivenInputsTest(unittest.TestCase):
         self.assertEqual(store.get_raw(u), x)
         want = x.to_bytes(16, "big") + bytes([7])
         self.assertEqual(m.pack(p, store), want)
-        self.assertEqual(seen, [x])
+        self.assertEqual(seen, [float(2 ** 126)])
         scratch, back = m.scratch(), m.store()
         m.unpack(p, want, scratch)
         back.commit(scratch)
         self.assertEqual(back.get_raw(u), x)
+
+    def test_an_input_reading_a_raw_value_with_no_engineering_value(self):
+        # U, an 8-bit unsigned integer ten times its 8-bit raw value, set
+        # raw to 100, calibrates to 1000, which U doesn't hold: Peek's
+        # input reads the engineering value, so packing fails, naming U,
+        # 100 and the input, and Peek isn't called.
+        doc = (
+            '<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
+            'name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+            '<IntegerParameterType name="UT" signed="false" sizeInBits="8">'
+            '<IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>'
+            '<PolynomialCalibrator><Term coefficient="10" exponent="1"/>'
+            '</PolynomialCalibrator></DefaultCalibrator></IntegerDataEncoding>'
+            f'</IntegerParameterType>{U8}</ParameterTypeSet><ParameterSet>'
+            '<Parameter name="U" parameterTypeRef="UT"/><Parameter name="S" '
+            'parameterTypeRef="U8"/></ParameterSet><ContainerSet>'
+            '<SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>'
+            '<Checksum name="custom" parameterRef="S"><InputAlgorithm '
+            'name="Peek"><InputSet><InputParameterInstanceRef '
+            'parameterRef="U" inputName="u"/></InputSet></InputAlgorithm>'
+            '</Checksum></ErrorDetectCorrect></BinaryEncoding><EntryList>'
+            '<ParameterRefEntry parameterRef="U"/><ParameterRefEntry '
+            'parameterRef="S"/></EntryList></SequenceContainer></ContainerSet>'
+            '</TelemetryMetaData></SpaceSystem>').encode()
+        m = Mission([doc], resolve_open=["calibrated-rounding:half-up"])
+        seen = []
+        m.set_algorithm("Peek", lambda d, s, e, u: seen.append(u) or 7)
+        p = m.container(m.top, "/Sat/P")
+        u = m.entry(p, "U")
+        store = m.store()
+        store.set_raw(u, 100)
+        with self.assertRaises(PacketError) as cm:
+            m.pack(p, store)
+        said = str(cm.exception)
+        start = ("/Sat/U is set raw, to 100, which gives no engineering value "
+                 "of its type")
+        self.assertTrue(said.startswith(start), said)
+        self.assertIn("but input u of the algorithm Peek reads its engineering "
+                      "value", said)
+        self.assertEqual(seen, [])
 
 
 class RefusedExtensionsTest(unittest.TestCase):

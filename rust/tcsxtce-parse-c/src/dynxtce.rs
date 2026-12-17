@@ -269,6 +269,7 @@ pub struct xtce_dyn_result {
     pub error: i32,
     /// For `XTCE_DYN_ERROR_PACKET` and `XTCE_DYN_ERROR_SET_ENCODE`, what
     /// the runtime found: an `XTCE_PK_` code, or `XTCE_DYN_PACKET_UNSET`;
+    /// for `XTCE_DYN_ERROR_RAW_INPUT`, an `XTCE_PK_` code saying why;
     /// for `XTCE_DYN_ERROR_COPIES`, an `XTCE_DYN_COPIES_` code; for
     /// `XTCE_DYN_ERROR_SET_RANGE`, an `XTCE_DYN_RANGE_` code; 0 for the
     /// others.
@@ -280,8 +281,8 @@ pub struct xtce_dyn_result {
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
     /// names, the other slot named, as its `xtce_dyn_slot`'s `index`
     /// (`COPIES`), the criterion, as the mission numbers names
-    /// (`REQUIRES`), or the type's or encoding's `sizeInBits`
-    /// (`SET_RANGE`).
+    /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), or the
+    /// type's or encoding's `sizeInBits` (`SET_RANGE`).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -289,21 +290,21 @@ pub struct xtce_dyn_result {
     /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
     /// (`UNSUPPORTED`; `SIZE_MAX` for a value of a type), or the slot, as
     /// its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`, `COMPUTED`, `REQUIRES`, and `SET_RANGE` from
-    /// `xtce_dyn_store_set`); `SIZE_MAX` for none.
+    /// (`COPIES`, `COMPUTED`, `REQUIRES`, `RAW_INPUT`, and `SET_RANGE`
+    /// from `xtce_dyn_store_set`); `SIZE_MAX` for none.
     pub at: usize,
-    /// For `XTCE_DYN_ERROR_REQUIRES` and `XTCE_DYN_ERROR_SET_RANGE`, what
-    /// the value is: an `XTCE_DYN_GOT_` code; `XTCE_DYN_GOT_NONE` for the
-    /// others.
+    /// For `XTCE_DYN_ERROR_REQUIRES`, `XTCE_DYN_ERROR_RAW_INPUT` and
+    /// `XTCE_DYN_ERROR_SET_RANGE`, what the value is: an `XTCE_DYN_GOT_`
+    /// code; `XTCE_DYN_GOT_NONE` for the others.
     pub got_kind: i32,
     /// The value, for `XTCE_DYN_GOT_INT` and `XTCE_DYN_GOT_BOOL` (0 or
     /// 1); 0 for the others.
     pub got_i: i64,
     /// The value, for `XTCE_DYN_GOT_FLOAT`; 0 for the others.
     pub got_f: f64,
-    /// For `XTCE_DYN_ERROR_REQUIRES` about a value with no slot, `at`
-    /// being `SIZE_MAX`: the node, as its `xtce_dyn_node`'s `index`;
-    /// `SIZE_MAX` for the others.
+    /// For `XTCE_DYN_ERROR_REQUIRES` or `XTCE_DYN_ERROR_RAW_INPUT` about
+    /// a value with no slot, `at` being `SIZE_MAX`: the node, as its
+    /// `xtce_dyn_node`'s `index`; `SIZE_MAX` for the others.
     pub node: usize,
     /// For such a value, the number the codec gives the field holding
     /// it; 0 for the others.
@@ -540,6 +541,13 @@ pub const XTCE_DYN_ERROR_NO_ISSUE: i32 = 52;
 /// `XTCE_DYN_GOT_NONE` for one an `int64_t` doesn't hold; from
 /// `xtce_dyn_store_set`, `at` is the slot.
 pub const XTCE_DYN_ERROR_SET_RANGE: i32 = 53;
+/// A custom algorithm's input reads the engineering value of a value set
+/// raw, and no engineering value of its type gives that raw value: the
+/// value in slot `at`, or for one with no slot, `at` being `SIZE_MAX`,
+/// the one `node`, `field`, `copy` and `member` give; `got_kind` and
+/// `got_i` or `got_f` give the raw value, `n` the input's name, as the
+/// mission numbers names, and `packet`, an `XTCE_PK_` code, why.
+pub const XTCE_DYN_ERROR_RAW_INPUT: i32 = 54;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -810,7 +818,19 @@ fn place(list: &[&str], name: &str) -> usize {
 ///
 /// Its code.
 fn packet_code(e: &PacketError) -> i32 {
-    let k = e.kind();
+    kind_code(e.kind())
+}
+
+/// Gives the `XTCE_PK_` code of a kind of the codec's error.
+///
+/// # Arguments
+///
+/// * `k` - The kind, as `PacketError::kind` names it.
+///
+/// # Returns
+///
+/// The code, or 0 for a kind this interface doesn't know.
+fn kind_code(k: &str) -> i32 {
     PACKET_KINDS
         .iter()
         .find(|(_, n)| *n == k)
@@ -985,48 +1005,91 @@ fn run_error(
             place,
             got,
             criterion,
-        } => {
-            let (got_kind, got_i, got_f) = match *got {
-                Shown::Int(x) => match i64::try_from(x) {
-                    Ok(x) => (XTCE_DYN_GOT_INT, x, 0.0),
-                    Err(_) => (XTCE_DYN_GOT_NONE, 0, 0.0),
-                },
-                Shown::Float(x) => (XTCE_DYN_GOT_FLOAT, 0, x),
-                Shown::Bool(b) => (XTCE_DYN_GOT_BOOL, i64::from(b), 0.0),
-                Shown::Text => (XTCE_DYN_GOT_TEXT, 0, 0.0),
-                Shown::Absent | _ => (XTCE_DYN_GOT_NONE, 0, 0.0),
-            };
-            let r = xtce_dyn_result {
+        } => placed(
+            m,
+            place,
+            got,
+            xtce_dyn_result {
                 n: *criterion as usize,
-                mission: number(m),
-                got_kind,
-                got_i,
-                got_f,
                 ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_REQUIRES)
-            };
-            match *place {
-                Place::Slot(slot) => xtce_dyn_result {
-                    at: Mission::slot_raw(slot).1,
-                    ..r
-                },
-                Place::Whole {
-                    node,
-                    field,
-                    copy,
-                    at,
-                } => xtce_dyn_result {
-                    node: Mission::node_raw(node).1,
-                    field,
-                    copy: copy.unwrap_or(usize::MAX),
-                    member: at,
-                    ..r
-                },
-                // A place newer than this interface: none is named.
-                _ => r,
-            }
-        }
+            },
+        ),
+        RunError::RawInput {
+            place,
+            got,
+            input,
+            why,
+        } => placed(
+            m,
+            place,
+            got,
+            xtce_dyn_result {
+                n: *input as usize,
+                packet: kind_code(why),
+                ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_RAW_INPUT)
+            },
+        ),
         // A kind of error newer than this interface.
         _ => fail(XTCE_DYN_STATUS_INTERNAL, XTCE_DYN_ERROR_UNKNOWN),
+    }
+}
+
+/// Fills in the place and value of a result about a value: Requires or
+/// RawInput.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `place` - Where the value is.
+/// * `got`   - The value.
+/// * `r`     - The result, with its status, error and what else it
+///             carries.
+///
+/// # Returns
+///
+/// The result, with the value and its place.
+fn placed(
+    m: &Mission,
+    place: &Place,
+    got: &Shown,
+    r: xtce_dyn_result,
+) -> xtce_dyn_result {
+    let (got_kind, got_i, got_f) = match *got {
+        Shown::Int(x) => match i64::try_from(x) {
+            Ok(x) => (XTCE_DYN_GOT_INT, x, 0.0),
+            Err(_) => (XTCE_DYN_GOT_NONE, 0, 0.0),
+        },
+        Shown::Float(x) => (XTCE_DYN_GOT_FLOAT, 0, x),
+        Shown::Bool(b) => (XTCE_DYN_GOT_BOOL, i64::from(b), 0.0),
+        Shown::Text => (XTCE_DYN_GOT_TEXT, 0, 0.0),
+        Shown::Absent | _ => (XTCE_DYN_GOT_NONE, 0, 0.0),
+    };
+    let r = xtce_dyn_result {
+        mission: number(m),
+        got_kind,
+        got_i,
+        got_f,
+        ..r
+    };
+    match *place {
+        Place::Slot(slot) => xtce_dyn_result {
+            at: Mission::slot_raw(slot).1,
+            ..r
+        },
+        Place::Whole {
+            node,
+            field,
+            copy,
+            at,
+        } => xtce_dyn_result {
+            node: Mission::node_raw(node).1,
+            field,
+            copy: copy.unwrap_or(usize::MAX),
+            member: at,
+            ..r
+        },
+        // A place newer than this interface: none is named.
+        _ => r,
     }
 }
 
@@ -1144,6 +1207,41 @@ fn argument(e: &dyn fmt::Display) -> Reason {
     Reason::one(Issue::new(e.to_string()))
 }
 
+/// Gives the place and value a Requires or RawInput result is about.
+///
+/// # Arguments
+///
+/// * `r` - The result.
+/// * `m` - The mission, if it is the result's.
+///
+/// # Returns
+///
+/// The mission, the place and the value; `None` without the mission, or
+/// for a node it doesn't have.
+fn result_place<'m>(
+    r: &xtce_dyn_result,
+    m: Option<&'m Mission>,
+) -> Option<(&'m Mission, Place, Shown)> {
+    let m = m?;
+    let got = match r.got_kind {
+        XTCE_DYN_GOT_INT => Shown::Int(i128::from(r.got_i)),
+        XTCE_DYN_GOT_FLOAT => Shown::Float(r.got_f),
+        XTCE_DYN_GOT_BOOL => Shown::Bool(r.got_i != 0),
+        XTCE_DYN_GOT_TEXT => Shown::Text,
+        _ => Shown::Absent,
+    };
+    let place = match m.slot_from_raw(r.mission, r.at) {
+        Some(slot) => Place::Slot(slot),
+        None => Place::Whole {
+            node: m.node_from_raw(r.mission, r.node)?,
+            field: r.field,
+            copy: (r.copy != usize::MAX).then_some(r.copy),
+            at: r.member,
+        },
+    };
+    Some((m, place, got))
+}
+
 /// Writes a result's message.
 ///
 /// # Arguments
@@ -1241,27 +1339,8 @@ fn describe(
         }
         XTCE_DYN_ERROR_REQUIRES => {
             let criterion = u32::try_from(r.n).unwrap_or(0);
-            let got = match r.got_kind {
-                XTCE_DYN_GOT_INT => Shown::Int(i128::from(r.got_i)),
-                XTCE_DYN_GOT_FLOAT => Shown::Float(r.got_f),
-                XTCE_DYN_GOT_BOOL => Shown::Bool(r.got_i != 0),
-                XTCE_DYN_GOT_TEXT => Shown::Text,
-                _ => Shown::Absent,
-            };
-            let place = m.and_then(|m| {
-                let place = match m.slot_from_raw(r.mission, r.at) {
-                    Some(slot) => Place::Slot(slot),
-                    None => Place::Whole {
-                        node: m.node_from_raw(r.mission, r.node)?,
-                        field: r.field,
-                        copy: (r.copy != usize::MAX).then_some(r.copy),
-                        at: r.member,
-                    },
-                };
-                Some((m, place))
-            });
-            match place {
-                Some((m, place)) => m.write_error_in(
+            match result_place(r, m) {
+                Some((m, place, got)) => m.write_error_in(
                     &RunError::Requires {
                         place,
                         got,
@@ -1276,6 +1355,30 @@ fn describe(
                      requires (slot number {} and criterion number \
                      {criterion} of the mission; give the mission for \
                      their names)",
+                    r.at
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_RAW_INPUT => {
+            let input = u32::try_from(r.n).unwrap_or(0);
+            let why = packet_error(r.packet).map(|e| e.kind());
+            match (result_place(r, m), why) {
+                (Some((m, place, got)), Some(why)) => m.write_error_in(
+                    &RunError::RawInput {
+                        place,
+                        got,
+                        input,
+                        why,
+                    },
+                    from,
+                    f,
+                ),
+                _ => write!(
+                    f,
+                    "a value set raw gives no engineering value, which an \
+                     algorithm's input reads (slot number {} and input \
+                     name number {input} of the mission; give the mission \
+                     for their names)",
                     r.at
                 ),
             }
