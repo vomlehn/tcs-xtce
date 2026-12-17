@@ -780,7 +780,8 @@ impl Compiler<'_> {
     ///
     /// * `base` - The base's node.
     /// * `node` - The node.
-    /// * `pos`  - Its place in its table, `containers` or `mcs`.
+    /// * `pos`  - Its place in its table, `containers`, `tc_containers`
+    ///            or `mcs`.
     /// * `len`  - The number of keys in that table.
     pub fn adopt(
         &mut self,
@@ -1007,6 +1008,11 @@ pub struct Compiler<'a> {
     /// compiled lays out, for telling a criterion on a value it decodes
     /// later from one on a value it doesn't hold.
     pub ahead: HashSet<String>,
+    /// Whether the container being compiled as a packet of its own is of
+    /// a CommandContainerSet, whose references may name the containers of
+    /// CommandContainerSets as well as telemetry's; false for one of
+    /// telemetry's, whose references may name only telemetry's.
+    pub tc_family: bool,
     /// Whether the RestrictionCriteria of a container derived from
     /// another are being compiled, against its base's values: a value of
     /// its own entries they compare is refused as `--resolve-open
@@ -1171,6 +1177,7 @@ impl<'a> Compiler<'a> {
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             ahead: HashSet::new(),
+            tc_family: false,
             restricting: false,
             chosen: HashSet::new(),
             claims: HashMap::new(),
