@@ -790,6 +790,21 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Lists the containers of CommandContainerSets, leaving out
+    /// telemetry's, which `tc_containers` holds too.
+    ///
+    /// # Returns
+    ///
+    /// Their keys, in document order.
+    pub fn tc_only_keys(&self) -> Vec<Key> {
+        self.tc_containers
+            .keys()
+            .iter()
+            .filter(|k| !self.containers.contains(k))
+            .cloned()
+            .collect()
+    }
+
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -824,6 +839,11 @@ impl<'a> Compiler<'a> {
             if !candidates.contains(&key) {
                 self.tm_node(&key)?;
             }
+        }
+        // Those of CommandContainerSets decode as packets too.
+        let tc_only = self.tc_only_keys();
+        for key in &tc_only {
+            self.tm_node(key)?;
         }
         for key in self.mcs.keys().to_vec() {
             self.tc_node(&key)?;
@@ -877,6 +897,15 @@ impl<'a> Compiler<'a> {
                 && n.abstract_
                 && n.kind == "tm"
                 && !bases.contains(&n.key)
+            {
+                continue;
+            }
+            // A CommandContainerSet container that can't be decoded on
+            // its own, which commands may still include, is left out, its
+            // lookup saying why: the commands report what they can't use.
+            if n.error.is_some()
+                && n.kind == "tm"
+                && tc_only.iter().any(|k| qname(k) == n.key)
             {
                 continue;
             }
