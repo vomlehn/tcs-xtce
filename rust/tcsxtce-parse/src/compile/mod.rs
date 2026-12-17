@@ -504,8 +504,7 @@ pub fn child(path: &[String], name: &str) -> Key {
 
 /// Reads an unsigned integer written only in the digits of a base, as
 /// XML Schema's forms of a number write one, and nothing else: no sign,
-/// prefix, space or `_`, which Python's `int()` takes and
-/// [`crate::pyparse::big_int`] does too.
+/// prefix, space or `_`, which Python's `int()` takes.
 ///
 /// # Arguments
 ///

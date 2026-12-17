@@ -62,7 +62,6 @@ pub mod model;
 pub mod names;
 pub mod namespace;
 pub mod pyfmt;
-pub mod pyparse;
 pub mod regex;
 pub mod resolve;
 pub mod stages;

@@ -47,7 +47,7 @@ impl Value for String {
 #[cfg(feature = "alloc")]
 impl Value for bool {
     fn parse_xml(s: &str) -> Result<Self, String> {
-        match s.trim() {
+        match crate::numtext::xml_trim(s) {
             "true" | "1" => Ok(true),
             "false" | "0" => Ok(false),
             other => Err(format!(
@@ -65,15 +65,13 @@ impl Value for bool {
 
 #[cfg(feature = "alloc")]
 macro_rules! integer_value {
-    ($($t:ty),*) => {$(
+    ($($t:ty => $bits:expr, $signed:expr, $xs:expr);* $(;)?) => {$(
         impl Value for $t {
             fn parse_xml(s: &str) -> Result<Self, String> {
-                let t = s.trim();
-                let t = t.strip_prefix('+').unwrap_or(t);
-                t.parse::<$t>()
-                    .map_err(|e| {
-                        format!("invalid {} {s:?}: {e}", stringify!($t))
-                    })
+                integer_xml(s, $bits, $signed, $xs)
+                    .and_then(|v| <$t>::try_from(v).map_err(|_| {
+                        out_of_range(s, $xs)
+                    }))
             }
 
             fn fmt_xml(&self, out: &mut String) {
@@ -85,26 +83,81 @@ macro_rules! integer_value {
 }
 
 #[cfg(feature = "alloc")]
-integer_value!(i32, i64, u16);
+integer_value!(
+    i32 => 32, true, "xs:int";
+    i64 => 64, true, "xs:long or xs:integer";
+    u16 => 16, false, "xs:unsignedShort";
+);
+
+#[cfg(feature = "alloc")]
+/// Reads a value whose schema type is one of XML Schema 1.0's integers:
+/// after the `collapse` facet's white space is dropped from its ends, an
+/// optional `+` or `-` and decimal digits, and nothing else.
+///
+/// # Arguments
+///
+/// * `s`      - The value as written.
+/// * `bits`   - The size of the type that holds it, in bits.
+/// * `signed` - Whether that type is signed.
+/// * `xs`     - The schema type's name, for messages.
+///
+/// # Returns
+///
+/// The integer.
+///
+/// # Errors
+///
+/// A message saying what was found and what is expected, if the value
+/// isn't in that form or the type can't hold it.
+fn integer_xml(
+    s: &str,
+    bits: u32,
+    signed: bool,
+    xs: &str,
+) -> Result<i128, String> {
+    let t = crate::numtext::xml_trim(s);
+    crate::numtext::int_from_text(t.as_bytes(), bits, signed, "value").map_err(
+        |e| match e {
+            crate::packet::PacketError::OutOfRange { .. } => {
+                out_of_range(s, xs)
+            }
+            _ => format!(
+                "{s:?} is not an integer in XML Schema 1.0's form for \
+                 {xs}: decimal digits with an optional + or - sign, and \
+                 nothing else (no _, base prefix, decimal point or \
+                 exponent); write it in that form"
+            ),
+        },
+    )
+}
+
+#[cfg(feature = "alloc")]
+/// Says that an integer is outside what its type holds.
+///
+/// # Arguments
+///
+/// * `s`  - The value as written.
+/// * `xs` - The schema type's name.
+///
+/// # Returns
+///
+/// The message.
+fn out_of_range(s: &str, xs: &str) -> String {
+    format!(
+        "{s:?} is outside the range of {xs} that this reader holds; give a \
+         value within it"
+    )
+}
 
 #[cfg(feature = "alloc")]
 impl Value for f64 {
     fn parse_xml(s: &str) -> Result<Self, String> {
-        match s.trim() {
-            "INF" | "+INF" => Ok(f64::INFINITY),
-            "-INF" => Ok(f64::NEG_INFINITY),
-            "NaN" => Ok(f64::NAN),
-            t => {
-                // Rust accepts "inf"/"nan" spellings that XML Schema does not.
-                if t.bytes()
-                    .any(|b| b.is_ascii_alphabetic() && b != b'e' && b != b'E')
-                {
-                    return Err(format!("invalid double {s:?}"));
-                }
-                t.parse::<f64>()
-                    .map_err(|e| format!("invalid double {s:?}: {e}"))
-            }
-        }
+        crate::numtext::xs_double(s).ok_or_else(|| {
+            format!(
+                "{s:?} is not a number in {}; write it in that form",
+                crate::numtext::DOUBLE_FORM
+            )
+        })
     }
 
     fn fmt_xml(&self, out: &mut String) {
@@ -242,6 +295,64 @@ mod tests {
         assert!(f64::parse_xml("inf").is_err());
         assert_eq!(f64::parse_xml(" -INF ").unwrap(), f64::NEG_INFINITY);
         assert_eq!(f64::parse_xml("1E3").unwrap(), 1000.0);
+    }
+
+    /// A double attribute takes XML Schema 1.0's forms, with the space
+    /// `collapse` drops around them, and refuses Python's, Rust's and XML
+    /// Schema 1.1's others.
+    #[test]
+    fn doubles_take_only_xml_schema_1_0_forms() {
+        for (text, x) in [
+            ("1.5", 1.5),
+            ("\t\r\n 1.5 ", 1.5),
+            ("-.5", -0.5),
+            ("+1.", 1.0),
+            ("1e3", 1000.0),
+            ("1.0E-2", 0.01),
+            ("INF", f64::INFINITY),
+            ("-INF", f64::NEG_INFINITY),
+        ] {
+            assert_eq!(f64::parse_xml(text), Ok(x), "{text:?}");
+        }
+        assert!(f64::parse_xml("NaN").unwrap().is_nan());
+        for bad in [
+            "1_000.5",
+            "1e",
+            "0x10",
+            "inf",
+            "Infinity",
+            "+INF",
+            "nan",
+            "NAN",
+            "1.5\u{a0}",
+            "\u{2003}1.5",
+            "",
+            ".",
+            "1.2.3",
+            "0x1p3",
+        ] {
+            let e = f64::parse_xml(bad).unwrap_err();
+            assert!(e.contains("XML Schema 1.0's form for a double"), "{e}");
+        }
+    }
+
+    /// An integer attribute takes an optional sign and digits, and
+    /// nothing else; before, `++5` and `+-5` passed, as one `+` was
+    /// dropped before Rust's own reader, which takes a sign too.
+    #[test]
+    fn integers_take_only_xml_schema_forms() {
+        assert_eq!(i32::parse_xml(" +5\n"), Ok(5));
+        assert_eq!(i64::parse_xml("-9223372036854775808"), Ok(i64::MIN));
+        assert_eq!(u16::parse_xml("-0"), Ok(0));
+        assert_eq!(u16::parse_xml("65535"), Ok(65535));
+        for bad in ["++5", "+-5", "1_000", "0x10", "1.0", "1e3", "5\u{a0}"] {
+            let e = i32::parse_xml(bad).unwrap_err();
+            assert!(e.contains("is not an integer"), "{bad:?}: {e}");
+        }
+        assert!(u16::parse_xml("65536").unwrap_err().contains("outside"));
+        assert!(i32::parse_xml("2147483648")
+            .unwrap_err()
+            .contains("outside"));
     }
 
     /// A boolean that is none of XML Schema's four is refused, listing

@@ -190,23 +190,75 @@ fn is_double(text: &[u8]) -> bool {
 /// is a finite number too large for a double, which `INF` stands for
 /// only when written so.
 pub fn float_from_text(text: &[u8], field: &'static str) -> Result<f64> {
-    match text {
-        b"INF" => return Ok(f64::INFINITY),
-        b"-INF" => return Ok(f64::NEG_INFINITY),
-        b"NaN" => return Ok(f64::NAN),
-        _ => {}
-    }
-    let bad = PacketError::InvalidValue { field };
-    if !is_double(text) {
-        return Err(bad);
-    }
-    // Only ASCII passed, which core reads with the same meaning.
-    let s = core::str::from_utf8(text).map_err(|_| bad.clone())?;
-    let x: f64 = s.parse().map_err(|_| bad)?;
-    if x.is_infinite() {
+    let x = double_lexical(text).ok_or(PacketError::InvalidValue { field })?;
+    if x.is_infinite() && !matches!(text, b"INF" | b"-INF") {
         return Err(PacketError::OutOfRange { field });
     }
     Ok(x)
+}
+
+/// What [`double_lexical`] takes, in words, for messages that refuse a
+/// number: XML Schema 1.0's lexical form of `xs:double`.
+pub const DOUBLE_FORM: &str = "XML Schema 1.0's form for a double: decimal \
+     digits with an optional + or - sign, at most one decimal point and an \
+     optional exponent (E or e, an optional sign and digits), such as \
+     -1.5E3, or one of INF, -INF and NaN, spelled so";
+
+/// Reads a number written in the lexical form of XML Schema 1.0's
+/// `xs:double`, all of the text and nothing else: no space, `_`, base
+/// prefix, or other spelling of infinity or NaN. `+INF` is XML Schema
+/// 1.1's, not 1.0's, and is refused. A finite number too large for a
+/// double reads as an infinity of its sign.
+///
+/// # Arguments
+///
+/// * `text` - The text.
+///
+/// # Returns
+///
+/// The number, rounded to the nearest double, or `None` if the text isn't
+/// in that form.
+pub fn double_lexical(text: &[u8]) -> Option<f64> {
+    match text {
+        b"INF" => return Some(f64::INFINITY),
+        b"-INF" => return Some(f64::NEG_INFINITY),
+        b"NaN" => return Some(f64::NAN),
+        _ => {}
+    }
+    if !is_double(text) {
+        return None;
+    }
+    // Only ASCII passed, which core reads with the same meaning.
+    core::str::from_utf8(text).ok()?.parse().ok()
+}
+
+/// Drops the white space XML Schema's `collapse` facet drops from the
+/// ends of a value: spaces, tabs, carriage returns and line feeds, and no
+/// other character Unicode calls space.
+///
+/// # Arguments
+///
+/// * `s` - The value as written.
+///
+/// # Returns
+///
+/// The value without them.
+pub fn xml_trim(s: &str) -> &str {
+    s.trim_matches([' ', '\t', '\r', '\n'])
+}
+
+/// Reads a value whose schema type is `xs:double`: [`double_lexical`]
+/// after [`xml_trim`], as the type's `whiteSpace` facet, `collapse`, says.
+///
+/// # Arguments
+///
+/// * `s` - The value as written.
+///
+/// # Returns
+///
+/// The number, or `None` if the value isn't one in that form.
+pub fn xs_double(s: &str) -> Option<f64> {
+    double_lexical(xml_trim(s).as_bytes())
 }
 
 /// Writes a number in the canonical form of XML Schema 1.0's

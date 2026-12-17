@@ -3843,7 +3843,11 @@ Criteria
    ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
    ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
    (``-0x1F`` is refused), as an ``initialValue`` may be too (see
-   `reading-contradictory-46`_); an
+   `reading-contradictory-46`_); a float an ``xs:double`` in XML
+   Schema 1.0's form (``1.5``, ``-.5E1``, ``7.``, ``INF``, ``-INF``,
+   ``NaN``), with only XML's space, tab, carriage return and line feed
+   around it, as for every number (``+INF``, which XML Schema 1.1
+   added, and Python's ``inf``, ``nan`` and ``1_000`` are refused); an
    enumeration one of its labels, or, as the Green Book's examples have
    it, one of
    its values (any other number is refused); a boolean ``true``,
@@ -7148,8 +7152,8 @@ Alarms, algorithms and names
     operand-kind:reject``, its only resolution), as no reasonable reading
     exists: XTCE defines its math operators on numbers only, and gives no
     number for text, bytes or a structure. A ``ValueOperand`` that isn't
-    a decimal number is an issue in the document (XTCE 1.1 made it a
-    ``double``). A raw value, under
+    a number in XML Schema 1.0's form for a ``double``, the type XTCE 1.1
+    gave it, is an issue in the document. A raw value, under
     ``useCalibratedValue="false"``, is the number encoded.
 
 69. .. _reading-undefined-69:
