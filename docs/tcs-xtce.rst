@@ -903,10 +903,21 @@ own. The forms are:
        value
      -
 
-A value whose size or count another value gives is read as a document's
-``initialValue`` is: refused under ``--resolve-open
-initial-binary-size:reject`` and ``initial-array-count:reject``, the
-defaults, and read whole under ``current``. Reading and writing text
+Binary data whose size, and an array whose count, another value gives
+are read whole, taking the size the text gives, whatever
+``--resolve-open initial-binary-size`` and ``initial-array-count`` say:
+those govern a document's ``initialValue``, which must be fitted to a
+size the document doesn't know, while text given at run time carries
+its own size, as their ``current`` reading takes it. Every other point
+is read as the mission's readings say, as a document's ``initialValue``
+is. Under ``--resolve-open boolean-values:reject``, the default, that
+means a boolean outside JSON whose type's strings aren't ``true`` and
+``false`` is refused both ways -- and XTCE's default strings are
+``True`` and ``False``, so under the default reading every such
+boolean is; ``boolean-values:either`` reads and writes them. The
+members of an aggregate that its JSON leaves out start with their
+type's ``initialValue``, as they do in a document, or with no value
+where the type gives none. Reading and writing text
 allocate, as the reader does: they are for tools, not for programs that
 mustn't allocate once started, which give and take ``Datum`` values.
 

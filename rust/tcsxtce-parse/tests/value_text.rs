@@ -571,40 +571,43 @@ fn field_errors_name_the_field_and_what_it_takes() {
 }
 
 #[test]
-fn sized_values_follow_the_initial_size_readings() {
-    // An array or binary value whose size another value gives is read
-    // whole under the readings that fit an initialValue to it later.
-    let m = read(&format!(
-        "{OLD},initial-array-count:current,initial-binary-size:current"
-    ));
-    let p = m.container(m.top(), "/Sat/P").unwrap();
-    let mut store = m.store();
-    let eng = Form::Engineering;
-    for (name, text) in [
-        ("List", "[]"),
-        ("List", "[5, -6]"),
-        ("Blob", ""),
-        ("Blob", "0102"),
+fn sized_values_set_from_text_take_the_size_the_text_gives() {
+    // A binary value whose size, and an array whose count, another value
+    // gives are read whole from text, whatever initial-binary-size and
+    // initial-array-count say of a document's initialValue: the text
+    // gives its own size.
+    for readings in [
+        format!("{OLD},initial-array-count:reject,initial-binary-size:reject"),
+        format!(
+            "{OLD},initial-array-count:current,initial-binary-size:current"
+        ),
     ] {
-        m.set_field_text(&mut store, p, name, eng, text).unwrap();
-        let mut s = String::new();
-        m.get_field_text(&store, p, name, eng, &mut s).unwrap();
-        assert_eq!(s, text, "{name}");
-    }
-    // And refused under the defaults, as a document's initialValue is.
-    let m = read(&format!(
-        "{OLD},initial-array-count:reject,initial-binary-size:reject"
-    ));
-    let mut store = m.store();
-    let p = m.container(m.top(), "/Sat/P").unwrap();
-    for (name, text, issue) in [
-        ("List", "[1]", "initial-array-count"),
-        ("Blob", "01", "initial-binary-size"),
-    ] {
-        let e = m
-            .set_field_text(&mut store, p, name, eng, text)
-            .unwrap_err()
-            .to_string();
-        assert!(e.contains(issue), "{e}");
+        let m = read(&readings);
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let mut store = m.store();
+        let eng = Form::Engineering;
+        for (name, text, count) in [
+            ("List", "[]", 0),
+            ("List", "[5, -6, 7]", 3),
+            ("List", "[1]", 1),
+            ("Blob", "", 0),
+            ("Blob", "010203", 3),
+            ("Blob", "FF", 1),
+        ] {
+            m.set_field_text(&mut store, p, name, eng, text)
+                .unwrap_or_else(|e| panic!("{readings}: {name}: {e}"));
+            let mut s = String::new();
+            m.get_field_text(&store, p, name, eng, &mut s).unwrap();
+            assert_eq!(s, text, "{readings}: {name}");
+            let slots = m.entry_slots(p, name).unwrap();
+            let held = slots.iter().filter(|s| store.get(*s).is_some());
+            match name {
+                "List" => assert_eq!(held.count(), count, "{name} {text}"),
+                _ => match store.get(slots.get(0).unwrap()) {
+                    Some(Datum::Binary(b)) => assert_eq!(b.len(), count),
+                    d => panic!("{name}: {d:?}"),
+                },
+            }
+        }
     }
 }

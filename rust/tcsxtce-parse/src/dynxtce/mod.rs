@@ -1084,11 +1084,40 @@ pub struct Mission {
     /// [`Mission::required_wide`] gives them.
     required_wide: std::collections::HashMap<(usize, usize), Vec<u8>>,
     /// How the issues XTCE leaves open were resolved when the mission was
-    /// read, which reading a value from text follows too.
+    /// read, which reading a value from text follows too, but for the
+    /// size of a value whose size another value gives, which text gives
+    /// itself (see [`text_resolutions`]).
     resolve: Resolutions,
     /// The leap seconds a date and time is converted with, for a time
     /// counted from the TAI, GPS or J2000 epochs.
     leap: crate::leap::LeapTable,
+}
+
+/// Gives the resolutions a value given as text at run time is read with:
+/// the mission's own, but for binary data whose size, and an array whose
+/// count, another value gives. A document's initialValue for such a
+/// value must be fitted to a size it doesn't know, which
+/// `initial-binary-size` and `initial-array-count` govern; text given at
+/// run time carries its own size, and is read whole, as their `current`
+/// reading reads it (the user's decision, 2026-12-16).
+///
+/// # Arguments
+///
+/// * `resolve` - The mission's resolutions.
+///
+/// # Returns
+///
+/// The resolutions for text.
+fn text_resolutions(resolve: &Resolutions) -> Resolutions {
+    let mut r = resolve.clone();
+    for issue in [
+        crate::compile::fit::BINARY_ISSUE,
+        crate::compile::fit::ARRAY_ISSUE,
+    ] {
+        r.set(issue, "current")
+            .expect("current is a reading of both issues");
+    }
+    r
 }
 
 /// Adds a SpaceSystem and those inside it to a list, each once.
@@ -2227,7 +2256,7 @@ impl Mission {
             patterns,
             unbounded,
             alone,
-            resolve: c.resolve.clone(),
+            resolve: text_resolutions(&c.resolve),
             leap: c.leap.clone(),
         };
         // Binding gives every array in a packet a largest count, at most

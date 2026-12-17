@@ -1330,10 +1330,21 @@ value</td>
 </tr>
 </tbody>
 </table>
-<p>A value whose size or count another value gives is read as a document's
-<tt class="docutils literal">initialValue</tt> is: refused under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">initial-binary-size:reject</span></tt> and <tt class="docutils literal"><span class="pre">initial-array-count:reject</span></tt>, the
-defaults, and read whole under <tt class="docutils literal">current</tt>. Reading and writing text
+<p>Binary data whose size, and an array whose count, another value gives
+are read whole, taking the size the text gives, whatever
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-size</span></tt> and <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> say:
+those govern a document's <tt class="docutils literal">initialValue</tt>, which must be fitted to a
+size the document doesn't know, while text given at run time carries
+its own size, as their <tt class="docutils literal">current</tt> reading takes it. Every other point
+is read as the mission's readings say, as a document's <tt class="docutils literal">initialValue</tt>
+is. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-values:reject</span></tt>, the default, that
+means a boolean outside JSON whose type's strings aren't <tt class="docutils literal">true</tt> and
+<tt class="docutils literal">false</tt> is refused both ways -- and XTCE's default strings are
+<tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt>, so under the default reading every such
+boolean is; <tt class="docutils literal"><span class="pre">boolean-values:either</span></tt> reads and writes them. The
+members of an aggregate that its JSON leaves out start with their
+type's <tt class="docutils literal">initialValue</tt>, as they do in a document, or with no value
+where the type gives none. Reading and writing text
 allocate, as the reader does: they are for tools, not for programs that
 mustn't allocate once started, which give and take <tt class="docutils literal">Datum</tt> values.</p>
 <p><strong>Fields by name.</strong> <tt class="docutils literal"><span class="pre">Mission::set_field(&amp;mut</span> Store, node, name, Form,

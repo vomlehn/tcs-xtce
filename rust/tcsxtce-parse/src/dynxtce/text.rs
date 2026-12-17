@@ -889,6 +889,10 @@ impl Mission {
     /// `json-dimensions` for an array of more than one dimension and
     /// `json-initial` for JSON in a form Yamcs reads; an aggregate's
     /// members the JSON leaves out start with the type's initialValue.
+    /// Binary data whose size, and an array whose count, another value
+    /// gives are read whole, as `initial-binary-size:current` and
+    /// `initial-array-count:current` read them, whatever the mission's
+    /// readings: the text gives its own size.
     ///
     /// Reading allocates; it is for tools, not for programs that mustn't
     /// allocate.
