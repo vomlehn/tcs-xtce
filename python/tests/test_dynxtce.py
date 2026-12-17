@@ -503,6 +503,10 @@ class DynamicTest(unittest.TestCase):
         seq = m.parameter(m.top, "/Demo/SeqCount")
         mode = m.parameter(m.top, "/Demo/Mode")
         self.assertEqual(store.get(seq), 42)
+        # APID, which Housekeeping's restriction criteria fix, keeps the
+        # raw value the packet held, as any entry does.
+        apid = m.parameter(m.top, "/Demo/APID")
+        self.assertEqual(store.get_raw(apid), 100)
         self.assertEqual(m.kind(mode), "enum")
         store.set(mode, "Safe")
         self.assertEqual(store.get(mode), "Safe")

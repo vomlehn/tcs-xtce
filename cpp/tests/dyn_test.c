@@ -1940,6 +1940,19 @@ static void run_interface(xtce_dyn_mission *m)
 	check(ok(xtce_dyn_store_get(m, store, seq, &d, &has), m, "get")
 	      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 42,
 	      "SeqCount is 42");
+	{
+		/* APID, which Housekeeping's restriction criteria fix,
+		 * keeps the raw value the packet held, as any entry does. */
+		xtce_dyn_slot apid;
+
+		ok(xtce_dyn_parameter(m, top, "/Demo/APID", &apid, NULL, 0,
+				      NULL),
+		   m, "APID");
+		check(ok(xtce_dyn_store_get_raw(m, store, apid, &d, &has), m,
+			 "get_raw")
+		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
+		      "a fixed APID's raw value is 100");
+	}
 	d.kind = XTCE_DYN_KIND_ENUM;
 	d.i = 99;
 	r = xtce_dyn_store_set(m, store, mode, &d);
