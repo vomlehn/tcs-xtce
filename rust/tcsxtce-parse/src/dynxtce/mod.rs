@@ -18,6 +18,7 @@ mod funcs;
 mod inputs;
 pub mod interp;
 mod streams;
+mod text;
 mod values;
 mod wide;
 pub use crate::model::{
@@ -26,14 +27,16 @@ pub use crate::model::{
     ParameterToSet, Percent, Position, Postfix, Reason, SetValue, Significance,
     Verifier, Window,
 };
-pub use wide::{from_big, from_le_bytes, to_big, WideInt, WIDE_BYTES};
+pub use wide::{
+    from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
+};
 
 pub use crate::packet::AlarmLevel;
 pub use crate::packet::{Derived, OutputError};
 pub use alarms::Monitor;
 pub use api::{
-    CopyFault, Datum, Measured, Place, RunError, Scratch, SetError, Shown,
-    Source, Store, Unsupported,
+    CopyFault, Datum, Measured, Place, RangeOf, RunError, Scratch, SetError,
+    Shown, Source, Store, Unsupported,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
@@ -41,6 +44,7 @@ pub use funcs::{
 };
 pub use inputs::{InputView, Inputs};
 pub use streams::{Deframer, OwnedDeframer};
+pub use text::{Form, ValueError};
 pub use values::ValueSpace;
 
 use std::fmt;
@@ -166,6 +170,10 @@ pub struct Options {
     /// from the TAI, GPS or J2000 epochs is converted with, as
     /// `--leap-seconds` gives them: the table built in by default.
     pub leap_seconds: crate::leap::LeapTable,
+    /// The kinds of behaviour a build without the `behaviour` feature
+    /// reads without evaluating them, as `--allow-behaviour` gives them,
+    /// instead of refusing the documents: none by default.
+    pub allow_behaviour: crate::behaviour::Allowed,
 }
 
 impl From<ModelError> for Error {
@@ -596,6 +604,7 @@ fn entry_owners(
                     copies.later.insert(l.id);
                     entries.push(Owner {
                         key: path,
+                        vt: got.is_ok().then(|| l.vt().clone()),
                         slots: got,
                         fixed: Vec::new(),
                     });
@@ -677,6 +686,7 @@ fn entry_owners(
             }
             entries.push(Owner {
                 key: path,
+                vt: got.is_ok().then(|| l.vt().clone()),
                 fixed: match got {
                     Ok(_) => fixed_members(l),
                     Err(_) => Vec::new(),
@@ -959,6 +969,9 @@ fn zero_slots(args: &[Owner], slots: &[SlotEntry]) -> Vec<usize> {
 struct Owner {
     /// Its key.
     key: String,
+    /// The type of its whole value, as its slots lay it out, where it has
+    /// slots.
+    vt: Option<Arc<VType>>,
     /// Its slots, or why it has none.
     slots: std::result::Result<Vec<usize>, String>,
     /// The steps of each member its copies are fixed at, which has no
@@ -1076,6 +1089,41 @@ pub struct Mission {
     /// The little-endian bytes of each of those too wide for 64 bits, as
     /// [`Mission::required_wide`] gives them.
     required_wide: std::collections::HashMap<(usize, usize), Vec<u8>>,
+    /// How the issues XTCE leaves open were resolved when the mission was
+    /// read, which reading a value from text follows too, but for the
+    /// size of a value whose size another value gives, which text gives
+    /// itself (see [`text_resolutions`]).
+    resolve: Resolutions,
+    /// The leap seconds a date and time is converted with, for a time
+    /// counted from the TAI, GPS or J2000 epochs.
+    leap: crate::leap::LeapTable,
+}
+
+/// Gives the resolutions a value given as text at run time is read with:
+/// the mission's own, but for binary data whose size, and an array whose
+/// count, another value gives. A document's initialValue for such a
+/// value must be fitted to a size it doesn't know, which
+/// `initial-binary-size` and `initial-array-count` govern; text given at
+/// run time carries its own size, and is read whole, as their `current`
+/// reading reads it (the user's decision, 2026-12-16).
+///
+/// # Arguments
+///
+/// * `resolve` - The mission's resolutions.
+///
+/// # Returns
+///
+/// The resolutions for text.
+fn text_resolutions(resolve: &Resolutions) -> Resolutions {
+    let mut r = resolve.clone();
+    for issue in [
+        crate::compile::fit::BINARY_ISSUE,
+        crate::compile::fit::ARRAY_ISSUE,
+    ] {
+        r.set(issue, "current")
+            .expect("current is a reading of both issues");
+    }
+    r
 }
 
 /// Adds a SpaceSystem and those inside it to a list, each once.
@@ -1782,6 +1830,7 @@ impl Mission {
         let mut c = Compiler::with_sources(roots, false, sources)?;
         c.resolve = resolve.clone();
         c.leap = opts.leap_seconds.clone();
+        c.allow_behaviour = opts.allow_behaviour;
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
@@ -1831,11 +1880,12 @@ impl Mission {
                     let vt = sized(&pkey, &vt, widest.get(&pkey));
                     let first = slots.len();
                     expand(&pkey, &[], vt, init.as_ref(), false, &mut slots)?;
-                    Ok((first..slots.len()).collect())
+                    Ok((vt.clone(), (first..slots.len()).collect()))
                 });
             params.push(Owner {
                 key: pkey,
-                slots: got,
+                vt: got.as_ref().ok().map(|g| g.0.clone()),
+                slots: got.map(|g| g.1),
                 fixed: Vec::new(),
             });
         }
@@ -1952,11 +2002,12 @@ impl Mission {
                                 false,
                                 &mut slots,
                             )?;
-                            Ok((first..slots.len()).collect())
+                            Ok((vt.clone(), (first..slots.len()).collect()))
                         });
                     args.push(Owner {
                         key: akey,
-                        slots: got,
+                        vt: got.as_ref().ok().map(|g| g.0.clone()),
+                        slots: got.map(|g| g.1),
                         fixed: Vec::new(),
                     });
                 }
@@ -2212,6 +2263,8 @@ impl Mission {
             patterns,
             unbounded,
             alone,
+            resolve: text_resolutions(&c.resolve),
+            leap: c.leap.clone(),
         };
         // Binding gives every array in a packet a largest count, at most
         // what the maximum field size holds (dyn_units, in

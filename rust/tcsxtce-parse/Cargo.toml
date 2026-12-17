@@ -54,6 +54,12 @@ percent-encoding = "2.3"
 tempfile = "3"
 
 [features]
+default = ["behaviour"]
+# What XTCE says a mission's data does, beside how it is laid out:
+# calibrators, alarms, algorithms and verifiers. Without it, a document
+# that has any is refused, naming where, unless --allow-behaviour allows
+# its kind; see "Structure and behaviour" in the manual.
+behaviour = []
 # CORE-MATH's elementary functions, correctly rounded, which the run-time
 # codec computes with for a mission read with --resolve-open
 # calibration-precision:correctly-rounded; without it, reading such a

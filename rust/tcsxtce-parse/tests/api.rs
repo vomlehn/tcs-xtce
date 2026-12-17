@@ -1153,11 +1153,14 @@ fn abstract_nodes_are_refused_for_packing() {
     let mut out = Buffer::with_capacity(64);
     let e = m.pack(abstract_, &m.store(), &mut out).unwrap_err();
     assert!(matches!(e, RunError::Unsupported(_)), "{e:?}");
-    let want = "not supported yet: /Demo/CCSDSPacket: an abstract \
-                container or meta-command";
+    let want = "not supported yet: /Demo/CCSDSPacket is abstract, and \
+                tcs-xtce packs no abstract container or meta-command, as \
+                the XTCE schema says one is never made a packet of its own \
+                (contradictory 61 in tcs-xtce's XTCE issues): pack one \
+                derived from it instead";
     assert_eq!(m.describe(&e), want);
     // Into a buffer, whole or cut short.
-    let mut buf = [0u8; 128];
+    let mut buf = [0u8; 256];
     assert_eq!(m.describe_into(&e, None, &mut buf), (want, want.len()));
     let mut buf = [0u8; 10];
     assert_eq!(
@@ -1416,9 +1419,12 @@ fn integers_of_128_bits_unpack_and_pack() {
     let mut other = m.store();
     other.commit(&scratch).unwrap();
     assert_eq!(other.get(big), Some(Datum::Int(1i128 << 126)));
+    // Refused when it is set, not only when it is packed.
     let over = tcsxtce_parse::dynxtce::from_big(&(&one << 127)).unwrap();
-    store.set(big, Datum::Big(&over)).unwrap();
-    assert!(m.pack(packet, &store, &mut out).is_err());
+    assert!(matches!(
+        store.set(big, Datum::Big(&over)),
+        Err(SetError::Range { .. })
+    ));
 }
 
 #[test]
