@@ -66,6 +66,9 @@ pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 /// hold, so its entry is left out of the packet and the value would be
 /// lost (`--resolve-open excluded-value:runtime-error`).
 pub const XTCE_PK_EXCLUDED: c_int = 21;
+/// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
+/// is a percentage, as a sample it takes the percentage with is 0.
+pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 22;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -177,6 +180,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         }
         PacketError::Excluded { field, condition } => {
             (XTCE_PK_EXCLUDED, field, Some(condition))
+        }
+        PacketError::PercentOfZero { field } => {
+            (XTCE_PK_PERCENT_OF_ZERO, field, None)
         }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
@@ -299,6 +305,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_AMBIGUOUS => c!("Ambiguous"),
         XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
         XTCE_PK_EXCLUDED => c!("Excluded"),
+        XTCE_PK_PERCENT_OF_ZERO => c!("PercentOfZero"),
         _ => c!("Unknown"),
     }
 }
@@ -341,6 +348,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             field,
             condition: e.detail.map_or("", |d| d.to_str()),
         },
+        XTCE_PK_PERCENT_OF_ZERO => PacketError::PercentOfZero { field },
         _ => return None,
     })
 }
@@ -407,7 +415,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 21] = [
+        const MAPPED: [&str; 22] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -429,6 +437,7 @@ mod tests {
             "Ambiguous",
             "BadOverlay",
             "Excluded",
+            "PercentOfZero",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

@@ -4495,9 +4495,11 @@ Alarms
      changed since the sample ``spanOfInterestInSamples`` before it,
      per sample or (``changePerSecond``, the default) per second between
      the two samples' times, and with ``changeBasis="percentageChange"``
-     as a percentage of the earlier value. Until there is such a sample,
-     or when the times are equal or the earlier value is 0, the change
-     raises nothing. A range that isn't symmetric about zero is refused
+     as a percentage of the earlier or the later sample, as
+     ``--resolve-open change-percent`` says (`ambiguous 25`_); a
+     percentage of a sample of 0 fails the monitor with
+     ``PercentOfZero``. Until there is such a sample, or when the times
+     are equal, the change raises nothing. A range that isn't symmetric about zero is refused
      by default, as the schema compares the change's absolute value with
      it and the Element Description's examples the signed change
      (`contradictory 27`_): ``--resolve-open change-sign:signed`` compares
@@ -4609,7 +4611,7 @@ Validity conditions
    for an absent value it reads, the alarm is evaluated as usual.
 
    The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
-   absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
+   absent, is over 6, and ``TrSticky`` only when ``TrPct`` is over 1; the
    test tools print ``... | validity: al_temp=invalid`` after the alarms.
 
    These conditions are unsupported, as an alarm context that a packet
@@ -8091,6 +8093,31 @@ Alarms, algorithms and names
     names. ``--resolve-open external-algorithms:name`` goes by the name
     alone, as the external algorithms are for other ground systems.
 
+25. .. _reading-ambiguous-25:
+
+    **Which sample a change alarm's percentage is of** (`ambiguous
+    25`_). By default tcs-xtce refuses, as unsupported, a
+    ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"``, naming
+    it (``--resolve-open change-percent:reject``), as the readings give
+    different changes whenever two samples differ. ``--resolve-open
+    change-percent:of-earlier`` takes the change as a percentage of the
+    earlier sample, the one ``spanOfInterestInSamples`` back, so that a
+    rise from 10 to 15 is 50%, as tcs-xtce always has; ``tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``change-percent:of-later`` takes it as
+    a percentage of the later sample, the one just taken, so that the
+    same rise is 33%. A percentage is of the sample's size, so a fall is
+    negative under both.
+
+    Under both, a percentage that would be of a sample of 0 can't be
+    judged: the alarm monitor fails, naming the value, with the error
+    ``PercentOfZero`` (``XTCE_PK_PERCENT_OF_ZERO`` in C), from the
+    generated code's ``monitor``, ``Mission::monitor_alarms`` and their C
+    and Python forms; that sample isn't recorded, and the values after it
+    in the packet aren't evaluated. The earlier sample of 0 is refused
+    under both readings; under ``of-later`` a later sample of 0 is too,
+    as nothing is a percentage of it. Before, tcs-xtce let a change from
+    0 raise nothing, which hid the sample's alarm.
+
 Contradictory
 -------------
 
@@ -9454,6 +9481,7 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
+.. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10127,6 +10155,22 @@ The issues, each with its resolutions, the default first:
        calibrator computes it. It was the default before 1.0;
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as the schema's
        "the calibrator's value only" names neither value.
+   * - ``change-percent``
+     - ``reject``
+     - A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` is
+       refused as unsupported (`ambiguous 25`_).
+   * -
+     - ``of-earlier``
+     - The change is a percentage of the earlier sample; one of 0 fails
+       the monitor with ``PercentOfZero``. It was the default before 1.0;
+       ``tcsxtce-0`` takes it, though tcs-xtce 0 let a change from 0
+       raise nothing. Source: tcs-xtce's own, as the documents name
+       neither sample.
+   * -
+     - ``of-later``
+     - The change is a percentage of the later sample, the one just
+       taken; an earlier or a later sample of 0 fails the monitor with
+       ``PercentOfZero``. Source: tcs-xtce's own.
    * - ``change-rate-span``
      - ``reject``
      - A ``ChangeAlarmRanges`` of a change per second is refused as

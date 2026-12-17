@@ -27,6 +27,7 @@ use tcsxtce_parse::model::{
     NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
+use tcsxtce_parse::packet::Percent;
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -52,7 +53,7 @@ use super::common::{
     stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
     validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
     RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    ALARMS_RETURN, MONITOR_C_RETURNS,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -5149,13 +5150,16 @@ impl<'m> CEmitter<'m> {
                 ),
                 ("t", "This sample's time, in seconds."),
                 ("out", &alarms_out),
+                ("n", "Receives the number of alarms stored in `out`."),
+                ("err", "Receives the error, if any; may be NULL."),
             ],
-            Some("The number of alarms stored in `out`."),
+            Some(MONITOR_C_RETURNS),
         );
         self.line(
             &format!(
-                "static inline size_t {t}_monitor(const {t}* p, \
-                 {p}AlarmMonitor* m, double t, xtce_pk_alarm* out);"
+                "static inline int {t}_monitor(const {t}* p, \
+                 {p}AlarmMonitor* m, double t, xtce_pk_alarm* out, size_t* n, \
+                 xtce_pk_error* err);"
             ),
             0,
         );
@@ -6992,52 +6996,56 @@ impl<'m> CEmitter<'m> {
                 self.site_walk(n, t, a, &place, true);
             }
         }
-        for live in [false, true] {
-            self.blank();
-            if live {
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_alarms(const {t}* p, \
+                 xtce_pk_alarm* out) {{"
+            ),
+            0,
+        );
+        self.line("size_t n = 0;", 1);
+        self.line("(void)p;", 1);
+        self.line("(void)out;", 1);
+        for a in &n.alarms {
+            self.line(&format!("n = {t}_alarm_{}(p, out, n);", a.name), 1);
+        }
+        self.line("return n;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_monitor(const {t}* p, \
+                 {}AlarmMonitor* m, double t, xtce_pk_alarm* out, size_t* n, \
+                 xtce_pk_error* err) {{",
+                cx.p
+            ),
+            0,
+        );
+        self.line("(void)p;", 1);
+        self.line("(void)out;", 1);
+        self.line("(void)m;", 1);
+        self.line("(void)t;", 1);
+        self.line("(void)err;", 1);
+        self.line("*n = 0;", 1);
+        for a in &n.alarms {
+            if site_state(cx.m, a).is_some() {
                 self.line(
                     &format!(
-                        "static inline size_t {t}_monitor(const {t}* p, \
-                         {}AlarmMonitor* m, double t, xtce_pk_alarm* out) {{",
-                        cx.p
+                        "XTCE_PK_TRY({t}_monitor_{}(p, m, t, out, n, err));",
+                        a.name
                     ),
-                    0,
+                    1,
                 );
             } else {
                 self.line(
-                    &format!(
-                        "static inline size_t {t}_alarms(const {t}* p, \
-                         xtce_pk_alarm* out) {{"
-                    ),
-                    0,
+                    &format!("*n = {t}_alarm_{}(p, out, *n);", a.name),
+                    1,
                 );
             }
-            self.line("size_t n = 0;", 1);
-            self.line("(void)p;", 1);
-            self.line("(void)out;", 1);
-            if live {
-                self.line("(void)m;", 1);
-                self.line("(void)t;", 1);
-            }
-            for a in &n.alarms {
-                if live && site_state(cx.m, a).is_some() {
-                    self.line(
-                        &format!(
-                            "n = {t}_monitor_{}(p, m, t, out, n);",
-                            a.name
-                        ),
-                        1,
-                    );
-                } else {
-                    self.line(
-                        &format!("n = {t}_alarm_{}(p, out, n);", a.name),
-                        1,
-                    );
-                }
-            }
-            self.line("return n;", 1);
-            self.line("}", 0);
         }
+        self.line("return XTCE_PK_OK;", 1);
+        self.line("}", 0);
     }
 
     /// Writes the function that stores the alarms of one value with an
@@ -7083,21 +7091,46 @@ impl<'m> CEmitter<'m> {
             params.push(("t", "This sample's time, in seconds."));
         }
         params.push(("out", "The alarms."));
-        params.push(("n", "How many `out` holds already."));
-        self.doc(&summary, &params, Some("How many `out` holds after them."));
-        let (name, args) = if live {
-            ("monitor", format!("{}AlarmMonitor* m, double t, ", cx.p))
+        if live {
+            params.push((
+                "np",
+                "How many `out` holds already; receives how many it holds \
+                 after them.",
+            ));
+            params.push(("err", "Receives the error, if any; may be NULL."));
+            self.doc(&summary, &params, Some(MONITOR_C_RETURNS));
+            self.line(
+                &format!(
+                    "static inline int {t}_monitor_{}(const {t}* p, \
+                     {}AlarmMonitor* m, double t, xtce_pk_alarm* out, \
+                     size_t* np, xtce_pk_error* err) {{",
+                    a.name, cx.p
+                ),
+                0,
+            );
+            self.line("size_t n = *np;", 1);
         } else {
-            ("alarm", String::new())
+            params.push(("n", "How many `out` holds already."));
+            self.doc(
+                &summary,
+                &params,
+                Some("How many `out` holds after them."),
+            );
+            self.line(
+                &format!(
+                    "static inline size_t {t}_alarm_{}(const {t}* p, \
+                     xtce_pk_alarm* out, size_t n) {{",
+                    a.name
+                ),
+                0,
+            );
+        }
+        // What returning with the alarms stored so far is.
+        let done = if live {
+            "*np = n; return XTCE_PK_OK;"
+        } else {
+            "return n;"
         };
-        self.line(
-            &format!(
-                "static inline size_t {t}_{name}_{}(const {t}* p, \
-                 {args}xtce_pk_alarm* out, size_t n) {{",
-                a.name
-            ),
-            0,
-        );
         self.line("unsigned ix[XTCE_PK_MAX_RANK] = {0};", 1);
         self.line("(void)p;", 1);
         let valid = match validity_of(n, &a.local) {
@@ -7123,7 +7156,7 @@ impl<'m> CEmitter<'m> {
                     self.line(&s, 2);
                 }
             }
-            self.line("return n;", 2);
+            self.line(done, 2);
             self.line("}", 1);
         }
         let plan = site_plan(l.vt(), a);
@@ -7225,14 +7258,33 @@ impl<'m> CEmitter<'m> {
         } else {
             format!("{t}_level_{}(p, {e})", a.name)
         };
-        for s in store(rank, &format!("valid ? {call} : XTCE_PK_ABSENT")) {
-            self.line(&s, depth);
+        if live {
+            self.line(
+                &format!("int lv = valid ? {call} : XTCE_PK_ABSENT;"),
+                depth,
+            );
+            // A change range's change that can't be judged.
+            self.line("if (lv == XTCE_PK_UNJUDGED)", depth);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(err, XTCE_PK_PERCENT_OF_ZERO, \
+                     {pat}, NULL);"
+                ),
+                depth + 1,
+            );
+            for s in store(rank, "lv") {
+                self.line(&s, depth);
+            }
+        } else {
+            for s in store(rank, &format!("valid ? {call} : XTCE_PK_ABSENT")) {
+                self.line(&s, depth);
+            }
         }
         for _ in loops {
             depth -= 1;
             self.line("}", depth);
         }
-        self.line("return n;", 1);
+        self.line(done, 1);
         self.line("}", 0);
     }
 
@@ -7484,19 +7536,42 @@ impl<'m> CEmitter<'m> {
             match r {
                 Raise::Change(c) => {
                     let history = live.expect("a change only when live");
+                    let rule = c.rule();
+                    let mut flags = Vec::new();
+                    if rule.per_second {
+                        flags.push("XTCE_PK_CHANGE_PER_SECOND");
+                    }
+                    match rule.percent {
+                        Percent::OfEarlier => {
+                            flags.push("XTCE_PK_CHANGE_OF_EARLIER")
+                        }
+                        Percent::OfLater => {
+                            flags.push("XTCE_PK_CHANGE_OF_LATER")
+                        }
+                        _ => {}
+                    }
+                    let flags = if flags.is_empty() {
+                        "0".to_string()
+                    } else {
+                        flags.join(" | ")
+                    };
                     self.line("{", depth);
                     self.line("double d;", depth + 1);
                     self.line(
                         &format!(
-                            "if (xtce_pk_alarm_change(s, values, times, \
-                             {history}, {}, t, {}, {}, {}, &d)) {{",
+                            "int got = xtce_pk_alarm_change(s, values, times, \
+                             {history}, {}, t, {}, {flags}, &d);",
                             math_value(vt, "x", Lang::C),
-                            c.samples,
-                            tf(c.per_second),
-                            tf(c.percent)
+                            rule.span,
                         ),
                         depth + 1,
                     );
+                    self.line(
+                        "if (got == XTCE_PK_DELTA_PERCENT_OF_ZERO)",
+                        depth + 1,
+                    );
+                    self.line("return XTCE_PK_UNJUDGED;", depth + 2);
+                    self.line("if (got == XTCE_PK_DELTA_CHANGE) {", depth + 1);
                     if c.absolute {
                         // change-sign:absolute compares the change's size.
                         self.line("if (d < 0) d = -d;", depth + 2);
@@ -8983,16 +9058,19 @@ impl<'m> CEmitter<'m> {
         self.blank();
         self.line(
             &format!(
-                "static inline size_t {t}_monitor(const {t}* p, \
-                 {p}AlarmMonitor* m, double t, xtce_pk_alarm* out) {{"
+                "static inline int {t}_monitor(const {t}* p, \
+                 {p}AlarmMonitor* m, double t, xtce_pk_alarm* out, size_t* n, \
+                 xtce_pk_error* err) {{"
             ),
             0,
         );
-        self.switch(&t, &members, "monitor", "m, t, out");
+        self.switch(&t, &members, "monitor", "m, t, out, n, err");
         self.line("(void)m;", 1);
         self.line("(void)t;", 1);
         self.line("(void)out;", 1);
-        self.line("return 0;", 1);
+        self.line("(void)err;", 1);
+        self.line("*n = 0;", 1);
+        self.line("return XTCE_PK_OK;", 1);
         self.line("}", 0);
     }
 

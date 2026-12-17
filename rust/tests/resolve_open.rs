@@ -1757,8 +1757,65 @@ for t, x in enumerate((10, 3, 20)):
         let m = generated(&doc, flags);
         let rs = rust::emit(&m, "test.xtce", true);
         let cs = c::emit(&m, "test.xtce", None).unwrap();
-        assert_eq!(rs.contains(".map(f64::abs)"), abs, "{flags}");
+        assert_eq!(rs.contains("let d = d.abs();"), abs, "{flags}");
         assert_eq!(cs.contains("if (d < 0) d = -d;"), abs, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_percent() {
+    // Ambiguous 25: a rise from 10 to 14 is 40% of the earlier sample,
+    // in the warning range, and 28.6% of the later one, not; a change
+    // from 0 can't be judged under either.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            changeBasis="percentageChange" rangeForm="inside">
+            <WarningRange minInclusive="40"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-percent:reject");
+    assert!(why.contains("(ambiguous 25)"), "{why}");
+    assert_default_rejects(&doc, "change-percent");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 14)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name)
+m = sat.AlarmMonitor()
+sat.P.decode(bytes([0])).monitor(m, 0.0)
+print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
+"#;
+    for (flags, want, flag, c_flag) in [
+        (
+            "change-percent:of-earlier",
+            ["NORMAL", "WARNING", "error PercentOfZero"],
+            "OfEarlier",
+            "XTCE_PK_CHANGE_OF_EARLIER",
+        ),
+        (
+            "change-percent:of-later",
+            ["NORMAL", "NORMAL", "error PercentOfZero"],
+            "OfLater",
+            "XTCE_PK_CHANGE_OF_LATER",
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert!(rs.contains(&format!("pk::Percent::{flag}")), "{flags}");
+        assert!(rs.contains("pk::PacketError::PercentOfZero"), "{flags}");
+        assert!(cs.contains(c_flag), "{flags}");
+        assert!(cs.contains("XTCE_PK_PERCENT_OF_ZERO"), "{flags}");
         if support::have_cc() {
             support::assert_compiles(&cs, &["c", "c++"]);
         }

@@ -316,7 +316,8 @@ fn main() {
                 let mut a = Alarms::<{ demo::CCSDSPacketKind::ALARMS }>::new();
                 let mut m = a;
                 p.alarms(&mut a);
-                p.monitor(&mut mon, t, &mut m);
+                p.monitor(&mut mon, t, &mut m)
+                    .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m)
                     + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
@@ -325,7 +326,8 @@ fn main() {
                 let mut a = Alarms::<{ demo::CCSDSCommandKind::ALARMS }>::new();
                 let mut m = a;
                 p.alarms(&mut a);
-                p.monitor(&mut mon, t, &mut m);
+                p.monitor(&mut mon, t, &mut m)
+                    .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m)
                     + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
@@ -334,7 +336,8 @@ fn main() {
                 let mut a = Alarms::<{ demo::Housekeeping::ALARMS }>::new();
                 let mut m = a;
                 p.alarms(&mut a);
-                p.monitor(&mut mon, t, &mut m);
+                p.monitor(&mut mon, t, &mut m)
+                    .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m)
                     + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())

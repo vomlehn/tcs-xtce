@@ -2,9 +2,10 @@
 //! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`),
 //! minViolations and minConformance when the level changes
 //! (`alarm-level-change`), the sign of a change alarm's change
-//! (`change-sign`) and whether a string alarm's pattern matches the whole
-//! string (`alarm-match`): each default refusal, and each other reading's
-//! effect on the run-time codec.
+//! (`change-sign`), which sample its percentage is of (`change-percent`)
+//! and whether a string alarm's pattern matches the whole string
+//! (`alarm-match`): each default refusal, and each other reading's effect
+//! on the run-time codec.
 
 mod xtce;
 
@@ -222,6 +223,93 @@ fn change_alarms_follow_change_sign() {
     let got = resolved(&fall, "change-sign:absolute").unwrap_err();
     assert!(got.contains("give change-sign:signed"), "{got}");
     assert!(got.contains("(contradictory 27)"), "{got}");
+}
+
+/// ChangeAlarmRanges on the percentage change from the sample before,
+/// with a warning range of a rise of 40% or more, inside.
+const PERCENT_WARNING: &str = r#"<ChangeAlarmRanges
+    changeType="changePerSample" changeBasis="percentageChange"
+    spanOfInterestInSamples="1" rangeForm="inside">
+    <WarningRange minInclusive="40"/></ChangeAlarmRanges>"#;
+
+/// Gives X's alarm level in each of a run of packets, as
+/// [`levels`] does, or the error the monitor gives for one.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `samples` - X's value in each packet, one a second.
+///
+/// # Returns
+///
+/// Each level, as text, or the error's kind and message.
+fn levels_or_error(m: &Mission, samples: &[u8]) -> Vec<String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut monitor = m.monitor();
+    let mut out = Vec::new();
+    for (t, x) in samples.iter().enumerate() {
+        let mut scratch = m.scratch();
+        m.unpack(p, &[*x], &mut scratch).unwrap();
+        let mut got = None;
+        let r =
+            m.monitor_alarms(&scratch, &mut monitor, t as f64, |_, _, l| {
+                got = Some(format!("{l:?}"))
+            });
+        out.push(match r {
+            Ok(()) => got.unwrap_or_default(),
+            Err(e) => m.describe(&e),
+        });
+    }
+    out
+}
+
+#[test]
+fn percentage_change_alarms_follow_change_percent() {
+    // Ambiguous 25: nothing says which sample the percentage is of.
+    let text = alarmed("", PERCENT_WARNING);
+    let absolute = alarmed("", &change(r#"minInclusive="5""#));
+    assert_rejects(&text, &absolute, "change-percent:reject");
+    let got = resolved(&text, "change-percent:reject").unwrap_err();
+    assert!(got.contains("percentageChange"), "{got}");
+    assert!(got.contains("(ambiguous 25)"), "{got}");
+    assert!(got.contains("of-earlier, of-later"), "{got}");
+    // A rise from 10 to 14 is 40% of the earlier sample and 28.6% of the
+    // later one; from 14 to 20, 42.9% and 30%.
+    let earlier = runtime(&text, "change-percent:of-earlier");
+    let want = ["Some(Normal)", "Some(Warning)", "Some(Warning)"];
+    assert_eq!(levels(&earlier, &[10, 14, 20]), want);
+    let later = runtime(&text, "change-percent:of-later");
+    let want = ["Some(Normal)", "Some(Normal)", "Some(Normal)"];
+    assert_eq!(levels(&later, &[10, 14, 20]), want);
+    // A rise from 10 to 17 is 70% and 41%: in alarm under both.
+    for m in [&earlier, &later] {
+        let want = ["Some(Normal)", "Some(Warning)"];
+        assert_eq!(levels(m, &[10, 17]), want);
+    }
+}
+
+#[test]
+fn a_percentage_of_a_sample_of_0_fails_the_monitor() {
+    // Ambiguous 25: a change from 0 has no percentage under either
+    // reading, and one to 0 none of the later sample; tcs-xtce 0 let it
+    // raise nothing.
+    let text = alarmed("", PERCENT_WARNING);
+    for reading in ["change-percent:of-earlier", "change-percent:of-later"] {
+        let m = runtime(&text, reading);
+        let got = levels_or_error(&m, &[0, 5]);
+        assert_eq!(got[0], "Some(Normal)", "{reading}");
+        assert!(got[1].contains("the alarm of X can't be judged"), "{got:?}");
+        assert!(got[1].contains("a sample it takes"), "{got:?}");
+        assert!(got[1].contains("absoluteChange"), "{got:?}");
+    }
+    // A fall to 0 is -100% of the earlier sample, and nothing of the
+    // later.
+    let earlier = runtime(&text, "change-percent:of-earlier");
+    let want = ["Some(Normal)", "Some(Normal)"];
+    assert_eq!(levels_or_error(&earlier, &[5, 0]), want);
+    let later = runtime(&text, "change-percent:of-later");
+    let got = levels_or_error(&later, &[5, 0]);
+    assert!(got[1].contains("can't be judged"), "{got:?}");
 }
 
 /// A mission whose parameter X is a string of 4 bytes with a critical

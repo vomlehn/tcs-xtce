@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 180] = [
+pub const ISSUES: [Issue; 181] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -299,6 +299,15 @@ pub const ISSUES: [Issue; 180] = [
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.
     was("calibrator-this", &["reject", "raw"], &["raw"]),
+    // Which sample a ChangeAlarmRanges' percentageChange is a percentage
+    // of (ambiguous 25): refused, the earlier, as tcs-xtce 0 read it, or
+    // the later. A sample of 0 that a percentage would be of is refused at
+    // run time under both, which tcs-xtce 0 let raise nothing.
+    was(
+        "change-percent",
+        &["reject", "of-earlier", "of-later"],
+        &["of-earlier"],
+    ),
     // A change per second's spanOfInterestInSamples (contradictory 71):
     // refused, or waited for, as the schema says and tcs-xtce 0 read it.
     // The Element Description's reading, which ignores it, needs
@@ -2006,7 +2015,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 86] = [
+    const OLD_DEFAULTS: [(&str, &str); 87] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2034,6 +2043,7 @@ mod tests {
         ("calibrated-rounding", "half-up"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
+        ("change-percent", "of-earlier"),
         ("change-rate-span", "samples"),
         ("change-sign", "signed"),
         ("charset-byte-order", "charset-wins"),

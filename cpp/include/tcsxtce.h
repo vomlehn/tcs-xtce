@@ -501,6 +501,10 @@ enum {
 	 * value would be lost (--resolve-open
 	 * excluded-value:runtime-error). */
 	XTCE_PK_EXCLUDED = 21,
+	/* An alarm monitor can't judge a value's ChangeAlarmRanges, whose
+	 * change is a percentage, as a sample it takes the percentage with
+	 * is 0. */
+	XTCE_PK_PERCENT_OF_ZERO = 22,
 };
 
 /* An error: what went wrong, and where. */
@@ -3229,9 +3233,14 @@ typedef double xtce_doubles_[];
 
 /* --- alarms ------------------------------------------------------------- */
 
-/* XTCE's concern levels, least to most, and XTCE_PK_ABSENT for a field that
- * is absent. */
+/* XTCE's concern levels, least to most, XTCE_PK_ABSENT for a field that
+ * is absent, and XTCE_PK_UNJUDGED, which a generated monitor's level
+ * function gives for an alarm it can't judge and its _monitor function
+ * turns into an error, never stored as a level. */
 enum {
+	/* The alarm can't be judged: a change range's change is a percentage
+	 * of a sample of 0. */
+	XTCE_PK_UNJUDGED = -2,
 	/* The field is absent. */
 	XTCE_PK_ABSENT = -1,
 	/* No concern. */
@@ -3348,33 +3357,57 @@ typedef struct xtce_pk_alarm_state {
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 			 uint32_t min_violations, uint32_t min_conformance);
 
-/** Works out how much a value changed since an earlier sample: as a
- * percentage of that sample when `percent`, then per second when
- * `per_second`; called as (s, values, times, cap, x, t, k, per_second,
- * percent, out), where `values` and `times` have `cap` slots.
+/* A change range's flags, or'ed, for xtce_pk_alarm_change. */
+enum {
+	/* The change is per second, not per sample. */
+	XTCE_PK_CHANGE_PER_SECOND = 1,
+	/* The change is a percentage of the earlier sample (--resolve-open
+	 * change-percent:of-earlier). */
+	XTCE_PK_CHANGE_OF_EARLIER = 2,
+	/* The change is a percentage of the later sample (--resolve-open
+	 * change-percent:of-later). */
+	XTCE_PK_CHANGE_OF_LATER = 4,
+};
+
+/* What xtce_pk_alarm_change gives. */
+enum {
+	/* The change, in `out`. */
+	XTCE_PK_DELTA_CHANGE = 0,
+	/* No change can be worked out, as there is no time between the
+	 * samples; the range raises nothing. */
+	XTCE_PK_DELTA_UNKNOWN = 1,
+	/* The sample isn't judged, as there aren't enough earlier samples
+	 * yet. */
+	XTCE_PK_DELTA_WAIT = 2,
+	/* The change would be a percentage of a sample of 0, which has
+	 * none: an error. */
+	XTCE_PK_DELTA_PERCENT_OF_ZERO = 3,
+};
+
+/** Works out how much a value changed since an earlier sample, as a
+ * change range's flags say: as a percentage of one of the samples, then
+ * per second; called as (s, values, times, cap, x, t, k, flags, out),
+ * where `values` and `times` have `cap` slots.
  *
- * @param s           The parameter's monitor state.
- * @param values      The samples it keeps.
- * @param times       Their times, in seconds.
- * @param x           The new value.
- * @param t           Its time, in seconds.
- * @param k           How many samples before `x` the earlier one is.
- * @param per_second  Whether to give the change per second.
- * @param percent     Whether to give the change as a percentage.
- * @param out         Filled in with the change.
- * @return            True, or false when there is no such sample, or no
- *                    change can be worked out (no time between them, or a
- *                    percentage of 0). */
-bool xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
-			  xtce_doubles_ref values, xtce_doubles_ref times,
-			  double x, double t, size_t k, bool per_second,
-			  bool percent, double* out);
-#define xtce_pk_alarm_change(s, values, times, cap, x, t, k, per_second, \
-			     percent, out)                               \
+ * @param s       The parameter's monitor state.
+ * @param values  The samples it keeps.
+ * @param times   Their times, in seconds.
+ * @param x       The new value.
+ * @param t       Its time, in seconds.
+ * @param k       How many samples before `x` the earlier one is.
+ * @param flags   XTCE_PK_CHANGE_* flags, or'ed.
+ * @param out     Filled in with the change.
+ * @return        XTCE_PK_DELTA_CHANGE, with the change in `out`, or why
+ *                there is none: another XTCE_PK_DELTA_*. */
+int xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
+			 xtce_doubles_ref values, xtce_doubles_ref times,
+			 double x, double t, size_t k, uint32_t flags,
+			 double* out);
+#define xtce_pk_alarm_change(s, values, times, cap, x, t, k, flags, out) \
 	xtce_pk_alarm_change(                                            \
 		(s), XTCE_LIT_(xtce_doubles_ref, (values), (size_t)(cap)), \
 		XTCE_LIT_(xtce_doubles_ref, (times), (size_t)(cap)), (x), \
-		(t), (k), (per_second), (percent), (out))
+		(t), (k), (flags), (out))
 
 /** Remembers a sample, replacing the oldest when all slots are full;
  * called as (s, values, times, cap, x, t), where `values` and `times` have
@@ -15772,7 +15805,11 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  * @param t        The packet's time, in seconds.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 PercentOfZero, naming the value, when a change range's
+ *                 change is a percentage of a sample of 0, which can't be
+ *                 judged; that sample isn't recorded, and the values after
+ *                 it aren't evaluated. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					const xtce_dyn_scratch* scratch,
 					xtce_dyn_monitor* mon, double t,

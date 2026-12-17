@@ -727,7 +727,7 @@ const MESSAGES: [(i32, &str); 37] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 21] = [
+const PACKET_KINDS: [(i32, &str); 22] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -748,6 +748,7 @@ const PACKET_KINDS: [(i32, &str); 21] = [
     (pk::XTCE_PK_AMBIGUOUS, "Ambiguous"),
     (pk::XTCE_PK_BAD_OVERLAY, "BadOverlay"),
     (pk::XTCE_PK_EXCLUDED, "Excluded"),
+    (pk::XTCE_PK_PERCENT_OF_ZERO, "PercentOfZero"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -5480,7 +5481,9 @@ pub fn xtce_dyn_monitor_free(mon: Option<repr_c::Box<xtce_dyn_monitor>>) {
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind
+/// `PercentOfZero`, naming the value, when a change range's change is a
+/// percentage of a sample of 0, which can't be judged.
 #[ffi_export]
 pub fn xtce_dyn_monitor_alarms(
     m: &xtce_dyn_mission,

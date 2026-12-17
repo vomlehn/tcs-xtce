@@ -481,6 +481,7 @@ static void print_hex(const uint8_t* b, size_t n) {
 		type packet;                                                \
 		xtce_pk_error err;                                          \
 		size_t out_len;                                             \
+		size_t n_monitored = 0;                                     \
 		size_t before = ALLOCATIONS();                              \
 		int failed;                                                 \
 		type##_init(&packet);                                       \
@@ -507,8 +508,14 @@ static void print_hex(const uint8_t* b, size_t n) {
 		} else {                                                    \
 			print_hex(output, out_len);                         \
 		}                                                           \
+		if (type##_monitor(&packet, &mon, now, monitored,          \
+				   &n_monitored, &err)) {                   \
+			fprintf(stderr, "monitoring failed: %s\n",          \
+				xtce_pk_error_kind(err.code));              \
+			exit(1);                                            \
+		}                                                           \
 		print_alarms(alarms, type##_alarms(&packet, alarms),        \
-			     type##_monitor(&packet, &mon, now, monitored)); \
+			     n_monitored);                                  \
 		print_validity(type##_validity(&packet, validity));         \
 		print_outputs(type##_algorithms(&packet, outputs));         \
 		printf("\n");                                               \

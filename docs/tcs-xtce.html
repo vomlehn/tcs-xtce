@@ -4789,9 +4789,11 @@ level, up or down (<a class="reference external" href="xtce-issues.html#undefine
 changed since the sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it,
 per sample or (<tt class="docutils literal">changePerSecond</tt>, the default) per second between
 the two samples' times, and with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>
-as a percentage of the earlier value. Until there is such a sample,
-or when the times are equal or the earlier value is 0, the change
-raises nothing. A range that isn't symmetric about zero is refused
+as a percentage of the earlier or the later sample, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent</span></tt> says (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>); a
+percentage of a sample of 0 fails the monitor with
+<tt class="docutils literal">PercentOfZero</tt>. Until there is such a sample, or when the times
+are equal, the change raises nothing. A range that isn't symmetric about zero is refused
 by default, as the schema compares the change's absolute value with
 it and the Element Description's examples the signed change
 (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>): <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:signed</span></tt> compares
@@ -4900,7 +4902,7 @@ needs <tt class="docutils literal">minViolations</tt> or <tt class="docutils lit
 change range looks back past it. When the condition can't be told,
 for an absent value it reads, the alarm is evaluated as usual.</p>
 <p>The demo's <tt class="docutils literal">AlTemp</tt> is valid only when <tt class="docutils literal">AlOpt</tt>, which may be
-absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> isn't 0; the
+absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> is over 1; the
 test tools print <tt class="docutils literal">... | validity: al_temp=invalid</tt> after the alarms.</p>
 <p>These conditions are unsupported, as an alarm context that a packet
 can't evaluate is:</p>
@@ -8212,6 +8214,30 @@ names. <tt class="docutils literal"><span class="pre">--resolve-open</span> <spa
 alone, as the external algorithms are for other ground systems.</p>
 </li>
 </ol>
+<ol class="arabic" start="25">
+<li><p id="reading-ambiguous-25"><strong>Which sample a change alarm's percentage is of</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous
+25</a>). By default tcs-xtce refuses, as unsupported, a
+<tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>, naming
+it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent:reject</span></tt>), as the readings give
+different changes whenever two samples differ. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-percent:of-earlier</span></tt> takes the change as a percentage of the
+earlier sample, the one <tt class="docutils literal">spanOfInterestInSamples</tt> back, so that a
+rise from 10 to 15 is 50%, as tcs-xtce always has; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">change-percent:of-later</span></tt> takes it as
+a percentage of the later sample, the one just taken, so that the
+same rise is 33%. A percentage is of the sample's size, so a fall is
+negative under both.</p>
+<p>Under both, a percentage that would be of a sample of 0 can't be
+judged: the alarm monitor fails, naming the value, with the error
+<tt class="docutils literal">PercentOfZero</tt> (<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the
+generated code's <tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their C
+and Python forms; that sample isn't recorded, and the values after it
+in the packet aren't evaluated. The earlier sample of 0 is refused
+under both readings; under <tt class="docutils literal"><span class="pre">of-later</span></tt> a later sample of 0 is too,
+as nothing is a percentage of it. Before, tcs-xtce let a change from
+0 raise nothing, which hid the sample's alarm.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="contradictory">
@@ -10018,6 +10044,25 @@ reasonable reading: the calibrated value would be circular, as the
 calibrator computes it. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the schema's
 &quot;the calibrator's value only&quot; names neither value.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-percent</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">of-earlier</span></tt></td>
+<td>The change is a percentage of the earlier sample; one of 0 fails
+the monitor with <tt class="docutils literal">PercentOfZero</tt>. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, though tcs-xtce 0 let a change from 0
+raise nothing. Source: tcs-xtce's own, as the documents name
+neither sample.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">of-later</span></tt></td>
+<td>The change is a percentage of the later sample, the one just
+taken; an earlier or a later sample of 0 fails the monitor with
+<tt class="docutils literal">PercentOfZero</tt>. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-rate-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

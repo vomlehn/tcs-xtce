@@ -2506,8 +2506,11 @@ pub struct Change {
     pub bands: Vec<Band>,
     /// Whether the change is per second.
     pub per_second: bool,
-    /// Whether it is a percentage of the earlier value.
+    /// Whether it is a percentage of one of the samples.
     pub percent: bool,
+    /// Whether that percentage is of the later sample, as `--resolve-open
+    /// change-percent:of-later` reads it, rather than the earlier.
+    pub of_later: bool,
     /// The samples back the earlier value is.
     pub samples: i64,
     /// Whether the bands are compared with the change's absolute value,
@@ -2518,8 +2521,44 @@ pub struct Change {
 value_record!(
     Change,
     "Change",
-    [bands, per_second, percent, samples, absolute]
+    [bands, per_second, percent, of_later, samples, absolute]
 );
+
+impl Change {
+    /// Gives the flags C and Python give the runtime's [`ChangeRule`]
+    /// for the change.
+    ///
+    /// [`ChangeRule`]: crate::packet::ChangeRule
+    ///
+    /// # Returns
+    ///
+    /// The `CHANGE_*` flags, or'ed.
+    pub fn flags(&self) -> u32 {
+        use tcsxtce::flat::algorithm as al;
+        let mut f = 0;
+        if self.per_second {
+            f |= al::CHANGE_PER_SECOND;
+        }
+        if self.percent {
+            f |= if self.of_later {
+                al::CHANGE_OF_LATER
+            } else {
+                al::CHANGE_OF_EARLIER
+            };
+        }
+        f
+    }
+
+    /// Gives the runtime's rule for working out the change.
+    ///
+    /// # Returns
+    ///
+    /// The rule.
+    pub fn rule(&self) -> crate::packet::ChangeRule {
+        let span = self.samples.max(0) as usize;
+        crate::packet::ChangeRule::from_flags(span, self.flags())
+    }
+}
 
 /// The criteria of an AlarmConditions level.
 #[derive(Debug, Clone)]

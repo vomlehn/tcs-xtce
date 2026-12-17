@@ -14,6 +14,7 @@ use tcsxtce_parse::model::{
     PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
     TailSeek, Term, Transform, VType,
 };
+use tcsxtce_parse::packet::Percent;
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
@@ -38,7 +39,7 @@ use super::common::{
     stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
     validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
     RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -3716,6 +3717,7 @@ impl<'m> PythonEmitter<'m> {
                 summary: &monitor_summary(Lang::Python, &n.key),
                 params: &MONITOR_PARAMS,
                 returns: Some(&returns),
+                raises: &[("PacketError", MONITOR_FAILS)],
                 ..Doc::default()
             },
         );
@@ -3998,7 +4000,9 @@ impl<'m> PythonEmitter<'m> {
                 }
                 Step::Hit => self.line("hit = True", depth),
                 Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
-                Step::Def(ad) => self.alarm_def(ad, kind, place, depth, live),
+                Step::Def(ad) => {
+                    self.alarm_def(ad, kind, place, depth, live, &a.pattern)
+                }
             }
         }
         if live {
@@ -4176,13 +4180,15 @@ impl<'m> PythonEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `ad`    - The alarm definition.
-    /// * `kind`  - The kind of value `x` is.
-    /// * `place` - Gives the expression for a Local.
-    /// * `depth` - The statements' indentation level.
-    /// * `live`  - Whether to apply its change ranges (on AlarmState `s`, at
-    ///             time `t`) and set `mv` and `mc` to its minViolations and
-    ///             minConformance.
+    /// * `ad`      - The alarm definition.
+    /// * `kind`    - The kind of value `x` is.
+    /// * `place`   - Gives the expression for a Local.
+    /// * `depth`   - The statements' indentation level.
+    /// * `live`    - Whether to apply its change ranges (on AlarmState `s`,
+    ///               at time `t`) and set `mv` and `mc` to its
+    ///               minViolations and minConformance.
+    /// * `pattern` - The value's name, `[]` where each index goes, which a
+    ///               change range that can't be judged names.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -4190,21 +4196,46 @@ impl<'m> PythonEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: bool,
+        pattern: &str,
     ) {
         let start = self.out.len();
         for r in raises(ad, kind, live) {
             match r {
                 Raise::Change(c) => {
+                    let rule = c.rule();
+                    let mut flags = Vec::new();
+                    if rule.per_second {
+                        flags.push("pk.CHANGE_PER_SECOND");
+                    }
+                    match rule.percent {
+                        Percent::OfEarlier => {
+                            flags.push("pk.CHANGE_OF_EARLIER")
+                        }
+                        Percent::OfLater => flags.push("pk.CHANGE_OF_LATER"),
+                        _ => {}
+                    }
+                    let flags = if flags.is_empty() {
+                        "0".to_string()
+                    } else {
+                        flags.join(" | ")
+                    };
                     self.line(
                         &format!(
-                            "d = s.change(pk.int_float(x), t, {}, {}, {})",
-                            c.samples,
-                            pb(c.per_second),
-                            pb(c.percent)
+                            "got, d = s.change(pk.int_float(x), t, {}, \
+                             {flags})",
+                            rule.span
                         ),
                         depth,
                     );
-                    self.line("if d is not None:", depth);
+                    self.line("if got == pk.DELTA_PERCENT_OF_ZERO:", depth);
+                    self.line(
+                        &format!(
+                            "raise pk.PacketError(\"PercentOfZero\", {})",
+                            pstr(pattern)
+                        ),
+                        depth + 1,
+                    );
+                    self.line("if got == pk.DELTA_CHANGE:", depth);
                     if c.absolute {
                         // change-sign:absolute compares the change's size.
                         self.line("d = abs(d)", depth + 1);

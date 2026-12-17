@@ -2598,7 +2598,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised; `PacketError` when a change
+    /// range's change is a percentage of a sample of 0, which can't be
+    /// judged, naming the value.
     fn monitor_alarms(
         &self,
         scratch: &Scratch,

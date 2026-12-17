@@ -4132,6 +4132,10 @@ impl Plan {
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
+            // A value whose alarm a monitor can't judge is named.
+            for site in &m.alarms {
+                p.register(&site.xtce);
+            }
             p.find_arms(&m.items, recs);
             let saved = most_overlay_bytes(&m.items, recs);
             p.overlay = p.overlay.max(saved as usize);

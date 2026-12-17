@@ -709,6 +709,10 @@ number leads to the issue itself.
      - Which container a packet is when its base isn't abstract
      - Containers and streams
      - `reading <tcs-xtce.html#reading-ambiguous-24>`__
+   * - `25 <ambiguous 25_>`__
+     - Which sample a change alarm's percentage is of
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-25>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -6211,6 +6215,42 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 17 in the manual
 <tcs-xtce.html#reading-ambiguous-17>`__.
+
+.. _ambiguous 25:
+
+Ambiguous 25: Which sample a change alarm's percentage is of
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` judges
+the change between two samples as a percentage. The documents call it
+the percentage change between samples, or a relative change, without
+saying which sample it is a percentage of: the earlier one, as a rise
+from 10 to 15 is 50%, or the later one, as the same rise is 33%. The
+two give different changes whenever the samples differ, and neither
+says what a percentage of a sample of 0 is.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), its
+  annotation (line 5920): "The change may also be ether relative (as a
+  percentage change) or absolute"; ``ChangeBasisType`` (line 5932), its
+  annotation, which defines ``percentageChange`` by name only.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ChangeAlarmRangesType`` (lines 5524 and
+  5526).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ChangeAlarmRanges`` (line 3113), its annotation
+  (line 3115), and its ``changeBasis``, ``percentageChange`` among its
+  values.
+* 660.1-G-2: 4.3.2.3.7.3.3, "changeBasis Attribute", p. 4-61: "the
+  percentage change between samples is calculated"; 4.3.2.3.7.5,
+  "ChangeAlarmRanges--Rate of Change", pp. 4-61 and 4-62, whose example
+  is a percentage without saying of what.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 25 in the manual
+<tcs-xtce.html#reading-ambiguous-25>`__.
 
 Contradictory
 =============

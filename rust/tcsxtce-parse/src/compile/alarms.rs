@@ -811,11 +811,14 @@ impl Compiler<'_> {
                 );
             }
             let absolute = change_sign(cr, &self.resolve, where_)?;
+            let percent =
+                cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
+            let of_later = percent && change_percent(&self.resolve, where_)?;
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second,
-                percent: cr.change_basis
-                    == Some(x::ChangeBasisType::PercentageChange),
+                percent,
+                of_later,
                 samples: cr
                     .span_of_interest_in_samples
                     .filter(|n| *n != 0)
@@ -867,6 +870,7 @@ impl Compiler<'_> {
                 ),
                 per_second: true,
                 percent: false,
+                of_later: false,
                 samples: 1,
                 absolute: false,
             });
@@ -1177,6 +1181,38 @@ fn symmetric(r: &x::FloatRangeType) -> bool {
         && r.min_inclusive.is_none()
         && r.max_inclusive.is_none();
     none || inclusive || exclusive
+}
+
+/// Reads which sample a ChangeAlarmRanges' percentage change is a
+/// percentage of, as `--resolve-open change-percent` says (ambiguous
+/// 25): XTCE says only that it is "the percentage change between
+/// samples".
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+///
+/// # Returns
+///
+/// Whether the percentage is of the later sample, rather than the
+/// earlier.
+///
+/// # Errors
+///
+/// Unsupported, under `change-percent:reject`.
+fn change_percent(res: &Resolutions, where_: &str) -> Result<bool> {
+    match res.get("change-percent") {
+        "reject" => rejected(
+            "change-percent",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage \
+             (changeBasis percentageChange), and XTCE doesn't say whether \
+             it is a percentage of the earlier sample or of the later one \
+             (ambiguous 25)",
+        ),
+        r => Ok(r == "of-later"),
+    }
 }
 
 /// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open

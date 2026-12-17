@@ -2395,6 +2395,19 @@ pub fn mark(i: i64) -> String {
 /// Gives how generated code reaches a Local.
 pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
 
+/// When a packet's or a value's `monitor` method fails: a change range's
+/// change that can't be judged.
+pub const MONITOR_FAILS: &str =
+    "When a change range's change is a percentage of a sample of 0, which \
+     can't be judged (PercentOfZero, naming the value): that sample isn't \
+     recorded, and the values after it aren't evaluated.";
+
+/// What a generated C `_monitor` function returns.
+pub const MONITOR_C_RETURNS: &str =
+    "XTCE_PK_OK, or XTCE_PK_PERCENT_OF_ZERO when a change range's change \
+     is a percentage of a sample of 0, which can't be judged: that sample \
+     isn't recorded, and the values after it aren't evaluated.";
+
 /// The parameters of the generated monitor methods, in Rust and Python.
 pub const MONITOR_PARAMS: [(&str, &str); 2] = [
     (

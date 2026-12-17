@@ -14,7 +14,7 @@ use crate::model::{
     Input, Local, Node, Num, OutForm, SiteStep, Term, VType, Watched,
     MAX_ALARM_RANK,
 };
-use crate::packet::{self as pk, AlarmLevel};
+use crate::packet::{self as pk, AlarmLevel, Delta};
 use num_bigint::Sign;
 use num_traits::ToPrimitive;
 
@@ -293,6 +293,9 @@ struct Live<'s> {
     mv: u32,
     /// The samples out of alarm in a row that clear it.
     mc: u32,
+    /// Whether a change range's change was a percentage of a sample of
+    /// 0, which can't be judged.
+    fault: bool,
 }
 
 /// Raises a level to the one an alarm definition gives a value.
@@ -317,13 +320,18 @@ fn alarm_def(
 ) {
     if let Some(l) = live {
         if let (Some(c), Ok(v)) = (&ad.change, interp::math_value(x)) {
-            let k = c.samples.max(0) as usize;
-            let d = l.s.change(v, l.t, k, c.per_second, c.percent);
-            // change-sign:absolute compares the change's size.
-            if let Some(d) = d.map(|d| if c.absolute { d.abs() } else { d }) {
-                for b in &c.bands {
-                    band_f64(b, d, lv);
+            match l.s.change(v, l.t, c.rule()) {
+                Delta::Change(d) => {
+                    // change-sign:absolute compares the change's size.
+                    let d = if c.absolute { d.abs() } else { d };
+                    for b in &c.bands {
+                        band_f64(b, d, lv);
+                    }
                 }
+                Delta::PercentOfZero => l.fault = true,
+                // No time between the samples, or too few of them: the
+                // range raises nothing.
+                _ => {}
             }
         }
         if (ad.min_violations, ad.min_conformance) != (1, 1) {
@@ -480,18 +488,32 @@ fn level_of(
 /// # Returns
 ///
 /// The level.
+///
+/// # Errors
+///
+/// When a change range's change is a percentage of a sample of 0, which
+/// can't be judged; the sample is neither counted nor recorded.
 fn value_level(
     a: &Alarm,
     x: &Val,
     vt: &VType,
     vals: &dyn Look,
     state: Option<(&mut State, f64)>,
-) -> AlarmLevel {
-    let mut live = state.map(|(s, t)| Live { s, t, mv: 1, mc: 1 });
+) -> Result<AlarmLevel, ()> {
+    let mut live = state.map(|(s, t)| Live {
+        s,
+        t,
+        mv: 1,
+        mc: 1,
+        fault: false,
+    });
     let lv = level_of(a, x, vt, vals, live.as_mut());
     let Some(l) = live else {
-        return AlarmLevel::from_index(lv);
+        return Ok(AlarmLevel::from_index(lv));
     };
+    if l.fault {
+        return Err(());
+    }
     let history =
         any_def(a, |d| d.change.as_ref().is_some_and(|c| c.samples > 0));
     if history {
@@ -499,7 +521,7 @@ fn value_level(
             l.s.push(v, l.t);
         }
     }
-    AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))
+    Ok(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc)))
 }
 
 /// Where [`visit`] is inside a field: the indices so far and the place of
@@ -599,12 +621,18 @@ fn visit(
 /// * `f`       - Called with each value's name (XTCE names, `[]` where
 ///               each index goes), its indices and its level, `None` when
 ///               the value is absent or not valid.
-pub(crate) fn levels(
-    n: &Node,
+///
+/// # Errors
+///
+/// The name of a value, as `f` is given it, whose change range's change
+/// is a percentage of a sample of 0, which can't be judged: the values
+/// after it aren't evaluated.
+pub(crate) fn levels<'n>(
+    n: &'n Node,
     vals: &dyn Look,
     mut monitor: Option<(&mut Monitor, &Monitored, f64)>,
     f: &mut LevelOf<'_>,
-) {
+) -> Result<(), &'n str> {
     for site in &n.alarms {
         let l = site.local.get(vals.recs());
         let a = &site.alarm;
@@ -627,9 +655,13 @@ pub(crate) fn levels(
             rank: 0,
             state: 0,
         };
+        let mut fault = false;
         visit(v, l.vt(), &site.steps, &mut at, &mut |x, vt, index, k| {
             if invalid {
                 f(&site.xtce, index, None);
+                return;
+            }
+            if fault {
                 return;
             }
             let state = match (&mut monitor, first) {
@@ -638,9 +670,16 @@ pub(crate) fn levels(
                 }
                 _ => None,
             };
-            f(&site.xtce, index, Some(value_level(a, x, vt, vals, state)));
+            match value_level(a, x, vt, vals, state) {
+                Ok(lv) => f(&site.xtce, index, Some(lv)),
+                Err(()) => fault = true,
+            }
         });
+        if fault {
+            return Err(&site.xtce);
+        }
     }
+    Ok(())
 }
 
 /// Makes the double an algorithm gave what its output becomes, as

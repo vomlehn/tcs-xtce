@@ -21,6 +21,7 @@ boolean-values:either
 calendar-units:mean
 calibration-precision:libm
 calibrator-this:raw
+change-percent:of-earlier
 change-rate-span:samples
 change-sign:signed
 charset-byte-order:charset-wins
