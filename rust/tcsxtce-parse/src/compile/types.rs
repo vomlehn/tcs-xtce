@@ -24,6 +24,7 @@ use super::{
     qname, AlgorithmDef, Compiler, TypeTable, YAMCS_EXTENSION, YAMCS_IGNORE,
 };
 use crate::dump::{Elem, Shared};
+use crate::dynxtce::RangeOf;
 use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
     Calibrator, ContextCal, Count, Direct, DynSize, Encoding, EnumLabel, Expr,
@@ -206,8 +207,11 @@ pub fn member_path(ref_: &str) -> Result<(String, Vec<Step>)> {
     Ok((format!("{head}{sep}{name}"), steps))
 }
 
-/// Gives the smallest value, and one more than the largest, that an
-/// integer's generated field holds.
+/// Gives the smallest value, and one more than the largest, that a
+/// calibrated integer type, or one held as text, holds by its own
+/// `sizeInBits` and `signed`, which a calibrated value is rounded into and
+/// decoding refuses a value outside of; any other integer's generated
+/// field's.
 ///
 /// # Arguments
 ///
@@ -215,15 +219,26 @@ pub fn member_path(ref_: &str) -> Result<(String, Vec<Step>)> {
 ///
 /// # Returns
 ///
-/// The limits, for its width and signedness.
+/// The limits.
 pub fn eng_limits(vt: &VType) -> (BigInt, BigInt) {
-    let bits = vt.width() as u32;
-    if vt.signed() {
-        let h = BigInt::from(1) << (bits - 1);
-        (-h.clone(), h)
-    } else {
-        (BigInt::zero(), BigInt::from(1) << bits)
-    }
+    let (lo, hi) =
+        RangeOf::own_limits(vt).unwrap_or_else(|| RangeOf::field_limits(vt));
+    (BigInt::from(lo), BigInt::from(hi) + 1)
+}
+
+/// Gives the smallest and largest value of an integer's generated field,
+/// by its width (8, 16, 32, 64 or 128) and signedness.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+///
+/// # Returns
+///
+/// The range of its width and signedness.
+pub fn field_range(vt: &VType) -> (BigInt, BigInt) {
+    let (lo, hi) = RangeOf::field_limits(vt);
+    (BigInt::from(lo), BigInt::from(hi))
 }
 
 /// Finds the inclusive range of an integer type's ValidRange, or of the
@@ -397,8 +412,7 @@ fn finite(n: &Num) -> bool {
 ///
 /// The integer band.
 pub fn int_band(b: &Band, vt: &VType) -> Band {
-    let (lo_lim, hi_lim) = eng_limits(vt);
-    let hi_lim = hi_lim - 1;
+    let (lo_lim, hi_lim) = field_range(vt);
     let mut lo: Option<BigInt> = None;
     let mut hi: Option<BigInt> = None;
     if let Some(l) = &b.lo {
@@ -730,16 +744,11 @@ pub fn int_range(e: &IntEnc) -> (BigInt, BigInt) {
 /// (smallest, largest); for a calibrator whose range isn't known, or a
 /// number held as text, those of the type's own size.
 pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
-    if let (Encoding::String(_), Some((bits, signed))) = (&vt.enc, vt.eng) {
+    if let Encoding::String(_) = &vt.enc {
         // A number held as text (number-text:decimal-text) holds what its
         // type's own size does.
-        let b = bits as u32;
-        let one = BigInt::from(1);
-        return if signed {
-            (-(&one << (b - 1)), (&one << (b - 1)) - 1)
-        } else {
-            (BigInt::zero(), (&one << b) - 1)
-        };
+        let (lo, lim) = eng_limits(vt);
+        return (lo, lim - 1);
     }
     let Encoding::Int(e) = &vt.enc else {
         panic!("value_range of a type that is not an integer");

@@ -187,3 +187,46 @@ fn a_value_past_64_bits_is_refused_not_cut_short() {
     let e = m.store().set(x, Datum::Int((1 << 64) + 5)).unwrap_err();
     assert!(matches!(e, SetError::Range { .. }), "{e:?}");
 }
+
+#[test]
+fn a_decoded_value_past_the_type_size_is_refused() {
+    // A signed 4-bit type holds -8 to 7: raw 18 and 28 calibrate to 8 and
+    // 18, which its 8-bit field holds and the type doesn't; raw 1 to -9.
+    let text = shifted(r#"sizeInBits="4" signed="true""#);
+    for (r, m) in roundings(&text) {
+        for raw in [1u8, 18, 28] {
+            assert_eq!(decoded(&m, &[raw]), Err("OutOfRange"), "{r} {raw}");
+        }
+        assert_eq!(decoded(&m, &[2]), Ok("Int(-8)".into()), "{r}");
+        assert_eq!(decoded(&m, &[17]), Ok("Int(7)".into()), "{r}");
+    }
+    // An unsigned 4-bit type holds 0 to 15.
+    let text = shifted(r#"sizeInBits="4" signed="false""#);
+    for (r, m) in roundings(&text) {
+        assert_eq!(decoded(&m, &[26]), Err("OutOfRange"), "{r}");
+        // half-up makes a negative value of an unsigned integer 0, as
+        // Java's Math.round does (see undefined 14 in the manual).
+        let below = if r.ends_with("half-up") {
+            Ok("Int(0)".into())
+        } else {
+            Err("OutOfRange")
+        };
+        assert_eq!(decoded(&m, &[9]), below, "{r}");
+        assert_eq!(decoded(&m, &[25]), Ok("Int(15)".into()), "{r}");
+    }
+}
+
+#[test]
+fn an_uncalibrated_value_is_bounded_by_its_encoding_only() {
+    // An uncalibrated type's sizeInBits is only a hint (see the manual):
+    // a 4-bit type in an 8-bit encoding holds what the encoding holds.
+    let text = typed(
+        r#"<IntegerParameterType name="I" sizeInBits="4" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType>"#,
+        "I",
+    );
+    let m = runtime(&text, "");
+    assert_eq!(decoded(&m, &[200]), Ok("Int(200)".into()));
+    assert_eq!(decoded(&m, &[255]), Ok("Int(255)".into()));
+}

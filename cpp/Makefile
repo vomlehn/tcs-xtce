@@ -176,6 +176,16 @@ $(BUILD)/check_span_test_cxx: tests/check_span_test.c $(SPAN_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs generated with --resolve-open calibrated-rounding:half-away.
+TW_DEPS := tests/mission/type_width.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/type_width_test: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
@@ -214,6 +224,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/packet_test $(BUILD)/packet_test_cxx \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
+      $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
@@ -227,6 +238,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/assigned_test_cxx
 	$(BUILD)/check_span_test
 	$(BUILD)/check_span_test_cxx
+	$(BUILD)/type_width_test
+	$(BUILD)/type_width_test_cxx
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
 
