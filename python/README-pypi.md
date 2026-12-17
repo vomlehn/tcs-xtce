@@ -13,8 +13,8 @@ C++ do.
 Two programs that exchange packets compare the XTCE digest, a SHA-256
 digest of what an XTCE document means, to check that they were built from
 the same definitions, rather than describing the data in every message.
-The generated code carries its document's digest; computing the digest of
-a document is
+The generated code doesn't carry the digest: computing the digest of a
+document is
 [tcsxtce-parse](https://pypi.org/project/tcsxtce-parse/)'s, which reads
 XTCE. The Rust crate
 [tcsxtce-parse](https://crates.io/crates/tcsxtce-parse), and C and C++
