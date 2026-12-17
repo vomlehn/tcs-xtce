@@ -33,7 +33,12 @@ these differences:
   place; a time encoded as text or bytes keeps its text or bytes.
 - ``Store::set_raw`` leaves the slot without an engineering value until
   one is set or unpacked: ``get`` gives none, and ``get_raw`` the raw
-  value.
+  value. Packing writes a raw value as it is, but everything that reads
+  it while packing, such as a criterion, an IncludeCondition or a size,
+  reads the engineering value decoding the same
+  bits would give (``interp::eng_of_raw``), unless it compares the raw
+  value. A value a node fixes, such as an ArgumentAssignment's, set raw,
+  must be the raw value encoding the fixed value gives.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64
   bits included, unless the mission was read with dynamic allocations

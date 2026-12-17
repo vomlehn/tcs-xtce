@@ -7,6 +7,7 @@
 //! [`unsupported`] names the first construct a node uses that it can't,
 //! and nothing is decoded or encoded for such a node.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -871,7 +872,7 @@ fn spline_orders(s: &crate::model::Spline, x: f64) -> pk::Result<f64> {
 pub(crate) fn math_value(v: &Val) -> pk::Result<f64> {
     Ok(match v {
         Val::Int(i) => *i as f64,
-        Val::Big(i) => crate::dynxtce::wide::to_f64(i),
+        Val::Big(i) | Val::RawBig(i) => crate::dynxtce::wide::to_f64(i),
         Val::Float(x) => *x,
         Val::Enum(i) => *i as f64,
         Val::Bool(b) => {
@@ -925,8 +926,8 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
             let v = vals
                 .val(l.get(vals.recs()).id)
                 .ok_or(PacketError::Missing { field: F })?;
-            let (v, _) = reach(v, l.get(vals.recs()).vt(), &r.member)?;
-            math_value(v)?
+            let (v, vt) = reach(v, l.get(vals.recs()).vt(), &r.member)?;
+            math_value(&*eng_view(v, vt, vals)?)?
         }
         Expr::Op(op, args) => {
             let a = math(&args[0], x, vals)?;
@@ -1252,13 +1253,15 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
         }
         let i = at.members.iter().position(|x| &x.ident == m);
         return match i.map(|i| (&at.members[i], at.vals.get(i))) {
-            Some((_, Some(Val::Maybe(x, true)))) => as_size(x),
+            Some((m, Some(Val::Maybe(x, true)))) => {
+                as_size(&*eng_view(x, &m.vtype, vals)?)
+            }
             // Left out, so filled in from its array's length.
             Some((m, Some(Val::Maybe(_, false)))) => match &m.fill {
                 Some(fl) => Ok(filled(fl, at)? as f64),
                 None => Err(PacketError::Missing { field: F }),
             },
-            Some((_, Some(x))) => as_size(x),
+            Some((m, Some(x))) => as_size(&*eng_view(x, &m.vtype, vals)?),
             _ => Err(bad()),
         };
     }
@@ -1286,8 +1289,8 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
         PacketError::BadSize { field: F }
     };
     let v = vals.val(l.get(vals.recs()).id).ok_or(absent)?;
-    let (x, _) = reach(v, l.get(vals.recs()).vt(), &d.path)?;
-    as_size(x)
+    let (x, xvt) = reach(v, l.get(vals.recs()).vt(), &d.path)?;
+    as_size(&*eng_view(x, xvt, vals)?)
 }
 
 /// Gives the value encoding fills a member in with that the application
@@ -1343,7 +1346,7 @@ fn filled(fl: &crate::model::MemberFill, at: Inner<'_>) -> pk::Result<i64> {
 fn as_size(x: &Val) -> pk::Result<f64> {
     Ok(match x {
         Val::Int(i) => *i as f64,
-        Val::Big(i) => crate::dynxtce::wide::to_f64(i),
+        Val::Big(i) | Val::RawBig(i) => crate::dynxtce::wide::to_f64(i),
         Val::Enum(i) => *i as f64,
         Val::Float(f) => *f,
         Val::Bool(b) => *b as u8 as f64,
@@ -3043,7 +3046,9 @@ fn holds(op: &str, o: Option<std::cmp::Ordering>) -> bool {
 /// How the value compares with it.
 fn cmp_lit(v: &Val, vt: &VType, lit: &Lit) -> Option<std::cmp::Ordering> {
     match (v, lit) {
-        (Val::Big(a), Lit::Int(b)) => Some(crate::dynxtce::wide::cmp_big(a, b)),
+        (Val::Big(a) | Val::RawBig(a), Lit::Int(b)) => {
+            Some(crate::dynxtce::wide::cmp_big(a, b))
+        }
         (Val::Int(a), Lit::Int(b)) => match b.to_i128() {
             Some(b) => a.partial_cmp(&b),
             // Outside what any value holds: every value is on one side.
@@ -3088,11 +3093,13 @@ fn cmp_lit(v: &Val, vt: &VType, lit: &Lit) -> Option<std::cmp::Ordering> {
 fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
     match (a, b) {
         (Val::Int(x), Val::Int(y)) => x.partial_cmp(y),
-        (Val::Big(x), Val::Big(y)) => (**x).partial_cmp(&**y),
-        (Val::Big(x), Val::Int(y)) => {
+        (Val::Big(x) | Val::RawBig(x), Val::Big(y) | Val::RawBig(y)) => {
+            (**x).partial_cmp(&**y)
+        }
+        (Val::Big(x) | Val::RawBig(x), Val::Int(y)) => {
             (**x).partial_cmp(&crate::dynxtce::wide::from_i128(*y))
         }
-        (Val::Int(x), Val::Big(y)) => {
+        (Val::Int(x), Val::Big(y) | Val::RawBig(y)) => {
             crate::dynxtce::wide::from_i128(*x).partial_cmp(y)
         }
         (Val::Enum(x), Val::Enum(y)) => x.partial_cmp(y),
@@ -3367,9 +3374,20 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
             }
             return Ok(holds(&c.op, Some(v.is_some().cmp(&w.is_some()))));
         };
-        let (x, _) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
-        let (y, _) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
-        return Ok(holds(&c.op, cmp_vals(x, y)));
+        let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
+        let (y, yvt) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
+        // A raw value a program gave reads as its engineering value,
+        // unless the raw value is what is compared.
+        let x = if c.raw {
+            Cow::Borrowed(x)
+        } else {
+            eng_view(x, xvt, vals)?
+        };
+        let y = match c.other_raw {
+            true => Cow::Borrowed(y),
+            false => eng_view(y, yvt, vals)?,
+        };
+        return Ok(holds(&c.op, cmp_vals(&x, &y)));
     }
     let Some(v) = v else {
         // Absent: false, as absent-compare:false asks, or less than any
@@ -3378,8 +3396,13 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
             && matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
     let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
+    let x = if c.raw {
+        Cow::Borrowed(x)
+    } else {
+        eng_view(x, xvt, vals)?
+    };
     let lit = c.value.as_ref().expect("a literal");
-    Ok(holds(&c.op, cmp_lit(x, xvt, lit)))
+    Ok(holds(&c.op, cmp_lit(&x, xvt, lit)))
 }
 
 /// Checks that one criterion holds.
@@ -3928,7 +3951,11 @@ impl Plan {
                     .map(|w| p.register(&format!("{at}{w}"))),
                 abstract_: m.abstract_.then(|| {
                     p.register(&format!(
-                        "{}: an abstract container or meta-command",
+                        "{} is abstract, and tcs-xtce packs no abstract \
+                         container or meta-command, as the XTCE schema \
+                         says one is never made a packet of its own \
+                         (contradictory 61 in tcs-xtce's XTCE issues): \
+                         pack one derived from it instead",
                         m.key
                     ))
                 }),
@@ -6436,6 +6463,163 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
         }
         _ => Err(PacketError::OutOfRange { field: F }),
     }
+}
+
+/// Says whether a raw value a program gave is the one encoding a value
+/// writes, as packing a value a node fixes, set raw, compares them: an
+/// integer or float encoding's raw value is compared with the value's,
+/// after its calibrator is inverted and it is rounded as encoding rounds
+/// it; any other value, which has no calibrator, is compared as it is.
+/// It doesn't allocate.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `want` - The value, an engineering value.
+/// * `got`  - The raw value given.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Returns
+///
+/// Whether they are the same; false if the value can't be encoded.
+pub(crate) fn raw_is(
+    vt: &VType,
+    want: &Val,
+    got: &Val,
+    vals: &dyn Look,
+) -> bool {
+    use crate::dynxtce::wide;
+    let k = match &vt.enc {
+        Encoding::Int(_) | Encoding::Float(_) => kept_raw(vt, want, vals),
+        _ => {
+            return crate::dynxtce::api::to_datum(want)
+                == crate::dynxtce::api::to_datum(got)
+        }
+    };
+    let int = |i: i128| match got {
+        Val::Int(g) | Val::RawInt(g) => *g == i,
+        Val::Big(b) | Val::RawBig(b) => wide::to_i128(b) == Some(i),
+        Val::RawU128(u) => i128::try_from(*u) == Ok(i),
+        _ => false,
+    };
+    match k {
+        Ok(KeptRaw::Val(Val::Int(i))) => int(i),
+        Ok(KeptRaw::Val(Val::Float(x))) => {
+            matches!(got, Val::Float(g) | Val::RawFloat(g) if *g == x)
+        }
+        Ok(KeptRaw::Wide(w)) => match wide::to_i128(&w) {
+            Some(i) => int(i),
+            None => match got {
+                Val::Big(b) | Val::RawBig(b) => **b == w,
+                Val::RawU128(u) => wide::to_u128(&w) == Some(*u),
+                _ => false,
+            },
+        },
+        _ => false,
+    }
+}
+
+/// Gives the engineering value of a raw value a program gave, which
+/// packing writes as it is, as decoding the same bits would give it:
+/// calibrated, rounded as decoding rounds it, and an enumeration's,
+/// boolean's or integer's as such. Everything that reads a value while
+/// packing, such as a criterion, an IncludeCondition, a size or an
+/// algorithm's input, reads the engineering value, not the raw one.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `x`    - The value as packing holds it.
+/// * `vals` - The values of the packet, which a calibrator reads.
+///
+/// # Returns
+///
+/// The engineering value; `None` if `x` isn't a raw value given, or is
+/// an integer of more than 128 bits with no calibrator, whose raw value
+/// is its engineering value already and is read as it is.
+///
+/// # Errors
+///
+/// As calibrating or rounding the value fails.
+pub(crate) fn eng_of_raw(
+    vt: &VType,
+    x: &Val,
+    vals: &dyn Look,
+) -> pk::Result<Option<Val>> {
+    use crate::dynxtce::wide;
+    let (int, f) = match x {
+        Val::RawInt(i) => (Some(*i), *i as f64),
+        Val::RawU128(u) => (i128::try_from(*u).ok(), *u as f64),
+        Val::RawBig(b) => (wide::to_i128(b), wide::to_f64(b)),
+        Val::RawFloat(y) => {
+            return Ok(Some(Val::Float(calibrate(vt, *y, vals)?)))
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(match vt.kind.as_str() {
+        "int" if vt.calibrator.is_some() => {
+            let y = calibrate(vt, f, vals)?;
+            if !vt.wide() {
+                Val::Int(round_int(vt, y, vals)?)
+            } else {
+                // Rounded as put_rounded rounds it, without the room for
+                // a wide integer, which only the value's storage has.
+                let w = vt.width() as i32;
+                let (lo, lim) = if vt.signed() {
+                    (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
+                } else {
+                    (0.0, 2f64.powi(w))
+                };
+                let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
+                match vt.signed() {
+                    true => Val::Int(v as i128),
+                    false => match i128::try_from(v as u128) {
+                        Ok(i) => Val::Int(i),
+                        // 2^127 or more: compared as a float.
+                        Err(_) => Val::Float(y),
+                    },
+                }
+            }
+        }
+        "int" => match int {
+            Some(i) => Val::Int(i),
+            None => return Ok(None),
+        },
+        "enum" => match int.and_then(|i| i64::try_from(i).ok()) {
+            Some(i) => Val::Enum(i),
+            None => return Err(PacketError::OutOfRange { field: F }),
+        },
+        "bool" => Val::Bool(f != 0.0),
+        _ => Val::Float(calibrate(vt, f, vals)?),
+    }))
+}
+
+/// Gives what a value reads as while packing: its engineering value, as
+/// [`eng_of_raw`] gives it, for a raw value a program gave; the value
+/// itself otherwise.
+///
+/// # Arguments
+///
+/// * `x`    - The value as packing holds it.
+/// * `vt`   - Its type.
+/// * `vals` - The values of the packet, which a calibrator reads.
+///
+/// # Returns
+///
+/// The value read.
+///
+/// # Errors
+///
+/// As [`eng_of_raw`]'s.
+pub(crate) fn eng_view<'v>(
+    x: &'v Val,
+    vt: &VType,
+    vals: &dyn Look,
+) -> pk::Result<std::borrow::Cow<'v, Val>> {
+    Ok(match eng_of_raw(vt, x, vals)? {
+        Some(v) => std::borrow::Cow::Owned(v),
+        None => std::borrow::Cow::Borrowed(x),
+    })
 }
 
 /// Writes one value, in the writer's usual bit order.
