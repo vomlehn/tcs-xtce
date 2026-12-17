@@ -825,6 +825,12 @@ impl<'a> Compiler<'a> {
                 self.reject_included_assignment(&n);
             }
         }
+        // A concrete container a derived one's criteria may match too
+        // (ambiguous 24): refused, or, under non-abstract-base:base, the
+        // packet, decoding going no further down.
+        for n in self.order.clone() {
+            self.non_abstract_base(&n);
+        }
         if self.resolve.is("derived-match", "reject") {
             for n in self.order.clone() {
                 self.reject_derived_overlap(&n);
@@ -1313,6 +1319,64 @@ impl<'a> Compiler<'a> {
                 return;
             };
             self.refuse_node(&k, &err, &format!("base {what} {key}"));
+        }
+    }
+
+    /// Reads a container that isn't abstract and that others derive from,
+    /// as `--resolve-open non-abstract-base` says (ambiguous 24): refused
+    /// under `reject`, with every container derived from it; under
+    /// `derived` left as it is, a packet that a derived container's
+    /// criteria match being that container; and under `base` the packet
+    /// whenever its own criteria hold, its derived containers never tried
+    /// in decoding, though they are still encoded.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node, a container or a meta-command.
+    fn non_abstract_base(&mut self, n: &Shared<Node>) {
+        let node = n.get(&self.recs);
+        if node.kind != "tm" || node.abstract_ || node.error.is_some() {
+            return;
+        }
+        let derived: Vec<String> = node
+            .children
+            .iter()
+            .map(|c| c.get(&self.recs))
+            .filter(|c| !c.message)
+            .map(|c| c.key.clone())
+            .collect();
+        let Some(first) = derived.first() else {
+            return;
+        };
+        let key = node.key.clone();
+        match self.resolve.get("non-abstract-base") {
+            "derived" => {}
+            "base" => {
+                let recs = &self.recs;
+                let kids: Vec<Shared<Node>> = n
+                    .get(recs)
+                    .children
+                    .iter()
+                    .filter(|c| c.get(recs).message)
+                    .copied()
+                    .collect();
+                n.get_mut(&mut self.recs).children = kids;
+            }
+            _ => {
+                let Err(err) = crate::resolve::rejected::<()>(
+                    "non-abstract-base",
+                    &format!("container {key}"),
+                    &format!(
+                        "it isn't abstract, and container {first} derives \
+                         from it, so a packet that {first}'s criteria match \
+                         may be either, and XTCE doesn't say which \
+                         (ambiguous 24); make {key} abstract"
+                    ),
+                ) else {
+                    return;
+                };
+                self.refuse_node(n, &err, &format!("base container {key}"));
+            }
         }
     }
 

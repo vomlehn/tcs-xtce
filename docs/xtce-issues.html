@@ -1221,6 +1221,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-24">24</a></td>
+<td>Which container a packet is when its base isn't abstract</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-24">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5608,6 +5613,43 @@ whose <tt class="docutils literal">InitRemainder</tt> isn't zero is refused, as 
 readings differ), <tt class="docutils literal"><span class="pre">direct-register</span></tt> (the direct algorithm, the one
 tcs-xtce uses now) and <tt class="docutils literal"><span class="pre">augmented-register</span></tt> (the augmented
 algorithm). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-24-which-container-a-packet-is-when-its-base-isn-t-abstract">
+<span id="ambiguous-24"></span><h3>Ambiguous 24: Which container a packet is when its base isn't abstract</h3>
+<p>A sequence container that isn't abstract is one a packet can be, and so
+is a container derived from it. Where the derived container's
+<tt class="docutils literal">RestrictionCriteria</tt> hold for a packet, the packet fits both: it
+holds the base's entries, and the derived container's too. The documents
+say an abstract container is never itself a packet, and describe a
+concrete one as extending containers that are &quot;probably abstract&quot;, but
+say nothing of which container a packet is when a base that isn't
+abstract and a container derived from it both fit: the derived one, the
+base, or both at once.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceContainerType</tt> (line 641), its annotation
+(line 643): &quot;Sequence containers may be marked as &quot;abstract&quot;, when
+this occurs an instance of it cannot itself be created&quot;; its
+<tt class="docutils literal">abstract</tt> (line 659), default <tt class="docutils literal">false</tt>; nothing on a base that
+isn't abstract.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">SequenceContainerType</tt> (line 604), its
+<tt class="docutils literal">abstract</tt> (line 622).</li>
+<li>XTCE 1.1 specification: not addressed; A.2, &quot;Schema Text&quot;, p. 25,
+reprints the annotation: &quot;Parent sequence containers may be marked as
+&quot;abstract&quot;&quot;.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SequenceContainerType</tt>'s <tt class="docutils literal">abstract</tt> (line 351),
+without a default.</li>
+<li>660.1-G-2: 4.3.4.3, &quot;abstract Attribute&quot;, p. 4-134; 4.3.4.9.5.2,
+&quot;Inheritance Rules&quot;, p. 4-152: &quot;Abstract containers do not create
+concrete instances or new entities themselves&quot;; 5.2.4, &quot;The Concrete
+Container&quot;, p. 5-2: concrete containers &quot;extend other containers
+(which are probably abstract)&quot;; none says which container a packet is
+when its base isn't abstract.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-24">ambiguous 24 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">

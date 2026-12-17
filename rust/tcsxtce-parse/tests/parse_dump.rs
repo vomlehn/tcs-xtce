@@ -337,7 +337,7 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
     (&["tests/mission/demo.xtce"], None),
     (
         &["examples/enum-labels/modes.xtce"],
-        Some("unlisted-enum:runtime-error"),
+        Some("unlisted-enum:runtime-error,non-abstract-base:derived"),
     ),
     (
         &["examples/housekeeping/housekeeping.xtce"],

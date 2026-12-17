@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 171] = [
+pub const ISSUES: [Issue; 172] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -596,6 +596,15 @@ pub const ISSUES: [Issue; 171] = [
     // A type without a data encoding that a packet lays out
     // (incomplete 3): refused, the only reading.
     issue("no-encoding", &["reject"]),
+    // A container that isn't abstract and that another derives from,
+    // whose criteria may match a packet too (ambiguous 24): refused; the
+    // derived container, as tcs-xtce 0 took it; or the base, decoding
+    // going no further down.
+    was(
+        "non-abstract-base",
+        &["reject", "derived", "base"],
+        &["derived"],
+    ),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
     issue("number-text", &["reject", "decimal-text"]),
@@ -1906,7 +1915,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 80] = [
+    const OLD_DEFAULTS: [(&str, &str); 81] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1962,6 +1971,7 @@ mod tests {
         ("multi-range-outside", "watch"),
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
+        ("non-abstract-base", "derived"),
         ("overlap", "overwrite"),
         ("path-scope", "exact"),
         ("progress-stage", "as-given"),

@@ -37,6 +37,7 @@ min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored
 multi-range-outside:watch
+non-abstract-base:derived
 overlap:overwrite
 range-form:outside
 repeat-count:count-all

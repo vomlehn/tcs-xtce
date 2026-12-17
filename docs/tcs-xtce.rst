@@ -7538,6 +7538,21 @@ Containers and streams
     tcs-xtce come to assemble containers from their segments, it will
     need one.
 
+24. .. _reading-ambiguous-24:
+
+    **Which container a packet is when its base isn't abstract**
+    (`ambiguous 24`_). By default tcs-xtce refuses a container that isn't
+    abstract and that another container derives from (``--resolve-open
+    non-abstract-base:reject``), naming it, with every container derived
+    from it; making it abstract is the usual fix, as it is then no packet
+    of its own. ``non-abstract-base:derived`` takes a packet that a
+    derived container's criteria match as that container, and one that
+    none matches as the base, as tcs-xtce always has; ``tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``non-abstract-base:base`` takes every
+    packet whose criteria the base's own hold as the base: decoding never
+    tries the containers derived from it, which can still be encoded.
+    Both readings are tcs-xtce's own.
+
 Commands
 ~~~~~~~~
 
@@ -8958,6 +8973,7 @@ Alarms, algorithms and names
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _ambiguous 20: xtce-issues.html#ambiguous-20
 .. _ambiguous 21: xtce-issues.html#ambiguous-21
+.. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10389,6 +10405,21 @@ The issues, each with its resolutions, the default first:
      - A type without a data encoding that a container or command lays out is
        refused as unsupported (`incomplete 3`_). It is the only resolution, as
        no reasonable reading exists (see `reading-incomplete-3`_).
+   * - ``non-abstract-base``
+     - ``reject``
+     - A sequence container that isn't abstract and that another
+       container derives from is refused as unsupported, with every
+       container derived from it, as a packet the derived container's
+       criteria match could be either (`ambiguous 24`_).
+   * -
+     - ``derived``
+     - Such a packet is the derived container. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``base``
+     - Every packet the base's criteria match is the base; decoding
+       doesn't try the containers derived from it. Source: tcs-xtce's
+       own.
    * - ``number-text``
      - ``reject``
      - An integer or float type with a ``StringDataEncoding`` is refused

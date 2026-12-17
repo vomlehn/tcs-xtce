@@ -54,3 +54,4 @@
 --match-implementation aggregate-array:yamcs
 --match-implementation member-reference:yamcs
 --resolve-open calibrated-rounding:half-up
+--resolve-open non-abstract-base:derived
