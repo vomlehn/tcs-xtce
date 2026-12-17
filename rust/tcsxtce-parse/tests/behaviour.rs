@@ -132,7 +132,12 @@ fn allowed_refuses_an_empty_item_or_stray_space() {
 ///
 /// # Returns
 ///
-/// What reading it gives.
+/// The mission.
+///
+/// # Errors
+///
+/// As [`Mission::read_from_opts`]'s: in a build without the behaviour
+/// feature, Unsupported for each kind of behaviour not allowed.
 fn read(allowed: &[&str]) -> Result<Mission, tcsxtce_parse::dynxtce::Error> {
     let opts = Options {
         allow_behaviour: Allowed::parse(allowed.iter().copied()).unwrap(),
