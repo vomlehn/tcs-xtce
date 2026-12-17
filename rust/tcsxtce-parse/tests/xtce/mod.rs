@@ -161,12 +161,16 @@ pub fn try_compile_with(
     texts: &[&str],
     opts: &Options,
 ) -> Result<Mission, Error> {
+    let resolve = opts.resolutions();
     let docs: Vec<Document> = texts
         .iter()
-        .map(|t| Document::from_bytes(t.as_bytes()).expect("readable XTCE"))
+        .map(|t| {
+            Document::read_at(t.as_bytes(), None, &resolve)
+                .expect("readable XTCE")
+        })
         .collect();
     let roots = docs.iter().map(|d| &d.root).collect();
-    compile_documents(roots, opts.skip, opts.resolutions())
+    compile_documents(roots, opts.skip, resolve)
 }
 
 /// Compiles a mission from one document, with the default options.

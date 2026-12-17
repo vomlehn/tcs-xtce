@@ -1268,6 +1268,10 @@ pub struct Reader<'a> {
     /// stack their element is at, the prefix and the namespace's raw
     /// value, in document order: an element's go when it ends.
     bindings: Vec<(usize, &'a str, &'a str)>,
+    /// Whether a finite number too large for a double is read as an
+    /// infinity of its sign, as `--resolve-open double-overflow:infinity`
+    /// asks (undefined 99), rather than refused.
+    overflow_to_infinity: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -1327,6 +1331,7 @@ impl<'a> Reader<'a> {
             pending_end: false,
             text: String::with_capacity(256),
             bindings: Vec::with_capacity(8),
+            overflow_to_infinity: false,
         }
     }
 
@@ -1813,11 +1818,67 @@ impl<'a> Reader<'a> {
         })
     }
 
+    /// Says how a finite number too large for a double is read, as
+    /// `--resolve-open double-overflow` does (undefined 99): refused, the
+    /// default, or as an infinity of its sign.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolve` - The resolutions of what XTCE leaves open.
+    pub fn resolve_open(&mut self, resolve: &crate::resolve::Resolutions) {
+        self.overflow_to_infinity = resolve.is("double-overflow", "infinity");
+    }
+
+    /// Refuses a value that is an infinity only because its text is a
+    /// finite number too large for a double, unless
+    /// `--resolve-open double-overflow:infinity` reads it so.
+    ///
+    /// # Arguments
+    ///
+    /// * `value`  - The value read.
+    /// * `text`   - The text it was read from.
+    /// * `where_` - Gives what holds it, for the message, only when it is
+    ///              refused.
+    /// * `at`     - Where it is, in bytes from the start.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// Fails, under `double-overflow:reject`, the default, if the value
+    /// overflowed, naming it, where it is and the resolution that reads
+    /// it.
+    fn not_overflowed<V: Value>(
+        &self,
+        value: V,
+        text: &str,
+        where_: impl FnOnce() -> String,
+        at: usize,
+    ) -> Result<V> {
+        if self.overflow_to_infinity || !value.overflowed(text) {
+            return Ok(value);
+        }
+        Err(self.error_at(at, crate::resolve::double_overflow(&where_(), text)))
+    }
+
     /// Reads text content as a typed value.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the content isn't a valid `V`, or is a number too large
+    /// for a double, unless `double-overflow:infinity` reads it.
     pub fn read_value<V: Value>(&mut self) -> Result<V> {
         let at = self.pos;
+        let elem = self.last_opened;
         let text = self.read_text()?;
-        V::parse_xml(&text).map_err(|m| self.error_at(at, m))
+        let v = V::parse_xml(&text).map_err(|m| self.error_at(at, m))?;
+        self.not_overflowed(v, &text, || format!("content of <{elem}>"), at)
     }
 
     /// Reads a child element holding a scalar value.
@@ -1865,7 +1926,8 @@ impl<'a> Reader<'a> {
     /// Fails, at the start tag, naming the attribute and the element, if
     /// the value holds a malformed reference or isn't a valid `V`; for a
     /// value that an XTCE document other than the schema gives, the
-    /// message says where it comes from.
+    /// message says where it comes from; and if the value is a number too
+    /// large for a double, unless `double-overflow:infinity` reads it.
     pub fn attr_value<V: Value>(
         &self,
         tag: &Tag<'a>,
@@ -1880,7 +1942,10 @@ impl<'a> Reader<'a> {
             )
         };
         let s = unescape(raw, true).map_err(|m| on(m, None))?;
-        V::parse_xml(&s).map_err(|m| on(m, departure(local_name(name), &s)))
+        let v = V::parse_xml(&s)
+            .map_err(|m| on(m, departure(local_name(name), &s)))?;
+        let where_ = || format!("attribute {name} on <{}>", tag.name);
+        self.not_overflowed(v, &s, where_, tag.offset)
     }
 
     /// Gives the namespace a prefix is bound to on a start tag: by the

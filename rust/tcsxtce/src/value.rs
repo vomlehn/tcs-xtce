@@ -25,6 +25,21 @@ pub trait Value: Sized {
     ///
     /// A message saying why `s` is not a valid one.
     fn parse_xml(s: &str) -> Result<Self, String>;
+    /// Says whether [`Value::parse_xml`] read `s` as this value only by
+    /// taking a finite number too large for the type as an infinity,
+    /// which XML Schema 1.0 leaves open, so that a reader can refuse it.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The text the value was read from.
+    ///
+    /// # Returns
+    ///
+    /// Whether it overflowed; never, for a type that isn't a float.
+    fn overflowed(&self, s: &str) -> bool {
+        let _ = s;
+        false
+    }
     /// Appends the canonical XML lexical form to `out`.
     ///
     /// # Arguments
@@ -158,6 +173,10 @@ impl Value for f64 {
                 crate::numtext::DOUBLE_FORM
             )
         })
+    }
+
+    fn overflowed(&self, s: &str) -> bool {
+        crate::numtext::double_overflowed(s, *self)
     }
 
     fn fmt_xml(&self, out: &mut String) {
