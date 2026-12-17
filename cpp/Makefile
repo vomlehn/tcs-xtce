@@ -29,7 +29,13 @@ all: libs $(BUILD)/xtce_roundtrip $(BUILD)/packet_tool \
 libs: tcsxtce-lib parse-lib
 
 # libtcsxtce, the packet runtime that tcsxtce.h declares, built by cargo from
-# rust/tcsxtce-c.  Cargo decides what to rebuild, so it is asked every time.
+# rust/tcsxtce-c.  Cargo decides what to rebuild, so it is asked every time:
+# each library's own rule runs it, through FORCE, and copy_changed leaves
+# the library's time as it was when nothing changed.  The rule is the
+# library file's, with its recipe, so that make reads the file's time again
+# once cargo has run and relinks what links it exactly when it changed; a
+# file whose only rule is a phony prerequisite with no recipe never counts
+# as newer, and its programs went on linking the old library.
 # Both libraries are built with the c profile, where a panic aborts, into
 # rust/target/c.
 CARGO       ?= cargo
@@ -45,13 +51,18 @@ RT_LIBS     := $(TCSXTCE_LIB) -lm
 copy_changed = cp $(1) $(2).tmp; cmp -s $(2).tmp $(2) 2>/dev/null && \
 	rm $(2).tmp || mv $(2).tmp $(2)
 
+# A prerequisite that is always out of date, so that a rule that has it
+# always runs.
+.PHONY: FORCE
+FORCE:
+
 .PHONY: tcsxtce-lib
-tcsxtce-lib: | $(BUILD)
+tcsxtce-lib: $(TCSXTCE_LIB)
+
+$(TCSXTCE_LIB): FORCE | $(BUILD)
 	cd ../rust && $(CARGO) build --profile c -p tcsxtce-c
 	$(call copy_changed,$(CARGO_OUT)/libtcsxtce_c.a,$(TCSXTCE_LIB))
 	cp $(CARGO_OUT)/libtcsxtce_c.so $(BUILD)/libtcsxtce.so
-
-$(TCSXTCE_LIB): tcsxtce-lib
 
 # libtcsxtce-parse, which reads XTCE, computes digests and is the run-time
 # codec, built by cargo from rust/tcsxtce-parse-c, as libtcsxtce is.  It
@@ -63,13 +74,13 @@ PARSE_LIB   := $(BUILD)/libtcsxtce-parse.a
 PARSE_LIBS  := $(PARSE_LIB) -lm -lpthread -ldl
 
 .PHONY: parse-lib
-parse-lib: | $(BUILD)
+parse-lib: $(PARSE_LIB)
+
+$(PARSE_LIB): FORCE | $(BUILD)
 	cd ../rust && $(CARGO) build --profile c -p tcsxtce-parse-c
 	$(call copy_changed,$(CARGO_OUT)/libtcsxtce_parse_c.a,$(PARSE_LIB))
 	cp $(CARGO_OUT)/libtcsxtce_parse_c.so \
 		$(BUILD)/libtcsxtce-parse.so
-
-$(PARSE_LIB): parse-lib
 
 # The two libraries again as LLVM bitcode, for cross-language link-time
 # optimization (rustc's -Clinker-plugin-lto), in build/lto: a C program

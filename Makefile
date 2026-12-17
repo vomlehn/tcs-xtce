@@ -390,7 +390,8 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 .PHONY: test
 test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
-      stream-check digest-check float-check ccsds-check examples \
+      stream-check digest-check float-check ccsds-check relink-check \
+      examples \
       test-editor line-width doc-headers html-check doc-check clippy \
       operational-names release-set rust-current
 
@@ -605,6 +606,12 @@ stream-check: rust cpp python
 digest-check: rust cpp $(RT_NATIVE) $(NATIVE)
 	sh tests/digest_check.sh $(call release_dir,rust)/examples/digest_tool \
 		cpp/build/digest_tool cpp/build/digest_tool_cxx
+
+# cpp/Makefile relinks a C program when the library it links changes, and
+# only then.
+.PHONY: relink-check
+relink-check:
+	sh tests/cpp-relink-check.sh
 
 .PHONY: float-check
 float-check: rust cpp $(RT_NATIVE)
