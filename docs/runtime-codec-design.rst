@@ -34,10 +34,12 @@ these differences:
 - ``Store::set_raw`` leaves the slot without an engineering value until
   one is set or unpacked: ``get`` gives none, and ``get_raw`` the raw
   value. Packing writes a raw value as it is, but everything that reads
-  it while packing, such as a criterion, an IncludeCondition or a size,
-  reads the engineering value decoding the same
-  bits would give (``interp::eng_of_raw``), unless it compares the raw
-  value. A value a node fixes, such as an ArgumentAssignment's, set raw,
+  it while packing, such as a criterion, an IncludeCondition, a size or
+  an algorithm's input, reads the engineering value decoding the same
+  bits would give (``interp::eng_of_raw``), unless it compares or takes
+  the raw value. An algorithm's input whose raw value no engineering
+  value of its type gives, such as one a calibrated integer type can't
+  hold, is absent. A value a node fixes, such as an ArgumentAssignment's, set raw,
   must be the raw value encoding the fixed value gives.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64

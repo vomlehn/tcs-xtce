@@ -1677,11 +1677,8 @@ static void run_given(const char *dir)
 /** The kind of U's value that peek was given, or -1 before it is. */
 static int peeked_kind = -1;
 
-/** The bytes of U's value that peek was given. */
-static uint8_t peeked[32];
-
-/** How many bytes of U's value peek was given. */
-static size_t peeked_len;
+/** The float U's value was, if peek was given a float. */
+static double peeked_f;
 
 /** Keeps the value of U it is given, its only input, and gives the
  * checksum 7: Peek.
@@ -1708,11 +1705,9 @@ static uint64_t peek(void *ctx, const xtce_dyn_inputs *in,
 	(void)end;
 	if (xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has).status
 		    == XTCE_DYN_STATUS_OK
-	    && has && d.len <= sizeof peeked) {
+	    && has) {
 		peeked_kind = (int)d.kind;
-		if (d.len != 0)
-			memcpy(peeked, d.bytes, d.len);
-		peeked_len = d.len;
+		peeked_f = d.f;
 	}
 	return 7;
 }
@@ -1738,9 +1733,10 @@ static int is_2_127_plus_5(int kind, const uint8_t *bytes, size_t len)
 }
 
 /** Checks that a raw value of 2^127 or more, for U, a float halved from
- * a 128-bit unsigned encoding, is packed as it is, is given whole to
- * Peek, the custom algorithm of P's checksum S, while P is packed, and
- * is given back after packing and after unpacking. */
+ * a 128-bit unsigned encoding, is packed as it is, is given as its
+ * engineering value to Peek, the custom algorithm of P's checksum S,
+ * while P is packed, and is given back whole after packing and after
+ * unpacking. */
 static void run_raw_u128(void)
 {
 	static const char doc[] =
@@ -1804,8 +1800,10 @@ static void run_raw_u128(void)
 	      && out.len == sizeof want
 	      && memcmp(out.ptr, want, sizeof want) == 0,
 	      "U's raw value 2^127 + 5 packed as it is");
-	check(is_2_127_plus_5(peeked_kind, peeked, peeked_len),
-	      "Peek given U's raw value 2^127 + 5 whole");
+	/* Peek reads U's engineering value, as decoding gives it: half of
+	 * 2^127 + 5, which is 2^126 as a double. */
+	check(peeked_kind == XTCE_DYN_KIND_FLOAT && peeked_f == 0x1p126,
+	      "Peek given U's engineering value, 2^126");
 	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
 		 "get U's raw value")
 	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),

@@ -1277,6 +1277,8 @@ const RAW_U128: &str = r#"
 
 #[test]
 fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
+    // Packed as it is and given back whole; an algorithm's input reads its
+    // engineering value, as decoding gives it.
     let text = xtce::mission(RAW_U128, "");
     let r = Resolutions::parse([
         "wide-calibration:double",
@@ -1312,10 +1314,13 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     want[15] = 5;
     want[16] = 7;
     assert_eq!(pack(&m, p, &store).unwrap(), want);
-    // Peek, given U while it was packed, saw the whole raw value.
+    // Peek, given U while it was packed, saw its engineering value, as
+    // decoding would give it: half the raw value, 2^126 as a double.
+    let eng = x as f64 * 0.5;
+    assert_eq!(eng, 2f64.powi(126));
     assert_eq!(
         seen.lock().unwrap().as_deref(),
-        Some(format!("{:?}", Some(Datum::UInt(x))).as_str())
+        Some(format!("{:?}", Some(Datum::Float(eng))).as_str())
     );
     // Set as a UInt, it is the same raw value.
     store.set_raw(u, Datum::UInt(x)).unwrap();
