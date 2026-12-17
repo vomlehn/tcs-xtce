@@ -239,7 +239,19 @@ class PacketTests(unittest.TestCase):
                         fine_time=0.5)
         full = ev.to_bytes()
         self.assertEqual(demo.Event.decode(full).fine_time, 0.5)
-        short = dataclasses.replace(ev, sec_hdr_flag=False).to_bytes()
+        # A time stamp given without the flag would be lost: refused, as
+        # --resolve-open excluded-value:runtime-error, the default, asks
+        # (undefined 97).
+        untimed = dataclasses.replace(ev, sec_hdr_flag=False)
+        with self.assertRaises(PacketError) as cm:
+            untimed.to_bytes()
+        self.assertEqual(cm.exception.kind, "Excluded")
+        self.assertEqual(cm.exception.what,
+                         ("CoarseTime", "/Demo/SecHdrFlag == true"))
+        self.assertIn("excluded-value:ignore", str(cm.exception))
+        untimed = dataclasses.replace(untimed, coarse_time=None)
+        self.assertEqual(self.kind(untimed), "Excluded")
+        short = dataclasses.replace(untimed, fine_time=None).to_bytes()
         self.assertEqual(len(short) + 6, len(full))
         self.assertIsNone(demo.Event.decode(short).coarse_time)
         self.assertEqual(self.kind(dataclasses.replace(ev, fine_time=None)),

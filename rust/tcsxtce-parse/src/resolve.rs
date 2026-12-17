@@ -33,7 +33,7 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 1] = ["spline-outside"];
+pub const NO_REJECT: [&str; 2] = ["excluded-value", "spline-outside"];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 177] = [
+pub const ISSUES: [Issue; 178] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -467,6 +467,13 @@ pub const ISSUES: [Issue; 177] = [
     ),
     issue("enum-order", &["reject", "first-value"]),
     issue("enum-overlap", &["reject", "first"]),
+    // A value a program gives, when encoding, for an entry whose
+    // IncludeCondition doesn't hold, so that the entry is left out of the
+    // packet (undefined 97): refused at run time, or dropped. No reject:
+    // only a value the program gives relies on the point, never the
+    // document, which nothing read can refuse without refusing every
+    // IncludeCondition.
+    issue("excluded-value", &["runtime-error", "ignore"]),
     issue("external-algorithms", &["reject", "name"]),
     // Whether decoding checks a FixedValueEntry (undefined 10): refused,
     // or not checked, as tcs-xtce 0 read it, or a packet whose bits

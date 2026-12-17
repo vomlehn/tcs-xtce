@@ -46,8 +46,8 @@ use super::common::{
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
     outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
     py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_level_summary, site_state, size_args, size_span, str_cap,
+    refuses_excluded, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
     stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
     terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
     Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
@@ -9907,6 +9907,25 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 ),
                 at.depth + 1,
             );
+        }
+        let cx = self.e.cx;
+        if !c.excluded.is_empty() && refuses_excluded(cx.m) {
+            // A value given for an entry left out (undefined 97).
+            self.e.line("} else {", at.depth);
+            let text = cs(&c.text);
+            for lc in &c.excluded {
+                let acc = cx.place(self.n, lc, &self.names);
+                let p = acc.present.as_ref().expect("an optional field's flag");
+                self.e.line(&format!("if ({p})"), at.depth + 1);
+                self.e.line(
+                    &format!(
+                        "return xtce_pk_fail(w->err, XTCE_PK_EXCLUDED, {}, \
+                         {text});",
+                        cs(&cx.local(lc).name)
+                    ),
+                    at.depth + 2,
+                );
+            }
         }
         self.e.line("}", at.depth);
         if let Some(o) = o.filter(|o| o.last) {

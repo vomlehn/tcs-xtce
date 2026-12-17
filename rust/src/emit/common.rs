@@ -647,6 +647,22 @@ pub fn eng_bounds(vt: &VType) -> (String, String) {
     (f(&lo), f(&lim))
 }
 
+/// Says whether the generated encoders refuse a value given for a field
+/// of an entry whose include condition doesn't hold, which is left out of
+/// the packet, as `--resolve-open excluded-value:runtime-error`, the
+/// default, asks (undefined 97); `excluded-value:ignore` drops it.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn refuses_excluded(mission: &Mission) -> bool {
+    !resolved(mission, "excluded-value:ignore")
+}
+
 /// Says whether the generated decoders check that the bits no entry
 /// occupies are zero, as `--resolve-open unused-bits:must-be-zero` asks.
 ///

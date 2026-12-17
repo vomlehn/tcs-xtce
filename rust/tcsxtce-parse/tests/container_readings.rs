@@ -545,3 +545,119 @@ fn an_alarm_names_an_element_in_array_order() {
         assert_eq!(warned, [want], "{reading}");
     }
 }
+
+/// A mission whose packet P holds N, then A only where N is 1, then a
+/// container Q only where N is 2, holding S, then C.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn excluded() -> String {
+    telemetry(
+        "",
+        r#"<SequenceContainer name="Q"><EntryList>
+             <ParameterRefEntry parameterRef="S"/></EntryList>
+           </SequenceContainer>
+           <SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="N"/>
+             <ParameterRefEntry parameterRef="A"><IncludeCondition>
+               <Comparison parameterRef="N" value="1"/>
+             </IncludeCondition></ParameterRefEntry>
+             <ContainerRefEntry containerRef="Q"><IncludeCondition>
+               <Comparison parameterRef="N" value="2"/>
+             </IncludeCondition></ContainerRefEntry>
+             <ParameterRefEntry parameterRef="C"/>
+           </EntryList></SequenceContainer>"#,
+    )
+}
+
+/// Packs P of [`excluded`] with the run-time codec, the parameters given
+/// set.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `set` - Each parameter's name and value.
+///
+/// # Returns
+///
+/// The packet's bytes.
+///
+/// # Errors
+///
+/// What the codec says of the packet refused.
+fn pack_excluded(
+    m: &tcsxtce_parse::dynxtce::Mission,
+    set: &[(&str, i64)],
+) -> Result<Vec<u8>, String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    for (name, v) in set {
+        let s = m.parameter(m.top(), &format!("/Sat/{name}")).unwrap();
+        store.set(s, Datum::Int(*v as i128)).unwrap();
+    }
+    let mut out = Buffer::with_capacity(16);
+    m.pack(p, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| m.describe(&e))
+}
+
+#[test]
+fn a_value_for_an_entry_left_out_is_refused_or_dropped() {
+    // Undefined 97. Where the condition holds, every reading writes the
+    // entry; where it doesn't, and the entry has no value, it is left out.
+    let text = excluded();
+    for r in ["", "excluded-value:runtime-error", "excluded-value:ignore"] {
+        let m = runtime(&text, r);
+        let got = pack_excluded(&m, &[("N", 1), ("A", 0xaa), ("C", 0xbb)]);
+        assert_eq!(got, Ok(vec![1, 0xaa, 0xbb]), "{r}");
+        let got = pack_excluded(&m, &[("N", 2), ("S", 0xcc), ("C", 0xbb)]);
+        assert_eq!(got, Ok(vec![2, 0xcc, 0xbb]), "{r}");
+        let got = pack_excluded(&m, &[("N", 0), ("C", 0xbb)]);
+        assert_eq!(got, Ok(vec![0, 0xbb]), "{r}");
+    }
+    // A value given where it doesn't: refused by default, naming the
+    // field, the condition and the reading that drops it, in an entry of
+    // its own or inside an included container.
+    for r in ["", "excluded-value:runtime-error"] {
+        let m = runtime(&text, r);
+        let got = pack_excluded(&m, &[("N", 0), ("A", 0xaa), ("C", 0xbb)]);
+        let got = got.unwrap_err();
+        assert!(got.starts_with("A has a value"), "{r}: {got}");
+        assert!(got.contains("/Sat/N == 1"), "{r}: {got}");
+        assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
+        let set = [("N", 1), ("A", 1), ("S", 0xcc), ("C", 2)];
+        let got = pack_excluded(&m, &set).unwrap_err();
+        assert!(got.starts_with("S has a value"), "{r}: {got}");
+        assert!(got.contains("/Sat/N == 2"), "{r}: {got}");
+    }
+    // Or dropped.
+    let m = runtime(&text, "excluded-value:ignore");
+    let got = pack_excluded(&m, &[("N", 0), ("A", 0xaa), ("C", 0xbb)]);
+    assert_eq!(got, Ok(vec![0, 0xbb]));
+    let got = pack_excluded(&m, &[("N", 1), ("A", 1), ("S", 0xcc), ("C", 2)]);
+    assert_eq!(got, Ok(vec![1, 1, 2]));
+}
+
+#[test]
+fn a_value_unpacking_left_for_an_entry_left_out_is_no_value_given() {
+    // A value an earlier packet left in the store isn't one the program
+    // gave: changing N leaves A out without an error.
+    let m = runtime(&excluded(), "");
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &[1, 0xaa, 0xbb], &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let n = m.parameter(m.top(), "/Sat/N").unwrap();
+    store.set(n, Datum::Int(0)).unwrap();
+    let mut out = Buffer::with_capacity(16);
+    let got = m.pack(p, &store, &mut out).map(|b| b.to_vec());
+    assert_eq!(got.map_err(|e| m.describe(&e)), Ok(vec![0, 0xbb]));
+    // Set again by the program, it is refused.
+    let a = m.parameter(m.top(), "/Sat/A").unwrap();
+    store.set(a, Datum::Int(0xaa)).unwrap();
+    let got = m.pack(p, &store, &mut out).map(|b| b.to_vec());
+    let got = got.map_err(|e| m.describe(&e)).unwrap_err();
+    assert!(got.starts_with("A has a value"), "{got}");
+}

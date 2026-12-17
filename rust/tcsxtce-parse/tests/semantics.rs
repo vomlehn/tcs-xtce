@@ -1023,9 +1023,13 @@ fn an_argument_compares_raw_by_default_on_request() {
            </MetaCommand></MetaCommandSet>"#,
     );
     let sent = |rule: &str, x: i128| {
-        let resolve =
-            tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0, rule])
-                .unwrap();
+        // Y, given, is dropped where it is left out (undefined 97).
+        let resolve = tcsxtce_parse::dynxtce::Resolutions::parse([
+            TCSXTCE_0,
+            rule,
+            "excluded-value:ignore",
+        ])
+        .unwrap();
         let m = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
             .unwrap();
         assert_eq!(m.unsupported(), Vec::<String>::new());

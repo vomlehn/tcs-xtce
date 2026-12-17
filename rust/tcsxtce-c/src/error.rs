@@ -62,6 +62,10 @@ pub const XTCE_PK_AMBIGUOUS: c_int = 19;
 /// they give where they overlap, or in the values of a parameter they
 /// both hold.
 pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
+/// When encoding, a field has a value, but an include condition doesn't
+/// hold, so its entry is left out of the packet and the value would be
+/// lost (`--resolve-open excluded-value:runtime-error`).
+pub const XTCE_PK_EXCLUDED: c_int = 21;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -73,7 +77,8 @@ pub struct xtce_pk_error {
     pub code: c_int,
     /// The field or container involved, a string constant, or NULL.
     pub field: Name,
-    /// The criterion of a Mismatch, a string constant, or NULL.
+    /// The criterion of a Mismatch or the condition of an Excluded, a
+    /// string constant, or NULL.
     pub detail: Name,
 }
 
@@ -122,7 +127,7 @@ fn c_name(s: &str, f: Name) -> Name {
 /// # Returns
 ///
 /// The code, the field or container the error names, and the criterion
-/// of a Mismatch.
+/// of a Mismatch or the condition of an Excluded.
 pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
     match *e {
         PacketError::Truncated { field } => (XTCE_PK_TRUNCATED, field, None),
@@ -169,6 +174,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         }
         PacketError::BadOverlay { container } => {
             (XTCE_PK_BAD_OVERLAY, container, None)
+        }
+        PacketError::Excluded { field, condition } => {
+            (XTCE_PK_EXCLUDED, field, Some(condition))
         }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
@@ -290,6 +298,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_NO_SPACE => c!("NoSpace"),
         XTCE_PK_AMBIGUOUS => c!("Ambiguous"),
         XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
+        XTCE_PK_EXCLUDED => c!("Excluded"),
         _ => c!("Unknown"),
     }
 }
@@ -328,6 +337,10 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
         XTCE_PK_NO_SPACE => PacketError::NoSpace { field },
         XTCE_PK_AMBIGUOUS => PacketError::Ambiguous { container: field },
         XTCE_PK_BAD_OVERLAY => PacketError::BadOverlay { container: field },
+        XTCE_PK_EXCLUDED => PacketError::Excluded {
+            field,
+            condition: e.detail.map_or("", |d| d.to_str()),
+        },
         _ => return None,
     })
 }
@@ -365,7 +378,8 @@ pub fn xtce_pk_error_message(
 /// * `e`      - The error to fill in, or NULL to record nothing.
 /// * `code`   - The `XTCE_PK_*` error code.
 /// * `field`  - The field or container involved, a string constant.
-/// * `detail` - The criterion of a Mismatch, a string constant, or NULL.
+/// * `detail` - The criterion of a Mismatch or the condition of an
+///              Excluded, a string constant, or NULL.
 ///
 /// # Returns
 ///
@@ -393,7 +407,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 20] = [
+        const MAPPED: [&str; 21] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -414,6 +428,7 @@ mod tests {
             "NoSpace",
             "Ambiguous",
             "BadOverlay",
+            "Excluded",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

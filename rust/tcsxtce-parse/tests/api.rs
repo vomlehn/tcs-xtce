@@ -1930,6 +1930,13 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     store
         .set(m.entry(sl, "PacketLength").unwrap(), Datum::Int(6))
         .unwrap();
+    // The copy's values, set, would be lost: refused, as --resolve-open
+    // excluded-value:runtime-error, the default, asks (undefined 97).
+    let e = pack(&m, sl, &store).unwrap_err();
+    assert!(m.describe(&e).contains("excluded-value:ignore"), "{e:?}");
+    for n in ["LimitsContainer[1].Lo", "LimitsContainer[1].Hi"] {
+        store.clear(m.entry(sl, n).unwrap());
+    }
     assert_eq!(
         pack(&m, sl, &store).unwrap(),
         bytes("112ec003000612000700010002")

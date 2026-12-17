@@ -496,6 +496,11 @@ enum {
 	 * they give where they overlap, or in the values of a parameter
 	 * they both hold. */
 	XTCE_PK_BAD_OVERLAY = 20,
+	/* When encoding, a field has a value, but an include condition
+	 * doesn't hold, so its entry is left out of the packet and the
+	 * value would be lost (--resolve-open
+	 * excluded-value:runtime-error). */
+	XTCE_PK_EXCLUDED = 21,
 };
 
 /* An error: what went wrong, and where. */
@@ -504,7 +509,8 @@ typedef struct xtce_pk_error {
 	int code;
 	/* The field or container involved, a string constant. */
 	const char* field;
-	/* The criterion of a Mismatch, a string constant. */
+	/* The criterion of a Mismatch or the condition of an Excluded, a
+	 * string constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -531,7 +537,8 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param e       The error to fill in, or NULL to record nothing.
  * @param code    The XTCE_PK_* error code.
  * @param field   The field or container involved, a string constant.
- * @param detail  The criterion of a Mismatch, a string constant, or NULL.
+ * @param detail  The criterion of a Mismatch or the condition of an
+ *                Excluded, a string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		 const char* detail);

@@ -8,10 +8,10 @@ use std::sync::Arc;
 use tcsxtce_parse::compile::layout::overlay_bytes;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    copy_parts, walk, AggregateEnc, ArrayEnc, Check, Choice, Cond, CopyBody,
-    CopyField, Count, DerivedPick, Encoding, Fill, Fixed, Index, Item, Lit,
-    Local, Member, Mission, Node, PathStep, Records, Require, Seek, Segment,
-    TailSeek, Term, Transform, TrialError, VType, Value, TRIAL_ERROR,
+    and_text, copy_parts, walk, AggregateEnc, ArrayEnc, Check, Choice, Cond,
+    CopyBody, CopyField, Count, DerivedPick, Encoding, Fill, Fixed, Index,
+    Item, Lit, Local, Member, Mission, Node, PathStep, Records, Require, Seek,
+    Segment, TailSeek, Term, Transform, TrialError, VType, Value, TRIAL_ERROR,
 };
 
 use super::common::{
@@ -898,6 +898,47 @@ pub struct WriteCond<'m> {
     pub criteria: &'m [Term],
     /// Where it stands among ordered alternatives, if it is one.
     pub alternative: Option<Alternative>,
+    /// For an entry's include condition, the fields inside it, through
+    /// the conditions and transforms inside it, whose values the program
+    /// gives: under `--resolve-open
+    /// excluded-value:runtime-error` (undefined 97), encoding fails with
+    /// Excluded if one has a value when the condition doesn't hold. None
+    /// for a condition that is no entry's include condition.
+    pub excluded: Vec<Shared<Local>>,
+    /// The criteria as written, for that error.
+    pub text: String,
+}
+
+/// Lists the fields inside an entry's include condition whose values the
+/// program gives: those that may be absent, other than checksum fields
+/// and values the packet fixes or works out.
+///
+/// # Arguments
+///
+/// * `n`    - The packet being encoded.
+/// * `c`    - The condition.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The fields, in the packet's order; none unless the condition is an
+/// entry's include condition, rather than one of a group of
+/// alternatives.
+fn excluded(n: &Node, c: &Cond, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out: Vec<Shared<Local>> = Vec::new();
+    if c.group != 0 {
+        return out;
+    }
+    for it in walk(&c.items, true, recs) {
+        let Item::Value(v) = it else { continue };
+        let given = !v.local.get(recs).computed()
+            && !n.derived.contains_key(&v.local)
+            && must_be_present(n, &v.local, recs);
+        if given && !out.contains(&v.local) {
+            out.push(v.local);
+        }
+    }
+    out
 }
 
 /// What a generator writes for each item it encodes, in its language: the
@@ -1191,6 +1232,8 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
                     positions: checksums(&cond_values(recs, c, at.nested)),
                     criteria: &c.criteria,
                     alternative: alternative(items, i, recs),
+                    excluded: excluded(n, c, recs),
+                    text: and_text(&c.criteria, recs),
                 };
                 w.open_write_cond(at, &wc);
                 walk_write(w, n, recs, &c.items, &at.inside());

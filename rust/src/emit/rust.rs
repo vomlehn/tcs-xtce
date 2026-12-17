@@ -37,13 +37,13 @@ use super::common::{
     mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
     num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
     pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
-    stream_algorithm, stream_doc, stream_fn, stream_inputs, stream_inputs_type,
-    string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
-    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    refusal, refuses_excluded, region, region_skip, resolved, rounding,
+    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
+    size_args, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
+    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -6895,6 +6895,24 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
                 ),
                 at.depth + 1,
             );
+        }
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        if !c.excluded.is_empty() && refuses_excluded(cx.m) {
+            // A value given for an entry left out (undefined 97).
+            let text = rstr(&c.text);
+            for lc in &c.excluded {
+                let x = written_place(cx, n, lc, names, &self.copied);
+                self.e
+                    .line(&format!("}} else if {x}.is_some() {{"), at.depth);
+                self.e.line(
+                    &format!(
+                        "return Err(PacketError::Excluded {{ field: {}, \
+                         condition: {text} }});",
+                        rstr(&cx.local(lc).name)
+                    ),
+                    at.depth + 1,
+                );
+            }
         }
         self.e.line("}", at.depth);
         if let Some(o) = o.filter(|o| o.last) {

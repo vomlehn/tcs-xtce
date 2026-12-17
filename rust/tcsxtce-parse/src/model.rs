@@ -4336,6 +4336,22 @@ pub fn walk_copies(items: &[Item], recs: &Records) -> Vec<Item> {
     out
 }
 
+/// Gives the text of a set of criteria, as a Require or an error about
+/// an include condition writes it.
+///
+/// # Arguments
+///
+/// * `terms` - The criteria.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Each one's text, joined by `and`.
+pub fn and_text(terms: &[Term], recs: &Records) -> String {
+    let t: Vec<String> = terms.iter().map(|t| t.text(recs)).collect();
+    t.join(" and ")
+}
+
 impl Term {
     /// Gives the term as written, for messages.
     ///
