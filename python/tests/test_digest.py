@@ -10,10 +10,10 @@ from pathlib import Path
 
 import tcsxtce_parse.digest
 from tcsxtce import XtceError
-from tcsxtce_parse.digest import (UNORDERED, checked_digest, digest,
-                                  digest_bytes, digest_file, digest_file_bytes,
-                                  digest_files, digest_files_bytes, digest_set,
-                                  digest_set_bytes, digest_string, encoding)
+from tcsxtce_parse.digest import (
+    DIGEST_SIZE, UNORDERED, checked_digest, digest, digest_bytes, digest_file,
+    digest_file_bytes, digest_files, digest_files_bytes, digest_set,
+    digest_set_bytes, digest_string, encoding)
 
 NS = "http://www.omg.org/spec/XTCE/20250214"
 
@@ -55,13 +55,21 @@ def doc(types=TYPES, params=PARAMS, entries=ENTRIES,
     return f"<{p}SpaceSystem {root}>{tag(body)}</{p}SpaceSystem>"
 
 
-def md5(text: str) -> str:
+def digest_of(text: str) -> str:
+    """Gives the digest of a document given as text, from its UTF-8 bytes.
+
+    Args:
+        text: The document.
+
+    Returns:
+        The digest, in lowercase hex.
+    """
     return digest(text.encode())
 
 
 class DigestTests(unittest.TestCase):
     def test_same_meaning_same_digest(self):
-        base = md5(doc())
+        base = digest_of(doc())
         same = [
             # Attributes in another order.
             doc(root=f'name="Sat" xmlns="{NS}"',
@@ -75,10 +83,10 @@ class DigestTests(unittest.TestCase):
             # Unordered collections in another order.
             doc(types=TYPES[::-1], params=PARAMS[::-1])]
         for text in same:
-            self.assertEqual(md5(text), base, text)
+            self.assertEqual(digest_of(text), base, text)
 
     def test_different_meaning_different_digest(self):
-        base = md5(doc())
+        base = digest_of(doc())
         different = [
             # Entries are encoded in order.
             doc(entries=ENTRIES[::-1]),
@@ -89,7 +97,7 @@ class DigestTests(unittest.TestCase):
             # Elements added or removed.
             doc(entries=ENTRIES[:1])]
         for text in different:
-            self.assertNotEqual(md5(text), base, text)
+            self.assertNotEqual(digest_of(text), base, text)
 
     def test_text_content(self):
         def described(text: str) -> str:
@@ -97,21 +105,21 @@ class DigestTests(unittest.TestCase):
                                f'<LongDescription>{text}</LongDescription>'
                                '</Parameter>', PARAMS[1]))
 
-        base = md5(described("hot"))
-        self.assertEqual(md5(described("\n   hot  ")), base)
-        self.assertNotEqual(md5(described("cold")), base)
+        base = digest_of(described("hot"))
+        self.assertEqual(digest_of(described("\n   hot  ")), base)
+        self.assertNotEqual(digest_of(described("cold")), base)
 
 
 class LibraryTests(unittest.TestCase):
     def test_string_and_file_give_the_digest(self):
         text = doc()
-        self.assertEqual(digest_string(text), md5(text))
-        self.assertEqual(digest_string(text.encode()), md5(text))
+        self.assertEqual(digest_string(text), digest_of(text))
+        self.assertEqual(digest_string(text.encode()), digest_of(text))
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sat.xtce"
             p.write_text(text)
-            self.assertEqual(digest_file(p), md5(text))
-            self.assertEqual(digest_file(str(p)), md5(text))
+            self.assertEqual(digest_file(p), digest_of(text))
+            self.assertEqual(digest_file(str(p)), digest_of(text))
 
     def test_only_valid_xtce_is_digested(self):
         for text in ("<SpaceSystem", "<other/>"):
@@ -128,10 +136,10 @@ class SetTests(unittest.TestCase):
         a, b = doc(), doc(root=f'xmlns="{NS}" name="Other"')
         codes = sorted([encoding(a.encode()), encoding(b.encode())])
         self.assertEqual(digest_set([a, b]),
-                         hashlib.md5(b"".join(codes)).hexdigest())
+                         hashlib.sha256(b"".join(codes)).hexdigest())
 
     def test_one_document_has_its_own_digest(self):
-        self.assertEqual(digest_set([doc()]), md5(doc()))
+        self.assertEqual(digest_set([doc()]), digest_of(doc()))
 
     def test_order_does_not_matter(self):
         a, b = doc(), doc(root=f'xmlns="{NS}" name="Other"')
@@ -156,9 +164,10 @@ class BridgeTests(unittest.TestCase):
     def test_bytes_and_hex_agree(self):
         text = doc()
         self.assertEqual(digest_bytes(text).hex(), digest(text))
-        self.assertEqual(len(digest_bytes(text)), 16)
+        self.assertEqual(len(digest_bytes(text)), DIGEST_SIZE)
+        self.assertEqual(DIGEST_SIZE, 32)
         self.assertEqual(digest_bytes(text),
-                         hashlib.md5(encoding(text)).digest())
+                         hashlib.sha256(encoding(text)).digest())
         self.assertEqual(digest_set_bytes([text]).hex(), digest_set([text]))
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sat.xtce"
@@ -171,8 +180,8 @@ class BridgeTests(unittest.TestCase):
         for data in (text, text.encode(), bytearray(text.encode()),
                      memoryview(text.encode())):
             with self.subTest(kind=type(data).__name__):
-                self.assertEqual(digest(data), md5(text))
-                self.assertEqual(digest_set([data]), md5(text))
+                self.assertEqual(digest(data), digest_of(text))
+                self.assertEqual(digest_set([data]), digest_of(text))
         with self.assertRaises(TypeError):
             digest(12)
 
@@ -188,7 +197,7 @@ class BridgeTests(unittest.TestCase):
 
     def test_utf16_bytes_and_declared_str_agree(self):
         text = doc()
-        want = md5(text)
+        want = digest_of(text)
         decl = '<?xml version="1.0" encoding="{}"?>'
         for data in ((decl.format("UTF-16") + text).encode("utf-16"),
                      (decl.format("UTF-16BE") + text).encode("utf-16-be"),
@@ -203,7 +212,7 @@ class BridgeTests(unittest.TestCase):
             digest((decl.format("UTF-8") + text).encode("utf-16"))
 
     def test_checked_digest_checks_the_document(self):
-        self.assertEqual(checked_digest(doc()), md5(doc()))
+        self.assertEqual(checked_digest(doc()), digest_of(doc()))
         # Well-formed, so it has a digest, but no SpaceSystem may hold
         # this element.
         bad = f'<SpaceSystem xmlns="{NS}" name="S"><Nonsense/></SpaceSystem>'

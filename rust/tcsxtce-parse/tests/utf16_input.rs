@@ -81,7 +81,7 @@ fn utf16(text: &str, big: bool, mark: bool) -> Vec<u8> {
 ///
 /// The compiled mission as canonical text, as `--dump-model` writes it,
 /// with the digest of the mission the run-time codec reads.
-fn mission(bytes: &[u8]) -> (String, [u8; 16]) {
+fn mission(bytes: &[u8]) -> (String, [u8; tcsxtce_parse::digest::DIGEST_SIZE]) {
     let doc = Document::from_bytes(bytes).unwrap_or_else(|e| panic!("{e}"));
     let mut c = Compiler::new(vec![&doc.root], false).unwrap();
     c.resolve = demo::resolutions();
@@ -98,7 +98,11 @@ fn mission(bytes: &[u8]) -> (String, [u8; 16]) {
 /// * `got`  - The mission read.
 /// * `want` - The mission expected.
 /// * `what` - What was read, for the message.
-fn same(got: &(String, [u8; 16]), want: &(String, [u8; 16]), what: &str) {
+fn same(
+    got: &(String, [u8; tcsxtce_parse::digest::DIGEST_SIZE]),
+    want: &(String, [u8; tcsxtce_parse::digest::DIGEST_SIZE]),
+    what: &str,
+) {
     assert!(got.0.starts_with("Mission {\n"), "{what}: {}", got.0);
     let (g, w) = (&got.0, &want.0);
     if let Some(i) = g.bytes().zip(w.bytes()).position(|(a, b)| a != b) {

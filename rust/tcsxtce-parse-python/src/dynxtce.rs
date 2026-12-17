@@ -1321,7 +1321,7 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Its 16 bytes.
+    /// Its 32 bytes.
     fn digest<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
         PyBytes::new(py, &self.m.digest())
     }

@@ -60,8 +60,11 @@ check_tcs_xtce() {
 # The digest: the one the document above is known to have, which changes
 # only if what it means does, and its refusal of what is not XML.
 check_xtce_digest() {
-	check_output xtce-digest "digests a document" \
-		7be69a4f6ddb838f94470f8fbf27d656 "$files/string.xtce"
+	# The SHA-256 digest, in two halves to fit the line.
+	want=e693c7bfca85bceaf4c5017154c26632
+	want=${want}18d82958c141dec475f12c52472cbbc9
+	check_output xtce-digest "digests a document" "$want" \
+		"$files/string.xtce"
 	check_refusal xtce-digest "refuses broken XML" \
 		"unterminated start tag" "$files/broken.xtce"
 }

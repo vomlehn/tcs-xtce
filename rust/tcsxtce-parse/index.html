@@ -268,9 +268,9 @@ canonical text (<code>dump</code>).</li>
 tools that are given their XTCE when they run, where generating code
 beforehand isn’t possible. The same packets come out as from the
 definitions tcs-xtce generates.</li>
-<li>Computes the MD5 digest of what a document, or a set of documents,
-means (<code>digest</code>), which two programs compare to check that
-they were built from the same XTCE.</li>
+<li>Computes the SHA-256 digest of what a document, or a set of
+documents, means (<code>digest</code>), which two programs compare to
+check that they were built from the same XTCE.</li>
 </ul>
 <p>C, C++ and Python use it through bridges to this crate, not code of
 their own. For C and C++, <code>libtcsxtce-parse</code>, built by

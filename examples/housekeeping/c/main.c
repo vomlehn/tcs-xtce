@@ -30,9 +30,8 @@
 
 #define N_READINGS 4
 
-/* The XTCE file that describes a Status, and the size of its digest. */
+/* The XTCE file that describes a Status. */
 #define XTCE "housekeeping.xtce"
-#define DIGEST_BYTES 16
 
 /* A Status to encode, and the values decoding it must give: the nearest the
  * calibrators can represent.  The heater powers are ignored when the heater
@@ -183,16 +182,17 @@ int main(void) {
 	/* The digest and the packets, one after another, and a buffer for
 	 * one packet, preallocated to housekeeping_Status_MAX_BYTES (7) and
 	 * reused for every packet. */
-	uint8_t stream[DIGEST_BYTES +
+	uint8_t stream[XTCE_DIGEST_SIZE +
 		       N_READINGS * housekeeping_Status_MAX_BYTES];
 	uint8_t out[housekeeping_Status_MAX_BYTES];
 	uint8_t bad[housekeeping_Status_MAX_BYTES + 1];
 	char t[256], h[128], h2[64];
-	size_t i, len, n = DIGEST_BYTES, at = DIGEST_BYTES;
+	size_t i, len, n = XTCE_DIGEST_SIZE, at = XTCE_DIGEST_SIZE;
 	xtce_pk_error err;
 	housekeeping_Status s;
-	uint8_t digest[DIGEST_BYTES];
-	char digest_text[33], stream_text[33];
+	uint8_t digest[XTCE_DIGEST_SIZE];
+	char digest_text[XTCE_DIGEST_HEX_SIZE];
+	char stream_text[XTCE_DIGEST_HEX_SIZE];
 	xtce_parse_error derr;
 
 	/* The stream starts with the digest of the XTCE file.  Then encode
@@ -200,7 +200,7 @@ int main(void) {
 	 * after another, with nothing between them. */
 	if (xtce_digest_file_bytes(XTCE, digest, &derr))
 		fail("%s: %s", XTCE, derr.message);
-	memcpy(stream, digest, DIGEST_BYTES);
+	memcpy(stream, digest, XTCE_DIGEST_SIZE);
 	for (i = 0; i < N_READINGS; ++i) {
 		const struct reading* r = &READINGS[i];
 		status(&s, r->heater_on, r->temperature, r->bus_voltage,
@@ -219,7 +219,7 @@ int main(void) {
 	 * file: then it reads the packets as they were written. */
 	xtce_digest_hex(digest, digest_text);
 	xtce_digest_hex(stream, stream_text);
-	if (memcmp(stream, digest, DIGEST_BYTES) != 0)
+	if (memcmp(stream, digest, XTCE_DIGEST_SIZE) != 0)
 		fail("the stream's XTCE digest %s is not %s, the digest of %s",
 		     stream_text, digest_text, XTCE);
 	printf("XTCE digest: %s, the same on both sides\n", digest_text);
@@ -263,8 +263,8 @@ int main(void) {
 	try_encode(&s);
 	status(&s, false, 300.0, 28.0, 0);
 	try_encode(&s);
-	try_decode(stream + DIGEST_BYTES + 5, 4, "cut short");
-	memcpy(bad, stream + DIGEST_BYTES, 5);
+	try_decode(stream + XTCE_DIGEST_SIZE + 5, 4, "cut short");
+	memcpy(bad, stream + XTCE_DIGEST_SIZE, 5);
 	bad[1] += 1;
 	bad[5] = 0;
 	try_decode(bad, 6, "PacketLength one too many");

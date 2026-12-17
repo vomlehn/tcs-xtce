@@ -20,7 +20,7 @@ import threading
 
 from tcsxtce import XtceError
 from tcsxtce.packet import Codec, PacketError
-from tcsxtce_parse.digest import digest_file_bytes
+from tcsxtce_parse.digest import DIGEST_SIZE, digest_file_bytes
 
 from variable_array import Length, Line, Paragraph
 
@@ -38,9 +38,8 @@ PARAGRAPHS = [["Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed "
                "mollit anim id est laborum."]]
 
 
-# The XTCE file that describes the packets, and the size of its digest.
+# The XTCE file that describes the packets.
 XTCE = "variable_array.xtce"
-DIGEST_BYTES = 16
 
 
 class Failed(Exception):
@@ -146,8 +145,8 @@ def receive(listener: socket.socket) -> None:
     with conn, conn.makefile("rb") as stream:
         # The sender's digest must be the digest of this side's XTCE file:
         # then both read and write the packets the same way.
-        theirs = stream.read(DIGEST_BYTES)
-        if len(theirs) != DIGEST_BYTES:
+        theirs = stream.read(DIGEST_SIZE)
+        if len(theirs) != DIGEST_SIZE:
             raise Failed("stream closed before the sender's XTCE digest")
         ours = digest_file_bytes(XTCE)
         if theirs != ours:

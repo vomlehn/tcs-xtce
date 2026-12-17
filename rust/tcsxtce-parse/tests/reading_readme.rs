@@ -29,6 +29,6 @@ fn reading_examples() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut h = Observing(Names(Vec::new()));
     parse(&std::fs::read(DEMO)?, &mut h)?;
     assert!(!h.0 .0.is_empty());
-    assert_eq!(tcsxtce_parse::digest::digest_file(DEMO)?.len(), 32);
+    assert_eq!(tcsxtce_parse::digest::digest_file(DEMO)?.len(), 64);
     Ok(())
 }
