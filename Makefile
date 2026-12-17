@@ -287,26 +287,30 @@ $(PYO3_GEN): $(XSD) $(BINDING)
 	$(RS_GEN) --pyo3 $@
 	@touch $@
 
+# copy_changed, which copies what cargo built only when it changed.
+include copy-changed.mk
+
+# A prerequisite that is always out of date, so that a rule that has it
+# always runs.
+.PHONY: FORCE
+FORCE:
+
 # Built by cargo, as maturin builds it for the wheels, and copied where
 # Python looks for it: a shared library is .so to Python on Linux and
-# macOS alike.
-$(NATIVE): $(PYO3_GEN) $(RUST_GEN) \
-           $(wildcard rust/tcsxtce-parse-python/src/*.rs \
-                      rust/tcsxtce-parse-python/Cargo.toml \
-                      rust/tcsxtce/src/*.rs rust/tcsxtce-parse/src/*.rs \
-                      rust/tcsxtce-parse/src/*/*.rs)
+# macOS alike.  Cargo knows every source it is built from, so it is asked
+# every time, and the module is copied only when it changed: a list of
+# sources here would miss some, as it once missed rust/tcsxtce/src/flat.
+NATIVE_OUT := $(call release_dir,rust/tcsxtce-parse-python)/$(NATIVE_LIB)
+$(NATIVE): $(PYO3_GEN) $(RUST_GEN) FORCE
 	cd rust/tcsxtce-parse-python && $(CARGO) build --release
-	cp $(call release_dir,rust/tcsxtce-parse-python)/$(NATIVE_LIB) $@
-	@touch $@
+	$(call copy_changed,$(NATIVE_OUT),$@)
 
 # Built by cargo, as maturin builds it for the wheels, and copied where
 # Python looks for it, as $(NATIVE) is.
-$(RT_NATIVE): $(wildcard rust/tcsxtce-python/src/*.rs \
-              rust/tcsxtce-python/Cargo.toml rust/tcsxtce/src/*.rs \
-              rust/tcsxtce/src/flat/*.rs)
+RT_NATIVE_OUT := $(call release_dir,rust/tcsxtce-python)/$(NATIVE_LIB)
+$(RT_NATIVE): FORCE
 	cd rust/tcsxtce-python && $(CARGO) build --release
-	cp $(call release_dir,rust/tcsxtce-python)/$(NATIVE_LIB) $@
-	@touch $@
+	$(call copy_changed,$(RT_NATIVE_OUT),$@)
 
 $(SAMPLES): $(XSD) $(BINDING)
 	$(RS_GEN) --sample tests/samples
@@ -406,7 +410,8 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 .PHONY: test
 test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
-      stream-check digest-check float-check ccsds-check examples \
+      stream-check digest-check float-check ccsds-check rebuild-check \
+      examples \
       test-editor line-width doc-headers html-check doc-check clippy \
       operational-names release-set rust-current
 
@@ -621,6 +626,13 @@ stream-check: rust cpp python
 digest-check: rust cpp $(RT_NATIVE) $(NATIVE)
 	sh tests/digest_check.sh $(call release_dir,rust)/examples/digest_tool \
 		cpp/build/digest_tool cpp/build/digest_tool_cxx
+
+# cpp/Makefile relinks a C program when the library it links changes, and
+# the top Makefile copies a Python module again when cargo builds a changed
+# one, and each only then.
+.PHONY: rebuild-check
+rebuild-check:
+	sh tests/rebuild-check.sh
 
 .PHONY: float-check
 float-check: rust cpp $(RT_NATIVE)
