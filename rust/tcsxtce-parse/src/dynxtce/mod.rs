@@ -2014,6 +2014,7 @@ impl Mission {
             fall_through_contexts: c
                 .resolve
                 .is("context-alarms", "fall-through"),
+            ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(

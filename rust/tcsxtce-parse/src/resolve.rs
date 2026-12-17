@@ -79,7 +79,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 171] = [
+pub const ISSUES: [Issue; 172] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -461,6 +461,16 @@ pub const ISSUES: [Issue; 171] = [
     // A float format's size that no XTCE document lays out, such as a
     // 16-bit MILSTD_1750A (contradictory 6): refused, the only reading.
     issue("float-format-size", &["reject"]),
+    // A finite value too large for an IEEE 754 encoding narrower than a
+    // double (undefined 98): refused at run time, when it is encoded, as
+    // out of range, or held as an infinity, as IEEE 754 rounds it and
+    // tcs-xtce 0 encoded it. No document is refused, as any such encoding
+    // may meet such a value.
+    was(
+        "float-overflow",
+        &["reject", "ieee-overflow"],
+        &["ieee-overflow"],
+    ),
     // A float size the 1.3 schema says is only valid for other formats,
     // such as a 16-bit TI or a 128-bit IBM float (contradictory 6):
     // refused, or taken as the Green Book, which lists every size for
@@ -1881,7 +1891,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 79] = [
+    const OLD_DEFAULTS: [(&str, &str); 80] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -1924,6 +1934,7 @@ mod tests {
         ("fixed-value-check", "ignore"),
         ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
+        ("float-overflow", "ieee-overflow"),
         ("included-assignment", "checked"),
         ("instance-past", "in-packet"),
         ("instance-zero", "last"),

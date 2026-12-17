@@ -2162,6 +2162,19 @@ double xtce_pk_float_from_raw(uint64_t raw, unsigned bits);
  * @return      The raw field, in its low `bits` bits. */
 uint64_t xtce_pk_float_to_raw(double x, unsigned bits);
 
+/** Refuses a finite value that an IEEE 754 encoding would hold as an
+ * infinity, as `--resolve-open float-overflow:reject` refuses it.
+ *
+ * @param x     The value, as it is to be encoded.
+ * @param bits  The IEEE encoding's size in bits.
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param out   Filled in with the value, unchanged.
+ * @return      0, or XTCE_PK_OUT_OF_RANGE if `x` is finite and the
+ *              encoding holds it as an infinity. */
+int xtce_pk_float_fit(double x, unsigned bits, const char* f,
+		      xtce_pk_error* err, double* out);
+
 /* Floating-point encodings of XTCE's FloatDataEncoding: IEEE 754 (16, 32, 64,
  * 80 or 128 bits), MIL-STD-1750A (32 or 48), DEC (32 for F_floating, 64 for
  * D_floating), IBM hexadecimal (32, 64 or 128) and TI TMS320C3x (16, 32 or

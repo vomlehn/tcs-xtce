@@ -31,13 +31,14 @@ from ._native import (
     derive_int, describe_alarms, describe_bytes, describe_enum,
     describe_outputs, describe_validity, describe_str, dfa_match, dynamic_size,
     element, element_at, encode_text, enum_alarm, find_label, float_decode,
-    float_encode, float_from_raw, float_from_text, float_to_int, float_to_raw,
-    float_to_text, float_to_wide, from_signed, from_unsigned, in_band,
-    int_float, int_from_text, int_to_float, int_to_text, math_op, pattern_alarm,
-    polynomial, polynomial_inverse, positive, read_string, round_to_int,
-    rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
-    span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
-    to_signed, write_binary, write_binary_bits, write_rest, write_string)
+    float_encode, float_fit, float_from_raw, float_from_text, float_to_int,
+    float_to_raw, float_to_text, float_to_wide, from_signed, from_unsigned,
+    in_band, int_float, int_from_text, int_to_float, int_to_text, math_op,
+    pattern_alarm, polynomial, polynomial_inverse, positive, read_string,
+    round_to_int, rounded, segment_bits, segment_reader, segment_writer,
+    size_source, sized, span_bits, spline, spline_inverse, spline_orders,
+    string_from_bytes, to_signed, write_binary, write_binary_bits, write_rest,
+    write_string)
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
 from ._native import f_double as describe_float

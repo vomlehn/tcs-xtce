@@ -2531,7 +2531,11 @@ decoding fails with <tt class="docutils literal">InvalidValue</tt> for a digit a
 <dt>Floats</dt>
 <dd><tt class="docutils literal">float_from_raw(raw, bits)</tt> and <tt class="docutils literal">float_to_raw(value, bits)</tt> for
 IEEE 754 binary32 and binary64. Converting to 32 bits rounds to
-nearest, and overflows to infinity. <tt class="docutils literal">float_decode(format, bits, raw,
+nearest, and overflows to infinity. <tt class="docutils literal">float_fit(value, bits, field)</tt>
+fails with <tt class="docutils literal">OutOfRange</tt> for a finite value an IEEE encoding of
+<tt class="docutils literal">bits</tt> bits would hold as an infinity, and gives back any other, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:reject</span></tt> asks (see
+<a class="reference internal" href="#reading-undefined-98">reading-undefined-98</a>). <tt class="docutils literal">float_decode(format, bits, raw,
 field)</tt> and <tt class="docutils literal">float_encode(format, bits, value, field)</tt> convert every
 float format (see &quot;Float encoding&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): Rust
 <tt class="docutils literal"><span class="pre">FloatFormat::Ieee</span></tt>,
@@ -3379,9 +3383,12 @@ binary32, binary64, the x87 80-bit extended format and binary128),
 64 for D_floating), <tt class="docutils literal">IBM</tt> (hexadecimal, 32, 64 or 128 bits) and <tt class="docutils literal">TI</tt>
 (TMS320C3x, 16, 32 or 40 bits), in any bit and byte order. Engineering
 values are doubles: decoding rounds to the nearest double, and encoding
-to the nearest value of the format, ties to even. IEEE formats overflow
-to infinity; the others have no infinity or NaN, so encoding a value
-too large for them, an infinity or NaN fails with <tt class="docutils literal">OutOfRange</tt>.
+to the nearest value of the format, ties to even. Encoding a finite
+value too large for an IEEE format fails with <tt class="docutils literal">OutOfRange</tt>, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:ieee-overflow</span></tt> lets it overflow to
+infinity (see <a class="reference internal" href="#reading-undefined-98">reading-undefined-98</a>); the other formats have no
+infinity or NaN, so encoding a value too large for them, an infinity
+or NaN fails with <tt class="docutils literal">OutOfRange</tt>.
 MIL-STD-1750A and IBM values too small to normalize are encoded
 unnormalized at the smallest exponent; DEC and TI values too small for
 them become zero. Decoding a DEC reserved operand (sign set, exponent
@@ -6237,6 +6244,23 @@ encoding fail with <tt class="docutils literal">Missing</tt>, naming the value, 
 absent; when it is there, it gives the size as any value does. A
 <tt class="docutils literal">DiscreteLookupList</tt> whose criteria compare such a value is refused
 under both (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
+</li>
+</ol>
+<ol class="arabic simple" start="98">
+<li><p id="reading-undefined-98"><strong>A float value too large for its encoding</strong> (<a class="reference external" href="xtce-issues.html#undefined-98">undefined 98</a>). By
+default tcs-xtce refuses to encode a finite value that an IEEE 754
+encoding narrower than a double would hold as an infinity, such as
+1e300 for a 32-bit encoding: encoding fails with <tt class="docutils literal">OutOfRange</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-overflow:reject</span></tt>), in the generated Rust, C
+and Python and in the run-time codec, a raw value set as it is too.
+No document is refused, as any such encoding may meet such a value:
+the readings differ only in the values a program gives.
+<tt class="docutils literal"><span class="pre">float-overflow:ieee-overflow</span></tt> encodes it as the infinity of its
+sign, as IEEE 754's rounding to nearest gives, and as tcs-xtce 0 did;
+<tt class="docutils literal"><span class="pre">float-overflow:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. The
+other float formats have no infinity, and refuse such a value with
+<tt class="docutils literal">OutOfRange</tt> under both; an infinity or a NaN is encoded as it is
+under both.</p>
 </li>
 </ol>
 </div>
@@ -10055,6 +10079,19 @@ calibrator. A value the encoding can't hold is refused.</td>
 16-bit <tt class="docutils literal">MILSTD_1750A</tt>, is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>).
 It is the only resolution, as no reasonable reading exists (see
 <a class="reference internal" href="#reading-contradictory-6">reading-contradictory-6</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-overflow</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A finite value that an IEEE 754 encoding narrower than a double
+would hold as an infinity is refused with <tt class="docutils literal">OutOfRange</tt> when it
+is encoded (<a class="reference external" href="xtce-issues.html#undefined-98">undefined 98</a>). No document is refused, as any such
+encoding may meet such a value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">ieee-overflow</span></tt></td>
+<td>It is encoded as the infinity of its sign, as IEEE 754 rounds it.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+IEEE 754.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">float-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

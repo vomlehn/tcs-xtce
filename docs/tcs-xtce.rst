@@ -2119,7 +2119,11 @@ Integers
 Floats
    ``float_from_raw(raw, bits)`` and ``float_to_raw(value, bits)`` for
    IEEE 754 binary32 and binary64. Converting to 32 bits rounds to
-   nearest, and overflows to infinity. ``float_decode(format, bits, raw,
+   nearest, and overflows to infinity. ``float_fit(value, bits, field)``
+   fails with ``OutOfRange`` for a finite value an IEEE encoding of
+   ``bits`` bits would hold as an infinity, and gives back any other, as
+   ``--resolve-open float-overflow:reject`` asks (see
+   `reading-undefined-98`_). ``float_decode(format, bits, raw,
    field)`` and ``float_encode(format, bits, value, field)`` convert every
    float format (see "Float encoding" under `Supported XTCE`_): Rust
    ``FloatFormat::Ieee``,
@@ -3057,9 +3061,12 @@ Float encoding
    64 for D_floating), ``IBM`` (hexadecimal, 32, 64 or 128 bits) and ``TI``
    (TMS320C3x, 16, 32 or 40 bits), in any bit and byte order. Engineering
    values are doubles: decoding rounds to the nearest double, and encoding
-   to the nearest value of the format, ties to even. IEEE formats overflow
-   to infinity; the others have no infinity or NaN, so encoding a value
-   too large for them, an infinity or NaN fails with ``OutOfRange``.
+   to the nearest value of the format, ties to even. Encoding a finite
+   value too large for an IEEE format fails with ``OutOfRange``, unless
+   ``--resolve-open float-overflow:ieee-overflow`` lets it overflow to
+   infinity (see `reading-undefined-98`_); the other formats have no
+   infinity or NaN, so encoding a value too large for them, an infinity
+   or NaN fails with ``OutOfRange``.
    MIL-STD-1750A and IBM values too small to normalize are encoded
    unnormalized at the smallest exponent; DEC and TI values too small for
    them become zero. Decoding a DEC reserved operand (sign set, exponent
@@ -6013,6 +6020,23 @@ Types and encodings
     ``DiscreteLookupList`` whose criteria compare such a value is refused
     under both (see `Limitations`_).
 
+98. .. _reading-undefined-98:
+
+    **A float value too large for its encoding** (`undefined 98`_). By
+    default tcs-xtce refuses to encode a finite value that an IEEE 754
+    encoding narrower than a double would hold as an infinity, such as
+    1e300 for a 32-bit encoding: encoding fails with ``OutOfRange``
+    (``--resolve-open float-overflow:reject``), in the generated Rust, C
+    and Python and in the run-time codec, a raw value set as it is too.
+    No document is refused, as any such encoding may meet such a value:
+    the readings differ only in the values a program gives.
+    ``float-overflow:ieee-overflow`` encodes it as the infinity of its
+    sign, as IEEE 754's rounding to nearest gives, and as tcs-xtce 0 did;
+    ``float-overflow:tcsxtce-0`` and ``all:tcsxtce-0`` give it too. The
+    other float formats have no infinity, and refuse such a value with
+    ``OutOfRange`` under both; an infinity or a NaN is encoded as it is
+    under both.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -8895,6 +8919,7 @@ Alarms, algorithms and names
 .. _undefined 91: xtce-issues.html#undefined-91
 .. _undefined 92: xtce-issues.html#undefined-92
 .. _undefined 93: xtce-issues.html#undefined-93
+.. _undefined 98: xtce-issues.html#undefined-98
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -10072,6 +10097,17 @@ The issues, each with its resolutions, the default first:
        16-bit ``MILSTD_1750A``, is refused as unsupported (`contradictory 6`_).
        It is the only resolution, as no reasonable reading exists (see
        `reading-contradictory-6`_).
+   * - ``float-overflow``
+     - ``reject``
+     - A finite value that an IEEE 754 encoding narrower than a double
+       would hold as an infinity is refused with ``OutOfRange`` when it
+       is encoded (`undefined 98`_). No document is refused, as any such
+       encoding may meet such a value.
+   * -
+     - ``ieee-overflow``
+     - It is encoded as the infinity of its sign, as IEEE 754 rounds it.
+       It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       IEEE 754.
    * - ``float-size``
      - ``reject``
      - A ``FloatDataEncoding`` of a size the 1.3 schema says is only valid

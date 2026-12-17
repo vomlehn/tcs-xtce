@@ -1659,6 +1659,10 @@ pub struct Rules {
     /// context whose criteria hold, and then to its default, as
     /// `context-alarms:fall-through` asks.
     pub fall_through_contexts: bool,
+    /// Whether a finite value too large for an IEEE 754 encoding is
+    /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
+    /// rather than refused as out of range (undefined 98).
+    pub ieee_overflow: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
@@ -5987,7 +5991,7 @@ fn write_val(
     | Val::RawFloat(_) = v
     {
         // Written as it is, checked against its encoding only.
-        return write_raw(w, vt, v);
+        return write_raw(w, vt, v, vals.rules());
     }
     check_valid(vt, v)?;
     check_chars(vt, v)?;
@@ -6031,7 +6035,12 @@ pub(crate) fn write_value(
 /// # Errors
 ///
 /// OutOfRange, if the encoding can't hold it.
-fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
+fn write_raw(
+    w: &mut BitWriter<'_>,
+    vt: &VType,
+    v: &Val,
+    rules: Rules,
+) -> pk::Result<()> {
     let bad = PacketError::OutOfRange { field: F };
     let int = match v {
         Val::RawInt(x) => Some(crate::dynxtce::wide::from_i128(*x)),
@@ -6076,6 +6085,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
             Ok(())
         }
         (Encoding::Float(e), _, Val::RawFloat(x)) => {
+            fit(e, *x, rules)?;
             let raw = if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
                 pk::float_to_raw(*x, e.bits as u32) as u128
             } else {
@@ -6259,6 +6269,26 @@ fn float_bits(e: &crate::model::FloatEnc, y: f64) -> pk::Result<u128> {
     }
     let r = pk::float_encode(float_format(&e.fmt), e.bits as u32, y, F)?;
     Ok(if e.bits > 64 { r } else { r as u64 as u128 })
+}
+
+/// Refuses a finite raw value that an IEEE 754 encoding would hold as an
+/// infinity, unless `--resolve-open float-overflow:ieee-overflow` lets it
+/// round so (undefined 98).
+///
+/// # Arguments
+///
+/// * `e`     - The encoding.
+/// * `y`     - The raw value.
+/// * `rules` - The rules, which say whether it is refused.
+///
+/// # Errors
+///
+/// OutOfRange, if it is refused.
+fn fit(e: &crate::model::FloatEnc, y: f64, rules: Rules) -> pk::Result<()> {
+    if e.fmt == "IEEE754" && !rules.ieee_overflow {
+        pk::float_fit(y, e.bits as u32, F)?;
+    }
+    Ok(())
 }
 
 /// Gives the value a float encoding holds for a raw value: the raw value
@@ -6450,7 +6480,9 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
             )))
         }
         (Encoding::Float(e), Val::Float(x)) => {
-            let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
+            let y = uncalibrate(vt, *x, vals)?;
+            fit(e, y, vals.rules())?;
+            let raw = float_bits(e, y)?;
             Ok(KeptRaw::Val(Val::Float(float_value(e, raw)?)))
         }
         _ => Err(PacketError::OutOfRange { field: F }),
@@ -6629,7 +6661,9 @@ fn write_plain(
             Ok(())
         }
         (Encoding::Float(e), Val::Float(x)) => {
-            let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
+            let y = uncalibrate(vt, *x, vals)?;
+            fit(e, y, vals.rules())?;
+            let raw = float_bits(e, y)?;
             raw_write(w, e.bits, &e.order, e.lsb, raw)?;
             Ok(())
         }
