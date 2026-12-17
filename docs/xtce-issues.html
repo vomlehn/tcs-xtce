@@ -384,23 +384,24 @@ ul.auto-toc {
 <li><a class="reference internal" href="#incomplete" id="toc-entry-13">Incomplete</a><ul>
 <li><a class="reference internal" href="#bit-layout-1" id="toc-entry-14">Bit layout</a></li>
 <li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-15">Types and encodings</a></li>
-<li><a class="reference internal" href="#documents" id="toc-entry-16">Documents</a></li>
+<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-16">Containers and streams</a></li>
+<li><a class="reference internal" href="#documents" id="toc-entry-17">Documents</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-17">Ambiguous</a><ul>
-<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-18">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-19">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-20">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-1" id="toc-entry-21">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-22">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-18">Ambiguous</a><ul>
+<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-19">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-20">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-21">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-1" id="toc-entry-22">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-23">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-23">Contradictory</a><ul>
-<li><a class="reference internal" href="#bit-layout-3" id="toc-entry-24">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-3" id="toc-entry-25">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-26">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-2" id="toc-entry-27">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-28">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-24">Contradictory</a><ul>
+<li><a class="reference internal" href="#bit-layout-3" id="toc-entry-25">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-3" id="toc-entry-26">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-3" id="toc-entry-27">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-2" id="toc-entry-28">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-29">Alarms, algorithms and names</a></li>
 </ul>
 </li>
 </ul>
@@ -1029,6 +1030,16 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-91">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-92">92</a></td>
+<td>A packet longer than its container</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-93">93</a></td>
+<td>Who fills in an error check's field when encoding</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1076,6 +1087,11 @@ number leads to the issue itself.</p>
 <td>How many bits binary data that isn't whole bytes occupies</td>
 <td>Bit layout</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-6">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-7">7</a></td>
+<td>Encoding a container whose <tt class="docutils literal">RestrictionCriteria</tt> fixes values</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
 </tr>
 </tbody>
 </table>
@@ -1194,6 +1210,11 @@ number leads to the issue itself.</p>
 <td>Which bits of a container a segment holds</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-20">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-21">21</a></td>
+<td>When a CRC's <tt class="docutils literal">InitRemainder</tt> is applied</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
 </tr>
 </tbody>
 </table>
@@ -3509,6 +3530,84 @@ pp. 4-24 and 4-25, say nothing of each other.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-76">undefined 76 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-92-a-packet-longer-than-its-container">
+<span id="undefined-92"></span><h3>Undefined 92: A packet longer than its container</h3>
+<p>A container's size is the sum of its entries' sizes, or its
+<tt class="docutils literal">BinaryEncoding</tt>'s <tt class="docutils literal">SizeInBits</tt>. Nothing says what a decoder does
+with the octets of a packet that go on after the container ends: whether
+the packet is in error, or the octets are left for whatever comes next.
+Any container may meet such a packet, as a packet's length is known only
+when it arrives.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt>
+(lines 472 and 474), which may &quot;provide the size (when it can't be
+derived)&quot;, says nothing of data after the container.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt>
+(lines 435 and 437), the same annotation.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A, p. 25, the same
+annotation.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt>
+(lines 312 and 314), the same annotation.</li>
+<li>660.1-G-2: not addressed; 4.3.4.8.1, &quot;General&quot;, p. 4-138, gives a
+container's size as the sum of its entries' (&quot;calculated by summing the
+lengths of the DataEncodings&quot;), and nothing of a packet that is longer.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trailing-data</span></tt>, with the resolutions <tt class="docutils literal"><span class="pre">runtime-error</span></tt>
+(decoding fails where the packet is longer than the container) and
+<tt class="docutils literal"><span class="pre">ignore-trailing</span></tt> (the octets after the container are ignored). It
+has no <tt class="docutils literal">reject</tt>, as any document can meet a longer packet. Once it is
+built, <tt class="docutils literal"><span class="pre">runtime-error</span></tt> will be the default, and <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt>
+selectable, replacing what tcs-xtce does now, which is to ignore those
+octets (see <a class="reference external" href="tcs-xtce.html#known-limitations">Known limitations in
+the manual</a>). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented
+in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-93-who-fills-in-an-error-check-s-field-when-encoding">
+<span id="undefined-93"></span><h3>Undefined 93: Who fills in an error check's field when encoding</h3>
+<p>An error check in a container's <tt class="docutils literal">BinaryEncoding</tt> (a <tt class="docutils literal">Checksum</tt>,
+<tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Parity</tt> or <tt class="docutils literal">XOR</tt>) may name, with its <tt class="docutils literal">parameterRef</tt>, the
+field that holds its value. The XTCE 1.3 schema makes that attribute
+optional because not every implementation verifies the field in
+telemetry, or creates it in a telecommand, from the XTCE definition. So
+when a container is encoded, nothing says whether the encoder computes
+the check and writes it into the field, or writes the value it is given,
+as for any other field.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt> (line 2541),
+<tt class="docutils literal">CRCType</tt> (line 3970), <tt class="docutils literal">ParityType</tt> (line 4216) and <tt class="docutils literal">XORType</tt>
+(line 5718), each with the annotation (lines 2543, 3972, 4218 and 5720)
+&quot;This attribute is optional because not all implementations verify
+(telemetry) or create (telecommand) error control fields using the
+XTCE definition.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: not addressed; its <tt class="docutils literal">ChecksumType</tt> (line 2378),
+<tt class="docutils literal">CRCType</tt> (line 3730) and <tt class="docutils literal">ParityType</tt> (line 3961) have no
+<tt class="docutils literal">parameterRef</tt>, and it has no <tt class="docutils literal">XORType</tt>, so no check names a field.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">ErrorDetectCorrectType</tt> (line 2496)
+has a <tt class="docutils literal">Parity</tt> and a <tt class="docutils literal">CRC</tt>, neither with a <tt class="docutils literal">parameterRef</tt>.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
+pp. 4-24 and 4-25, describes the checks and not their fields. Its
+example command of 9.3.2.2, &quot;The Parameters&quot;, p. 9-6, has a <tt class="docutils literal">CheckSum</tt>
+parameter that &quot;is calculated by the system and inserted into the
+EntryList&quot;, though no error check of its container names it.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>
+(encoding a container with an error check that names its field is
+refused), <tt class="docutils literal">compute</tt> (the encoder computes the check and writes it into
+the field, and refuses a value given for the field that differs, as
+tcs-xtce does now) and <tt class="docutils literal"><span class="pre">caller-value</span></tt> (the field holds
+the value it is given). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="commands">
 <h2><a class="toc-backref" href="#toc-entry-11">Commands</a></h2>
@@ -4870,8 +4969,56 @@ seconds only from a start instant, as calendar arithmetic does.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-4">incomplete 4 in the manual</a>.</p>
 </div>
 </div>
+<div class="section" id="containers-and-streams-1">
+<h2><a class="toc-backref" href="#toc-entry-16">Containers and streams</a></h2>
+<div class="section" id="incomplete-7-encoding-a-container-whose-restrictioncriteria-fixes-values">
+<span id="incomplete-7"></span><h3>Incomplete 7: Encoding a container whose <tt class="docutils literal">RestrictionCriteria</tt> fixes values</h3>
+<p>A derived container's <tt class="docutils literal">RestrictionCriteria</tt>, such as an APID compared
+with <tt class="docutils literal">==</tt>, say which packets are that container when decoding. The
+Element Description says what they mean when a command is encoded: they
+are assertions, and the system finds the values that make them true.
+Nothing says the same of a telemetry container that is encoded, nor
+whether a value the program gives that differs from the one fixed is
+refused or replaced, nor whether the program must give each such value.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.3.1, &quot;BaseContainer&quot;, p. 9: the
+criteria identify a container from its base (&quot;a constraint to identify
+a SequenceContainer subtype&quot;); 6.1.3.2.3, &quot;CommandContainer&quot;, p. 15:
+as for sequence containers, they &quot;constrain the values of one or more
+entries from the parent Container&quot;. Neither says how a container is
+encoded.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BaseContainerType</tt>'s <tt class="docutils literal">RestrictionCriteria</tt> (line
+447), its annotation (line 449): &quot;the conditions that must evaluate to
+true in order for this container to be an extension of the parent
+container&quot;.</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.2.3.1, p. 9, and 6.1.3.2.3,
+p. 15.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">BaseContainerType</tt>'s
+<tt class="docutils literal">RestrictionCriteria</tt> (lines 410 and 412).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.3.1, &quot;BaseContainer&quot;, p. 10,
+and 7.1.3.2.3, &quot;CommandContainer&quot;, p. 16.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">RestrictionCriteria</tt> of a <tt class="docutils literal">BaseContainer</tt>
+(lines 332 and 334, and 1286 and 1288): conditions that &quot;must be true
+for this Container to be 'this' subContainer type&quot;.</li>
+<li>660.1-G-2: 4.4.5.2.4.8, &quot;RestrictionCriteria Element&quot;, p. 4-168: &quot;In
+CommandMetaData, RestrictionCriteria are assertions. The system
+processes the expressions to determine which values will make the
+expressions true.&quot; Nothing of telemetry, or of a value given.</li>
+<li>660.0-B-2: as XTCE 1.2, and through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>
+(encoding a container whose <tt class="docutils literal">RestrictionCriteria</tt>, its own or a
+base's, fixes a value is refused), <tt class="docutils literal"><span class="pre">fill-missing</span></tt> (the encoder sets
+each fixed value not given, and refuses one given that differs) and
+<tt class="docutils literal"><span class="pre">must-give</span></tt> (every fixed value must be given, and one that differs is
+refused). tcs-xtce does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would now. See <a class="reference external" href="tcs-xtce.html#not-implemented">Not
+implemented in the manual</a>.</p>
+</div>
+</div>
 <div class="section" id="documents">
-<h2><a class="toc-backref" href="#toc-entry-16">Documents</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-17">Documents</a></h2>
 <div class="section" id="incomplete-5-xinclude">
 <span id="incomplete-5"></span><h3>Incomplete 5: XInclude</h3>
 <p>The Element Description says XTCE 1.2 added XInclude: &quot;Xinclude is
@@ -4916,9 +5063,9 @@ that adds <tt class="docutils literal">xml:base</tt> (4.5.5).</li>
 </div>
 </div>
 <div class="section" id="ambiguous">
-<h1><a class="toc-backref" href="#toc-entry-17">Ambiguous</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-18">Ambiguous</a></h1>
 <div class="section" id="bit-layout-2">
-<h2><a class="toc-backref" href="#toc-entry-18">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-19">Bit layout</a></h2>
 <div class="section" id="ambiguous-1-what-bitorder-means">
 <span id="ambiguous-1"></span><h3>Ambiguous 1: What <tt class="docutils literal">bitOrder</tt> means</h3>
 <p>Every data encoding has a <tt class="docutils literal">bitOrder</tt>, <tt class="docutils literal">mostSignificantBitFirst</tt> or
@@ -5065,7 +5212,7 @@ gap&quot;.</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-2">
-<h2><a class="toc-backref" href="#toc-entry-19">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Types and encodings</a></h2>
 <div class="section" id="ambiguous-5-thisparameteroperand-in-a-calibrator">
 <span id="ambiguous-5"></span><h3>Ambiguous 5: <tt class="docutils literal">ThisParameterOperand</tt> in a calibrator</h3>
 <p>In a <tt class="docutils literal">MathOperationCalibrator</tt>, <tt class="docutils literal">ThisParameterOperand</tt> is &quot;the
@@ -5240,8 +5387,8 @@ matches the sequence of the Dimension elements in the DimensionList.&quot;</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-18">ambiguous 18 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="containers-and-streams-1">
-<h2><a class="toc-backref" href="#toc-entry-20">Containers and streams</a></h2>
+<div class="section" id="containers-and-streams-2">
+<h2><a class="toc-backref" href="#toc-entry-21">Containers and streams</a></h2>
 <div class="section" id="ambiguous-9-a-container-s-sizeinbits">
 <span id="ambiguous-9"></span><h3>Ambiguous 9: A container's <tt class="docutils literal">SizeInBits</tt></h3>
 <p>A container's <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> &quot;is only needed to &quot;force&quot;
@@ -5388,9 +5535,47 @@ segment, an error or warning should be produced.&quot;</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-20">ambiguous 20 in the manual</a>.</p>
 </div>
+<div class="section" id="ambiguous-21-when-a-crc-s-initremainder-is-applied">
+<span id="ambiguous-21"></span><h3>Ambiguous 21: When a CRC's <tt class="docutils literal">InitRemainder</tt> is applied</h3>
+<p>XTCE 1.3 gives a CRC's <tt class="docutils literal">InitRemainder</tt> as the value the shift register
+holds before the CRC is computed, without saying which of the two usual
+shift-register algorithms the register is in. In the direct algorithm,
+the one table-driven code and the Rocksoft model of CRCs use (Ross N.
+Williams, &quot;A Painless Guide to CRC Error Detection Algorithms&quot;, 1993),
+each data bit is combined with the bit shifted out of the top of the
+register. In the augmented algorithm, which follows long division, the
+data is shifted through the register, followed by <tt class="docutils literal">width</tt> zero bits.
+From zero the two give the same CRC; from any other value they don't.
+CRC-16 of polynomial <tt class="docutils literal">1021</tt> over the ASCII <tt class="docutils literal">123456789</tt>, from
+<tt class="docutils literal">InitRemainder</tt> <tt class="docutils literal">FFFF</tt>, is <tt class="docutils literal">29B1</tt> by the direct algorithm and
+<tt class="docutils literal">E5CC</tt> by the augmented one, which is what the direct algorithm gives
+from <tt class="docutils literal">1D0F</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CRCType</tt> (line 3919), its <tt class="docutils literal">InitRemainder</tt> (line
+3929, <tt class="docutils literal"><span class="pre">default=&quot;00&quot;</span></tt>), annotation (line 3931): &quot;the initial value to
+set in the shift register before computing the CRC&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">CRCType</tt> (line 3730), its <tt class="docutils literal">InitRemainder</tt> (line
+3743), without an annotation of its own; the type's annotation (lines
+3736 and 3737) says only that there may be &quot;an initial remainder&quot;.</li>
+<li>XTCE 1.1 specification and schema: not addressed; the 1.1 schema's
+<tt class="docutils literal">CRC</tt> (line 2525) has no <tt class="docutils literal">InitRemainder</tt>.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;, p.
+4-25: &quot;Other CRC details may need to be stored in AncillaryData.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-init</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (a CRC
+whose <tt class="docutils literal">InitRemainder</tt> isn't zero is refused, as only there do the
+readings differ), <tt class="docutils literal"><span class="pre">direct-register</span></tt> (the direct algorithm, the one
+tcs-xtce uses now) and <tt class="docutils literal"><span class="pre">augmented-register</span></tt> (the augmented
+algorithm). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="commands-1">
-<h2><a class="toc-backref" href="#toc-entry-21">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22">Commands</a></h2>
 <div class="section" id="ambiguous-12-which-names-share-a-namespace">
 <span id="ambiguous-12"></span><h3>Ambiguous 12: Which names share a namespace</h3>
 <p>The two <tt class="docutils literal">ParameterSet</tt>s are &quot;built independently but from a single
@@ -5471,7 +5656,7 @@ p. 3-2, lists neither.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
-<h2><a class="toc-backref" href="#toc-entry-22">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-23">Alarms, algorithms and names</a></h2>
 <div class="section" id="ambiguous-13-inclusive-bounds-of-alarm-ranges">
 <span id="ambiguous-13"></span><h3>Ambiguous 13: Inclusive bounds of alarm ranges</h3>
 <p>For <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt>, &quot;each min, max pair are a range: (-inf, min)
@@ -5654,9 +5839,9 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 </div>
 </div>
 <div class="section" id="contradictory">
-<h1><a class="toc-backref" href="#toc-entry-23">Contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-24">Contradictory</a></h1>
 <div class="section" id="bit-layout-3">
-<h2><a class="toc-backref" href="#toc-entry-24">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-25">Bit layout</a></h2>
 <div class="section" id="contradictory-1-a-character-set-s-own-byte-order-and-byteorder">
 <span id="contradictory-1"></span><h3>Contradictory 1: A character set's own byte order and <tt class="docutils literal">byteOrder</tt></h3>
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
@@ -5869,7 +6054,7 @@ major order.&quot;</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-3">
-<h2><a class="toc-backref" href="#toc-entry-25">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-26">Types and encodings</a></h2>
 <div class="section" id="contradictory-6-float-formats-and-sizes">
 <span id="contradictory-6"></span><h3>Contradictory 6: Float formats and sizes</h3>
 <p>The schema allows 16 bits &quot;only valid in cases of IEEE754 and vendor
@@ -6088,9 +6273,11 @@ inherited by the child&quot; and &quot;Empty or unspecified content does not
 override explicit content&quot;; 4.3.2.2.3.2, &quot;Common ParameterType
 Inheritance Rules&quot;, Table 4-1, p. 4-18: <tt class="docutils literal">DataEncodings</tt> &quot;cannot be
 overridden or changed by the child. The calibrator elements can be set
-or overridden by the child&quot;, <tt class="docutils literal">AncillaryDataSet</tt> &quot;Child's content
-prefixed to parent's content&quot;, <tt class="docutils literal">ContextAlarmList</tt> &quot;The child's content
-is prefixed to the parent's content&quot;; 4.3.2.2.3.3.1, &quot;General&quot;, Table
+or overridden by the child&quot;, and &quot;If the parent has no DataEncoding,
+the child cannot specify a DataEncoding&quot;, <tt class="docutils literal">AncillaryDataSet</tt> &quot;Child's
+content prefixed to parent's content&quot;, <tt class="docutils literal">ContextAlarmList</tt> &quot;The
+child's content is prefixed to the parent's content&quot;; 4.3.2.2.3.3.1,
+&quot;General&quot;, Table
 4-2, p. 4-19: <tt class="docutils literal">EnumerationList</tt> &quot;The child may add enumerations that
 are prefixed to the parent's&quot;, and for <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>,
 <tt class="docutils literal">validRangeAppliesToCalibrated</tt>, <tt class="docutils literal">oneStringValue</tt> and
@@ -6099,6 +6286,16 @@ specifies a different value.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-9">contradictory 9 in the manual</a>.</p>
+<p>Planned, and not yet implemented, beside <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">base-type-merge</span></tt>, is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-encoding</span></tt>, for a data
+encoding under <tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, with the resolutions
+<tt class="docutils literal">reject</tt> (a derived type whose data encoding differs from its base
+type's, apart from its calibrators and transform algorithms, or that
+gives one where its base type has none, is refused) and <tt class="docutils literal"><span class="pre">keep-base</span></tt>
+(the derived type's data encoding is ignored but for its calibrators and
+transform algorithms: its base type's is used, and where the base type
+has none, the derived type has none either). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the
+manual</a>.</p>
 </div>
 <div class="section" id="contradictory-10-an-enumeration-s-value-written-as-a-number">
 <span id="contradictory-10"></span><h3>Contradictory 10: An enumeration's value written as a number</h3>
@@ -6786,6 +6983,22 @@ p. 4-118.</li>
 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-54">contradictory 54 in the manual</a>.</p>
+<p>Planned, and not yet implemented, is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>,
+with the resolutions <tt class="docutils literal">reject</tt> (an integer type is refused where the
+readings give it different values: where its <tt class="docutils literal">signed</tt> disagrees with
+its raw encoding under the Element Description's rule, such as
+<tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> with <tt class="docutils literal">twosComplement</tt>, and a raw value with its top
+bit set can occur, as only there do <tt class="docutils literal"><span class="pre">keep-raw</span></tt> and <tt class="docutils literal">wrap</tt> differ),
+<tt class="docutils literal"><span class="pre">keep-raw</span></tt> (<tt class="docutils literal">signed</tt> is only a hint, and the value is the
+encoding's: an 8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1) and <tt class="docutils literal">wrap</tt> (the
+type's sign governs: the raw bits are read as unsigned for an unsigned
+type and as two's complement for a signed one, so that the same <tt class="docutils literal">FF</tt>
+is 255 for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt>, and an <tt class="docutils literal">unsigned</tt> encoding's <tt class="docutils literal">FF</tt> is
+-1 for <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>). Its default will be <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, with
+<tt class="docutils literal">reject</tt> and <tt class="docutils literal">wrap</tt> selectable: an exception, approved by the user,
+to the rule that the most restrictive reading is the default, as
+<tt class="docutils literal"><span class="pre">keep-raw</span></tt> is the schema's reading and what tcs-xtce does now. See
+<a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-55-a-utf-16-example-without-room-for-its-mark">
 <span id="contradictory-55"></span><h3>Contradictory 55: A <tt class="docutils literal"><span class="pre">UTF-16</span></tt> example without room for its mark</h3>
@@ -7051,8 +7264,8 @@ considered next.&quot;</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-83">contradictory 83 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="containers-and-streams-2">
-<h2><a class="toc-backref" href="#toc-entry-26">Containers and streams</a></h2>
+<div class="section" id="containers-and-streams-3">
+<h2><a class="toc-backref" href="#toc-entry-27">Containers and streams</a></h2>
 <div class="section" id="contradictory-15-repeatentry-count">
 <span id="contradictory-15"></span><h3>Contradictory 15: <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt></h3>
 <p>XTCE 1.3's schema says the count is the number of appearances, 1 being
@@ -7725,7 +7938,7 @@ later.</li>
 </div>
 </div>
 <div class="section" id="commands-2">
-<h2><a class="toc-backref" href="#toc-entry-27">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-28">Commands</a></h2>
 <div class="section" id="contradictory-23-referring-to-a-meta-command-s-commandcontainer">
 <span id="contradictory-23"></span><h3>Contradictory 23: Referring to a meta-command's <tt class="docutils literal">CommandContainer</tt></h3>
 <p>The schema calls a meta-command's <tt class="docutils literal">CommandContainer</tt> private: other
@@ -7930,6 +8143,14 @@ as quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 25.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-64">contradictory 64 in the manual</a>.</p>
+<p>Planned, and not yet implemented, is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constraint-sense</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (a meta-command
+that has a <tt class="docutils literal">TransmissionConstraint</tt> is refused), <tt class="docutils literal"><span class="pre">block-when-true</span></tt>
+(the command is held while the condition is true, as the specification
+and the schema say) and <tt class="docutils literal"><span class="pre">send-when-true</span></tt> (it is held until the
+condition is true, as the Element Description says, and as Yamcs does).
+tcs-xtce never acts on a constraint; the name would let it report which
+reading an application should apply. See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-65-a-transmission-constraint-s-timeout">
 <span id="contradictory-65"></span><h3>Contradictory 65: A transmission constraint's <tt class="docutils literal">timeOut</tt></h3>
@@ -8173,7 +8394,7 @@ CommandContainer/BaseContainer set. Otherwise, it is not inherited&quot;.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
-<h2><a class="toc-backref" href="#toc-entry-28">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-29">Alarms, algorithms and names</a></h2>
 <div class="section" id="contradictory-26-the-default-of-minconformance">
 <span id="contradictory-26"></span><h3>Contradictory 26: The default of <tt class="docutils literal">minConformance</tt></h3>
 <p>In XTCE 1.3 the schema gives <tt class="docutils literal">minConformance</tt> <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>, while its

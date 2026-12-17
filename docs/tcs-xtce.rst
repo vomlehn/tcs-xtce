@@ -485,6 +485,12 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        ``--match-implementation=element-namespace:yamcs``, which reads
        elements in any namespace or none; it may be given more than once
        (see `Matching other implementations: --match-implementation`_)
+   * - ``--allow-behaviour KIND[,...]``
+     - In a build without the ``behaviour`` feature, read documents with
+       these kinds of behaviour instead of refusing them: ``alarms``,
+       ``algorithms``, ``calibrators``, ``verifiers``, or ``all``; it may
+       be given more than once (see `Structure and behaviour:
+       --allow-behaviour`_)
    * - ``--size-report``
      - Write a size report instead of code (see `Size report`_), to
        ``OUTPUT`` or standard output
@@ -4999,6 +5005,75 @@ Low priority
 Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+High priority
+   * ``--resolve-open trailing-data``, for `undefined 92`_, a packet
+     longer than its container: ``runtime-error`` would make decoding
+     fail where the packet goes on after the container ends, and
+     ``ignore-trailing`` would ignore the octets after it. It would have
+     no ``reject``, as any document can meet a longer packet. Once it is
+     built, ``runtime-error`` will be the default, replacing today's
+     leniency, and ``ignore-trailing`` selectable: until then, decoding
+     ignores those octets, as ``ignore-trailing`` would (see `Known
+     limitations`_). Evidence: none; core; cost: small.
+   * ``--resolve-open check-encode``, for `undefined 93`_, who fills in
+     an error check's field when encoding: ``reject`` would refuse to
+     encode a container with an error check that names its field,
+     ``compute`` would compute the check and write it into the field,
+     refusing a value given for it that differs, and ``caller-value``
+     would write the value the program gives. Until then, encoding
+     computes it, as ``compute`` would (see "Error
+     detection" under `Supported XTCE`_): the generated code has no field
+     for it, and the run-time codec refuses a value the program sets that
+     differs from the one it computes. Evidence: none; core; cost: small.
+   * ``--resolve-open restriction-encode``, for `incomplete 7`_,
+     encoding a container whose ``RestrictionCriteria``, its own or a
+     base's, fixes values: ``reject`` would refuse to encode it,
+     ``fill-missing`` would set each fixed value the program doesn't give
+     and refuse one given that differs, and ``must-give`` would need every
+     fixed value given and refuse one that differs. Until then, encoding
+     does as ``fill-missing`` would: the generated code has no field for
+     a value a criterion fixes, and writes it as a constant, and the
+     run-time codec starts each such value at the one fixed and refuses
+     one the program sets that differs. Evidence: none; core; cost:
+     small.
+   * ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
+     ``InitRemainder`` is applied: ``reject`` would refuse a CRC whose
+     ``InitRemainder`` isn't zero, ``direct-register`` would combine each
+     data bit with the bit shifted out of the top of the register, and
+     ``augmented-register`` would shift the data through the register,
+     followed by ``width`` zero bits. Until then, every CRC is computed as
+     ``direct-register`` would. Evidence: none; core; cost: small.
+   * ``--resolve-open signed-encoding``, for `contradictory 54`_:
+     ``reject`` would refuse an integer type where the readings give it
+     different values: where its ``signed`` disagrees with its raw
+     encoding under the Element Description's rule, such as
+     ``signed="false"`` with ``twosComplement``, and a raw value with its
+     top bit set can occur, as only there do ``keep-raw`` and ``wrap``
+     differ; ``keep-raw`` would take
+     ``signed`` as only a hint and the value as the encoding's, so that an
+     8-bit ``twosComplement`` ``FF`` is -1; and ``wrap`` would let the
+     type's sign govern, reading the raw bits as unsigned for an unsigned
+     type and as two's complement for a signed one, so that ``FF`` is 255
+     for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is -1
+     for ``signed="true"``. Its default would be ``keep-raw``, with
+     ``reject`` and ``wrap`` selectable: an exception, approved by the
+     user, to the rule that the most restrictive reading is the default,
+     as ``keep-raw`` is the schema's reading and what tcs-xtce does now.
+     Until then, an uncalibrated value is the encoding's, as under
+     ``keep-raw``, and ``signed`` gives the range of a calibrated one (see
+     `reading-contradictory-54`_). Evidence: none; core; cost: small.
+   * ``--resolve-open derived-encoding``, beside ``base-type-merge`` for
+     `contradictory 9`_, for a data encoding under
+     ``base-type-merge:table-rules``: ``reject`` would refuse a derived
+     type whose data encoding differs from its base type's, apart from
+     its calibrators and transform algorithms, or that gives one where
+     its base type has none; and ``keep-base`` would ignore the derived
+     type's data encoding but for those, using its base type's, and none
+     where its base type has none. Until then, a differing data encoding
+     is replaced by the base type's, with a warning, and one where the
+     base type has none is refused (see Parameter and argument types under
+     `Supported XTCE`_). Evidence: none; core; cost: small.
+
 Medium priority
    * Under ``--resolve-open dynamic-match:first`` and
      ``dynamic-match:overlay``, a repeated ``ContainerRefEntry`` to an
@@ -5017,7 +5092,14 @@ Medium priority
      parameter's last value across packets, the store a history reading
      of ``instance-past`` would need too. Until then, such an
      ``IncludeCondition`` is refused under every resolution of
-     ``forward-condition``. Evidence: none; core; cost: medium.
+     ``forward-condition``. ``history`` would also read a derived
+     container's ``RestrictionCriteria`` on its own entries, coming after
+     ``decode-then-test`` among their resolutions: the criteria would be
+     tested before the derived container's entries are decoded, against
+     the value each names from the last packet that held it, as Yamcs
+     tests them (see `Issues with other XTCE implementations
+     <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
+     cost: medium.
    * ``--resolve-open inherited-size:own-packet``, a reading of
      `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
      own packet alone, padded to it when no derived container matches,
@@ -5030,6 +5112,20 @@ Medium priority
      none; core; cost: small.
 
 Low priority
+   * ``--resolve-open constraint-sense``, for `contradictory 64`_, which
+     way a transmission constraint works: ``reject`` would refuse a
+     meta-command that has a ``TransmissionConstraint``,
+     ``block-when-true`` would report that the command is held while the
+     condition is true, as the specification and the schema say, and
+     ``send-when-true`` that it is held until the condition is true, as
+     the Element Description says and Yamcs does (see `Issues with other
+     XTCE implementations <xtce-implementation-issues.html#yamcs>`__).
+     tcs-xtce never acts on a constraint; the name would let it report
+     which reading an application should apply. Until then, it reports
+     the condition alone
+     (see `reading-contradictory-64`_). Evidence: weak (one Yamcs test
+     document, refused as schema-invalid, has a constraint); not core;
+     cost: small.
    * ``--resolve-open alarm-context-count:count-per-context``, a reading
      of `contradictory 83`_ in which each alarm definition counts only
      the samples it judges, as the Green Book's 4.3.2.3.4 (p. 4-53) gives
@@ -5216,8 +5312,9 @@ Known limitations
   length fields under `Generated packet types`_). Where a standard
   construct sizes an entry from it, encoding works it out from that
   entry.
-* Decoding ignores bytes after the packet. Spare bits and gaps are
-  written as zeros, so re-encoding a decoded packet can change them.
+* Decoding ignores bytes after the packet (`undefined 92`_; a reading
+  is planned, see `Not implemented`_). Spare bits and gaps are written
+  as zeros, so re-encoding a decoded packet can change them.
 * Binary fields default to empty and must be set to their exact size
   before encoding. Arrays default to empty, and must have the number of
   elements their type gives, even when it is fixed.
@@ -7661,6 +7758,10 @@ Types and encodings
    unsupported (``--resolve-open base-type-merge:reject``); the reading above is
    ``base-type-merge:table-rules``, which ``base-type-merge:tcsxtce-0`` and
    ``all:tcsxtce-0`` give too.
+
+   Under ``table-rules``, a choice of readings for a derived type's data
+   encoding, ``--resolve-open derived-encoding``, is planned though not
+   yet implemented (see `Not implemented`_).
 10. .. _reading-contradictory-10:
 
     **An enumeration's value written as a number** (`contradictory 10`_).
@@ -7800,6 +7901,9 @@ Types and encodings
     raw value is held. This covers ``BCD`` and ``packedBCD`` too: a signed
     type may have a BCD encoding, whose raw digits are unsigned, and a
     calibrator may give it negative values.
+
+    A choice of readings, ``--resolve-open signed-encoding``, is planned
+    though not yet implemented (see `Not implemented`_).
 55. .. _reading-contradictory-55:
 
     **A** ``UTF-16`` **example without room for its mark** (`contradictory
@@ -8123,6 +8227,12 @@ Containers and streams
     `reading-contradictory-17`_). A value the packet doesn't hold at all
     is refused as unsupported (see `Not implemented`_).
 
+    For such ``RestrictionCriteria``, ``forward-condition:history`` is
+    planned too, though not yet implemented (see `Not implemented`_): the
+    criteria would be tested before the derived container's entries are
+    decoded, against the value each names from the last packet that held
+    it, as Yamcs tests them.
+
 Commands
 ~~~~~~~~
 
@@ -8209,6 +8319,10 @@ Commands
     as data and never acts on it (see Sending a command under `Supported
     XTCE`_), so the application decides whether a true condition allows
     sending or blocks it.
+
+    ``--resolve-open constraint-sense``, which would let tcs-xtce report
+    the reading an application should apply, is planned though not yet
+    implemented (see `Not implemented`_).
 65. .. _reading-contradictory-65:
 
     **A transmission constraint's** ``timeOut`` (`contradictory 65`_). No
@@ -8756,12 +8870,15 @@ Alarms, algorithms and names
 .. _undefined 90: xtce-issues.html#undefined-90
 
 .. _undefined 91: xtce-issues.html#undefined-91
+.. _undefined 92: xtce-issues.html#undefined-92
+.. _undefined 93: xtce-issues.html#undefined-93
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
 .. _incomplete 4: xtce-issues.html#incomplete-4
 .. _incomplete 5: xtce-issues.html#incomplete-5
 .. _incomplete 6: xtce-issues.html#incomplete-6
+.. _incomplete 7: xtce-issues.html#incomplete-7
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -8793,6 +8910,7 @@ Alarms, algorithms and names
 .. _ambiguous 18: xtce-issues.html#ambiguous-18
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _ambiguous 20: xtce-issues.html#ambiguous-20
+.. _ambiguous 21: xtce-issues.html#ambiguous-21
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11118,6 +11236,56 @@ on the ``Resolutions`` it is read with; in C,
 ``xtce_dyn_mission_read_match``; in C++, ``tcsxtce::Mission::make(docs,
 resolve, dynamic, matched)``; in Python, ``Mission(docs,
 match_implementation=[...])``.
+
+Structure and behaviour: --allow-behaviour
+------------------------------------------
+
+An XTCE document says two things about a mission's data: its
+*structure*, how the data is laid out in packets, and its *behaviour*,
+what is done with the values once they are decoded. The names are
+UML's, for the two halves of a model: what a thing is made of, and what
+it does. A program that only lays out or takes apart packets, such as a
+test tool or a recorder, needs the structure alone, and may be built
+without the code that evaluates behaviour, by leaving out the
+``behaviour`` Cargo feature of ``tcsxtce-parse``, and of ``tcs-xtce``
+for the command line. It is on by default.
+
+A build without it refuses a document that has behaviour, naming the
+document, line and column of each element that holds it, unless
+``--allow-behaviour`` allows its kind. These elements hold behaviour,
+with the kind each is:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Kind
+     - Elements
+   * - ``alarms``
+     - ``ContextAlarmList``, ``DefaultAlarm``,
+       ``ParametersToSuspendAlarmsOnSet``
+   * - ``algorithms``
+     - ``AlgorithmSet``, and an algorithm written anywhere else:
+       ``CustomAlgorithm``, ``DecodingAlgorithm``, ``EncodingAlgorithm``,
+       ``FromBinaryTransformAlgorithm``, ``InputAlgorithm``,
+       ``InvertAlgorithm``, ``MathAlgorithm``,
+       ``ToBinaryTransformAlgorithm``
+   * - ``calibrators``
+     - ``ContextCalibratorList``, ``DefaultCalibrator``
+   * - ``verifiers``
+     - ``VerifierSet``
+
+An element inside one of these, such as a ``ContextCalibrator``'s
+``Calibrator``, is covered by the one around it. ``ValidityCondition``,
+``Interlock``, ``TransmissionConstraint`` and significance aren't
+refused, though an algorithm written in one is.
+
+``--allow-behaviour`` takes a comma-separated list of kinds, or ``all``,
+and may be given more than once; the kinds of every one given are
+allowed. A build with the ``behaviour`` feature evaluates every kind,
+whatever it says. The run-time codec takes the same choice, in Rust as
+``Options::allow_behaviour``, which ``Allowed::parse`` reads from the
+option's values.
 
 Documents written for other implementations
 -------------------------------------------
