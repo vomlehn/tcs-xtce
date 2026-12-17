@@ -391,8 +391,8 @@ and <code>catalog.xml</code> for offline validation</p>
 <p><code>tcs-xtce</code> Rust crate, with the <code>tcs-xtce</code>
 command, the parser that compiles a mission’s XTCE into packet codecs
 (<code>rust/src</code>, on the reader and model in
-<code>rust/tcsxtce-parse</code>), and <code>xtce-digest</code> (an MD5
-digest of what an XTCE document means, to spot changes); and in
+<code>rust/tcsxtce-parse</code>), and <code>xtce-digest</code> (a
+SHA-256 digest of what an XTCE document means, to spot changes); and in
 <code>rust/tcsxtce/</code> the <code>tcsxtce</code> crate, the packet
 runtime that generated Rust uses</p>
 </dd>

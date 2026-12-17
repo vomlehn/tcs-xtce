@@ -13,7 +13,9 @@ mod rover;
 use rover::{CcsdsKind, Event, EventType, Hk};
 use std::process::exit;
 use tcsxtce::packet::Packet;
-use tcsxtce_parse::digest::{digest_files_bytes, hex as digest_hex};
+use tcsxtce_parse::digest::{
+    digest_files_bytes, hex as digest_hex, DIGEST_SIZE,
+};
 
 /// The mission's documents: those the others build on first.
 const DOCUMENTS: [&str; 3] = ["dt.xtce", "pus.xtce", "rover.xtce"];
@@ -43,7 +45,7 @@ fn hex(b: &[u8]) -> String {
 /// # Returns
 ///
 /// The digest of the set, which doesn't depend on their order.
-fn digest(paths: &[&str]) -> [u8; 16] {
+fn digest(paths: &[&str]) -> [u8; DIGEST_SIZE] {
     digest_files_bytes(paths).unwrap_or_else(|e| fail(e.to_string()))
 }
 
@@ -122,11 +124,11 @@ fn main() {
 
     // Reading it back: check the digest, then split the stream by each
     // packet's length (the bytes after its 6-byte header, minus one).
-    if stream[..16] != digest(&DOCUMENTS) {
+    if stream[..DIGEST_SIZE] != digest(&DOCUMENTS) {
         fail("the stream's digest isn't that of these documents".into());
     }
     println!("set digest: the stream's matches");
-    let mut at = 16;
+    let mut at = DIGEST_SIZE;
     for p in &packets {
         let len =
             usize::from(u16::from_be_bytes([stream[at + 4], stream[at + 5]]))

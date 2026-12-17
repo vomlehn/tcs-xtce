@@ -23,7 +23,6 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::{Derived, PacketError};
-use num_traits::ToPrimitive;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
@@ -820,7 +819,7 @@ impl fmt::Display for Unsupported<'_> {
 /// # Returns
 ///
 /// The same name, or `another kind` for one this runtime doesn't fill.
-fn kind_name(kind: &str) -> &'static str {
+pub(crate) fn kind_name(kind: &str) -> &'static str {
     let (other, kinds) = SetError::WANTS.split_last().expect("kinds");
     kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
 }
@@ -963,10 +962,11 @@ impl RangeOf {
         if vt.kind != "int" {
             return None;
         }
-        let (of, bits) = match (vt.eng, &vt.enc) {
-            (Some((bits, false)), _) => (RangeOf::UnsignedType, bits),
-            (Some((bits, true)), _) => (RangeOf::SignedType, bits),
-            (None, Encoding::Int(e)) => (
+        if let Some(own) = RangeOf::of_own(vt) {
+            return Some(own);
+        }
+        let (of, bits) = match &vt.enc {
+            Encoding::Int(e) => (
                 match e.encoding.as_str() {
                     "unsigned" => RangeOf::Unsigned,
                     "twosComplement" => RangeOf::TwosComplement,
@@ -981,6 +981,62 @@ impl RangeOf {
             _ => return None,
         };
         Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the limit's kind of a calibrated integer type, or one held as
+    /// text, by its own `sizeInBits` and `signed`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for any other type.
+    fn of_own(vt: &VType) -> Option<(RangeOf, u32)> {
+        let (bits, signed) = vt.eng?;
+        let of = if signed {
+            RangeOf::SignedType
+        } else {
+            RangeOf::UnsignedType
+        };
+        Some((of, u32::try_from(bits).ok()?))
+    }
+
+    /// Gives the values a calibrated integer type, or one held as text,
+    /// holds by its own `sizeInBits` and `signed`: those a calibrated
+    /// value is rounded into, which decoding and setting refuse a value
+    /// outside of.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value and the largest; `None` for any other type.
+    pub fn own_limits(vt: &VType) -> Option<(i128, u128)> {
+        let (of, bits) = RangeOf::of_own(vt)?;
+        Some(of.limits(bits))
+    }
+
+    /// Gives the values an integer's generated field holds, by its width
+    /// (8, 16, 32, 64 or 128) and signedness.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The integer's type.
+    ///
+    /// # Returns
+    ///
+    /// The smallest value and the largest.
+    pub fn field_limits(vt: &VType) -> (i128, u128) {
+        let of = if vt.signed() {
+            RangeOf::SignedType
+        } else {
+            RangeOf::UnsignedType
+        };
+        of.limits(u32::try_from(vt.width()).unwrap_or(128))
     }
 
     /// Gives the words that name the limit, as XTCE writes it.
@@ -2178,6 +2234,45 @@ impl Store {
         Ok(())
     }
 
+    /// Checks a value as [`Store::set`] or [`Store::set_raw`] checks it,
+    /// without giving it to the slot, so that a whole value can be checked
+    /// before any of its slots changes.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`  - The slot.
+    /// * `value` - The value.
+    /// * `raw`   - Whether it is a raw value, as `set_raw` takes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::set`]'s, or [`Store::set_raw`]'s for a raw value.
+    pub(crate) fn check(
+        &self,
+        slot: SlotId,
+        value: Datum<'_>,
+        raw: bool,
+    ) -> Result<(), SetError> {
+        if slot.mission != self.mission {
+            return Err(SetError::Foreign);
+        }
+        let i = slot.index;
+        let vt = if raw {
+            &self.raw_types[i]
+        } else {
+            &self.types[i]
+        };
+        if !raw {
+            check_datum(vt, value, self.rules)?;
+        }
+        let mut x = Val::Bool(false);
+        put_datum(vt, self.caps[i], &mut x, value)?;
+        if !raw && vt.wide() && interp::check_valid(vt, &x).is_err() {
+            return Err(SetError::OutOfRange);
+        }
+        Ok(())
+    }
+
     /// Takes a slot's value away.
     ///
     /// # Arguments
@@ -2267,30 +2362,9 @@ impl Mission {
                 continue;
             };
             let vt = &self.slot_types[index];
-            let wide;
-            let d = match lit {
-                Lit::Int(b) if vt.kind == "enum" => {
-                    Datum::Enum(b.to_i128().expect("a label's value"))
-                }
-                Lit::Int(b) => match b.to_i128() {
-                    Some(v) if vt.width() <= 128 => Datum::Int(v),
-                    _ => {
-                        wide = crate::dynxtce::wide::from_big(b)
-                            .expect("an integer its type holds");
-                        Datum::Big(&wide)
-                    }
-                },
-                Lit::Float(x) if crate::dynxtce::time_kind(vt).is_some() => {
-                    Datum::Time(*x)
-                }
-                Lit::Float(x) => Datum::Float(*x),
-                Lit::Bool(b) => Datum::Bool(*b),
-                Lit::Str(s) => Datum::Str(s),
-                Lit::Bytes(b) => Datum::Binary(b),
-                Lit::Array(_) | Lit::Aggregate(_) => {
-                    unreachable!("a slot is a scalar's, given its own value")
-                }
-            };
+            let mut wide = None;
+            let d = crate::dynxtce::text::lit_datum(vt, lit, &mut wide)
+                .expect("a scalar's value, which its type holds");
             let slot = SlotId {
                 mission: self.id,
                 index,
@@ -2479,9 +2553,9 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
-        // The values packing computes, packet lengths and checksums,
-        // which a program may still read.
-        for l in &self.nodes[id.index].computed {
+        // The values packing computes, packet lengths and checksums, and
+        // those its inheritance fixes, which a program may still read.
+        for l in &self.nodes[id.index].kept {
             self.keep(l.get(self.plan.recs()), scratch);
         }
         scratch.last = Some(id.index);

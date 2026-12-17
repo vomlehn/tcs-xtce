@@ -110,7 +110,7 @@ Downloaded XTCE documents: `SpaceSystem.xsd`, `XTCE.pdf`, `VERSION`, plus
 
 `tcs-xtce` Rust crate, with the `tcs-xtce` command, the parser that compiles a
 mission's XTCE into packet codecs (`rust/src`, on the reader and model in
-`rust/tcsxtce-parse`), and `xtce-digest` (an MD5 digest of what an XTCE
+`rust/tcsxtce-parse`), and `xtce-digest` (a SHA-256 digest of what an XTCE
 document means, to spot changes); and in `rust/tcsxtce/` the `tcsxtce` crate,
 the packet runtime that generated Rust uses
 
