@@ -8468,7 +8468,7 @@ and Initial values under <a class="reference internal" href="#supported-xtce">Su
 a document against the XTCE 1.3 schema, and refuses these examples.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="47">
+<ol class="arabic" start="47">
 <li><p id="reading-contradictory-47"><strong>The names of the integer encodings</strong> (<a class="reference external" href="xtce-issues.html#contradictory-47">contradictory 47</a>).
 tcs-xtce reads the XTCE 1.2 and 1.3 schemas' names, <tt class="docutils literal">unsigned</tt>,
 <tt class="docutils literal">twosComplement</tt>, <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and
@@ -8478,6 +8478,14 @@ editor, tcs-xtcee, writes XTCE 1.1's <tt class="docutils literal">twosCompliment
 it converts a document from XTCE 1.1, and back when it converts one to
 XTCE 1.1 (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">Converting between versions</a> in the tcs-xtcee
 manual).</p>
+<p>tcs-xtce refuses the other spellings -- the Element Description's
+<tt class="docutils literal">signedMagnitude</tt> (Tables 4-6 and 4-15) and <tt class="docutils literal">signed</tt> (Table
+4-18), and XTCE 1.1's <tt class="docutils literal">twosCompliment</tt> and <tt class="docutils literal">onesCompliment</tt> --
+as its check against the schema does, as an issue in the document,
+saying where each comes from and what the schema calls it. Refusal is
+the only choice, as no reading is reasonable: reading one as a schema
+name would accept a document that every XTCE schema refuses, and so
+contradict the schema, which tcs-xtce never does.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="49">

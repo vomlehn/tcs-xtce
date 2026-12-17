@@ -7330,6 +7330,11 @@ Locations:
 * 660.0-B-2: as XTCE 1.2, p. 17 (6.1.2.1, ParameterTypeSet), and through
   Annex A, the XTCE 1.2 schema.
 
+Refusal is the only choice for the spellings no schema has,
+``signedMagnitude`` and ``signed``, and for XTCE 1.1's in a document of
+a later version: no reading is reasonable, as taking one as a schema's
+name would accept a document every schema of its version refuses.
+
 tcs-xtce's reading: `contradictory 47 in the manual
 <tcs-xtce.html#reading-contradictory-47>`__.
 

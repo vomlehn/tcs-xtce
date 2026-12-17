@@ -8386,6 +8386,15 @@ Types and encodings
     <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
     manual).
 
+    tcs-xtce refuses the other spellings -- the Element Description's
+    ``signedMagnitude`` (Tables 4-6 and 4-15) and ``signed`` (Table
+    4-18), and XTCE 1.1's ``twosCompliment`` and ``onesCompliment`` --
+    as its check against the schema does, as an issue in the document,
+    saying where each comes from and what the schema calls it. Refusal is
+    the only choice, as no reading is reasonable: reading one as a schema
+    name would accept a document that every XTCE schema refuses, and so
+    contradict the schema, which tcs-xtce never does.
+
 49. .. _reading-contradictory-49:
 
     **Who maps an enumeration's values to labels**
