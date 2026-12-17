@@ -1154,10 +1154,16 @@ fn abstract_nodes_are_refused_for_packing() {
     let e = m.pack(abstract_, &m.store(), &mut out).unwrap_err();
     assert!(matches!(e, RunError::Unsupported(_)), "{e:?}");
     let want = "not supported yet: /Demo/CCSDSPacket: an abstract \
-                container or meta-command";
+                container or meta-command, packed as a packet of its own: \
+                the schema says an abstract container is never \
+                instantiated, and the Green Book's inheritance example \
+                makes a packet of one (contradictory 61). XTCE leaves how \
+                to read this open; --resolve-open abstract-packet:reject \
+                rejects it: change the document, or give abstract-packet \
+                its other resolution, pack";
     assert_eq!(m.describe(&e), want);
     // Into a buffer, whole or cut short.
-    let mut buf = [0u8; 128];
+    let mut buf = [0u8; 512];
     assert_eq!(m.describe_into(&e, None, &mut buf), (want, want.len()));
     let mut buf = [0u8; 10];
     assert_eq!(
