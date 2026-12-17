@@ -583,11 +583,31 @@ impl Rounding {
     }
 }
 
+/// Gives the bounds of the values a calibrated integer's type holds by
+/// its own `sizeInBits` and `signed` where they are narrower than its
+/// generated field's: encoding refuses a value past them with OutOfRange
+/// before the inverse calibrator could make it a raw value that decodes
+/// to another value, or fails to decode.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+///
+/// # Returns
+///
+/// The smallest value, where the field holds smaller ones, and the
+/// largest, where the field holds larger ones.
+pub fn past_type_bounds(vt: &VType) -> (Option<BigInt>, Option<BigInt>) {
+    let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
+    let (flo, fhi) = field_range(vt);
+    let hi = lim - 1;
+    ((lo > flo).then_some(lo), (hi < fhi).then_some(hi))
+}
+
 /// Gives the test that a calibrated integer's value is outside the
 /// values its type holds by its own `sizeInBits` and `signed`, though its
-/// wider generated field holds it, which encoding refuses with
-/// OutOfRange before the inverse calibrator could make it a raw value
-/// that decodes to another value, or fails to decode.
+/// wider generated field holds it (see [`past_type_bounds`]), for a field
+/// of a native integer type.
 ///
 /// # Arguments
 ///
@@ -599,16 +619,14 @@ impl Rounding {
 /// The test, comparing `x` with integer literals, in a form Rust, C and
 /// C++ all read; `None` when the field holds only what the type does.
 pub fn past_type(vt: &VType, x: &str) -> Option<String> {
-    let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
-    let (flo, fhi) = field_range(vt);
-    let mut tests = Vec::new();
-    if lo > flo {
-        tests.push(format!("{x} < {lo}"));
-    }
-    let hi = lim - 1;
-    if hi < fhi {
-        tests.push(format!("{x} > {hi}"));
-    }
+    let (lo, hi) = past_type_bounds(vt);
+    let tests: Vec<String> = [
+        lo.map(|v| format!("{x} < {v}")),
+        hi.map(|v| format!("{x} > {v}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     (!tests.is_empty()).then(|| tests.join(" || "))
 }
 

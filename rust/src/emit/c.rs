@@ -44,14 +44,14 @@ use super::common::{
     int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
     invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, past_type, patched_at, pattern_name, pick_words, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, refusal, region, region_skip,
-    resolved, rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
+    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    region, region_skip, resolved, rounding, scaled_time, seek_call,
+    site_level_summary, site_state, size_args, size_span, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -2421,8 +2421,8 @@ impl<'m> CEmitter<'m> {
     /// integer's value that its type doesn't hold by its own `sizeInBits`
     /// and `signed`, though its field does: the inverse calibrator would
     /// make it a raw value that decodes to another value, or fails to
-    /// decode. A type of more than 64 bits, held in a 128-bit structure,
-    /// isn't checked here.
+    /// decode. A type of more than 64 bits is compared in its 128-bit
+    /// structure.
     ///
     /// # Arguments
     ///
@@ -2431,11 +2431,29 @@ impl<'m> CEmitter<'m> {
     /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation level.
     fn refuse_past_type(&mut self, vt: &VType, x: &str, f: &str, depth: usize) {
-        if vt.wide() {
-            return;
-        }
-        let Some(t) = past_type(vt, &format!("({x})")) else {
-            return;
+        let t = if vt.wide() {
+            let (lo, hi) = past_type_bounds(vt);
+            let s = vt.signed();
+            let tests: Vec<String> = [
+                lo.map(|v| {
+                    format!("{} < 0", wide_cmp_fn(s, x, &wide_lit(&v, s)))
+                }),
+                hi.map(|v| {
+                    format!("{} > 0", wide_cmp_fn(s, x, &wide_lit(&v, s)))
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            if tests.is_empty() {
+                return;
+            }
+            tests.join(" || ")
+        } else {
+            match past_type(vt, &format!("({x})")) {
+                Some(t) => t,
+                None => return,
+            }
         };
         self.line(&format!("if ({t})"), depth);
         self.line(

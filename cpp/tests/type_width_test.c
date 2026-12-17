@@ -56,6 +56,20 @@ static int encode(int8_t s, uint8_t u, width_P* p) {
 	return width_P_encode(p, buf, sizeof buf, &len, &err);
 }
 
+/** Encodes a packet of X, a signed 100-bit type in a 128-bit field.
+ *
+ * @param hi   X's high 64 bits.
+ * @param lo   X's low 64 bits.
+ * @return     What encoding returned. */
+static int encode_wide(int64_t hi, uint64_t lo) {
+	uint8_t buf[width_Q_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	width_Q q;
+	q.x = XTCE_I128_LIT(hi, lo);
+	return width_Q_encode(&q, buf, sizeof buf, &len, &err);
+}
+
 /**
  * Runs the type-width tests on the generated C.
  *
@@ -83,6 +97,13 @@ int main(void)
 	CHECK(encode(0, 16, &p) == XTCE_PK_OUT_OF_RANGE);
 	CHECK(encode(-8, 15, &p) == XTCE_PK_OK);
 	CHECK(encode(7, 0, &p) == XTCE_PK_OK);
+	/* 2^99 and -2^99 - 1 are past X's type, -2^99 and 2^99 - 1 its
+	 * ends; 2^35 is the high word of 2^99. */
+	CHECK(encode_wide(INT64_C(1) << 35, 0) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(encode_wide(-(INT64_C(1) << 35) - 1, UINT64_MAX)
+	      == XTCE_PK_OUT_OF_RANGE);
+	CHECK(encode_wide(-(INT64_C(1) << 35), 0) == XTCE_PK_OK);
+	CHECK(encode_wide((INT64_C(1) << 35) - 1, UINT64_MAX) == XTCE_PK_OK);
 	if (failures) {
 		fprintf(stderr, "type_width_test: %d failed\n", failures);
 		return 1;

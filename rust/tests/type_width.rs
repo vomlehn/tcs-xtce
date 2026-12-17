@@ -22,8 +22,9 @@ use tcsxtce::packet::Packet;
 use tcsxtce_parse::dynxtce::{self, Resolutions};
 use xtce::{compile_with, Options};
 
-/// The reading the mission is generated and read with.
-const FLAGS: &str = "calibrated-rounding:half-away";
+/// The readings the mission is generated and read with: X is a
+/// calibrated type of more than 64 bits.
+const FLAGS: &str = "calibrated-rounding:half-away,wide-calibration:double";
 
 /// Packets that decode: each one's bytes (S, U and V raw), and the
 /// values S, U and V decode to.
@@ -72,6 +73,14 @@ fn the_generated_rust_encoder_refuses_a_value_past_the_type() {
         let e = p.to_bytes().unwrap_err();
         assert_eq!(e.kind(), "OutOfRange", "{s} {u}");
     }
+    // X, a signed 100-bit type in an i128 field, likewise.
+    for x in [1i128 << 99, -(1i128 << 99) - 1] {
+        let e = width::Q { x }.to_bytes().unwrap_err();
+        assert_eq!(e.kind(), "OutOfRange", "{x}");
+    }
+    for x in [-(1i128 << 99), (1i128 << 99) - (1 << 50)] {
+        assert!(width::Q { x }.to_bytes().is_ok(), "{x}");
+    }
     // The ends of each type's values are written.
     for (bytes, (s, u, v)) in GOOD {
         let p = width::P { s, u, v };
@@ -119,7 +128,7 @@ except pk.PacketError as e:
 
 #[test]
 fn the_run_time_codec_refuses_a_value_past_the_type() {
-    let r = Resolutions::parse([FLAGS]).unwrap();
+    let r = Resolutions::parse(FLAGS.split(',')).unwrap();
     let m = dynxtce::Mission::read_from_with(
         [("type-width.xtce", doc().as_bytes())],
         &r,

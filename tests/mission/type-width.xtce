@@ -11,7 +11,12 @@
      type, holds 0 to 15; each is its raw value less 10, and is held in an
      8-bit field. V is an uncalibrated 4-bit unsigned type, which holds
      what its 8-bit encoding holds, 0 to 255, as its sizeInBits is only a
-     hint. -->
+     hint.
+
+     Container Q holds X, a signed 100-bit type, which holds -2^99 to
+     2^99 - 1, held in a 128-bit field: it is twice its 16-byte raw
+     value. Its Rust and C are generated with wide-calibration:double
+     too. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Width">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -38,11 +43,21 @@
       <IntegerParameterType name="W4" sizeInBits="4" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
       </IntegerParameterType>
+      <IntegerParameterType name="S100" sizeInBits="100" signed="true">
+        <IntegerDataEncoding sizeInBits="128" encoding="twosComplement">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="S" parameterTypeRef="S4"/>
       <Parameter name="U" parameterTypeRef="U4"/>
       <Parameter name="V" parameterTypeRef="W4"/>
+      <Parameter name="X" parameterTypeRef="S100"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="P">
@@ -50,6 +65,11 @@
           <ParameterRefEntry parameterRef="S"/>
           <ParameterRefEntry parameterRef="U"/>
           <ParameterRefEntry parameterRef="V"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Q">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>

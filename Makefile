@@ -224,11 +224,12 @@ SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
              cpp/tests/mission/check_span.h $(SPAN_TO)
 # Calibrated integer types narrower than their fields, for decoding's check
 # that a calibrated value fits its type's own sizeInBits and signed. Its
-# Rust and C are generated with calibrated-rounding:half-away, for
+# Rust and C are generated with calibrated-rounding:half-away and
+# wide-calibration:double, for
 # rust/tests/type_width.rs and cpp/tests/type_width_test.c; the Rust test
 # generates its Python itself.
 TW       := tests/mission/type-width.xtce
-TW_RES   := calibrated-rounding:half-away
+TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
