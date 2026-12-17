@@ -827,6 +827,137 @@ Python
    ``issues``, a list of ``Issue``, each with those and its ``message``.
 
 
+Values as text, fields by name, and packets in hexadecimal
+----------------------------------------------------------
+
+Tools and tests that run the run-time codec, such as a conformance
+suite's adapter or a test script, give and take values as text and
+packets as hexadecimal digits. The Rust crates have what they need, so
+that each tool doesn't convert values its own way. The C and Python
+bridges don't have these yet.
+
+**A value as text.** A value's text is what a document's
+``initialValue`` attribute holds for its type: XTCE's own text for a
+scalar, and the JSON that XTCE 1.3 gives an array's or an aggregate's
+``initialValue`` in. ``Mission::read_text(&Type, text, each)`` reads it
+with the same reader as a document's ``initialValue``, and with the
+readings of ``--resolve-open`` the mission was read with: a document's
+value and a tool's mean the same. It gives each scalar, as a
+``Datum``, to ``each(place, Option<Datum>)``, in the order of the
+value's slots. ``Mission::value_text(&Type, &[Option<Datum>], &mut dyn
+fmt::Write)`` writes a value from its scalars in that order. Every text
+it writes is read back before it is given, so it always reads back as
+the same value; a value with no such text is refused with
+``ValueError::Write``, saying why, rather than written in a form of its
+own. The forms are:
+
+.. list-table:: A value's text
+   :header-rows: 1
+   :widths: auto
+
+   * - Kind
+     - Text
+     - Refused
+   * - Integer, of any size
+     - Base 10, such as ``-128`` or ``340282366920938463463374607431768211455``
+     - In JSON, one outside 64 bits, which the reader of an
+       ``initialValue``'s JSON doesn't take
+   * - Float
+     - ``xs:double``'s canonical form, the fewest digits that read back
+       as the same double: ``1.0E-1``, ``-0.0E0``, ``INF``, ``-INF``,
+       ``NaN``
+     - In JSON, NaN and the infinities, which JSON has no form for. A NaN
+       reads back as a NaN, without its sign and payload
+   * - Enumeration
+     - Its label; a value no label has exactly is written as its number,
+       which ``--resolve-open enum-number`` decides about
+     - A value that no form reads back as
+   * - Boolean
+     - The type's own string, ``oneStringValue`` or ``zeroStringValue``,
+       else ``true`` or ``false``; in JSON, ``true`` or ``false``
+     - Under ``--resolve-open boolean-values:reject``, the default, a
+       boolean whose strings aren't ``true`` and ``false``, as a document's
+       is
+   * - String
+     - The string, with each backslash doubled, as XTCE's C escapes read
+       it; in JSON, a JSON string
+     - One that doesn't fit its field, or its type's character count or
+       pattern
+   * - Binary
+     - ``hexBinary``, upper-case
+     - One shorter than a fixed size, unless ``--resolve-open
+       initial-binary-short:pad``
+   * - Relative time
+     - An ``xs:duration`` of seconds, such as ``PT1.5S`` or ``-PT0S``
+     - NaN and the infinities
+   * - Absolute time
+     - An ``xs:dateTime`` of UTC, such as ``2020-01-01T00:00:00.5Z``
+     - One outside years 1 to 9999; for the TAI, GPS and J2000 epochs,
+       one before 1972, past the leap-second table or in a leap second
+       (``23:59:60``), which ``xs:dateTime`` as tcs-xtce reads it doesn't
+       give; one whose type counts from another value
+   * - Array
+     - A JSON array, nested a level for each dimension in the document's
+       order, the last fastest, under ``--resolve-open
+       json-dimensions:nested``
+     - One of more than one dimension under ``json-dimensions:reject``,
+       the default; one of more than one dimension, one of whose sizes
+       another value gives; one of fixed size some of whose elements
+       have no value
+   * - Aggregate
+     - A JSON object of its members, in order, leaving out those with no
+       value
+     -
+
+Binary data whose size, and an array whose count, another value gives
+are read whole, taking the size the text gives, whatever
+``--resolve-open initial-binary-size`` and ``initial-array-count`` say:
+those govern a document's ``initialValue``, which must be fitted to a
+size the document doesn't know, while text given at run time carries
+its own size, as their ``current`` reading takes it. Every other point
+is read as the mission's readings say, as a document's ``initialValue``
+is. Under ``--resolve-open boolean-values:reject``, the default, that
+means a boolean outside JSON whose type's strings aren't ``true`` and
+``false`` is refused both ways -- and XTCE's default strings are
+``True`` and ``False``, so under the default reading every such
+boolean is; ``boolean-values:either`` reads and writes them. The
+members of an aggregate that its JSON leaves out start with their
+type's ``initialValue``, as they do in a document, or with no value
+where the type gives none. Reading and writing text
+allocate, as the reader does: they are for tools, not for programs that
+mustn't allocate once started, which give and take ``Datum`` values.
+
+**Fields by name.** ``Mission::set_field(&mut Store, node, name, Form,
+Datum)`` and ``Mission::get_field(&Store, node, name, Form)`` give and
+get a field of a container or meta-command by the name
+``Mission::entry`` takes, such as ``Voltage`` or ``Att.q[2]``; ``Form``
+says whether the value is the engineering value
+(``Form::Engineering``) or the raw one (``Form::Raw``). An engineering
+value the store lacks, but that a restriction criterion of the node
+fixes, is given as ``Mission::required`` gives it.
+``Mission::set_field_text`` and ``Mission::get_field_text`` do the same
+with the value's text, for a scalar or, as an engineering value, an
+aggregate's or array's whole; setting checks every slot of the field
+before it changes any. Each refusal is a ``ValueError`` that names the
+field as ``NAME of CONTAINER`` and says what was expected:
+``ValueError::Kind`` gives the kind the field holds and the kind given,
+``Set`` what setting the slot refused, ``Read`` what the reader of an
+``initialValue`` says of the text, and ``Lookup`` a field the node
+doesn't have.
+
+**A packet in hexadecimal.** ``tcsxtce::hex::packet_from_hex(text)``
+reads a packet written as two hexadecimal digits for each octet, upper or
+lower case, such as ``01c0FF``, and refuses anything else with a
+``HexError`` that says what it found and where: ``Empty``, ``Odd`` for
+an odd number of digits, and ``NotHex``, giving the place and the
+character, for a space, a separator, a ``0x`` prefix, a sign or any
+other character. ``packet_from_hex_into(text, &mut buf)`` writes into
+the caller's buffer and allocates nothing, refusing with ``TooLong`` a
+packet the buffer can't hold and writing nothing into it unless the
+text is good. This is apart from the ``hexBinary`` of a document's
+values.
+
+
 Code without dynamic allocation
 -------------------------------
 
