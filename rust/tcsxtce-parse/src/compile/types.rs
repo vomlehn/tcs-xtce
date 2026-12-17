@@ -4607,7 +4607,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if an operand isn't a number, an operator has too few
-    /// operands, or more or fewer than one value is left.
+    /// operands, or more or fewer than one value is left; and, under
+    /// `--resolve-open double-overflow:reject`, the default, if a
+    /// ValueOperand is a number too large for a double.
     pub fn math_operation(
         &mut self,
         items: &[MItem<'_>],
@@ -4628,7 +4630,11 @@ impl Compiler<'_> {
             };
         for item in items {
             match *item {
-                MItem::Value(v) => match tcsxtce::numtext::xs_double(v) {
+                MItem::Value(v) => match super::xs_double(
+                    v,
+                    &self.resolve,
+                    &format!("{where_}: ValueOperand"),
+                )? {
                     Some(f) => stack.push(Expr::Const(f)),
                     None => {
                         return invalid(format!(

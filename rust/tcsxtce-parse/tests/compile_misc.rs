@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use tcsxtce_parse::compile::types::value_range;
 use tcsxtce_parse::model::{
-    walk, CalCase, Calibrator, Count, Encoding, Expr, Int, IntEnc, Item, Lit,
-    Mission, Order, Spec, Term, VType,
+    walk, CalCase, Calibrator, Count, Encoding, Error, Expr, Int, IntEnc, Item,
+    Lit, Mission, Order, Spec, Term, VType,
 };
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
@@ -747,6 +747,63 @@ fn math_operation_is_a_tree() {
     // Bound to A.
     assert_eq!(operand_name(&a[1], &m), "A");
     assert!(!c.invertible());
+}
+
+#[test]
+fn math_operation_double_overflow() {
+    // A ValueOperand too large for a double is refused by default and
+    // read as an infinity of its sign under double-overflow:infinity
+    // (undefined 99); INF, -INF and a large finite number are read under
+    // both.
+    for (text, want, overflows) in [
+        ("1E400", f64::INFINITY, true),
+        ("-1E400", f64::NEG_INFINITY, true),
+        ("1.8E308", f64::INFINITY, true),
+        ("1.7E308", 1.7E308, false),
+        ("INF", f64::INFINITY, false),
+        ("-INF", f64::NEG_INFINITY, false),
+    ] {
+        let doc = calibrated_by(&rpn(&["x", "1", "*"]), &[]).replace(
+            "<ValueOperand>1</ValueOperand>",
+            &format!("<ValueOperand>{text}</ValueOperand>"),
+        );
+        // ThisParameterOperand is the raw value (ambiguous 5), and the
+        // calibrator's inverse is rounded (undefined 14).
+        let raw = "calibrator-this:raw,calibrated-rounding:half-up";
+        let mut flags = vec![
+            "calibrator-this:raw,calibrated-rounding:half-up,\
+             double-overflow:infinity",
+        ];
+        match try_compile_with(&[&doc], &Options::current(raw)) {
+            Err(Error::Unsupported(m)) if overflows => {
+                let m: String = m.into();
+                assert!(
+                    m.contains("ValueOperand: number")
+                        && m.contains("(undefined 99)")
+                        && m.contains("double-overflow:reject"),
+                    "{text}: {m}"
+                );
+            }
+            Ok(_) if !overflows => {
+                flags.push(
+                    "calibrator-this:raw,calibrated-rounding:half-up,\
+                     double-overflow:reject",
+                );
+            }
+            got => panic!("{text}: {got:?}"),
+        }
+        for f in flags {
+            let m = compile_with(&[&doc], &Options::current(f));
+            let Some(Calibrator::Math(math)) = &last_vt(&m).calibrator else {
+                panic!("{text}: not a MathOp");
+            };
+            let (_, args) = op(&math.expr);
+            assert!(
+                matches!(args, [Expr::Raw, Expr::Const(x)] if *x == want),
+                "{text} {f}: {args:?}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -501,11 +501,16 @@ outside that annex.</p>
 reprints the XTCE 1.2 specification (formal/18-10-04), so that page N of
 XTCE 1.2 is its page N + 10, and its Annex A, like XTCE 1.2's, gives the
 schema only by its address. What it says is what XTCE 1.2 says.</p>
-<p>One other document is cited where it bears on an issue, though it
-doesn't define XTCE and wasn't searched as the others were: CCSDS
+<p>Other documents are cited where they bear on an issue, though they
+don't define XTCE and weren't searched as the others were: CCSDS
 133.0-B-2, Space Packet Protocol (June 2020), whose conventions for
-numbering bits and for spare bits XTCE leaves unstated. It is cited by
-section only, as it isn't among tcs-xtce's <tt class="docutils literal">references/</tt>. CCSDS
+numbering bits and for spare bits XTCE leaves unstated; W3C, XML Schema
+Part 2: Datatypes, Second Edition (October 2004), the version XTCE's
+schemas use, and W3C XML Schema Definition Language (XSD) 1.1 Part 2:
+Datatypes (April 2012), which define the <tt class="docutils literal">xs:</tt> types XTCE's values
+are written in; and IEEE 754-2019, Standard for Floating-Point
+Arithmetic, which defines the double those types hold. They are cited
+by section only, as they aren't among tcs-xtce's <tt class="docutils literal">references/</tt>. CCSDS
 660.2-G-2, the XTCE Informational Report (February 2021), wasn't
 examined.</p>
 </div>
@@ -1049,6 +1054,11 @@ number leads to the issue itself.</p>
 <td>A value outside a spline that doesn't extrapolate</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-96">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-99">99</a></td>
+<td>A number too large for a double</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-99">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2864,6 +2874,52 @@ specified spline will be extrapolated&quot;, nothing on false.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-96">undefined 96 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-99-a-number-too-large-for-a-double">
+<span id="undefined-99"></span><h3>Undefined 99: A number too large for a double</h3>
+<p>Many of XTCE's numbers are <tt class="docutils literal">xs:double</tt>s: attributes such as a
+polynomial's coefficients, a float type's <tt class="docutils literal">initialValue</tt> and its
+ranges, and, as strings in that form, a comparison's <tt class="docutils literal">value</tt> for a
+float and, in XTCE 1.1, a <tt class="docutils literal">ValueOperand</tt>. XML Schema 1.0's lexical
+form of a double allows any number of digits and any exponent, so that
+<tt class="docutils literal">1E400</tt> is in that form, while the largest finite double is about
+1.8E308. XML Schema 1.0 maps a literal to the nearest double without
+saying whether a number past the largest finite one is the largest
+finite double, an infinity, or no value at all. XML Schema 1.1, which
+XTCE doesn't use, maps it to the infinity of its sign, as IEEE 754's
+overflow does when rounding to nearest. XTCE doesn't say which version's
+mapping applies to its values. <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt> and <tt class="docutils literal">NaN</tt>, written
+so, are the same under every reading, and a number too small rounds to
+zero under all of them.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: attributes of type <tt class="docutils literal">double</tt>, such as <tt class="docutils literal">TermType</tt>'s
+<tt class="docutils literal">coefficient</tt> (line 5615), <tt class="docutils literal">FloatDataType</tt>'s <tt class="docutils literal">initialValue</tt>
+(line 3579) and <tt class="docutils literal">FloatRangeType</tt>'s <tt class="docutils literal">minInclusive</tt> (line 6111);
+<tt class="docutils literal">ComparisonType</tt>'s <tt class="docutils literal">value</tt> (lines 4695 and 4697), whose annotation
+gives a float's value as &quot;float=xs:double&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">TermType</tt>'s <tt class="docutils literal">coefficient</tt> (line
+5260), <tt class="docutils literal">FloatDataType</tt>'s <tt class="docutils literal">initialValue</tt> (line 3426),
+<tt class="docutils literal">FloatRangeType</tt>'s <tt class="docutils literal">minInclusive</tt> (line 5693), and
+<tt class="docutils literal">ComparisonType</tt>'s <tt class="docutils literal">value</tt> (lines 4421 and 4423).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">PolynomialType</tt>'s <tt class="docutils literal">coefficient</tt> (line 2881),
+<tt class="docutils literal">FloatDataType</tt>'s <tt class="docutils literal">initialValue</tt> (line 2048), <tt class="docutils literal">FloatRangeType</tt>'s
+<tt class="docutils literal">minInclusive</tt> (line 3052), and <tt class="docutils literal">MathOperationType</tt>'s
+<tt class="docutils literal">ValueOperand</tt> (line 2719), each of type <tt class="docutils literal">double</tt>.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+<li>XML Schema 1.0 Part 2: 3.2.5, &quot;double&quot;: its lexical form, and its
+mapping of a literal to the nearest double, with nothing on a literal
+past the largest.</li>
+<li>XML Schema 1.1 Part 2: 3.3.5, &quot;double&quot;, and its lexical mapping, which
+takes a literal too large in magnitude to the infinity of its sign.</li>
+<li>IEEE 754-2019: 7.4, &quot;Overflow&quot;: rounding to nearest, a result too
+large in magnitude is the infinity of its sign.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-99">undefined 99 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">

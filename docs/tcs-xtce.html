@@ -4164,8 +4164,9 @@ an <tt class="docutils literal">xs:integer</tt> in base 10, or, under <tt class=
 Schema 1.0's form (<tt class="docutils literal">1.5</tt>, <tt class="docutils literal"><span class="pre">-.5E1</span></tt>, <tt class="docutils literal">7.</tt>, <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt>,
 <tt class="docutils literal">NaN</tt>), with only XML's space, tab, carriage return and line feed
 around it, as for every number (<tt class="docutils literal">+INF</tt>, which XML Schema 1.1
-added, and Python's <tt class="docutils literal">inf</tt>, <tt class="docutils literal">nan</tt> and <tt class="docutils literal">1_000</tt> are refused); an
-enumeration one of its labels, or, as the Green Book's examples have
+added, and Python's <tt class="docutils literal">inf</tt>, <tt class="docutils literal">nan</tt> and <tt class="docutils literal">1_000</tt> are refused, and
+one too large for a double is read as <a class="reference internal" href="#reading-undefined-99">reading-undefined-99</a> says);
+an enumeration one of its labels, or, as the Green Book's examples have
 it, one of
 its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
 <tt class="docutils literal">false</tt>, <tt class="docutils literal">1</tt> or <tt class="docutils literal">0</tt>, or the type's <tt class="docutils literal">oneStringValue</tt> or
@@ -6522,6 +6523,26 @@ is the common case, and only a value outside its points relies on the
 point, which the default refuses when it comes. Yamcs extends the
 first or last segment whatever <tt class="docutils literal">extrapolate</tt> says (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with
 other XTCE implementations</a>).</p>
+</li>
+</ol>
+<ol class="arabic simple" start="99">
+<li><p id="reading-undefined-99"><strong>A number too large for a double</strong> (<a class="reference external" href="xtce-issues.html#undefined-99">undefined 99</a>). By default
+tcs-xtce refuses a finite number written in a document as an
+<tt class="docutils literal">xs:double</tt> that is beyond the largest 64-bit float (about
+1.8E308), such as <tt class="docutils literal">1E400</tt>, <tt class="docutils literal"><span class="pre">-1E400</span></tt> or <tt class="docutils literal">1.8E308</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">double-overflow:reject</span></tt>), naming it and where it
+is: in an attribute, such as a polynomial's <tt class="docutils literal">coefficient</tt> or a
+float type's <tt class="docutils literal">initialValue</tt>, as the document is read; in a
+comparison's <tt class="docutils literal">value</tt> or an argument assignment's for a float, or
+a <tt class="docutils literal">ValueOperand</tt>, as unsupported. <tt class="docutils literal"><span class="pre">double-overflow:infinity</span></tt> reads
+it as the infinity of its sign, as XML Schema 1.1 and IEEE 754's
+overflow do; it is tcs-xtce 0's reading, which
+<tt class="docutils literal"><span class="pre">double-overflow:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+<tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt> and <tt class="docutils literal">NaN</tt> are read under both, and a number too
+small for a double rounds to zero, or to the nearest double, as any
+number does. A number held as text in a packet is
+<a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>, which refuses one too large with
+<tt class="docutils literal">OutOfRange</tt>.</p>
 </li>
 </ol>
 </div>
@@ -10251,6 +10272,18 @@ those on the way to it, hold, each tried with its own entries
 decoded; decoding fails with <tt class="docutils literal">Ambiguous</tt> where two are equally
 deep. Source: tcs-xtce's own, the most specific subtype the
 criteria identify (XTCE 1.3, 6.1.2.3.1, p. 9).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">double-overflow</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A finite number written as an <tt class="docutils literal">xs:double</tt> beyond the largest
+64-bit float (about 1.8E308), such as <tt class="docutils literal">1E400</tt>, is refused
+(<a class="reference external" href="xtce-issues.html#undefined-99">undefined 99</a>); <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt> and <tt class="docutils literal">NaN</tt> are read.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">infinity</tt></td>
+<td>It is read as the infinity of its sign. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: XML Schema 1.1 Part 2, 3.3.5,
+and IEEE 754-2019, 7.4.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">dynamic-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
