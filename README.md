@@ -626,6 +626,9 @@ dual licensed as above, without any additional terms or conditions.
 * [Issues in the XTCE specifications](https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html): where the
   documents that define XTCE say nothing, can be read more than one way or
   contradict each other, and how tcs-xtce reads each.
+* [Differences between XTCE versions](https://vomlehn.github.io/tcs-xtce/docs/xtce-version-differences.html):
+  where XTCE 1.1, 1.2 and 1.3 differ, and what each difference means for
+  reading an older document.
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
   where other tools that read XTCE depart from those documents.
 * [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):
