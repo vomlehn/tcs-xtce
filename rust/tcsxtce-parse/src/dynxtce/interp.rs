@@ -1540,7 +1540,7 @@ fn tail_back(t: &crate::model::TailSeek, vals: &dyn Look) -> pk::Result<usize> {
 }
 
 /// Rounds a calibrated integer's engineering value to the integer its
-/// generated field holds.
+/// type holds by its own `sizeInBits` and `signed`.
 ///
 /// # Arguments
 ///
@@ -1554,20 +1554,34 @@ fn tail_back(t: &crate::model::TailSeek, vals: &dyn Look) -> pk::Result<usize> {
 ///
 /// # Errors
 ///
-/// OutOfRange, if the field can't hold it.
+/// OutOfRange, if the type can't hold it.
 fn round_int(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<i128> {
-    let w = vt.width() as i32;
-    let (lo, lim) = if vt.signed() {
-        (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
-    } else {
-        (0.0, 2f64.powi(w))
-    };
+    let (lo, lim) = rounding_bounds(vt);
     let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
     Ok(if vt.signed() {
         v as i64 as i128
     } else {
         v as u64 as i128
     })
+}
+
+/// Gives the bounds a calibrated integer's engineering value is rounded
+/// into: those its type holds by its own `sizeInBits` and `signed`, not
+/// its generated field's wider ones.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The smallest value, and one more than the largest, as doubles.
+fn rounding_bounds(vt: &VType) -> (f64, f64) {
+    let (lo, hi) = crate::dynxtce::RangeOf::own_limits(vt)
+        .unwrap_or_else(|| crate::dynxtce::RangeOf::field_limits(vt));
+    // Every limit is 0 or a power of two, give or take one, which a
+    // double holds as the power of two: the bound above the largest.
+    (lo as f64, hi as f64 + 1.0)
 }
 
 /// Rounds a calibrated integer's engineering value to the integer its
@@ -1594,12 +1608,7 @@ fn put_rounded(
         *dst = Val::Int(round_int(vt, y, vals)?);
         return Ok(());
     }
-    let w = vt.width() as i32;
-    let (lo, lim) = if vt.signed() {
-        (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
-    } else {
-        (0.0, 2f64.powi(w))
-    };
+    let (lo, lim) = rounding_bounds(vt);
     // Every whole double in the range converts exactly.
     let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
     let x = if vt.signed() {

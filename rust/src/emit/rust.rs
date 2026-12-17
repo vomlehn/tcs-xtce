@@ -35,9 +35,9 @@ use super::common::{
     int_role, int_width, inverter_inputs, invertible, items_hooks,
     late_requires, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
     mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
-    num_lit, num_str, ordering, outward, patched_at, pattern_name, pick_words,
-    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
+    num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
+    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, region, region_skip, resolved, rounding, scaled_time, seek_call,
     site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
     stream_algorithm, stream_doc, stream_fn, stream_inputs, stream_inputs_type,
     string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
@@ -2494,7 +2494,18 @@ impl<'m> Cx<'m> {
                             r.place,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
-                        return self.f64_int_write(vt, &y, f);
+                        let write = self.f64_int_write(vt, &y, f);
+                        // The field holds values its type doesn't, which
+                        // would be written as a raw value that decodes to
+                        // another, or fails to decode.
+                        return match past_type(vt, x) {
+                            Some(t) => format!(
+                                "if {t} {{ return \
+                                 Err(PacketError::OutOfRange {{ field: {f} \
+                                 }}); }} {write}"
+                            ),
+                            None => write,
+                        };
                     }
                     IntRole::Signed => {
                         format!(
