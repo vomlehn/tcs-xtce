@@ -1,7 +1,8 @@
 //! Tests that decoding refuses a calibrated integer outside the values its
 //! type holds by its own `sizeInBits` and `signed`, rather than only those
 //! its wider generated field holds, on `tests/mission/type-width.xtce`:
-//! in the generated Rust and Python and the run-time codec;
+//! in the generated Rust and Python and the run-time codec, whose
+//! encoders refuse such a value too;
 //! cpp/tests/type_width_test.c runs the generated C. An uncalibrated type
 //! holds what its encoding holds, whatever its `sizeInBits`. The Makefile
 //! generates the Rust; the Python is generated here.
@@ -60,6 +61,21 @@ fn the_generated_rust_refuses_a_value_past_the_type() {
     for bytes in BAD {
         let e = width::P::decode(&bytes).unwrap_err();
         assert_eq!(e.kind(), "OutOfRange", "{bytes:?}");
+    }
+}
+
+#[test]
+fn the_generated_rust_encoder_refuses_a_value_past_the_type() {
+    // Each would be written as a raw value that fails to decode.
+    for (s, u) in [(8, 0), (-9, 0), (0, 16)] {
+        let p = width::P { s, u, v: 0 };
+        let e = p.to_bytes().unwrap_err();
+        assert_eq!(e.kind(), "OutOfRange", "{s} {u}");
+    }
+    // The ends of each type's values are written.
+    for (bytes, (s, u, v)) in GOOD {
+        let p = width::P { s, u, v };
+        assert_eq!(p.to_bytes().unwrap(), bytes, "{s} {u} {v}");
     }
 }
 

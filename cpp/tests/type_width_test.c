@@ -2,7 +2,8 @@
  * --resolve-open calibrated-rounding:half-away: decoding refuses a
  * calibrated integer outside the values its type holds by its own
  * sizeInBits and signed, though its wider field holds it, and an
- * uncalibrated type holds what its encoding holds.  The Makefile builds
+ * uncalibrated type holds what its encoding holds.  Encoding refuses such
+ * a value too.  The Makefile builds
  * this file both as C and as C++.
  */
 #include <stdio.h>
@@ -39,6 +40,22 @@ static int decode(uint8_t s, uint8_t u, uint8_t v, width_P* out) {
 	return width_P_decode(out, data, sizeof data, &err);
 }
 
+/** Encodes a packet of S and U, with V 0.
+ *
+ * @param s    S's value.
+ * @param u    U's value.
+ * @param p    Space for the packet's fields.
+ * @return     What encoding returned. */
+static int encode(int8_t s, uint8_t u, width_P* p) {
+	uint8_t buf[width_P_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	p->s = s;
+	p->u = u;
+	p->v = 0;
+	return width_P_encode(p, buf, sizeof buf, &len, &err);
+}
+
 /**
  * Runs the type-width tests on the generated C.
  *
@@ -59,6 +76,13 @@ int main(void)
 	CHECK(decode(28, 10, 0, &p) == XTCE_PK_OUT_OF_RANGE);
 	CHECK(decode(10, 26, 0, &p) == XTCE_PK_OUT_OF_RANGE);
 	CHECK(decode(10, 9, 0, &p) == XTCE_PK_OUT_OF_RANGE);
+	/* The encoder refuses each, which it would write as a raw value
+	 * that fails to decode, and writes the ends of each type's. */
+	CHECK(encode(8, 0, &p) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(encode(-9, 0, &p) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(encode(0, 16, &p) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(encode(-8, 15, &p) == XTCE_PK_OK);
+	CHECK(encode(7, 0, &p) == XTCE_PK_OK);
 	if (failures) {
 		fprintf(stderr, "type_width_test: %d failed\n", failures);
 		return 1;

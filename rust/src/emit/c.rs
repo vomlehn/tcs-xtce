@@ -44,9 +44,9 @@ use super::common::{
     int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
     invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_level_summary, site_state,
+    outward, past_type, patched_at, pattern_name, pick_words, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refusal, region, region_skip,
+    resolved, rounding, scaled_time, seek_call, site_level_summary, site_state,
     size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
     stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
     validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
@@ -2417,6 +2417,35 @@ impl<'m> CEmitter<'m> {
         );
     }
 
+    /// Fails with XTCE_PK_OUT_OF_RANGE, in an encoder, for a calibrated
+    /// integer's value that its type doesn't hold by its own `sizeInBits`
+    /// and `signed`, though its field does: the inverse calibrator would
+    /// make it a raw value that decodes to another value, or fails to
+    /// decode. A type of more than 64 bits, held in a 128-bit structure,
+    /// isn't checked here.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn refuse_past_type(&mut self, vt: &VType, x: &str, f: &str, depth: usize) {
+        if vt.wide() {
+            return;
+        }
+        let Some(t) = past_type(vt, &format!("({x})")) else {
+            return;
+        };
+        self.line(&format!("if ({t})"), depth);
+        self.line(
+            &format!(
+                "return xtce_pk_fail(w->err, XTCE_PK_OUT_OF_RANGE, {f}, NULL);"
+            ),
+            depth + 1,
+        );
+    }
+
     /// Declares `double y`, the raw value whose calibration is `y`; where
     /// `--resolve-open valid-range-domain:raw` applies the type's
     /// ValidRange to the raw value, one outside it, rounded as an integer
@@ -3695,6 +3724,7 @@ impl<'m> CEmitter<'m> {
         self.line("{", depth);
         self.line("xtce_u128 raw;", d);
         let y = if vt.kind == "int" {
+            self.refuse_past_type(vt, x, f, d);
             int_to_double(vt, x)
         } else {
             x.to_string()
@@ -4287,6 +4317,7 @@ impl<'m> CEmitter<'m> {
                 );
                 match int_role(vt) {
                     IntRole::Rounded => {
+                        self.refuse_past_type(vt, x, f, d);
                         let y = int_to_double(vt, x);
                         self.uncalibrate(vt, &y, f, d, r);
                         self.line(&to_int, d);

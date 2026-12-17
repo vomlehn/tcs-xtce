@@ -3245,10 +3245,12 @@ Calibrators
    hold, such as a negative value of an unsigned type, is refused when it
    is set: the run-time codec's ``Store.set`` and ``encode`` refuse it
    with a ``Range`` error that says the value, the range and why, and the
-   generated Python's encoder with ``OutOfRange``, before the inverse
-   calibrator could make it a raw value that decodes to another value.
-   The generated Rust, C and C++ hold the value in a field of the type's
-   width and signedness, which holds no such negative value. The run-time
+   generated encoders with ``OutOfRange``, before the inverse calibrator
+   could make it a raw value that decodes to another value. In the
+   generated Rust, C and C++ the value's field, of the type's signedness
+   and of 8 to 128 bits, holds no negative value of an unsigned type,
+   and their encoders refuse one it holds that the type doesn't, such as
+   8 for a signed 4-bit type. The run-time
    codec refuses in the same way, when it is set, an integer that an
    uncalibrated integer type's ``IntegerDataEncoding`` doesn't hold, such
    as 300 for an 8-bit ``unsigned`` encoding, rather than only when the
