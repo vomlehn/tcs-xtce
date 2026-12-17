@@ -355,6 +355,37 @@ class DynamicTest(unittest.TestCase):
                                     "reference .Nope."):
             Mission([doc])
 
+    def test_a_packet_is_recognised_from_a_base_that_is_not_abstract(self):
+        """Header, not abstract, holds an 8-bit kind; Body, derived from it
+        where kind is 1, adds an 8-bit x. Under non-abstract-base:both,
+        classify takes 01 aa as Body, which is Header too, and unpack as
+        Header, the container it is given (ambiguous 24)."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData>'
+               b'<ParameterTypeSet><IntegerParameterType name="U8"'
+               b' signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet>"
+               b'<ParameterSet><Parameter name="kind" parameterTypeRef="U8"/>'
+               b'<Parameter name="x" parameterTypeRef="U8"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="Header"><EntryList>'
+               b'<ParameterRefEntry parameterRef="kind"/></EntryList>'
+               b"</SequenceContainer>"
+               b'<SequenceContainer name="Body"><EntryList>'
+               b'<ParameterRefEntry parameterRef="x"/></EntryList>'
+               b'<BaseContainer containerRef="Header"><RestrictionCriteria>'
+               b'<Comparison parameterRef="kind" value="1"/>'
+               b"</RestrictionCriteria></BaseContainer></SequenceContainer>"
+               b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["non-abstract-base:both"])
+        header = m.container(m.top, "/Sat/Header")
+        body = m.container(m.top, "/Sat/Body")
+        scratch = m.scratch()
+        self.assertEqual(m.unpack(header, b"\x01\xaa", scratch), header)
+        got = m.classify(header, b"\x01\xaa", scratch)
+        self.assertEqual(got, body)
+        self.assertEqual(m.also(got), [header])
+        self.assertEqual(m.also(header), [])
+
     TWO_ISSUES = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                   b' name="Sat">\n'
                   b"<TelemetryMetaData><ContainerSet>\n"

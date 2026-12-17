@@ -9,9 +9,7 @@ use xtce::{assert_rejected, mission, resolved, runtime};
 
 /// A mission whose container Header, not abstract, holds an 8-bit kind,
 /// and whose container Body, derived from it where kind is 1, adds an
-/// 8-bit x, as the conformance suite's non-abstract-base test has them;
-/// Header derives from an abstract, empty Root, from which a packet is
-/// recognised.
+/// 8-bit x, as the conformance suite's non-abstract-base test has them.
 ///
 /// # Arguments
 ///
@@ -29,11 +27,8 @@ fn header(abstract_: &str) -> String {
             <ParameterSet><Parameter name="kind" parameterTypeRef="U8"/>
               <Parameter name="x" parameterTypeRef="U8"/></ParameterSet>
             <ContainerSet>
-              <SequenceContainer name="Root" abstract="true"><EntryList/>
-              </SequenceContainer>
               <SequenceContainer name="Header"{abstract_}><EntryList>
                 <ParameterRefEntry parameterRef="kind"/></EntryList>
-                <BaseContainer containerRef="Root"/>
               </SequenceContainer>
               <SequenceContainer name="Body"><EntryList>
                 <ParameterRefEntry parameterRef="x"/></EntryList>
@@ -47,7 +42,7 @@ fn header(abstract_: &str) -> String {
     )
 }
 
-/// Recognises and decodes a packet from Root with the run-time codec.
+/// The containers the run-time codec finds a packet of Header to be.
 ///
 /// # Arguments
 ///
@@ -56,21 +51,29 @@ fn header(abstract_: &str) -> String {
 ///
 /// # Returns
 ///
-/// The container the packet is, by its path.
-fn which(resolve: &str, data: &[u8]) -> &'static str {
+/// What [`Mission::unpack`] gives from Header, what
+/// [`Mission::classify`] gives from it, and the containers the latter
+/// also is, each by its path.
+///
+/// [`Mission::unpack`]: tcsxtce_parse::dynxtce::Mission::unpack
+/// [`Mission::classify`]: tcsxtce_parse::dynxtce::Mission::classify
+fn which(resolve: &str, data: &[u8]) -> (String, String, Vec<String>) {
     let m = runtime(&header(""), resolve);
-    let root = m.container(m.top(), "/Sat/Root").unwrap();
     let h = m.container(m.top(), "/Sat/Header").unwrap();
     let b = m.container(m.top(), "/Sat/Body").unwrap();
+    let name = |n| {
+        if n == b {
+            "/Sat/Body".to_string()
+        } else if n == h {
+            "/Sat/Header".to_string()
+        } else {
+            "another".to_string()
+        }
+    };
     let mut scratch = m.scratch();
-    let got = m.unpack(root, data, &mut scratch).unwrap();
-    if got == b {
-        "/Sat/Body"
-    } else if got == h {
-        "/Sat/Header"
-    } else {
-        "another"
-    }
+    let exact = m.unpack(h, data, &mut scratch).unwrap();
+    let got = m.classify(h, data, &mut scratch).unwrap();
+    (name(exact), name(got), m.also(got).map(name).collect())
 }
 
 #[test]
@@ -87,11 +90,17 @@ fn a_base_that_is_not_abstract_is_rejected_by_default() {
 }
 
 #[test]
-fn a_packet_is_the_derived_container_or_the_base() {
+fn a_packet_is_the_derived_container_the_base_or_both() {
+    let (h, b) = ("/Sat/Header", "/Sat/Body");
+    // unpack decodes as the container it is given, classify recognises.
     let r = "non-abstract-base:derived";
-    assert_eq!(which(r, &[1, 0xaa]), "/Sat/Body");
-    assert_eq!(which(r, &[2]), "/Sat/Header");
+    assert_eq!(which(r, &[1, 0xaa]), (h.into(), b.into(), vec![]));
+    assert_eq!(which(r, &[2]), (h.into(), h.into(), vec![]));
     let r = "non-abstract-base:base";
-    assert_eq!(which(r, &[1, 0xaa]), "/Sat/Header");
-    assert_eq!(which(r, &[2]), "/Sat/Header");
+    assert_eq!(which(r, &[1, 0xaa]).1, h);
+    assert_eq!(which(r, &[2]).1, h);
+    // Body, which is Header too.
+    let r = "non-abstract-base:both";
+    assert_eq!(which(r, &[1, 0xaa]), (h.into(), b.into(), vec![h.into()]));
+    assert_eq!(which(r, &[2]), (h.into(), h.into(), vec![]));
 }

@@ -548,6 +548,17 @@ Yamcs refuses an array of more than one dimension, a dimension from a
 <div class="section" id="containers-commands-and-names">
 <h2><a class="toc-backref" href="#toc-entry-6">Containers, commands and names</a></h2>
 <dl class="docutils">
+<dt>Abstract containers and the bases of packets</dt>
+<dd>Every container a packet is extracted as goes into the result, an
+abstract one too (<tt class="docutils literal">SequenceContainerProcessor.extract</tt>, line 32),
+and extraction then goes on into every container derived from it whose
+criteria match (lines 107 to 112). So a packet whose base isn't
+abstract is reported as the base and the derived container both,
+tcs-xtce's <tt class="docutils literal"><span class="pre">non-abstract-base:both</span></tt> (<a class="reference external" href="xtce-issues.html#ambiguous-24">ambiguous 24</a>); but an abstract container is
+reported too, where the Element Description says &quot;Abstract containers
+do not create concrete instances or new entities themselves&quot;
+(660.1-G-2, 4.3.4.9.5.2, p. 4-152), and a packet that two derived
+containers match is reported as both.</dd>
 <dt>Instance 0</dt>
 <dd>Since Yamcs 5.10.4 each reference counts its instance from where its
 <tt class="docutils literal">relativeTo</tt> says, and the reader sets it by the element: a

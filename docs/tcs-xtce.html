@@ -7993,7 +7993,15 @@ none matches as the base, as tcs-xtce always has; <tt class="docutils literal"><
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">non-abstract-base:base</span></tt> takes every
 packet whose criteria the base's own hold as the base: decoding never
 tries the containers derived from it, which can still be encoded.
-Both readings are tcs-xtce's own.</p>
+<tt class="docutils literal"><span class="pre">non-abstract-base:both</span></tt>, Yamcs's reading, decodes as <tt class="docutils literal">derived</tt>
+does, and the packet is also each base it derives from that isn't
+abstract, which the run-time codec's <tt class="docutils literal"><span class="pre">Mission::also</span></tt> lists, nearest
+first (<tt class="docutils literal">xtce_dyn_also_count</tt> and <tt class="docutils literal">xtce_dyn_also</tt> in C,
+<tt class="docutils literal">Mission.also</tt> in Python); generated code reports the one container
+it decodes. <tt class="docutils literal"><span class="pre">Mission::unpack</span></tt> decodes a packet as the container it is
+given unless that is abstract; <tt class="docutils literal"><span class="pre">Mission::classify</span></tt> recognises it
+from any container, abstract or not, under each reading
+(<tt class="docutils literal">xtce_dyn_classify</tt>, <tt class="docutils literal">Mission.classify</tt>).</p>
 </li>
 </ol>
 </div>
@@ -10836,6 +10844,12 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>Every packet the base's criteria match is the base; decoding
 doesn't try the containers derived from it. Source: tcs-xtce's
 own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">both</tt></td>
+<td>Such a packet is the derived container and, as the run-time
+codec's <tt class="docutils literal"><span class="pre">Mission::also</span></tt> lists, each base it derives from that
+isn't abstract. Source: Yamcs.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">number-text</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

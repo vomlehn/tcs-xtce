@@ -201,6 +201,19 @@ An array member counted by another member
 Containers, commands and names
 ------------------------------
 
+Abstract containers and the bases of packets
+   Every container a packet is extracted as goes into the result, an
+   abstract one too (``SequenceContainerProcessor.extract``, line 32),
+   and extraction then goes on into every container derived from it whose
+   criteria match (lines 107 to 112). So a packet whose base isn't
+   abstract is reported as the base and the derived container both,
+   tcs-xtce's ``non-abstract-base:both`` (`ambiguous 24
+   <xtce-issues.html#ambiguous-24>`__); but an abstract container is
+   reported too, where the Element Description says "Abstract containers
+   do not create concrete instances or new entities themselves"
+   (660.1-G-2, 4.3.4.9.5.2, p. 4-152), and a packet that two derived
+   containers match is reported as both.
+
 Instance 0
    Since Yamcs 5.10.4 each reference counts its instance from where its
    ``relativeTo`` says, and the reader sets it by the element: a

@@ -1350,7 +1350,9 @@ impl<'a> Compiler<'a> {
     /// `derived` left as it is, a packet that a derived container's
     /// criteria match being that container; and under `base` the packet
     /// whenever its own criteria hold, its derived containers never tried
-    /// in decoding, though they are still encoded.
+    /// in decoding, though they are still encoded; and under `both` left
+    /// as under `derived`, the run-time codec also naming the base as a
+    /// container the packet is (`Mission::also`).
     ///
     /// # Arguments
     ///
@@ -1372,7 +1374,7 @@ impl<'a> Compiler<'a> {
         };
         let key = node.key.clone();
         match self.resolve.get("non-abstract-base") {
-            "derived" => {}
+            "derived" | "both" => {}
             "base" => {
                 let recs = &self.recs;
                 let kids: Vec<Shared<Node>> = n

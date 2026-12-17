@@ -15427,6 +15427,47 @@ xtce_dyn_result xtce_dyn_unpack(const xtce_dyn_mission* m, xtce_dyn_node n,
 #define xtce_dyn_unpack(m, n, data, len, scratch, out) \
 	xtce_dyn_unpack((m), (n), XTCE_REF0(data, len), (scratch), (out))
 
+/** Recognises and unpacks a packet from a container or meta-command,
+ * abstract or not, into a scratch: the first of those derived from it
+ * whose criteria match, or the node itself where none does (under
+ * --resolve-open non-abstract-base:base, no further down than one that
+ * isn't abstract); called as (m, n, data, len, scratch, out).
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param scratch  Where its values go.
+ * @param out      Where the node it turned out to be goes, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_PACKET,
+ *                 XTCE_DYN_STATUS_UNSUPPORTED or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_classify(const xtce_dyn_mission* m,
+				  xtce_dyn_node n, xtce_bytes_ref data,
+				  xtce_dyn_scratch* scratch,
+				  xtce_dyn_node* out);
+#define xtce_dyn_classify(m, n, data, len, scratch, out) \
+	xtce_dyn_classify((m), (n), XTCE_REF0(data, len), (scratch), (out))
+
+/** Gives how many containers a packet of a container also is, under
+ * --resolve-open non-abstract-base:both (ambiguous 24).
+ *
+ * @param m  The mission.
+ * @param n  The container.
+ * @return   The count: 0 under the other readings, or for another
+ *           mission's node. */
+size_t xtce_dyn_also_count(const xtce_dyn_mission* m, xtce_dyn_node n);
+
+/** Gives one of the containers a packet of a container also is, under
+ * --resolve-open non-abstract-base:both: the bases it derives from that
+ * aren't abstract, nearest first.
+ *
+ * @param m  The mission.
+ * @param n  The container.
+ * @param i  Its place in the list.
+ * @return   The container, which is no node of the mission if i is past
+ *           the end. */
+xtce_dyn_node xtce_dyn_also(const xtce_dyn_mission* m, xtce_dyn_node n,
+			    size_t i);
+
 /** Measures a packet of a container from its first bytes; called as (m,
  * n, data, len, scratch, what, count).
  *
@@ -18367,6 +18408,23 @@ inline Result<xtce_dyn_node> unpack(const Mission& m, xtce_dyn_node n,
 	xtce_dyn_node got{};
 	return check(xtce_dyn_unpack(m.get(), n, data.data(), data.size(),
 				     scratch.get(), &got),
+		     std::move(got));
+}
+
+/** Recognises and unpacks a packet from a container or meta-command,
+ * abstract or not, into a scratch.
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param scratch  Where its values go.
+ * @return         The node it turned out to be, or why it didn't unpack. */
+inline Result<xtce_dyn_node> classify(const Mission& m, xtce_dyn_node n,
+				      std::span<const std::uint8_t> data,
+				      Scratch& scratch) {
+	xtce_dyn_node got{};
+	return check(xtce_dyn_classify(m.get(), n, data.data(), data.size(),
+				       scratch.get(), &got),
 		     std::move(got));
 }
 

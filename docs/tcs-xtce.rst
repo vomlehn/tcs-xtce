@@ -7862,7 +7862,15 @@ Containers and streams
     ``all:tcsxtce-0`` give it too. ``non-abstract-base:base`` takes every
     packet whose criteria the base's own hold as the base: decoding never
     tries the containers derived from it, which can still be encoded.
-    Both readings are tcs-xtce's own.
+    ``non-abstract-base:both``, Yamcs's reading, decodes as ``derived``
+    does, and the packet is also each base it derives from that isn't
+    abstract, which the run-time codec's ``Mission::also`` lists, nearest
+    first (``xtce_dyn_also_count`` and ``xtce_dyn_also`` in C,
+    ``Mission.also`` in Python); generated code reports the one container
+    it decodes. ``Mission::unpack`` decodes a packet as the container it is
+    given unless that is abstract; ``Mission::classify`` recognises it
+    from any container, abstract or not, under each reading
+    (``xtce_dyn_classify``, ``Mission.classify``).
 
 Commands
 ~~~~~~~~
@@ -10783,6 +10791,11 @@ The issues, each with its resolutions, the default first:
      - Every packet the base's criteria match is the base; decoding
        doesn't try the containers derived from it. Source: tcs-xtce's
        own.
+   * -
+     - ``both``
+     - Such a packet is the derived container and, as the run-time
+       codec's ``Mission::also`` lists, each base it derives from that
+       isn't abstract. Source: Yamcs.
    * - ``number-text``
      - ``reject``
      - An integer or float type with a ``StringDataEncoding`` is refused
