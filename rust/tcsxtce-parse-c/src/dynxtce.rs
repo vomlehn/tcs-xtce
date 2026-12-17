@@ -1233,7 +1233,8 @@ fn describe(
                 _ => write!(
                     f,
                     "the copies of an entry can't be packed as set (fault \
-                     {}, slots #{} and #{})",
+                     {}, slot numbers {} and {} of the mission; give the \
+                     mission for their names)",
                     r.packet, r.at, r.n
                 ),
             }
@@ -1271,7 +1272,10 @@ fn describe(
                 ),
                 None => write!(
                     f,
-                    "slot #{} doesn't meet criterion #{criterion}",
+                    "a value doesn't meet a criterion its container \
+                     requires (slot number {} and criterion number \
+                     {criterion} of the mission; give the mission for \
+                     their names)",
                     r.at
                 ),
             }
@@ -1283,7 +1287,9 @@ fn describe(
                 }
                 None => write!(
                     f,
-                    "slot #{} is set, but not to what the packet works out",
+                    "a value is set, but not to what the packet works out \
+                     (slot number {} of the mission; give the mission for \
+                     its name)",
                     r.at
                 ),
             }
@@ -1910,7 +1916,7 @@ pub fn xtce_dyn_mission_free(m: Option<repr_c::Box<xtce_dyn_mission>>) {
 /// # Arguments
 ///
 /// * `m`   - The mission.
-/// * `out` - Where its 16 bytes go; nothing is written if it is smaller.
+/// * `out` - Where its 32 bytes go; nothing is written if it is smaller.
 #[ffi_export]
 pub fn xtce_dyn_mission_digest(
     m: &xtce_dyn_mission,

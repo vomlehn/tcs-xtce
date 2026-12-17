@@ -19,7 +19,7 @@
 //! - [`dynxtce`] is the run-time codec: it reads a mission's documents
 //!   while a program runs and packs and unpacks their packets with values
 //!   held dynamically.
-//! - [`digest`] is the MD5 digest of what a document means, which two
+//! - [`digest`] is the SHA-256 digest of what a document means, which two
 //!   programs compare to check that they were built from the same XTCE.
 //!
 //! The packet runtime that the definitions `tcs-xtce` generates run on is

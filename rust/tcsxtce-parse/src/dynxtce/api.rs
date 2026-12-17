@@ -23,7 +23,6 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::{Derived, PacketError};
-use num_traits::ToPrimitive;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
@@ -242,55 +241,77 @@ pub enum CopyFault {
     Count,
 }
 
+// Without its mission, an error holds only the numbers the mission gives
+// its names; Mission::describe and Mission::write_error name them, as the
+// document does. Display says what each number is, and how to name it.
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        /// What each message without names ends with.
+        const NAME: &str = "Mission::describe gives the names";
         match self {
-            // The field is a number here: Mission::describe names it.
-            RunError::Packet(e) => write!(f, "#{}: {}", e.field, e.error),
-            // The reason is a number here: Mission::describe gives it.
-            RunError::Unsupported(w) => write!(f, "not supported yet: #{w}"),
+            RunError::Packet(e) => write!(
+                f,
+                "{} (field number {} of the mission; {NAME})",
+                e.error, e.field
+            ),
+            RunError::Unsupported(w) => write!(
+                f,
+                "not supported yet: the mission's reason number {w} \
+                 (Mission::describe gives its text)"
+            ),
             RunError::Foreign => {
                 f.write_str("a handle or store of another mission")
             }
-            // The slots are numbers here: Mission::describe names them.
             RunError::Copies { fault, slot, other } => {
                 let (s, o) = (slot.index, other.index);
                 match fault {
                     CopyFault::Gap => write!(
                         f,
-                        "slot #{s} is set but slot #{o}, of an earlier \
-                         copy, is not"
+                        "a value of a later copy is set, but none of an \
+                         earlier copy is: copies are packed from the \
+                         first, with none left out (slot numbers {s} and \
+                         {o} of the mission; {NAME})"
                     ),
                     CopyFault::Partial => write!(
                         f,
-                        "slot #{s} has no value, but slot #{o}, of the \
-                         same copy, has one"
+                        "a member of a copy has no value, but another of \
+                         the same copy has: set every member of a copy, or \
+                         none (slot numbers {s} and {o} of the mission; \
+                         {NAME})"
                     ),
                     CopyFault::Count => write!(
                         f,
-                        "slot #{s} is set, but not to what the copies set \
-                         from slot #{o} on give"
+                        "a count is set, but not to the number of copies \
+                         set (slot numbers {s} and {o} of the mission; \
+                         {NAME})"
                     ),
                 }
             }
             RunError::Computed { slot } => write!(
                 f,
-                "slot #{} is set, but not to what the packet works out",
+                "a value is set, but not to what the packet works out from \
+                 the size or count it gives (slot number {} of the \
+                 mission; {NAME})",
                 slot.index
             ),
             RunError::Requires {
                 place, criterion, ..
-            } => match place {
-                Place::Slot(slot) => write!(
+            } => {
+                let what = match place {
+                    Place::Slot(_) => "slot",
+                    Place::Whole { .. } => "field",
+                };
+                let n = match place {
+                    Place::Slot(slot) => slot.index as i64,
+                    Place::Whole { field, .. } => *field,
+                };
+                write!(
                     f,
-                    "slot #{} doesn't meet criterion #{criterion}",
-                    slot.index
-                ),
-                Place::Whole { field, .. } => write!(
-                    f,
-                    "field #{field} doesn't meet criterion #{criterion}"
-                ),
-            },
+                    "a value doesn't meet a criterion its container \
+                     requires ({what} number {n} and criterion number \
+                     {criterion} of the mission; {NAME})"
+                )
+            }
         }
     }
 }
@@ -798,7 +819,7 @@ impl fmt::Display for Unsupported<'_> {
 /// # Returns
 ///
 /// The same name, or `another kind` for one this runtime doesn't fill.
-fn kind_name(kind: &str) -> &'static str {
+pub(crate) fn kind_name(kind: &str) -> &'static str {
     let (other, kinds) = SetError::WANTS.split_last().expect("kinds");
     kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
 }
@@ -2213,6 +2234,45 @@ impl Store {
         Ok(())
     }
 
+    /// Checks a value as [`Store::set`] or [`Store::set_raw`] checks it,
+    /// without giving it to the slot, so that a whole value can be checked
+    /// before any of its slots changes.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`  - The slot.
+    /// * `value` - The value.
+    /// * `raw`   - Whether it is a raw value, as `set_raw` takes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::set`]'s, or [`Store::set_raw`]'s for a raw value.
+    pub(crate) fn check(
+        &self,
+        slot: SlotId,
+        value: Datum<'_>,
+        raw: bool,
+    ) -> Result<(), SetError> {
+        if slot.mission != self.mission {
+            return Err(SetError::Foreign);
+        }
+        let i = slot.index;
+        let vt = if raw {
+            &self.raw_types[i]
+        } else {
+            &self.types[i]
+        };
+        if !raw {
+            check_datum(vt, value, self.rules)?;
+        }
+        let mut x = Val::Bool(false);
+        put_datum(vt, self.caps[i], &mut x, value)?;
+        if !raw && vt.wide() && interp::check_valid(vt, &x).is_err() {
+            return Err(SetError::OutOfRange);
+        }
+        Ok(())
+    }
+
     /// Takes a slot's value away.
     ///
     /// # Arguments
@@ -2302,30 +2362,9 @@ impl Mission {
                 continue;
             };
             let vt = &self.slot_types[index];
-            let wide;
-            let d = match lit {
-                Lit::Int(b) if vt.kind == "enum" => {
-                    Datum::Enum(b.to_i128().expect("a label's value"))
-                }
-                Lit::Int(b) => match b.to_i128() {
-                    Some(v) if vt.width() <= 128 => Datum::Int(v),
-                    _ => {
-                        wide = crate::dynxtce::wide::from_big(b)
-                            .expect("an integer its type holds");
-                        Datum::Big(&wide)
-                    }
-                },
-                Lit::Float(x) if crate::dynxtce::time_kind(vt).is_some() => {
-                    Datum::Time(*x)
-                }
-                Lit::Float(x) => Datum::Float(*x),
-                Lit::Bool(b) => Datum::Bool(*b),
-                Lit::Str(s) => Datum::Str(s),
-                Lit::Bytes(b) => Datum::Binary(b),
-                Lit::Array(_) | Lit::Aggregate(_) => {
-                    unreachable!("a slot is a scalar's, given its own value")
-                }
-            };
+            let mut wide = None;
+            let d = crate::dynxtce::text::lit_datum(vt, lit, &mut wide)
+                .expect("a scalar's value, which its type holds");
             let slot = SlotId {
                 mission: self.id,
                 index,
@@ -2514,9 +2553,9 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
-        // The values packing computes, packet lengths and checksums,
-        // which a program may still read.
-        for l in &self.nodes[id.index].computed {
+        // The values packing computes, packet lengths and checksums, and
+        // those its inheritance fixes, which a program may still read.
+        for l in &self.nodes[id.index].kept {
             self.keep(l.get(self.plan.recs()), scratch);
         }
         scratch.last = Some(id.index);
@@ -3099,7 +3138,7 @@ impl Mission {
                 }
             }
         }
-        self.check_fixed(node.index, values)?;
+        self.check_fixed(node.index, values, &ws.vals)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
             Ok(b) => b,
@@ -3238,32 +3277,54 @@ impl Mission {
 
     /// Checks, before packing, that each value a node fixes, such as an
     /// argument assignment's, that the program set has the value it
-    /// fixes. One unpacking filled is written over.
+    /// fixes: one set as an engineering value is that value, and one set
+    /// raw is the raw value encoding it gives. One unpacking filled is
+    /// written over.
     ///
     /// # Arguments
     ///
     /// * `node`  - The node's place.
     /// * `store` - The current values.
+    /// * `vals`  - The values of the packet, which a calibrator turning
+    ///             the fixed value into a raw one reads.
     ///
     /// # Errors
     ///
     /// Requires, naming the slot, its value and the criterion, for one
     /// that doesn't.
-    fn check_fixed(&self, node: usize, store: &Store) -> Result<(), RunError> {
+    fn check_fixed(
+        &self,
+        node: usize,
+        store: &Store,
+        vals: &dyn Look,
+    ) -> Result<(), RunError> {
         for (slot, want, criterion) in &self.fixed_checks[node] {
             if !store.program_set[*slot] {
                 continue;
             }
-            let slot = SlotId {
-                mission: self.id,
-                index: *slot,
+            let i = *slot as i64;
+            let (is, got) = match store.raw_set[*slot] {
+                true => match store.raws.val(i) {
+                    Some(r) => (
+                        interp::raw_is(&self.slot_types[*slot], want, r, vals),
+                        Some(r),
+                    ),
+                    None => (false, None),
+                },
+                false => {
+                    let v = store.values.val(i);
+                    (v.map(to_datum) == Some(to_datum(want)), v)
+                }
             };
-            if store.get(slot) == Some(to_datum(want)) {
+            if is {
                 continue;
             }
             return Err(RunError::Requires {
-                place: Place::Slot(slot),
-                got: shown(store.values.val(slot.index as i64)),
+                place: Place::Slot(SlotId {
+                    mission: self.id,
+                    index: *slot,
+                }),
+                got: shown(got),
                 criterion: *criterion,
             });
         }

@@ -1,6 +1,6 @@
-//! `xtce-digest [--set] FILE...`: prints the MD5 digest of what each XTCE
-//! document means, `FILE: DIGEST`, in the order given, after checking that
-//! it is valid XTCE. With `--set`, the documents are one mission split
+//! `xtce-digest [--set] FILE...`: prints the SHA-256 digest of what each
+//! XTCE document means, `FILE: DIGEST`, in the order given, after checking
+//! that it is valid XTCE. With `--set`, the documents are one mission split
 //! across several files, and it prints the one digest of the set instead,
 //! which doesn't depend on the order of the files. The first document that
 //! can't be read or isn't valid XTCE is reported, and ends the command with
@@ -19,7 +19,7 @@ use tcsxtce_parse::digest::{checked_digest, digest_set};
 #[derive(Parser)]
 #[command(
     name = "xtce-digest",
-    about = "Prints the MD5 digest of what each XTCE document means"
+    about = "Prints the SHA-256 digest of what each XTCE document means"
 )]
 struct Args {
     /// Print the one digest of the set of documents.

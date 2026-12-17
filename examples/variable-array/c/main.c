@@ -37,9 +37,8 @@
  * two.  Each array ends with NULL. */
 #define N_PARAGRAPHS 2
 
-/* The XTCE file that describes the packets, and the size of its digest. */
+/* The XTCE file that describes the packets. */
 #define XTCE "variable_array.xtce"
-#define DIGEST_BYTES 16
 static const char* const PARAGRAPH_1[] = {
 	"Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do "
 	"eiusmod tempor incididunt ut",
@@ -167,7 +166,7 @@ static void* send_paragraphs(void* arg) {
 	static uint8_t output[variable_array_Paragraph_MAX_BYTES];
 	uint8_t length_output[variable_array_Length_MAX_BYTES];
 	static variable_array_Paragraph value;
-	uint8_t digest[DIGEST_BYTES];
+	uint8_t digest[XTCE_DIGEST_SIZE];
 	xtce_parse_error derr;
 	size_t n;
 	int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -255,8 +254,8 @@ static void receive_paragraphs(int listener) {
 	static variable_array_Paragraph got, want;
 	uint8_t length_input[variable_array_Length_MAX_BYTES];
 	size_t n = 0, i, j;
-	uint8_t theirs[DIGEST_BYTES], ours[DIGEST_BYTES];
-	char theirs_hex[33], ours_hex[33];
+	uint8_t theirs[XTCE_DIGEST_SIZE], ours[XTCE_DIGEST_SIZE];
+	char theirs_hex[XTCE_DIGEST_HEX_SIZE], ours_hex[XTCE_DIGEST_HEX_SIZE];
 	xtce_parse_error derr;
 	int fd = accept(listener, NULL, NULL);
 

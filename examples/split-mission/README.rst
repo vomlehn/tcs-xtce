@@ -192,7 +192,7 @@ and every runtime computes the digest of a set of documents the same way:
      - Function
    * - Rust
      - ``tcsxtce_parse::digest::digest_files_bytes(&paths)``, giving
-       ``[u8; 16]``
+       ``[u8; 32]``
    * - C, C++
      - ``xtce_digest_files_bytes(paths, n, out, &err)``, from
        ``libtcsxtce-parse``, declared by ``tcsxtce.h``
@@ -200,7 +200,7 @@ and every runtime computes the digest of a set of documents the same way:
      - ``tcsxtce_parse.digest.digest_files_bytes(paths)``, giving ``bytes``
 
 ``xtce-digest --set dt.xtce pus.xtce rover.xtce`` prints the same digest in
-hex. The digest of a set is the MD5 digest of its documents' canonical
+hex. The digest of a set is the SHA-256 hash of its documents' canonical
 encodings (the manual's "xtce-digest" describes them), sorted and joined,
 so the order doesn't matter; a set of one document has that document's
 digest. Each program reads the documents from the current
@@ -216,16 +216,16 @@ that they print the same thing:
 
    $ make
    ...
-   set digest: 3cf31503833fc9e9d64145187c5c0354 (dt.xtce, pus.xtce, rover.xtce)
+   set digest: 4f466b56b6693f083844da00bfa94213524f25a73977fb7e10edfbe172551da0 (dt.xtce, pus.xtce, rover.xtce)
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
    encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118} -> 0864c0010010200319000141e400004225000000780076
    encode Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, ccsds_length=7, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85} -> 0864c00200072005010002020055
    encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3} -> 0864c0030010200319000341de0000421a000000000003
-   stream: the set digest, then 3 packets, 76 bytes
+   stream: the set digest, then 3 packets, 92 bytes
    set digest: the stream's matches
-   decode at 16: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118}
-   decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, ccsds_length=7, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-   decode at 53: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3}
+   decode at 32: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118}
+   decode at 55: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, ccsds_length=7, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
+   decode at 69: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3}
    encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=4, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=4, battery=27.5, motor_temp=30.0, left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
    split-mission: Rust, C, C++ and Python output identical
 
