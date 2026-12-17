@@ -2496,9 +2496,9 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
-        // The values packing computes, packet lengths and checksums,
-        // which a program may still read.
-        for l in &self.nodes[id.index].computed {
+        // The values packing computes, packet lengths and checksums, and
+        // those its inheritance fixes, which a program may still read.
+        for l in &self.nodes[id.index].kept {
             self.keep(l.get(self.plan.recs()), scratch);
         }
         scratch.last = Some(id.index);

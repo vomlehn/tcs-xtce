@@ -455,16 +455,21 @@ struct NodeEntry {
     /// Its arguments, a meta-command's: each name, with the key of the
     /// meta-command that has it.
     args: Vec<(String, String)>,
-    /// The values it holds that aren't its fields, which packing computes
-    /// (packet lengths, checksums, and the values that give another's
-    /// size or count), and unpacking keeps.
-    computed: Vec<Shared<crate::model::Local>>,
+    /// The values it holds that aren't its fields, which unpacking keeps
+    /// beside them: those packing computes (packet lengths, checksums,
+    /// and the values that give another's size or count), and those its
+    /// inheritance fixes, such as a derived container's identifier.
+    kept: Vec<Shared<crate::model::Local>>,
 }
 
-/// Finds the values a packet holds that aren't its fields and that
-/// packing computes: packet lengths, checksums, and the values that give
-/// only another's size or count, unless a field holds the same parameter
-/// or argument, which a second copy of it would overwrite.
+/// Finds the values a packet holds that aren't its fields, which
+/// unpacking keeps as it does its fields: those packing computes, packet
+/// lengths, checksums and the values that give only another's size or
+/// count, and those an `==` restriction criterion or an argument
+/// assignment fixes, whose decoded values are as much the packet's as a
+/// field's are. A size, count or fixed value is left out where a field
+/// holds the same parameter or argument, which a second copy of it would
+/// overwrite.
 ///
 /// # Arguments
 ///
@@ -474,7 +479,7 @@ struct NodeEntry {
 /// # Returns
 ///
 /// Their locals, each once, in the order the packet holds them.
-fn computed_of(
+fn kept_of(
     node: &Shared<Node>,
     recs: &Records,
 ) -> Vec<Shared<crate::model::Local>> {
@@ -489,13 +494,14 @@ fn computed_of(
     let mut out: Vec<Shared<crate::model::Local>> = Vec::new();
     for it in crate::model::walk(&node.all_items(recs), true, recs) {
         if let crate::model::Item::Value(v) = it {
-            let (id, computed) = {
+            let (id, kept) = {
                 let l = v.local.get(recs);
-                let sizes = nb.derived.0.iter().any(|e| e.0.same(&v.local))
-                    && !field_keys.contains(&l.key.as_str());
-                (l.id, l.computed() || sizes)
+                let given = nb.derived.0.iter().any(|e| e.0.same(&v.local))
+                    || nb.fixed.0.iter().any(|e| e.0.same(&v.local));
+                let own = given && !field_keys.contains(&l.key.as_str());
+                (l.id, l.computed() || own)
             };
-            if computed
+            if kept
                 && !fields.contains(&id)
                 && !out.iter().any(|l| l.get(recs).id == id)
             {
@@ -2015,7 +2021,7 @@ impl Mission {
             nodes.push(NodeEntry {
                 key: key.clone(),
                 path: qname(key),
-                computed: computed_of(&node, &c.recs),
+                kept: kept_of(&node, &c.recs),
                 node,
                 command,
                 message: false,
@@ -2032,7 +2038,7 @@ impl Mission {
             nodes.push(NodeEntry {
                 key: key.clone(),
                 path: qname(&key),
-                computed: computed_of(&node, &c.recs),
+                kept: kept_of(&node, &c.recs),
                 node,
                 command: false,
                 message: true,

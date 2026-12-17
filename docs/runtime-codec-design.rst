@@ -218,7 +218,11 @@ these differences:
   over, so a packet unpacked into a store, then changed, packs again. A
   slot a field of the packet reads, such as SetLimits' LimitKind, which
   its conditional copy of Limits' container reads, is that field's, and
-  the field's own criteria check it.
+  the field's own criteria check it. Unpacking keeps such a value as it
+  keeps a field's: once the scratch is committed, Housekeeping's APID
+  gives 100 through ``Store::get``, and the raw value the packet held
+  through ``Store::get_raw``, which for a calibrated value is the one
+  before its calibrator.
 - ``Mission::required`` gives the value a node requires a slot to hold,
   whether packing writes it or checks it: SetMode's APID gives 300, each
   copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes
