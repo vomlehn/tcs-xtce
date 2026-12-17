@@ -1707,6 +1707,11 @@ parameter</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-83">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-84">84</a></td>
+<td><tt class="docutils literal">spanOfInterestInSamples</tt> above 1</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-84">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -9384,6 +9389,37 @@ samples and seconds&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-71">contradictory 71 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-84-spanofinterestinsamples-above-1">
+<span id="contradictory-84"></span><h3>Contradictory 84: <tt class="docutils literal">spanOfInterestInSamples</tt> above 1</h3>
+<p>The schema says a change alarm's change &quot;is calculated over the number
+of samples specified in spanOfInterestInSamples&quot;: with a span of 2,
+each sample is compared with the one two before it. The Element
+Description says a span of 2 means &quot;every other sample is used in the
+calculation&quot;: only every second sample is judged, against the one
+judged before it, and the samples between are left out. For a span of
+1 the two agree, as every sample is compared with the one before it;
+above 1 they judge different samples. This is a change per sample's
+span; for a change per second, whose span the Element Description says
+to ignore, see <a class="reference internal" href="#contradictory-71">contradictory 71</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ChangeAlarmRangesType</tt> (line 5918), its
+annotation (line 5920), and its <tt class="docutils literal">spanOfInterestInSamples</tt> (line
+5926), default 1.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ChangeAlarmRangesType</tt> (lines 5524 and
+5526).</li>
+<li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 76, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ChangeAlarmRanges</tt> (line 3113), its annotation
+(line 3115) and its <tt class="docutils literal">spanOfInterestInSamples</tt> (line 3136).</li>
+<li>660.1-G-2: 4.3.2.3.7.3.4, &quot;spanOfInterestInSamples Attribute&quot;, p.
+4-61: a value of two means &quot;every other sample is used in the
+calculation&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-84">contradictory 84 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-72-argument-types-and-command-parameter-types-of-one-name">
 <span id="contradictory-72"></span><h3>Contradictory 72: Argument types and command parameter types of one name</h3>

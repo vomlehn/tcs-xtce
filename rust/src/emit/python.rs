@@ -4227,6 +4227,9 @@ impl<'m> PythonEmitter<'m> {
                         Percent::OfLater => flags.push("pk.CHANGE_OF_LATER"),
                         _ => {}
                     }
+                    if rule.alternate {
+                        flags.push("pk.CHANGE_ALTERNATE");
+                    }
                     let flags = if flags.is_empty() {
                         "0".to_string()
                     } else {

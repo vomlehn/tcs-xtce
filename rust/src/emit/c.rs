@@ -7558,6 +7558,9 @@ impl<'m> CEmitter<'m> {
                         }
                         _ => {}
                     }
+                    if rule.alternate {
+                        flags.push("XTCE_PK_CHANGE_ALTERNATE");
+                    }
                     let flags = if flags.is_empty() {
                         "0".to_string()
                     } else {

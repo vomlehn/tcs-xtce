@@ -816,17 +816,23 @@ impl Compiler<'_> {
             let of_later = percent && change_percent(&self.resolve, where_)?;
             let no_level =
                 change_too_few(&self.resolve, where_, "ChangeAlarmRanges")?;
+            let samples = cr
+                .span_of_interest_in_samples
+                .filter(|n| *n != 0)
+                .unwrap_or(1);
+            // A change per second's span is contradictory 71's.
+            let alternate = !per_second
+                && samples > 1
+                && change_span(&self.resolve, where_, samples)?;
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second,
                 percent,
                 of_later,
-                samples: cr
-                    .span_of_interest_in_samples
-                    .filter(|n| *n != 0)
-                    .unwrap_or(1),
+                samples,
                 absolute,
                 no_level,
+                alternate,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -882,6 +888,7 @@ impl Compiler<'_> {
                 samples: 1,
                 absolute: false,
                 no_level,
+                alternate: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1260,6 +1267,43 @@ fn change_too_few(
             ),
         ),
         r => Ok(r == "no-level"),
+    }
+}
+
+/// Reads which samples a ChangeAlarmRanges of a change per sample with a
+/// spanOfInterestInSamples above 1 judges, as `--resolve-open
+/// change-span` says (contradictory 84): the schema takes the change over
+/// that many samples, the Element Description uses only one sample in
+/// every that many.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether only one sample in every `samples` is judged, rather than
+/// each.
+///
+/// # Errors
+///
+/// Unsupported, under `change-span:reject`.
+fn change_span(res: &Resolutions, where_: &str, samples: i64) -> Result<bool> {
+    match res.get("change-span") {
+        "reject" => rejected(
+            "change-span",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges has a spanOfInterestInSamples of \
+                 {samples}, which the schema reads as comparing each sample \
+                 with the one {samples} before it and the Element \
+                 Description as judging only one sample in every \
+                 {samples} (contradictory 84)"
+            ),
+        ),
+        r => Ok(r == "alternate-samples"),
     }
 }
 

@@ -4786,10 +4786,12 @@ doesn't say whether the count applies again at each change of
 level, up or down (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>), and read so under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:immediate</span></tt>.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt>: the ranges apply to how much the value
-changed since the sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it,
-per sample or (<tt class="docutils literal">changePerSecond</tt>, the default) per second between
-the two samples' times, and with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>
-as a percentage of the earlier or the later sample, as
+changed since the sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it, or
+for a span above 1 as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span</span></tt> says
+(<a class="reference external" href="xtce-issues.html#contradictory-84">contradictory 84</a>), per sample or (<tt class="docutils literal">changePerSecond</tt>, the
+default) per second between the two samples' times, and with
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> as a percentage of the earlier
+or the later sample, as
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent</span></tt> says (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>); a
 percentage of a sample of 0 fails the monitor with
 <tt class="docutils literal">PercentOfZero</tt>. Until there is such a sample, the value's level is
@@ -7849,7 +7851,9 @@ monitor reports it as it reports an absent value (<tt class="docutils literal">N
 <tt class="docutils literal">XTCE_PK_ABSENT</tt>), records the sample for the changes to come, and
 leaves the runs that <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> count
 as they were. A monitor's first sample, and each sample until
-<tt class="docutils literal">spanOfInterestInSamples</tt> are kept, has too few.</p>
+<tt class="docutils literal">spanOfInterestInSamples</tt> are kept, has too few. Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:alternate-samples</span></tt>, a sample between
+those judged has too few as well (see <a class="reference internal" href="#reading-contradictory-84">reading-contradictory-84</a>).</p>
 </li>
 </ol>
 </div>
@@ -9306,6 +9310,32 @@ differ on whatever its spans (<tt class="docutils literal"><span class="pre">--r
 of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">change-rate-span:samples</span></tt>, which
 <tt class="docutils literal"><span class="pre">change-rate-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
+</ol>
+<ol class="arabic simple" start="84">
+<li><p id="reading-contradictory-84"><tt class="docutils literal">spanOfInterestInSamples</tt> <strong>above 1</strong> (<a class="reference external" href="xtce-issues.html#contradictory-84">contradictory 84</a>). By
+default tcs-xtce refuses, as unsupported, a <tt class="docutils literal">ChangeAlarmRanges</tt> of
+a change per sample (<tt class="docutils literal"><span class="pre">changeType=&quot;changePerSample&quot;</span></tt>) whose
+<tt class="docutils literal">spanOfInterestInSamples</tt> is above 1, naming it (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-span:reject</span></tt>); at 1 the readings agree. A change per second's
+span is <a class="reference internal" href="#reading-contradictory-71">reading-contradictory-71</a>'s.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:each-sample</span></tt> follows the schema, &quot;the
+change is calculated over the number of samples specified in
+spanOfInterestInSamples&quot; (XTCE 1.3 schema, <tt class="docutils literal">ChangeAlarmRangesType</tt>,
+line 5920): each sample is compared with the one that many before
+it, as tcs-xtce always has; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+it too. <tt class="docutils literal"><span class="pre">change-span:alternate-samples</span></tt> follows the Element
+Description, for which a span of two means &quot;every other sample is used
+in the calculation&quot; (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61): with a span
+of N, only one sample in every N that a monitor records is judged,
+the first being sample N, counted from 0, each against the one N
+before it, which was judged before; the samples between are recorded
+but not judged, and are given what <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt>
+gives a sample with too few before it (see <a class="reference internal" href="#reading-incomplete-9">reading-incomplete-9</a>).
+A sample whose ValidityCondition doesn't hold isn't recorded, and so
+isn't counted.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="72">
 <li><p id="reading-contradictory-72"><strong>Argument types and command parameter types of one name</strong> (<a class="reference external" href="xtce-issues.html#contradictory-72">contradictory
 72</a>). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
 parameter type may share a name.</p>
@@ -10127,6 +10157,25 @@ p. 4-62).</td>
 <td>The change's absolute value is compared with the ranges; a range
 with a negative bound that isn't symmetric about zero is refused
 as unsupported. Source: the schema's <tt class="docutils literal">ChangeAlarmRangesType</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per sample whose
+<tt class="docutils literal">spanOfInterestInSamples</tt> is above 1 is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-84">contradictory 84</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">each-sample</span></tt></td>
+<td>Each sample is compared with the one <tt class="docutils literal">spanOfInterestInSamples</tt>
+before it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's <tt class="docutils literal">ChangeAlarmRangesType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">alternate-samples</span></tt></td>
+<td>Only one sample in every <tt class="docutils literal">spanOfInterestInSamples</tt> is judged,
+against the one that many before it; those between are given what
+<tt class="docutils literal"><span class="pre">change-too-few</span></tt> gives. Source: the Element Description
+(4.3.2.3.7.3.4, p. 4-61).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-too-few</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

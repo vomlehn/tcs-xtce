@@ -345,6 +345,43 @@ fn change_alarms_before_enough_samples_follow_change_too_few() {
     assert_eq!(levels(&no_level, &[10, 12]), want);
 }
 
+#[test]
+fn change_spans_above_1_follow_change_span() {
+    // Contradictory 84: the schema compares each sample with the one
+    // spanOfInterestInSamples before it, the Element Description judges
+    // only one sample in every that many. A change of 1 or less either
+    // way is a warning.
+    let span = |n: u32| {
+        format!(
+            r#"<ChangeAlarmRanges changeType="changePerSample"
+                 spanOfInterestInSamples="{n}" rangeForm="inside">
+                 <WarningRange minInclusive="-1" maxInclusive="1"/>
+                 </ChangeAlarmRanges>"#
+        )
+    };
+    let two = alarmed("", &span(2));
+    assert_rejects(&two, &alarmed("", &span(1)), "change-span:reject");
+    let got = resolved(&two, "change-span:reject").unwrap_err();
+    assert!(got.contains("spanOfInterestInSamples of 2"), "{got}");
+    assert!(got.contains("(contradictory 84)"), "{got}");
+    assert!(got.contains("each-sample, alternate-samples"), "{got}");
+    // The fourth sample, 21, is 1 from the second, 20: judged under
+    // each-sample, but between the samples judged under alternate-samples.
+    let samples = [10, 20, 10, 21, 40];
+    let each = runtime(&two, "change-span:each-sample");
+    let n = "Some(Normal)";
+    let w = "Some(Warning)";
+    assert_eq!(levels(&each, &samples), [n, n, w, w, n]);
+    let alternate = runtime(&two, "change-span:alternate-samples");
+    assert_eq!(levels(&alternate, &samples), [n, n, w, n, n]);
+    let no_level = runtime(
+        &two,
+        "change-span:alternate-samples,change-too-few:no-level",
+    );
+    let got = levels(&no_level, &samples);
+    assert_eq!(got, ["None", "None", w, "None", n]);
+}
+
 /// A mission whose parameter X is a string of 4 bytes with a critical
 /// string alarm.
 ///

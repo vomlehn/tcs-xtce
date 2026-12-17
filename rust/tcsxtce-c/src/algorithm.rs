@@ -109,6 +109,9 @@ pub struct xtce_pk_alarm_state {
     pub len: usize,
     /// The slot the next sample goes in.
     pub next: usize,
+    /// How many samples have been recorded, for `--resolve-open
+    /// change-span:alternate-samples`, which judges every `span`th.
+    pub seen: u64,
 }
 
 impl xtce_pk_alarm_state {
@@ -131,6 +134,7 @@ impl xtce_pk_alarm_state {
             level: s.level,
             len: s.len,
             next: s.next,
+            seen: s.seen,
         };
         got
     }
@@ -147,6 +151,7 @@ impl xtce_pk_alarm_state {
             level: self.level,
             len: self.len,
             next: self.next,
+            seen: self.seen,
         }
     }
 }
@@ -185,6 +190,9 @@ pub const XTCE_PK_CHANGE_OF_EARLIER: u32 = algorithm::CHANGE_OF_EARLIER;
 /// A change range's flag: the change is a percentage of the later sample
 /// (`--resolve-open change-percent:of-later`).
 pub const XTCE_PK_CHANGE_OF_LATER: u32 = algorithm::CHANGE_OF_LATER;
+/// A change range's flag: only every `k`th sample is judged
+/// (`--resolve-open change-span:alternate-samples`).
+pub const XTCE_PK_CHANGE_ALTERNATE: u32 = algorithm::CHANGE_ALTERNATE;
 
 /// Works out how much a value changed since an earlier sample, as a
 /// change range's flags say: as a percentage of one of the samples, then

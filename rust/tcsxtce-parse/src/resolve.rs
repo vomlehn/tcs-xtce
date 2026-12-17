@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 183] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -324,6 +324,16 @@ pub const ISSUES: [Issue; 182] = [
         "change-sign",
         &["reject", "signed", "absolute"],
         &["signed"],
+    ),
+    // A ChangeAlarmRanges of a change per sample with a
+    // spanOfInterestInSamples above 1 (contradictory 84): refused, each
+    // sample compared with the one that many before it, as the schema
+    // says and tcs-xtce 0 read it, or only one sample in every that many
+    // judged, as the Element Description says.
+    was(
+        "change-span",
+        &["reject", "each-sample", "alternate-samples"],
+        &["each-sample"],
     ),
     // What a change alarm gives a sample with fewer than
     // spanOfInterestInSamples samples before it (incomplete 9): refused,
@@ -2023,7 +2033,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 88] = [
+    const OLD_DEFAULTS: [(&str, &str); 89] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2054,6 +2064,7 @@ mod tests {
         ("change-percent", "of-earlier"),
         ("change-rate-span", "samples"),
         ("change-sign", "signed"),
+        ("change-span", "each-sample"),
         ("change-too-few", "normal"),
         ("charset-byte-order", "charset-wins"),
         ("check-size", "low-bits"),

@@ -3341,6 +3341,9 @@ typedef struct xtce_pk_alarm_state {
 	size_t len;
 	/* The slot the next sample goes in. */
 	size_t next;
+	/* How many samples have been recorded, for --resolve-open
+	 * change-span:alternate-samples, which judges every `k`th. */
+	uint64_t seen;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3367,6 +3370,9 @@ enum {
 	/* The change is a percentage of the later sample (--resolve-open
 	 * change-percent:of-later). */
 	XTCE_PK_CHANGE_OF_LATER = 4,
+	/* Only every `k`th sample is judged (--resolve-open
+	 * change-span:alternate-samples). */
+	XTCE_PK_CHANGE_ALTERNATE = 8,
 };
 
 /* What xtce_pk_alarm_change gives. */

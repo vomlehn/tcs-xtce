@@ -62,6 +62,10 @@ pub struct ChangeRule {
     pub per_second: bool,
     /// Whether, and of which sample, the change is a percentage.
     pub percent: Percent,
+    /// Whether only every `span`th sample is judged, as
+    /// `--resolve-open change-span:alternate-samples` reads a span above
+    /// 1, rather than each one.
+    pub alternate: bool,
 }
 
 /// A change range's flag, as C and Python give a [`ChangeRule`]: the
@@ -73,6 +77,9 @@ pub const CHANGE_OF_EARLIER: u32 = 2;
 /// A change range's flag: the change is a percentage of the later
 /// sample; it outweighs [`CHANGE_OF_EARLIER`].
 pub const CHANGE_OF_LATER: u32 = 4;
+/// A change range's flag: only every `span`th sample is judged
+/// (`change-span:alternate-samples`).
+pub const CHANGE_ALTERNATE: u32 = 8;
 
 impl ChangeRule {
     /// Makes a rule from the flags C and Python give it.
@@ -97,6 +104,7 @@ impl ChangeRule {
             span,
             per_second: flags & CHANGE_PER_SECOND != 0,
             percent,
+            alternate: flags & CHANGE_ALTERNATE != 0,
         }
     }
 }
@@ -119,7 +127,9 @@ pub enum Delta {
     /// No change can be worked out: there is no time between the samples
     /// for a change per second. The change range raises nothing.
     Unknown,
-    /// The sample isn't judged: there aren't enough earlier samples yet.
+    /// The sample isn't judged: there aren't enough earlier samples yet,
+    /// or, under `change-span:alternate-samples`, it falls between the
+    /// samples judged.
     Wait,
     /// The change is a percentage of a sample of 0, which has none: an
     /// error, naming the value.
@@ -158,6 +168,9 @@ pub struct AlarmState {
     pub len: usize,
     /// The slot the next sample goes in.
     pub next: usize,
+    /// How many samples have been recorded, for
+    /// `change-span:alternate-samples`, which judges every `span`th.
+    pub seen: u64,
 }
 
 impl AlarmState {
@@ -213,8 +226,11 @@ impl AlarmState {
     /// # Returns
     ///
     /// The change; or why there is none: [`Delta::Wait`] when there is no
-    /// such sample yet, [`Delta::Unknown`] when there is no time between
-    /// them, [`Delta::PercentOfZero`] when a percentage would be of 0.
+    /// such sample yet, or under `alternate` when the sample isn't one of
+    /// those judged (the `span`th recorded, counted from 0, and each
+    /// `span`th after it); [`Delta::Unknown`] when there is no time
+    /// between them; [`Delta::PercentOfZero`] when a percentage would be
+    /// of 0.
     pub fn change(
         &self,
         values: &[f64],
@@ -225,6 +241,9 @@ impl AlarmState {
     ) -> Delta {
         let (cap, k) = (values.len(), rule.span);
         if k == 0 || self.len < k || cap == 0 {
+            return Delta::Wait;
+        }
+        if rule.alternate && !self.seen.is_multiple_of(k as u64) {
             return Delta::Wait;
         }
         let i = self.next.wrapping_add(cap).wrapping_sub(k) % cap;
@@ -284,6 +303,7 @@ impl AlarmState {
         if self.len < cap {
             self.len += 1;
         }
+        self.seen = self.seen.wrapping_add(1);
     }
 }
 
@@ -337,6 +357,7 @@ mod tests {
             span,
             per_second,
             percent,
+            alternate: false,
         };
         let plain = rule(1, false, Percent::None);
         let rate = rule(1, true, Percent::None);
@@ -376,9 +397,36 @@ mod tests {
                 span: 1,
                 per_second: false,
                 percent,
+                alternate: false,
             };
             assert_eq!(s.change(&v, &t, 5.0, 2.0, rule), Delta::PercentOfZero);
         }
+    }
+
+    #[test]
+    fn alternate_samples_judge_one_sample_in_every_span() {
+        // Contradictory 84: with a span of 2, the Element Description
+        // judges samples 2, 4, ..., each against the one 2 before it; the
+        // schema judges each sample from 2 on.
+        let (mut v, mut t) = ([0.0; 2], [0.0; 2]);
+        let rule = |alternate| ChangeRule {
+            span: 2,
+            per_second: false,
+            percent: Percent::None,
+            alternate,
+        };
+        let mut s = AlarmState::default();
+        let mut each = Vec::new();
+        let mut alternate = Vec::new();
+        for (i, x) in [1.0, 2.0, 4.0, 8.0, 16.0].into_iter().enumerate() {
+            each.push(s.change(&v, &t, x, i as f64, rule(false)));
+            alternate.push(s.change(&v, &t, x, i as f64, rule(true)));
+            s.push(&mut v, &mut t, x, i as f64);
+        }
+        let (c, w) = (Delta::Change, Delta::Wait);
+        assert_eq!(each, [w, w, c(3.0), c(6.0), c(12.0)]);
+        assert_eq!(alternate, [w, w, c(3.0), w, c(12.0)]);
+        assert_eq!(s.seen, 5);
     }
 
     #[test]

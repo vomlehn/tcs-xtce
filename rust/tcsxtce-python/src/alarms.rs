@@ -268,15 +268,16 @@ impl AlarmState {
     /// * `x`     - The sample's value.
     /// * `t`     - Its time, in seconds.
     /// * `k`     - How many samples before it to compare with.
-    /// * `flags` - `CHANGE_*` flags, or'ed: per second, and a percentage
-    ///             of the earlier or the later sample.
+    /// * `flags` - `CHANGE_*` flags, or'ed: per second, a percentage of
+    ///             the earlier or the later sample, and only every `k`th
+    ///             sample judged.
     ///
     /// # Returns
     ///
     /// `(DELTA_CHANGE, change)`, or why there is none, with 0.0:
     /// `DELTA_UNKNOWN`, no time between the samples; `DELTA_WAIT`, not
-    /// enough earlier samples yet; `DELTA_PERCENT_OF_ZERO`, a percentage
-    /// of a sample of 0.
+    /// enough earlier samples yet, or a sample between those judged;
+    /// `DELTA_PERCENT_OF_ZERO`, a percentage of a sample of 0.
     fn change(&self, x: f64, t: f64, k: usize, flags: u32) -> (i32, f64) {
         let rule = pk::ChangeRule::from_flags(k, flags);
         self.s.change(x, t, rule).code()
@@ -695,6 +696,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("CHANGE_PER_SECOND", algorithm::CHANGE_PER_SECOND)?;
     m.add("CHANGE_OF_EARLIER", algorithm::CHANGE_OF_EARLIER)?;
     m.add("CHANGE_OF_LATER", algorithm::CHANGE_OF_LATER)?;
+    m.add("CHANGE_ALTERNATE", algorithm::CHANGE_ALTERNATE)?;
     m.add("DELTA_CHANGE", algorithm::DELTA_CHANGE)?;
     m.add("DELTA_UNKNOWN", algorithm::DELTA_UNKNOWN)?;
     m.add("DELTA_WAIT", algorithm::DELTA_WAIT)?;

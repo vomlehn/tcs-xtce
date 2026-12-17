@@ -24,6 +24,7 @@ calibrator-this:raw
 change-percent:of-earlier
 change-rate-span:samples
 change-sign:signed
+change-span:each-sample
 change-too-few:normal
 charset-byte-order:charset-wins
 check-size:low-bits

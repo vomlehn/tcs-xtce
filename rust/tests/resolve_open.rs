@@ -1823,6 +1823,57 @@ print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
 }
 
 #[test]
+fn change_span() {
+    // Contradictory 84: a span of 2 compares each sample with the one 2
+    // before it under the schema, and judges only one sample in every 2
+    // under the Element Description. A change of 1 or less either way is a
+    // warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            spanOfInterestInSamples="2" rangeForm="inside"><WarningRange
+            minInclusive="-1" maxInclusive="1"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-span:reject");
+    assert!(why.contains("(contradictory 84)"), "{why}");
+    assert_default_rejects(&doc, "change-span");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 20, 10, 21, 40)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name)
+"#;
+    for (flags, want, alternate) in [
+        (
+            "change-span:each-sample",
+            ["NORMAL", "NORMAL", "WARNING", "WARNING", "NORMAL"],
+            false,
+        ),
+        (
+            "change-span:alternate-samples",
+            ["NORMAL", "NORMAL", "WARNING", "NORMAL", "NORMAL"],
+            true,
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert_eq!(rs.contains("alternate: true"), alternate, "{flags}");
+        assert_eq!(cs.contains("XTCE_PK_CHANGE_ALTERNATE"), alternate);
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
 fn change_too_few() {
     // Incomplete 9: the first sample has no earlier one to take a change
     // from. A change of 5 or less either way is a warning.

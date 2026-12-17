@@ -2521,11 +2521,19 @@ pub struct Change {
     /// level at all, as `--resolve-open change-too-few:no-level` reads
     /// it, rather than the change ranges raising nothing.
     pub no_level: bool,
+    /// Whether only every `samples`th sample is judged, as
+    /// `--resolve-open change-span:alternate-samples` reads a
+    /// spanOfInterestInSamples above 1, rather than each sample being
+    /// compared with the one `samples` before it.
+    pub alternate: bool,
 }
 value_record!(
     Change,
     "Change",
-    [bands, per_second, percent, of_later, samples, absolute, no_level]
+    [
+        bands, per_second, percent, of_later, samples, absolute, no_level,
+        alternate
+    ]
 );
 
 impl Change {
@@ -2549,6 +2557,9 @@ impl Change {
             } else {
                 al::CHANGE_OF_EARLIER
             };
+        }
+        if self.alternate {
+            f |= al::CHANGE_ALTERNATE;
         }
         f
     }
