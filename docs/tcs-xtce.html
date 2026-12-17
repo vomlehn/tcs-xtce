@@ -3811,8 +3811,9 @@ ending at it or at the end of the field (an empty
 as the Green Book (4.3.2.2.5.5.4) says: decoding keeps every byte of
 the field, zeros too, and encoding fails with <tt class="docutils literal">OutOfRange</tt> for a
 shorter string; under <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> it ends at
-its first zero byte, and a shorter one is written followed by a zero
-byte and zeros. Under either, a longer one fails with <tt class="docutils literal">TooLong</tt>. A
+its first NUL character, a zero code unit of its character set (two
+bytes in UTF-16, four in UTF-32), and a shorter one is written
+followed by a NUL character and zeros. Under either, a longer one fails with <tt class="docutils literal">TooLong</tt>. A
 boolean's two strings must fill the field, since decoding must give
 one of them back;</li>
 <li>a fixed size with a leading size tag;</li>
@@ -9125,9 +9126,12 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 Description: the string is its whole field, zero bytes too, and
 encoding fails with <tt class="docutils literal">OutOfRange</tt> for a string that doesn't fill the
 field. Under <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> it ends at its first
-zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would make it,
-or at the field's end, and a shorter string is written followed by a
-zero byte and zeros to the field's end. Each reading acts the same in
+NUL character, a zero code unit of its character set, as the schema's
+default <tt class="docutils literal">TerminationChar</tt> would make it, or at the field's end, and
+a shorter string is written followed by a NUL character and zeros to
+the field's end. A zero byte that is part of a code unit ends nothing:
+the UTF-16BE field <tt class="docutils literal">00 41 20 ac 00 00</tt> holds <tt class="docutils literal">A€</tt>, and the
+UTF-32BE field <tt class="docutils literal">00 00 03 a9 00 00 00 00</tt> holds <tt class="docutils literal">Ω</tt>. Each reading acts the same in
 both directions: tcs-xtce 0 decoded the whole field, as
 <tt class="docutils literal"><span class="pre">keep-padding</span></tt> does, but wrote a shorter string followed by zeros,
 as <tt class="docutils literal"><span class="pre">strip-nul</span></tt> does; <tt class="docutils literal"><span class="pre">string-fixed-padding:tcsxtce-0</span></tt> and
@@ -11427,7 +11431,7 @@ and <tt class="docutils literal">\U</tt> with eight give a character.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
 <tt class="docutils literal">LeadingSize</tt> is refused as unsupported, as XTCE doesn't say
-whether it ends at a zero byte (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>).</td>
+whether it ends at a NUL character (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">keep-padding</span></tt></td>
@@ -11439,9 +11443,11 @@ tcs-xtce 0 wrote a shorter string followed by zeros.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">strip-nul</span></tt></td>
-<td>It ends at its first zero byte, or at the field's end, as the
-schema's default <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it; a
-shorter string is written followed by a zero byte and zeros to the
+<td>It ends at its first NUL character, a zero code unit of its
+character set (one byte in UTF-8 and the single-byte sets, two in
+UTF-16, four in UTF-32), or at the field's end, as the schema's
+default <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it; a shorter
+string is written followed by a NUL character and zeros to the
 field's end.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-size-includes</span></tt></td>

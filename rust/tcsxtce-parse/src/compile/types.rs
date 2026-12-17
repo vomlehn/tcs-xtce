@@ -3882,7 +3882,7 @@ impl Compiler<'_> {
                         "a fixed-size string has neither a TerminationChar \
                          nor a LeadingSize, so one reading makes it its \
                          whole field, zero bytes too, and another ends it at \
-                         its first zero byte (contradictory 73)",
+                         its first NUL character (contradictory 73)",
                     ),
                 };
             };

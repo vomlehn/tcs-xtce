@@ -832,6 +832,33 @@ fn spline_outside() {
 }
 
 #[test]
+fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
+    // UTF-16BE "A€" padded with one zero code unit: a zero byte that is
+    // half of a code unit ends nothing. The generated Python reads it
+    // through the runtime's string reader, as the Rust and C do; the
+    // emitted terminator is the whole zero code unit.
+    let doc = container(
+        r#"<StringParameterType name="T">
+            <StringDataEncoding encoding="UTF-16BE"><SizeInBits><Fixed>
+            <FixedValue>48</FixedValue></Fixed></SizeInBits>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let script = r#"print(repr(sat.P.decode(bytes.fromhex("0041 20ac 0000")).s))
+print(sat.P(s="A\u20ac").to_bytes().hex())
+"#;
+    let r = "string-fixed-padding:strip-nul";
+    if let Some(got) = in_python(&doc, r, script) {
+        assert_eq!(got, ["'A€'", "004120ac0000"]);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("terminator: Some(&[0x00, 0x00])"), "{rs}");
+}
+
+#[test]
 fn fixed_string() {
     let doc = container(
         r#"<StringParameterType name="T"><StringDataEncoding><SizeInBits><Fixed>
@@ -863,8 +890,8 @@ print(sat.P(s="ABCD").to_bytes())
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
-    // Or ending at the first zero byte, as a TerminationChar of 00, both
-    // ways: a shorter string is followed by a zero byte and zeros.
+    // Or ending at the first NUL character, as a TerminationChar of 00, both
+    // ways: a shorter string is followed by a NUL and zeros.
     let r = "string-fixed-padding:strip-nul";
     if let Some(got) = in_python(&doc, r, script) {
         assert_eq!(got, ["'AB'", "b'AB\\x00\\x00'", "b'ABCD'"]);

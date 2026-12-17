@@ -243,3 +243,42 @@ fn strip_nul_ends_at_the_first_zero_both_ways() {
     );
     assert!(encoded(&m, Datum::Str("SAFEMODE!")).is_err());
 }
+
+/// A mission whose parameter X is a string of a fixed size in a
+/// character set, with neither a terminator nor a size tag.
+///
+/// # Arguments
+///
+/// * `charset` - The StringDataEncoding's encoding attribute.
+/// * `bits`    - The fixed size.
+///
+/// # Returns
+///
+/// The document.
+fn fixed_in(charset: &str, bits: u32) -> String {
+    typed(
+        &format!(
+            r#"<StringParameterType name="S">
+             <StringDataEncoding encoding="{charset}"><SizeInBits>
+             <Fixed><FixedValue>{bits}</FixedValue></Fixed></SizeInBits>
+             </StringDataEncoding></StringParameterType>"#
+        ),
+        "S",
+    )
+}
+
+#[test]
+fn strip_nul_ends_at_the_first_zero_code_unit() {
+    // A zero byte that is half of a UTF-16 code unit, or a quarter of a
+    // UTF-32 one, ends nothing: a rule that stopped at the first zero
+    // byte would give both strings empty.
+    let r = "string-fixed-padding:strip-nul";
+    let m = runtime(&fixed_in("UTF-16BE", 48), r);
+    let packet = b"\x00\x41\x20\xac\x00\x00";
+    assert_eq!(decoded(&m, packet), text("A\u{20ac}"));
+    assert_eq!(encoded(&m, Datum::Str("A\u{20ac}")), Ok(packet.to_vec()));
+    let m = runtime(&fixed_in("UTF-32BE", 64), r);
+    let packet = b"\x00\x00\x03\xa9\x00\x00\x00\x00";
+    assert_eq!(decoded(&m, packet), text("\u{3a9}"));
+    assert_eq!(encoded(&m, Datum::Str("\u{3a9}")), Ok(packet.to_vec()));
+}

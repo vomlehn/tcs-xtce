@@ -3488,8 +3488,9 @@ Strings
      as the Green Book (4.3.2.2.5.5.4) says: decoding keeps every byte of
      the field, zeros too, and encoding fails with ``OutOfRange`` for a
      shorter string; under ``string-fixed-padding:strip-nul`` it ends at
-     its first zero byte, and a shorter one is written followed by a zero
-     byte and zeros. Under either, a longer one fails with ``TooLong``. A
+     its first NUL character, a zero code unit of its character set (two
+     bytes in UTF-16, four in UTF-32), and a shorter one is written
+     followed by a NUL character and zeros. Under either, a longer one fails with ``TooLong``. A
      boolean's two strings must fill the field, since decoding must give
      one of them back;
    * a fixed size with a leading size tag;
@@ -9105,9 +9106,12 @@ Alarms, algorithms and names
     Description: the string is its whole field, zero bytes too, and
     encoding fails with ``OutOfRange`` for a string that doesn't fill the
     field. Under ``string-fixed-padding:strip-nul`` it ends at its first
-    zero byte, as the schema's default ``TerminationChar`` would make it,
-    or at the field's end, and a shorter string is written followed by a
-    zero byte and zeros to the field's end. Each reading acts the same in
+    NUL character, a zero code unit of its character set, as the schema's
+    default ``TerminationChar`` would make it, or at the field's end, and
+    a shorter string is written followed by a NUL character and zeros to
+    the field's end. A zero byte that is part of a code unit ends nothing:
+    the UTF-16BE field ``00 41 20 ac 00 00`` holds ``A€``, and the
+    UTF-32BE field ``00 00 03 a9 00 00 00 00`` holds ``Ω``. Each reading acts the same in
     both directions: tcs-xtce 0 decoded the whole field, as
     ``keep-padding`` does, but wrote a shorter string followed by zeros,
     as ``strip-nul`` does; ``string-fixed-padding:tcsxtce-0`` and
@@ -11280,7 +11284,7 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A fixed-size string with neither a ``TerminationChar`` nor a
        ``LeadingSize`` is refused as unsupported, as XTCE doesn't say
-       whether it ends at a zero byte (`contradictory 73`_).
+       whether it ends at a NUL character (`contradictory 73`_).
    * -
      - ``keep-padding``
      - The string is its whole field, zero bytes too, as the Element
@@ -11290,9 +11294,11 @@ The issues, each with its resolutions, the default first:
        tcs-xtce 0 wrote a shorter string followed by zeros.
    * -
      - ``strip-nul``
-     - It ends at its first zero byte, or at the field's end, as the
-       schema's default ``TerminationChar``, ``00``, would make it; a
-       shorter string is written followed by a zero byte and zeros to the
+     - It ends at its first NUL character, a zero code unit of its
+       character set (one byte in UTF-8 and the single-byte sets, two in
+       UTF-16, four in UTF-32), or at the field's end, as the schema's
+       default ``TerminationChar``, ``00``, would make it; a shorter
+       string is written followed by a NUL character and zeros to the
        field's end.
    * - ``string-size-includes``
      - ``reject``
