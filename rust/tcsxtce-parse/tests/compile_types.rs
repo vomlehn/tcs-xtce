@@ -1590,6 +1590,71 @@ fn an_expired_leap_seconds_list_is_warned_of() {
     assert!(m.warnings.is_empty(), "{:?}", m.warnings);
 }
 
+/// A relative time type whose initial value is a duration.
+///
+/// # Arguments
+///
+/// * `d` - The duration.
+///
+/// # Returns
+///
+/// The document.
+fn relative_initial(d: &str) -> String {
+    xtce::typed(
+        &format!(
+            r#"<RelativeTimeParameterType name="R" initialValue="{d}">
+            <Encoding units="seconds"><FloatDataEncoding sizeInBits="64"/>
+            </Encoding></RelativeTimeParameterType>"#
+        ),
+        "R",
+    )
+}
+
+#[test]
+fn duration_seconds_too_large_for_a_double_are_refused() {
+    // An xs:duration's seconds are an xs:decimal, which is exact and has
+    // no infinity; written with 400 digits they are beyond any double,
+    // and were read as an infinity.
+    let big = format!("1{}", "0".repeat(400));
+    for secs in [big.clone(), format!("{big}.5"), format!("{big}.")] {
+        let d = format!("PT{secs}S");
+        let why = invalid(&relative_initial(&d));
+        assert!(
+            why.contains(&format!("the seconds of duration '{d}' is '{secs}'"))
+                && why.contains("too large to hold as a 64-bit float"),
+            "{why}"
+        );
+        let neg = format!("-{d}");
+        let why = invalid(&relative_initial(&neg));
+        assert!(why.contains("too large to hold as a 64-bit float"), "{why}");
+    }
+    // Ordinary seconds still read, the largest a double holds among them.
+    let max = format!("{:.0}", f64::MAX);
+    for (d, want) in [
+        ("PT1.5S", 1.5),
+        ("PT.25S", 0.25),
+        ("PT5.S", 5.0),
+        ("-PT1M2.5S", -62.5),
+        (&format!("PT{max}S"), f64::MAX),
+    ] {
+        let m = compile(&relative_initial(d));
+        assert_eq!(field_vt(&m, 0).initial, Some(Lit::Float(want)), "{d}");
+    }
+}
+
+#[test]
+fn a_long_fraction_of_a_second_reads() {
+    // A time's fraction of a second is less than one however many digits
+    // it has, so it is never too large for a double.
+    let long = format!(".5{}1", "0".repeat(400));
+    let m = compile(&tai_initial(&format!("2020-01-01T00:00:00{long}Z")));
+    let short = compile(&tai_initial("2020-01-01T00:00:00.5Z"));
+    assert_eq!(t_initial(&m), t_initial(&short));
+    let d = format!("PT0{long}S");
+    let m = compile(&relative_initial(&d));
+    assert_eq!(field_vt(&m, 0).initial, Some(Lit::Float(0.5)));
+}
+
 #[test]
 fn the_published_list_is_the_built_in_table() {
     // tests/leap-seconds.list is the IERS's, as published through
