@@ -60,8 +60,9 @@ methods that encode them to the bytes that go on the wire and decode
 them from those bytes. It presently generates code for C/C++, Rust and
 Python 3.
 
-The key use of XTCE here is to define data structures that programs
-written in different languages can exchange. The code generated for
+The key use of XTCE here is to define the layout of data that programs
+written in different languages exchange; tcs-xtce defines the data
+structures that hold it in each language. The code generated for
 each language writes exactly the same bytes, and reads the bytes any of
 the others wrote. The packets are bit-packed: each field takes the bits
 its encoding gives, and nothing more, so they are much smaller than the
@@ -111,7 +112,7 @@ byte-identical output. The test suite checks this on every build.
 Exchanging data between programs
 --------------------------------
 
-An XTCE document defines data structures once, for every language. The
+An XTCE document defines a data layout once, for every language. The
 packet codecs generated from it are interchangeable: a packet that the
 Rust code encodes, the C, C++ or Python code decodes to the same values,
 and encoding those values again gives the same bytes. The ``to-from``

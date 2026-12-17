@@ -1,5 +1,6 @@
-/* Serializes and deserializes the SimpleString structure described by
- * simple_string.xtce, using the code tcs-xtce generated into simple_string.h.
+/* Serializes and deserializes the SimpleString structure, which tcs-xtce
+ * generated into simple_string.h for the layout simple_string.xtce
+ * describes.
  *
  * The same file is built as C and as C++; both, and the Rust and Python
  * versions of this program, print identical output.
