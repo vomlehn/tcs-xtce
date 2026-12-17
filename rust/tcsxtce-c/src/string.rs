@@ -40,6 +40,15 @@ pub struct xtce_pk_string_spec<'a> {
     /// Whether a size tag of more than a byte, least significant bit
     /// first, has its 8-bit groups combined least significant first.
     pub tag_little: bool,
+    /// Whether the size tag counts the string's bits rather than its
+    /// bytes.
+    pub tag_counts_bits: bool,
+    /// Whether a fixed size with neither a terminator nor a size tag must
+    /// be filled: encoding refuses a shorter string.
+    pub must_fill: bool,
+    /// Whether a terminator always follows the string, even one that
+    /// fills a fixed size.
+    pub always_terminated: bool,
 }
 
 impl<'a> xtce_pk_string_spec<'a> {
@@ -70,6 +79,9 @@ impl<'a> xtce_pk_string_spec<'a> {
             size_tag_bits: self.size_tag_bits,
             tag_little: self.tag_little,
             charset: string::charset(self.charset, FIELD)?,
+            tag_counts_bits: self.tag_counts_bits,
+            must_fill: self.must_fill,
+            always_terminated: self.always_terminated,
         })
     }
 }
@@ -157,6 +169,9 @@ pub fn xtce_pk_string_spec_sized<'a>(
         size_tag_bits: spec.size_tag_bits,
         charset: spec.charset,
         tag_little: spec.tag_little,
+        tag_counts_bits: spec.tag_counts_bits,
+        must_fill: spec.must_fill,
+        always_terminated: spec.always_terminated,
     }
 }
 

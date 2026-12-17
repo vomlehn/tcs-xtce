@@ -1,0 +1,197 @@
+//! Checks the readings of what a string's size tag counts
+//! (`size-tag-unit`), whether a string's sizes count its size tag and
+//! terminator (`string-size-includes`), both undefined 12, and what a
+//! fixed-size string with neither a terminator nor a size tag holds
+//! (`string-fixed-padding`, contradictory 73): each default refusal, and
+//! each other reading's effect on the run-time codec, decoding and
+//! encoding alike.
+
+mod xtce;
+
+use tcsxtce_parse::dynxtce::Datum;
+use xtce::{assert_rejected, decoded, encoded, resolved, runtime, typed};
+
+/// A mission whose parameter X is a US-ASCII string with the encoding's
+/// size given.
+///
+/// # Arguments
+///
+/// * `size` - The StringDataEncoding's size element, SizeInBits or
+///            Variable, whole.
+///
+/// # Returns
+///
+/// The document.
+fn ascii(size: &str) -> String {
+    typed(
+        &format!(
+            r#"<StringParameterType name="S">
+             <StringDataEncoding encoding="US-ASCII">{size}
+             </StringDataEncoding></StringParameterType>"#
+        ),
+        "S",
+    )
+}
+
+/// A string as the run-time codec decodes it.
+///
+/// # Arguments
+///
+/// * `s` - The string.
+///
+/// # Returns
+///
+/// Its Debug form, as [`decoded`] gives it.
+fn text(s: &str) -> Result<String, &'static str> {
+    Ok(format!("{:?}", Datum::Str(s)))
+}
+
+/// A variable string of at most 64 bits after an 8-bit size tag.
+const TAGGED: &str = r#"<Variable maxSizeInBits="64">
+    <LeadingSize sizeInBitsOfSizeTag="8"/></Variable>"#;
+
+#[test]
+fn a_size_tag_is_rejected_by_default_in_us_ascii_too() {
+    // Bytes and bits give different tags in every character set; tcs-xtce
+    // once took a tag in US-ASCII under reject, encoding SAFE as 04 53 41
+    // 46 45.
+    let text = ascii(TAGGED);
+    assert_rejected(&text, "size-tag-unit:reject");
+    let got = resolved(&text, "size-tag-unit:reject").unwrap_err();
+    assert!(got.contains("bytes, bits"), "{got}");
+    assert!(got.contains("undefined 12"), "{got}");
+}
+
+#[test]
+fn a_size_tag_counts_bytes_or_bits() {
+    let text = ascii(TAGGED);
+    let m = runtime(&text, "size-tag-unit:bytes");
+    let packet = b"\x04SAFE";
+    assert_eq!(encoded(&m, Datum::Str("SAFE")), Ok(packet.to_vec()));
+    assert_eq!(decoded(&m, packet), self::text("SAFE"));
+    let m = runtime(&text, "size-tag-unit:bits");
+    let packet = b"\x20SAFE";
+    assert_eq!(encoded(&m, Datum::Str("SAFE")), Ok(packet.to_vec()));
+    assert_eq!(decoded(&m, packet), self::text("SAFE"));
+    // 33 bits aren't whole bytes; 72 are more than the string's 64.
+    assert_eq!(decoded(&m, b"\x21SAFEX"), Err("InvalidValue"));
+    assert_eq!(decoded(&m, b"\x48SAFEMODE!"), Err("TooLong"));
+    // A tag of 8 bits counts at most 255 bits, 31 bytes.
+    let wide = ascii(
+        r#"<Variable maxSizeInBits="512">
+        <LeadingSize sizeInBitsOfSizeTag="8"/></Variable>"#,
+    );
+    let m = runtime(&wide, "size-tag-unit:bits");
+    assert!(encoded(&m, Datum::Str(&"A".repeat(31))).is_ok());
+    assert!(encoded(&m, Datum::Str(&"A".repeat(32))).is_err());
+}
+
+#[test]
+fn a_size_counts_the_tag_in_or_apart() {
+    // The conformance suite's string-size-includes: four characters fit
+    // 32 bits only where the 16-bit tag is counted apart.
+    let text = ascii(
+        r#"<Variable maxSizeInBits="32">
+        <LeadingSize sizeInBitsOfSizeTag="16"/></Variable>"#,
+    );
+    let m = runtime(&text, "string-size-includes:counted-in");
+    assert!(encoded(&m, Datum::Str("ABCD")).is_err());
+    assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"\0\x02AB".to_vec()));
+    let m = runtime(&text, "string-size-includes:counted-apart");
+    let packet = b"\0\x04ABCD";
+    assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(packet.to_vec()));
+    assert_eq!(decoded(&m, packet), self::text("ABCD"));
+    assert!(encoded(&m, Datum::Str("ABCDE")).is_err());
+    let r = "string-size-includes:counted-apart,size-tag-unit:bits";
+    let m = runtime(&text, r);
+    assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"\0\x20ABCD".to_vec()));
+    // A fixed size with a tag: the tag, then 32 bits of characters.
+    let fixed = ascii(
+        r#"<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+        <LeadingSize sizeInBitsOfSizeTag="8"/></SizeInBits>"#,
+    );
+    let m = runtime(&fixed, "string-size-includes:counted-apart");
+    assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"\x02AB\0\0".to_vec()));
+    assert_eq!(decoded(&m, b"\x04ABCD"), self::text("ABCD"));
+}
+
+#[test]
+fn a_size_counts_the_terminator_in_or_apart() {
+    let fixed = ascii(
+        r#"<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+        <TerminationChar>00</TerminationChar></SizeInBits>"#,
+    );
+    // Counted in: four characters fill the field, with no terminator.
+    let m = runtime(&fixed, "string-size-includes:counted-in");
+    assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"ABCD".to_vec()));
+    assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"AB\0\0".to_vec()));
+    // Counted apart: the terminator always follows the characters, in a
+    // byte of its own beyond their 32 bits.
+    let m = runtime(&fixed, "string-size-includes:counted-apart");
+    assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"ABCD\0".to_vec()));
+    assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"AB\0\0\0".to_vec()));
+    assert!(encoded(&m, Datum::Str("ABCDE")).is_err());
+    assert_eq!(decoded(&m, b"ABCD\0"), text("ABCD"));
+    assert_eq!(decoded(&m, b"AB\0\0\0"), text("AB"));
+    assert_eq!(decoded(&m, b"ABCDE"), Err("TooLong"));
+    // A variable string: at most 32 bits of characters, then the
+    // terminator.
+    let variable = ascii(
+        r#"<Variable maxSizeInBits="32">
+        <TerminationChar>00</TerminationChar></Variable>"#,
+    );
+    let m = runtime(&variable, "string-size-includes:counted-in");
+    assert!(encoded(&m, Datum::Str("ABCD")).is_err());
+    let m = runtime(&variable, "string-size-includes:counted-apart");
+    assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"ABCD\0".to_vec()));
+    assert_eq!(decoded(&m, b"ABCD\0"), text("ABCD"));
+    assert!(encoded(&m, Datum::Str("ABCDE")).is_err());
+}
+
+/// An 8-byte fixed-size string with neither a terminator nor a size tag,
+/// as the conformance suite's string-fixed-padding test has it.
+const PADDED: &str = r#"<SizeInBits><Fixed><FixedValue>64</FixedValue>
+    </Fixed></SizeInBits>"#;
+
+#[test]
+fn a_fixed_string_without_a_terminator_is_rejected_by_default() {
+    let text = ascii(PADDED);
+    assert_rejected(&text, "string-fixed-padding:reject");
+    let got = resolved(&text, "string-fixed-padding:reject").unwrap_err();
+    assert!(got.contains("keep-padding, strip-nul"), "{got}");
+    assert!(got.contains("contradictory 73"), "{got}");
+}
+
+#[test]
+fn keep_padding_is_the_whole_field_both_ways() {
+    // Decoding keeps the zero bytes, and so encoding refuses a value that
+    // doesn't fill the field rather than padding it: tcs-xtce once
+    // decoded as keep-padding but encoded SAFE followed by zeros.
+    let m = runtime(&ascii(PADDED), "string-fixed-padding:keep-padding");
+    let short = b"SAFE\0\0\0\0";
+    assert_eq!(decoded(&m, short), text("SAFE\0\0\0\0"));
+    assert_eq!(encoded(&m, Datum::Str("SAFE\0\0\0\0")), Ok(short.to_vec()));
+    let got = encoded(&m, Datum::Str("SAFE")).unwrap_err();
+    assert!(got.starts_with("pack: "), "{got}");
+    assert_eq!(decoded(&m, b"SAFEMODE"), text("SAFEMODE"));
+    assert_eq!(
+        encoded(&m, Datum::Str("SAFEMODE")),
+        Ok(b"SAFEMODE".to_vec())
+    );
+    assert!(encoded(&m, Datum::Str("SAFEMODE!")).is_err());
+}
+
+#[test]
+fn strip_nul_ends_at_the_first_zero_both_ways() {
+    let m = runtime(&ascii(PADDED), "string-fixed-padding:strip-nul");
+    let short = b"SAFE\0\0\0\0";
+    assert_eq!(decoded(&m, short), text("SAFE"));
+    assert_eq!(encoded(&m, Datum::Str("SAFE")), Ok(short.to_vec()));
+    assert_eq!(decoded(&m, b"SAFE\0ODE"), text("SAFE"));
+    assert_eq!(decoded(&m, b"SAFEMODE"), text("SAFEMODE"));
+    assert_eq!(
+        encoded(&m, Datum::Str("SAFEMODE")),
+        Ok(b"SAFEMODE".to_vec())
+    );
+    assert!(encoded(&m, Datum::Str("SAFEMODE!")).is_err());
+}

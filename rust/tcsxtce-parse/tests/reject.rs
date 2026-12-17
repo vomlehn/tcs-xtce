@@ -83,18 +83,22 @@ fn fixed_string_rejects_a_string_with_no_end_marked() {
     assert_rejects_types(
         &fixed(""),
         &fixed("<TerminationChar>00</TerminationChar>"),
-        "fixed-string:reject",
+        "string-fixed-padding:reject",
     );
 }
 
 #[test]
-fn size_tag_unit_rejects_a_tag_where_characters_may_be_wider() {
-    // Bytes or characters, which differ where a character may take more
-    // than one byte (undefined 12).
-    for wide in ["UTF-8", "UTF-16BE", "UTF-32"] {
+fn size_tag_unit_rejects_a_tag_in_every_character_set() {
+    // Bytes or bits, which give different tags in every character set,
+    // US-ASCII's too (undefined 12); tcs-xtce once took a tag in a
+    // character set of a byte a character under reject.
+    let fixed = r#"<StringParameterType name="T"><StringDataEncoding
+        encoding="US-ASCII"><SizeInBits><Fixed><FixedValue>32</FixedValue>
+        </Fixed></SizeInBits></StringDataEncoding></StringParameterType>"#;
+    for cs in ["US-ASCII", "ISO-8859-1", "UTF-8", "UTF-16BE", "UTF-32"] {
         assert_rejects_types(
-            &string_t(&format!(r#"encoding="{wide}""#)),
-            &string_t(r#"encoding="ISO-8859-1""#),
+            &string_t(&format!(r#"encoding="{cs}""#)),
+            fixed,
             "size-tag-unit:reject",
         );
     }

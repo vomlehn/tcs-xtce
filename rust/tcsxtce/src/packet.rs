@@ -5423,6 +5423,21 @@ pub struct StringSpec<'a> {
     pub tag_little: bool,
     /// The character set.
     pub charset: Charset,
+    /// Whether the size tag counts the string's bits rather than its
+    /// bytes (`--resolve-open size-tag-unit:bits`); a tag that isn't whole
+    /// bytes is then refused with [`PacketError::InvalidValue`].
+    pub tag_counts_bits: bool,
+    /// Whether a fixed size with neither a terminator nor a size tag must
+    /// be filled: encoding refuses a shorter string with
+    /// [`PacketError::OutOfRange`] rather than following it with zeros
+    /// (`--resolve-open string-fixed-padding:keep-padding`).
+    pub must_fill: bool,
+    /// Whether the terminator of a fixed-size string always follows it,
+    /// so that the string never fills the field: its size counts the
+    /// characters alone, the terminator taking bits of its own
+    /// (`--resolve-open string-size-includes:counted-apart`). Decoding
+    /// a field with no terminator fails with [`PacketError::TooLong`].
+    pub always_terminated: bool,
 }
 
 impl<'a> StringSpec<'a> {
@@ -5683,8 +5698,12 @@ fn read_wire<S: ByteSink>(
     match (spec.fixed_bits, spec.terminator) {
         (Some(bits), Some(term)) => {
             r.bytes_into(bits / 8, b, field)?;
-            if let Some(i) = find_unit(b.bytes(), term, unit) {
-                b.truncate(i);
+            match find_unit(b.bytes(), term, unit) {
+                Some(i) => b.truncate(i),
+                None if spec.always_terminated => {
+                    return Err(PacketError::TooLong { field });
+                }
+                None => {}
             }
         }
         (Some(bits), None) if tag == 0 => {
@@ -5692,7 +5711,11 @@ fn read_wire<S: ByteSink>(
             r.bytes_into(bits / 8, b, field)?;
         }
         (Some(bits), None) => {
-            let n = r.tag_ordered(tag, spec.tag_little, field)?;
+            let n = tag_bytes(
+                spec,
+                r.tag_ordered(tag, spec.tag_little, field)?,
+                field,
+            )?;
             if !fits(n, tag, bits) {
                 return Err(PacketError::TooLong { field });
             }
@@ -5701,7 +5724,11 @@ fn read_wire<S: ByteSink>(
         }
         (None, Some(term)) => read_terminated(r, spec, term, b, field)?,
         (None, None) => {
-            let n = r.tag_ordered(tag, spec.tag_little, field)?;
+            let n = tag_bytes(
+                spec,
+                r.tag_ordered(tag, spec.tag_little, field)?,
+                field,
+            )?;
             if !fits(n, tag, spec.max_bits) {
                 return Err(PacketError::TooLong { field });
             }
@@ -5709,6 +5736,31 @@ fn read_wire<S: ByteSink>(
         }
     }
     Ok(())
+}
+
+/// Gives the bytes a string's size tag counts.
+///
+/// # Arguments
+///
+/// * `spec`  - The string's layout.
+/// * `n`     - The tag's value.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The bytes: `n`, or `n` / 8 where the tag counts bits.
+///
+/// # Errors
+///
+/// `InvalidValue` where the tag counts bits and `n` isn't whole bytes.
+fn tag_bytes(spec: &StringSpec, n: u64, field: &'static str) -> Result<u64> {
+    if !spec.tag_counts_bits {
+        return Ok(n);
+    }
+    if !n.is_multiple_of(8) {
+        return Err(PacketError::InvalidValue { field });
+    }
+    Ok(n / 8)
 }
 
 /// Reads the content of a variable-size string that a terminator ends, a
@@ -6201,10 +6253,11 @@ pub fn wire_bytes(
 /// # Errors
 ///
 /// `InvalidString` if the character set can't hold a character of `s`
-/// or `s` contains the terminator; `TooLong` if it does not fit in the
-/// field or its size tag (a fixed size with neither a terminator nor a
-/// size tag is the whole field: a shorter string is followed by zeros,
-/// as Yamcs writes it); `BadSize` for a terminator longer than
+/// or `s` contains the terminator; `OutOfRange` if it doesn't fill a
+/// field that [`StringSpec::must_fill`] says it must; `TooLong` if it
+/// does not fit in the field or its size tag (a shorter string in a
+/// fixed field it needn't fill is followed by zeros); `BadSize` for a
+/// terminator longer than
 /// [`MAX_TERMINATOR`]; and `NoSpace` if the writer's buffer can't hold
 /// it.
 pub fn write_string<S: Sink>(
@@ -6226,6 +6279,9 @@ pub fn write_string<S: Sink>(
             if len > room {
                 return Err(too_long);
             }
+            if spec.must_fill && len < room {
+                return Err(PacketError::OutOfRange { field });
+            }
             write_wire(w, cs, s, field)?;
             w.zeros((room - len) * 8)?;
         }
@@ -6236,11 +6292,12 @@ pub fn write_string<S: Sink>(
             let room = fixed.unwrap_or(spec.max_bits) / 8;
             // A fixed-size string may fill its field; otherwise the
             // terminator follows it.
-            let need = if fixed.is_some() && len == room {
-                room
-            } else {
-                len + term.len()
-            };
+            let need =
+                if fixed.is_some() && len == room && !spec.always_terminated {
+                    room
+                } else {
+                    len + term.len()
+                };
             if need > room {
                 return Err(too_long);
             }
@@ -6255,12 +6312,19 @@ pub fn write_string<S: Sink>(
         (fixed, None) => {
             let room = fixed.unwrap_or(spec.max_bits);
             let bits = len.checked_mul(8).and_then(|b| b.checked_add(tag));
-            if bits.is_none_or(|b| b > room)
-                || len as u64 > mask(spec.size_tag_bits)
-            {
+            let count = if spec.tag_counts_bits {
+                (len as u64).checked_mul(8)
+            } else {
+                Some(len as u64)
+            };
+            let Some(count) = count.filter(|c| *c <= mask(spec.size_tag_bits))
+            else {
+                return Err(too_long);
+            };
+            if bits.is_none_or(|b| b > room) {
                 return Err(too_long);
             }
-            w.tag_ordered(spec.size_tag_bits, spec.tag_little, len as u64)?;
+            w.tag_ordered(spec.size_tag_bits, spec.tag_little, count)?;
             write_wire(w, cs, s, field)?;
             if let Some(bits) = fixed {
                 w.zeros(bits - tag - len * 8)?;
@@ -8485,6 +8549,9 @@ mod tests {
             terminator: None,
             size_tag_bits: 72,
             tag_little: false,
+            tag_counts_bits: false,
+            must_fill: false,
+            always_terminated: false,
             charset: Charset::Utf8,
         };
         let mut r = BitReader::new(&data);
@@ -8507,6 +8574,9 @@ mod tests {
             terminator: None,
             size_tag_bits: 32,
             tag_little: false,
+            tag_counts_bits: false,
+            must_fill: false,
+            always_terminated: false,
             charset: Charset::Utf8,
         };
         assert_eq!(

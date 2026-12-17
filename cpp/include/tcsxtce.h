@@ -2912,6 +2912,15 @@ typedef struct xtce_pk_string_spec {
 	/* Whether a size tag of more than a byte, least significant bit
 	 * first, has its 8-bit groups combined least significant first. */
 	bool tag_little;
+	/* Whether the size tag counts the string's bits rather than its
+	 * bytes. */
+	bool tag_counts_bits;
+	/* Whether a fixed size with neither a terminator nor a size tag must
+	 * be filled: encoding refuses a shorter string. */
+	bool must_fill;
+	/* Whether a terminator always follows the string, even one that
+	 * fills a fixed size. */
+	bool always_terminated;
 } xtce_pk_string_spec;
 
 /** Makes the spec of a string whose size another field gives.

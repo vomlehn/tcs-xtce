@@ -1091,7 +1091,8 @@ fn requires_messages_show_floats_and_text() {
     let doc = SHOWN.replace("@T@", std::str::from_utf8(OK).unwrap());
     let m = read_with(
         &doc,
-        "fixed-string:field,included-assignment:checked,repeat-count:count-all",
+        "string-fixed-padding:keep-padding,included-assignment:checked,\
+         repeat-count:count-all",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();

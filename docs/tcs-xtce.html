@@ -3017,7 +3017,10 @@ such an integer either (<a class="reference external" href="xtce-issues.html#und
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-partial:right-aligned</span></tt>); a size another
 value gives is in whole bytes. A string held as binary data must be
 whole bytes: one that isn't is refused as unsupported, as its text
-would start with part of a byte.</dd>
+would start with part of a byte. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">string-size-includes:counted-apart</span></tt>, a string whose size another value
+gives must have a size tag of whole bytes, as that size is used in
+whole bytes; one that doesn't is refused as unsupported.</dd>
 <dt>Initial values</dt>
 <dd><p class="first">Fitting an <tt class="docutils literal">initialValue</tt> to a size or count another value gives
 (<a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>, <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>,
@@ -3614,24 +3617,27 @@ layouts are:</p>
 ending at it or at the end of the field (an empty
 <tt class="docutils literal">TerminationChar</tt> is <tt class="docutils literal">00</tt>, the schema's default);</li>
 <li>a fixed size with neither a <tt class="docutils literal">TerminationChar</tt> nor a
-<tt class="docutils literal">LeadingSize</tt>, which, as the Green Book (4.3.2.2.5.5.4) says, is
-the size of the string itself: decoding keeps every byte of the
-field, zeros too. XTCE doesn't say how a shorter string is
-encoded, so encoding does as Yamcs does: the string, then zeros
-to the end of the field, which decoding then keeps; a longer one
-fails with <tt class="docutils literal">TooLong</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero-terminated</span></tt>
-ends such a string at its first zero byte instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
-issues: --resolve-open</a>). A boolean's two strings must fill the
-field, since decoding must give one of them back;</li>
+<tt class="docutils literal">LeadingSize</tt>, which XTCE's documents read two ways
+(<a class="reference internal" href="#reading-contradictory-73">reading-contradictory-73</a>): under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">string-fixed-padding:keep-padding</span></tt> the string is the whole field,
+as the Green Book (4.3.2.2.5.5.4) says: decoding keeps every byte of
+the field, zeros too, and encoding fails with <tt class="docutils literal">OutOfRange</tt> for a
+shorter string; under <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> it ends at
+its first zero byte, and a shorter one is written followed by a zero
+byte and zeros. Under either, a longer one fails with <tt class="docutils literal">TooLong</tt>. A
+boolean's two strings must fill the field, since decoding must give
+one of them back;</li>
 <li>a fixed size with a leading size tag;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
 <li>either of these within a size that another field gives
 (<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>).</li>
 </ul>
-<p>Sizes must be whole code units. A size tag counts bytes, and the tag
-and terminator count in the string's sizes, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">size-tag-unit:bytes</span></tt> and <tt class="docutils literal"><span class="pre">string-size-includes:counted-in</span></tt> (see
+<p>Sizes must be whole code units. A size tag counts bytes under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt> and bits under
+<tt class="docutils literal"><span class="pre">size-tag-unit:bits</span></tt>, and the tag and terminator count in the
+string's sizes under <tt class="docutils literal"><span class="pre">string-size-includes:counted-in</span></tt>, or beyond
+them under <tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt> (see
 <a class="reference internal" href="#reading-undefined-12">reading-undefined-12</a>). The
 termination character may be several bytes (<tt class="docutils literal">0D0A</tt>, say), found
 only where a code unit starts; it must be a whole number of code
@@ -5926,15 +5932,17 @@ string contents&quot; without a unit, and its <tt class="docutils literal">Fixed
 terminator (XTCE 1.3 schema, <tt class="docutils literal">SizeInBitsType</tt>, lines 4232 and 4245;
 <tt class="docutils literal">VariableStringType</tt>, line 4330); nor does the Element Description
 (660.1-G-2, 4.3.2.2.5.5.4 and 4.3.2.2.5.5.6, pp. 4-28 and 4-29).</p>
-<p><em>What a size tag counts.</em> Bytes and characters agree in
-<tt class="docutils literal"><span class="pre">US-ASCII</span></tt>, <tt class="docutils literal"><span class="pre">ISO-8859-1</span></tt> and <tt class="docutils literal"><span class="pre">Windows-1252</span></tt>, whose characters
-are a byte each. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>,
+<p><em>What a size tag counts.</em> Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>,
 tcs-xtce 0's reading, tcs-xtce's own, the tag counts the bytes of the
-string, a byte order mark's among them. A tag that counts characters
-may be offered later. By default tcs-xtce refuses a string with a
-<tt class="docutils literal">LeadingSize</tt> in <tt class="docutils literal"><span class="pre">UTF-8</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32</span></tt>, in either
-byte order, as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:reject</span></tt>);
-<tt class="docutils literal"><span class="pre">size-tag-unit:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">bytes</tt>.</p>
+string, a byte order mark's among them; under <tt class="docutils literal"><span class="pre">size-tag-unit:bits</span></tt>
+it counts the string's bits, a byte order mark's among them, and
+decoding fails with <tt class="docutils literal">InvalidValue</tt> where they aren't whole bytes.
+The two differ in every character set, <tt class="docutils literal"><span class="pre">US-ASCII</span></tt>'s too: <tt class="docutils literal">SAFE</tt>
+has a tag of 4 under one and 32 under the other. A tag that counts
+characters may be offered later. By default tcs-xtce refuses a string
+with a <tt class="docutils literal">LeadingSize</tt>, in any character set, as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:reject</span></tt>); <tt class="docutils literal"><span class="pre">size-tag-unit:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">bytes</tt>.</p>
 <p><em>What a string's sizes include.</em> Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">string-size-includes:counted-in</span></tt>, tcs-xtce 0's reading, tcs-xtce's own,
 the size tag and the terminator are inside the fixed size, inside
@@ -5945,7 +5953,17 @@ with a <tt class="docutils literal">LeadingSize</tt> or a <tt class="docutils li
 has a fixed size or a <tt class="docutils literal">maxSizeInBits</tt> that may or may not count it;
 a fixed string with neither fills its size, whichever the reading.
 <tt class="docutils literal"><span class="pre">string-size-includes:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
-<tt class="docutils literal"><span class="pre">counted-in</span></tt>.</p>
+<tt class="docutils literal"><span class="pre">counted-in</span></tt>. Under <tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt>, those
+sizes count the characters alone, and the size tag and the terminator
+take bits of their own beyond them: the tag just before the
+characters, the terminator just after them. A <tt class="docutils literal"><span class="pre">US-ASCII</span></tt> string
+with <tt class="docutils literal"><span class="pre">maxSizeInBits=&quot;32&quot;</span></tt> and a 16-bit tag then holds four
+characters in 48 bits, where under <tt class="docutils literal"><span class="pre">counted-in</span></tt> it holds two in 32.
+A fixed-size string's terminator follows it even where it fills its
+size, and decoding fails with <tt class="docutils literal">TooLong</tt> where the field holds
+none; a size another value gives has the tag's or the terminator's
+bits added to it, and is refused as unsupported with a tag that isn't
+whole bytes, a limitation of tcs-xtce's own (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). tcs-xtce: an integer boolean is true for any raw
@@ -8732,14 +8750,21 @@ of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">change-rate-span
 parameter type may share a name.</p>
 </li>
 <li><p id="reading-contradictory-73"><strong>A fixed string with neither a terminator nor a size tag</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). tcs-xtce follows the Element Description: the
-string is its whole field, zeros too, and a shorter one is written
-followed by zeros; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero-terminated</span></tt> ends it
-at its first zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">fixed-string:field</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-string:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). By default tcs-xtce refuses such a string as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-fixed-padding:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">string-fixed-padding:keep-padding</span></tt> it follows the Element
+Description: the string is its whole field, zero bytes too, and
+encoding fails with <tt class="docutils literal">OutOfRange</tt> for a string that doesn't fill the
+field. Under <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> it ends at its first
+zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would make it,
+or at the field's end, and a shorter string is written followed by a
+zero byte and zeros to the field's end. Each reading acts the same in
+both directions: tcs-xtce 0 decoded the whole field, as
+<tt class="docutils literal"><span class="pre">keep-padding</span></tt> does, but wrote a shorter string followed by zeros,
+as <tt class="docutils literal"><span class="pre">strip-nul</span></tt> does; <tt class="docutils literal"><span class="pre">string-fixed-padding:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal"><span class="pre">keep-padding</span></tt>. The issue was named
+<tt class="docutils literal"><span class="pre">fixed-string</span></tt>, its readings <tt class="docutils literal">field</tt> and <tt class="docutils literal"><span class="pre">zero-terminated</span></tt>,
+before tcs-xtce 1.0.</p>
 </li>
 </ol>
 <ol class="arabic" start="82">
@@ -8836,8 +8861,8 @@ XTCE is clarified. <tt class="docutils literal"><span class="pre">all:tcsxtce-&l
 version had; issues added later keep their defaults, and a later item
 for an issue overrides it, as in <tt class="docutils literal"><span class="pre">all:tcsxtce-0,overlap:reject</span></tt>.
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives the defaults of every version before 1.0, which
-read some issues another way by default; 1.0 made <tt class="docutils literal">reject</tt> every
-issue's default, and the table below notes each issue whose default
+read some issues another way by default; 1.0 made <tt class="docutils literal">reject</tt> the
+default of every issue that has one, and the table below notes each issue whose default
 differed before it. <tt class="docutils literal"><span class="pre">tcsxtce-1</span></tt> gives 1.0's defaults. Only a major
 version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
@@ -9947,25 +9972,6 @@ issue (<a class="reference external" href="xtce-issues.html#ambiguous-17">ambigu
 <td>An algorithm is known by its name; its <tt class="docutils literal">ExternalAlgorithmSet</tt>
 is ignored.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">fixed-string</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
-<tt class="docutils literal">LeadingSize</tt> is rejected.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">field</tt></td>
-<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
-<tt class="docutils literal">LeadingSize</tt> is its whole field, zeros too, as the Element Description
-(4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser read it; a shorter
-string is written followed by zeros, as Yamcs writes it (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory
-73</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">zero-terminated</span></tt></td>
-<td>It ends at its first zero byte, as the schema's default
-<tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
-is written followed by a zero.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">fixed-value-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">FixedValueEntry</tt> is refused as unsupported, as XTCE doesn't say
@@ -10826,14 +10832,21 @@ unsupported. Source: the schema's <tt class="docutils literal">DataEncodingType<
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-tag-unit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A string with a <tt class="docutils literal">LeadingSize</tt> in <tt class="docutils literal"><span class="pre">UTF-8</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16</span></tt> or
-<tt class="docutils literal"><span class="pre">UTF-32</span></tt>, whose characters may take more than one byte, is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
+<td>A string with a <tt class="docutils literal">LeadingSize</tt>, in any character set, is refused
+as unsupported, as a tag counting bytes and one counting bits differ
+in every one (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">bytes</tt></td>
-<td>The size tag counts bytes. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+<td>The size tag counts the string's bytes, those of a byte order mark
+among them. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">bits</tt></td>
+<td>The size tag counts the string's bits, those of a byte order mark
+among them; decoding fails with <tt class="docutils literal">InvalidValue</tt> where it isn't
+whole bytes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10924,6 +10937,27 @@ follows) each give one code unit of the string's character set, so
 row must be text in that set; <tt class="docutils literal">\u</tt> with four hexadecimal digits
 and <tt class="docutils literal">\U</tt> with eight give a character.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">string-fixed-padding</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
+<tt class="docutils literal">LeadingSize</tt> is refused as unsupported, as XTCE doesn't say
+whether it ends at a zero byte (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">keep-padding</span></tt></td>
+<td>The string is its whole field, zero bytes too, as the Element
+Description (4.3.2.2.5.5.4) says, and as Yamcs and
+space_packet_parser read it; encoding refuses a string that doesn't
+fill the field with <tt class="docutils literal">OutOfRange</tt>. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, though
+tcs-xtce 0 wrote a shorter string followed by zeros.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">strip-nul</span></tt></td>
+<td>It ends at its first zero byte, or at the field's end, as the
+schema's default <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it; a
+shorter string is written followed by a zero byte and zeros to the
+field's end.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-size-includes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string with a <tt class="docutils literal">LeadingSize</tt> or a <tt class="docutils literal">TerminationChar</tt> is refused
@@ -10935,6 +10969,13 @@ them or not (<a class="reference external" href="xtce-issues.html#undefined-12">
 <td>The size tag and the terminator count in the fixed size, in
 <tt class="docutils literal">maxSizeInBits</tt> and in a size another value gives. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">counted-apart</span></tt></td>
+<td>Those sizes count the characters alone: the size tag takes bits of
+its own just before them, and the terminator just after them, a
+fixed-size string's terminator following it even where it fills
+its size.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-sizes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

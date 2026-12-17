@@ -3740,6 +3740,7 @@ impl Compiler<'_> {
             },
             _ => None,
         };
+        let bits_tag = self.resolve.is("size-tag-unit", "bits");
         let new =
             |fixed_bits, max_bits, terminator, size_tag_bits, dyn_| StringEnc {
                 fixed_bits,
@@ -3750,7 +3751,14 @@ impl Compiler<'_> {
                 charset: cs.clone(),
                 lsb: false,
                 tag_little: false,
+                tag_counts_bits: bits_tag && size_tag_bits.is_some(),
+                must_fill: false,
+                always_terminated: false,
             };
+        // Under string-size-includes:counted-apart the sizes count the
+        // characters alone, the size tag and the terminator taking bits of
+        // their own beyond them (undefined 12).
+        let apart = self.resolve.is("string-size-includes", "counted-apart");
         if let Some(f) = fixed {
             let bits = size(f.fixed.fixed_value, "string", where_)?;
             if bits % (8 * unit) != 0 {
@@ -3787,33 +3795,44 @@ impl Compiler<'_> {
                     .size_in_bits_of_size_tag
                     .filter(|t| *t != 0)
                     .unwrap_or(16);
-                return Ok(new(
-                    Some(bits),
-                    bits,
-                    None,
-                    Some(size_tag(tag, bits, where_)?),
-                    None,
-                ));
+                let tag =
+                    size_tag(tag, if apart { tag } else { bits }, where_)?;
+                let whole = if apart { bits + tag } else { bits };
+                return Ok(new(Some(whole), whole, None, Some(tag), None));
             }
-            // Without a TerminationChar the string is the whole field
-            // (Green Book 4.3.2.2.5.5.4), unless --resolve-open
-            // fixed-string:zero-terminated ends it at a zero byte, as the
-            // schema's default TerminationChar, 00, would.
-            let t = match f.termination_char.as_deref() {
-                None if self.resolve.is("fixed-string", "reject") => {
-                    return rejected(
-                        "fixed-string",
+            // Without a TerminationChar the string is the whole field, as
+            // the Element Description says (4.3.2.2.5.5.4), or ends at a
+            // zero byte, as the schema's default TerminationChar, 00,
+            // would (contradictory 73).
+            let Some(tc) = f.termination_char.as_deref() else {
+                return match self.resolve.get("string-fixed-padding") {
+                    "keep-padding" => Ok(StringEnc {
+                        must_fill: true,
+                        ..new(Some(bits), bits, None, None, None)
+                    }),
+                    "strip-nul" => {
+                        let t = term(None, &cs, where_)?;
+                        Ok(new(Some(bits), bits, Some(t), None, None))
+                    }
+                    _ => rejected(
+                        "string-fixed-padding",
                         where_,
                         "a fixed-size string has neither a TerminationChar \
                          nor a LeadingSize, so one reading makes it its \
-                         whole field and another ends it at a zero byte \
-                         (contradictory 73)",
-                    );
-                }
-                None if self.resolve.is("fixed-string", "field") => None,
-                tc => Some(term(tc, &cs, where_)?),
+                         whole field, zero bytes too, and another ends it at \
+                         its first zero byte (contradictory 73)",
+                    ),
+                };
             };
-            return Ok(new(Some(bits), bits, t, None, None));
+            let t = term(Some(tc), &cs, where_)?;
+            if apart {
+                let whole = bits + 8 * t.len() as i64;
+                return Ok(StringEnc {
+                    always_terminated: true,
+                    ..new(Some(whole), whole, Some(t), None, None)
+                });
+            }
+            return Ok(new(Some(bits), bits, Some(t), None, None));
         }
         // A Variable size.
         let (max_size, dyn_choice, leading, term_char): (
@@ -3932,11 +3951,23 @@ impl Compiler<'_> {
                 .size_in_bits_of_size_tag
                 .filter(|t| *t != 0)
                 .unwrap_or(16);
-            let tag = size_tag(tag, mx, where_)?;
-            return Ok(new(None, mx, None, Some(tag), dyn_));
+            let tag = size_tag(tag, if apart { tag } else { mx }, where_)?;
+            if !apart {
+                return Ok(new(None, mx, None, Some(tag), dyn_));
+            }
+            let dyn_ = apart_size(dyn_, tag, where_)?;
+            return Ok(new(None, mx + tag, None, Some(tag), dyn_));
         }
         let t = term(term_char, &cs, where_)?;
-        Ok(new(None, mx, Some(t), None, dyn_))
+        if !apart {
+            return Ok(new(None, mx, Some(t), None, dyn_));
+        }
+        let bits = 8 * t.len() as i64;
+        let dyn_ = apart_size(dyn_, bits, where_)?;
+        Ok(StringEnc {
+            always_terminated: true,
+            ..new(None, mx + bits, Some(t), None, dyn_)
+        })
     }
 
     /// Refuses a string whose sizes the readings of undefined 12 take
@@ -3964,22 +3995,19 @@ impl Compiler<'_> {
         ends: Option<&str>,
         where_: &str,
     ) -> Result<()> {
-        // UTF-8, UTF-16 and UTF-32 have characters of more than one byte;
-        // US-ASCII, ISO-8859-1 and Windows-1252 don't.
-        let wide = cs.starts_with("UTF");
+        // A tag counting bytes and one counting bits differ in every
+        // character set, US-ASCII's too.
         let base = cs.split('/').next().unwrap_or(cs);
         if ends == Some("LeadingSize")
-            && wide
             && self.resolve.is("size-tag-unit", "reject")
         {
             return rejected(
                 "size-tag-unit",
                 where_,
                 &format!(
-                    "a LeadingSize string of {base}, whose characters may \
-                     take more than one byte each, and XTCE doesn't say \
-                     whether its size tag counts bytes or characters \
-                     (undefined 12)"
+                    "a LeadingSize string of {base}, and XTCE doesn't say \
+                     whether its size tag counts the string's bytes or its \
+                     bits (undefined 12)"
                 ),
             );
         }
@@ -4935,6 +4963,46 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
         table: Some((path.clone(), l)),
         ..DynSize::default()
     }
+}
+
+/// Counts a string's size tag or terminator in the size another value
+/// gives it, which under `--resolve-open string-size-includes:counted-apart`
+/// counts the characters alone.
+///
+/// # Arguments
+///
+/// * `dyn_`   - The size another value gives, if any.
+/// * `bits`   - The bits of the size tag or the terminator.
+/// * `where_` - What the string belongs to, for error messages.
+///
+/// # Returns
+///
+/// The size, with `bits` added to its LinearAdjustment's intercept, so
+/// that it gives the whole field.
+///
+/// # Errors
+///
+/// Unsupported, if `bits` isn't whole bytes, as a size another value
+/// gives is used in whole bytes.
+fn apart_size(
+    dyn_: Option<DynSize>,
+    bits: i64,
+    where_: &str,
+) -> Result<Option<DynSize>> {
+    let Some(mut d) = dyn_ else {
+        return Ok(None);
+    };
+    if bits % 8 != 0 {
+        return unsupported(format!(
+            "{where_}: a string whose size another value gives, with a \
+             {bits}-bit size tag, under --resolve-open \
+             string-size-includes:counted-apart; tcs-xtce lays out such a \
+             string only with a tag of whole bytes, a limitation of its own \
+             (see Limitations in the manual): make the tag whole bytes"
+        ));
+    }
+    d.intercept += bits as f64;
+    Ok(Some(d))
 }
 
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it

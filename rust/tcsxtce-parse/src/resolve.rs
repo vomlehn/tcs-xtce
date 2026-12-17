@@ -434,11 +434,6 @@ pub const ISSUES: [Issue; 170] = [
     issue("enum-order", &["reject", "first-value"]),
     issue("enum-overlap", &["reject", "first"]),
     issue("external-algorithms", &["reject", "name"]),
-    was(
-        "fixed-string",
-        &["reject", "field", "zero-terminated"],
-        &["field"],
-    ),
     // Whether decoding checks a FixedValueEntry (undefined 10): refused,
     // or not checked, as tcs-xtce 0 read it, or a packet whose bits
     // differ from the value refused with InvalidValue.
@@ -738,10 +733,10 @@ pub const ISSUES: [Issue; 170] = [
         &["reject", "most-significant-first", "as-declared"],
         &["most-significant-first"],
     ),
-    // What a string's size tag counts (undefined 12): refused where its
-    // character set has characters of more than one byte, or bytes, as
-    // tcs-xtce 0 read it.
-    was("size-tag-unit", &["reject", "bytes"], &["bytes"]),
+    // What a string's size tag counts (undefined 12): refused in any
+    // character set, as the readings give different tags in each; the
+    // string's bytes, as tcs-xtce 0 read it; or its bits.
+    was("size-tag-unit", &["reject", "bytes", "bits"], &["bytes"]),
     // A size or count from a value that isn't an integer (undefined 71):
     // refused, or taken when it is a whole number, decoding and encoding
     // failing with BadSize otherwise.
@@ -767,13 +762,27 @@ pub const ISSUES: [Issue; 170] = [
     // tag's as an integer, as tcs-xtce 0 read it.
     was("string-bit-order", &["reject", "per-byte"], &["per-byte"]),
     issue("string-escapes", &["reject", "full-escapes"]),
+    // A fixed-size string with neither a TerminationChar nor a LeadingSize
+    // (contradictory 73): refused; its whole field, zero bytes too, the
+    // encoding of a value that doesn't fill it refused; or ended at its
+    // first zero byte, a shorter value written followed by a zero byte and
+    // zeros. tcs-xtce 0 decoded the whole field but wrote a shorter value
+    // followed by zeros; tcsxtce-0 gives keep-padding, which decodes as it
+    // did.
+    was(
+        "string-fixed-padding",
+        &["reject", "keep-padding", "strip-nul"],
+        &["keep-padding"],
+    ),
     // Whether a string's sizes count its size tag or terminator
-    // (undefined 12): refused where a string has either, or counted inside
+    // (undefined 12): refused where a string has either; counted inside
     // its fixed size, maxSizeInBits and the size another value gives, as
-    // tcs-xtce 0 read it.
+    // tcs-xtce 0 read it; or counted apart, those sizes counting the
+    // characters alone, the size tag just before them and the terminator
+    // just after them.
     was(
         "string-size-includes",
-        &["reject", "counted-in"],
+        &["reject", "counted-in", "counted-apart"],
         &["counted-in"],
     ),
     was(
@@ -1920,7 +1929,6 @@ mod tests {
         ("crc-direction", "cancel"),
         ("derived-match", "first"),
         ("enum-number", "label-first"),
-        ("fixed-string", "field"),
         ("fixed-value-check", "ignore"),
         ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
@@ -1951,6 +1959,7 @@ mod tests {
         ("spline-order", "per-segment"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
+        ("string-fixed-padding", "keep-padding"),
         ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),

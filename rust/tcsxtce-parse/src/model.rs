@@ -1061,6 +1061,17 @@ pub struct StringEnc {
     /// whole bytes and `bit-order-scope:whole-value` one that is, rather
     /// than most significant first.
     pub tag_little: bool,
+    /// Whether the size tag counts the string's bits rather than its bytes
+    /// (`--resolve-open size-tag-unit:bits`).
+    pub tag_counts_bits: bool,
+    /// Whether a fixed size with neither a terminator nor a size tag is
+    /// the value whole, so that encoding refuses a shorter one
+    /// (`--resolve-open string-fixed-padding:keep-padding`).
+    pub must_fill: bool,
+    /// Whether a terminator always follows the characters, even where
+    /// they fill the size given, which counts them alone
+    /// (`--resolve-open string-size-includes:counted-apart`).
+    pub always_terminated: bool,
 }
 value_record!(
     StringEnc,
@@ -1073,7 +1084,10 @@ value_record!(
         dyn_ as "dyn",
         charset,
         lsb,
-        tag_little
+        tag_little,
+        tag_counts_bits,
+        must_fill,
+        always_terminated
     ]
 );
 
