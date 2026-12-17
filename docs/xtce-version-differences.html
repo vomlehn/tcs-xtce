@@ -535,14 +535,7 @@ other than '.', '/', ':', brackets and space; every non-empty 1.1 name is
 still valid, an empty one is not.</p>
 <p>Open: 1.1's pattern accepts an empty name, which 1.2 refuses; 1.1 gives no
 meaning to an item whose name is empty, and nothing can refer to it.</p>
-<ul class="simple">
-<li>refuse-empty: refuse an empty name, naming the element</li>
-<li>accept-unreferenceable: accept the item with an empty name and refuse any
-reference that would need to name it</li>
-</ul>
-<p>Recommended: refuse-empty, the restrictive default: an empty name is almost
-certainly an authoring slip, and accept-unreferenceable can be offered as an
-option.</p>
+<p>Decided: decision 30: refused, with no other reading. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-025"><strong>1112-025</strong> <tt class="docutils literal"><span class="pre">.../CustomAlgorithm/&#64;priority</span></tt> (in
 <tt class="docutils literal">InputOutputTriggerAlgorithmType</tt>); 1.1 line 1566, 1.2 line 2494.</p>
@@ -551,13 +544,7 @@ option.</p>
 <p>Open: A 1.1 priority outside the 32-bit range is valid there and has no
 1.2/1.3 form; nothing says whether only the relative order of priorities
 matters.</p>
-<ul class="simple">
-<li>refuse-out-of-range: refuse a priority outside 32-bit range</li>
-<li>keep-wide: hold the priority in a wider integer in the model, keeping its
-order against other algorithms</li>
-</ul>
-<p>Recommended: refuse-out-of-range as the default, since such values are
-implausible in practice, with keep-wide as an option.</p>
+<p>Decided: decision 40: refused, with no other reading. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-026"><strong>1112-026</strong> <tt class="docutils literal"><span class="pre">.../CustomAlgorithm/&#64;priority</span></tt> (in
 <tt class="docutils literal">InputOutputTriggerAlgorithmType</tt>); 1.1 line 1566, 1.2 line 2494.</p>
@@ -573,9 +560,8 @@ priority number, as 1.2 is commonly read</li>
 <li>highest-number-first: a larger number is more urgent and runs first</li>
 <li>unordered: priority is ignored and the order is unspecified</li>
 </ul>
-<p>Recommended: lowest-number-first, since it is 1.2's and 1.3's evident intent
-and 1.1 gives no contrary sign; tcs-xtce does not schedule algorithms today,
-so this affects only a processor built on it.</p>
+<p>Decided: decision 41: an open point, reject by default, offering
+lowest-number-first. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-046"><strong>1112-046</strong> <tt class="docutils literal"><span class="pre">.../CustomAlgorithm/TriggerSet</span></tt> (in <tt class="docutils literal">TriggerSetType</tt>); 1.1
 line 1632, 1.2 line 2614.</p>
@@ -591,9 +577,8 @@ limit, as 1.2 says</li>
 <li>period-in-seconds: at most one evaluation every triggerRate seconds</li>
 <li>zero-refused: refuse triggerRate 0 in a 1.1 document</li>
 </ul>
-<p>Recommended: max-per-second, since it agrees with 1.1's default of 1 under
-either reading and is what 1.2 and 1.3 state; tcs-xtce does not run
-triggers, so it bears only on a processor.</p>
+<p>Decided: decision 42: an open point, reject by default, offering
+max-per-second, 0 meaning no limit. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-049"><strong>1112-049</strong> <tt class="docutils literal"><span class="pre">.../TriggerSet/&#64;triggerRate</span></tt> (in <tt class="docutils literal">TriggerSetType</tt>); 1.1
 line 1657, 1.2 line 2640.</p>
@@ -609,9 +594,8 @@ limit, as 1.2 says</li>
 <li>period-in-seconds: at most one evaluation every triggerRate seconds</li>
 <li>zero-refused: refuse triggerRate 0 in a 1.1 document</li>
 </ul>
-<p>Recommended: max-per-second, since it agrees with 1.1's default of 1 under
-either reading and is what 1.2 and 1.3 state; tcs-xtce does not run
-triggers, so it bears only on a processor.</p>
+<p>Decided: decision 42: an open point, reject by default, offering
+max-per-second, 0 meaning no limit. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-054"><strong>1112-054</strong> <tt class="docutils literal"><span class="pre">.../TriggerSet/OnParameterUpdateTrigger</span></tt> (in
 <tt class="docutils literal">OnParameterUpdateTriggerType</tt>); 1.1 line 1637, 1.2 line 2619.</p>
@@ -626,9 +610,8 @@ repeats the same value.</p>
 <li>on-value-change: run it only when the new value differs from the previous
 one</li>
 </ul>
-<p>Recommended: on-every-update, as the element's name and 1.2/1.3 say and 1.1
-shows no intent to compare values; tcs-xtce does not run triggers, so it
-bears only on a processor.</p>
+<p>Decided: decision 43: an open point, reject by default, offering
+on-every-update. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-069"><strong>1112-069</strong> <tt class="docutils literal"><span class="pre">.../MathOperation/Operator</span></tt>; 1.1 line 2734, 1.2 line 2726.</p>
 <p>1.2 adds many operators; more importantly 1.1's annotation says
@@ -668,8 +651,8 @@ circular inside a calibrator.</p>
 <li>calibrated: the operand is the engineering value, as 1.3's Derivation
 wording says</li>
 </ul>
-<p>Recommended: Use tcs-xtce's existing reading of ambiguous 5 for 1.1 too,
-since 1.1 adds no information that would separate the versions.</p>
+<p>Decided: decision 44: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>.</p>
 </li>
 <li><p id="v1112-072"><strong>1112-072</strong> <tt class="docutils literal"><span class="pre">.../MathOperation/ThisParameterOperand</span></tt>; 1.1 line 2724, 1.2
@@ -680,15 +663,7 @@ only, where 1.1 says only 'the value of this parameter'.</p>
 <p>Open: 1.1 gives no meaning to content inside the element, and does not say
 whether the value meant is raw or calibrated (in a calibrator the raw is the
 only sensible input; in an algorithm either could be meant).</p>
-<ul class="simple">
-<li>refuse-content: refuse a 1.1 ThisParameterOperand with content</li>
-<li>ignore-content: accept it and ignore the content with a warning</li>
-<li>value-as-ambiguous-5: give the operand the value tcs-xtce's reading of
-ambiguous 5 gives</li>
-</ul>
-<p>Recommended: refuse-content by default (ignore-content as an option), and
-read the value by the existing ambiguous 5 reading, since 1.1 is no more
-specific than 1.2/1.3.</p>
+<p>Decided: decision 38: refused, with no other reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>.</p>
 </li>
 <li><p id="v1112-094"><strong>1112-094</strong> <tt class="docutils literal"><span class="pre">.../ErrorDetectCorrect/CRC</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.1 line
@@ -857,11 +832,8 @@ identity, since the two plausible readings give very different sizes.</p>
 <p>1.2 says 128-bit floats are valid only for IEEE754_1985 and IEEE754; 1.1
 allows MILSTD_1750A at 128 bits with no layout for it.</p>
 <p>Open: A 1.1 MILSTD_1750A value of 128 bits has no layout in any document.</p>
-<ul class="simple">
-<li>refuse: reject the pair, as 1.2 and 1.3 do</li>
-</ul>
-<p>Recommended: refuse, the only reading, as tcs-xtce does for other
-format/size pairs without a layout under contradictory 6.</p>
+<p>Decided: decision 18: refused, with no other reading. (the user,
+2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>.</p>
 </li>
 <li><p id="v1112-150"><strong>1112-150</strong> <tt class="docutils literal"><span class="pre">.../FloatDataEncoding/&#64;sizeInBits=64</span></tt> (in
@@ -871,13 +843,8 @@ IBM; 1.1 allows MILSTD_1750A at 64 bits, though that standard's extended
 format is 48 bits.</p>
 <p>Open: A 1.1 MILSTD_1750A value of 64 bits may be the 48-bit extended
 format held in 64 bits (placement unsaid) or simply invalid.</p>
-<ul class="simple">
-<li>refuse: reject the pair, as 1.2 and 1.3 do</li>
-<li>extended-in-64: decode the 48-bit 1750A extended format from a stated
-part of the 64 bits</li>
-</ul>
-<p>Recommended: refuse, since nothing says where the 48 bits lie; offer
-extended-in-64 only if a real document needs it.</p>
+<p>Decided: decision 18: refused, with no other reading. (the user,
+2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>.</p>
 </li>
 <li><p id="v1112-179"><strong>1112-179</strong> <tt class="docutils literal"><span class="pre">.../SplineCalibrator/&#64;extrapolate</span></tt> (in
@@ -892,8 +859,8 @@ points is without it, is unsaid in 1.1 and only partly said in 1.2/1.3.</p>
 <li>refuse-outside: without extrapolate, a raw value outside the points has
 no calibrated value</li>
 </ul>
-<p>Recommended: Use tcs-xtce's existing reading of incomplete 8 for 1.1 too,
-since 1.1 says nothing different.</p>
+<p>Decided: decision 45: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>.</p>
 </li>
 <li><p id="v1112-181"><strong>1112-181</strong> <tt class="docutils literal"><span class="pre">.../SplineCalibrator/&#64;order</span></tt> (in <tt class="docutils literal">SplineCalibratorType</tt>);
@@ -909,8 +876,8 @@ neighboring points</li>
 <li>least-squares-fit: order n is a least-squares fit over the points</li>
 <li>piecewise-spline: order n is a true spline of that degree</li>
 </ul>
-<p>Recommended: Use tcs-xtce's existing reading of ambiguous 6 for 1.1, since
-1.1 gives no description that differs from 1.2's.</p>
+<p>Decided: decision 45: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>.</p>
 </li>
 <li><p id="v1112-187"><strong>1112-187</strong> <tt class="docutils literal"><span class="pre">.../SplinePoint/&#64;order</span></tt> (in <tt class="docutils literal">SplinePointType</tt>); 1.1 line
@@ -926,8 +893,8 @@ neighboring points</li>
 <li>least-squares-fit: order n is a least-squares fit over the points</li>
 <li>piecewise-spline: order n is a true spline of that degree</li>
 </ul>
-<p>Recommended: Use tcs-xtce's existing reading of ambiguous 6 for 1.1, since
-1.1 gives no description that differs from 1.2's.</p>
+<p>Decided: decision 45: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>.</p>
 </li>
 <li><p id="v1112-200"><strong>1112-200</strong> <tt class="docutils literal"><span class="pre">.../StringDataEncoding/&#64;encoding</span></tt> (in
@@ -983,9 +950,8 @@ still allow them and the Element Description says they are allowed.</p>
 <li>allow-array-members: accept array member types and decode them as an
 array in place</li>
 </ul>
-<p>Recommended: Use whatever tcs-xtce already does for contradictory 77, since
-a 1.1 document is at least as entitled to array members as a 1.3 one (1.1
-plainly allowed them).</p>
+<p>Decided: decision 46: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>.</p>
 </li>
 <li><p id="v1112-268"><strong>1112-268</strong> <tt class="docutils literal"><span class="pre">.../Condition/Value</span></tt>; 1.1 line 2389, 1.2 line 1395.</p>
@@ -1004,9 +970,10 @@ text describes</li>
 <li>truncate: cut an out-of-range integer to the parameter's bit size as
 1.1's comparison text says</li>
 </ul>
-<p>Recommended: Reuse the readings tcs-xtce has for contradictory 46 (radix
-prefixes) and contradictory 11 (truncation vs refusal), applied to 1.1
-documents with the same defaults.</p>
+<p>Decided: decision 47: older documents use the existing open point named
+under Related issue, with its readings. For a 1.1 document the radix-prefix
+and truncate readings are offered too, where 1.1's text says so. (the user,
+2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>.</p>
 </li>
 <li><p id="v1112-278"><strong>1112-278</strong> <tt class="docutils literal"><span class="pre">.../Comparison/&#64;value</span></tt> (in <tt class="docutils literal">ArgumentComparisonType</tt>); 1.1
@@ -1025,9 +992,10 @@ type's range</li>
 <li>truncate: keep only the low bits that fit the parameter's size, as 1.1
 states</li>
 </ul>
-<p>Recommended: For a 1.1 document, offer accept-radix-prefix and truncate as
-the readings that match 1.1's plain text, keeping tcs-xtce's existing
-defaults for contradictory 46 and contradictory 11.</p>
+<p>Decided: decision 47: older documents use the existing open point named
+under Related issue, with its readings. For a 1.1 document the radix-prefix
+and truncate readings are offered too, where 1.1's text says so. (the user,
+2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>.</p>
 </li>
 <li><p id="v1112-307"><strong>1112-307</strong> <tt class="docutils literal"><span class="pre">.../EnumeratedArgumentType/EnumerationList</span></tt> (in
@@ -1067,63 +1035,6 @@ converter's current choice)</li>
 <p>Recommended: intersect, which follows 1.1's own annotation; union
 contradicts it.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>.</p>
-</li>
-<li><p id="v1112-323"><strong>1112-323</strong> <tt class="docutils literal"><span class="pre">.../FloatArgumentType/ToString</span></tt> (in <tt class="docutils literal">ToStringType</tt>); 1.1
-line 2095, 1.2 line 3378.</p>
-<p>ToString's content shrinks from 1.1's optional descriptions plus either
-enumerations or a NumberFormat to a required NumberFormat only.</p>
-<p>Open: 1.1's ToString can map numbers or ranges to display strings
-(ValueEnumeration, RangeEnumeration); 1.2 and 1.3 keep only NumberFormat.
-This affects only how a value is shown, not decoding, encoding or checks.
-1.1's RangeEnumeration is a FloatRangeType, which has no place for the
-string it is said to map to, so it is also incomplete.</p>
-<ul class="simple">
-<li>warn-and-drop: accept and drop the mappings with a warning</li>
-<li>refuse: refuse a 1.1 ToString holding enumerations</li>
-<li>keep-in-model: keep ValueEnumeration mappings in the model for display;
-refuse RangeEnumeration, which has no label</li>
-</ul>
-<p>Recommended: warn-and-drop as the default would hide data; refuse by
-default with warn-and-drop as an option, since nothing in 1.3 can carry the
-mappings and they never change values.</p>
-</li>
-<li><p id="v1112-351"><strong>1112-351</strong> <tt class="docutils literal"><span class="pre">.../ToString/RangeEnumeration</span></tt> (in <tt class="docutils literal">ToStringType</tt>); 1.1
-line 2778.</p>
-<p>ToString's RangeEnumeration has no 1.2 place, and in 1.1 it has no field
-for the string it maps to.</p>
-<p>Open: 1.1's ToString can map numbers or ranges to display strings
-(ValueEnumeration, RangeEnumeration); 1.2 and 1.3 keep only NumberFormat.
-This affects only how a value is shown, not decoding, encoding or checks.
-1.1's RangeEnumeration is a FloatRangeType, which has no place for the
-string it is said to map to, so it is also incomplete.</p>
-<ul class="simple">
-<li>warn-and-drop: accept and drop the mappings with a warning</li>
-<li>refuse: refuse a 1.1 ToString holding enumerations</li>
-<li>keep-in-model: keep ValueEnumeration mappings in the model for display;
-refuse RangeEnumeration, which has no label</li>
-</ul>
-<p>Recommended: warn-and-drop as the default would hide data; refuse by
-default with warn-and-drop as an option, since nothing in 1.3 can carry the
-mappings and they never change values.</p>
-</li>
-<li><p id="v1112-352"><strong>1112-352</strong> <tt class="docutils literal"><span class="pre">.../ToString/ValueEnumeration</span></tt> (in <tt class="docutils literal">ToStringType</tt>); 1.1
-line 2773.</p>
-<p>ToString's ValueEnumeration (number to display string) has no 1.2 or 1.3
-place.</p>
-<p>Open: 1.1's ToString can map numbers or ranges to display strings
-(ValueEnumeration, RangeEnumeration); 1.2 and 1.3 keep only NumberFormat.
-This affects only how a value is shown, not decoding, encoding or checks.
-1.1's RangeEnumeration is a FloatRangeType, which has no place for the
-string it is said to map to, so it is also incomplete.</p>
-<ul class="simple">
-<li>warn-and-drop: accept and drop the mappings with a warning</li>
-<li>refuse: refuse a 1.1 ToString holding enumerations</li>
-<li>keep-in-model: keep ValueEnumeration mappings in the model for display;
-refuse RangeEnumeration, which has no label</li>
-</ul>
-<p>Recommended: warn-and-drop as the default would hide data; refuse by
-default with warn-and-drop as an option, since nothing in 1.3 can carry the
-mappings and they never change values.</p>
 </li>
 <li><p id="v1112-353"><strong>1112-353</strong> <tt class="docutils literal"><span class="pre">.../FloatArgumentType/ValidRange</span></tt> (in
 <tt class="docutils literal">FloatArgumentType</tt>); 1.1 line 2042.</p>
@@ -1183,8 +1094,8 @@ rule.</p>
 unchanged</li>
 <li>reject: refuse NextContainer in a 1.1 document</li>
 </ul>
-<p>Recommended: same-as-newer, because 1.1 says nothing that differs and
-contradictory 18 already offers the choices.</p>
+<p>Decided: decision 48: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>.</p>
 </li>
 <li><p id="v1112-397"><strong>1112-397</strong> <tt class="docutils literal"><span class="pre">.../ArrayParameterRefEntry/&#64;lastEntryForThisArrayInstance</span></tt>
@@ -1193,16 +1104,8 @@ contradictory 18 already offers the choices.</p>
 gives it a default of false and no meaning.</p>
 <p>Open: Nothing in 1.1 says what the flag does when true, so it is unknown
 whether dropping it changes how the entry encodes.</p>
-<ul class="simple">
-<li>refuse: refuse a 1.1 document with the attribute set to true, naming the
-option that relaxes it</li>
-<li>ignore: read true like false, the entry being an ordinary whole-array
-entry</li>
-<li>split-array: treat true as closing an array spread over several entries
-and keep that in the model</li>
-</ul>
-<p>Recommended: refuse, since no reading has support in any version's text and
-false (the default) needs no handling.</p>
+<p>Decided: decision 15: refused, with no other reading. (the user,
+2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-68">undefined 68</a>.</p>
 </li>
 <li><p id="v1112-406"><strong>1112-406</strong> <tt class="docutils literal"><span class="pre">.../ArrayParameterRefEntry/LocationInContainerInBits</span></tt> (in
@@ -1233,15 +1136,8 @@ never explains; in 1.2 the offset is in bits.</p>
 <p>Open: 1.1 does not say what offsetSizeInBits measures; the name suggests
 the offset counts units of that many bits, but it could also be the size of
 a field.</p>
-<ul class="simple">
-<li>refuse-non-default: accept the default 1 (offset in bits, as 1.2) and
-refuse any other value</li>
-<li>unit-multiplier: multiply the offset by offsetSizeInBits (a FixedValue
-scaled; a DynamicValue given a LinearAdjustment slope)</li>
-<li>ignore: drop the attribute and read the offset in bits</li>
-</ul>
-<p>Recommended: refuse-non-default, because 1 matches 1.2 exactly and any
-other value rests on a guess at undocumented meaning.</p>
+<p>Decided: decision 12: refused, with no other reading. (the user,
+2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>.</p>
 </li>
 <li><p id="v1112-453"><strong>1112-453</strong> <tt class="docutils literal"><span class="pre">.../MetaCommandSet/MetaCommand</span></tt> (in <tt class="docutils literal">MetaCommandType</tt>);
@@ -1256,8 +1152,8 @@ another container's entry list or as a base without BaseMetaCommand, since
 <li>reject: refuse such a reference, as 1.2 and 1.3's schema text</li>
 <li>allow: accept it as the Element Description's 'bad form' reading does</li>
 </ul>
-<p>Recommended: reject by default with tcs-xtce's existing contradictory 23
-option to allow, applied to 1.1 the same way.</p>
+<p>Decided: decision 49: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>.</p>
 </li>
 <li><p id="v1112-465"><strong>1112-465</strong> <tt class="docutils literal"><span class="pre">.../ArgumentAssignmentList/ArgumentAssignment</span></tt> (in
@@ -1286,8 +1182,8 @@ gives none.</p>
 readings of contradictory 10 and ambiguous 8</li>
 <li>reject: refuse values whose form 1.2 would not accept</li>
 </ul>
-<p>Recommended: xs-forms, as 1.1 states no other form, with the existing
-issues' options deciding enumeration numbers and boolean names.</p>
+<p>Decided: decision 50: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>,
 <a class="reference external" href="xtce-issues.html#ambiguous-8">ambiguous 8</a>, <a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>.</p>
 </li>
@@ -1302,8 +1198,8 @@ field, and in which byte order, since 1.1 says nothing.</p>
 then the existing undefined 10 and ambiguous 3 readings</li>
 <li>reject: refuse a binaryValue whose bit length differs from sizeInBits</li>
 </ul>
-<p>Recommended: same-as-newer, since 1.1 gives no other rule and the existing
-issues already make the remaining choices.</p>
+<p>Decided: decision 51: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>, <a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous
 3</a>.</p>
 </li>
@@ -1326,12 +1222,8 @@ the obvious reading but no version states it.</p>
 <p>sizeInBits changes from any XML integer to a long of at least 1; 1.1 allows
 0 and negative sizes without saying what they mean.</p>
 <p>Open: A 1.1 sizeInBits of 0 or less has no defined meaning.</p>
-<ul class="simple">
-<li>refuse: refuse sizes below 1</li>
-<li>zero-empty: read 0 as an entry that occupies no bits, refuse negatives</li>
-</ul>
-<p>Recommended: refuse, since a fixed value of no bits contributes nothing and
-negatives are meaningless.</p>
+<p>Decided: decision 14: refused, with no other reading. (the user,
+2026-12-17)</p>
 </li>
 <li><p id="v1112-506"><strong>1112-506</strong> <tt class="docutils literal"><span class="pre">.../MetaCommand/ContextSignificanceList</span></tt> (in
 <tt class="docutils literal">ContextSignificanceListType</tt>); 1.1 line 1047, 1.2 line 2010.</p>
@@ -1379,7 +1271,8 @@ none.</p>
 readings of contradictory 10 and ambiguous 8</li>
 <li>reject: refuse values whose form 1.2 would not accept</li>
 </ul>
-<p>Recommended: xs-forms, as for argumentValue (item 1112-469).</p>
+<p>Decided: decision 50: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>,
 <a class="reference external" href="xtce-issues.html#ambiguous-8">ambiguous 8</a>, <a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>.</p>
 </li>
@@ -1410,13 +1303,8 @@ confirms, since it differs from the 1.3 schema.</p>
 <p>Open: 1.1 put no range on a fixed percent complete, so a 1.1 value above
 100 or below 0 (or a fraction meant as 0..1) has no stated meaning, and 1.3
 refuses it.</p>
-<ul class="simple">
-<li>reject: refuse a 1.1 fixed percent complete outside 0..100</li>
-<li>clamp: take values outside 0..100 as the nearest bound</li>
-<li>accept: keep the value unrestricted</li>
-</ul>
-<p>Recommended: reject, since the element's name says percent and any other
-value has no stated meaning.</p>
+<p>Decided: decision 29: refused, with no other reading. (the user,
+2026-12-17)</p>
 </li>
 <li><p id="v1112-568"><strong>1112-568</strong> <tt class="docutils literal"><span class="pre">.../PercentComplete/FixedValue</span></tt>; 1.1 line 2436, 1.2 line
 4467.</p>
@@ -1424,12 +1312,8 @@ value has no stated meaning.</p>
 and 100.</p>
 <p>Open: 1.1 allows percentages outside 0 to 100 without saying what they
 mean.</p>
-<ul class="simple">
-<li>refuse: refuse values outside 0 to 100</li>
-<li>clamp: read them as 0 or 100</li>
-</ul>
-<p>Recommended: refuse, since a percentage of completion outside that range
-has no meaning.</p>
+<p>Decided: decision 29: refused, with no other reading. (the user,
+2026-12-17)</p>
 </li>
 <li><p id="v1112-585"><strong>1112-585</strong> <tt class="docutils literal"><span class="pre">.../Parameter/&#64;initialValue</span></tt> (in <tt class="docutils literal">ParameterType</tt>); 1.1
 line 2854, 1.2 line 1067.</p>
@@ -1493,13 +1377,8 @@ telemetry cannot be constant.</p>
 seconds by default) in 1.2.</p>
 <p>Open: A calendar date cannot be a relative time offset, so a 1.1 offset has
 no clear meaning.</p>
-<ul class="simple">
-<li>refuse: refuse a 1.1 offset, naming the option</li>
-<li>date-as-epoch-difference: read the date as a duration from some epoch</li>
-<li>ignore: drop the offset</li>
-</ul>
-<p>Recommended: refuse, since no reading of a date as an offset is supported
-by the text.</p>
+<p>Decided: decision 20: refused, with no other reading. (the user,
+2026-12-17)</p>
 </li>
 <li><p id="v1112-613"><strong>1112-613</strong> <tt class="docutils literal"><span class="pre">.../ArrayParameterType/DimensionList</span></tt> (in
 <tt class="docutils literal">ArrayParameterType</tt>); 1.2 line 853.</p>
@@ -1529,8 +1408,8 @@ wording.</p>
 <li>first-match: the first context in document order whose match holds</li>
 <li>reject-overlap: refuse documents where more than one context could apply</li>
 </ul>
-<p>Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-contradictory 82 reading.</p>
+<p>Decided: decision 52: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1112-633"><strong>1112-633</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarm/CustomAlarm</span></tt> (in <tt class="docutils literal">CustomAlarmType</tt>); 1.1
@@ -1544,8 +1423,8 @@ it raises; 1.2 says it returns a boolean.</p>
 condition holding it</li>
 <li>level: the algorithm returns a level</li>
 </ul>
-<p>Recommended: boolean, the later versions' rule, under tcs-xtce's undefined
-42 reading.</p>
+<p>Decided: decision 53: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>.</p>
 </li>
 <li><p id="v1112-655"><strong>1112-655</strong> <tt class="docutils literal"><span class="pre">.../EnumeratedParameterType/ContextAlarmList</span></tt> (in
@@ -1557,8 +1436,8 @@ order; 1.1 was silent on which context wins.</p>
 <li>first-match: the first context in document order whose match holds</li>
 <li>reject-overlap: refuse documents where more than one context could apply</li>
 </ul>
-<p>Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-contradictory 82 reading.</p>
+<p>Decided: decision 52: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1112-667"><strong>1112-667</strong> <tt class="docutils literal"><span class="pre">.../EnumerationAlarm/&#64;enumerationLabel</span></tt> (in
@@ -1598,8 +1477,8 @@ that contexts override the default.</p>
 <li>first-match: the first context in document order whose match holds</li>
 <li>reject-overlap: refuse documents where more than one context could apply</li>
 </ul>
-<p>Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-contradictory 82 reading.</p>
+<p>Decided: decision 52: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1112-681"><strong>1112-681</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarm/ChangeAlarmRanges</span></tt> (in
@@ -1615,8 +1494,8 @@ examples are signed.</p>
 <li>absolute: compare absolute change with absolute range bounds</li>
 <li>signed: compare the signed change with the ranges as written</li>
 </ul>
-<p>Recommended: follow tcs-xtce's existing contradictory 27 reading for 1.1
-documents too, since 1.1 adds no information.</p>
+<p>Decided: decision 54: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>.</p>
 </li>
 <li><p id="v1112-695"><strong>1112-695</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarm/StaticAlarmRanges</span></tt> (in
@@ -1650,8 +1529,8 @@ calibrated.</p>
 <li>calibrated: apply the 1.2 default to 1.1 documents</li>
 <li>raw: apply the range to the raw value</li>
 </ul>
-<p>Recommended: calibrated, the default every later version gives and
-tcs-xtce's contradictory 35 reading.</p>
+<p>Decided: decision 55: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>;
 <a class="reference external" href="xtce-issues.html#contradictory-34">contradictory 34</a>.</p>
 </li>
@@ -1664,8 +1543,8 @@ order; 1.1 was silent on which context wins.</p>
 <li>first-match: the first context in document order whose match holds</li>
 <li>reject-overlap: refuse documents where more than one context could apply</li>
 </ul>
-<p>Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-contradictory 82 reading.</p>
+<p>Decided: decision 52: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1112-720"><strong>1112-720</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarm/StringAlarmList</span></tt> (in
@@ -3076,6 +2955,14 @@ type's size; descriptive.</p>
 line 2490.</p>
 <p><em>Descriptive.</em> ToString's shortDescription has no 1.2 place.</p>
 </li>
+<li><p id="v1112-323"><strong>1112-323</strong> <tt class="docutils literal"><span class="pre">.../FloatArgumentType/ToString</span></tt> (in <tt class="docutils literal">ToStringType</tt>); 1.1
+line 2095, 1.2 line 3378.</p>
+<p><em>Descriptive.</em> ToString's content shrinks from 1.1's optional descriptions
+plus either enumerations or a NumberFormat to a required NumberFormat
+only.</p>
+<p>Decided: decision 39: display-only, so dropped with the note for
+descriptive items. (the user, 2026-12-17)</p>
+</li>
 <li><p id="v1112-324"><strong>1112-324</strong> <tt class="docutils literal"><span class="pre">.../ToString/AliasSet</span></tt> (in <tt class="docutils literal">ToStringType</tt>); 1.1 line
 2468.</p>
 <p><em>Descriptive.</em> ToString's AliasSet has no 1.2 place.</p>
@@ -3197,6 +3084,20 @@ NumberFormat default, and the attribute only affects display.</p>
 <tt class="docutils literal">NumberFormatType</tt>); 1.1 line 2792, 1.2 line 5068.</p>
 <p>1.2 describes positiveSuffix with no default suffix; 1.1 had none either;
 display only.</p>
+</li>
+<li><p id="v1112-351"><strong>1112-351</strong> <tt class="docutils literal"><span class="pre">.../ToString/RangeEnumeration</span></tt> (in <tt class="docutils literal">ToStringType</tt>); 1.1
+line 2778.</p>
+<p><em>Descriptive.</em> ToString's RangeEnumeration has no 1.2 place, and in 1.1 it
+has no field for the string it maps to.</p>
+<p>Decided: decision 39: display-only, so dropped with the note for
+descriptive items. (the user, 2026-12-17)</p>
+</li>
+<li><p id="v1112-352"><strong>1112-352</strong> <tt class="docutils literal"><span class="pre">.../ToString/ValueEnumeration</span></tt> (in <tt class="docutils literal">ToStringType</tt>); 1.1
+line 2773.</p>
+<p><em>Descriptive.</em> ToString's ValueEnumeration (number to display string) has
+no 1.2 or 1.3 place.</p>
+<p>Decided: decision 39: display-only, so dropped with the note for
+descriptive items. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1112-354"><strong>1112-354</strong> <tt class="docutils literal"><span class="pre">.../FloatArgumentType/ValidRangeSet</span></tt> (in
 <tt class="docutils literal">ValidFloatRangeSetType</tt>), and 1 other places; 1.1 line 923, 1.2 line
@@ -4621,16 +4522,7 @@ in 1.3.</p>
 <p>Open: 1.2 says the name is the variable the algorithm sees the value as, yet
 lets it be left out and never says how an unnamed constant reaches the
 algorithm.</p>
-<ul class="simple">
-<li>refuse: reject a Constant without constantName, naming the option that
-relaxes it</li>
-<li>answer-supplied: take the name from the answers file</li>
-<li>positional: pass unnamed constants by their position among the inputs,
-under a generated name</li>
-</ul>
-<p>Recommended: refuse by default with answer-supplied as the option, since
-only the algorithm's author knows which variable the constant binds to; a
-generated name (the converter's current guess) can bind nothing.</p>
+<p>Decided: decision 1: refused, with no other reading. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1213-022"><strong>1213-022</strong> <tt class="docutils literal"><span class="pre">.../CRC/&#64;bitsFromReference</span></tt> (in <tt class="docutils literal">CRCType</tt>), and 2 other
 places; 1.2 line 3749, 1.3 line 3960.</p>
@@ -4758,8 +4650,8 @@ first is unclear; the readings give different layouts for every count.</p>
 <li>count-all: Count is the number of appearances, as 1.3 states</li>
 <li>count-extra: Count is repeats after the first, as the Green Book says</li>
 </ul>
-<p>Recommended: Default reject, offering count-all, since 1.2's 'repeated X
-times' fits it and 1.3 and Yamcs read it so.</p>
+<p>Decided: decision 56: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>.</p>
 </li>
 <li><p id="v1213-081"><strong>1213-081</strong> <tt class="docutils literal"><span class="pre">.../RepeatEntry/Count</span></tt> (in <tt class="docutils literal">IntegerValueType</tt>); 1.2 line
@@ -4773,7 +4665,8 @@ the extra ones, and whether 0 is allowed is unsaid.</p>
 <li>count-all: Count is the number of appearances</li>
 <li>count-extra: Count is repeats after the first</li>
 </ul>
-<p>Recommended: Default reject, offering count-all, as 1.3 and Yamcs read it.</p>
+<p>Decided: decision 56: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>.</p>
 </li>
 <li><p id="v1213-082"><strong>1213-082</strong> <tt class="docutils literal"><span class="pre">.../RepeatEntry/Offset</span></tt> (in <tt class="docutils literal">IntegerValueType</tt>); 1.2 line
@@ -4788,8 +4681,8 @@ which moves every later entry.</p>
 <li>no-trailing-gap: the offset lies only between repeats, as 1.3 states</li>
 <li>trailing-gap: the offset also follows the last repeat</li>
 </ul>
-<p>Recommended: Default reject, offering no-trailing-gap, which is what 1.3
-states and tcs-xtce reads.</p>
+<p>Decided: decision 57: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>.</p>
 </li>
 <li><p id="v1213-091"><strong>1213-091</strong> <tt class="docutils literal"><span class="pre">.../ArgumentAssignment/&#64;argumentName</span></tt> (in
@@ -4798,13 +4691,7 @@ states and tcs-xtce reads.</p>
 only a name with optional indices and members in 1.3.</p>
 <p>Open: 1.2 lets an argument reference be a slash path, but arguments are not
 SpaceSystem members, so it never says what a path to an argument names.</p>
-<ul class="simple">
-<li>refuse: reject an argument reference containing a slash</li>
-<li>last-segment: use the name after the last slash if it names an argument
-of the command concerned</li>
-</ul>
-<p>Recommended: refuse, since no 1.2 text gives a path to an argument any
-meaning (the converter already refuses).</p>
+<p>Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a> (related).</p>
 </li>
 <li><p id="v1213-093"><strong>1213-093</strong> <tt class="docutils literal"><span class="pre">.../Argument/&#64;initialValue</span></tt> (in <tt class="docutils literal">ArgumentType</tt>), and 1
@@ -4829,13 +4716,7 @@ line 265.</p>
 optional indices and members in 1.3.</p>
 <p>Open: 1.2 lets an argument reference be a slash path, but arguments are not
 SpaceSystem members, so it never says what a path to an argument names.</p>
-<ul class="simple">
-<li>refuse: reject an argument reference containing a slash</li>
-<li>last-segment: use the name after the last slash if it names an argument
-of the command concerned</li>
-</ul>
-<p>Recommended: refuse, since no 1.2 text gives a path to an argument any
-meaning (the converter already refuses).</p>
+<p>Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)</p>
 </li>
 <li><p id="v1213-105"><strong>1213-105</strong> <tt class="docutils literal"><span class="pre">.../Derivation/ThisParameterOperand</span></tt>; 1.2 line 2721, 1.3
 line 5290.</p>
@@ -4849,8 +4730,8 @@ a 1.2 ParameterToSet's operand may be the target's calibrated or raw value.</p>
 <li>raw: the target's raw value, as tcs-xtce's calibrator-this:raw reads the
 calibrator case</li>
 </ul>
-<p>Recommended: Default reject, offering calibrated, since there is no
-calibrator here and 1.3 settles on it.</p>
+<p>Decided: decision 44: older documents use the existing open point named
+under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>.</p>
 </li>
 <li><p id="v1213-141"><strong>1213-141</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarmList/ContextAlarm</span></tt> (in

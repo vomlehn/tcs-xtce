@@ -156,14 +156,7 @@ Open points (category iii), 1.1-1.2
    Open: 1.1's pattern accepts an empty name, which 1.2 refuses; 1.1 gives no
    meaning to an item whose name is empty, and nothing can refer to it.
 
-   - refuse-empty: refuse an empty name, naming the element
-
-   - accept-unreferenceable: accept the item with an empty name and refuse any
-     reference that would need to name it
-
-   Recommended: refuse-empty, the restrictive default: an empty name is almost
-   certainly an authoring slip, and accept-unreferenceable can be offered as an
-   option.
+   Decided: decision 30: refused, with no other reading. (the user, 2026-12-17)
 
 2. .. _v1112-025:
 
@@ -177,13 +170,7 @@ Open points (category iii), 1.1-1.2
    1.2/1.3 form; nothing says whether only the relative order of priorities
    matters.
 
-   - refuse-out-of-range: refuse a priority outside 32-bit range
-
-   - keep-wide: hold the priority in a wider integer in the model, keeping its
-     order against other algorithms
-
-   Recommended: refuse-out-of-range as the default, since such values are
-   implausible in practice, with keep-wide as an option.
+   Decided: decision 40: refused, with no other reading. (the user, 2026-12-17)
 
 3. .. _v1112-026:
 
@@ -205,9 +192,8 @@ Open points (category iii), 1.1-1.2
 
    - unordered: priority is ignored and the order is unspecified
 
-   Recommended: lowest-number-first, since it is 1.2's and 1.3's evident intent
-   and 1.1 gives no contrary sign; tcs-xtce does not schedule algorithms today,
-   so this affects only a processor built on it.
+   Decided: decision 41: an open point, reject by default, offering
+   lowest-number-first. (the user, 2026-12-17)
 
 4. .. _v1112-046:
 
@@ -229,9 +215,8 @@ Open points (category iii), 1.1-1.2
 
    - zero-refused: refuse triggerRate 0 in a 1.1 document
 
-   Recommended: max-per-second, since it agrees with 1.1's default of 1 under
-   either reading and is what 1.2 and 1.3 state; tcs-xtce does not run
-   triggers, so it bears only on a processor.
+   Decided: decision 42: an open point, reject by default, offering
+   max-per-second, 0 meaning no limit. (the user, 2026-12-17)
 
 5. .. _v1112-049:
 
@@ -253,9 +238,8 @@ Open points (category iii), 1.1-1.2
 
    - zero-refused: refuse triggerRate 0 in a 1.1 document
 
-   Recommended: max-per-second, since it agrees with 1.1's default of 1 under
-   either reading and is what 1.2 and 1.3 state; tcs-xtce does not run
-   triggers, so it bears only on a processor.
+   Decided: decision 42: an open point, reject by default, offering
+   max-per-second, 0 meaning no limit. (the user, 2026-12-17)
 
 6. .. _v1112-054:
 
@@ -275,9 +259,8 @@ Open points (category iii), 1.1-1.2
    - on-value-change: run it only when the new value differs from the previous
      one
 
-   Recommended: on-every-update, as the element's name and 1.2/1.3 say and 1.1
-   shows no intent to compare values; tcs-xtce does not run triggers, so it
-   bears only on a processor.
+   Decided: decision 43: an open point, reject by default, offering
+   on-every-update. (the user, 2026-12-17)
 
 7. .. _v1112-069:
 
@@ -331,8 +314,8 @@ Open points (category iii), 1.1-1.2
    - calibrated: the operand is the engineering value, as 1.3's Derivation
      wording says
 
-   Recommended: Use tcs-xtce's existing reading of ambiguous 5 for 1.1 too,
-   since 1.1 adds no information that would separate the versions.
+   Decided: decision 44: older documents use the existing open point named
+   under Related issue, with its readings. (the user, 2026-12-17)
 
    Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 
@@ -349,16 +332,7 @@ Open points (category iii), 1.1-1.2
    whether the value meant is raw or calibrated (in a calibrator the raw is the
    only sensible input; in an algorithm either could be meant).
 
-   - refuse-content: refuse a 1.1 ThisParameterOperand with content
-
-   - ignore-content: accept it and ignore the content with a warning
-
-   - value-as-ambiguous-5: give the operand the value tcs-xtce's reading of
-     ambiguous 5 gives
-
-   Recommended: refuse-content by default (ignore-content as an option), and
-   read the value by the existing ambiguous 5 reading, since 1.1 is no more
-   specific than 1.2/1.3.
+   Decided: decision 38: refused, with no other reading. (the user, 2026-12-17)
 
    Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 
@@ -592,10 +566,8 @@ Open points (category iii), 1.1-1.2
 
     Open: A 1.1 MILSTD\_1750A value of 128 bits has no layout in any document.
 
-    - refuse: reject the pair, as 1.2 and 1.3 do
-
-    Recommended: refuse, the only reading, as tcs-xtce does for other
-    format/size pairs without a layout under contradictory 6.
+    Decided: decision 18: refused, with no other reading. (the user,
+    2026-12-17)
 
     Related issue: `contradictory 6 <xtce-issues.html#contradictory-6>`__.
 
@@ -611,13 +583,8 @@ Open points (category iii), 1.1-1.2
     Open: A 1.1 MILSTD\_1750A value of 64 bits may be the 48-bit extended
     format held in 64 bits (placement unsaid) or simply invalid.
 
-    - refuse: reject the pair, as 1.2 and 1.3 do
-
-    - extended-in-64: decode the 48-bit 1750A extended format from a stated
-      part of the 64 bits
-
-    Recommended: refuse, since nothing says where the 48 bits lie; offer
-    extended-in-64 only if a real document needs it.
+    Decided: decision 18: refused, with no other reading. (the user,
+    2026-12-17)
 
     Related issue: `contradictory 6 <xtce-issues.html#contradictory-6>`__.
 
@@ -638,8 +605,8 @@ Open points (category iii), 1.1-1.2
     - refuse-outside: without extrapolate, a raw value outside the points has
       no calibrated value
 
-    Recommended: Use tcs-xtce's existing reading of incomplete 8 for 1.1 too,
-    since 1.1 says nothing different.
+    Decided: decision 45: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `incomplete 8 <xtce-issues.html#incomplete-8>`__.
 
@@ -662,8 +629,8 @@ Open points (category iii), 1.1-1.2
 
     - piecewise-spline: order n is a true spline of that degree
 
-    Recommended: Use tcs-xtce's existing reading of ambiguous 6 for 1.1, since
-    1.1 gives no description that differs from 1.2's.
+    Decided: decision 45: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `ambiguous 6 <xtce-issues.html#ambiguous-6>`__.
 
@@ -686,8 +653,8 @@ Open points (category iii), 1.1-1.2
 
     - piecewise-spline: order n is a true spline of that degree
 
-    Recommended: Use tcs-xtce's existing reading of ambiguous 6 for 1.1, since
-    1.1 gives no description that differs from 1.2's.
+    Decided: decision 45: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `ambiguous 6 <xtce-issues.html#ambiguous-6>`__.
 
@@ -762,9 +729,8 @@ Open points (category iii), 1.1-1.2
     - allow-array-members: accept array member types and decode them as an
       array in place
 
-    Recommended: Use whatever tcs-xtce already does for contradictory 77, since
-    a 1.1 document is at least as entitled to array members as a 1.3 one (1.1
-    plainly allowed them).
+    Decided: decision 46: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 77 <xtce-issues.html#contradictory-77>`__.
 
@@ -790,9 +756,10 @@ Open points (category iii), 1.1-1.2
     - truncate: cut an out-of-range integer to the parameter's bit size as
       1.1's comparison text says
 
-    Recommended: Reuse the readings tcs-xtce has for contradictory 46 (radix
-    prefixes) and contradictory 11 (truncation vs refusal), applied to 1.1
-    documents with the same defaults.
+    Decided: decision 47: older documents use the existing open point named
+    under Related issue, with its readings. For a 1.1 document the radix-prefix
+    and truncate readings are offered too, where 1.1's text says so. (the user,
+    2026-12-17)
 
     Related issue: `contradictory 46 <xtce-issues.html#contradictory-46>`__.
 
@@ -818,9 +785,10 @@ Open points (category iii), 1.1-1.2
     - truncate: keep only the low bits that fit the parameter's size, as 1.1
       states
 
-    Recommended: For a 1.1 document, offer accept-radix-prefix and truncate as
-    the readings that match 1.1's plain text, keeping tcs-xtce's existing
-    defaults for contradictory 46 and contradictory 11.
+    Decided: decision 47: older documents use the existing open point named
+    under Related issue, with its readings. For a 1.1 document the radix-prefix
+    and truncate readings are offered too, where 1.1's text says so. (the user,
+    2026-12-17)
 
     Related issue: `contradictory 46 <xtce-issues.html#contradictory-46>`__.
 
@@ -874,82 +842,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
 
-31. .. _v1112-323:
-
-    **1112-323** ``.../FloatArgumentType/ToString`` (in ``ToStringType``); 1.1
-    line 2095, 1.2 line 3378.
-
-    ToString's content shrinks from 1.1's optional descriptions plus either
-    enumerations or a NumberFormat to a required NumberFormat only.
-
-    Open: 1.1's ToString can map numbers or ranges to display strings
-    (ValueEnumeration, RangeEnumeration); 1.2 and 1.3 keep only NumberFormat.
-    This affects only how a value is shown, not decoding, encoding or checks.
-    1.1's RangeEnumeration is a FloatRangeType, which has no place for the
-    string it is said to map to, so it is also incomplete.
-
-    - warn-and-drop: accept and drop the mappings with a warning
-
-    - refuse: refuse a 1.1 ToString holding enumerations
-
-    - keep-in-model: keep ValueEnumeration mappings in the model for display;
-      refuse RangeEnumeration, which has no label
-
-    Recommended: warn-and-drop as the default would hide data; refuse by
-    default with warn-and-drop as an option, since nothing in 1.3 can carry the
-    mappings and they never change values.
-
-32. .. _v1112-351:
-
-    **1112-351** ``.../ToString/RangeEnumeration`` (in ``ToStringType``); 1.1
-    line 2778.
-
-    ToString's RangeEnumeration has no 1.2 place, and in 1.1 it has no field
-    for the string it maps to.
-
-    Open: 1.1's ToString can map numbers or ranges to display strings
-    (ValueEnumeration, RangeEnumeration); 1.2 and 1.3 keep only NumberFormat.
-    This affects only how a value is shown, not decoding, encoding or checks.
-    1.1's RangeEnumeration is a FloatRangeType, which has no place for the
-    string it is said to map to, so it is also incomplete.
-
-    - warn-and-drop: accept and drop the mappings with a warning
-
-    - refuse: refuse a 1.1 ToString holding enumerations
-
-    - keep-in-model: keep ValueEnumeration mappings in the model for display;
-      refuse RangeEnumeration, which has no label
-
-    Recommended: warn-and-drop as the default would hide data; refuse by
-    default with warn-and-drop as an option, since nothing in 1.3 can carry the
-    mappings and they never change values.
-
-33. .. _v1112-352:
-
-    **1112-352** ``.../ToString/ValueEnumeration`` (in ``ToStringType``); 1.1
-    line 2773.
-
-    ToString's ValueEnumeration (number to display string) has no 1.2 or 1.3
-    place.
-
-    Open: 1.1's ToString can map numbers or ranges to display strings
-    (ValueEnumeration, RangeEnumeration); 1.2 and 1.3 keep only NumberFormat.
-    This affects only how a value is shown, not decoding, encoding or checks.
-    1.1's RangeEnumeration is a FloatRangeType, which has no place for the
-    string it is said to map to, so it is also incomplete.
-
-    - warn-and-drop: accept and drop the mappings with a warning
-
-    - refuse: refuse a 1.1 ToString holding enumerations
-
-    - keep-in-model: keep ValueEnumeration mappings in the model for display;
-      refuse RangeEnumeration, which has no label
-
-    Recommended: warn-and-drop as the default would hide data; refuse by
-    default with warn-and-drop as an option, since nothing in 1.3 can carry the
-    mappings and they never change values.
-
-34. .. _v1112-353:
+31. .. _v1112-353:
 
     **1112-353** ``.../FloatArgumentType/ValidRange`` (in
     ``FloatArgumentType``); 1.1 line 2042.
@@ -978,7 +871,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
 
-35. .. _v1112-367:
+32. .. _v1112-367:
 
     **1112-367** ``.../IntegerArgumentType/ValidRange`` (in
     ``IntegerArgumentType``); 1.1 line 2072.
@@ -1007,7 +900,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 81 <xtce-issues.html#contradictory-81>`__.
 
-36. .. _v1112-387:
+33. .. _v1112-387:
 
     **1112-387** ``.../BaseContainer/RestrictionCriteria`` (in
     ``RestrictionCriteriaType``), and 1 other places; 1.1 line 332, 1.2 line
@@ -1026,12 +919,12 @@ Open points (category iii), 1.1-1.2
 
     - reject: refuse NextContainer in a 1.1 document
 
-    Recommended: same-as-newer, because 1.1 says nothing that differs and
-    contradictory 18 already offers the choices.
+    Decided: decision 48: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 18 <xtce-issues.html#contradictory-18>`__.
 
-37. .. _v1112-397:
+34. .. _v1112-397:
 
     **1112-397** ``.../ArrayParameterRefEntry/@lastEntryForThisArrayInstance``
     (in ``ArrayParameterRefEntryType``); 1.1 line 572.
@@ -1042,21 +935,12 @@ Open points (category iii), 1.1-1.2
     Open: Nothing in 1.1 says what the flag does when true, so it is unknown
     whether dropping it changes how the entry encodes.
 
-    - refuse: refuse a 1.1 document with the attribute set to true, naming the
-      option that relaxes it
-
-    - ignore: read true like false, the entry being an ordinary whole-array
-      entry
-
-    - split-array: treat true as closing an array spread over several entries
-      and keep that in the model
-
-    Recommended: refuse, since no reading has support in any version's text and
-    false (the default) needs no handling.
+    Decided: decision 15: refused, with no other reading. (the user,
+    2026-12-17)
 
     Related issue: `undefined 68 <xtce-issues.html#undefined-68>`__.
 
-38. .. _v1112-406:
+35. .. _v1112-406:
 
     **1112-406** ``.../ArrayParameterRefEntry/LocationInContainerInBits`` (in
     ``LocationInContainerInBitsType``), and 16 other places; 1.1 line 361, 1.2
@@ -1084,7 +968,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `undefined 1 <xtce-issues.html#undefined-1>`__.
 
-39. .. _v1112-412:
+36. .. _v1112-412:
 
     **1112-412** ``.../Offset/@offsetSizeInBits`` (in ``IntegerValueType``),
     and 1 other places; 1.1 line 2930.
@@ -1096,20 +980,12 @@ Open points (category iii), 1.1-1.2
     the offset counts units of that many bits, but it could also be the size of
     a field.
 
-    - refuse-non-default: accept the default 1 (offset in bits, as 1.2) and
-      refuse any other value
-
-    - unit-multiplier: multiply the offset by offsetSizeInBits (a FixedValue
-      scaled; a DynamicValue given a LinearAdjustment slope)
-
-    - ignore: drop the attribute and read the offset in bits
-
-    Recommended: refuse-non-default, because 1 matches 1.2 exactly and any
-    other value rests on a guess at undocumented meaning.
+    Decided: decision 12: refused, with no other reading. (the user,
+    2026-12-17)
 
     Related issue: `contradictory 16 <xtce-issues.html#contradictory-16>`__.
 
-40. .. _v1112-453:
+37. .. _v1112-453:
 
     **1112-453** ``.../MetaCommandSet/MetaCommand`` (in ``MetaCommandType``);
     1.1 line 142, 1.2 line 1931.
@@ -1126,12 +1002,12 @@ Open points (category iii), 1.1-1.2
 
     - allow: accept it as the Element Description's 'bad form' reading does
 
-    Recommended: reject by default with tcs-xtce's existing contradictory 23
-    option to allow, applied to 1.1 the same way.
+    Decided: decision 49: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 23 <xtce-issues.html#contradictory-23>`__.
 
-41. .. _v1112-465:
+38. .. _v1112-465:
 
     **1112-465** ``.../ArgumentAssignmentList/ArgumentAssignment`` (in
     ``ArgumentAssignmentType``); 1.1 line 962, 1.2 line 1309.
@@ -1151,7 +1027,7 @@ Open points (category iii), 1.1-1.2
     Recommended: engineering, since arguments are supplied as engineering
     values and 1.2 only states what was meant.
 
-42. .. _v1112-469:
+39. .. _v1112-469:
 
     **1112-469** ``.../ArgumentAssignment/@argumentValue`` (in
     ``ArgumentAssignmentType``); 1.1 line 965, 1.2 line 1325.
@@ -1168,14 +1044,14 @@ Open points (category iii), 1.1-1.2
 
     - reject: refuse values whose form 1.2 would not accept
 
-    Recommended: xs-forms, as 1.1 states no other form, with the existing
-    issues' options deciding enumeration numbers and boolean names.
+    Decided: decision 50: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 10 <xtce-issues.html#contradictory-10>`__,
     `ambiguous 8 <xtce-issues.html#ambiguous-8>`__, `undefined 17
     <xtce-issues.html#undefined-17>`__.
 
-43. .. _v1112-495:
+40. .. _v1112-495:
 
     **1112-495** ``.../FixedValueEntry/@binaryValue`` (in
     ``ArgumentFixedValueEntryType``); 1.1 line 1267, 1.2 line 307.
@@ -1191,13 +1067,13 @@ Open points (category iii), 1.1-1.2
 
     - reject: refuse a binaryValue whose bit length differs from sizeInBits
 
-    Recommended: same-as-newer, since 1.1 gives no other rule and the existing
-    issues already make the remaining choices.
+    Decided: decision 51: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `undefined 10 <xtce-issues.html#undefined-10>`__, `ambiguous
     3 <xtce-issues.html#ambiguous-3>`__.
 
-44. .. _v1112-497:
+41. .. _v1112-497:
 
     **1112-497** ``.../FixedValueEntry/@sizeInBits`` (in
     ``ArgumentFixedValueEntryType``); 1.1 line 1268, 1.2 line 312.
@@ -1217,7 +1093,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `ambiguous 3 <xtce-issues.html#ambiguous-3>`__.
 
-45. .. _v1112-498:
+42. .. _v1112-498:
 
     **1112-498** ``.../FixedValueEntry/@sizeInBits`` (in
     ``ArgumentFixedValueEntryType``); 1.1 line 1268, 1.2 line 312.
@@ -1227,14 +1103,10 @@ Open points (category iii), 1.1-1.2
 
     Open: A 1.1 sizeInBits of 0 or less has no defined meaning.
 
-    - refuse: refuse sizes below 1
+    Decided: decision 14: refused, with no other reading. (the user,
+    2026-12-17)
 
-    - zero-empty: read 0 as an entry that occupies no bits, refuse negatives
-
-    Recommended: refuse, since a fixed value of no bits contributes nothing and
-    negatives are meaningless.
-
-46. .. _v1112-506:
+43. .. _v1112-506:
 
     **1112-506** ``.../MetaCommand/ContextSignificanceList`` (in
     ``ContextSignificanceListType``); 1.1 line 1047, 1.2 line 2010.
@@ -1254,7 +1126,7 @@ Open points (category iii), 1.1-1.2
     Recommended: first-match, since list order is the only order 1.1 offers and
     1.2 states it.
 
-47. .. _v1112-513:
+44. .. _v1112-513:
 
     **1112-513** ``.../Significance/@consequenceLevel`` (in
     ``SignificanceType``); 1.1 line 1408, 1.2 line 2062.
@@ -1283,7 +1155,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
-48. .. _v1112-529:
+45. .. _v1112-529:
 
     **1112-529** ``.../ParameterToSet/NewValue``; 1.1 line 1204, 1.2 line 2202.
 
@@ -1298,13 +1170,14 @@ Open points (category iii), 1.1-1.2
 
     - reject: refuse values whose form 1.2 would not accept
 
-    Recommended: xs-forms, as for argumentValue (item 1112-469).
+    Decided: decision 50: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 10 <xtce-issues.html#contradictory-10>`__,
     `ambiguous 8 <xtce-issues.html#ambiguous-8>`__, `undefined 17
     <xtce-issues.html#undefined-17>`__.
 
-49. .. _v1112-539:
+46. .. _v1112-539:
 
     **1112-539** ``.../MetaCommand/VerifierSet`` (in ``VerifierSetType``); 1.1
     line 1087, 1.2 line 2020.
@@ -1331,7 +1204,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 66 <xtce-issues.html#contradictory-66>`__.
 
-50. .. _v1112-567:
+47. .. _v1112-567:
 
     **1112-567** ``.../PercentComplete/FixedValue``; 1.1 line 2436, 1.2 line
     4467.
@@ -1343,16 +1216,10 @@ Open points (category iii), 1.1-1.2
     100 or below 0 (or a fraction meant as 0..1) has no stated meaning, and 1.3
     refuses it.
 
-    - reject: refuse a 1.1 fixed percent complete outside 0..100
+    Decided: decision 29: refused, with no other reading. (the user,
+    2026-12-17)
 
-    - clamp: take values outside 0..100 as the nearest bound
-
-    - accept: keep the value unrestricted
-
-    Recommended: reject, since the element's name says percent and any other
-    value has no stated meaning.
-
-51. .. _v1112-568:
+48. .. _v1112-568:
 
     **1112-568** ``.../PercentComplete/FixedValue``; 1.1 line 2436, 1.2 line
     4467.
@@ -1363,14 +1230,10 @@ Open points (category iii), 1.1-1.2
     Open: 1.1 allows percentages outside 0 to 100 without saying what they
     mean.
 
-    - refuse: refuse values outside 0 to 100
+    Decided: decision 29: refused, with no other reading. (the user,
+    2026-12-17)
 
-    - clamp: read them as 0 or 100
-
-    Recommended: refuse, since a percentage of completion outside that range
-    has no meaning.
-
-52. .. _v1112-585:
+49. .. _v1112-585:
 
     **1112-585** ``.../Parameter/@initialValue`` (in ``ParameterType``); 1.1
     line 2854, 1.2 line 1067.
@@ -1403,7 +1266,7 @@ Open points (category iii), 1.1-1.2
     Related issue: `undefined 23 <xtce-issues.html#undefined-23>`__;
     `contradictory 46 <xtce-issues.html#contradictory-46>`__.
 
-53. .. _v1112-592:
+50. .. _v1112-592:
 
     **1112-592** ``.../ParameterProperties/@persistence`` (in
     ``ParameterPropertiesType``); 1.2 line 1043.
@@ -1423,7 +1286,7 @@ Open points (category iii), 1.1-1.2
     Recommended: persist, the 1.3 default, reported in the conversion notes,
     since 1.1 left it to the implementation and it does not affect decoding.
 
-54. .. _v1112-593:
+51. .. _v1112-593:
 
     **1112-593** ``.../ParameterProperties/@readOnly`` (in
     ``ParameterPropertiesType``); 1.1 line 648, 1.2 line 1038.
@@ -1445,7 +1308,7 @@ Open points (category iii), 1.1-1.2
     Recommended: not-settable, since a read-only parameter that arrives in
     telemetry cannot be constant.
 
-55. .. _v1112-603:
+52. .. _v1112-603:
 
     **1112-603** ``.../TimeAssociation/@offset`` (in ``TimeAssociationType``);
     1.1 line 666, 1.2 line 1247.
@@ -1456,16 +1319,10 @@ Open points (category iii), 1.1-1.2
     Open: A calendar date cannot be a relative time offset, so a 1.1 offset has
     no clear meaning.
 
-    - refuse: refuse a 1.1 offset, naming the option
+    Decided: decision 20: refused, with no other reading. (the user,
+    2026-12-17)
 
-    - date-as-epoch-difference: read the date as a duration from some epoch
-
-    - ignore: drop the offset
-
-    Recommended: refuse, since no reading of a date as an offset is supported
-    by the text.
-
-56. .. _v1112-613:
+53. .. _v1112-613:
 
     **1112-613** ``.../ArrayParameterType/DimensionList`` (in
     ``ArrayParameterType``); 1.2 line 853.
@@ -1489,7 +1346,7 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `contradictory 58 <xtce-issues.html#contradictory-58>`__.
 
-57. .. _v1112-618:
+54. .. _v1112-618:
 
     **1112-618** ``.../BinaryParameterType/BinaryContextAlarmList`` (in
     ``BinaryContextAlarmListType``), and 1 other places; 1.1 line 786, 1.2 line
@@ -1505,12 +1362,12 @@ Open points (category iii), 1.1-1.2
 
     - reject-overlap: refuse documents where more than one context could apply
 
-    Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-    contradictory 82 reading.
+    Decided: decision 52: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-58. .. _v1112-633:
+55. .. _v1112-633:
 
     **1112-633** ``.../ContextAlarm/CustomAlarm`` (in ``CustomAlarmType``); 1.1
     line 1484, 1.2 line 4446.
@@ -1526,12 +1383,12 @@ Open points (category iii), 1.1-1.2
 
     - level: the algorithm returns a level
 
-    Recommended: boolean, the later versions' rule, under tcs-xtce's undefined
-    42 reading.
+    Decided: decision 53: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `undefined 42 <xtce-issues.html#undefined-42>`__.
 
-59. .. _v1112-655:
+56. .. _v1112-655:
 
     **1112-655** ``.../EnumeratedParameterType/ContextAlarmList`` (in
     ``EnumerationContextAlarmListType``); 1.1 line 740, 1.2 line 916.
@@ -1545,12 +1402,12 @@ Open points (category iii), 1.1-1.2
 
     - reject-overlap: refuse documents where more than one context could apply
 
-    Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-    contradictory 82 reading.
+    Decided: decision 52: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-60. .. _v1112-667:
+57. .. _v1112-667:
 
     **1112-667** ``.../EnumerationAlarm/@enumerationLabel`` (in
     ``EnumerationAlarmLevelType``); 1.2 line 5628.
@@ -1570,7 +1427,7 @@ Open points (category iii), 1.1-1.2
     Recommended: label, since the Green Book's examples give labels and the
     attribute is a string, with raw-value as an option.
 
-61. .. _v1112-668:
+58. .. _v1112-668:
 
     **1112-668** ``.../EnumerationAlarm/@enumerationValue`` (in
     ``EnumerationAlarmLevelType``); 1.1 line 3071.
@@ -1588,7 +1445,7 @@ Open points (category iii), 1.1-1.2
 
     Recommended: label, for the reason given at 1112-667.
 
-62. .. _v1112-675:
+59. .. _v1112-675:
 
     **1112-675** ``.../FloatParameterType/ContextAlarmList`` (in
     ``NumericContextAlarmListType``), and 3 other places; 1.1 line 814, 1.2
@@ -1604,12 +1461,12 @@ Open points (category iii), 1.1-1.2
 
     - reject-overlap: refuse documents where more than one context could apply
 
-    Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-    contradictory 82 reading.
+    Decided: decision 52: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-63. .. _v1112-681:
+60. .. _v1112-681:
 
     **1112-681** ``.../ContextAlarm/ChangeAlarmRanges`` (in
     ``ChangeAlarmRangesType``), and 1 other places; 1.1 line 3113, 1.2 line
@@ -1627,12 +1484,12 @@ Open points (category iii), 1.1-1.2
 
     - signed: compare the signed change with the ranges as written
 
-    Recommended: follow tcs-xtce's existing contradictory 27 reading for 1.1
-    documents too, since 1.1 adds no information.
+    Decided: decision 54: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 27 <xtce-issues.html#contradictory-27>`__.
 
-64. .. _v1112-695:
+61. .. _v1112-695:
 
     **1112-695** ``.../ContextAlarm/StaticAlarmRanges`` (in
     ``AlarmRangesType``); 1.1 line 2998, 1.2 line 5378.
@@ -1658,7 +1515,7 @@ Open points (category iii), 1.1-1.2
     Related issue: `undefined 45 <xtce-issues.html#undefined-45>`__;
     `contradictory 33 <xtce-issues.html#contradictory-33>`__.
 
-65. .. _v1112-701:
+62. .. _v1112-701:
 
     **1112-701** ``.../FloatParameterType/ValidRange``, and 1 other places; 1.1
     line 2042, 1.2 line 3409.
@@ -1675,13 +1532,13 @@ Open points (category iii), 1.1-1.2
 
     - raw: apply the range to the raw value
 
-    Recommended: calibrated, the default every later version gives and
-    tcs-xtce's contradictory 35 reading.
+    Decided: decision 55: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 35 <xtce-issues.html#contradictory-35>`__;
     `contradictory 34 <xtce-issues.html#contradictory-34>`__.
 
-66. .. _v1112-717:
+63. .. _v1112-717:
 
     **1112-717** ``.../StringParameterType/ContextAlarmList`` (in
     ``StringContextAlarmListType``); 1.1 line 713, 1.2 line 5837.
@@ -1695,12 +1552,12 @@ Open points (category iii), 1.1-1.2
 
     - reject-overlap: refuse documents where more than one context could apply
 
-    Recommended: first-match, the 1.2 and 1.3 rule, under tcs-xtce's
-    contradictory 82 reading.
+    Decided: decision 52: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
-67. .. _v1112-720:
+64. .. _v1112-720:
 
     **1112-720** ``.../ContextAlarm/StringAlarmList`` (in
     ``StringAlarmListType``); 1.1 line 3154, 1.2 line 5804.
@@ -3950,35 +3807,47 @@ Same meaning (category i), 1.1-1.2
 
      *Descriptive.* ToString's shortDescription has no 1.2 place.
 
-205. .. _v1112-324:
+205. .. _v1112-323:
+
+     **1112-323** ``.../FloatArgumentType/ToString`` (in ``ToStringType``); 1.1
+     line 2095, 1.2 line 3378.
+
+     *Descriptive.* ToString's content shrinks from 1.1's optional descriptions
+     plus either enumerations or a NumberFormat to a required NumberFormat
+     only.
+
+     Decided: decision 39: display-only, so dropped with the note for
+     descriptive items. (the user, 2026-12-17)
+
+206. .. _v1112-324:
 
      **1112-324** ``.../ToString/AliasSet`` (in ``ToStringType``); 1.1 line
      2468.
 
      *Descriptive.* ToString's AliasSet has no 1.2 place.
 
-206. .. _v1112-325:
+207. .. _v1112-325:
 
      **1112-325** ``.../ToString/AncillaryDataSet`` (in ``ToStringType``); 1.1
      line 2469.
 
      *Descriptive.* ToString's AncillaryDataSet has no 1.2 place.
 
-207. .. _v1112-326:
+208. .. _v1112-326:
 
      **1112-326** ``.../ToString/LongDescription`` (in ``ToStringType``); 1.1
      line 2463.
 
      *Descriptive.* ToString's LongDescription has no 1.2 place.
 
-208. .. _v1112-327:
+209. .. _v1112-327:
 
      **1112-327** ``.../ToString/NumberFormat`` (in ``NumberFormatType``); 1.1
      line 2784, 1.2 line 4160.
 
      1.2 adds a description of NumberFormat (display of numbers).
 
-209. .. _v1112-329:
+210. .. _v1112-329:
 
      **1112-329** ``.../NumberFormat/@maximumFractionDigits`` (in
      ``NumberFormatType``); 1.1 line 2788, 1.2 line 5048.
@@ -3986,7 +3855,7 @@ Same meaning (category i), 1.1-1.2
      NumberFormat maximumFractionDigits goes from nonNegativeInteger to
      non-negative long; same values in practice.
 
-210. .. _v1112-330:
+211. .. _v1112-330:
 
      **1112-330** ``.../NumberFormat/@maximumFractionDigits`` (in
      ``NumberFormatType``); 1.1 line 2788, 1.2 line 5048.
@@ -3994,7 +3863,7 @@ Same meaning (category i), 1.1-1.2
      1.2 says no maximum fraction digits means no limit; display only, and 1.1
      had no default either.
 
-211. .. _v1112-331:
+212. .. _v1112-331:
 
      **1112-331** ``.../NumberFormat/@maximumIntegerDigits`` (in
      ``NumberFormatType``); 1.1 line 2790, 1.2 line 5058.
@@ -4002,7 +3871,7 @@ Same meaning (category i), 1.1-1.2
      NumberFormat maximumIntegerDigits goes from nonNegativeInteger to
      non-negative long; same values in practice.
 
-212. .. _v1112-332:
+213. .. _v1112-332:
 
      **1112-332** ``.../NumberFormat/@maximumIntegerDigits`` (in
      ``NumberFormatType``); 1.1 line 2790, 1.2 line 5058.
@@ -4010,7 +3879,7 @@ Same meaning (category i), 1.1-1.2
      1.2 says no maximum integer digits means no limit; display only, and 1.1
      had no default either.
 
-213. .. _v1112-333:
+214. .. _v1112-333:
 
      **1112-333** ``.../NumberFormat/@minimumFractionDigits`` (in
      ``NumberFormatType``); 1.1 line 2787, 1.2 line 5043.
@@ -4019,7 +3888,7 @@ Same meaning (category i), 1.1-1.2
      and leaves the attribute's absence to that; 1.2's default is the Java
      NumberFormat default, and the attribute only affects display.
 
-214. .. _v1112-334:
+215. .. _v1112-334:
 
      **1112-334** ``.../NumberFormat/@minimumFractionDigits`` (in
      ``NumberFormatType``); 1.1 line 2787, 1.2 line 5043.
@@ -4027,7 +3896,7 @@ Same meaning (category i), 1.1-1.2
      NumberFormat minimumFractionDigits goes from nonNegativeInteger to
      non-negative long; same values in practice.
 
-215. .. _v1112-335:
+216. .. _v1112-335:
 
      **1112-335** ``.../NumberFormat/@minimumFractionDigits`` (in
      ``NumberFormatType``); 1.1 line 2787, 1.2 line 5043.
@@ -4035,7 +3904,7 @@ Same meaning (category i), 1.1-1.2
      1.2 gives minimumFractionDigits a stated default of 0, where 1.1 left it
      to the implementation; display only.
 
-216. .. _v1112-336:
+217. .. _v1112-336:
 
      **1112-336** ``.../NumberFormat/@minimumIntegerDigits`` (in
      ``NumberFormatType``); 1.1 line 2789, 1.2 line 5053.
@@ -4044,7 +3913,7 @@ Same meaning (category i), 1.1-1.2
      and leaves the attribute's absence to that; 1.2's default is the Java
      NumberFormat default, and the attribute only affects display.
 
-217. .. _v1112-337:
+218. .. _v1112-337:
 
      **1112-337** ``.../NumberFormat/@minimumIntegerDigits`` (in
      ``NumberFormatType``); 1.1 line 2789, 1.2 line 5053.
@@ -4052,7 +3921,7 @@ Same meaning (category i), 1.1-1.2
      NumberFormat minimumIntegerDigits goes from nonNegativeInteger to
      non-negative long; same values in practice.
 
-218. .. _v1112-338:
+219. .. _v1112-338:
 
      **1112-338** ``.../NumberFormat/@minimumIntegerDigits`` (in
      ``NumberFormatType``); 1.1 line 2789, 1.2 line 5053.
@@ -4060,7 +3929,7 @@ Same meaning (category i), 1.1-1.2
      1.2 gives minimumIntegerDigits a stated default of 1, where 1.1 left it to
      the implementation; display only.
 
-219. .. _v1112-339:
+220. .. _v1112-339:
 
      **1112-339** ``.../NumberFormat/@negativePrefix`` (in
      ``NumberFormatType``); 1.1 line 2793, 1.2 line 5073.
@@ -4068,7 +3937,7 @@ Same meaning (category i), 1.1-1.2
      1.2 describes negativePrefix and its '-' default, which 1.1's schema
      default already gave.
 
-220. .. _v1112-340:
+221. .. _v1112-340:
 
      **1112-340** ``.../NumberFormat/@negativeSuffix`` (in
      ``NumberFormatType``); 1.1 line 2791, 1.2 line 5063.
@@ -4077,7 +3946,7 @@ Same meaning (category i), 1.1-1.2
      leaves the attribute's absence to that; 1.2's default is the Java
      NumberFormat default, and the attribute only affects display.
 
-221. .. _v1112-341:
+222. .. _v1112-341:
 
      **1112-341** ``.../NumberFormat/@negativeSuffix`` (in
      ``NumberFormatType``); 1.1 line 2791, 1.2 line 5063.
@@ -4085,7 +3954,7 @@ Same meaning (category i), 1.1-1.2
      1.2 describes negativeSuffix with no default suffix; 1.1 had none either;
      display only.
 
-222. .. _v1112-342:
+223. .. _v1112-342:
 
      **1112-342** ``.../NumberFormat/@notation`` (in ``NumberFormatType``); 1.1
      line 2796, 1.2 line 5088.
@@ -4093,7 +3962,7 @@ Same meaning (category i), 1.1-1.2
      1.2 describes notation and its default 'normal', as 1.1's schema default
      already gave.
 
-223. .. _v1112-343:
+224. .. _v1112-343:
 
      **1112-343** ``.../NumberFormat/@numberBase`` (in ``NumberFormatType``);
      1.1 line 2786, 1.2 line 5038.
@@ -4102,7 +3971,7 @@ Same meaning (category i), 1.1-1.2
      leaves the attribute's absence to that; 1.2's default is the Java
      NumberFormat default, and the attribute only affects display.
 
-224. .. _v1112-344:
+225. .. _v1112-344:
 
      **1112-344** ``.../NumberFormat/@numberBase`` (in ``NumberFormatType``);
      1.1 line 2786, 1.2 line 5038.
@@ -4110,7 +3979,7 @@ Same meaning (category i), 1.1-1.2
      1.2 gives numberBase a stated default of base 10, where 1.1 gave none;
      display only.
 
-225. .. _v1112-345:
+226. .. _v1112-345:
 
      **1112-345** ``.../NumberFormat/@positivePrefix`` (in
      ``NumberFormatType``); 1.1 line 2794, 1.2 line 5078.
@@ -4119,7 +3988,7 @@ Same meaning (category i), 1.1-1.2
      leaves the attribute's absence to that; 1.2's default is the Java
      NumberFormat default, and the attribute only affects display.
 
-226. .. _v1112-346:
+227. .. _v1112-346:
 
      **1112-346** ``.../NumberFormat/@positivePrefix`` (in
      ``NumberFormatType``); 1.1 line 2794, 1.2 line 5078.
@@ -4127,7 +3996,7 @@ Same meaning (category i), 1.1-1.2
      1.2 describes positivePrefix with no default prefix; 1.1 had none either;
      display only.
 
-227. .. _v1112-347:
+228. .. _v1112-347:
 
      **1112-347** ``.../NumberFormat/@positiveSuffix`` (in
      ``NumberFormatType``); 1.1 line 2792, 1.2 line 5068.
@@ -4136,7 +4005,7 @@ Same meaning (category i), 1.1-1.2
      leaves the attribute's absence to that; 1.2's default is the Java
      NumberFormat default, and the attribute only affects display.
 
-228. .. _v1112-348:
+229. .. _v1112-348:
 
      **1112-348** ``.../NumberFormat/@positiveSuffix`` (in
      ``NumberFormatType``); 1.1 line 2792, 1.2 line 5068.
@@ -4144,7 +4013,29 @@ Same meaning (category i), 1.1-1.2
      1.2 describes positiveSuffix with no default suffix; 1.1 had none either;
      display only.
 
-229. .. _v1112-354:
+230. .. _v1112-351:
+
+     **1112-351** ``.../ToString/RangeEnumeration`` (in ``ToStringType``); 1.1
+     line 2778.
+
+     *Descriptive.* ToString's RangeEnumeration has no 1.2 place, and in 1.1 it
+     has no field for the string it maps to.
+
+     Decided: decision 39: display-only, so dropped with the note for
+     descriptive items. (the user, 2026-12-17)
+
+231. .. _v1112-352:
+
+     **1112-352** ``.../ToString/ValueEnumeration`` (in ``ToStringType``); 1.1
+     line 2773.
+
+     *Descriptive.* ToString's ValueEnumeration (number to display string) has
+     no 1.2 or 1.3 place.
+
+     Decided: decision 39: display-only, so dropped with the note for
+     descriptive items. (the user, 2026-12-17)
+
+232. .. _v1112-354:
 
      **1112-354** ``.../FloatArgumentType/ValidRangeSet`` (in
      ``ValidFloatRangeSetType``), and 1 other places; 1.1 line 923, 1.2 line
@@ -4153,7 +4044,7 @@ Same meaning (category i), 1.1-1.2
      The valid range set annotation is reworded (one range common, several
      allowed); same meaning.
 
-230. .. _v1112-356:
+233. .. _v1112-356:
 
      **1112-356** ``.../ValidRangeSet/@validRangeAppliesToCalibrated`` (in
      ``ValidFloatRangeSetType``), and 1 other places; 1.1 line 931, 1.2 line
@@ -4162,7 +4053,7 @@ Same meaning (category i), 1.1-1.2
      1.2 explains that valid ranges are in calibrated values by default,
      matching 1.1's schema default of true.
 
-231. .. _v1112-357:
+234. .. _v1112-357:
 
      **1112-357** ``.../ValidRangeSet/ValidRange`` (in ``FloatRangeType``), and
      1 other places; 1.1 line 929, 1.2 line 3629.
@@ -4171,42 +4062,42 @@ Same meaning (category i), 1.1-1.2
      did not say, but intersecting several ranges would be pointless, so the
      union is the only sensible 1.1 reading.
 
-232. .. _v1112-359:
+235. .. _v1112-359:
 
      **1112-359** ``.../ValidRange/@maxExclusive`` (in ``FloatRangeType``), and
      1 other places; 1.1 line 3055, 1.2 line 5708.
 
      1.2 adds a description of maxExclusive.
 
-233. .. _v1112-360:
+236. .. _v1112-360:
 
      **1112-360** ``.../ValidRange/@maxInclusive`` (in ``FloatRangeType``), and
      1 other places; 1.1 line 3054, 1.2 line 5703.
 
      1.2 adds a description of maxInclusive.
 
-234. .. _v1112-361:
+237. .. _v1112-361:
 
      **1112-361** ``.../ValidRange/@minExclusive`` (in ``FloatRangeType``), and
      1 other places; 1.1 line 3053, 1.2 line 5698.
 
      1.2 adds a description of minExclusive.
 
-235. .. _v1112-362:
+238. .. _v1112-362:
 
      **1112-362** ``.../ValidRange/@minInclusive`` (in ``FloatRangeType``), and
      1 other places; 1.1 line 3052, 1.2 line 5693.
 
      1.2 adds a description of minInclusive.
 
-236. .. _v1112-363:
+239. .. _v1112-363:
 
      **1112-363** ``.../ArgumentTypeSet/IntegerArgumentType`` (in
      ``IntegerArgumentType``); 1.1 line 896, 1.2 line 1654.
 
      1.2 adds an integer argument description; nothing changes.
 
-237. .. _v1112-365:
+240. .. _v1112-365:
 
      **1112-365** ``.../IntegerArgumentType/@initialValue`` (in
      ``IntegerArgumentType``), and 1 other places; 1.1 line 2078, 1.2 line
@@ -4214,7 +4105,7 @@ Same meaning (category i), 1.1-1.2
 
      The integer initial value annotation is reworded; same meaning.
 
-238. .. _v1112-366:
+241. .. _v1112-366:
 
      **1112-366** ``.../IntegerArgumentType/@signed`` (in
      ``IntegerArgumentType``), and 1 other places; 1.1 line 2084, 1.2 line
@@ -4223,28 +4114,28 @@ Same meaning (category i), 1.1-1.2
      1.2 explains the signed flag (engineering type, default true), matching
      1.1's schema default.
 
-239. .. _v1112-368:
+242. .. _v1112-368:
 
      **1112-368** ``.../ValidRangeSet/ValidRange`` (in ``IntegerRangeType``);
      1.1 line 3082, 1.2 line 5714.
 
      The integer range annotation is reworded; same meaning.
 
-240. .. _v1112-370:
+243. .. _v1112-370:
 
      **1112-370** ``.../ValidRange/@maxInclusive`` (in ``IntegerRangeType``),
      and 1 other places; 1.1 line 3087, 1.2 line 5723.
 
      1.2 adds a description of the integer maxInclusive.
 
-241. .. _v1112-372:
+244. .. _v1112-372:
 
      **1112-372** ``.../ValidRange/@minInclusive`` (in ``IntegerRangeType``),
      and 1 other places; 1.1 line 3086, 1.2 line 5718.
 
      1.2 adds a description of the integer minInclusive.
 
-242. .. _v1112-373:
+245. .. _v1112-373:
 
      **1112-373** ``.../ArgumentTypeSet/RelativeTimeAgumentType`` (in
      ``RelativeTimeArgumentType``); 1.1 line 940, 1.2 line 1674.
@@ -4253,14 +4144,14 @@ Same meaning (category i), 1.1-1.2
      form and adds a general one; the value form is a separate (type)
      difference.
 
-243. .. _v1112-375:
+246. .. _v1112-375:
 
      **1112-375** ``.../ArgumentTypeSet/StringArgumentType`` (in
      ``StringArgumentType``); 1.1 line 894, 1.2 line 1644.
 
      The string argument description is reworded; nothing changes.
 
-244. .. _v1112-377:
+247. .. _v1112-377:
 
      **1112-377** ``.../ArgumentTypeSet/StringArgumentType`` (in
      ``StringArgumentType``); 1.1 line 894, 1.2 line 1644.
@@ -4268,14 +4159,14 @@ Same meaning (category i), 1.1-1.2
      UnitSet goes from required (it may be empty) to optional; an absent
      UnitSet and an empty one both mean no units, so nothing else changes.
 
-245. .. _v1112-378:
+248. .. _v1112-378:
 
      **1112-378** ``.../CommandMetaData/CommandContainerSet`` (in
      ``CommandContainerSetType``); 1.1 line 197, 1.2 line 170.
 
      The command container set description is reworded; same meaning.
 
-246. .. _v1112-379:
+249. .. _v1112-379:
 
      **1112-379** ``.../CommandContainerSet/CommandContainer`` (in
      ``SequenceContainerType``); 1.1 line 321, 1.2 line 604.
@@ -4286,7 +4177,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 22 <xtce-issues.html#contradictory-22>`__.
 
-247. .. _v1112-380:
+250. .. _v1112-380:
 
      **1112-380** ``.../CommandContainer/@abstract`` (in
      ``SequenceContainerType``); 1.1 line 351, 1.2 line 622.
@@ -4294,7 +4185,7 @@ Same meaning (category i), 1.1-1.2
      abstract gains an explicit default of false; a 1.1 container without it
      was already not abstract.
 
-248. .. _v1112-381:
+251. .. _v1112-381:
 
      **1112-381** ``.../CommandContainer/@abstract`` (in
      ``SequenceContainerType``); 1.1 line 351, 1.2 line 622.
@@ -4304,7 +4195,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 22 <xtce-issues.html#contradictory-22>`__.
 
-249. .. _v1112-382:
+252. .. _v1112-382:
 
      **1112-382** ``.../CommandContainer/@idlePattern`` (in
      ``SequenceContainerType``); 1.1 line 352, 1.2 line 627.
@@ -4313,7 +4204,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 21 <xtce-issues.html#contradictory-21>`__.
 
-250. .. _v1112-383:
+253. .. _v1112-383:
 
      **1112-383** ``.../CommandContainer/BaseContainer`` (in
      ``BaseContainerType``), and 1 other places; 1.1 line 329, 1.2 line 616.
@@ -4321,14 +4212,14 @@ Same meaning (category i), 1.1-1.2
      1.2 documents BaseContainer and its RestrictionCriteria; no change in what
      inheritance means.
 
-251. .. _v1112-385:
+254. .. _v1112-385:
 
      **1112-385** ``.../BaseContainer/@containerRef`` (in
      ``BaseContainerType``), and 1 other places; 1.1 line 347, 1.2 line 416.
 
      1.2 documents containerRef as the extended container, as 1.1 used it.
 
-252. .. _v1112-386:
+255. .. _v1112-386:
 
      **1112-386** ``.../CommandContainer/BaseContainer`` (in
      ``BaseContainerType``); 1.1 line 329, 1.2 line 616.
@@ -4336,7 +4227,7 @@ Same meaning (category i), 1.1-1.2
      RestrictionCriteria in a BaseContainer becomes optional; a 1.1 document
      always has it, with the same meaning.
 
-253. .. _v1112-389:
+256. .. _v1112-389:
 
      **1112-389** ``.../RestrictionCriteria/NextContainer`` (in
      ``ContainerRefType``), and 1 other places; 1.1 line 340, 1.2 line 815.
@@ -4346,42 +4237,42 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 18 <xtce-issues.html#contradictory-18>`__.
 
-254. .. _v1112-390:
+257. .. _v1112-390:
 
      **1112-390** ``.../CommandContainer/DefaultRateInStream`` (in
      ``RateInStreamType``); 1.1 line 576, 1.2 line 757.
 
      1.2 explains DefaultRateInStream more fully; it remains informative only.
 
-255. .. _v1112-391:
+258. .. _v1112-391:
 
      **1112-391** ``.../DefaultRateInStream/@basis`` (in ``RateInStreamType``),
      and 1 other places; 1.1 line 580, 1.2 line 761.
 
      1.2 adds a description of basis.
 
-256. .. _v1112-392:
+259. .. _v1112-392:
 
      **1112-392** ``.../DefaultRateInStream/@maximumValue`` (in
      ``RateInStreamType``), and 1 other places; 1.1 line 589, 1.2 line 771.
 
      1.2 adds a description of maximumValue.
 
-257. .. _v1112-393:
+260. .. _v1112-393:
 
      **1112-393** ``.../DefaultRateInStream/@minimumValue`` (in
      ``RateInStreamType``), and 1 other places; 1.1 line 588, 1.2 line 766.
 
      1.2 adds a description of minimumValue.
 
-258. .. _v1112-394:
+261. .. _v1112-394:
 
      **1112-394** ``.../CommandContainer/EntryList`` (in ``EntryListType``),
      and 1 other places; 1.1 line 328, 1.2 line 611.
 
      1.2 adds a description of EntryList.
 
-259. .. _v1112-395:
+262. .. _v1112-395:
 
      **1112-395** ``.../EntryList/ArrayParameterRefEntry`` (in
      ``ArrayParameterRefEntryType``), and 1 other places; 1.1 line 465, 1.2
@@ -4393,7 +4284,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 58 <xtce-issues.html#contradictory-58>`__.
 
-260. .. _v1112-398:
+263. .. _v1112-398:
 
      **1112-398** ``.../ArrayParameterRefEntry/@shortDescription`` (in
      ``ArrayParameterRefEntryType``), and 16 other places; 1.2 line 666.
@@ -4401,7 +4292,7 @@ Same meaning (category i), 1.1-1.2
      An optional shortDescription is added to entries; older documents have
      none.
 
-261. .. _v1112-399:
+264. .. _v1112-399:
 
      **1112-399** ``.../EntryList/ArrayParameterRefEntry`` (in
      ``ArrayParameterRefEntryType``); 1.1 line 465, 1.2 line 528.
@@ -4411,7 +4302,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 58 <xtce-issues.html#contradictory-58>`__.
 
-262. .. _v1112-400:
+265. .. _v1112-400:
 
      **1112-400** ``.../ArrayParameterRefEntry/AncillaryDataSet`` (in
      ``ArrayParameterRefEntryType``), and 1 other places; 1.2 line 660.
@@ -4419,7 +4310,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-263. .. _v1112-401:
+266. .. _v1112-401:
 
      **1112-401** ``.../ArrayParameterRefEntry/DimensionList`` (in
      ``DimensionListType``), and 2 other places; 1.1 line 544, 1.2 line 377.
@@ -4429,7 +4320,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 58 <xtce-issues.html#contradictory-58>`__.
 
-264. .. _v1112-405:
+267. .. _v1112-405:
 
      **1112-405** ``.../ArrayParameterRefEntry/IncludeCondition`` (in
      ``MatchCriteriaType``), and 16 other places; 1.1 line 390, 1.2 line 650.
@@ -4440,7 +4331,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 45 <xtce-issues.html#contradictory-45>`__.
 
-265. .. _v1112-408:
+268. .. _v1112-408:
 
      **1112-408** ``.../LocationInContainerInBits/@referenceLocation`` (in
      ``LocationInContainerInBitsType``); 1.1 line 368, 1.2 line 554.
@@ -4451,7 +4342,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 28 <xtce-issues.html#undefined-28>`__.
 
-266. .. _v1112-409:
+269. .. _v1112-409:
 
      **1112-409** ``.../ArrayParameterRefEntry/RepeatEntry`` (in
      ``RepeatType``), and 16 other places; 1.1 line 385, 1.2 line 645.
@@ -4459,7 +4350,7 @@ Same meaning (category i), 1.1-1.2
      1.2 drops 'not supplied means no repeat' and adds that repeats are not
      arrays; both are already so.
 
-267. .. _v1112-410:
+270. .. _v1112-410:
 
      **1112-410** ``.../RepeatEntry/Offset`` (in ``IntegerValueType``), and 1
      other places; 1.1 line 2923, 1.2 line 5204.
@@ -4470,7 +4361,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 16 <xtce-issues.html#contradictory-16>`__.
 
-268. .. _v1112-413:
+271. .. _v1112-413:
 
      **1112-413** ``.../ArrayParameterRefEntry/TimeAssociation`` (in
      ``ArrayParameterRefEntryType``); 1.2 line 655.
@@ -4478,7 +4369,7 @@ Same meaning (category i), 1.1-1.2
      An optional TimeAssociation on the entry is added; without it the
      parameter's own time association applies, as it did in 1.1.
 
-269. .. _v1112-414:
+272. .. _v1112-414:
 
      **1112-414** ``.../EntryList/ContainerRefEntry`` (in
      ``ContainerRefEntryType``), and 1 other places; 1.1 line 461, 1.2 line
@@ -4486,7 +4377,7 @@ Same meaning (category i), 1.1-1.2
 
      1.2 adds a description of ContainerRefEntry.
 
-270. .. _v1112-415:
+273. .. _v1112-415:
 
      **1112-415** ``.../EntryList/ContainerRefEntry`` (in
      ``ContainerRefEntryType``), and 4 other places; 1.1 line 461, 1.2 line
@@ -4495,7 +4386,7 @@ Same meaning (category i), 1.1-1.2
      Container entries gain optional TimeAssociation and AncillaryDataSet;
      older documents have neither.
 
-271. .. _v1112-416:
+274. .. _v1112-416:
 
      **1112-416** ``.../ContainerRefEntry/AncillaryDataSet`` (in
      ``ContainerRefEntryType``), and 1 other places; 1.2 line 660.
@@ -4503,7 +4394,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-272. .. _v1112-417:
+275. .. _v1112-417:
 
      **1112-417** ``.../ContainerRefEntry/TimeAssociation`` (in
      ``ContainerRefEntryType``); 1.2 line 655.
@@ -4511,7 +4402,7 @@ Same meaning (category i), 1.1-1.2
      An optional TimeAssociation on the entry is added; without it the
      parameter's own time association applies, as it did in 1.1.
 
-273. .. _v1112-418:
+276. .. _v1112-418:
 
      **1112-418** ``.../EntryList/ContainerSegmentRefEntry`` (in
      ``ContainerSegmentRefEntryType``), and 1 other places; 1.1 line 462, 1.2
@@ -4521,7 +4412,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 20 <xtce-issues.html#contradictory-20>`__.
 
-274. .. _v1112-419:
+277. .. _v1112-419:
 
      **1112-419** ``.../ContainerSegmentRefEntry/@order`` (in
      ``ContainerSegmentRefEntryType``), and 5 other places; 1.1 line 507, 1.2
@@ -4531,7 +4422,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-275. .. _v1112-420:
+278. .. _v1112-420:
 
      **1112-420** ``.../ContainerSegmentRefEntry/AncillaryDataSet`` (in
      ``ContainerSegmentRefEntryType``), and 1 other places; 1.2 line 660.
@@ -4539,7 +4430,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-276. .. _v1112-421:
+279. .. _v1112-421:
 
      **1112-421** ``.../ContainerSegmentRefEntry/TimeAssociation`` (in
      ``ContainerSegmentRefEntryType``); 1.2 line 655.
@@ -4547,7 +4438,7 @@ Same meaning (category i), 1.1-1.2
      An optional TimeAssociation on the entry is added; without it the
      parameter's own time association applies, as it did in 1.1.
 
-277. .. _v1112-422:
+280. .. _v1112-422:
 
      **1112-422** ``.../EntryList/IndirectParameterRefEntry`` (in
      ``IndirectParameterRefEntryType``), and 1 other places; 1.1 line 464, 1.2
@@ -4557,7 +4448,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 19 <xtce-issues.html#contradictory-19>`__.
 
-278. .. _v1112-423:
+281. .. _v1112-423:
 
      **1112-423** ``.../EntryList/IndirectParameterRefEntry`` (in
      ``IndirectParameterRefEntryType``); 1.1 line 464, 1.2 line 523.
@@ -4565,7 +4456,7 @@ Same meaning (category i), 1.1-1.2
      The indirect entry gains optional TimeAssociation and AncillaryDataSet;
      older documents have neither.
 
-279. .. _v1112-424:
+282. .. _v1112-424:
 
      **1112-424** ``.../IndirectParameterRefEntry/AncillaryDataSet`` (in
      ``IndirectParameterRefEntryType``), and 1 other places; 1.2 line 660.
@@ -4573,7 +4464,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-280. .. _v1112-425:
+283. .. _v1112-425:
 
      **1112-425** ``.../IndirectParameterRefEntry/TimeAssociation`` (in
      ``IndirectParameterRefEntryType``); 1.2 line 655.
@@ -4581,7 +4472,7 @@ Same meaning (category i), 1.1-1.2
      An optional TimeAssociation on the entry is added; without it the
      parameter's own time association applies, as it did in 1.1.
 
-281. .. _v1112-426:
+284. .. _v1112-426:
 
      **1112-426** ``.../EntryList/ParameterRefEntry`` (in
      ``ParameterRefEntryType``), and 1 other places; 1.1 line 459, 1.2 line
@@ -4589,7 +4480,7 @@ Same meaning (category i), 1.1-1.2
 
      1.2 adds a description of ParameterRefEntry.
 
-282. .. _v1112-427:
+285. .. _v1112-427:
 
      **1112-427** ``.../ParameterRefEntry/AncillaryDataSet`` (in
      ``ParameterRefEntryType``), and 1 other places; 1.2 line 660.
@@ -4597,7 +4488,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-283. .. _v1112-428:
+286. .. _v1112-428:
 
      **1112-428** ``.../ParameterRefEntry/TimeAssociation`` (in
      ``ParameterRefEntryType``); 1.2 line 655.
@@ -4605,7 +4496,7 @@ Same meaning (category i), 1.1-1.2
      An optional TimeAssociation on the entry is added; without it the
      parameter's own time association applies, as it did in 1.1.
 
-284. .. _v1112-429:
+287. .. _v1112-429:
 
      **1112-429** ``.../EntryList/ParameterSegmentRefEntry`` (in
      ``ParameterSegmentRefEntryType``), and 1 other places; 1.1 line 460, 1.2
@@ -4615,7 +4506,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 20 <xtce-issues.html#contradictory-20>`__.
 
-285. .. _v1112-430:
+288. .. _v1112-430:
 
      **1112-430** ``.../ParameterSegmentRefEntry/AncillaryDataSet`` (in
      ``ParameterSegmentRefEntryType``), and 1 other places; 1.2 line 660.
@@ -4623,7 +4514,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-286. .. _v1112-431:
+289. .. _v1112-431:
 
      **1112-431** ``.../ParameterSegmentRefEntry/TimeAssociation`` (in
      ``ParameterSegmentRefEntryType``); 1.2 line 655.
@@ -4631,7 +4522,7 @@ Same meaning (category i), 1.1-1.2
      An optional TimeAssociation on the entry is added; without it the
      parameter's own time association applies, as it did in 1.1.
 
-287. .. _v1112-432:
+290. .. _v1112-432:
 
      **1112-432** ``.../EntryList/StreamSegmentEntry`` (in
      ``StreamSegmentEntryType``), and 1 other places; 1.1 line 463, 1.2 line
@@ -4639,7 +4530,7 @@ Same meaning (category i), 1.1-1.2
 
      1.2 adds a description of StreamSegmentEntry.
 
-288. .. _v1112-433:
+291. .. _v1112-433:
 
      **1112-433** ``.../StreamSegmentEntry/@streamRef`` (in
      ``StreamSegmentEntryType``), and 3 other places; 1.1 line 518, 1.2 line
@@ -4652,7 +4543,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-289. .. _v1112-434:
+292. .. _v1112-434:
 
      **1112-434** ``.../StreamSegmentEntry/AncillaryDataSet`` (in
      ``StreamSegmentEntryType``), and 1 other places; 1.2 line 660.
@@ -4660,7 +4551,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-290. .. _v1112-435:
+293. .. _v1112-435:
 
      **1112-435** ``.../StreamSegmentEntry/TimeAssociation`` (in
      ``StreamSegmentEntryType``); 1.2 line 655.
@@ -4668,21 +4559,21 @@ Same meaning (category i), 1.1-1.2
      An optional TimeAssociation on the entry is added; without it the
      parameter's own time association applies, as it did in 1.1.
 
-291. .. _v1112-436:
+294. .. _v1112-436:
 
      **1112-436** ``.../RateInStreamSet/RateInStream`` (in
      ``RateInStreamWithStreamNameType``); 1.1 line 301, 1.2 line 777.
 
      1.2 adds a description of RateInStream; informative only.
 
-292. .. _v1112-437:
+295. .. _v1112-437:
 
      **1112-437** ``.../RateInStream/@streamRef`` (in
      ``RateInStreamWithStreamNameType``); 1.1 line 304, 1.2 line 783.
 
      1.2 adds a description of streamRef.
 
-293. .. _v1112-438:
+296. .. _v1112-438:
 
      **1112-438** ``.../CommandMetaData/MetaCommandSet`` (in
      ``MetaCommandSetType``); 1.1 line 136, 1.2 line 165.
@@ -4692,7 +4583,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `ambiguous 19 <xtce-issues.html#ambiguous-19>`__.
 
-294. .. _v1112-440:
+297. .. _v1112-440:
 
      **1112-440** ``.../MetaCommandSet/BlockMetaCommand`` (in
      ``BlockMetaCommandType``); 1.1 line 156, 1.2 line 1945.
@@ -4702,7 +4593,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 60 <xtce-issues.html#undefined-60>`__.
 
-295. .. _v1112-442:
+298. .. _v1112-442:
 
      **1112-442** ``.../BlockMetaCommand/MetaCommandStepList`` (in
      ``MetaCommandStepListType``); 1.1 line 164, 1.2 line 1728.
@@ -4711,7 +4602,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 60 <xtce-issues.html#undefined-60>`__.
 
-296. .. _v1112-444:
+299. .. _v1112-444:
 
      **1112-444** ``.../MetaCommandStepList/MetaCommandStep`` (in
      ``MetaCommandStepType``); 1.1 line 167, 1.2 line 1957.
@@ -4720,7 +4611,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 60 <xtce-issues.html#undefined-60>`__.
 
-297. .. _v1112-446:
+300. .. _v1112-446:
 
      **1112-446** ``.../MetaCommandStep/@metaCommandRef`` (in
      ``MetaCommandStepType``), and 1 other places; 1.1 line 183, 1.2 line 1971.
@@ -4732,7 +4623,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-298. .. _v1112-449:
+301. .. _v1112-449:
 
      **1112-449** ``.../MetaCommandStep/ArgumentAssigmentList`` (in
      ``ArgumentAssignmentListType``), and 1 other places; 1.1 line 171, 1.2
@@ -4743,14 +4634,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 76 <xtce-issues.html#contradictory-76>`__.
 
-299. .. _v1112-455:
+302. .. _v1112-455:
 
      **1112-455** ``.../MetaCommand/@abstract`` (in ``MetaCommandType``); 1.1
      line 1237, 1.2 line 2036.
 
      1.2 adds a description of abstract MetaCommands.
 
-300. .. _v1112-456:
+303. .. _v1112-456:
 
      **1112-456** ``.../MetaCommand/ArgumentList`` (in ``ArgumentListType``);
      1.1 line 980, 1.2 line 1990.
@@ -4758,7 +4649,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds that a derived MetaCommand may refer to its base's arguments in
      assignments.
 
-301. .. _v1112-458:
+304. .. _v1112-458:
 
      **1112-458** ``.../MetaCommand/ArgumentList`` (in ``ArgumentListType``);
      1.1 line 980, 1.2 line 1990.
@@ -4766,7 +4657,7 @@ Same meaning (category i), 1.1-1.2
      A meta-command's ArgumentList content changes from a repeated choice of
      Argument to a plain sequence of Argument; the same lists are allowed.
 
-302. .. _v1112-459:
+305. .. _v1112-459:
 
      **1112-459** ``.../ArgumentList/Argument`` (in ``ArgumentListType``); 1.2
      line 1520.
@@ -4774,7 +4665,7 @@ Same meaning (category i), 1.1-1.2
      Argument becomes the named ArgumentType, with the same attributes (name,
      descriptions, argumentTypeRef, initialValue) as 1.1's anonymous type.
 
-303. .. _v1112-460:
+306. .. _v1112-460:
 
      **1112-460** ``.../ArgumentList/Argument`` (in ``ArgumentListType``); 1.1
      line 986.
@@ -4782,7 +4673,7 @@ Same meaning (category i), 1.1-1.2
      The anonymous 1.1 Argument definition is replaced by ArgumentType with the
      same content.
 
-304. .. _v1112-461:
+307. .. _v1112-461:
 
      **1112-461** ``.../MetaCommand/BaseMetaCommand`` (in
      ``BaseMetaCommandType``); 1.1 line 953, 1.2 line 1980.
@@ -4792,21 +4683,21 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 24 <xtce-issues.html#contradictory-24>`__.
 
-305. .. _v1112-463:
+308. .. _v1112-463:
 
      **1112-463** ``.../BaseMetaCommand/@metaCommandRef`` (in
      ``BaseMetaCommandType``); 1.1 line 972, 1.2 line 1707.
 
      1.2 adds a description of metaCommandRef.
 
-306. .. _v1112-464:
+309. .. _v1112-464:
 
      **1112-464** ``.../BaseMetaCommand/ArgumentAssignmentList`` (in
      ``ArgumentAssignmentListType``); 1.1 line 959, 1.2 line 1701.
 
      1.2 adds a description of ArgumentAssignmentList.
 
-307. .. _v1112-467:
+310. .. _v1112-467:
 
      **1112-467** ``.../ArgumentAssignment/@argumentName`` (in
      ``ArgumentAssignmentType``); 1.1 line 964, 1.2 line 1320.
@@ -4818,14 +4709,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-308. .. _v1112-468:
+311. .. _v1112-468:
 
      **1112-468** ``.../ArgumentAssignment/@argumentName`` (in
      ``ArgumentAssignmentType``); 1.1 line 964, 1.2 line 1320.
 
      1.2 adds a description of argumentName.
 
-309. .. _v1112-470:
+312. .. _v1112-470:
 
      **1112-470** ``.../MetaCommand/CommandContainer`` (in
      ``CommandContainerType``); 1.1 line 1006, 1.2 line 1995.
@@ -4833,7 +4724,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords CommandContainer, dropping the op-code remark; no change in
      how a command is packed.
 
-310. .. _v1112-472:
+313. .. _v1112-472:
 
      **1112-472** ``.../CommandContainer/BaseContainer`` (in
      ``BaseContainerType``); 1.1 line 1283, 1.2 line 1822.
@@ -4843,21 +4734,21 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 80 <xtce-issues.html#contradictory-80>`__.
 
-311. .. _v1112-473:
+314. .. _v1112-473:
 
      **1112-473** ``.../CommandContainer/EntryList`` (in
      ``CommandContainerEntryListType``); 1.1 line 1241, 1.2 line 1745.
 
      1.2 rewords the command entry list description; same content.
 
-312. .. _v1112-474:
+315. .. _v1112-474:
 
      **1112-474** ``.../EntryList/ArgumentRefEntry`` (in
      ``ArgumentArgumentRefEntryType``); 1.1 line 1253, 1.2 line 1785.
 
      1.2 adds a description of ArgumentRefEntry.
 
-313. .. _v1112-476:
+316. .. _v1112-476:
 
      **1112-476** ``.../ArgumentRefEntry/@argumentRef`` (in
      ``ArgumentArgumentRefEntryType``); 1.1 line 1257, 1.2 line 228.
@@ -4869,7 +4760,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-314. .. _v1112-477:
+317. .. _v1112-477:
 
      **1112-477** ``.../EntryList/ArgumentRefEntry`` (in
      ``ArgumentArgumentRefEntryType``), and 6 other places; 1.1 line 1253, 1.2
@@ -4878,7 +4769,7 @@ Same meaning (category i), 1.1-1.2
      The argument entry gains an optional AncillaryDataSet; older documents
      have none.
 
-315. .. _v1112-478:
+318. .. _v1112-478:
 
      **1112-478** ``.../ArgumentRefEntry/AncillaryDataSet`` (in
      ``ArgumentArgumentRefEntryType``); 1.2 line 692.
@@ -4886,7 +4777,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-316. .. _v1112-479:
+319. .. _v1112-479:
 
      **1112-479** ``.../ArgumentRefEntry/IncludeCondition`` (in
      ``ArgumentMatchCriteriaType``); 1.1 line 2682, 1.2 line 1592.
@@ -4894,7 +4785,7 @@ Same meaning (category i), 1.1-1.2
      1.2 replaces the match-criteria description with one naming argument
      references.
 
-317. .. _v1112-480:
+320. .. _v1112-480:
 
      **1112-480** ``.../ArgumentRefEntry/LocationInContainerInBits`` (in
      ``ArgumentLocationInContainerInBitsType``); 1.1 line 365, 1.2 line 562.
@@ -4902,7 +4793,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds that the argument form of the location type mirrors the parameter
      one.
 
-318. .. _v1112-481:
+321. .. _v1112-481:
 
      **1112-481** ``.../LocationInContainerInBits/@referenceLocation`` (in
      ``ArgumentLocationInContainerInBitsType``); 1.1 line 368, 1.2 line 568.
@@ -4912,14 +4803,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 28 <xtce-issues.html#undefined-28>`__.
 
-319. .. _v1112-482:
+322. .. _v1112-482:
 
      **1112-482** ``.../ArgumentRefEntry/RepeatEntry`` (in
      ``ArgumentRepeatType``); 1.1 line 2913, 1.2 line 5207.
 
      1.2 replaces the repeat description with one naming argument references.
 
-320. .. _v1112-483:
+323. .. _v1112-483:
 
      **1112-483** ``.../RepeatEntry/Offset`` (in ``ArgumentIntegerValueType``);
      1.1 line 2927, 1.2 line 4649.
@@ -4927,7 +4818,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds that the argument form of the integer value mirrors the parameter
      one.
 
-321. .. _v1112-484:
+324. .. _v1112-484:
 
      **1112-484** ``.../EntryList/ArrayArgumentRefEntry`` (in
      ``ArgumentArrayArgumentRefEntryType``), and 1 other places; 1.1 line 1262,
@@ -4935,7 +4826,7 @@ Same meaning (category i), 1.1-1.2
 
      1.2 rewords the array entry description for arguments.
 
-322. .. _v1112-487:
+325. .. _v1112-487:
 
      **1112-487** ``.../EntryList/ArrayArgumentRefEntry`` (in
      ``ArgumentArrayArgumentRefEntryType``), and 1 other places; 1.1 line 1262,
@@ -4946,7 +4837,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 58 <xtce-issues.html#contradictory-58>`__.
 
-323. .. _v1112-488:
+326. .. _v1112-488:
 
      **1112-488** ``.../ArrayArgumentRefEntry/AncillaryDataSet`` (in
      ``ArgumentArrayArgumentRefEntryType``); 1.2 line 692.
@@ -4954,28 +4845,28 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-324. .. _v1112-489:
+327. .. _v1112-489:
 
      **1112-489** ``.../ArrayArgumentRefEntry/DimensionList`` (in
      ``ArgumentDimensionListType``); 1.1 line 548, 1.2 line 3307.
 
      1.2 adds that ArgumentDimensionList mirrors DimensionList.
 
-325. .. _v1112-490:
+328. .. _v1112-490:
 
      **1112-490** ``.../DimensionList/Dimension`` (in
      ``ArgumentDimensionType``); 1.1 line 556, 1.2 line 3281.
 
      1.2 adds that ArgumentDimension mirrors Dimension.
 
-326. .. _v1112-491:
+329. .. _v1112-491:
 
      **1112-491** ``.../EntryList/ContainerRefEntry`` (in
      ``ArgumentContainerRefEntryType``); 1.1 line 490, 1.2 line 274.
 
      1.2 replaces the description with a pointer to the parameter form.
 
-327. .. _v1112-492:
+330. .. _v1112-492:
 
      **1112-492** ``.../EntryList/ContainerSegmentRefEntry`` (in
      ``ArgumentContainerSegmentRefEntryType``); 1.1 line 500, 1.2 line 284.
@@ -4985,28 +4876,28 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 20 <xtce-issues.html#contradictory-20>`__.
 
-328. .. _v1112-493:
+331. .. _v1112-493:
 
      **1112-493** ``.../EntryList/FixedValueEntry`` (in
      ``ArgumentFixedValueEntryType``); 1.1 line 1263, 1.2 line 1795.
 
      1.2 adds a description of FixedValueEntry.
 
-329. .. _v1112-496:
+332. .. _v1112-496:
 
      **1112-496** ``.../FixedValueEntry/@name`` (in
      ``ArgumentFixedValueEntryType``); 1.2 line 302.
 
      FixedValueEntry gains an optional name; older documents have none.
 
-330. .. _v1112-499:
+333. .. _v1112-499:
 
      **1112-499** ``.../FixedValueEntry/@sizeInBits`` (in
      ``ArgumentFixedValueEntryType``); 1.1 line 1268, 1.2 line 312.
 
      1.2 adds a description of sizeInBits.
 
-331. .. _v1112-500:
+334. .. _v1112-500:
 
      **1112-500** ``.../FixedValueEntry/AncillaryDataSet`` (in
      ``ArgumentFixedValueEntryType``); 1.2 line 692.
@@ -5014,7 +4905,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-332. .. _v1112-501:
+335. .. _v1112-501:
 
      **1112-501** ``.../EntryList/IndirectParameterRefEntry`` (in
      ``ArgumentIndirectParameterRefEntryType``); 1.1 line 524, 1.2 line 320.
@@ -5023,7 +4914,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 19 <xtce-issues.html#contradictory-19>`__.
 
-333. .. _v1112-502:
+336. .. _v1112-502:
 
      **1112-502** ``.../EntryList/IndirectParameterRefEntry`` (in
      ``ArgumentIndirectParameterRefEntryType``); 1.1 line 1251, 1.2 line 1775.
@@ -5031,14 +4922,14 @@ Same meaning (category i), 1.1-1.2
      The command-side indirect entry gains an optional AncillaryDataSet; older
      documents have none.
 
-334. .. _v1112-503:
+337. .. _v1112-503:
 
      **1112-503** ``.../EntryList/ParameterRefEntry`` (in
      ``ArgumentParameterRefEntryType``); 1.1 line 468, 1.2 line 333.
 
      1.2 replaces the description with a pointer to the parameter form.
 
-335. .. _v1112-504:
+338. .. _v1112-504:
 
      **1112-504** ``.../EntryList/ParameterSegmentRefEntry`` (in
      ``ArgumentParameterSegmentRefEntryType``); 1.1 line 478, 1.2 line 343.
@@ -5047,7 +4938,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 20 <xtce-issues.html#contradictory-20>`__.
 
-336. .. _v1112-505:
+339. .. _v1112-505:
 
      **1112-505** ``.../EntryList/StreamSegmentEntry`` (in
      ``ArgumentStreamSegmentEntryType``); 1.1 line 512, 1.2 line 355.
@@ -5056,28 +4947,28 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 20 <xtce-issues.html#contradictory-20>`__.
 
-337. .. _v1112-508:
+340. .. _v1112-508:
 
      **1112-508** ``.../ContextSignificanceList/ContextSignificance`` (in
      ``ContextSignificanceType``); 1.1 line 1053, 1.2 line 2133.
 
      1.2 adds a description of ContextSignificance.
 
-338. .. _v1112-510:
+341. .. _v1112-510:
 
      **1112-510** ``.../ContextSignificance/ContextMatch`` (in
      ``ContextMatchType``); 1.1 line 1056, 1.2 line 2116.
 
      1.2 adds a description of ContextMatch.
 
-339. .. _v1112-511:
+342. .. _v1112-511:
 
      **1112-511** ``.../ContextSignificance/Significance`` (in
      ``SignificanceType``); 1.1 line 1057, 1.2 line 2121.
 
      1.2 adds a description of Significance.
 
-340. .. _v1112-512:
+343. .. _v1112-512:
 
      **1112-512** ``.../Significance/@consequenceLevel`` (in
      ``SignificanceType``); 1.1 line 1408, 1.2 line 2062.
@@ -5087,7 +4978,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
-341. .. _v1112-514:
+344. .. _v1112-514:
 
      **1112-514** ``.../Significance/@consequenceLevel`` (in
      ``SignificanceType``); 1.1 line 1408, 1.2 line 2062.
@@ -5097,7 +4988,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
-342. .. _v1112-515:
+345. .. _v1112-515:
 
      **1112-515** ``.../Significance/@consequenceLevel=critical`` (in
      ``SignificanceType``); 1.1 line 1408, 1.2 line 2062.
@@ -5106,7 +4997,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 63 <xtce-issues.html#contradictory-63>`__.
 
-343. .. _v1112-516:
+346. .. _v1112-516:
 
      **1112-516** ``.../Significance/@spaceSystemAtRisk`` (in
      ``SignificanceType``); 1.1 line 1402, 1.2 line 2056.
@@ -5118,7 +5009,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-344. .. _v1112-517:
+347. .. _v1112-517:
 
      **1112-517** ``.../MetaCommand/Interlock`` (in ``InterlockType``); 1.1
      line 1068, 1.2 line 2164.
@@ -5129,7 +5020,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 58 <xtce-issues.html#undefined-58>`__.
 
-345. .. _v1112-518:
+348. .. _v1112-518:
 
      **1112-518** ``.../Interlock/@scopeToSpaceSystem`` (in ``InterlockType``);
      1.1 line 1069, 1.2 line 2168.
@@ -5141,7 +5032,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-346. .. _v1112-519:
+349. .. _v1112-519:
 
      **1112-519** ``.../Interlock/@verificationProgressPercentage`` (in
      ``InterlockType``); 1.1 line 1075, 1.2 line 2178.
@@ -5151,28 +5042,28 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 67 <xtce-issues.html#contradictory-67>`__.
 
-347. .. _v1112-520:
+350. .. _v1112-520:
 
      **1112-520** ``.../Interlock/@verificationToWaitFor`` (in
      ``InterlockType``); 1.1 line 1074, 1.2 line 2173.
 
      1.2 documents verificationToWaitFor; its default is complete in both.
 
-348. .. _v1112-521:
+351. .. _v1112-521:
 
      **1112-521** ``.../MetaCommand/ParameterToSetList`` (in
      ``ParameterToSetListType``); 1.1 line 1179, 1.2 line 2025.
 
      1.2 adds a description of ParameterToSetList.
 
-349. .. _v1112-525:
+352. .. _v1112-525:
 
      **1112-525** ``.../ParameterToSet/@setOnVerification`` (in
      ``ParameterToSetType``); 1.1 line 1206, 1.2 line 2208.
 
      1.2 documents setOnVerification; its default is complete in both.
 
-350. .. _v1112-526:
+353. .. _v1112-526:
 
      **1112-526** ``.../ParameterToSet/Derivation`` (in ``MathOperationType``);
      1.1 line 1194, 1.2 line 2197.
@@ -5180,7 +5071,7 @@ Same meaning (category i), 1.1-1.2
      1.2 moves the postfix description onto the element; 1.1's
      MathOperationType already said postfix.
 
-351. .. _v1112-528:
+354. .. _v1112-528:
 
      **1112-528** ``.../Derivation/AncillaryDataSet`` (in
      ``MathOperationType``); 1.2 line 2653.
@@ -5188,14 +5079,14 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-352. .. _v1112-530:
+355. .. _v1112-530:
 
      **1112-530** ``.../MetaCommand/ParametersToSuspendAlarmsOnSet`` (in
      ``ParametersToSuspendAlarmsOnSetType``); 1.1 line 1214, 1.2 line 2030.
 
      1.2 adds a description of ParametersToSuspendAlarmsOnSet.
 
-353. .. _v1112-534:
+356. .. _v1112-534:
 
      **1112-534** ``.../MetaCommand/SystemName``; 1.1 line 975, 1.2 line 1985.
 
@@ -5203,7 +5094,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 62 <xtce-issues.html#contradictory-62>`__.
 
-354. .. _v1112-535:
+357. .. _v1112-535:
 
      **1112-535** ``.../MetaCommand/TransmissionConstraintList`` (in
      ``TransmissionConstraintListType``); 1.1 line 1011, 1.2 line 2000.
@@ -5212,7 +5103,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 64 <xtce-issues.html#contradictory-64>`__.
 
-355. .. _v1112-541:
+358. .. _v1112-541:
 
      **1112-541** ``.../MetaCommand/VerifierSet`` (in ``VerifierSetType``); 1.1
      line 1087, 1.2 line 2020.
@@ -5220,14 +5111,14 @@ Same meaning (category i), 1.1-1.2
      ExecutionVerifier may now repeat; a 1.1 document has at most one, with the
      same meaning.
 
-356. .. _v1112-544:
+359. .. _v1112-544:
 
      **1112-544** ``.../AcceptedVerifier/@name`` (in ``AcceptedVerifierType``),
      and 8 other places; 1.1 line 2825, 1.2 line 5108.
 
      1.2 adds a description of a verifier's name.
 
-357. .. _v1112-545:
+360. .. _v1112-545:
 
      **1112-545** ``.../AcceptedVerifier/BooleanExpression`` (in
      ``BooleanExpressionType``), and 7 other places; 1.1 line 1347, 1.2 line
@@ -5235,14 +5126,14 @@ Same meaning (category i), 1.1-1.2
 
      1.2 adds a description of BooleanExpression as a verifier.
 
-358. .. _v1112-546:
+361. .. _v1112-546:
 
      **1112-546** ``.../AcceptedVerifier/CheckWindow`` (in
      ``CheckWindowType``), and 7 other places; 1.1 line 1351, 1.2 line 1871.
 
      1.2 adds a description of CheckWindow.
 
-359. .. _v1112-548:
+362. .. _v1112-548:
 
      **1112-548** ``.../AcceptedVerifier/CheckWindowAlgorithms`` (in
      ``CheckWindowAlgorithmsType``), and 7 other places; 1.1 line 1365, 1.2
@@ -5250,21 +5141,21 @@ Same meaning (category i), 1.1-1.2
 
      1.2 rewords CheckWindowAlgorithms.
 
-360. .. _v1112-550:
+363. .. _v1112-550:
 
      **1112-550** ``.../AcceptedVerifier/Comparison`` (in ``ComparisonType``),
      and 7 other places; 1.1 line 1348, 1.2 line 1864.
 
      1.2 adds a description of Comparison as a verifier.
 
-361. .. _v1112-551:
+364. .. _v1112-551:
 
      **1112-551** ``.../AcceptedVerifier/ComparisonList`` (in
      ``ComparisonListType``), and 7 other places; 1.1 line 1316, 1.2 line 1839.
 
      1.2 adds a description of ComparisonList as a verifier.
 
-362. .. _v1112-552:
+365. .. _v1112-552:
 
      **1112-552** ``.../AcceptedVerifier/ContainerRef`` (in
      ``ContainerRefType``), and 7 other places; 1.1 line 1326, 1.2 line 1844.
@@ -5274,14 +5165,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 68 <xtce-issues.html#contradictory-68>`__.
 
-363. .. _v1112-553:
+366. .. _v1112-553:
 
      **1112-553** ``.../AcceptedVerifier/CustomAlgorithm`` (in
      ``InputAlgorithmType``), and 7 other places; 1.1 line 1346, 1.2 line 1854.
 
      1.2 adds a description of CustomAlgorithm as a verifier.
 
-364. .. _v1112-554:
+367. .. _v1112-554:
 
      **1112-554** ``.../AcceptedVerifier/ParameterValueChange`` (in
      ``ParameterValueChangeType``), and 7 other places; 1.1 line 1331, 1.2 line
@@ -5290,14 +5181,14 @@ Same meaning (category i), 1.1-1.2
      1.2 drops 'only useful for numeric parameters' and adds examples;
      ParameterValueChange's meaning is unchanged.
 
-365. .. _v1112-556:
+368. .. _v1112-556:
 
      **1112-556** ``.../ParameterValueChange/Change`` (in ``ChangeValueType``);
      1.1 line 1339, 1.2 line 2696.
 
      1.2 adds a description of Change.
 
-366. .. _v1112-557:
+369. .. _v1112-557:
 
      **1112-557** ``.../Change/@value`` (in ``ChangeValueType``); 1.1 line
      1340, 1.2 line 2700.
@@ -5305,7 +5196,7 @@ Same meaning (category i), 1.1-1.2
      A ParameterValueChange's Change value goes from decimal to double; the
      same lexical numbers are read, held to double precision.
 
-367. .. _v1112-558:
+370. .. _v1112-558:
 
      **1112-558** ``.../Change/@value`` (in ``ChangeValueType``); 1.1 line
      1340, 1.2 line 2700.
@@ -5314,7 +5205,7 @@ Same meaning (category i), 1.1-1.2
      number; 1.1 typed it as a decimal with no wording, so a document's value
      reads the same.
 
-368. .. _v1112-563:
+371. .. _v1112-563:
 
      **1112-563** ``.../ExecutionVerifier/PercentComplete`` (in
      ``PercentCompleteType``); 1.1 line 2431, 1.2 line 4462.
@@ -5322,7 +5213,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords the percent-complete description and states the fixed form
      runs 0 to 100; the shape (fixed or from a parameter) is unchanged.
 
-369. .. _v1112-565:
+372. .. _v1112-565:
 
      **1112-565** ``.../LinearAdjustment/@intercept`` (in
      ``LinearAdjustmentType``); 1.1 line 2450, 1.2 line 5734.
@@ -5330,7 +5221,7 @@ Same meaning (category i), 1.1-1.2
      LinearAdjustment's intercept goes from decimal to double; the same lexical
      numbers are read, held to double precision.
 
-370. .. _v1112-566:
+373. .. _v1112-566:
 
      **1112-566** ``.../LinearAdjustment/@slope`` (in
      ``LinearAdjustmentType``); 1.1 line 2449, 1.2 line 5733.
@@ -5338,7 +5229,7 @@ Same meaning (category i), 1.1-1.2
      LinearAdjustment's slope goes from decimal to double; the same lexical
      numbers are read, held to double precision.
 
-371. .. _v1112-569:
+374. .. _v1112-569:
 
      **1112-569** ``.../VerifierSet/FailedVerifier`` (in
      ``FailedVerifierType``); 1.1 line 1171, 1.2 line 2354.
@@ -5346,14 +5237,14 @@ Same meaning (category i), 1.1-1.2
      1.2 drops the generic verifier description from the failed verifier's
      documentation; it only described what a verifier is.
 
-372. .. _v1112-571:
+375. .. _v1112-571:
 
      **1112-571** ``.../VerifierSet/FailedVerifier`` (in
      ``FailedVerifierType``); 1.1 line 1171, 1.2 line 2354.
 
      FailedVerifier gains an optional ReturnParmRef; older documents have none.
 
-373. .. _v1112-572:
+376. .. _v1112-572:
 
      **1112-572** ``.../FailedVerifier/ReturnParmRef`` (in
      ``FailedVerifierType``); 1.2 line 2159.
@@ -5361,7 +5252,7 @@ Same meaning (category i), 1.1-1.2
      ReturnParmRef is added to FailedVerifier; its absence means no return
      parameter, as in 1.1.
 
-374. .. _v1112-581:
+377. .. _v1112-581:
 
      **1112-581** ``.../MetaCommandSet/MetaCommandRef``, and 1 other places;
      1.1 line 151, 1.2 line 1940.
@@ -5373,7 +5264,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-375. .. _v1112-582:
+378. .. _v1112-582:
 
      **1112-582** ``.../CommandMetaData/ParameterSet`` (in
      ``ParameterSetType``); 1.1 line 2838, 1.2 line 5137.
@@ -5382,7 +5273,7 @@ Same meaning (category i), 1.1-1.2
      explains why it appears under both telemetry and command metadata; no
      change in meaning.
 
-376. .. _v1112-583:
+379. .. _v1112-583:
 
      **1112-583** ``.../ParameterSet/Parameter`` (in ``ParameterType``); 1.1
      line 2843, 1.2 line 5142.
@@ -5391,7 +5282,7 @@ Same meaning (category i), 1.1-1.2
      type's, local parameters lack encodings); 1.1 already let the parameter's
      initial value override the type's.
 
-377. .. _v1112-586:
+380. .. _v1112-586:
 
      **1112-586** ``.../Parameter/@parameterTypeRef`` (in ``ParameterType``);
      1.1 line 2853, 1.2 line 1062.
@@ -5403,7 +5294,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-378. .. _v1112-587:
+381. .. _v1112-587:
 
      **1112-587** ``.../Parameter/@parameterTypeRef`` (in ``ParameterType``);
      1.1 line 2853, 1.2 line 1062.
@@ -5411,7 +5302,7 @@ Same meaning (category i), 1.1-1.2
      1.2 documents how parameterTypeRef is resolved (local, relative or
      absolute path); 1.1 used the same reference type without wording.
 
-379. .. _v1112-588:
+382. .. _v1112-588:
 
      **1112-588** ``.../Parameter/ParameterProperties`` (in
      ``ParameterPropertiesType``); 1.1 line 2851, 1.2 line 1056.
@@ -5419,7 +5310,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords the ParameterProperties description and says absent properties
      take the attribute defaults; same meaning.
 
-380. .. _v1112-590:
+383. .. _v1112-590:
 
      **1112-590** ``.../ParameterProperties/@dataSource`` (in
      ``ParameterPropertiesType``); 1.1 line 635, 1.2 line 1033.
@@ -5427,7 +5318,7 @@ Same meaning (category i), 1.1-1.2
      dataSource gains the value ground; the 1.1 values remain with the same
      meaning.
 
-381. .. _v1112-591:
+384. .. _v1112-591:
 
      **1112-591** ``.../ParameterProperties/@dataSource`` (in
      ``ParameterPropertiesType``); 1.1 line 635, 1.2 line 1033.
@@ -5435,21 +5326,21 @@ Same meaning (category i), 1.1-1.2
      1.2 replaces the per-value explanations of dataSource with a general
      sentence; the enumeration values themselves are not changed by this item.
 
-382. .. _v1112-594:
+385. .. _v1112-594:
 
      **1112-594** ``.../ParameterProperties/PhysicalAddressSet`` (in
      ``PhysicalAddressSetType``); 1.1 line 609, 1.2 line 1022.
 
      1.2 adds a description of PhysicalAddressSet; purely descriptive.
 
-383. .. _v1112-596:
+386. .. _v1112-596:
 
      **1112-596** ``.../PhysicalAddressSet/PhysicalAddress`` (in
      ``PhysicalAddressType``); 1.1 line 620, 1.2 line 1152.
 
      1.2 adds a description of PhysicalAddress; purely descriptive.
 
-384. .. _v1112-597:
+387. .. _v1112-597:
 
      **1112-597** ``.../PhysicalAddress/@sourceAddress`` (in
      ``PhysicalAddressType``), and 1 other places; 1.1 line 699, 1.2 line 1168.
@@ -5457,7 +5348,7 @@ Same meaning (category i), 1.1-1.2
      1.2 documents sourceAddress as an address within the named location,
      hardware details left to the program; descriptive.
 
-385. .. _v1112-598:
+388. .. _v1112-598:
 
      **1112-598** ``.../PhysicalAddress/@sourceName`` (in
      ``PhysicalAddressType``), and 1 other places; 1.1 line 698, 1.2 line 1163.
@@ -5465,7 +5356,7 @@ Same meaning (category i), 1.1-1.2
      1.2 documents sourceName as a descriptive name of the memory location;
      descriptive.
 
-386. .. _v1112-599:
+389. .. _v1112-599:
 
      **1112-599** ``.../PhysicalAddress/SubAddress`` (in
      ``PhysicalAddressType``), and 1 other places; 1.1 line 696, 1.2 line 1157.
@@ -5473,7 +5364,7 @@ Same meaning (category i), 1.1-1.2
      1.2 documents SubAddress and moves the physical address wording;
      descriptive only.
 
-387. .. _v1112-602:
+390. .. _v1112-602:
 
      **1112-602** ``.../ParameterProperties/TimeAssociation`` (in
      ``TimeAssociationType``); 1.1 line 654, 1.2 line 1236.
@@ -5481,7 +5372,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords the TimeAssociation description (an absolute time parameter
      tied to the value); same meaning.
 
-388. .. _v1112-604:
+391. .. _v1112-604:
 
      **1112-604** ``.../TimeAssociation/@unit`` (in ``TimeAssociationType``);
      1.2 line 1252.
@@ -5489,7 +5380,7 @@ Same meaning (category i), 1.1-1.2
      An offset unit attribute is added defaulting to seconds; a 1.1 document
      has no numeric offset to which it could apply.
 
-389. .. _v1112-607:
+392. .. _v1112-607:
 
      **1112-607** ``.../CommandMetaData/ParameterTypeSet`` (in
      ``ParameterTypeSetType``); 1.1 line 701, 1.2 line 1076.
@@ -5497,7 +5388,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords the parameter type set description as an unordered collection
      named by engineering type; same meaning.
 
-390. .. _v1112-608:
+393. .. _v1112-608:
 
      **1112-608** ``.../ParameterTypeSet/AbsoluteTimeParameterType`` (in
      ``AbsoluteTimeParameterType``); 1.1 line 872, 1.2 line 1116.
@@ -5505,7 +5396,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords the absolute time parameter type description, keeping the ISO
      8601 text form; same meaning.
 
-391. .. _v1112-610:
+394. .. _v1112-610:
 
      **1112-610** ``.../ParameterTypeSet/AggregateParameterType`` (in
      ``AggregateParameterType``); 1.1 line 878, 1.2 line 1126.
@@ -5513,7 +5404,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords the aggregate parameter type description (a structure of
      members); same meaning.
 
-392. .. _v1112-611:
+395. .. _v1112-611:
 
      **1112-611** ``.../ParameterTypeSet/ArrayParameterType`` (in
      ``ArrayParameterType``); 1.1 line 873, 1.2 line 1121.
@@ -5522,14 +5413,14 @@ Same meaning (category i), 1.1-1.2
      from numberOfDimensions to explicit dimensions is reported by other items,
      not this documentation.
 
-393. .. _v1112-614:
+396. .. _v1112-614:
 
      **1112-614** ``.../ParameterTypeSet/BinaryParameterType`` (in
      ``BinaryParameterType``); 1.1 line 780, 1.2 line 1096.
 
      1.2 adds a description of the binary parameter type; descriptive.
 
-394. .. _v1112-620:
+397. .. _v1112-620:
 
      **1112-620** ``.../ContextAlarm/@minConformance`` (in
      ``BinaryContextAlarmType``), and 11 other places; 1.2 line 5444.
@@ -5539,7 +5430,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 26 <xtce-issues.html#contradictory-26>`__.
 
-395. .. _v1112-621:
+398. .. _v1112-621:
 
      **1112-621** ``.../ContextAlarm/@minViolations`` (in
      ``BinaryContextAlarmType``), and 11 other places; 1.1 line 3026, 1.2 line
@@ -5549,7 +5440,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-396. .. _v1112-622:
+399. .. _v1112-622:
 
      **1112-622** ``.../ContextAlarm/@minViolations`` (in
      ``BinaryContextAlarmType``), and 11 other places; 1.1 line 3026, 1.2 line
@@ -5560,14 +5451,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 44 <xtce-issues.html#undefined-44>`__.
 
-397. .. _v1112-623:
+400. .. _v1112-623:
 
      **1112-623** ``.../ContextAlarm/@name`` (in ``BinaryContextAlarmType``),
      and 15 other places; 1.2 line 394.
 
      An optional name is added to alarm definitions; older documents have none.
 
-398. .. _v1112-624:
+401. .. _v1112-624:
 
      **1112-624** ``.../ContextAlarm/@shortDescription`` (in
      ``BinaryContextAlarmType``), and 15 other places; 1.2 line 399.
@@ -5575,7 +5466,7 @@ Same meaning (category i), 1.1-1.2
      An optional shortDescription is added to alarm definitions; older
      documents have none.
 
-399. .. _v1112-625:
+402. .. _v1112-625:
 
      **1112-625** ``.../BinaryContextAlarmList/ContextAlarm`` (in
      ``BinaryContextAlarmType``), and 1 other places; 1.1 line 789, 1.2 line
@@ -5584,7 +5475,7 @@ Same meaning (category i), 1.1-1.2
      The context alarm gains an optional AncillaryDataSet; the rest is
      unchanged.
 
-400. .. _v1112-626:
+403. .. _v1112-626:
 
      **1112-626** ``.../ContextAlarm/AlarmConditions`` (in
      ``AlarmConditionsType``); 1.1 line 2986, 1.2 line 5346.
@@ -5592,7 +5483,7 @@ Same meaning (category i), 1.1-1.2
      1.2 describes AlarmConditions as up to six levels with the kinds of
      condition; 1.1 said only that it is boolean logic; same meaning.
 
-401. .. _v1112-627:
+404. .. _v1112-627:
 
      **1112-627** ``.../AlarmConditions/CriticalAlarm`` (in
      ``MatchCriteriaType``); 1.1 line 2994, 1.2 line 5366.
@@ -5600,7 +5491,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the critical level's place among levels;
      descriptive.
 
-402. .. _v1112-628:
+405. .. _v1112-628:
 
      **1112-628** ``.../AlarmConditions/DistressAlarm`` (in
      ``MatchCriteriaType``); 1.1 line 2993, 1.2 line 5361.
@@ -5608,7 +5499,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the distress level's place among levels;
      descriptive.
 
-403. .. _v1112-629:
+406. .. _v1112-629:
 
      **1112-629** ``.../AlarmConditions/SevereAlarm`` (in
      ``MatchCriteriaType``); 1.1 line 2995, 1.2 line 5371.
@@ -5616,7 +5507,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the severe level's place among levels;
      descriptive.
 
-404. .. _v1112-630:
+407. .. _v1112-630:
 
      **1112-630** ``.../AlarmConditions/WarningAlarm`` (in
      ``MatchCriteriaType``); 1.1 line 2992, 1.2 line 5356.
@@ -5624,7 +5515,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the warning level's place among levels;
      descriptive.
 
-405. .. _v1112-631:
+408. .. _v1112-631:
 
      **1112-631** ``.../AlarmConditions/WatchAlarm`` (in
      ``MatchCriteriaType``); 1.1 line 2991, 1.2 line 5351.
@@ -5632,7 +5523,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the watch level's place among levels;
      descriptive.
 
-406. .. _v1112-632:
+409. .. _v1112-632:
 
      **1112-632** ``.../ContextAlarm/AncillaryDataSet`` (in
      ``BinaryContextAlarmType``), and 5 other places; 1.2 line 392.
@@ -5640,14 +5531,14 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-407. .. _v1112-635:
+410. .. _v1112-635:
 
      **1112-635** ``.../CustomAlarm/@name`` (in ``CustomAlarmType``); 1.1 line
      2755, 1.2 line 394.
 
      1.2 documents that an alarm definition may be named; descriptive.
 
-408. .. _v1112-636:
+411. .. _v1112-636:
 
      **1112-636** ``.../CustomAlarm/@shortDescription`` (in
      ``CustomAlarmType``); 1.1 line 2490, 1.2 line 399.
@@ -5655,7 +5546,7 @@ Same meaning (category i), 1.1-1.2
      1.2 drops the advice to keep shortDescription under 80 characters;
      descriptive.
 
-409. .. _v1112-644:
+412. .. _v1112-644:
 
      **1112-644** ``.../BinaryParameterType/DefaultAlarm`` (in
      ``BinaryAlarmType``), and 1 other places; 1.1 line 785, 1.2 line 869.
@@ -5664,14 +5555,14 @@ Same meaning (category i), 1.1-1.2
      alarm takes precedence; 1.1's wording (numeric alarms) was a generic
      label; same meaning.
 
-410. .. _v1112-646:
+413. .. _v1112-646:
 
      **1112-646** ``.../BinaryParameterType/DefaultAlarm`` (in
      ``BinaryAlarmType``), and 1 other places; 1.1 line 785, 1.2 line 869.
 
      DefaultAlarm gains an optional AncillaryDataSet; the rest is unchanged.
 
-411. .. _v1112-647:
+414. .. _v1112-647:
 
      **1112-647** ``.../DefaultAlarm/AncillaryDataSet`` (in
      ``BinaryAlarmType``), and 5 other places; 1.2 line 392.
@@ -5679,14 +5570,14 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-412. .. _v1112-648:
+415. .. _v1112-648:
 
      **1112-648** ``.../BinaryParameterType/UnitSet`` (in ``UnitSetType``), and
      5 other places; 1.1 line 1926, 1.2 line 3057.
 
      1.2 adds a description of UnitSet; descriptive.
 
-413. .. _v1112-649:
+416. .. _v1112-649:
 
      **1112-649** ``.../ParameterTypeSet/BooleanParameterType`` (in
      ``BooleanParameterType``); 1.1 line 826, 1.2 line 1106.
@@ -5694,7 +5585,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the boolean parameter type and its string
      mapping attributes; same meaning.
 
-414. .. _v1112-651:
+417. .. _v1112-651:
 
      **1112-651** ``.../ParameterTypeSet/BooleanParameterType`` (in
      ``BooleanParameterType``); 1.1 line 826, 1.2 line 1106.
@@ -5702,7 +5593,7 @@ Same meaning (category i), 1.1-1.2
      UnitSet goes from required (it may be empty) to optional; an absent
      UnitSet and an empty one both mean no units, so nothing else changes.
 
-415. .. _v1112-652:
+418. .. _v1112-652:
 
      **1112-652** ``.../ParameterTypeSet/EnumeratedParameterType`` (in
      ``EnumeratedParameterType``); 1.1 line 734, 1.2 line 1086.
@@ -5710,7 +5601,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the enumerated parameter type (label/value
      pairs); descriptive.
 
-416. .. _v1112-654:
+419. .. _v1112-654:
 
      **1112-654** ``.../ParameterTypeSet/EnumeratedParameterType`` (in
      ``EnumeratedParameterType``); 1.1 line 734, 1.2 line 1086.
@@ -5718,7 +5609,7 @@ Same meaning (category i), 1.1-1.2
      UnitSet goes from required (it may be empty) to optional; an absent
      UnitSet and an empty one both mean no units, so nothing else changes.
 
-417. .. _v1112-657:
+420. .. _v1112-657:
 
      **1112-657** ``.../EnumeratedParameterType/ContextAlarmList`` (in
      ``EnumerationContextAlarmListType``); 1.1 line 740, 1.2 line 916.
@@ -5726,14 +5617,14 @@ Same meaning (category i), 1.1-1.2
      An enumerated type's ContextAlarmList may hold more than one ContextAlarm;
      1.1 allowed exactly one.
 
-418. .. _v1112-658:
+421. .. _v1112-658:
 
      **1112-658** ``.../ContextAlarmList/ContextAlarm`` (in
      ``EnumerationContextAlarmType``); 1.1 line 743, 1.2 line 930.
 
      1.2 adds a description of an enumeration context alarm; descriptive.
 
-419. .. _v1112-660:
+422. .. _v1112-660:
 
      **1112-660** ``.../ContextAlarm/@defaultAlarmLevel`` (in
      ``EnumerationContextAlarmType``), and 1 other places; 1.1 line 3078, 1.2
@@ -5742,7 +5633,7 @@ Same meaning (category i), 1.1-1.2
      1.2 documents defaultAlarmLevel (default normal, other levels invert the
      list); 1.1 had the same attribute and default.
 
-420. .. _v1112-661:
+423. .. _v1112-661:
 
      **1112-661** ``.../ContextAlarmList/ContextAlarm`` (in
      ``EnumerationContextAlarmType``); 1.1 line 743, 1.2 line 930.
@@ -5750,14 +5641,14 @@ Same meaning (category i), 1.1-1.2
      The enumeration context alarm gains an optional AncillaryDataSet and its
      EnumerationAlarmList becomes optional; a 1.1 document always has one.
 
-421. .. _v1112-662:
+424. .. _v1112-662:
 
      **1112-662** ``.../ContextAlarm/ContextMatch`` (in ``ContextMatchType``);
      1.1 line 748, 1.2 line 5650.
 
      1.2 adds a description of ContextMatch; descriptive.
 
-422. .. _v1112-663:
+425. .. _v1112-663:
 
      **1112-663** ``.../ContextAlarm/EnumerationAlarmList`` (in
      ``EnumerationAlarmListType``), and 1 other places; 1.1 line 3065, 1.2 line
@@ -5765,7 +5656,7 @@ Same meaning (category i), 1.1-1.2
 
      1.2 adds a description of EnumerationAlarmList; descriptive.
 
-423. .. _v1112-664:
+426. .. _v1112-664:
 
      **1112-664** ``.../EnumerationAlarmList/EnumerationAlarm`` (in
      ``EnumerationAlarmLevelType``); 1.1 line 3068, 1.2 line 5636.
@@ -5773,7 +5664,7 @@ Same meaning (category i), 1.1-1.2
      1.2 documents that an enumeration alarm names a label, which may stand for
      several raw values; same meaning.
 
-424. .. _v1112-666:
+427. .. _v1112-666:
 
      **1112-666** ``.../EnumerationAlarm/@alarmLevel`` (in
      ``EnumerationAlarmLevelType``); 1.1 line 3070, 1.2 line 5623.
@@ -5781,7 +5672,7 @@ Same meaning (category i), 1.1-1.2
      1.2 documents the six alarm levels and that unlisted labels are normal for
      enumeration alarms; consistent with 1.1's defaultAlarmLevel default.
 
-425. .. _v1112-669:
+428. .. _v1112-669:
 
      **1112-669** ``.../EnumeratedParameterType/DefaultAlarm`` (in
      ``EnumerationAlarmType``); 1.1 line 739, 1.2 line 911.
@@ -5794,7 +5685,7 @@ Same meaning (category i), 1.1-1.2
      Related issue: `undefined 46 <xtce-issues.html#undefined-46>`__;
      `undefined 13 <xtce-issues.html#undefined-13>`__.
 
-426. .. _v1112-671:
+429. .. _v1112-671:
 
      **1112-671** ``.../EnumeratedParameterType/DefaultAlarm`` (in
      ``EnumerationAlarmType``); 1.1 line 739, 1.2 line 911.
@@ -5802,14 +5693,14 @@ Same meaning (category i), 1.1-1.2
      The enumeration default alarm gains an optional AncillaryDataSet and its
      EnumerationAlarmList becomes optional.
 
-427. .. _v1112-672:
+430. .. _v1112-672:
 
      **1112-672** ``.../ParameterTypeSet/FloatParameterType`` (in
      ``FloatParameterType``); 1.1 line 808, 1.2 line 1101.
 
      1.2 adds a description of the float parameter type; descriptive.
 
-428. .. _v1112-674:
+431. .. _v1112-674:
 
      **1112-674** ``.../ParameterTypeSet/FloatParameterType`` (in
      ``FloatParameterType``), and 1 other places; 1.1 line 808, 1.2 line 1101.
@@ -5818,7 +5709,7 @@ Same meaning (category i), 1.1-1.2
      UnitSet and an empty one both mean no units, so nothing else changes.
      ToString and ValidRange are regrouped into one sequence in the same order.
 
-429. .. _v1112-677:
+432. .. _v1112-677:
 
      **1112-677** ``.../ContextAlarmList/ContextAlarm`` (in
      ``NumericContextAlarmType``), and 1 other places; 1.1 line 817, 1.2 line
@@ -5827,7 +5718,7 @@ Same meaning (category i), 1.1-1.2
      1.2 rewords the numeric context alarm description; the precedence point is
      item 1112-675.
 
-430. .. _v1112-679:
+433. .. _v1112-679:
 
      **1112-679** ``.../ContextAlarmList/ContextAlarm`` (in
      ``NumericContextAlarmType``); 1.1 line 817, 1.2 line 989.
@@ -5835,7 +5726,7 @@ Same meaning (category i), 1.1-1.2
      The numeric context alarm gains optional AncillaryDataSet and
      AlarmMultiRanges; older documents have neither.
 
-431. .. _v1112-680:
+434. .. _v1112-680:
 
      **1112-680** ``.../ContextAlarm/AlarmMultiRanges`` (in
      ``NumericContextAlarmType``); 1.2 line 5772.
@@ -5843,7 +5734,7 @@ Same meaning (category i), 1.1-1.2
      AlarmMultiRanges is added; its absence means no multi-range alarm, as in
      1.1.
 
-432. .. _v1112-683:
+435. .. _v1112-683:
 
      **1112-683** ``.../ChangeAlarmRanges/@rangeForm`` (in
      ``ChangeAlarmRangesType``), and 3 other places; 1.2 line 5411.
@@ -5853,7 +5744,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 33 <xtce-issues.html#contradictory-33>`__.
 
-433. .. _v1112-684:
+436. .. _v1112-684:
 
      **1112-684** ``.../ChangeAlarmRanges/@spanOfInterestInSamples`` (in
      ``ChangeAlarmRangesType``); 1.1 line 3136, 1.2 line 5532.
@@ -5862,7 +5753,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-434. .. _v1112-685:
+437. .. _v1112-685:
 
      **1112-685** ``.../ChangeAlarmRanges/@spanOfInterestInSeconds`` (in
      ``ChangeAlarmRangesType``); 1.1 line 3137, 1.2 line 5533.
@@ -5870,7 +5761,7 @@ Same meaning (category i), 1.1-1.2
      spanOfInterestInSeconds goes from decimal to double; the same lexical
      numbers are read, held to double precision.
 
-435. .. _v1112-686:
+438. .. _v1112-686:
 
      **1112-686** ``.../ContextAlarm/ChangeAlarmRanges`` (in
      ``ChangeAlarmRangesType``), and 3 other places; 1.1 line 3113, 1.2 line
@@ -5879,7 +5770,7 @@ Same meaning (category i), 1.1-1.2
      ChangeAlarmRanges gains an optional AncillaryDataSet; the ranges are
      unchanged.
 
-436. .. _v1112-687:
+439. .. _v1112-687:
 
      **1112-687** ``.../ChangeAlarmRanges/AncillaryDataSet`` (in
      ``ChangeAlarmRangesType``); 1.2 line 392.
@@ -5887,49 +5778,49 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-437. .. _v1112-688:
+440. .. _v1112-688:
 
      **1112-688** ``.../ChangeAlarmRanges/CriticalRange`` (in
      ``FloatRangeType``), and 3 other places; 1.1 line 3006, 1.2 line 5400.
 
      1.2 adds a description of the critical change range; descriptive.
 
-438. .. _v1112-689:
+441. .. _v1112-689:
 
      **1112-689** ``.../ChangeAlarmRanges/DistressRange`` (in
      ``FloatRangeType``), and 3 other places; 1.1 line 3005, 1.2 line 5395.
 
      1.2 adds a description of the distress change range; descriptive.
 
-439. .. _v1112-690:
+442. .. _v1112-690:
 
      **1112-690** ``.../ChangeAlarmRanges/SevereRange`` (in
      ``FloatRangeType``), and 3 other places; 1.1 line 3007, 1.2 line 5405.
 
      1.2 adds a description of the severe change range; descriptive.
 
-440. .. _v1112-691:
+443. .. _v1112-691:
 
      **1112-691** ``.../ChangeAlarmRanges/WarningRange`` (in
      ``FloatRangeType``), and 3 other places; 1.1 line 3004, 1.2 line 5390.
 
      1.2 adds a description of the warning change range; descriptive.
 
-441. .. _v1112-692:
+444. .. _v1112-692:
 
      **1112-692** ``.../ChangeAlarmRanges/WatchRange`` (in ``FloatRangeType``),
      and 3 other places; 1.1 line 3003, 1.2 line 5385.
 
      1.2 adds a description of the watch change range; descriptive.
 
-442. .. _v1112-693:
+445. .. _v1112-693:
 
      **1112-693** ``.../ContextAlarm/ContextMatch`` (in ``ContextMatchType``);
      1.1 line 3096, 1.2 line 5788.
 
      1.2 adds a description of ContextMatch; descriptive.
 
-443. .. _v1112-696:
+446. .. _v1112-696:
 
      **1112-696** ``.../StaticAlarmRanges/AncillaryDataSet`` (in
      ``AlarmRangesType``), and 1 other places; 1.2 line 392.
@@ -5937,7 +5828,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-444. .. _v1112-697:
+447. .. _v1112-697:
 
      **1112-697** ``.../FloatParameterType/DefaultAlarm`` (in
      ``NumericAlarmType``), and 3 other places; 1.1 line 813, 1.2 line 944.
@@ -5945,7 +5836,7 @@ Same meaning (category i), 1.1-1.2
      1.2 explains when an alarm belongs in DefaultAlarm versus
      ContextAlarmList; same meaning.
 
-445. .. _v1112-699:
+448. .. _v1112-699:
 
      **1112-699** ``.../FloatParameterType/DefaultAlarm`` (in
      ``NumericAlarmType``); 1.1 line 813, 1.2 line 944.
@@ -5953,7 +5844,7 @@ Same meaning (category i), 1.1-1.2
      The numeric default alarm gains optional AncillaryDataSet and
      AlarmMultiRanges; older documents have neither.
 
-446. .. _v1112-700:
+449. .. _v1112-700:
 
      **1112-700** ``.../DefaultAlarm/AlarmMultiRanges`` (in
      ``NumericAlarmType``); 1.2 line 5772.
@@ -5961,7 +5852,7 @@ Same meaning (category i), 1.1-1.2
      AlarmMultiRanges is added to the default alarm; absent means no
      multi-range alarm, as in 1.1.
 
-447. .. _v1112-703:
+450. .. _v1112-703:
 
      **1112-703** ``.../ValidRange/@validRangeAppliesToCalibrated``, and 1
      other places; 1.2 line 3416.
@@ -5972,14 +5863,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 35 <xtce-issues.html#contradictory-35>`__.
 
-448. .. _v1112-704:
+451. .. _v1112-704:
 
      **1112-704** ``.../ParameterTypeSet/IntegerParameterType`` (in
      ``IntegerParameterType``); 1.1 line 762, 1.2 line 1091.
 
      1.2 adds a description of the integer parameter type; descriptive.
 
-449. .. _v1112-707:
+452. .. _v1112-707:
 
      **1112-707** ``.../IntegerParameterType/ValidRange``; 1.1 line 3082, 1.2
      line 3486.
@@ -5989,14 +5880,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 35 <xtce-issues.html#contradictory-35>`__.
 
-450. .. _v1112-708:
+453. .. _v1112-708:
 
      **1112-708** ``.../ParameterTypeSet/RelativeTimeParameterType`` (in
      ``RelativeTimeParameterType``); 1.1 line 854, 1.2 line 1111.
 
      1.2 adds a description of the relative time parameter type; descriptive.
 
-451. .. _v1112-710:
+454. .. _v1112-710:
 
      **1112-710** ``.../ParameterTypeSet/RelativeTimeParameterType`` (in
      ``RelativeTimeParameterType``); 1.1 line 854, 1.2 line 1111.
@@ -6004,7 +5895,7 @@ Same meaning (category i), 1.1-1.2
      RelativeTimeParameterType's nested sequences are flattened; the same
      children in the same order are allowed.
 
-452. .. _v1112-711:
+455. .. _v1112-711:
 
      **1112-711** ``.../ContextAlarmList/ContextAlarm`` (in
      ``TimeContextAlarmType``); 1.1 line 863, 1.2 line 5875.
@@ -6012,7 +5903,7 @@ Same meaning (category i), 1.1-1.2
      The time context alarm gains an optional AncillaryDataSet; the rest is
      unchanged.
 
-453. .. _v1112-712:
+456. .. _v1112-712:
 
      **1112-712** ``.../ChangePerSecondAlarmRanges/AncillaryDataSet`` (in
      ``TimeAlarmRangesType``); 1.2 line 392.
@@ -6020,7 +5911,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-454. .. _v1112-713:
+457. .. _v1112-713:
 
      **1112-713** ``.../RelativeTimeParameterType/DefaultAlarm`` (in
      ``TimeAlarmType``); 1.1 line 859, 1.2 line 1210.
@@ -6028,7 +5919,7 @@ Same meaning (category i), 1.1-1.2
      The time default alarm gains an optional AncillaryDataSet; the rest is
      unchanged.
 
-455. .. _v1112-714:
+458. .. _v1112-714:
 
      **1112-714** ``.../ParameterTypeSet/StringParameterType`` (in
      ``StringParameterType``); 1.1 line 706, 1.2 line 1081.
@@ -6036,7 +5927,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the string parameter type's three size forms;
      descriptive.
 
-456. .. _v1112-716:
+459. .. _v1112-716:
 
      **1112-716** ``.../ParameterTypeSet/StringParameterType`` (in
      ``StringParameterType``); 1.1 line 706, 1.2 line 1081.
@@ -6044,14 +5935,14 @@ Same meaning (category i), 1.1-1.2
      UnitSet goes from required (it may be empty) to optional; an absent
      UnitSet and an empty one both mean no units, so nothing else changes.
 
-457. .. _v1112-718:
+460. .. _v1112-718:
 
      **1112-718** ``.../ContextAlarmList/ContextAlarm`` (in
      ``StringContextAlarmType``); 1.1 line 716, 1.2 line 5825.
 
      1.2 adds a description of a string context alarm; descriptive.
 
-458. .. _v1112-719:
+461. .. _v1112-719:
 
      **1112-719** ``.../ContextAlarmList/ContextAlarm`` (in
      ``StringContextAlarmType``); 1.1 line 715, 1.2 line 5842.
@@ -6059,7 +5950,7 @@ Same meaning (category i), 1.1-1.2
      The string context alarm gains an optional AncillaryDataSet and its
      StringAlarmList becomes optional.
 
-459. .. _v1112-721:
+462. .. _v1112-721:
 
      **1112-721** ``.../StringAlarmList/StringAlarm`` (in
      ``StringAlarmLevelType``); 1.1 line 3156, 1.2 line 5809.
@@ -6069,7 +5960,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `undefined 40 <xtce-issues.html#undefined-40>`__.
 
-460. .. _v1112-723:
+463. .. _v1112-723:
 
      **1112-723** ``.../StringParameterType/DefaultAlarm`` (in
      ``StringAlarmType``); 1.1 line 3146, 1.2 line 5812.
@@ -6077,7 +5968,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of the string DefaultAlarm, evaluated in list
      order; same meaning apart from the ordering point in 1112-720.
 
-461. .. _v1112-724:
+464. .. _v1112-724:
 
      **1112-724** ``.../StringParameterType/DefaultAlarm`` (in
      ``StringAlarmType``); 1.1 line 711, 1.2 line 1189.
@@ -6085,7 +5976,7 @@ Same meaning (category i), 1.1-1.2
      The string default alarm gains an optional AncillaryDataSet and its
      StringAlarmList becomes optional.
 
-462. .. _v1112-725:
+465. .. _v1112-725:
 
      **1112-725** ``.../StringParameterType/SizeRangeInCharacters`` (in
      ``IntegerRangeType``); 1.1 line 2124, 1.2 line 3592.
@@ -6095,14 +5986,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 8 <xtce-issues.html#contradictory-8>`__.
 
-463. .. _v1112-726:
+466. .. _v1112-726:
 
      **1112-726** ``.../CommandMetaData/StreamSet`` (in ``StreamSetType``); 1.1
      line 202, 1.2 line 175.
 
      1.2 documents StreamSet as unordered; descriptive.
 
-464. .. _v1112-727:
+467. .. _v1112-727:
 
      **1112-727** ``.../CustomStream/@decodedStreamRef`` (in
      ``CustomStreamType``); 1.1 line 1792, 1.2 line 2814.
@@ -6114,7 +6005,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-465. .. _v1112-728:
+468. .. _v1112-728:
 
      **1112-728** ``.../CustomStream/@encodedStreamRef`` (in
      ``CustomStreamType``); 1.1 line 1791, 1.2 line 2813.
@@ -6126,7 +6017,7 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-466. .. _v1112-729:
+469. .. _v1112-729:
 
      **1112-729** ``.../FixedFrameStream/@syncApertureInBits`` (in
      ``FixedFrameStreamType``); 1.1 line 1730, 1.2 line 2864.
@@ -6135,7 +6026,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-467. .. _v1112-730:
+470. .. _v1112-730:
 
      **1112-730** ``.../ServiceRef/@serviceRef`` (in ``ServiceRefType``); 1.1
      line 266, 1.2 line 5226.
@@ -6147,14 +6038,14 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-468. .. _v1112-731:
+471. .. _v1112-731:
 
      **1112-731** ``.../FixedFrameStream/SyncStrategy`` (in
      ``FixedFrameSyncStrategyType``); 1.1 line 1696, 1.2 line 2873.
 
      1.2 adds a description of the fixed frame sync strategy; descriptive.
 
-469. .. _v1112-732:
+472. .. _v1112-732:
 
      **1112-732** ``.../SyncStrategy/@checkToLockGoodFrames`` (in
      ``FixedFrameSyncStrategyType``), and 1 other places; 1.1 line 1857, 1.2
@@ -6164,7 +6055,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-470. .. _v1112-733:
+473. .. _v1112-733:
 
      **1112-733** ``.../SyncStrategy/@maxBitErrorsInSyncPattern`` (in
      ``FixedFrameSyncStrategyType``), and 1 other places; 1.1 line 1858, 1.2
@@ -6174,7 +6065,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-471. .. _v1112-734:
+474. .. _v1112-734:
 
      **1112-734** ``.../SyncStrategy/@verifyToLockGoodFrames`` (in
      ``FixedFrameSyncStrategyType``), and 1 other places; 1.1 line 1856, 1.2
@@ -6184,7 +6075,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-472. .. _v1112-737:
+475. .. _v1112-737:
 
      **1112-737** ``.../AutoInvert/@badFramesToAutoInvert`` (in
      ``AutoInvertType``); 1.1 line 1852, 1.2 line 2796.
@@ -6193,14 +6084,14 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-473. .. _v1112-738:
+476. .. _v1112-738:
 
      **1112-738** ``.../SyncStrategy/SyncPattern`` (in ``SyncPatternType``),
      and 1 other places; 1.1 line 1700, 1.2 line 2880.
 
      1.2 adds a cross-reference for SyncPattern; descriptive.
 
-474. .. _v1112-740:
+477. .. _v1112-740:
 
      **1112-740** ``.../SyncPattern/@bitLocationFromStartOfContainer`` (in
      ``SyncPatternType``); 1.1 line 1710, 1.2 line 2955.
@@ -6209,7 +6100,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-475. .. _v1112-741:
+478. .. _v1112-741:
 
      **1112-741** ``.../SyncPattern/@maskLengthInBits`` (in
      ``SyncPatternType``); 1.1 line 1712, 1.2 line 2957.
@@ -6218,7 +6109,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-476. .. _v1112-742:
+479. .. _v1112-742:
 
      **1112-742** ``.../SyncPattern/@patternLengthInBits`` (in
      ``SyncPatternType``); 1.1 line 1717, 1.2 line 2962.
@@ -6227,7 +6118,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-477. .. _v1112-744:
+480. .. _v1112-744:
 
      **1112-744** ``.../Flag/@flagSizeInBits`` (in ``FlagType``); 1.1 line
      1756, 1.2 line 2828.
@@ -6236,7 +6127,7 @@ Same meaning (category i), 1.1-1.2
      same lower bound; only values beyond 2^63-1, which no real document needs,
      are lost.
 
-478. .. _v1112-745:
+481. .. _v1112-745:
 
      **1112-745** ``SpaceSystem/Header`` (in ``HeaderType``); 1.1 line 101, 1.2
      line 114.
@@ -6244,7 +6135,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-479. .. _v1112-746:
+482. .. _v1112-746:
 
      **1112-746** ``.../Header/@classification`` (in ``HeaderType``); 1.1 line
      2581, 1.2 line 4588.
@@ -6252,7 +6143,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-480. .. _v1112-747:
+483. .. _v1112-747:
 
      **1112-747** ``.../Header/@classificationInstructions`` (in
      ``HeaderType``); 1.1 line 2582, 1.2 line 4593.
@@ -6260,7 +6151,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-481. .. _v1112-748:
+484. .. _v1112-748:
 
      **1112-748** ``.../Header/@date`` (in ``HeaderType``); 1.1 line 2580, 1.2
      line 4583.
@@ -6268,7 +6159,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-482. .. _v1112-749:
+485. .. _v1112-749:
 
      **1112-749** ``.../Header/@validationStatus`` (in ``HeaderType``); 1.1
      line 2583, 1.2 line 4598.
@@ -6276,7 +6167,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-483. .. _v1112-750:
+486. .. _v1112-750:
 
      **1112-750** ``.../Header/@version`` (in ``HeaderType``); 1.1 line 2579,
      1.2 line 4578.
@@ -6284,7 +6175,7 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-484. .. _v1112-751:
+487. .. _v1112-751:
 
      **1112-751** ``.../Header/AuthorSet`` (in ``AuthorSetType``); 1.1 line
      2557, 1.2 line 4562.
@@ -6292,14 +6183,14 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-485. .. _v1112-753:
+488. .. _v1112-753:
 
      **1112-753** ``.../AuthorSet/Author``; 1.1 line 2560, 1.2 line 4281.
 
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-486. .. _v1112-754:
+489. .. _v1112-754:
 
      **1112-754** ``.../Header/HistorySet`` (in ``HistorySetType``); 1.1 line
      2571, 1.2 line 4572.
@@ -6307,14 +6198,14 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-487. .. _v1112-756:
+490. .. _v1112-756:
 
      **1112-756** ``.../HistorySet/History``; 1.1 line 2574, 1.2 line 4617.
 
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-488. .. _v1112-757:
+491. .. _v1112-757:
 
      **1112-757** ``.../Header/NoteSet`` (in ``NoteSetType``); 1.1 line 2564,
      1.2 line 4567.
@@ -6322,14 +6213,14 @@ Same meaning (category i), 1.1-1.2
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-489. .. _v1112-759:
+492. .. _v1112-759:
 
      **1112-759** ``.../NoteSet/Note``; 1.1 line 2567, 1.2 line 5024.
 
      1.2 adds a description of a Header element or attribute; purely
      descriptive.
 
-490. .. _v1112-762:
+493. .. _v1112-762:
 
      **1112-762** ``.../MessageRef/@messageRef`` (in ``MessageRefType``); 1.1
      line 411, 1.2 line 576.
@@ -6341,21 +6232,21 @@ Same meaning (category i), 1.1-1.2
 
      Related issue: `contradictory 70 <xtce-issues.html#contradictory-70>`__.
 
-491. .. _v1112-763:
+494. .. _v1112-763:
 
      **1112-763** ``SpaceSystem/SpaceSystem`` (in ``SpaceSystemType``); 1.1
      line 114, 1.2 line 130.
 
      1.2 adds a description of nested SpaceSystems as namespaces; same meaning.
 
-492. .. _v1112-764:
+495. .. _v1112-764:
 
      **1112-764** ``SpaceSystem/TelemetryMetaData`` (in
      ``TelemetryMetaDataType``); 1.1 line 102, 1.2 line 119.
 
      1.2 adds a description of TelemetryMetaData; descriptive.
 
-493. .. _v1112-765:
+496. .. _v1112-765:
 
      **1112-765** ``.../MessageSet/@name`` (in ``MessageSetType``); 1.1 line
      253, 1.2 line 5108.
@@ -6364,7 +6255,7 @@ Same meaning (category i), 1.1-1.2
      pattern; nothing references a MessageSet, so a 1.1 name with characters
      1.2 refuses is a label 1.2 cannot keep.
 
-494. .. _v1112-766:
+497. .. _v1112-766:
 
      **1112-766** ``.../TelemetryMetaData/MessageSet`` (in ``MessageSetType``);
      1.1 line 230, 1.2 line 207.
@@ -6372,14 +6263,14 @@ Same meaning (category i), 1.1-1.2
      MessageSet gains optional LongDescription, AliasSet and AncillaryDataSet;
      older documents have none.
 
-495. .. _v1112-767:
+498. .. _v1112-767:
 
      **1112-767** ``.../MessageSet/AliasSet`` (in ``MessageSetType``); 1.2 line
      4495.
 
      An optional AliasSet is added to MessageSet; older documents have none.
 
-496. .. _v1112-768:
+499. .. _v1112-768:
 
      **1112-768** ``.../MessageSet/AncillaryDataSet`` (in ``MessageSetType``);
      1.2 line 4500.
@@ -6387,7 +6278,7 @@ Same meaning (category i), 1.1-1.2
      An optional AncillaryDataSet is added here; an older document has none,
      and having none means nothing new.
 
-497. .. _v1112-769:
+500. .. _v1112-769:
 
      **1112-769** ``.../MessageSet/LongDescription`` (in ``MessageSetType``);
      1.2 line 4490.
@@ -6437,17 +6328,7 @@ Open points (category iii), 1.2-1.3
    lets it be left out and never says how an unnamed constant reaches the
    algorithm.
 
-   - refuse: reject a Constant without constantName, naming the option that
-     relaxes it
-
-   - answer-supplied: take the name from the answers file
-
-   - positional: pass unnamed constants by their position among the inputs,
-     under a generated name
-
-   Recommended: refuse by default with answer-supplied as the option, since
-   only the algorithm's author knows which variable the constant binds to; a
-   generated name (the converter's current guess) can bind nothing.
+   Decided: decision 1: refused, with no other reading. (the user, 2026-12-17)
 
 2. .. _v1213-022:
 
@@ -6625,8 +6506,8 @@ Open points (category iii), 1.2-1.3
 
    - count-extra: Count is repeats after the first, as the Green Book says
 
-   Recommended: Default reject, offering count-all, since 1.2's 'repeated X
-   times' fits it and 1.3 and Yamcs read it so.
+   Decided: decision 56: older documents use the existing open point named
+   under Related issue, with its readings. (the user, 2026-12-17)
 
    Related issue: `contradictory 15 <xtce-issues.html#contradictory-15>`__.
 
@@ -6647,7 +6528,8 @@ Open points (category iii), 1.2-1.3
 
     - count-extra: Count is repeats after the first
 
-    Recommended: Default reject, offering count-all, as 1.3 and Yamcs read it.
+    Decided: decision 56: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 15 <xtce-issues.html#contradictory-15>`__.
 
@@ -6669,8 +6551,8 @@ Open points (category iii), 1.2-1.3
 
     - trailing-gap: the offset also follows the last repeat
 
-    Recommended: Default reject, offering no-trailing-gap, which is what 1.3
-    states and tcs-xtce reads.
+    Decided: decision 57: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `contradictory 16 <xtce-issues.html#contradictory-16>`__.
 
@@ -6685,13 +6567,7 @@ Open points (category iii), 1.2-1.3
     Open: 1.2 lets an argument reference be a slash path, but arguments are not
     SpaceSystem members, so it never says what a path to an argument names.
 
-    - refuse: reject an argument reference containing a slash
-
-    - last-segment: use the name after the last slash if it names an argument
-      of the command concerned
-
-    Recommended: refuse, since no 1.2 text gives a path to an argument any
-    meaning (the converter already refuses).
+    Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)
 
     Related issue: `undefined 60 <xtce-issues.html#undefined-60>`__ (related).
 
@@ -6728,13 +6604,7 @@ Open points (category iii), 1.2-1.3
     Open: 1.2 lets an argument reference be a slash path, but arguments are not
     SpaceSystem members, so it never says what a path to an argument names.
 
-    - refuse: reject an argument reference containing a slash
-
-    - last-segment: use the name after the last slash if it names an argument
-      of the command concerned
-
-    Recommended: refuse, since no 1.2 text gives a path to an argument any
-    meaning (the converter already refuses).
+    Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)
 
 15. .. _v1213-105:
 
@@ -6754,8 +6624,8 @@ Open points (category iii), 1.2-1.3
     - raw: the target's raw value, as tcs-xtce's calibrator-this:raw reads the
       calibrator case
 
-    Recommended: Default reject, offering calibrated, since there is no
-    calibrator here and 1.3 settles on it.
+    Decided: decision 44: older documents use the existing open point named
+    under Related issue, with its readings. (the user, 2026-12-17)
 
     Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 
