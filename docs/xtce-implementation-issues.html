@@ -551,6 +551,17 @@ the packet, and negative instances reach earlier packets; an
 Element Description and the schema each give instance 0 one meaning
 everywhere (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>).
 tcs-xtce offers no resolution that mixes them as Yamcs does.</dd>
+<dt>A derived container's criteria tested before its entries</dt>
+<dd>A derived container's <tt class="docutils literal">RestrictionCriteria</tt> are tested once its
+base's entries are decoded and before its own are
+(<tt class="docutils literal">SequenceContainerProcessor.extract</tt>). Each value they name is the
+one decoded in the packet so far, or else the last received in an
+earlier packet (<tt class="docutils literal">MatchCriteriaEvaluatorFactory.resolveParameter</tt>);
+with neither, the criteria don't match. So criteria on the derived
+container's own entries are tested against an earlier packet's
+values, one reading of <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>, which tcs-xtce plans as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>. Checked at Yamcs
+5.14.3-SNAPSHOT (commit 36b935a, December 2026).</dd>
 <dt>Relative paths searched upward</dt>
 <dd>A relative path that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is looked up
 from the SpaceSystem it is in, then from each enclosing one, as an
@@ -567,6 +578,15 @@ Description's reading.</dd>
 container, and a <tt class="docutils literal">BaseContainer</tt> of its <tt class="docutils literal">CommandContainer</tt> isn't
 encoded at all, where the Element Description says the container is
 inherited only through that <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>).</dd>
+<dt>A transmission constraint holds a command until it is true</dt>
+<dd>A command with a <tt class="docutils literal">TransmissionConstraint</tt> is held until the
+constraint's condition is true, and fails if its <tt class="docutils literal">timeOut</tt> passes
+first (<tt class="docutils literal">CommandQueueManager.TransmissionConstraintChecker.check</tt>,
+checked at Yamcs 5.14.3-SNAPSHOT, commit 36b935a, December 2026):
+the Element Description's reading of <a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>. The specification and the
+schema say the constraint may block the command while its condition
+is true. tcs-xtce plans to report either as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constraint-sense</span></tt>.</dd>
 <dt>A base meta-command's verifier of a stage is kept</dt>
 <dd>When Yamcs verifies a command, <tt class="docutils literal">CommandVerificationHandler</tt> collects
 the base meta-command's verifiers first, then adds each of the
