@@ -1,5 +1,6 @@
-"""Serialize and deserialize the SimpleString structure described by
-simple_string.xtce, using the code tcs-xtce generated into simple_string.py.
+"""Serialize and deserialize the SimpleString structure, which tcs-xtce
+generated into simple_string.py for the layout simple_string.xtce
+describes.
 
 The Rust and C/C++ versions of this program print identical output.
 """

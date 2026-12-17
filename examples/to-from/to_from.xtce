@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- A data structure holding one word: a string whose length varies.
+<!-- A data layout holding one word: a string whose length varies.
 
      A 32-bit size tag gives the length of the string in bytes, and the
      string's bytes follow, with no terminator or padding.  The size tag and
