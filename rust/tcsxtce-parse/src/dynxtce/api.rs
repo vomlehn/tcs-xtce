@@ -127,8 +127,10 @@ pub enum RunError {
         /// The number of the input's name, `input NAME of the algorithm
         /// ALGORITHM`, as [`Mission::field_name`] numbers names.
         input: u32,
-        /// Why no engineering value gives it.
-        why: PacketError,
+        /// Why no engineering value gives it: the kind of the codec's
+        /// error, as `PacketError::kind` names it, such as `OutOfRange`;
+        /// a name rather than the error, which keeps a RunError small.
+        why: &'static str,
     },
 }
 
@@ -530,8 +532,8 @@ impl Mission {
                 self.write_place(place, f)?;
                 f.write_str(" is set raw, to ")?;
                 self.write_got(place, got, from, f)?;
-                let (because, hint) = match why {
-                    PacketError::OutOfRange { .. } => (
+                let (because, hint) = match *why {
+                    "OutOfRange" => (
                         "the value it calibrates to, or the raw value \
                          itself, is outside what the type holds",
                         "; or, if the raw value is outside the type's \
@@ -539,7 +541,7 @@ impl Mission {
                          valid-range-domain:raw, give valid-range:accept \
                          to take it",
                     ),
-                    PacketError::Calibration { .. } => (
+                    "Calibration" => (
                         "no calibrator of the type gives one for it",
                         "; or, if no context calibrator's context holds \
                          and there is no default calibrator, give \
@@ -3407,7 +3409,7 @@ impl Mission {
             place: self.fault_place(node, l, &f, first),
             got: r.got,
             input: self.plan.input_id(r.hook, r.input),
-            why: r.why.clone(),
+            why: r.why.kind(),
         })
     }
 

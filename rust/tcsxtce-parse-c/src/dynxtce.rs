@@ -818,7 +818,19 @@ fn place(list: &[&str], name: &str) -> usize {
 ///
 /// Its code.
 fn packet_code(e: &PacketError) -> i32 {
-    let k = e.kind();
+    kind_code(e.kind())
+}
+
+/// Gives the `XTCE_PK_` code of a kind of the codec's error.
+///
+/// # Arguments
+///
+/// * `k` - The kind, as `PacketError::kind` names it.
+///
+/// # Returns
+///
+/// The code, or 0 for a kind this interface doesn't know.
+fn kind_code(k: &str) -> i32 {
     PACKET_KINDS
         .iter()
         .find(|(_, n)| *n == k)
@@ -1013,7 +1025,7 @@ fn run_error(
             got,
             xtce_dyn_result {
                 n: *input as usize,
-                packet: packet_code(why),
+                packet: kind_code(why),
                 ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_RAW_INPUT)
             },
         ),
@@ -1349,7 +1361,7 @@ fn describe(
         }
         XTCE_DYN_ERROR_RAW_INPUT => {
             let input = u32::try_from(r.n).unwrap_or(0);
-            let why = packet_error(r.packet);
+            let why = packet_error(r.packet).map(|e| e.kind());
             match (result_place(r, m), why) {
                 (Some((m, place, got)), Some(why)) => m.write_error_in(
                     &RunError::RawInput {

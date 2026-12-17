@@ -1086,11 +1086,11 @@ class GivenInputsTest(unittest.TestCase):
         with self.assertRaises(PacketError) as cm:
             m.pack(p, store)
         said = str(cm.exception)
-        start = ("/Sat/U is set raw, to 100, which gives no "
-                 "engineering value of its type")
+        start = ("/Sat/U is set raw, to 100, which gives no engineering value "
+                 "of its type")
         self.assertTrue(said.startswith(start), said)
-        self.assertIn("but input u of the algorithm Peek reads its "
-                      "engineering value", said)
+        self.assertIn("but input u of the algorithm Peek reads its engineering "
+                      "value", said)
         self.assertEqual(seen, [])
 
 
