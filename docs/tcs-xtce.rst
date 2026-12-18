@@ -3705,10 +3705,13 @@ Error detection
    sequence container, whether a packet, a base container or an included
    one, or of a command container): every ``CRC``, ``Checksum``, ``XOR``
    and ``Parity`` whose ``parameterRef`` names the field that holds its
-   value. (One without a ``parameterRef`` only documents the container,
-   and is ignored.) That field is not a field of the generated struct:
-   encoding computes it once the packet is written, and decoding
-   computes it and fails with
+   value. One without a ``parameterRef`` is refused as unsupported: no
+   XTCE document says which field then holds its value, so tcs-xtce could
+   neither make nor check it, and it would otherwise be skipped unnoticed
+   (tcs-xtce 0.8.1 and earlier ignored it). A document converted from
+   XTCE 1.1 or 1.2, which had no ``parameterRef``, needs one added. The
+   field is not a field of the generated struct: encoding computes it once
+   the packet is written, and decoding computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, or, with
    ``--resolve-open check-field:raw-bits``, any value on an

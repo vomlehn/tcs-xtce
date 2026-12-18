@@ -4018,10 +4018,13 @@ entries must fit it too.</p>
 sequence container, whether a packet, a base container or an included
 one, or of a command container): every <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt>
 and <tt class="docutils literal">Parity</tt> whose <tt class="docutils literal">parameterRef</tt> names the field that holds its
-value. (One without a <tt class="docutils literal">parameterRef</tt> only documents the container,
-and is ignored.) That field is not a field of the generated struct:
-encoding computes it once the packet is written, and decoding
-computes it and fails with
+value. One without a <tt class="docutils literal">parameterRef</tt> is refused as unsupported: no
+XTCE document says which field then holds its value, so tcs-xtce could
+neither make nor check it, and it would otherwise be skipped unnoticed
+(tcs-xtce 0.8.1 and earlier ignored it). A document converted from
+XTCE 1.1 or 1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added. The
+field is not a field of the generated struct: encoding computes it once
+the packet is written, and decoding computes it and fails with
 <tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
 unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, any value on an
