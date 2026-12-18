@@ -9,7 +9,7 @@
 
 mod support;
 
-use support::{cli, doc, refused, same, NS12, NS13};
+use support::{cli, container_order, doc, refused, same, NS12, NS13};
 
 /// A telemetry algorithm with one input constant.
 ///
@@ -642,44 +642,6 @@ fn a_1_2_prefixed_integer_reads_as_its_value() {
 }
 
 #[test]
-fn a_1_2_containers_own_bit_order_is_refused() {
-    let text = |ns: &str, order: &str| {
-        doc(
-            ns,
-            &format!(
-                r#" <TelemetryMetaData>
-  <ParameterTypeSet>
-   <IntegerParameterType name="U8" signed="false">
-    <IntegerDataEncoding sizeInBits="8"/>
-   </IntegerParameterType>
-  </ParameterTypeSet>
-  <ParameterSet>
-   <Parameter name="n" parameterTypeRef="U8"/>
-  </ParameterSet>
-  <ContainerSet>
-   <SequenceContainer name="Packet">
-    <BinaryEncoding{order}>
-     <SizeInBits><FixedValue>8</FixedValue></SizeInBits>
-    </BinaryEncoding>
-    <EntryList>
-     <ParameterRefEntry parameterRef="n"/>
-    </EntryList>
-   </SequenceContainer>
-  </ContainerSet>
- </TelemetryMetaData>"#
-            ),
-        )
-    };
-    let (status, _, err) = cli(
-        &text(NS12, r#" bitOrder="leastSignificantBitFirst""#),
-        &["--dump-containers"],
-    );
-    assert_eq!(status, 1, "{err}");
-    assert!(err.contains("contradictory 2"), "{err}");
-    // The default order says nothing 1.3 doesn't.
-    same(
-        &text(NS12, r#" byteOrder="mostSignificantByteFirst""#),
-        &text(NS13, ""),
-        &["--dump-containers"],
-    );
+fn a_1_2_containers_own_bit_order_is_refused_or_ignored() {
+    container_order(NS12, &[]);
 }

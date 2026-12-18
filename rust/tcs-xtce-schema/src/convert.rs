@@ -1866,20 +1866,28 @@ fn rules_up_12_13(
             ("bitOrder", "mostSignificantBitFirst"),
             ("byteOrder", "mostSignificantByteFirst"),
         ] {
-            // Another order changes the values decoded, so it is refused,
-            // by tcs-xtcee convert as well, never reported lost.
+            // Another order would change the values decoded if it
+            // applied, which XTCE's documents disagree on (contradictory
+            // 2): refused, or, under container-order:ignore, of no effect
+            // and so dropped as descriptive, as the Green Book has it.
             if let Some(v) = take_attr(e, a) {
                 if v.trim() != default {
-                    out.push(Record::Refused(
-                        e.id,
-                        format!(
-                            "{here}: @{a}=\"{v}\": tcs-xtce can't yet read \
-                             a container's own bit or byte order \
-                             (contradictory 2), and XTCE 1.3 has no place \
-                             for one; give the order in the encodings of \
-                             the container's entries instead"
-                        ),
-                    ));
+                    let what = format!(
+                        "its {a} is {v}, and XTCE 1.1 and 1.2 give a \
+                         container's BinaryEncoding an order that the \
+                         Green Book says has no effect, each entry using \
+                         its own, where XTCE 1.3 has no place for one \
+                         (contradictory 2)"
+                    );
+                    if cx
+                        .point("container-order", e.id, &here, &what, out)
+                        .is_some()
+                    {
+                        out.push(Record::Lost(format!(
+                            "{here}: @{a}=\"{v}\", of no effect under \
+                             container-order:ignore"
+                        )));
+                    }
                 }
             }
         }
@@ -4289,11 +4297,12 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_command_containers_own_bit_order() {
+    fn asks_how_to_read_a_command_containers_own_bit_order() {
         // Both kinds of CommandContainer: a MetaCommand's, whose
         // BinaryEncoding needs a SizeInBits in 1.2, and a
         // CommandContainerSet's.  The default order is only dropped;
-        // another changes the values decoded, so it is refused.
+        // another is the open point container-order (contradictory 2),
+        // asked, refused under reject, and dropped under ignore.
         let enc = |bit: &str| {
             format!(
                 "<BinaryEncoding bitOrder=\"{bit}\" \
@@ -4320,18 +4329,29 @@ mod tests {
                 assert!(!text.contains("bitOrder"), "{text}");
                 assert!(!text.contains("byteOrder"), "{text}");
                 assert!(o.lost.is_empty(), "{:?}", o.lost);
-            } else {
-                let d = doc(Version::V1_2, &inside);
-                let o = convert(&d, Version::V1_3, &Answers::new());
-                assert!(!o.done());
-                assert!(o.lost.is_empty(), "{:?}", o.lost);
-                let refused = o
-                    .refused
-                    .iter()
-                    .filter(|r| r.contains("contradictory 2"))
-                    .count();
-                assert_eq!(refused, 2, "{:?}", o.refused);
+                continue;
             }
+            let d = doc(Version::V1_2, &inside);
+            let key = reading_key("container-order");
+            let o = convert(&d, Version::V1_3, &Answers::new());
+            assert!(!o.done());
+            assert!(o.needs.iter().all(|n| n.key == key), "{:?}", o.needs);
+            let mut a = Answers::new();
+            a.insert(key.clone(), "reject".to_string());
+            let o = convert(&d, Version::V1_3, &a);
+            assert!(o.lost.is_empty(), "{:?}", o.lost);
+            let refused = o
+                .refused
+                .iter()
+                .filter(|r| r.contains("container-order"))
+                .count();
+            assert_eq!(refused, 2, "{:?}", o.refused);
+            a.insert(key, "ignore".to_string());
+            let o = convert(&d, Version::V1_3, &a);
+            assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
+            assert_eq!(o.lost.len(), 2, "{:?}", o.lost);
+            let text = o.doc.unwrap().write();
+            assert!(!text.contains("bitOrder"), "{text}");
         }
     }
 

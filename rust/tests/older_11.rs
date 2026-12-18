@@ -13,7 +13,7 @@
 
 mod support;
 
-use support::{cli, doc, refused, same, NS11, NS13};
+use support::{cli, container_order, doc, refused, same, NS11, NS13};
 
 /// The reading of v11-persistence the documents are read with where
 /// another point is tested.
@@ -1471,4 +1471,9 @@ fn a_1_1_base_is_looked_up_in_its_own_space_system() {
     // defined, and its verifiers refused as combining with A's.
     let o = opts("--dump-commands", &[]);
     same(&doc(NS11, &two_bases()), &doc(NS13, &two_bases()), &o);
+}
+
+#[test]
+fn a_1_1_containers_own_bit_order_is_refused_or_ignored() {
+    container_order(NS11, &["v11-persistence:persist"]);
 }

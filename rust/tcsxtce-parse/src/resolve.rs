@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 219] = [
+pub const ISSUES: [Issue; 220] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -417,6 +417,10 @@ pub const ISSUES: [Issue; 219] = [
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // A 1.1 or 1.2 container's own bit or byte order, which the documents
+    // disagree on (contradictory 2): refused, or of no effect, each entry
+    // using its own, as the Green Book says.
+    issue("container-order", &["reject", "ignore"]),
     // Which of an alarm's contexts gives its level (contradictory 82):
     // refused where the readings may differ; the first whose criteria
     // hold, as tcs-xtce 0 read it; the most severe of all that hold; or

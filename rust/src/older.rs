@@ -28,6 +28,19 @@ pub const MANUAL: &str =
      https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html\
      #reading-xtce-1-2-and-1-1";
 
+/// A document of an earlier XTCE version, read.
+#[derive(Debug)]
+pub struct Older {
+    /// The document, converted to XTCE 1.3 and read.
+    pub doc: Document,
+    /// The XTCE version it is written in.
+    pub version: Version,
+    /// The descriptive items it has that XTCE 1.3 has no place for, left
+    /// out, each with where it was: names, descriptions and ancillary
+    /// data, nothing that changes a value.
+    pub dropped: Vec<String>,
+}
+
 /// Reads a document if it is of XTCE 1.2 or 1.1.
 ///
 /// # Arguments
@@ -41,7 +54,8 @@ pub const MANUAL: &str =
 ///
 /// # Returns
 ///
-/// The document converted to XTCE 1.3 and read, or `None` if it isn't of
+/// The document converted to XTCE 1.3 and read, with what was left out,
+/// or `None` if it isn't of
 /// an earlier version, or `--match-implementation
 /// element-namespace:yamcs` reads it by its elements' names alone, as it
 /// did before tcs-xtce read earlier versions.
@@ -55,7 +69,7 @@ pub fn read(
     path: &Path,
     resolve: &Resolutions,
     download: bool,
-) -> Result<Option<Document>, String> {
+) -> Result<Option<Older>, String> {
     if resolve.departs("element-namespace").is_some() {
         return Ok(None);
     }
@@ -118,9 +132,13 @@ pub fn read(
     let (text, new_starts) = converted.write_with_starts();
     let parts = parts(&new_starts, &starts);
     let origins = Origins::mapped(DocumentName::file(path), &original, &parts);
-    Document::read_mapped(text.as_bytes(), origins, resolve)
-        .map(Some)
-        .map_err(|e| e.to_string())
+    let doc = Document::read_mapped(text.as_bytes(), origins, resolve)
+        .map_err(|e| e.to_string())?;
+    Ok(Some(Older {
+        doc,
+        version: from,
+        dropped: out.lost,
+    }))
 }
 
 /// Makes sure the schemas a conversion needs are on this machine.

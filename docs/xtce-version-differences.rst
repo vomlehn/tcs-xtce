@@ -6221,6 +6221,11 @@ Kept in the model: 1.3 cannot say it (category iv), 1.2-1.3
    container encoding type no longer has; a non-default value cannot be stated
    in 1.3.
 
+   Decided: decision A: an open point, container-order, reject by default,
+   offering ignore: the container's orders have no effect, each entry using
+   its own, as 660.1-G-2 4.3.4.7 note 1 says; they are then left out with
+   the descriptive items. (the user, 2026-12-17)
+
    Related issue: `contradictory 2 <xtce-issues.html#contradictory-2>`__.
 
 2. .. _v1213-074:
@@ -6230,6 +6235,11 @@ Kept in the model: 1.3 cannot say it (category iv), 1.2-1.3
 
    A CommandContainer's BinaryEncoding has a byteOrder (name or byte list) in
    1.2 that 1.3 dropped; a non-default value cannot be stated in 1.3.
+
+   Decided: decision A: an open point, container-order, reject by default,
+   offering ignore: the container's orders have no effect, each entry using
+   its own, as 660.1-G-2 4.3.4.7 note 1 says; they are then left out with
+   the descriptive items. (the user, 2026-12-17)
 
    Related issue: `contradictory 2 <xtce-issues.html#contradictory-2>`__.
 

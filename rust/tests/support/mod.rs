@@ -254,3 +254,91 @@ pub fn same<S: AsRef<str>>(older: &str, newer: &str, opts: &[S]) {
     assert_eq!(a.0, 0, "{}", a.2);
     assert_eq!(a, b);
 }
+
+/// A telemetry packet whose container's BinaryEncoding has attributes.
+///
+/// # Arguments
+///
+/// * `ns`    - The namespace of the document's version.
+/// * `order` - The BinaryEncoding's attributes, written out.
+///
+/// # Returns
+///
+/// The document.
+fn ordered(ns: &str, order: &str) -> String {
+    let unit = if ns == NS11 { "<UnitSet/>" } else { "" };
+    doc(
+        ns,
+        &format!(
+            r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">{unit}
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="n" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <BinaryEncoding{order}>
+     <SizeInBits><FixedValue>8</FixedValue></SizeInBits>
+    </BinaryEncoding>
+    <EntryList>
+     <ParameterRefEntry parameterRef="n"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+        ),
+    )
+}
+
+/// Checks a container's own bit order in an older version's document:
+/// refused by default, offering ignore, and under ignore read as the 1.3
+/// document without it, left out with a note that counts it, or listed
+/// under --list-dropped.
+///
+/// # Arguments
+///
+/// * `ns`   - The namespace of the older version, 1.1's or 1.2's.
+/// * `also` - Readings its version's other points need, each as
+///            `ISSUE:RESOLUTION`.
+pub fn container_order(ns: &str, also: &[&str]) {
+    let lsb = r#" bitOrder="leastSignificantBitFirst""#;
+    let with = |extra: &[&str]| -> Vec<String> {
+        let mut o = vec!["--dump-containers".to_string()];
+        for r in also.iter().chain(extra) {
+            o.push("--resolve-open".to_string());
+            o.push((*r).to_string());
+        }
+        o
+    };
+    refused(
+        &ordered(ns, lsb),
+        &with(&[]),
+        "container-order",
+        &["ignore"],
+    );
+    let o = with(&["container-order:ignore"]);
+    let (status, out, err) = cli(&ordered(ns, lsb), &o);
+    assert_eq!(status, 0, "{err}");
+    let (_, want, _) = cli(&ordered(NS13, ""), &o);
+    assert_eq!(out, want);
+    assert!(
+        err.contains("note: 1 descriptive item of this XTCE"),
+        "{err}"
+    );
+    assert!(err.contains("--list-dropped"), "{err}");
+    let mut listed = o.clone();
+    listed.push("--list-dropped".to_string());
+    let (status, _, err) = cli(&ordered(ns, lsb), &listed);
+    assert_eq!(status, 0, "{err}");
+    assert!(err.contains("left out: "), "{err}");
+    assert!(err.contains("leastSignificantBitFirst"), "{err}");
+    // The default order says nothing 1.3 doesn't.
+    let (status, out, err) =
+        cli(&ordered(ns, r#" bitOrder="mostSignificantBitFirst""#), &o);
+    assert_eq!(status, 0, "{err}");
+    assert_eq!(out, want);
+}
