@@ -36,6 +36,8 @@ pub mod hex;
 mod math;
 pub mod numtext;
 pub mod packet;
+#[cfg(feature = "alloc")]
+pub mod setting;
 pub mod value;
 pub mod writer;
 
