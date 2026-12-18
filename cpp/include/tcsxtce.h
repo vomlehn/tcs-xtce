@@ -15608,8 +15608,8 @@ xtce_dyn_result xtce_dyn_store_set(const xtce_dyn_mission* m,
 				   xtce_dyn_store* s, xtce_dyn_slot h,
 				   const xtce_dyn_datum* d);
 
-/** Sets a slot's raw value, from which its engineering value is
- * calibrated.
+/** Sets a slot's raw value. The slot has no engineering value until one
+ * is set or unpacked.
  *
  * @param m  The mission.
  * @param s  The store.
@@ -18295,7 +18295,8 @@ public:
 		return check(xtce_dyn_store_set(m.get(), get(), h, &d));
 	}
 
-	/** Sets a slot's raw value.
+	/** Sets a slot's raw value. The slot has no engineering value
+	 * until one is set or unpacked.
 	 *
 	 * @param m  The mission.
 	 * @param h  The slot.

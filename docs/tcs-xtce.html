@@ -3266,8 +3266,14 @@ as unsupported when it has <tt class="docutils literal"><span class="pre">refere
 <tt class="docutils literal">IncludeCondition</tt>, in an included container that is repeated,
 transformed or included under a condition; or when the check
 covers transformed data. tcs-xtce computes such a check over the
-bits before the first segment, from the container's start. XTCE sets
-no such limit.</dd>
+bits before the first segment, from the container's start. Its other
+segments, and any bits between them, follow that first segment among
+the bits the check would cover, which <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-span</span></tt> reads differently (<a class="reference internal" href="#reading-undefined-25">reading-undefined-25</a>): so
+<tt class="docutils literal"><span class="pre">check-span:reject</span></tt>, the default, refuses the check, naming the
+issue; <tt class="docutils literal"><span class="pre">check-span:exclude-field</span></tt> refuses it as unsupported, as
+below; and <tt class="docutils literal"><span class="pre">check-span:to-field</span></tt> takes it as above (see
+<a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>). XTCE sets no such limit.</dd>
 <dt>Checks that leave out their field</dt>
 <dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:exclude-field</span></tt>, a check whose bits
 lie on both sides of its field is refused as unsupported when it is a
@@ -6666,13 +6672,22 @@ number does. A number held as text in a packet is
 <ol class="arabic" start="24">
 <li><p id="reading-undefined-24"><strong>Which derived container a packet is</strong> (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>). By default
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:reject</span></tt>) tcs-xtce refuses, as
-unsupported, a container derived from one whose criteria may hold
-together with those of another derived from the same one before it:
-the readings below differ there. Two sets of criteria are known not to
-hold together where each compares the same value with a constant by
-<tt class="docutils literal">==</tt>, the constants differing, or one by <tt class="docutils literal">==</tt> and the other by
-<tt class="docutils literal">!=</tt> with the same constant (the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt>
-uses); one with no criteria may hold with any.</p>
+unsupported, a container derived from one whose criteria tcs-xtce
+can't show to exclude those of another derived from the same one
+before it: the readings below differ where both may hold. It shows
+two sets of criteria exclusive only where each compares the same
+value, raw or calibrated alike, with a constant of the same kind,
+by <tt class="docutils literal">==</tt> with different constants, or one by <tt class="docutils literal">==</tt> and the other
+by <tt class="docutils literal">!=</tt> with the same constant (the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt>
+uses). The same value is the same entry, with the same path into it:
+one the containers' common base decodes, not two entries of one
+parameter, so criteria that each read an entry of the container's own
+(under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:decode-then-test</span></tt>) are
+never shown exclusive, even where the entries are at the same place.
+Any other pair is refused, even one that can't both hold, such as
+<tt class="docutils literal">&gt;</tt> against <tt class="docutils literal">&lt;=</tt> with the same constant, <tt class="docutils literal">==</tt> against a range
+that leaves its constant out, or two comparisons with other values;
+one with no criteria may hold with any.</p>
 <p><tt class="docutils literal">first</tt>, tcs-xtce 0's reading, tries the containers derived from one
 in document order (with several documents, in the order they are
 given) and takes the first whose criteria hold. If that one is
@@ -7114,10 +7129,9 @@ any segmented value is, by <tt class="docutils literal"><span class="pre">segmen
 once the packet is written and puts each part in its segment;
 decoding checks the value assembled. Other forms are refused as
 unsupported (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">segment-order:msb-first</span></tt>, which <tt class="docutils literal"><span class="pre">segment-order:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>The reading above is <tt class="docutils literal"><span class="pre">segmented-check:first-segment</span></tt>;
+<tt class="docutils literal"><span class="pre">segmented-check:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give the default,
+<tt class="docutils literal"><span class="pre">segmented-check:reject</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-84"><strong>A stream fed from two places</strong> (<a class="reference external" href="xtce-issues.html#undefined-84">undefined 84</a>). tcs-xtce refuses
 a stream that two others feed, through a <tt class="docutils literal">StreamRef</tt>, a
@@ -7989,7 +8003,11 @@ differs from <tt class="docutils literal">reject</tt> only in the kind of refusa
 <ol class="arabic">
 <li><p id="reading-ambiguous-1"><strong>What</strong> <tt class="docutils literal">bitOrder</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a>). tcs-xtce follows the
 Element Description, which says which bit &quot;is the first bit in the
-stream&quot;, for each group of 8 bits of the value.</p>
+stream&quot;. Whether that order runs within each byte of the value or
+across the whole value is a further point, which <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">bit-order-scope</span></tt> settles (<a class="reference internal" href="#reading-ambiguous-2">reading-ambiguous-2</a>): <tt class="docutils literal"><span class="pre">per-byte</span></tt> reads
+it for each group of 8 bits, <tt class="docutils literal"><span class="pre">whole-value</span></tt> for the whole value, and
+the default, <tt class="docutils literal">reject</tt>, refuses a value where the two differ.</p>
 </li>
 <li><p id="reading-ambiguous-2"><tt class="docutils literal">bitOrder</tt> <strong>and</strong> <tt class="docutils literal">byteOrder</tt> <strong>together</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).
 The readings differ only for a <tt class="docutils literal">leastSignificantBitFirst</tt> value of
@@ -8125,7 +8143,9 @@ reading, a boolean's engineering value is true for raw 1 and false
 for raw 0, in every language. Under <tt class="docutils literal"><span class="pre">boolean-value:string</span></tt> it is
 the text of <tt class="docutils literal">oneStringValue</tt> for 1 and of <tt class="docutils literal">zeroStringValue</tt> for
 0, both ways: the run-time codec's slots give and take that text, and
-refuse any other text, or <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. Criteria, alarms
+refuse a boolean value, true or false, and any text that is neither
+string; text is compared with the strings only, so the text
+<tt class="docutils literal">true</tt> is taken where <tt class="docutils literal">oneStringValue</tt> is <tt class="docutils literal">true</tt>. Criteria, alarms
 and algorithms read the value as before, and the documents' boolean
 values are written as <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a> says. The generated
 code doesn't hold the text yet, and generating code for a mission
@@ -9357,7 +9377,11 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">vali
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
 the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:flag-inverted</span></tt> reverses it for
-arguments, as the Element Description does.</p>
+arguments, as the Element Description does. Under <tt class="docutils literal"><span class="pre">flag-inverted</span></tt>
+a comparison without <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> takes its value
+as the argument's raw value, so a value an enumeration's raw value
+can't be, such as the label <tt class="docutils literal">ON</tt>, is refused when the document is
+read; the label's integer value is taken instead.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-parameter</span></tt>, which
@@ -9850,7 +9874,9 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>A comparison reads an argument's calibrated value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
-Parameters, and an algorithm's inputs, are read as before.</td>
+Parameters, and an algorithm's inputs, are read as before. A
+comparison on an enumeration argument whose value is a label, such
+as <tt class="docutils literal">ON</tt>, is refused when read, as the raw value is an integer.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">argument-no-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10577,10 +10603,14 @@ and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A container or meta-command derived from one, whose criteria may
-hold together with those of one derived from the same one before
-it, is rejected (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>); criteria that
-compare the same value by <tt class="docutils literal">==</tt> with different constants can't.</td>
+<td>A container or meta-command derived from one, whose criteria
+aren't shown to exclude those of one derived from the same one
+before it, is rejected (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). Only
+criteria that compare the same entry of their common base with
+constants, by <tt class="docutils literal">==</tt> with different ones or by <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>
+with the same one, are shown to; others, such as <tt class="docutils literal">&gt;</tt> against
+<tt class="docutils literal">&lt;=</tt>, or criteria on each container's own entry, are rejected
+even where they can't both hold (see <a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">first</tt></td>
