@@ -853,7 +853,7 @@ fn leftover(vt: &VType) -> bool {
 /// another: padding, the padding after binary data that isn't whole
 /// bytes under `binary-span:whole-bytes`, gaps a location may leave, the
 /// space left after a string within the size another value gives it
-/// (see [`leftover`]), and the bits after the last entry in its byte.
+/// (see `leftover`), and the bits after the last entry in its byte.
 /// Data a transform algorithm makes is outside it.
 ///
 /// # Arguments
