@@ -1411,6 +1411,21 @@ impl Ctx<'_> {
 }
 
 impl Ctx<'_> {
+    /// The readings of `name-scope` and `path-scope`, by which a
+    /// reference is looked up as the reader looks it up; `reject`, the
+    /// most restrictive, where neither is given.
+    ///
+    /// # Returns
+    ///
+    /// The two readings.
+    fn scopes(&self) -> (&str, &str) {
+        let get = |tag: &str| match self.readings.reading(tag) {
+            Reading::Chosen(r) => r,
+            Reading::Refuse | Reading::Ask => "reject",
+        };
+        (get("name-scope"), get("path-scope"))
+    }
+
     /// Refuses a construct met at a place where an open point has no
     /// reading: whatever the point's resolution, the refusal names the
     /// point and says tcs-xtce has no reading of it, offering none.
@@ -1502,7 +1517,7 @@ impl Step<'_> {
         });
         self.record(records);
         self.renames(RENAMED_11_12, true);
-        let facts = facts_11(self.doc);
+        let facts = facts_11(self.doc, cx.scopes());
         let records =
             self.each(|e, path, out| rules_up_11_12(e, path, &cx, &facts, out));
         self.renumber_new();
@@ -1642,7 +1657,8 @@ fn times(v: &str, by: u32) -> Option<String> {
     })
 }
 
-/// The names of a document's array and aggregate argument types.
+/// A document's argument types, each by key with whether it is an array
+/// or aggregate type.
 ///
 /// # Arguments
 ///
@@ -1650,16 +1666,21 @@ fn times(v: &str, by: u32) -> Option<String> {
 ///
 /// # Returns
 ///
-/// The names, without their SpaceSystems' paths.
-fn compound_argument_types(doc: &mut Document) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    let mut f = |e: &mut Element, _: &[String]| {
-        if matches!(e.local(), "ArrayArgumentType" | "AggregateArgumentType") {
-            names.extend(e.get("name"));
+/// The types.
+fn compound_argument_types(doc: &mut Document) -> BTreeMap<Key, bool> {
+    let mut types = BTreeMap::new();
+    let mut f = |e: &mut Element, path: &[String]| {
+        let parent = path.len().checked_sub(2).map(|i| path[i].as_str());
+        if parent == Some("ArgumentTypeSet") {
+            let compound = matches!(
+                e.local(),
+                "ArrayArgumentType" | "AggregateArgumentType"
+            );
+            types.insert(key_of(e, path), compound);
         }
     };
     visit(root_mut(doc), &mut Vec::new(), &mut f);
-    names
+    types
 }
 
 /// The attributes of an alarm that say when it is raised or cleared,
@@ -1736,14 +1757,14 @@ fn give_default_alarm(ca: &mut Element, default: &Element) {
 /// * `e`        - The element.
 /// * `path`     - The places of it and its ancestors, outermost first.
 /// * `cx`       - The answers to needs and the readings of open points.
-/// * `compound` - The names of the document's array and aggregate
-///                argument types.
+/// * `compound` - The document's argument types, by key, each with
+///                whether it is an array or aggregate type.
 /// * `out`      - What the rules find, added to.
 fn rules_up_12_13(
     e: &mut Element,
     path: &[String],
     cx: &Ctx<'_>,
-    compound: &BTreeSet<String>,
+    compound: &BTreeMap<Key, bool>,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
@@ -2060,14 +2081,21 @@ fn rules_up_12_13(
     // aggregates.
     if e.local() == "Argument" && e.get("initialValue").is_some() {
         let t = e.get("argumentTypeRef").unwrap_or_default();
-        let name = t.rsplit('/').next().unwrap_or_default();
-        if compound.contains(name) {
-            let what = format!(
-                "the argument has an initialValue and its type, {t:?}, \
-                 is or may be an array or aggregate type (one of that \
-                 name is), and XTCE 1.2 lists no form for such a value"
-            );
-            cx.point("v12-argument-initial-value", e.id, &here, &what, out);
+        let has = |k: &Key| compound.contains_key(k);
+        let space = space_of(path);
+        match find_key(&t, &space, cx.scopes(), &has, "argument type") {
+            Ok(Some(k)) if compound[&k] => {
+                let what = format!(
+                    "the argument has an initialValue and its type, {t:?}, \
+                     is an array or aggregate type, and XTCE 1.2 lists no \
+                     form for such a value"
+                );
+                cx.point("v12-argument-initial-value", e.id, &here, &what, out);
+            }
+            Err(why) => {
+                out.push(Record::Refused(e.id, format!("{here}: {why}")));
+            }
+            Ok(_) => {}
         }
     }
     // empty-context-alarm: 1.3 says a matching ContextAlarm that
@@ -2307,47 +2335,125 @@ fn rules_down_13_12(
     }
 }
 
+/// The consequence levels XTCE 1.1 and 1.2 share in meaning, each as 1.1
+/// names it and then as 1.2 does: the one table both directions map by.
+const CONSEQUENCE_LEVELS: [(&str, &str); 2] =
+    [("none", "normal"), ("critical", "critical")];
+
+/// The key of a definition: the names of the SpaceSystems it is in,
+/// outermost first, then its own name, as the reader keys it.
+type Key = Vec<String>;
+
 /// What the rules of the step from XTCE 1.1 to 1.2 need to know of the
 /// whole document, found before they are applied, as the rule applied to
-/// one element sees only it and what it holds.  Names are compared
-/// without their SpaceSystems' paths.
+/// one element sees only it and what it holds.  Definitions are keyed by
+/// their SpaceSystems' paths, and references are looked up as the reader
+/// looks them up.
 #[derive(Debug, Default)]
 struct Facts11 {
-    /// The names of the document's StringParameterTypes.
-    string_types: BTreeSet<String>,
-    /// For each ArrayParameterType, by name, the sizes of its dimensions
+    /// For each parameter type, by key, its element's name, such as
+    /// StringParameterType.
+    param_types: BTreeMap<Key, String>,
+    /// For each parameter, by key, its type's key: `None` where its
+    /// reference names nothing (which the reader refuses), and an error
+    /// where the readings of name-scope or path-scope refuse it.
+    param_type_of: BTreeMap<Key, Result<Option<Key>, String>>,
+    /// For each ArrayParameterType, by key, the sizes of its dimensions
     /// that the entries of its parameters agree on, or why there are none.
-    array_sizes: BTreeMap<String, Result<Vec<i64>, String>>,
+    array_sizes: BTreeMap<Key, Result<Vec<i64>, String>>,
     /// Whether the document has more than one CustomAlgorithm in an
     /// AlgorithmSet and they don't all give the same priority.
     priorities_differ: bool,
-    /// For each MetaCommand, by name, what its verifiers combine with.
-    commands: BTreeMap<String, Verifiers11>,
+    /// For each MetaCommand, by key, what its verifiers combine with.
+    commands: BTreeMap<Key, Verifiers11>,
 }
 
 /// What a 1.1 MetaCommand says of its verifiers, for v11-verifier-
 /// inheritance.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 struct Verifiers11 {
-    /// The name of its base MetaCommand, if it has one.
-    base: Option<String>,
+    /// The key of its base MetaCommand: `None` where it has none or its
+    /// reference names nothing (which the reader refuses), and an error
+    /// where the readings of name-scope or path-scope refuse it.
+    base: Result<Option<Key>, String>,
     /// Whether it gives an ExecutionVerifier.
     execution: bool,
     /// Whether it gives a CompleteVerifier.
     complete: bool,
 }
 
-/// The last part of a reference, the name it ends in.
+/// The key of the SpaceSystem an element is in.
 ///
 /// # Arguments
 ///
-/// * `r` - The reference, a name or a path.
+/// * `path` - The places of the element and its ancestors, outermost
+///            first, the element's last.
 ///
 /// # Returns
 ///
-/// The name.
-fn last_name(r: &str) -> String {
-    r.trim().rsplit('/').next().unwrap_or_default().to_string()
+/// The names of the SpaceSystems above the element, outermost first.
+fn space_of(path: &[String]) -> Key {
+    path[..path.len().saturating_sub(1)]
+        .iter()
+        .filter_map(|p| p.strip_prefix("SpaceSystem[")?.strip_suffix(']'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The key of a definition.
+///
+/// # Arguments
+///
+/// * `e`    - The definition's element.
+/// * `path` - The places of it and its ancestors, outermost first.
+///
+/// # Returns
+///
+/// The key: its SpaceSystem's, then its name.
+fn key_of(e: &Element, path: &[String]) -> Key {
+    let mut k = space_of(path);
+    k.push(e.get("name").unwrap_or_default());
+    k
+}
+
+/// Looks a reference up as the reader looks it up, under the readings of
+/// name-scope and path-scope (contradictory 29, undefined 91), so that a
+/// name defined in several SpaceSystems is never taken for the wrong one.
+///
+/// # Arguments
+///
+/// * `r`      - The reference.
+/// * `space`  - The key of the SpaceSystem it is written in.
+/// * `scopes` - The readings of name-scope and path-scope.
+/// * `has`    - Says whether a key names a definition of the kind it
+///              names.
+/// * `what`   - What it names, such as `parameter`, for the message.
+///
+/// # Returns
+///
+/// The key of what it names, or `None` if it names nothing.
+///
+/// # Errors
+///
+/// The refusal, naming the flag that relaxes it, where what it names is
+/// found only in a way the readings refuse.
+fn find_key(
+    r: &str,
+    space: &[String],
+    scopes: (&str, &str),
+    has: &dyn Fn(&Key) -> bool,
+    what: &str,
+) -> Result<Option<Key>, String> {
+    use tcsxtce_parse::compile::{scope_refusal, scoped, Scoped};
+    let r = r.trim();
+    let found = |k: &Key| has(k).then(|| k.clone());
+    match scoped(r, space, scopes.0, scopes.1, found) {
+        Scoped::Found(k) => Ok(Some(k)),
+        Scoped::Refused { tag, tried, value } => {
+            Err(scope_refusal(tag, what, r, space, &tried, &value))
+        }
+        Scoped::Missing(_) => Ok(None),
+    }
 }
 
 /// The text of the FixedValue an IntegerValueType holds, as a number.
@@ -2394,90 +2500,162 @@ fn entry_sizes(entry: &Element) -> Option<Vec<i64>> {
 ///
 /// # Arguments
 ///
-/// * `doc` - The document, in XTCE 1.1 but for the step's renames.
+/// * `doc`    - The document, in XTCE 1.1 but for the step's renames.
+/// * `scopes` - The readings of name-scope and path-scope, by which
+///              references are looked up.
 ///
 /// # Returns
 ///
 /// What they need.
-fn facts_11(doc: &mut Document) -> Facts11 {
+fn facts_11(doc: &mut Document, scopes: (&str, &str)) -> Facts11 {
     let mut facts = Facts11::default();
-    let mut param_types: BTreeMap<String, String> = BTreeMap::new();
-    let mut array_types: BTreeSet<String> = BTreeSet::new();
-    let mut entries: Vec<(String, Option<Vec<i64>>)> = Vec::new();
+    // Each parameter, by key, with its type's reference and the key of
+    // the SpaceSystem it is written in.
+    let mut params: BTreeMap<Key, (String, Key)> = BTreeMap::new();
+    // Each array entry's parameter reference, where it is written, and
+    // the sizes it gives.
+    let mut entries: Vec<(String, Key, Option<Vec<i64>>)> = Vec::new();
     let mut priorities: Vec<Option<String>> = Vec::new();
-    let mut f = |e: &mut Element, path: &[String]| match e.local() {
-        "StringParameterType" => {
-            facts.string_types.extend(e.get("name"));
+    // Each MetaCommand, by key, with its base's reference and where it is.
+    let mut bases: BTreeMap<Key, (Option<String>, Key)> = BTreeMap::new();
+    let mut f = |e: &mut Element, path: &[String]| {
+        let parent = path.len().checked_sub(2).map(|i| path[i].as_str());
+        match e.local() {
+            t if parent == Some("ParameterTypeSet") => {
+                facts.param_types.insert(key_of(e, path), t.to_string());
+            }
+            "Parameter" if parent == Some("ParameterSet") => {
+                let t = e.get("parameterTypeRef").unwrap_or_default();
+                params.insert(key_of(e, path), (t, space_of(path)));
+            }
+            "ArrayParameterRefEntry" => {
+                let p = e.get("parameterRef").unwrap_or_default();
+                entries.push((p, space_of(path), entry_sizes(e)));
+            }
+            "CustomAlgorithm" if parent == Some("AlgorithmSet") => {
+                priorities
+                    .push(e.get("priority").map(|p| p.trim().to_string()));
+            }
+            "MetaCommand" => {
+                let base = e
+                    .elements()
+                    .find(|c| c.local() == "BaseMetaCommand")
+                    .and_then(|b| b.get("metaCommandRef"));
+                let set = e.elements().find(|c| c.local() == "VerifierSet");
+                let has = |n: &str| {
+                    set.is_some_and(|s| s.elements().any(|v| v.local() == n))
+                };
+                let key = key_of(e, path);
+                bases.insert(key.clone(), (base, space_of(path)));
+                facts.commands.insert(
+                    key,
+                    Verifiers11 {
+                        base: Ok(None),
+                        execution: has("ExecutionVerifier"),
+                        complete: has("CompleteVerifier"),
+                    },
+                );
+            }
+            _ => {}
         }
-        "ArrayParameterType" => {
-            array_types.extend(e.get("name"));
-        }
-        "Parameter" if e.get("parameterTypeRef").is_some() => {
-            let t = e.get("parameterTypeRef").unwrap_or_default();
-            param_types
-                .insert(e.get("name").unwrap_or_default(), last_name(&t));
-        }
-        "ArrayParameterRefEntry" => {
-            let p = e.get("parameterRef").unwrap_or_default();
-            entries.push((last_name(&p), entry_sizes(e)));
-        }
-        "CustomAlgorithm"
-            if path.len() >= 2 && path[path.len() - 2] == "AlgorithmSet" =>
-        {
-            priorities.push(e.get("priority").map(|p| p.trim().to_string()));
-        }
-        "MetaCommand" => {
-            let base = e
-                .elements()
-                .find(|c| c.local() == "BaseMetaCommand")
-                .and_then(|b| b.get("metaCommandRef"))
-                .map(|r| last_name(&r));
-            let set = e.elements().find(|c| c.local() == "VerifierSet");
-            let has = |n: &str| {
-                set.is_some_and(|s| s.elements().any(|v| v.local() == n))
-            };
-            facts.commands.insert(
-                e.get("name").unwrap_or_default(),
-                Verifiers11 {
-                    base,
-                    execution: has("ExecutionVerifier"),
-                    complete: has("CompleteVerifier"),
-                },
-            );
-        }
-        _ => {}
     };
     visit(root_mut(doc), &mut Vec::new(), &mut f);
     facts.priorities_differ =
         priorities.len() > 1 && priorities.iter().any(|p| *p != priorities[0]);
-    for t in array_types {
-        let mut given = entries
-            .iter()
-            .filter(|(p, _)| param_types.get(p) == Some(&t))
-            .map(|(_, s)| s.clone());
-        let sizes = match given.next() {
-            None => Err("no container entry of its parameters gives its \
-                         sizes"
-                .to_string()),
-            Some(first) => {
-                let all: Vec<Option<Vec<i64>>> =
-                    std::iter::once(first).chain(given).collect();
-                if all.iter().any(Option::is_none) {
-                    Err("an entry of its parameters gives sizes that \
-                         aren't fixed, from index 0"
-                        .to_string())
-                } else if all.iter().any(|s| *s != all[0]) {
-                    Err("the entries of its parameters give different \
-                         sizes"
-                        .to_string())
-                } else {
-                    Ok(all[0].clone().unwrap_or_default())
-                }
-            }
-        };
+    let is_command = |k: &Key| bases.contains_key(k);
+    for (key, (base, space)) in &bases {
+        let found = base.as_deref().map_or(Ok(None), |b| {
+            find_key(b, space, scopes, &is_command, "meta-command")
+        });
+        if let Some(v) = facts.commands.get_mut(key) {
+            v.base = found;
+        }
+    }
+    let is_type = |k: &Key| facts.param_types.contains_key(k);
+    let type_of: BTreeMap<Key, Result<Option<Key>, String>> = params
+        .iter()
+        .map(|(k, (t, at))| {
+            (
+                k.clone(),
+                find_key(t, at, scopes, &is_type, "parameter type"),
+            )
+        })
+        .collect();
+    // The type each entry's parameter has, or why it can't be known.
+    let is_param = |k: &Key| params.contains_key(k);
+    let typed: Vec<Entry11> = entries
+        .into_iter()
+        .map(|(p, space, sizes)| {
+            let t = find_key(&p, &space, scopes, &is_param, "parameter")
+                .and_then(|k| match k.and_then(|k| type_of.get(&k)) {
+                    Some(t) => t.clone(),
+                    None => Ok(None),
+                });
+            (t, sizes)
+        })
+        .collect();
+    let arrays: Vec<Key> = facts
+        .param_types
+        .iter()
+        .filter(|(_, t)| *t == "ArrayParameterType")
+        .map(|(k, _)| k.clone())
+        .collect();
+    for t in arrays {
+        let sizes = array_sizes_of(&t, &typed);
         facts.array_sizes.insert(t, sizes);
     }
+    facts.param_type_of = type_of;
     facts
+}
+
+/// An array entry, as the 1.1 array sizes are found from: its
+/// parameter's type, or why it can't be looked up, and the sizes it
+/// gives, if fixed from index 0.
+type Entry11 = (Result<Option<Key>, String>, Option<Vec<i64>>);
+
+/// The sizes the container entries of an array type's parameters agree
+/// on.
+///
+/// # Arguments
+///
+/// * `t`     - The array type's key.
+/// * `typed` - Each entry's parameter's type, or why it can't be known,
+///             and the sizes the entry gives.
+///
+/// # Returns
+///
+/// The sizes.
+///
+/// # Errors
+///
+/// Why there are none: no entry gives them, they aren't fixed from 0,
+/// entries differ, or an entry's parameter can't be looked up.
+fn array_sizes_of(t: &Key, typed: &[Entry11]) -> Result<Vec<i64>, String> {
+    // An entry whose parameter can't be looked up might be this type's.
+    if let Some((Err(why), _)) = typed.iter().find(|(k, _)| k.is_err()) {
+        return Err(format!("an entry's parameter can't be looked up: {why}"));
+    }
+    let all: Vec<&Option<Vec<i64>>> = typed
+        .iter()
+        .filter(|(k, _)| matches!(k, Ok(Some(k)) if k == t))
+        .map(|(_, s)| s)
+        .collect();
+    match all.first() {
+        None => {
+            Err("no container entry of its parameters gives its sizes"
+                .to_string())
+        }
+        Some(_) if all.iter().any(|s| s.is_none()) => {
+            Err("an entry of its parameters gives sizes that aren't fixed, \
+                 from index 0"
+                .to_string())
+        }
+        Some(first) if all.iter().any(|s| s != first) => {
+            Err("the entries of its parameters give different sizes"
+                .to_string())
+        }
+        Some(first) => Ok((*first).clone().unwrap_or_default()),
+    }
 }
 
 /// Whether a 1.1 MetaCommand's base, or a base of that, gives verifiers.
@@ -2485,27 +2663,32 @@ fn facts_11(doc: &mut Document) -> Facts11 {
 /// # Arguments
 ///
 /// * `facts` - What is known of the document.
-/// * `base`  - The base's name.
+/// * `base`  - The base's key.
 ///
 /// # Returns
 ///
 /// Whether some base gives an ExecutionVerifier, and whether one gives a
 /// CompleteVerifier.
-fn base_verifiers(facts: &Facts11, base: &str) -> (bool, bool) {
+///
+/// # Errors
+///
+/// Why a base's own base can't be looked up, where the readings of
+/// name-scope or path-scope refuse it.
+fn base_verifiers(facts: &Facts11, base: &Key) -> Result<(bool, bool), String> {
     let (mut execution, mut complete) = (false, false);
     let mut seen = BTreeSet::new();
-    let mut at = Some(base.to_string());
+    let mut at = Some(base.clone());
     // A loop of bases is refused when the result is read; here it only
     // ends the walk.
-    while let Some(name) = at.filter(|n| seen.insert(n.clone())) {
-        let Some(v) = facts.commands.get(&name) else {
+    while let Some(key) = at.filter(|k| seen.insert(k.clone())) {
+        let Some(v) = facts.commands.get(&key) else {
             break;
         };
         execution |= v.execution;
         complete |= v.complete;
-        at = v.base.clone();
+        at = v.base.clone()?;
     }
-    (execution, complete)
+    Ok((execution, complete))
 }
 
 /// Makes an element holding only text, in the same namespace as another.
@@ -2994,19 +3177,16 @@ fn rules_up_11_12(
             }
         }
     }
-    // v11-last-array-entry: lastEntryForThisArrayInstance has no 1.2
-    // form and no 1.1 meaning; false, its default, says nothing.
+    // last-array-entry (undefined 68): lastEntryForThisArrayInstance,
+    // which no XTCE version gives a meaning, on a 1.1 telemetry entry,
+    // where 1.2 has no place for it; false, its default, says nothing.
     if let Some(v) = take_attr(e, "lastEntryForThisArrayInstance") {
         if v.trim() == "true" || v.trim() == "1" {
-            cx.refuse_only(
-                "v11-last-array-entry",
-                e.id,
-                &here,
-                "its lastEntryForThisArrayInstance is true, which XTCE 1.1 \
-                 gives no meaning and XTCE 1.2 has no place for; take it \
-                 out",
-                out,
-            );
+            use tcsxtce_parse::compile::commands::{
+                last_entry_why, LAST_ISSUE,
+            };
+            let why = last_entry_why("the entry");
+            cx.point(LAST_ISSUE, e.id, &here, &why, out);
         }
     }
     // v11-offset-size: a RepeatEntry Offset's offsetSizeInBits, which
@@ -3040,11 +3220,10 @@ fn rules_up_11_12(
     // editor was given is the document's own value, not a reading.
     if let Some(c) = e.get("consequenceLevel") {
         let key = format!("{here}@consequenceLevel");
-        let mapped = match c.trim() {
-            "none" => Some("normal"),
-            "critical" => Some("critical"),
-            _ => None,
-        };
+        let mapped = CONSEQUENCE_LEVELS
+            .iter()
+            .find(|(old, _)| *old == c.trim())
+            .map(|(_, new)| *new);
         let reading = cx.readings.reading("v11-consequence-level");
         let new = if let Some(a) = cx.answers.get(&key) {
             Some(a.clone())
@@ -3291,7 +3470,7 @@ fn rules_up_11_12(
     if matches!(e.local(), "ArrayParameterType" | "ArrayArgumentType")
         && child_index(e, "DimensionList").is_none()
     {
-        array_dimensions(e, &here, cx, facts, out);
+        array_dimensions(e, path, cx, facts, out);
     }
     // v11-algorithm-priority: 1.2 holds a priority in 32 signed bits.
     if let Some(p) = e.get("priority") {
@@ -3364,9 +3543,21 @@ fn rules_up_11_12(
                 "{here}: persistence false, by v11-persistence:not-persist"
             )));
         }
-        // v11-string-escapes: escapes 1.1 doesn't name.
-        let t = e.get("parameterTypeRef").unwrap_or_default();
-        if facts.string_types.contains(&last_name(&t)) {
+        // v11-string-escapes: escapes 1.1 doesn't name, in a string
+        // parameter's initialValue.
+        let init = e.get("initialValue").unwrap_or_default();
+        let string = match facts.param_type_of.get(&key_of(e, path)) {
+            Some(Ok(Some(t))) => facts
+                .param_types
+                .get(t)
+                .is_some_and(|l| l == "StringParameterType"),
+            Some(Err(why)) if unnamed_escape(&init).is_some() => {
+                out.push(Record::Refused(e.id, format!("{here}: {why}")));
+                false
+            }
+            _ => false,
+        };
+        if string {
             if let Some(x) =
                 e.get("initialValue").and_then(|v| unnamed_escape(&v))
             {
@@ -3486,24 +3677,48 @@ fn rules_up_11_12(
         }
         // v11-verifier-inheritance: 1.1 has a derived command's
         // ExecutionVerifier replace its base's.
-        let name = e.get("name").unwrap_or_default();
-        if let Some(v) = facts.commands.get(&name) {
-            let (exec, complete) = v
-                .base
-                .as_deref()
-                .map_or((false, false), |b| base_verifiers(facts, b));
-            if (v.execution && exec) || (v.complete && complete) {
-                cx.refuse_only(
-                    "v11-verifier-inheritance",
+        let found = facts.commands.get(&key_of(e, path)).map(|v| {
+            let base = v.base.clone()?;
+            let (exec, complete) =
+                base.map_or(Ok((false, false)), |b| base_verifiers(facts, &b))?;
+            Ok::<bool, String>(
+                (v.execution && exec) || (v.complete && complete),
+            )
+        });
+        if let Some(Err(why)) = &found {
+            out.push(Record::Refused(e.id, format!("{here}: {why}")));
+        }
+        if let Some(Ok(true)) = found {
+            let what = "it gives ExecutionVerifiers or CompleteVerifiers, \
+                        as its base meta-command does too, and XTCE 1.1 \
+                        has a derived command's ExecutionVerifier replace \
+                        its base's where XTCE 1.2 adds it";
+            let chosen =
+                cx.point("v11-verifier-inheritance", e.id, &here, what, out);
+            // XTCE 1.2 and 1.3 can't write 1.1's reading, so the document
+            // keeps its verifiers, and the reader reads them so under
+            // verifier-inheritance:base-first-complete, the same reading.
+            let same = matches!(
+                cx.readings.reading("verifier-inheritance"),
+                Reading::Chosen("base-first-complete")
+            );
+            if chosen.is_some() && !same {
+                out.push(Record::Refused(
                     e.id,
-                    &here,
-                    "it gives ExecutionVerifiers or CompleteVerifiers, as \
-                     its base meta-command does too, and XTCE 1.1 has a \
-                     derived command's ExecutionVerifier replace its \
-                     base's where XTCE 1.2 adds it; reading them as XTCE \
-                     1.1 does isn't available yet",
-                    out,
-                );
+                    format!(
+                        "{here}: v11-verifier-inheritance:\
+                         base-first-complete reads its verifiers as XTCE \
+                         1.1 does only with --resolve-open \
+                         verifier-inheritance:base-first-complete as \
+                         well, which reads every meta-command's verifiers \
+                         so; give both, or neither"
+                    ),
+                ));
+            } else if chosen.is_some() {
+                out.push(Record::Changed(format!(
+                    "{here}: verifiers kept as written, for \
+                     verifier-inheritance:base-first-complete to read"
+                )));
             }
         }
     }
@@ -3688,13 +3903,13 @@ fn argument_valid_range(e: &mut Element, here: &str, out: &mut Vec<Record>) {
 /// # Arguments
 ///
 /// * `e`     - The ArrayParameterType or ArrayArgumentType.
-/// * `here`  - Where it is.
+/// * `path`  - The places of it and its ancestors, outermost first.
 /// * `cx`    - The answers to needs and the readings of open points.
 /// * `facts` - What is known of the whole document.
 /// * `out`   - What the rules find, added to.
 fn array_dimensions(
     e: &mut Element,
-    here: &str,
+    path: &[String],
     cx: &Ctx<'_>,
     facts: &Facts11,
     out: &mut Vec<Record>,
@@ -3702,6 +3917,7 @@ fn array_dimensions(
     let Some(n) = take_attr(e, "numberOfDimensions") else {
         return;
     };
+    let here = &place(path);
     let dims: usize = n.trim().parse().unwrap_or(0);
     let keys: Vec<String> = (0..dims)
         .map(|d| format!("{here}/Dimension[{d}]@size"))
@@ -3735,8 +3951,7 @@ fn array_dimensions(
                     and one type sized differently in different \
                     containers has no XTCE 1.3 form";
         let chosen = cx.point("v11-array-sizes", e.id, here, what, out);
-        let name = e.get("name").unwrap_or_default();
-        match chosen.and(facts.array_sizes.get(&name)) {
+        match chosen.and(facts.array_sizes.get(&key_of(e, path))) {
             Some(Ok(s)) if s.len() == dims => Some(s.clone()),
             Some(Ok(_)) => {
                 out.push(Record::Refused(
@@ -3831,14 +4046,13 @@ fn rules_down_12_11(
         put_attr(e, "slope", "1");
     }
     if let Some(c) = e.get("consequenceLevel") {
-        match c.as_str() {
-            "normal" => put_attr(e, "consequenceLevel", "none"),
-            "critical" => {}
-            other => out.push(Record::Refused(
+        match CONSEQUENCE_LEVELS.iter().find(|(_, new)| *new == c.trim()) {
+            Some((old, _)) => put_attr(e, "consequenceLevel", old),
+            None => out.push(Record::Refused(
                 e.id,
                 format!(
-                    "{here}: consequenceLevel {other} has no XTCE 1.1 \
-                 equivalent; make it normal or critical first"
+                    "{here}: consequenceLevel {c} has no XTCE 1.1 \
+                     equivalent; make it normal or critical first"
                 ),
             )),
         }
@@ -4171,7 +4385,7 @@ mod tests {
         };
         let mut out = Vec::new();
         let path = ["ServiceRef".to_string()];
-        rules_up_12_13(&mut e, &path, &cx, &BTreeSet::new(), &mut out);
+        rules_up_12_13(&mut e, &path, &cx, &BTreeMap::new(), &mut out);
         (e, out)
     }
 

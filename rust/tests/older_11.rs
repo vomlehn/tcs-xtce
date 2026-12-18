@@ -690,15 +690,6 @@ const COMPLETE: &str = r#"<VerifierSet><CompleteVerifier>
  <CheckWindow timeToStopChecking="PT1S"/></CompleteVerifier></VerifierSet>"#;
 
 #[test]
-fn a_1_1_complete_verifiers_of_base_and_derived_are_refused() {
-    refused11(
-        &doc(NS11, &commands(COMPLETE, COMPLETE, "", "")),
-        "v11-verifier-inheritance",
-        &[],
-    );
-}
-
-#[test]
 fn a_1_1_complete_verifier_of_the_derived_alone_reads() {
     let o = opts("--dump-commands", &[]);
     same(
@@ -863,7 +854,7 @@ fn a_1_1_array_type_of_entries_that_differ_is_refused_under_sizes_from_entries()
 fn a_1_1_last_entry_for_an_array_instance_is_refused() {
     let text = array(NS11, r#" lastEntryForThisArrayInstance="true""#);
     let o = opts("--dump-model", &["v11-array-sizes:sizes-from-entries"]);
-    refused(&text, &o, "v11-last-array-entry", &[]);
+    refused(&text, &o, "last-array-entry", &[]);
 }
 
 #[test]
@@ -1412,4 +1403,72 @@ fn a_1_1_prefixed_comparison_value_reads_in_its_base_under_prefixed() {
             "integer-prefix:prefixed",
         ],
     );
+}
+
+#[test]
+fn a_1_1_verifier_inheritance_offers_base_first_complete() {
+    refused11(
+        &doc(NS11, &commands(COMPLETE, COMPLETE, "", "")),
+        "v11-verifier-inheritance",
+        &["base-first-complete"],
+    );
+}
+
+#[test]
+fn a_1_1_base_first_complete_needs_the_same_reading_of_1_3() {
+    let o = opts(
+        "--dump-commands",
+        &["v11-verifier-inheritance:base-first-complete"],
+    );
+    let (status, _, err) =
+        cli(&doc(NS11, &commands(COMPLETE, COMPLETE, "", "")), &o);
+    assert_ne!(status, 0, "{err}");
+    assert!(
+        err.contains("verifier-inheritance:base-first-complete as well"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_1_1_base_first_complete_reads_as_1_3_does_under_it() {
+    let o = opts(
+        "--dump-commands",
+        &[
+            "v11-verifier-inheritance:base-first-complete",
+            "verifier-inheritance:base-first-complete",
+        ],
+    );
+    same(
+        &doc(NS11, &commands(COMPLETE, COMPLETE, "", "")),
+        &doc(NS13, &commands(COMPLETE, COMPLETE, "", "")),
+        &o,
+    );
+}
+
+/// Two SpaceSystems that each define a MetaCommand named Base: B's has no
+/// verifiers, and the Cmd beside it, derived from it, has a
+/// CompleteVerifier; A's, written after B, has a CompleteVerifier too.
+///
+/// # Returns
+///
+/// What the root SpaceSystem holds.
+fn two_bases() -> String {
+    let other = r#"<VerifierSet><CompleteVerifier>
+ <Comparison parameterRef="/Demo/B/p" value="1"/>
+ <CheckWindow timeToStopChecking="PT1S"/></CompleteVerifier></VerifierSet>"#;
+    format!(
+        r#"<SpaceSystem name="B">{b}</SpaceSystem>
+<SpaceSystem name="A"><CommandMetaData><MetaCommandSet>
+<MetaCommand name="Base" abstract="true">{other}</MetaCommand>
+</MetaCommandSet></CommandMetaData></SpaceSystem>"#,
+        b = commands("", COMPLETE, "", "")
+    )
+}
+
+#[test]
+fn a_1_1_base_is_looked_up_in_its_own_space_system() {
+    // Matched by name alone, Cmd's base would be A's Base, the last
+    // defined, and its verifiers refused as combining with A's.
+    let o = opts("--dump-commands", &[]);
+    same(&doc(NS11, &two_bases()), &doc(NS13, &two_bases()), &o);
 }

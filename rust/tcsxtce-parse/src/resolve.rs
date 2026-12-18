@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 220] = [
+pub const ISSUES: [Issue; 219] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -1029,10 +1029,6 @@ pub const ISSUES: [Issue; 220] = [
     // (see docs/xtce-version-differences.rst, 1112-148 and 1112-150):
     // refused, the only reading.
     issue("v11-float-size", &["reject"]),
-    // An XTCE 1.1 ArrayParameterRefEntry with lastEntryForThisArrayInstance
-    // true, which 1.1 gives no meaning (see docs/xtce-version-
-    // differences.rst, 1112-397): refused, the only reading.
-    issue("v11-last-array-entry", &["reject"]),
     // An XTCE 1.1 LinearAdjustment with no slope, which 1.1 says is 0 (see
     // docs/xtce-version-differences.rst, 1112-137): refused, or 0 as 1.1
     // writes, or 1.
@@ -1089,10 +1085,13 @@ pub const ISSUES: [Issue; 220] = [
     issue("v11-utf16", &["reject", "mark-required"]),
     // An XTCE 1.1 MetaCommand giving Execution or Complete verifiers its
     // base does too, which 1.1 combines otherwise than 1.2 (see docs/xtce-
-    // version-differences.rst, 1112-539): refused; 1.1's own way isn't
-    // available yet.
-    issue("v11-verifier-inheritance", &["reject"]),
-    // An XTCE 1.2 Argument's initialValue where its type is or may be an
+    // version-differences.rst, 1112-539): refused, or read as 1.1 does,
+    // with verifier-inheritance:base-first-complete as well.
+    issue(
+        "v11-verifier-inheritance",
+        &["reject", "base-first-complete"],
+    ),
+    // An XTCE 1.2 Argument's initialValue where its type is an
     // array or aggregate type, for which 1.2 lists no form (see docs/xtce-
     // version-differences.rst, 1213-093): refused, or read as 1.3's JSON.
     issue("v12-argument-initial-value", &["reject", "json"]),

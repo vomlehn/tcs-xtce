@@ -7110,7 +7110,8 @@ Commands
     **What** ``lastEntryForThisArrayInstance`` **means**
     (`undefined 68`_). tcs-xtce refuses a command's
     ``ArrayArgumentRefEntry`` or ``ArrayParameterRefEntry`` with
-    ``lastEntryForThisArrayInstance="true"`` as unsupported;
+    ``lastEntryForThisArrayInstance="true"`` as unsupported, and an XTCE
+    1.1 telemetry ``ArrayParameterRefEntry`` with it too;
     ``--resolve-open last-array-entry`` has only ``reject`` for now.
     ``false``, its default, is read, and changes nothing.
 
@@ -10943,8 +10944,8 @@ The issues, each with its resolutions, the default first:
    * - ``last-array-entry``
      - ``reject``
      - A command's array entry with ``lastEntryForThisArrayInstance``
-       true is rejected, as XTCE doesn't say what it means
-       (`undefined 68`_).
+       true, or an XTCE 1.1 telemetry ``ArrayParameterRefEntry`` with it,
+       is rejected, as XTCE doesn't say what it means (`undefined 68`_).
    * - ``message-container``
      - ``reject``
      - A message whose container has a ``BaseContainer`` that lays out
@@ -11893,11 +11894,6 @@ The issues, each with its resolutions, the default first:
      - An XTCE 1.1 ``MILSTD_1750A`` float of 64 or 128 bits is refused as
        unsupported: neither size has a layout, and tcs-xtce has no reading of
        it.
-   * - ``v11-last-array-entry``
-     - ``reject``
-     - An XTCE 1.1 ``ArrayParameterRefEntry`` with
-       ``lastEntryForThisArrayInstance`` true is refused as unsupported: XTCE
-       1.1 doesn't say what it does, and tcs-xtce has no reading of it.
    * - ``v11-linear-slope``
      - ``reject``
      - An XTCE 1.1 ``LinearAdjustment`` with no ``slope`` is refused as
@@ -11998,15 +11994,20 @@ The issues, each with its resolutions, the default first:
    * - ``v11-verifier-inheritance``
      - ``reject``
      - An XTCE 1.1 ``MetaCommand`` that gives ``ExecutionVerifier``\ s or
-       ``CompleteVerifier``\ s, as its base meta-command does too, is refused
-       as unsupported: XTCE 1.1 combines them otherwise than XTCE 1.2, and
-       tcs-xtce has no reading of it yet.
+       ``CompleteVerifier``\ s, as its base meta-command does too, is
+       rejected, as XTCE 1.1 combines them otherwise than XTCE 1.2.
+   * -
+     - ``base-first-complete``
+     - Its own ``ExecutionVerifier`` replaces its base's, and its own
+       ``CompleteVerifier``\ s come after its base's, as XTCE 1.1 says.
+       XTCE 1.2 and 1.3 can't write that, so it is taken only with
+       ``--resolve-open verifier-inheritance:base-first-complete``, the
+       same reading, which then reads every meta-command's verifiers so.
    * - ``v12-argument-initial-value``
      - ``reject``
      - An XTCE 1.2 ``Argument`` with an ``initialValue`` is refused as
-       unsupported where its type is, or may be, an array or aggregate type
-       (one of that name is in the document), as XTCE 1.2 lists no form for
-       such a value.
+       unsupported where its type is an array or aggregate type, as XTCE
+       1.2 lists no form for such a value.
    * -
      - ``json``
      - It is written in JSON, as XTCE 1.3's are.

@@ -7294,7 +7294,8 @@ is not implemented (see <a class="reference internal" href="#not-implemented">No
 <li><p id="reading-undefined-68"><strong>What</strong> <tt class="docutils literal">lastEntryForThisArrayInstance</tt> <strong>means</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-68">undefined 68</a>). tcs-xtce refuses a command's
 <tt class="docutils literal">ArrayArgumentRefEntry</tt> or <tt class="docutils literal">ArrayParameterRefEntry</tt> with
-<tt class="docutils literal"><span class="pre">lastEntryForThisArrayInstance=&quot;true&quot;</span></tt> as unsupported;
+<tt class="docutils literal"><span class="pre">lastEntryForThisArrayInstance=&quot;true&quot;</span></tt> as unsupported, and an XTCE
+1.1 telemetry <tt class="docutils literal">ArrayParameterRefEntry</tt> with it too;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">last-array-entry</span></tt> has only <tt class="docutils literal">reject</tt> for now.
 <tt class="docutils literal">false</tt>, its default, is read, and changes nothing.</p>
 </li>
@@ -10970,8 +10971,8 @@ syntax&quot;.</td>
 <tr><td><tt class="docutils literal"><span class="pre">last-array-entry</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A command's array entry with <tt class="docutils literal">lastEntryForThisArrayInstance</tt>
-true is rejected, as XTCE doesn't say what it means
-(<a class="reference external" href="xtce-issues.html#undefined-68">undefined 68</a>).</td>
+true, or an XTCE 1.1 telemetry <tt class="docutils literal">ArrayParameterRefEntry</tt> with it,
+is rejected, as XTCE doesn't say what it means (<a class="reference external" href="xtce-issues.html#undefined-68">undefined 68</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">message-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12105,12 +12106,6 @@ tcs-xtce has no reading of it.</td>
 unsupported: neither size has a layout, and tcs-xtce has no reading of
 it.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">v11-last-array-entry</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An XTCE 1.1 <tt class="docutils literal">ArrayParameterRefEntry</tt> with
-<tt class="docutils literal">lastEntryForThisArrayInstance</tt> true is refused as unsupported: XTCE
-1.1 doesn't say what it does, and tcs-xtce has no reading of it.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">v11-linear-slope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.1 <tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> is refused as
@@ -12234,16 +12229,22 @@ endian without one, isn't available yet.</td>
 <tr><td><tt class="docutils literal"><span class="pre">v11-verifier-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.1 <tt class="docutils literal">MetaCommand</tt> that gives <tt class="docutils literal">ExecutionVerifier</tt>s or
-<tt class="docutils literal">CompleteVerifier</tt>s, as its base meta-command does too, is refused
-as unsupported: XTCE 1.1 combines them otherwise than XTCE 1.2, and
-tcs-xtce has no reading of it yet.</td>
+<tt class="docutils literal">CompleteVerifier</tt>s, as its base meta-command does too, is
+rejected, as XTCE 1.1 combines them otherwise than XTCE 1.2.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">base-first-complete</span></tt></td>
+<td>Its own <tt class="docutils literal">ExecutionVerifier</tt> replaces its base's, and its own
+<tt class="docutils literal">CompleteVerifier</tt>s come after its base's, as XTCE 1.1 says.
+XTCE 1.2 and 1.3 can't write that, so it is taken only with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance:base-first-complete</span></tt>, the
+same reading, which then reads every meta-command's verifiers so.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">v12-argument-initial-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.2 <tt class="docutils literal">Argument</tt> with an <tt class="docutils literal">initialValue</tt> is refused as
-unsupported where its type is, or may be, an array or aggregate type
-(one of that name is in the document), as XTCE 1.2 lists no form for
-such a value.</td>
+unsupported where its type is an array or aggregate type, as XTCE
+1.2 lists no form for such a value.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">json</tt></td>

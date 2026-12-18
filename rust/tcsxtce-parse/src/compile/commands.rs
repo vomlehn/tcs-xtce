@@ -56,7 +56,25 @@ pub struct Assign {
 }
 
 /// The tag of the issue of `lastEntryForThisArrayInstance`.
-const LAST_ISSUE: &str = "last-array-entry";
+pub const LAST_ISSUE: &str = "last-array-entry";
+
+/// Why an entry with `lastEntryForThisArrayInstance` true is refused, for
+/// the reader's message and the converter's from XTCE 1.1 alike.
+///
+/// # Arguments
+///
+/// * `entry` - The entry, as the message names it.
+///
+/// # Returns
+///
+/// The words, after where the entry is.
+pub fn last_entry_why(entry: &str) -> String {
+    format!(
+        "{entry} has lastEntryForThisArrayInstance \"true\", which the \
+         schema gives no meaning (undefined 68); leave it out, as its \
+         default, false, is read"
+    )
+}
 
 /// What an entry holds, of a CommandContainer or of a container a command
 /// includes.
@@ -1558,13 +1576,7 @@ impl<'a> Compiler<'a> {
                         return crate::resolve::rejected(
                             LAST_ISSUE,
                             where_,
-                            &format!(
-                                "{} {} has lastEntryForThisArrayInstance \
-                                 \"true\", which the schema gives no meaning \
-                                 (undefined 68); leave it out, as its \
-                                 default, false, is read",
-                                en.name, name
-                            ),
+                            &last_entry_why(&format!("{} {}", en.name, name)),
                         );
                     }
                     let local = if matches!(en.kind, Kind::Arg { .. }) {
