@@ -783,6 +783,9 @@ fn instance_past() {
     assert!(got.contains("instance-past:reject rejects it"), "{got}");
     assert!(got.contains("(undefined 90)"), "{got}");
     assert!(got.contains("its other resolution, in-packet"), "{got}");
+    // The most negative instance is refused, not overflowed.
+    let got = refusal(&sized_by_instance(i64::MIN), "instance-past:in-packet");
+    assert!(got.contains("which the packet holds 2 times"), "{got}");
     // A positive instance, a value yet to come, is refused under every
     // reading.
     for flags in ["instance-past:reject", "instance-past:in-packet"] {
