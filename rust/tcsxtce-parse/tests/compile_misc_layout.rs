@@ -13,9 +13,10 @@ use tcsxtce_parse::model::{
     Term, Value,
 };
 use xtce::{
-    assert_default_rejects, assert_refused_as, command, compile, compile_with,
-    dynamic, field_names, first, fixed, invalid, local_names, mission,
-    param_refs, resolved, texts, try_compile_with, unsupported, Options,
+    assert_default_rejects, assert_refused_as, assert_unsupported, command,
+    compile, compile_with, dynamic, field_names, first, fixed, invalid,
+    local_names, mission, param_refs, resolved, texts, try_compile_with,
+    unsupported, Options,
 };
 
 /// Gives the name of a value.
@@ -634,11 +635,16 @@ fn container_segment_larger_than_container() {
         &refused("container /Sat/P", 20),
         true,
     );
-    // Segments no larger than the container are accepted, as are those of
-    // a container whose size is known only when it is decoded.
+    // Segments no larger than the container are accepted.
     compile(&container_segment_mission(w, "", 16, 8));
     compile(&container_segment_mission(w, &fixed(32), 24, 32));
-    compile(&container_segment_mission(&wv, "", 24, 24));
+    // Those of a container whose size is known only when it is decoded
+    // are refused, as which of its bits each holds isn't known.
+    assert_unsupported(
+        &container_segment_mission(&wv, "", 24, 24),
+        "segments of container /Sat/C, whose size is known only when it \
+         is decoded",
+    );
 }
 
 #[test]

@@ -225,7 +225,7 @@ tm 0a3fc02a001401000000000000000b123400000000000000005277  # wide framed: a Wide
 tm 0a3fc02a001400000000000000000b123401000000000000005177  # wide framed: a WideBoxSum with a bit above the sum, which fails
 tc 112ec001001c11fffffffffffffffffffffffb07000000000000000000000000000080  # set wide: a 96-bit offset and a 128-bit key
 tc 112ec002001c11000000000de0b6b3a764000101000000000000000000000000000000  # set wide: an offset past its valid range
-tm 0a30c02a00090312345678123abfcd99  # repeated: RepWord from four repeated segments, so RepAfter; three raw tail segments; two section segments 4 bits apart
+tm 0a30c02a000903123456781232bfcd99  # repeated: RepWord from four repeated segments, so RepAfter; three raw tail segments; Section from two segments 4 bits apart
 tm 0a30c02a000700deadbeef010020  # repeated: no tail segments, and no RepAfter
 tm 0a30c02a000a0600000000000000000000  # repeated: a tail segment count beyond its ValidRange
 tm 0a35c02a000511a53c123400  # segments from the end: EndPair 5 and c from the block's last 12 bits, EndWord 1234 a byte before the end
@@ -291,6 +291,7 @@ tm 0a98c02a000f02ab000000000001020100cd03686900  # vary end: a 3-byte VaryText i
 tm 0a99c02a0004123402abcd  # ordered: OrdWord's parts 3 and 4, then part 1, its high byte; two raw OrdRaw segments
 tm 0a99c02a0002567800  # ordered: no OrdRaw segments
 tm 0a99c02a0008567806000000000000  # ordered: an OrdRaw segment count beyond its ValidRange
+tm 0aa0c02a00046789a12345  # reassembled: Halves from two segments, the one with order 2 first, HalfW split between them
 tm 0a9ac02a00070303121234345656  # zip lengthed: ZipLen, an ordinary field, before ZipA and ZipB
 tm 0a9ac02a00070202121234345656  # zip lengthed: a ZipLen of 2, which decoding does not check
 tm 0a9bc02a0008030312123434565677  # zip measured: ZipLenBox, transformed, with ZipBoxLen an ordinary field

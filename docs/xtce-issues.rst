@@ -5918,7 +5918,10 @@ which says in what order segments come, not which bits of the container
 a segment of a given ``order`` holds.
 
 The two differ only in putting a container back together from its
-segments.
+segments, and there only when the segments add up to more than the
+container, so that one of them holds fewer bits than its ``sizeInBits``:
+the last by the first reading, the first by the second. Where they add
+up to exactly its size, both give each segment the same bits.
 
 Locations:
 
