@@ -638,6 +638,21 @@ fn to_decimal(v: &str) -> Option<String> {
     Some(n.to_string())
 }
 
+/// A number as written in 1.1, in decimal if it was written with a 0x,
+/// 0o or 0b prefix, for comparing or reading it.
+///
+/// # Arguments
+///
+/// * `v` - The number as written.
+///
+/// # Returns
+///
+/// The number in decimal, or the text without surrounding space if it
+/// has no such prefix.
+fn decimal_text(v: &str) -> String {
+    to_decimal(v).unwrap_or_else(|| v.trim().to_string())
+}
+
 impl Step<'_> {
     /// Records a change.
     ///
@@ -2347,10 +2362,7 @@ fn last_name(r: &str) -> String {
 /// whole number in a form 1.1 allows.
 fn fixed_value(e: &Element) -> Option<i64> {
     let t = e.elements().find(|c| c.local() == "FixedValue")?.text();
-    to_decimal(&t)
-        .unwrap_or_else(|| t.trim().to_string())
-        .parse()
-        .ok()
+    decimal_text(&t).parse().ok()
 }
 
 /// The sizes of the dimensions an XTCE 1.1 ArrayParameterRefEntry gives.
@@ -2571,7 +2583,7 @@ fn bounds(r: &Element) -> Option<(Option<Bound>, Option<Bound>)> {
             (None, Some(t)) => (t, true),
             (None, None) => return Some(None),
         };
-        let plain = to_decimal(&text).unwrap_or_else(|| text.trim().into());
+        let plain = decimal_text(&text);
         let value = plain.parse::<f64>().ok()?;
         Some(Some(Bound {
             value,
@@ -2942,7 +2954,7 @@ fn rules_up_11_12(
     if e.local() == "FixedValueEntry" {
         match e.get("sizeInBits") {
             Some(s) => {
-                let v = to_decimal(&s).unwrap_or_else(|| s.trim().into());
+                let v = decimal_text(&s);
                 if v.parse::<i128>().is_ok_and(|n| n <= 0) {
                     cx.refuse_only(
                         "v11-fixed-size-range",
@@ -3432,7 +3444,7 @@ fn rules_up_11_12(
         let twice = e
             .elements()
             .filter_map(|c| c.get("value"))
-            .map(|v| to_decimal(&v).unwrap_or_else(|| v.trim().to_string()))
+            .map(|v| decimal_text(&v))
             .find(|v| !seen.insert(v.clone()));
         if let Some(v) = twice {
             cx.refuse_only(
@@ -3531,7 +3543,7 @@ fn enum_alarms(
         .filter(|c| c.local() == "EnumerationList")
         .flat_map(|l| l.elements())
         .filter_map(|n| Some((n.get("value")?, n.get("label")?)))
-        .map(|(v, l)| (to_decimal(&v).unwrap_or_else(|| v.trim().into()), l))
+        .map(|(v, l)| (decimal_text(&v), l))
         .collect();
     let above = &path[..path.len() - 1];
     let mut f = |a: &mut Element, sub: &[String]| {
@@ -3549,7 +3561,7 @@ fn enum_alarms(
         let label = match cx.point("v11-enum-alarm", a.id, &here, &what, out) {
             Some(r) if r == "label" => Some(v.clone()),
             Some(_) => {
-                let raw = to_decimal(&v).unwrap_or_else(|| v.trim().into());
+                let raw = decimal_text(&v);
                 let found: Vec<&String> = labels
                     .iter()
                     .filter(|(n, _)| *n == raw)
