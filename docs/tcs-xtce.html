@@ -4760,7 +4760,9 @@ own <tt class="docutils literal">rangeForm</tt>. A value in no range is at watch
 says such values are &quot;non-normal&quot; without saying at which level
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses
 another. A range at <tt class="docutils literal">normal</tt> covers its values, so they are
-normal.</li>
+normal. Whether the values between the bounds of an outside range
+are normal or in no range is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">multi-range-inside</span></tt> says (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>).</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else
 <tt class="docutils literal">defaultAlarmLevel</tt>. An <tt class="docutils literal">enumerationLabel</tt> that is none of the
 type's labels is an error in the documents, as XTCE asks for that
@@ -7614,7 +7616,10 @@ tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value is at watch, the lowest
 level that isn't normal, as the schema says it is &quot;non-normal&quot;;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses another level. A range
-without a level is normal.</p>
+without a level is normal. The values between the bounds of a range of
+the outside form are another issue, <a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>: by default a
+document that leaves one in no range is refused naming
+<tt class="docutils literal"><span class="pre">multi-range-inside</span></tt>, not <tt class="docutils literal"><span class="pre">multi-range-outside</span></tt>.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">multi-range-outside:watch</span></tt>, which
@@ -8594,6 +8599,27 @@ name whose external algorithms differ (in <tt class="docutils literal">implement
 <tt class="docutils literal">algorithmLocation</tt>), and an external algorithm given for two
 names. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">external-algorithms:name</span></tt> goes by the name
 alone, as the external algorithms are for other ground systems.</p>
+</li>
+</ol>
+<ol class="arabic" start="26">
+<li><p id="reading-ambiguous-26"><strong>Whether the middle of an outside</strong> <tt class="docutils literal">AlarmMultiRanges</tt> <strong>range is
+normal</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>). A <tt class="docutils literal">Range</tt> of the outside form puts in
+alarm the values beyond its minimum and maximum; the values between
+them are its middle. By default tcs-xtce refuses as unsupported an
+<tt class="docutils literal">AlarmMultiRanges</tt> with such a range whose middle holds a value the
+type can have -- for an integer, one its encoding holds -- that no
+other range covers (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-inside:reject</span></tt>). A
+range at <tt class="docutils literal">normal</tt> over the middle settles it, and is the change to
+make to the document.</p>
+<p><tt class="docutils literal"><span class="pre">multi-range-inside:normal-inside</span></tt> takes the middle as normal, as the
+schema's note on <tt class="docutils literal">rangeForm</tt> draws the outside form; another range
+over part of it still raises that part to its own level.
+<tt class="docutils literal"><span class="pre">multi-range-inside:unspecified-inside</span></tt> takes the middle as in no
+range, which the schema calls non-normal, at the level
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>), as
+tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">multi-range-inside:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. Under it, <tt class="docutils literal"><span class="pre">multi-range-outside:reject</span></tt>
+refuses the document instead.</p>
 </li>
 </ol>
 </div>
@@ -11464,6 +11490,23 @@ is in mathematics.</td>
 <td><tt class="docutils literal">truncated</tt></td>
 <td>The result takes the sign of the dividend, as C's <tt class="docutils literal">fmod</tt> gives
 it. Source: tcs-xtce's own, as a remainder is in C.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">multi-range-inside</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">AlarmMultiRanges</tt> with a range of the outside form whose
+middle, between its minimum and maximum, holds a value its type can
+have that no other range covers is rejected (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">normal-inside</span></tt></td>
+<td>That middle is normal, where no other range raises it. Source: the
+schema's note on <tt class="docutils literal">rangeForm</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">unspecified-inside</span></tt></td>
+<td>That middle is in no range, at the level <tt class="docutils literal"><span class="pre">multi-range-outside</span></tt>
+chooses. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's note on <tt class="docutils literal">AlarmMultiRanges</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">multi-range-outside</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
