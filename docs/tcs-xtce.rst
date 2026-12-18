@@ -573,7 +573,7 @@ is one such mission):
 * An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
   document's root SpaceSystem under ``--resolve-open
   absolute-path:root-named``. XTCE doesn't say whether the first name is
-  instead that of a SpaceSystem within the root (`undefined 100`_), so
+  instead that of a SpaceSystem within the root (`undefined 101`_), so
   tcs-xtce refuses an absolute path by default; give
   ``absolute-path:root-named`` for this example.
 * A relative path, such as ``../cfs-ccsds/cfs-cmd``, names what it
@@ -4650,7 +4650,13 @@ Algorithms
    ``xtce_pk_output`` whose ``form`` says which of ``value``,
    ``integer`` and ``label`` holds it, and whose ``error`` says why it
    failed; in Python an ``int``, a label, a ``bool``, or the
-   ``PacketError``, returned, not raised. The demo's ``Derive``
+   ``PacketError``, returned, not raised. An output whose parameter's raw
+   and engineering values differ, as a calibrated one's do, is refused
+   unless ``--resolve-open algorithm-output-value`` says which the double
+   is (see `reading-undefined-100`_); under
+   ``algorithm-output-value:raw`` its type's calibrator makes it the
+   output's value, and one the calibrator gives none for fails alone, as
+   ``Calibration``. The demo's ``Derive``
    packet triggers ``SpeedToKph`` by ``DrSpeed`` and ``Ratio`` by its
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
    print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
@@ -7286,7 +7292,10 @@ Alarms, algorithms and names
       rounded into; and only what its ``ValidRange`` holds, where that
       applies to the value once calibrated (`contradictory 35`_);
     * an enumeration's is the double rounded the same way, named by the
-      label that lists it, and fails with ``InvalidValue`` when none does;
+      label that lists it, and fails with ``InvalidValue`` when none does:
+      the double is its raw value, which a label lists, so that
+      ``--resolve-open algorithm-output-value`` must say so
+      (`reading-undefined-100`_);
     * a boolean's is true for any value but 0, as the logical operators
       take an operand and as a boolean's integer encoding takes a raw
       value; NaN, which is no number, fails with ``InvalidValue``, and
@@ -7303,7 +7312,10 @@ Alarms, algorithms and names
     ``algorithm-output:double``, which ``algorithm-output:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too. Under ``typed``, ``calibrated-rounding:reject``
     refuses an integer or enumerated output, as the readings of
-    `undefined 14`_ round it differently.
+    `undefined 14`_ round it differently. Whether the double is the raw
+    or the engineering value of an output parameter whose type has a
+    calibrator, or of an enumeration under ``typed``, is
+    `reading-undefined-100`_, under either reading.
 49. .. _reading-undefined-49:
 
     **Comparing floats** (`undefined 49`_). tcs-xtce compares the decoded
@@ -7538,7 +7550,61 @@ Alarms, algorithms and names
 
 100. .. _reading-undefined-100:
 
-     **The first name of an absolute path** (`undefined 100`_). By
+     **An algorithm's output as a raw or an engineering value**
+     (`undefined 100`_). An algorithm computes a double, and XTCE doesn't
+     say whether it is the raw or the engineering value of its output
+     parameter, though an input says which it takes
+     (``useCalibratedValue``). The readings differ where the two differ:
+     an output parameter of an integer or float type with a calibrator,
+     a ``DefaultCalibrator`` or a ``ContextCalibratorList``, and, under
+     ``--resolve-open algorithm-output:typed`` (`reading-undefined-48`_),
+     one of an enumerated type, whose raw value is an integer and whose
+     engineering value is a label. By default tcs-xtce refuses such an
+     output as unsupported (``--resolve-open
+     algorithm-output-value:reject``), a calibrated float's among them,
+     which tcs-xtce took as the engineering value before this issue was
+     listed.
+
+     Under ``algorithm-output-value:engineering`` the double is the
+     engineering value: the output is as ``algorithm-output`` makes it of
+     the double, and its raw value, which tcs-xtce doesn't report, is what
+     the calibrator's inverse would give. An enumerated output is refused
+     as unsupported under ``typed``, as no number is a label. It is
+     tcs-xtce 0's reading, which ``algorithm-output-value:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give too.
+
+     Under ``algorithm-output-value:raw`` the double is the raw value, and
+     the output parameter type's calibrator gives the engineering value,
+     as decoding a value of the type does: a context calibrator chooses by
+     the packet's values, as ``context-no-match``, ``calibrator-this``,
+     ``calibration-precision`` and the spline issues say, and the
+     calibrator may read any value the packet holds and doesn't compute.
+     The double is calibrated as it is, unrounded, whatever the type's
+     encoding. Under ``algorithm-output:double`` the output is then the
+     calibrated double, unrounded, for an integer type as for a float.
+     Under ``typed`` the calibrated double is made a value of the type as
+     an uncalibrated one is: an integer's rounded into its own
+     ``sizeInBits`` and ``signed``, failing with ``OutOfRange`` outside
+     them or its ``ValidRange``, and an enumeration's named by the label
+     that lists the double rounded, as `reading-undefined-48`_ says. A
+     calibrator that gives no value, such as a spline the double is
+     outside of that doesn't extrapolate, or context calibrators none of
+     whose criteria hold under ``context-no-match:runtime-error``, makes
+     the output fail with ``Calibration``, and it has no value: in Rust a
+     ``pk::Derived::Failed`` of ``OutputError::Calibration``, in C an
+     ``error`` of ``XTCE_PK_CALIBRATION``, and in Python the
+     ``PacketError`` ``Calibration``, returned, not raised. The type is
+     compiled as decoding compiles it, so that ``calibrated-rounding``
+     must say how a calibrated integer type rounds, even under
+     ``algorithm-output:double``.
+
+     A boolean's output is true for any value but 0 under either reading,
+     and a value held as text is the same number under both, so neither
+     is refused.
+
+101. .. _reading-undefined-101:
+
+     **The first name of an absolute path** (`undefined 101`_). By
      default, ``--resolve-open absolute-path:reject``, tcs-xtce refuses as
      unsupported an absolute path, one that starts with ``/``, that names
      something under either reading below, naming what it is under each
@@ -9473,6 +9539,7 @@ Alarms, algorithms and names
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _undefined 100: xtce-issues.html#undefined-100
+.. _undefined 101: xtce-issues.html#undefined-101
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9702,7 +9769,7 @@ The issues, each with its resolutions, the default first:
      - An absolute path that names something is refused as unsupported,
        as XTCE doesn't say whether its first name is a root SpaceSystem's
        or one's within the root, and the two never name the same thing
-       (`undefined 100`_).
+       (`undefined 101`_).
    * -
      - ``root-named``
      - The first name after ``/`` is the name of a root SpaceSystem, the
@@ -9862,6 +9929,22 @@ The issues, each with its resolutions, the default first:
        double rounded as ``calibrated-rounding`` says, a run-time error outside
        the type's range or labels, a boolean true unless 0; other types are
        refused.
+   * - ``algorithm-output-value``
+     - ``reject``
+     - An algorithm whose output parameter's raw and engineering values
+       differ, as a calibrated integer's or float's do, and an
+       enumeration's under ``algorithm-output:typed``, is refused as
+       unsupported (`undefined 100`_).
+   * -
+     - ``engineering``
+     - The double an algorithm computes is the output's engineering value;
+       an enumerated output under ``typed`` is refused, as no number is a
+       label. It was the default before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``raw``
+     - The double is the output's raw value, which its type's calibrator
+       makes the engineering value, a run-time error where it gives none.
+       Source: tcs-xtce's own, as decoding calibrates a raw value.
    * - ``algorithm-scope``
      - ``reject``
      - Algorithms of one name in two SpaceSystems are refused as unsupported

@@ -2508,7 +2508,7 @@ impl Mission {
         // references are, under the readings of name-scope (contradictory
         // 29) and path-scope (undefined 91) the mission was read with. An
         // absolute path is a qualified name as tcs-xtce writes one, a
-        // root's name first, whatever absolute-path (undefined 100) the
+        // root's name first, whatever absolute-path (undefined 101) the
         // mission was read with: it is this interface's own form, not an
         // XTCE reference.
         let p = path.trim();

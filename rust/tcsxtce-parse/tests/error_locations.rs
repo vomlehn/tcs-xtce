@@ -186,7 +186,7 @@ fn a_cycle_gives_the_document_and_line_that_closes_it() {
         )
     };
     let (a, b) = (space("A", "B", 4), space("B", "A", 0));
-    // Each names the other's root by an absolute path (undefined 100).
+    // Each names the other's root by an absolute path (undefined 101).
     let e = Mission::read_from_with(
         [("a.xtce", a.as_bytes()), ("b.xtce", b.as_bytes())],
         &Resolutions::parse(["absolute-path:root-named"]).unwrap(),

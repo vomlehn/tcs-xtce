@@ -248,7 +248,7 @@ fn own_ancillary_text(name: &str, within: &[String]) -> String {
 
 /// Lists the keys a reference may name, in the order they are tried:
 /// an absolute path names one under each reading of `absolute-path`
-/// (undefined 100), the first name after `/` a root's under `root-named`
+/// (undefined 101), the first name after `/` a root's under `root-named`
 /// and a SpaceSystem's within the root of `cur`'s tree under
 /// `root-implied`, and both, in that order, under `reject`; an
 /// unqualified name is looked for in the SpaceSystem it is written in,
@@ -328,7 +328,7 @@ pub fn candidates_with(
 
 /// What looking a reference up under `--resolve-open name-scope`
 /// (contradictory 29), `path-scope` (undefined 91) and `absolute-path`
-/// (undefined 100) finds.
+/// (undefined 101) finds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scoped<T> {
     /// It names this, as the readings resolve it.
@@ -359,7 +359,7 @@ pub enum Scoped<T> {
 
 /// Looks a reference up as the parser does, under the readings of
 /// `--resolve-open name-scope` (contradictory 29), `path-scope`
-/// (undefined 91) and `absolute-path` (undefined 100): an unqualified
+/// (undefined 91) and `absolute-path` (undefined 101): an unqualified
 /// name is looked for in each SpaceSystem enclosing the one it is written
 /// in too, unless `name-scope` is `local`, and a relative path not
 /// starting with `.` or `..` from each enclosing SpaceSystem, unless
@@ -513,7 +513,7 @@ pub fn scope_refusal(
                 &format!(
                     "it is an absolute path, and XTCE doesn't say whether \
                      the first name after / is a root SpaceSystem's or one \
-                     within the root (undefined 100): read the first way \
+                     within the root (undefined 101): read the first way \
                      it is {}, read the second way, from {}, the root of \
                      its own document, it is {}, and the two don't name \
                      the same thing; name it by a relative path, with .. \
@@ -2352,7 +2352,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Absolute paths start with `/`, and then the name of a document's
     /// root or of a SpaceSystem within the root of `cur`'s tree, as
-    /// `--resolve-open absolute-path` says (undefined 100). Relative paths
+    /// `--resolve-open absolute-path` says (undefined 101). Relative paths
     /// may use `.` and `..`. An unqualified name is looked
     /// up from `cur` and then from each enclosing SpaceSystem, as
     /// `--resolve-open name-scope` says (contradictory 29); a relative path

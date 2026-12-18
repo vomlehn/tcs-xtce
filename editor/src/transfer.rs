@@ -1104,7 +1104,7 @@ fn resolved(ix: &Index) -> Vec<(Loc, Option<String>, Loc)> {
 /// and then as `root-implied` write it, whichever the readings find it
 /// by; or else by a path relative to the reference's SpaceSystem, which
 /// every reading of where an absolute path starts finds alike
-/// (undefined 100); any member part is kept.
+/// (undefined 101); any member part is kept.
 ///
 /// # Arguments
 ///
@@ -1370,7 +1370,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut s = Session::new();
         s.state_dir = Some(dir.path().join("state"));
-        // Their absolute paths start with a root's name (undefined 100).
+        // Their absolute paths start with a root's name (undefined 101).
         s.set_resolutions(
             tcsxtce_parse::resolve::Resolutions::parse([
                 "absolute-path:root-named",
@@ -1660,7 +1660,7 @@ mod tests {
         assert!(s.problems(0).is_empty(), "{:?}", s.problems(0));
         // Under the default readings an absolute path is refused, so the
         // reference is written as a path relative to its SpaceSystem,
-        // which every reading finds alike (undefined 100).
+        // which every reading finds alike (undefined 101).
         assert!(s.docs[0]
             .doc
             .write()

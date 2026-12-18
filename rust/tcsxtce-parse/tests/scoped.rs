@@ -1,6 +1,6 @@
 //! The lookup of a reference under `--resolve-open name-scope`
 //! (contradictory 29), `path-scope` (undefined 91) and `absolute-path`
-//! (undefined 100), which the parser, its run-time lookups and the editor
+//! (undefined 101), which the parser, its run-time lookups and the editor
 //! share: `compile::scoped`.
 
 use tcsxtce_parse::compile::{scope_refusal, scoped, Scoped};
@@ -190,7 +190,7 @@ fn absolute_path_readings() {
             &value,
         );
         assert!(why.contains("--resolve-open absolute-path:reject"), "{why}");
-        assert!(why.contains("undefined 100"), "{why}");
+        assert!(why.contains("undefined 101"), "{why}");
         assert!(why.contains("root-named, root-implied"), "{why}");
         let rest = &r[1..];
         assert!(why.contains(&format!("it is /{rest}, read")), "{why}");

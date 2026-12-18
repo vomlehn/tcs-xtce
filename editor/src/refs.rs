@@ -560,7 +560,7 @@ mod tests {
     ///
     /// The documents and their index, under the default readings but for
     /// absolute paths, which start with a root's name, as
-    /// `absolute-path:root-named` reads them (undefined 100).
+    /// `absolute-path:root-named` reads them (undefined 101).
     fn index(texts: &[&str]) -> (Vec<Document>, Index) {
         let docs: Vec<Document> =
             texts.iter().map(|t| Document::parse(t).unwrap()).collect();
@@ -631,7 +631,7 @@ mod tests {
         // The parser builds these, so every reference in them names
         // something; the order is the one the example's Makefile gives.
         // Their absolute paths start with a root's name, as the parser
-        // reads them under absolute-path:root-named (undefined 100).
+        // reads them under absolute-path:root-named (undefined 101).
         let resolve = Resolutions::parse(["absolute-path:root-named"]).unwrap();
         for set in [
             &[
@@ -755,7 +755,7 @@ mod tests {
 
     /// An absolute path names what the parser finds under each reading of
     /// absolute-path, and under reject, the default, is an error naming
-    /// the flag (undefined 100).
+    /// the flag (undefined 101).
     #[test]
     fn absolute_paths_follow_absolute_path() {
         let doc = Document::parse(

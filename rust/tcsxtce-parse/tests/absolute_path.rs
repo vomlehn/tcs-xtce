@@ -1,5 +1,5 @@
 //! Tests of where an absolute path starts, which XTCE leaves open
-//! (undefined 100): refused by default (`--resolve-open
+//! (undefined 101): refused by default (`--resolve-open
 //! absolute-path:reject`) wherever it names something; under
 //! `root-named`, tcs-xtce 0's reading, its first name is a root's; under
 //! `root-implied`, a SpaceSystem's within the root of the reference's own
@@ -146,7 +146,7 @@ fn reject_refuses_an_absolute_path_that_names_something() {
             got.contains(&format!("reference '{entry}' in /Sat")),
             "{got}"
         );
-        assert!(got.contains("undefined 100"), "{got}");
+        assert!(got.contains("undefined 101"), "{got}");
         assert!(got.contains("absolute-path:reject rejects it"), "{got}");
         assert!(got.contains("root-named, root-implied"), "{got}");
         assert!(got.contains(&format!("it is {entry}, read")), "{got}");

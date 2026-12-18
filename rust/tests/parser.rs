@@ -243,7 +243,7 @@ fn several_documents() {
     let names = split_mission(d.path());
     let mut args: Vec<&str> = names.iter().map(String::as_str).collect();
     // Its documents name each other's items by absolute paths starting
-    // with a root's name (undefined 100).
+    // with a root's name (undefined 101).
     args.extend(["--resolve-open", "absolute-path:root-named"]);
     args.extend(["-", "--lang", "rust"]);
     let (status, out, err) = tcs_xtce(&args);

@@ -40,7 +40,7 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # contradictory 34): decoding refuses both, as tcs-xtce 0 did by default.
 # Their booleans are true or false (ambiguous 22). Their absolute paths,
 # such as /PUS/pus-tm, start with a document's root's name, which XTCE
-# leaves open too (undefined 100).
+# leaves open too (undefined 101).
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            $(XML:%=examples/split-mission/%) \
            --resolve-open absolute-path:root-named \

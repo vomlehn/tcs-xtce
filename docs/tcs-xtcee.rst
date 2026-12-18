@@ -488,8 +488,8 @@ reference finds what it named writes the reference again, in the same
 change, so that it names what it named: by the definition's name alone
 where that finds it, an absolute reference staying absolute; or else
 by its path from the root, as the readings of where an absolute path
-starts find it (``--resolve-open absolute-path``, see `undefined 100
-<tcs-xtce.html#reading-undefined-100>`__ in the tcs-xtce manual); or
+starts find it (``--resolve-open absolute-path``, see `undefined 101
+<tcs-xtce.html#reading-undefined-101>`__ in the tcs-xtce manual); or
 else, where they refuse every absolute path, as by default, by a path
 relative to the reference's own SpaceSystem, such as ``../Rover/uint16``.
 An absolute reference the readings refuse names nothing for the editor,

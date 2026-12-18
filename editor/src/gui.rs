@@ -4085,7 +4085,7 @@ mod tests {
     use slint::Model;
 
     /// The reading the shipped missions' absolute paths need: their first
-    /// name is a root's (undefined 100).
+    /// name is a root's (undefined 101).
     const ROOT_NAMED: &str = "absolute-path:root-named";
 
     /// Copies shipped documents into a directory of their own and opens
@@ -4514,7 +4514,7 @@ mod tests {
     #[test]
     fn a_move_to_another_document_keeps_references_whole() {
         // The mission's absolute paths start with a root's name
-        // (undefined 100).
+        // (undefined 101).
         let (app, _dir) = editor_reading(
             &[
                 "examples/split-mission/dt.xtce",
@@ -4661,7 +4661,7 @@ mod tests {
     #[test]
     fn a_pasted_copy_keeps_its_references_naming_what_they_named() {
         // The mission's absolute paths start with a root's name
-        // (undefined 100).
+        // (undefined 101).
         let (app, _dir) = editor_reading(
             &[
                 "examples/split-mission/dt.xtce",
