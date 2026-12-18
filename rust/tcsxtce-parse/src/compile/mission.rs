@@ -1359,6 +1359,23 @@ impl<'a> Compiler<'a> {
         })
     }
 
+    /// Says whether a value's key names an argument: one of the form
+    /// `owner#name` whose owner is a meta-command of the mission, rather
+    /// than a parameter.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The value's key.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is an argument.
+    fn is_argument(&self, key: &str) -> bool {
+        key.rsplit_once('#').is_some_and(|(owner, _)| {
+            self.mcs.keys().iter().any(|k| qname(k) == owner)
+        })
+    }
+
     /// Rejects, as `--resolve-open argument-no-value:reject` asks, a
     /// concrete meta-command that sends an argument the application may
     /// leave unset with no value the document gives: no initialValue, its
@@ -1381,9 +1398,7 @@ impl<'a> Compiler<'a> {
         n.get_mut(&mut self.recs).derived = derived;
         let unset = set_values(n, &self.recs).into_iter().find(|lc| {
             let l = lc.get(&self.recs);
-            let argument = l.key.rsplit_once('#').is_some_and(|(owner, _)| {
-                self.mcs.keys().iter().any(|k| qname(k) == owner)
-            });
+            let argument = self.is_argument(&l.key);
             argument && unvalued(l.vt(), l.initial.as_ref())
         });
         let Some(lc) = unset else {
@@ -1483,9 +1498,7 @@ impl<'a> Compiler<'a> {
                 return None;
             };
             let l = v.local.get(&self.recs);
-            let argument = l.key.rsplit_once('#').is_some_and(|(owner, _)| {
-                self.mcs.keys().iter().any(|k| qname(k) == owner)
-            });
+            let argument = self.is_argument(&l.key);
             let starts =
                 l.initial.is_some() || super::fit::starting(l.vt()).is_some();
             (l.optional && !argument && starts).then(|| l.key.clone())
