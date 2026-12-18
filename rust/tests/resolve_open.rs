@@ -11,7 +11,7 @@
 mod xtce;
 
 mod support;
-use support::{assert_compiles, have_cc, unhex};
+use support::{assert_compiles, have_cc, run_c, unhex};
 use tcsxtce_parse::dynxtce::numbered;
 
 use tcs_xtce::emit::{c, python, rust};
@@ -2305,6 +2305,129 @@ fn instance_zero() {
         if let Some(got) = in_python(&doc, flags, &script) {
             assert_eq!(got, [d], "{flags}");
         }
+    }
+}
+
+/// A document whose packet P holds 8-bit M three times, then U, a 32-bit
+/// float times 10 where instance -1 of M is 2, and times 1 otherwise.
+///
+/// # Returns
+///
+/// The document.
+fn past_calibrated() -> String {
+    container(
+        &(u(8)
+            + r#"<FloatParameterType name="Scaled" sizeInBits="64">
+                <FloatDataEncoding sizeInBits="32"><DefaultCalibrator>
+                <PolynomialCalibrator><Term coefficient="1" exponent="1"/>
+                </PolynomialCalibrator></DefaultCalibrator>
+                <ContextCalibratorList><ContextCalibrator><ContextMatch>
+                <Comparison parameterRef="M" instance="-1" value="2"/>
+                </ContextMatch><Calibrator><PolynomialCalibrator>
+                <Term coefficient="10" exponent="1"/></PolynomialCalibrator>
+                </Calibrator></ContextCalibrator></ContextCalibratorList>
+                </FloatDataEncoding></FloatParameterType>"#),
+        r#"<Parameter name="M" parameterTypeRef="U8"/>
+           <Parameter name="U" parameterTypeRef="Scaled"/>"#,
+        r#"<ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="U"/>"#,
+        "",
+    )
+}
+
+/// What the Rust emitted for [`past_calibrated`] tests when U is encoded:
+/// the second M, instance -1 counted back from the third.
+const RUST_M1: &str = "if (self.m2 as i128) == 2 {";
+
+/// What the C emitted for [`past_calibrated`] tests when U is encoded.
+const C_M1: &str = "xtce_pk_cmp_u(p->m2, UINT64_C(2))";
+
+/// A C program that decodes [`past_calibrated`]'s two packets with the
+/// generated C and prints U of each.
+const C_MAIN: &str = r#"int main(void) {
+	static const uint8_t a[] = {1, 2, 3, 0x3f, 0xc0, 0, 0};
+	static const uint8_t b[] = {2, 1, 3, 0x3f, 0xc0, 0, 0};
+	const uint8_t* ps[] = {a, b};
+	for (int i = 0; i < 2; ++i) {
+		sat_P p;
+		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
+			return 1;
+		printf("%.1f\n", p.u);
+	}
+	return 0;
+}
+"#;
+
+#[test]
+fn instance_past() {
+    // Undefined 90: M is 1, 2, 3, then U 1.5, so instance -1 of M is 2
+    // and U 15.0; with M 2, 1, 3, it is 1 and U 1.5. That is so counting
+    // back from the latest M (from-latest), and from instance 0 where
+    // instance-zero:last puts it there (from-instance-zero), so reject,
+    // which refuses only where the two differ, reads it too; in the
+    // run-time codec, the generated Python run, and the Rust and C
+    // emitted.
+    let doc = past_calibrated();
+    let packets = ["0102033fc00000", "0201033fc00000"];
+    let script = format!(
+        "for h in {packets:?}:\n    print(sat.P.decode(bytes.fromhex(h)).u)\n"
+    );
+    let agree = [
+        "instance-past:from-latest",
+        "instance-past:from-latest,instance-zero:first-in-packet",
+        "instance-past:from-latest,instance-zero:reject",
+        "instance-past:reject",
+        "instance-past:from-instance-zero",
+    ];
+    for flags in agree {
+        let m = runtime(&doc, flags);
+        let u = ["/Sat/U".to_string()];
+        for (h, want) in packets.iter().zip(["Float(15.0)", "Float(1.5)"]) {
+            let got = unpacked(&m, "/Sat/P", &unhex(h), &u, debug);
+            assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+        }
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, ["15.0", "1.5"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains(RUST_M1), "{flags}: {rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains(C_M1), "{flags}: {cs}");
+        if let Some(got) = run_c(&cs, C_MAIN) {
+            assert_eq!(got, "15.0\n1.5\n", "{flags}");
+            assert_compiles(&cs, &["c++"]);
+        }
+    }
+    // Where instance-zero puts instance 0 at the first M, or refuses it,
+    // the readings differ: reject refuses, and from-instance-zero finds
+    // nothing before instance 0.
+    for zero in ["first-in-packet", "reject"] {
+        let flags: &'static str = Box::leak(
+            format!("instance-past:reject,instance-zero:{zero}").into(),
+        );
+        let got = refused(&doc, flags);
+        assert!(got.contains("instance-past:reject rejects it"), "{got}");
+    }
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+    );
+    assert!(got.contains("none comes 1 before it"), "{got}");
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:reject",
+    );
+    assert!(got.contains("instance-zero:reject rejects it"), "{got}");
+    // This version's defaults, instance-zero:reject among them, refuse it.
+    match try_compile_with(&[&doc], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
+            assert!(m.contains("instance-past:reject rejects it"), "{m}")
+        }
+        other => panic!("by default {:?}", other.err()),
     }
 }
 
