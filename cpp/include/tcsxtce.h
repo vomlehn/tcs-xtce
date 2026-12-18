@@ -2369,7 +2369,9 @@ int xtce_pk_ti_encode(double x, unsigned bits, const char* f,
  * @param f     The field, for the error.
  * @param err   The error to fill in, or NULL.
  * @param out   Filled in with the value.
- * @return      0, or XTCE_PK_INVALID_VALUE for a DEC reserved operand. */
+ * @return      0, XTCE_PK_INVALID_VALUE for a DEC reserved operand, or
+ *              XTCE_PK_OUT_OF_RANGE for a finite 80- or 128-bit IEEE
+ *              value beyond a double's range. */
 int xtce_pk_float_decode(int fmt, unsigned bits, uint64_t hi, uint64_t lo,
 			 const char* f, xtce_pk_error* err, double* out);
 

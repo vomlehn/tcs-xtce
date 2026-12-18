@@ -2506,7 +2506,11 @@ impl Mission {
         // From the top, a relative path means what it means as an
         // absolute one.  Otherwise it is looked up as the documents' own
         // references are, under the readings of name-scope (contradictory
-        // 29) and path-scope (undefined 91) the mission was read with.
+        // 29) and path-scope (undefined 91) the mission was read with. An
+        // absolute path is a qualified name as tcs-xtce writes one, a
+        // root's name first, whatever absolute-path (undefined 101) the
+        // mission was read with: it is this interface's own form, not an
+        // XTCE reference.
         let p = path.trim();
         let r = if base.is_empty() && !p.starts_with('/') {
             format!("/{p}")
@@ -2515,11 +2519,12 @@ impl Mission {
         };
         let names = self.reading("name-scope");
         let paths = self.reading("path-scope");
-        let (tag, tried) = match scoped(&r, base, names, paths, found) {
-            Scoped::Found(t) => return Ok(t),
-            Scoped::Refused { tag, tried, .. } => (Some(tag), tried),
-            Scoped::Missing(tried) => (None, tried),
-        };
+        let (tag, tried) =
+            match scoped(&r, base, names, paths, "root-named", found) {
+                Scoped::Found(t) => return Ok(t),
+                Scoped::Refused { tag, tried, .. } => (Some(tag), tried),
+                Scoped::Missing(tried) => (None, tried),
+            };
         // An unqualified name, or a relative path, found only from a
         // SpaceSystem enclosing the base is refused under the issue's
         // reject, as reading the documents refuses one.

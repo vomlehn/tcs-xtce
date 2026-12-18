@@ -3724,8 +3724,10 @@ impl Compiler<'_> {
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
-        let reversed =
-            r.arg && self.resolve.is("argument-calibrated", "flag-inverted");
+        let reversed = r.arg
+            && self
+                .resolve
+                .is("argument-calibrated", "reversed-for-commands");
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {
