@@ -389,17 +389,8 @@ impl xtce_pk_output {
                     .find(|l| l.lo <= v && v <= l.hi)
                     .and_then(|l| l.label);
             }
-            Derived::Failed(OutputError::InvalidValue) => {
-                self.error = crate::error::XTCE_PK_INVALID_VALUE
-            }
-            Derived::Failed(OutputError::Calibration) => {
-                self.error = crate::error::XTCE_PK_CALIBRATION
-            }
-            Derived::Failed(OutputError::Undefined) => {
-                self.error = crate::error::XTCE_PK_UNDEFINED
-            }
-            Derived::Failed(_) => {
-                self.error = crate::error::XTCE_PK_OUT_OF_RANGE
+            Derived::Failed(e) => {
+                self.error = crate::error::output_error_code(e)
             }
             _ => {}
         }

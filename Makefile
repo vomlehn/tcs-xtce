@@ -237,6 +237,8 @@ AOV_GEN  := rust/tests/mission/algorithm_output_value_typed_raw.rs \
 UA       := tests/mission/undefined-arithmetic.xtce
 UA_LIBM  := calibration-precision:libm,calibrator-this:raw
 UA_RES   := $(UA_LIBM),calibrated-rounding:half-away
+UA_FAIL  := undefined-arithmetic:runtime-error
+UA_FLOAT := undefined-arithmetic:float-result
 UA_GEN   := rust/tests/mission/undefined_arithmetic_fail.rs \
             rust/tests/mission/undefined_arithmetic_float.rs \
             cpp/tests/mission/undefined_arithmetic_fail.h \
@@ -427,11 +429,11 @@ $(UA_GEN) &: $(UA) $(TCS_XTCE)
 		if [ $$lang = c ]; then ext=h; dir=cpp/tests/mission; fi; \
 		$(TCS_XTCE) $(UA) --source-name $(UA) \
 			$$dir/undefined_arithmetic_fail.$$ext --lang $$lang \
-			--resolve-open $(UA_RES),undefined-arithmetic:runtime-error \
+			--resolve-open $(UA_RES),$(UA_FAIL) \
 			&& \
 		$(TCS_XTCE) $(UA) --source-name $(UA) \
 			$$dir/undefined_arithmetic_float.$$ext --lang $$lang \
-			--resolve-open $(UA_RES),undefined-arithmetic:float-result \
+			--resolve-open $(UA_RES),$(UA_FLOAT) \
 			|| exit 1; \
 	done
 	@touch $(UA_GEN)

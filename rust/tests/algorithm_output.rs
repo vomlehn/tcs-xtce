@@ -358,8 +358,9 @@ fn an_integer_output_wider_than_128_bits_is_refused() {
     assert!(why.contains("MakeSmall"), "{why}");
 }
 
-/// The mission with AoFlag made (X - 1) / (X - 1): NaN, which is no
-/// number, where X is 1, and 1 elsewhere.
+/// The mission with AoFlag made (X - 1) / (X - 1): 0 / 0 where X is 1,
+/// which fails as Undefined by default and is NaN, which is no number,
+/// with `undefined-arithmetic:float-result`; 1 elsewhere.
 ///
 /// # Returns
 ///
@@ -403,9 +404,28 @@ fn nan_trunc() -> Vec<String> {
 
 #[test]
 fn a_nan_boolean_output_fails() {
-    let readings = format!("{TYPED},calibrated-rounding:half-up");
+    let readings = format!(
+        "{TYPED},calibrated-rounding:half-up,\
+         undefined-arithmetic:float-result"
+    );
     let want = nan_trunc();
     assert!(want[0].contains("ao_flag=error(InvalidValue)"), "{want:?}");
+    assert_eq!(runtime(&nan_document(), &readings), want);
+    if let Some(got) = in_python(&nan_document(), &readings) {
+        assert_eq!(got, want);
+    }
+}
+
+#[test]
+fn an_undefined_boolean_output_fails_by_default() {
+    let readings = format!("{TYPED},calibrated-rounding:half-up");
+    let want: Vec<String> = nan_trunc()
+        .iter()
+        .map(|t| {
+            t.replace("ao_flag=error(InvalidValue)", "ao_flag=error(Undefined)")
+        })
+        .collect();
+    assert!(want[0].contains("ao_flag=error(Undefined)"), "{want:?}");
     assert_eq!(runtime(&nan_document(), &readings), want);
     if let Some(got) = in_python(&nan_document(), &readings) {
         assert_eq!(got, want);

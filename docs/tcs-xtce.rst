@@ -4700,7 +4700,9 @@ Algorithms
    ``Calibration``. The demo's ``Derive``
    packet triggers ``SpeedToKph`` by ``DrSpeed`` and ``Ratio`` by its
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
-   print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
+   print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``,
+   or, where ``DrB`` is 0, ``dr_ratio=error(Undefined)`` (see
+   `reading-undefined-47`_).
 
    A trigger or output that names no parameter or container is an
    issue, as XTCE allows "no dangling name references", and so are a

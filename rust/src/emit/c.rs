@@ -6986,6 +6986,19 @@ impl<'m> CEmitter<'m> {
         place: Place<'_>,
     ) {
         self.blank();
+        self.doc(
+            &format!(
+                "Computes the MathAlgorithm {}'s value from a packet, one \
+                 operation at a time.",
+                alg.name
+            ),
+            &[("p", "The packet."), ("y", "Receives the value.")],
+            Some(
+                "0, or XTCE_PK_UNDEFINED if an operation is one XTCE leaves \
+                 undefined, such as / by 0, which makes the output fail \
+                 (undefined 47).",
+            ),
+        );
         self.line(
             &format!(
                 "static inline int {t}_math{i}(const {t}* p, double* y) {{"

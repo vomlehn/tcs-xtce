@@ -5094,7 +5094,7 @@ undefined_operations! {
 /// * `op` - The operator.
 /// * `a`  - The first operand, x1.
 /// * `b`  - The second operand, x2, 0.0 for one that takes one.
-/// * `r`  - The result [`math`] or [`correctly_rounded`] gave.
+/// * `r`  - The result [`math`] or `correctly_rounded` gave.
 ///
 /// # Returns
 ///
@@ -5198,7 +5198,7 @@ pub fn math_defined(
     defined(op, a, b, math(op, a, b), field)
 }
 
-/// Applies a MathOperationCalibrator operator, as [`correctly_rounded`]
+/// Applies a MathOperationCalibrator operator, as `correctly_rounded`
 /// does, but fails where the operation is undefined, as [`math_defined`]
 /// does: only with the coremath-c feature.
 ///
@@ -8205,6 +8205,16 @@ pub enum OutputError {
 }
 
 impl OutputError {
+    /// Every failure of an output, in the order of the enum: a variant
+    /// added to it must be added here, which `from_kind` and the bridges'
+    /// tests read.
+    pub const ALL: [Self; 4] = [
+        Self::OutOfRange,
+        Self::InvalidValue,
+        Self::Calibration,
+        Self::Undefined,
+    ];
+
     /// Names the failure as [`PacketError::kind`] names the same one.
     ///
     /// # Returns
@@ -8217,6 +8227,19 @@ impl OutputError {
             Self::Calibration => "Calibration",
             Self::Undefined => "Undefined",
         }
+    }
+
+    /// Finds the failure that [`OutputError::kind`] names so.
+    ///
+    /// # Arguments
+    ///
+    /// * `kind` - The name, such as `OutOfRange`.
+    ///
+    /// # Returns
+    ///
+    /// The failure, or `None` if no failure of an output has that name.
+    pub fn from_kind(kind: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|e| e.kind() == kind)
     }
 }
 
@@ -8883,6 +8906,14 @@ mod tests {
         o.push("b", Derived::Bool(false));
         o.push("c", none);
         assert_eq!(o.to_string(), "a=7, b=false, c=error(InvalidValue)");
+    }
+
+    #[test]
+    fn output_errors_are_found_by_their_kinds() {
+        for e in OutputError::ALL {
+            assert_eq!(OutputError::from_kind(e.kind()), Some(e));
+        }
+        assert_eq!(OutputError::from_kind("Truncated"), None);
     }
 
     #[test]

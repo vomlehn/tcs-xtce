@@ -6,7 +6,7 @@ use core::fmt::Write;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::Text;
-use tcsxtce::packet::{self, PacketError};
+use tcsxtce::packet::{self, OutputError, PacketError};
 
 /// The name of a field, container or criterion, as C gives one: a
 /// NUL-terminated string constant, or NULL.
@@ -122,6 +122,28 @@ fn c_name(s: &str, f: Name) -> Name {
         f
     } else {
         static_name(s).or(f)
+    }
+}
+
+/// Gives the C code of the error that made an algorithm's output fail,
+/// the code of the [`PacketError`] of the same kind.
+///
+/// # Arguments
+///
+/// * `e` - Why the output failed.
+///
+/// # Returns
+///
+/// The `XTCE_PK_*` code whose kind is `e.kind()`.
+pub fn output_error_code(e: OutputError) -> c_int {
+    match e {
+        OutputError::InvalidValue => XTCE_PK_INVALID_VALUE,
+        OutputError::Calibration => XTCE_PK_CALIBRATION,
+        OutputError::Undefined => XTCE_PK_UNDEFINED,
+        // OutputError is non_exhaustive, so a kind added later reaches
+        // here until it is given its own arm; the test below checks
+        // every one in OutputError::ALL.
+        _ => XTCE_PK_OUT_OF_RANGE,
     }
 }
 
@@ -447,5 +469,13 @@ mod tests {
             "Undefined",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
+    }
+
+    #[test]
+    fn every_output_error_has_the_code_of_its_kind() {
+        for e in OutputError::ALL {
+            let code = output_error_code(e);
+            assert_eq!(xtce_pk_error_kind(code).to_str(), e.kind(), "{e:?}");
+        }
     }
 }

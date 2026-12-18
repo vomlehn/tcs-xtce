@@ -520,6 +520,14 @@ class DynamicTest(unittest.TestCase):
                     w = want_d[n]
                     if w == "none":
                         self.assertIsNone(x, v)
+                    elif w.startswith("error("):
+                        self.assertIsInstance(x, PacketError, v)
+                        # The message ends with the kind, as in
+                        # "(Undefined)", which the vector names in
+                        # "error(Undefined)".
+                        self.assertTrue(str(x).endswith(w[5:]), v)
+                        if w == "error(Undefined)":
+                            self.assertIn("undefined-arithmetic", str(x), v)
                     else:
                         self.assertTrue(
                             math.isclose(x, number(w), rel_tol=1e-15), v)

@@ -446,17 +446,8 @@ fn derived_of<'a>(v: &'a Bound<'_, PyAny>) -> PyResult<pk::Derived<'a>> {
         return Ok(pk::Derived::Enum(0, s.to_str()?));
     }
     if let Ok(k) = v.getattr("kind") {
-        match k.extract::<&str>()? {
-            "OutOfRange" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::OutOfRange))
-            }
-            "InvalidValue" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::InvalidValue))
-            }
-            "Calibration" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::Calibration))
-            }
-            _ => {}
+        if let Some(e) = pk::OutputError::from_kind(k.extract::<&str>()?) {
+            return Ok(pk::Derived::Failed(e));
         }
     }
     Err(PyTypeError::new_err(format!(

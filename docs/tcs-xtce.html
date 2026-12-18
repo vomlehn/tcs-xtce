@@ -4989,7 +4989,9 @@ output's value, and one the calibrator gives none for fails alone, as
 <tt class="docutils literal">Calibration</tt>. The demo's <tt class="docutils literal">Derive</tt>
 packet triggers <tt class="docutils literal">SpeedToKph</tt> by <tt class="docutils literal">DrSpeed</tt> and <tt class="docutils literal">Ratio</tt> by its
 container (<tt class="docutils literal">Ratio</tt>'s <tt class="docutils literal">DrB</tt> may be absent), and the test tools
-print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>.</p>
+print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>,
+or, where <tt class="docutils literal">DrB</tt> is 0, <tt class="docutils literal">dr_ratio=error(Undefined)</tt> (see
+<a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a>).</p>
 <p>A trigger or output that names no parameter or container is an
 issue, as XTCE allows &quot;no dangling name references&quot;, and so are a
 <tt class="docutils literal">ValueOperand</tt> that isn't a number, an operator without enough

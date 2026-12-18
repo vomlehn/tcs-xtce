@@ -36,7 +36,7 @@ use std::sync::Arc;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::text::Text;
-use tcsxtce::packet::{Derived, OutputError, PacketError};
+use tcsxtce::packet::{Derived, PacketError};
 use tcsxtce_c::error as pk;
 use tcsxtce_c::int128::xtce_i128;
 use tcsxtce_c::text::XTCE_PK_OUTPUT_FLOAT;
@@ -5333,13 +5333,7 @@ impl xtce_dyn_output {
                 o.label_len = l.len();
             }
             Derived::Bool(b) => int(&mut o, XTCE_PK_OUTPUT_BOOL, i128::from(b)),
-            Derived::Failed(OutputError::InvalidValue) => {
-                o.error = pk::XTCE_PK_INVALID_VALUE
-            }
-            Derived::Failed(OutputError::Calibration) => {
-                o.error = pk::XTCE_PK_CALIBRATION
-            }
-            Derived::Failed(_) => o.error = pk::XTCE_PK_OUT_OF_RANGE,
+            Derived::Failed(e) => o.error = pk::output_error_code(e),
             _ => {}
         }
         o
@@ -6076,6 +6070,7 @@ pub fn xtce_dyn_decode<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tcsxtce::packet::OutputError;
 
     #[test]
     fn outputs_reach_c_in_their_forms() {
@@ -6098,6 +6093,10 @@ mod tests {
         assert_eq!((o.present, o.error), (false, pk::XTCE_PK_OUT_OF_RANGE));
         let o = xtce_dyn_output::of(Derived::Failed(OutputError::InvalidValue));
         assert_eq!((o.present, o.error), (false, pk::XTCE_PK_INVALID_VALUE));
+        let o = xtce_dyn_output::of(Derived::Failed(OutputError::Calibration));
+        assert_eq!((o.present, o.error), (false, pk::XTCE_PK_CALIBRATION));
+        let o = xtce_dyn_output::of(Derived::Failed(OutputError::Undefined));
+        assert_eq!((o.present, o.error), (false, pk::XTCE_PK_UNDEFINED));
         let o = xtce_dyn_output::of(Derived::Absent);
         assert_eq!((o.present, o.error), (false, 0));
     }
