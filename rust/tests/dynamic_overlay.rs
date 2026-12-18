@@ -24,6 +24,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with, as the Makefile's OVER_RES
@@ -69,7 +70,7 @@ fn middle() -> Vec<u8> {
 #[test]
 fn the_defaults_refuse_the_mission() {
     let got = match try_compile_with(&[&doc()], &Options::current("")) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with the defaults"),
     };
     assert!(got.contains("(contradictory 22)"), "{got}");

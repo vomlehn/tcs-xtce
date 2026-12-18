@@ -725,6 +725,18 @@ pub fn instance_of(
         return Ok(None);
     }
     let len = found.len();
+    // How far back the instance is, which i64::MIN's would overflow as
+    // an i64, and past the end of `found` refused at once: neither reading
+    // finds a value that far back, so instance-past's readings agree.
+    let back = usize::try_from(instance.unsigned_abs()).unwrap_or(usize::MAX);
+    let times = |n: usize| format!("{n} time{}", if n > 1 { "s" } else { "" });
+    if back >= len {
+        return unsupported(format!(
+            "{where_}: instance {instance} of {key}, which the packet holds \
+             {} before it",
+            times(len)
+        ));
+    }
     // Where instance 0 is in `found`, or why instance-zero refuses it.
     let zero = if len > 1 && res.is("instance-zero", "reject") {
         Err(format!(
@@ -737,8 +749,6 @@ pub fn instance_of(
     } else {
         Ok(0)
     };
-    let back = (-instance) as usize;
-    let times = |n: usize| format!("{n} time{}", if n > 1 { "s" } else { "" });
     if instance == 0 {
         return match zero {
             Ok(z) => Ok(Some(*found[z])),
@@ -750,7 +760,11 @@ pub fn instance_of(
     // The value each reading of instance-past picks, as an index into
     // `found`, if the packet holds it.
     let latest = (back < len).then_some(back);
-    let from_zero = zero.as_ref().ok().map(|z| z + back).filter(|i| *i < len);
+    let from_zero = zero
+        .as_ref()
+        .ok()
+        .and_then(|z| z.checked_add(back))
+        .filter(|i| *i < len);
     if res.is("instance-past", "reject") && latest != from_zero {
         let zero_is = match &zero {
             Ok(z) if *z == len - 1 => "the first in the packet".to_string(),
@@ -949,7 +963,7 @@ pub fn literal(
                 return invalid(format!(
                     "{where_}: value {} is not a label of type {}, and XTCE \
                      gives an enumeration's value as one of its labels; \
-                     write the label, or give --resolve-open \
+                     write the label, or give \x01--resolve-open \
                      enum-number:label-first to take a number as a value",
                     repr(text),
                     vt.key
@@ -1462,7 +1476,7 @@ fn c_unescape(
             _ => {
                 return unsupported(format!(
                     "{where_}: value {} has an escape, \\{}, that tcs-xtce \
-                     doesn't read; --resolve-open \
+                     doesn't read; \x02--resolve-open \
                      string-escapes:full-escapes reads C's octal, \
                      hexadecimal and universal-character escapes",
                     repr(text),
@@ -2491,7 +2505,7 @@ fn tai_seconds(
          {y:04}-{m:02}-{d:02}, when the leap-second table expires, so \
          nobody yet knows how many leap seconds it is from TAI; give a \
          newer leap-seconds.list, from the IERS, NIST or IANA, with \
-         --leap-seconds",
+         \x01--leap-seconds",
         repr(text)
     ))
 }
@@ -3516,7 +3530,7 @@ impl Compiler<'_> {
                     "{where_}: {op} with label {} of {pkey}, which stands \
                      for more than one raw value, so it has no one place \
                      in their order; compare with == or !=, or give \
-                     --resolve-open enum-order:first-value to order it by \
+                     \x01--resolve-open enum-order:first-value to order it by \
                      the value of its first Enumeration",
                     repr(text)
                 ));
@@ -3612,7 +3626,7 @@ impl Compiler<'_> {
                             "{where_}: value {} is outside what the float \
                              encoding of {pkey} holds, so it can't be \
                              compared at that encoding's precision, as \
-                             --resolve-open float-compare:encoded asks; \
+                             \x02--resolve-open float-compare:encoded asks; \
                              write a value the encoding holds",
                             repr(text)
                         ))
@@ -3655,7 +3669,7 @@ impl Compiler<'_> {
         let ctext = format!("{} {op} {lit}", a.name);
         if op != "==" && op != "!=" {
             return unsupported(format!(
-                "{where_}: {op} on {}, a whole {}, which --resolve-open \
+                "{where_}: {op} on {}, a whole {}, which \x02--resolve-open \
                  compare-whole:json-equal compares only with == and !=",
                 a.name, a.vt.kind
             ));
@@ -3791,8 +3805,10 @@ impl Compiler<'_> {
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
-        let reversed =
-            r.arg && self.resolve.is("argument-calibrated", "flag-inverted");
+        let reversed = r.arg
+            && self
+                .resolve
+                .is("argument-calibrated", "reversed-for-commands");
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {
@@ -3915,8 +3931,8 @@ impl Compiler<'_> {
         {
             return unsupported(format!(
                 "{where_}: comparison {text} of {}, a whole {}, with another \
-                 value; --resolve-open compare-whole:json-equal compares one \
-                 only with a value written as a JSON initialValue is",
+                 value; \x02--resolve-open compare-whole:json-equal compares \
+                 one only with a value written as a JSON initialValue is",
                 w.name, w.vt.kind
             ));
         }

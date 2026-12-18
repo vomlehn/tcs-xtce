@@ -8,6 +8,7 @@ use tcsxtce_parse::dynxtce::{
     Percent, Postfix, SetValue, Window,
 };
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 
 /// Makes a document: SpaceSystem `Sat`, with telemetry parameters `T`
 /// (an integer), `F` (a float), `On` (a boolean) and `Mode` (an
@@ -168,7 +169,7 @@ fn read(text: &str, resolve: &[&str]) -> Result<(Mission, NodeId), String> {
         ..Options::default()
     };
     let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.render(Spelling::CommandLine))?;
     let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
     Ok((m, cmd))
 }
@@ -581,7 +582,7 @@ fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
     let e = resolve
         .match_implementations(["verifier-inheritance:yamcs"])
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("given to --resolve-open too"), "{e}");
 }
 

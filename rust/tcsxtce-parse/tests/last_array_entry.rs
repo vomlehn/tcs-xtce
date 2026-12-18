@@ -5,6 +5,7 @@
 
 mod xtce;
 
+use tcsxtce_parse::setting::Spelling;
 use xtce::{command, mission, try_compile, Options};
 
 /// Builds a command Go whose container holds argument X, an array of 4
@@ -65,7 +66,7 @@ fn last_entry_true_is_rejected() {
     ] {
         let got = match try_compile(&entries(x, y)) {
             Ok(_) => panic!("compiled, but should be refused"),
-            Err(e) => e.to_string(),
+            Err(e) => e.render(Spelling::CommandLine),
         };
         assert!(got.contains(entry), "{got}");
         assert!(got.contains("undefined 68"), "{got}");

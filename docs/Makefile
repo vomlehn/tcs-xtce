@@ -14,7 +14,8 @@
 # tcs-xtce.rst is the code generator's manual and tcs-xtcee.rst the
 # editor's; xtce-issues.rst lists the issues in XTCE's documents, and
 # xtce-implementation-issues.rst those of other tools that read XTCE,
-# and xtce-extensions.rst the extensions those tools make to XTCE.
+# and xtce-extensions.rst the extensions those tools make to XTCE;
+# xtce-version-differences.rst lists where XTCE's versions differ.
 # getting-started.rst walks a new user through installing tcs-xtce and a
 # first program, and troubleshooting.rst lists what goes wrong most often.
 # design.rst says the same of the design documents, tcs-xtce-design.rst
@@ -30,7 +31,8 @@ html: index.html manual.html tcs-xtce.html tcs-xtcee.html design.html \
 	tcs-xtce-design.html tcs-xtcee-design.html runtime-codec-design.html \
 	rust-migration-design.html xtce-issues.html \
 	xtce-implementation-issues.html xtce-extensions.html \
-	getting-started.html troubleshooting.html
+	xtce-version-differences.html getting-started.html \
+	troubleshooting.html
 
 # The page the site gives at docs/: what each document here is, made from
 # README.rst, which GitHub shows when the directory is browsed.
@@ -58,6 +60,11 @@ xtce-implementation-issues.html: xtce-implementation-issues.rst
 # The extensions other tools that read XTCE make to it, which the issues
 # with those tools link to.
 xtce-extensions.html: xtce-extensions.rst
+	$(RST2HTML) --halt=warning $< $@
+
+# Where XTCE 1.1, 1.2 and 1.3 mean different things, which reading older
+# versions is built from.
+xtce-version-differences.html: xtce-version-differences.rst
 	$(RST2HTML) --halt=warning $< $@
 
 # The step-by-step start for a new user, which the README and the manual

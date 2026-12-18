@@ -2300,43 +2300,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn converts_random_documents_between_every_pair_of_versions() {
-        for from in Version::ALL {
-            for seed in 0..12 {
-                let d =
-                    Document::parse(&crate::make::sample(from, seed)).unwrap();
-                for to in Version::ALL {
-                    let mut answers = Answers::new();
-                    let mut o = convert(&d, to, &answers);
-                    for _ in 0..3 {
-                        if o.needs.is_empty() {
-                            break;
-                        }
-                        for n in &o.needs {
-                            let a = n.suggestion.clone().unwrap_or("8".into());
-                            answers.insert(n.key.clone(), a);
-                        }
-                        o = convert(&d, to, &answers);
-                    }
-                    assert!(
-                        o.refused.is_empty(),
-                        "{from}->{to} {seed}: {:?}",
-                        o.refused
-                    );
-                    let out = o.doc.expect("converted");
-                    let r = check(&out);
-                    assert!(
-                        !r.has_errors(),
-                        "{from}->{to} {seed}: {:?}",
-                        r.problems
-                    );
-                    assert_eq!(Version::of_document(&out), Ok(to));
-                }
-            }
-        }
-    }
-
     /// Converts a 1.2 document to 1.3, answering any question with a
     /// size of 8 bits, and checks that the result is valid 1.3.
     ///

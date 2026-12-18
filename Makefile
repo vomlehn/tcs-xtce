@@ -247,6 +247,12 @@ SPAN_TOOL := $(TCS_XTCE) $(SPAN) --source-name $(SPAN)
 SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
              rust/tests/mission/check_span_to_field.rs \
              cpp/tests/mission/check_span.h $(SPAN_TO)
+# Float types held as their written sizeInBits asks, under --resolve-open
+# float-type-size:type-size (ambiguous 25), and a float field wider than a
+# double, for cpp/tests/float_type_size_test.c; rust/tests/resolve_open.rs
+# tests the reading in the Rust and Python.
+FTS      := tests/mission/float-type-size.xtce
+FTS_GEN  := cpp/tests/mission/float_type_size.h
 # Calibrated integer types narrower than their fields, for decoding's check
 # that a calibrated value fits its type's own sizeInBits and signed. Its
 # Rust and C are generated with calibrated-rounding:half-away and
@@ -256,6 +262,16 @@ SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
 TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
+# Float types held in unsigned integer encodings through a calibrator, for
+# encoding's check that a raw value which rounds below 0 is out of range
+# under calibrated-rounding:half-up as under the others. Its Rust and C are
+# generated with calibrated-rounding:half-up, for rust/tests/negative_raw.rs
+# and cpp/tests/negative_raw_test.c; the Rust test generates its Python
+# itself.
+NR       := tests/mission/negative-raw.xtce
+NR_RES   := calibrated-rounding:half-up
+NR_GEN   := rust/tests/mission/negative_raw.rs \
+            cpp/tests/mission/negative_raw.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -282,7 +298,7 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN)
+          $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -431,19 +447,32 @@ $(TW_GEN) &: $(TW) $(TCS_XTCE)
 		--lang c --resolve-open $(TW_RES)
 	@touch $(TW_GEN)
 
+$(NR_GEN) &: $(NR) $(TCS_XTCE)
+	$(TCS_XTCE) $(NR) --source-name $(NR) \
+		rust/tests/mission/negative_raw.rs --lang rust \
+		--resolve-open $(NR_RES)
+	$(TCS_XTCE) $(NR) --source-name $(NR) cpp/tests/mission/negative_raw.h \
+		--lang c --resolve-open $(NR_RES)
+	@touch $(NR_GEN)
+
+$(FTS_GEN): $(FTS) $(TCS_XTCE)
+	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
+		--resolve-open float-type-size:type-size
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(AOV_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
+     $(FTS_GEN) $(AOV_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -633,6 +662,7 @@ built-wheel:
 
 .PHONY: test-editor
 test-editor: $(EDITOR_XSD) $(RUST_GEN) $(RT_NATIVE)
+	cd rust && $(CARGO) test --release -p tcs-xtce-schema
 	cd editor && $(CARGO) test --release
 
 .PHONY: editor-check
@@ -882,7 +912,7 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) pyalign
+           $(SPAN_GEN) $(TW_GEN) $(NR_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
@@ -1113,7 +1143,8 @@ DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
            docs/design.html docs/tcs-xtce-design.html \
            docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg \
            docs/xtce-issues.html docs/xtce-implementation-issues.html \
-           docs/xtce-extensions.html docs/getting-started.html \
+           docs/xtce-extensions.html docs/xtce-version-differences.html \
+           docs/getting-started.html \
            docs/troubleshooting.html
 # The editor manual's screenshots, which it finds in shots/ beside it.
 SHOTS   := $(wildcard docs/shots/*.png)

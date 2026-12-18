@@ -571,7 +571,11 @@ is one such mission):
        <ParameterRefEntry parameterRef="..."/> <!-- of type /dt/uint16 -->
 
 * An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
-  document's root SpaceSystem.
+  document's root SpaceSystem under ``--resolve-open
+  absolute-path:root-named``. XTCE doesn't say whether the first name is
+  instead that of a SpaceSystem within the root (`undefined 101`_), so
+  tcs-xtce refuses an absolute path by default; give
+  ``absolute-path:root-named`` for this example.
 * A relative path, such as ``../cfs-ccsds/cfs-cmd``, names what it
   points to from the SpaceSystem it appears in. Yamcs also looks one
   that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
@@ -2767,6 +2771,14 @@ Message size
    buffer of that size always holds it. What bounds a packet whose size
    varies is the maximum field size.
 
+Gaps waiting to be checked
+   Under ``--resolve-open unused-bits:must-be-zero`` a reader keeps up to
+   eight gaps that locations skipped over, waiting to be checked once the
+   packet is read, as a later entry may yet occupy them
+   (`reading-undefined-6`_). A gap skipped over while eight wait is
+   checked at once, so a packet with more such gaps, some filled only by
+   entries placed later, may fail with ``Unused``.
+
 Maximum field size
    A value whose size, count or location another value gives takes at
    most 64 KiB (65536 bytes) on the wire. A ``ValidRange`` on the size or
@@ -2814,7 +2826,13 @@ Floats
    precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
    64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
    nearest double, and encoding rounds to the nearest value of the
-   format.
+   format. A finite 80-bit or 128-bit IEEE value beyond a double's range
+   (about 1.8E308), which a double would hold as an infinity, is refused
+   with ``OutOfRange`` when it is decoded, in the run-time codec and the
+   generated code; an infinity or a NaN in the packet is decoded as it
+   is. A type whose written ``sizeInBits`` is 32 holds its values at
+   single precision under ``--resolve-open float-type-size:type-size``
+   (see `reading-ambiguous-25`_), still in a double.
 
 Times
    A time written in a document, an ``xs:duration`` for a relative time
@@ -3460,12 +3478,20 @@ Rounding to an integer
    value through a calibrator, decoded into an integer type or encoded
    through the inverse calibrator into an integer encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
-   -2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-   as Yamcs's ``NumericCalibratorProc`` does; a time's units, ``scale``
-   and ``offset`` count as a calibrator here. A float, or a time in
-   seconds, encoded in an integer encoding without a calibrator is
-   truncated towards zero (2.7
-   is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
+   -2, -0.5 is 0); a time's units, ``scale`` and ``offset`` count as a
+   calibrator here. A calibrated value decoded into an unsigned integer
+   type that rounds below 0 becomes 0, as Yamcs's ``NumericCalibratorProc``
+   does. A raw value that the inverse calibrator gives and that rounds
+   below 0 is not written as 0, though: encoding it in an unsigned integer
+   encoding fails with ``OutOfRange``, as under every other reading, since
+   0 would be another value than the one given. With a 16-bit unsigned
+   encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
+   and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
+   is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+   refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+   float, or a time in seconds, encoded in an integer encoding without a
+   calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
+   Yamcs's ``ArgumentTypeProcessor`` does.
    ``--resolve-open calibrated-rounding:half-away`` rounds every one half away
    from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
    for an unsigned integer out of range; ``calibrated-rounding:half-even``
@@ -5522,11 +5548,15 @@ Ignored, without a warning
    zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
-   find frames. A float type's ``sizeInBits`` and a string type's
-   ``characterWidth`` are ignored too: the schema calls each a hint about
-   the size of the value to use internally, and the encoding gives the
-   sizes in the packet (see Floats under Limitations: engineering values
-   are 64-bit doubles).
+   find frames. A string type's ``characterWidth`` is ignored too: the
+   schema calls it a hint about the size of the value to use internally,
+   and the encoding gives the sizes in the packet. A float type's
+   ``sizeInBits``, which the schema calls a hint too, is read as
+   `reading-ambiguous-25`_ says: by default a written one narrower than
+   what the type may have to hold is refused, and otherwise it changes
+   nothing unless ``--resolve-open float-type-size:type-size`` is given
+   (see Floats under Limitations: engineering values are 64-bit
+   doubles).
 
    So is what names, groups or describes items without changing a bit
    of a packet:
@@ -5887,7 +5917,15 @@ Bit layout
    padding to a container's ``SizeInBits``, and the bits that round a
    packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
    Yamcs does, and doesn't check them when decoding; ``--resolve-open
-   unused-bits:must-be-zero`` checks that they are zero.
+   unused-bits:must-be-zero`` checks that they are zero. A bit is unused
+   only if no entry of the packet occupies it, whatever the order and
+   locations of the entries: a location may skip bits that a later entry,
+   placed back over them, occupies, and ``unused-bits:reject`` doesn't
+   refuse a packet whose entries, at locations that don't depend on the
+   data, occupy every bit. Decoding checks the bits skipped over once the
+   packet is read; it keeps up to eight such gaps waiting without
+   allocating, and checks one skipped over while eight wait at once (see
+   `Limitations`_).
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open unused-bits:reject``); the reading above is
@@ -6068,18 +6106,20 @@ Types and encodings
 
 14. .. _reading-undefined-14:
 
-    **Rounding to an integer** (`undefined 14`_). tcs-xtce (see
-    "Rounding to an integer" under `Supported XTCE`_): through a
-    calibrator, half up, with a negative value 0 for an unsigned integer,
-    as Java's ``Math.round``; without one, truncated, as a Java cast to
-    ``long``. ``--resolve-open calibrated-rounding:half-away`` rounds every
-    one half away from zero; ``calibrated-rounding:half-even`` half to
-    even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
-    4.3.3); and ``calibrated-rounding:toward-zero`` towards zero, as C
-    converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-    for every value that isn't whole: 2.5 is 3 under ``half-away``, and
-    under ``half-up`` through a calibrator, and 2 under ``half-even`` and
-    ``toward-zero``, and under ``half-up`` without a calibrator.
+    **Rounding to an integer** (`undefined 14`_). tcs-xtce (see "Rounding to
+    an integer" under `Supported XTCE`_): through a calibrator, half up, as
+    Java's ``Math.round``, with a decoded value that rounds below 0 made 0
+    for an unsigned integer type (an encoded raw value that rounds below 0
+    is out of range for an unsigned encoding, as under the other readings);
+    without one, truncated, as a Java cast to ``long``. ``--resolve-open
+    calibrated-rounding:half-away`` rounds every one half away from zero;
+    ``calibrated-rounding:half-even`` half to even, IEEE 754's default
+    rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
+    ``calibrated-rounding:toward-zero`` towards zero, as C converts a float
+    to an integer (ISO C, 6.3.1.4). The readings differ for every value that
+    isn't whole: 2.5 is 3 under ``half-away``, and under ``half-up`` through
+    a calibrator, and 2 under ``half-even`` and ``toward-zero``, and under
+    ``half-up`` without a calibrator.
 
     By default tcs-xtce refuses as unsupported every type that may have to
     make a value that isn't whole into an integer (``--resolve-open
@@ -6781,8 +6821,10 @@ Containers and streams
     ``--resolve-open included-assignment:fixed``, every copy's are
     written by the codec and checked when decoding, and are no fields:
     a conditional copy's when its condition holds, each repeated copy's
-    in every copy. Both cover argument assignments and ``==`` restriction
-    criteria with a constant alike. Under ``fixed``, a value whose size
+    in every copy. A repeated copy that holds nothing but what it is
+    fixed at has nothing to set, and the run-time codec writes as many
+    copies as its count says. Both cover argument assignments and ``==``
+    restriction criteria with a constant alike. Under ``fixed``, a value whose size
     or count a fixed value gives has the size that value gives, the same
     in every copy: an array a fixed count, a string or binary value a
     fixed size. A fixed value that gives no size the value allows -- not
@@ -6812,13 +6854,17 @@ Containers and streams
 
     ``nextEntry`` **before an entry whose size varies**
     (`undefined 55`_). tcs-xtce follows the Element Description's "known
-    fixed size or range": an entry whose size values decoded before it
-    give goes back that size from the next entry, an included container
-    or segment as well as a value. One whose size only
-    decoding it tells is refused; ``--resolve-open
-    next-self-sized:after-previous`` reads it after the entry before it,
-    and it must end by the place the location gives (see Locations under
-    `Supported XTCE`_).
+    fixed size or range": where the next entry is placed from its
+    container's start or end, an entry whose size values decoded before
+    it give goes back that size from it, an included container or
+    segment as well as a value. One whose size only decoding it tells is
+    refused; ``--resolve-open next-self-sized:after-previous`` reads it
+    after the entry before it, and it must end by the place the location
+    gives (see Locations under `Supported XTCE`_). Where the next entry
+    is placed from the entry before it, nothing goes back: the distance
+    is the gap between them, and the entry is read after the one before
+    it whatever its size, so both readings read it alike and none is
+    refused.
 
 64. .. _reading-undefined-64:
 
@@ -7136,8 +7182,9 @@ Commands
     step's value takes the assignment's place: it is reported among the
     step's values, checked against the argument's type, and the step
     sends it. The run-time codec's ``pack`` still writes what the
-    assignment fixes, so an application that sends such a step must
-    encode that value itself. Under ``block-step-values:step-only``, a
+    assignment fixes, and fails with ``Requires`` if the step's value is
+    set for the argument instead, so an application that sends such a
+    step must encode that value itself. Under ``block-step-values:step-only``, a
     step gives every argument its value, those an assignment fixes too,
     so a step of a meta-command with assignments is read only under
     ``block-step-override:step``.
@@ -7209,9 +7256,10 @@ Commands
     (`undefined 81`_). tcs-xtce rejects an ``ErrorDetectCorrect`` check
     in a base container of a container that a command includes, repeats
     or extends, in the container a meta-command's ``CommandContainer``
-    extends, and in a ``BaseMetaCommand``'s container that an included
-    meta-command's extends; and transform algorithms in a base container
-    of a container that a command includes or repeats
+    extends (its ``BaseMetaCommand``'s, a base of that, or another
+    meta-command's), and in a ``BaseMetaCommand``'s container that an
+    included meta-command's extends; and transform algorithms in a base
+    container of a container that a command includes or repeats
     (``--resolve-open command-base-check-transform:reject``, its only
     resolution). A reading would cost too much: each place would need
     its own scope for the check or transform, the base's entries, the
@@ -7415,20 +7463,36 @@ Alarms, algorithms and names
 69. .. _reading-undefined-69:
 
     **What a ParameterSet's ParameterRef includes** (`undefined 69`_).
-    tcs-xtce rejects a ``ParameterSet``'s ``ParameterRef``, in telemetry
-    or in commanding. ``--resolve-open parameter-set-ref:alias`` gives the
-    parameter it names a second name, its own, in the SpaceSystem that
-    holds the ``ParameterRef``: a reference there, or from a SpaceSystem
-    within it, finds the parameter as it would one declared there, by the
-    same rules (see `reading-contradictory-29`_). It is the same
-    parameter, compiled once, where it is defined, not a copy. The
-    reference is resolved as any parameter reference is; the name must be
-    free there, so a parameter declared there or another ``ParameterRef``
-    with the same name is an issue; a ``ParameterRef`` naming another is
-    followed to the parameter at the end of the chain, and a chain that
-    loops is refused, naming each link. One that names the parameter
-    through an alias's namespace (``--resolve-open alias-refs:namespace``)
-    is not implemented, as its name isn't known until it is resolved.
+    By default, ``--resolve-open parameter-set-ref:reject``, tcs-xtce
+    refuses as unsupported a reference, in telemetry or in commanding,
+    that would find a parameter only by way of a ``ParameterSet``'s
+    ``ParameterRef``, and a ``ParameterRef`` that would give a
+    SpaceSystem a name a parameter declared there, or another
+    ``ParameterRef``, has already, as only there do the readings differ;
+    a ``ParameterRef`` that no name finds a parameter through is taken.
+    ``--resolve-open parameter-set-ref:also-here`` gives the parameter it
+    names a second name, its own, in the SpaceSystem that holds the
+    ``ParameterRef``: a reference there, or from a SpaceSystem within it,
+    finds the parameter as it would one declared there, by the same rules
+    (see `reading-contradictory-29`_). It is the same parameter, compiled
+    once, where it is defined, not a copy. The reference is resolved as
+    any parameter reference is; the name must be free there, so a
+    parameter declared there or another ``ParameterRef`` with the same
+    name is an issue; a ``ParameterRef`` naming another is followed to
+    the parameter at the end of the chain, and a chain that loops is
+    refused, naming each link. One that names the parameter through an
+    alias's namespace (``--resolve-open alias-refs:namespace``) is not
+    implemented, as its name isn't known until it is resolved. The
+    Element Description says a SpaceSystem holding a ``MetaCommandRef``
+    "acts as if" the meta-command were its own (660.1-G-2, 4.4.5.4.2, p.
+    4-180), which this reading carries over to a ``ParameterRef`` by
+    analogy only. Under ``parameter-set-ref:ignore`` a ``ParameterRef``
+    has no effect on names: its reference must name a parameter, and the
+    parameter is found only by its own path. tcs-xtce 0 skipped a
+    ``ParameterRef``, which ``parameter-set-ref:tcsxtce-0`` and
+    ``all:tcsxtce-0`` read as ``ignore``. The run-time codec's lookups by
+    name (``Mission::parameter`` and the like) find a parameter by its own
+    path only, under every reading.
 70. .. _reading-undefined-70:
 
     **A SpaceSystem's alias as a step of a reference path**
@@ -7667,6 +7731,37 @@ Alarms, algorithms and names
      A boolean's output is true for any value but 0 under either reading,
      and a value held as text is the same number under both, so neither
      is refused.
+
+101. .. _reading-undefined-101:
+
+     **The first name of an absolute path** (`undefined 101`_). By
+     default, ``--resolve-open absolute-path:reject``, tcs-xtce refuses as
+     unsupported an absolute path, one that starts with ``/``, that names
+     something under either reading below, naming what it is under each
+     and suggesting a relative path, which ``..`` takes up the tree, in
+     its place. The two readings never name the same thing, so every
+     absolute path that names something is refused; one that names
+     nothing under either is an unresolved reference, an issue in the
+     document. Under ``absolute-path:root-named`` the first name after
+     ``/`` is the name of a root SpaceSystem, the top element of one of
+     the documents read, so that ``/Sat/Bus/Voltage``, written anywhere in
+     any of them, is ``Voltage`` in ``Bus`` in the root ``Sat``; this lets
+     one document name what another defines (see `Missions in several
+     documents`_).
+     tcs-xtce 0 read it so, which ``absolute-path:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give too. Under ``absolute-path:root-implied``,
+     ``/`` stands for the root of the document the reference is in, as
+     ``/`` stands for the top directory of a Unix file system, and the
+     first name is that of a SpaceSystem within it: written in a document
+     whose root is ``Sat``, ``/Bus/Voltage`` is ``Voltage`` in ``Bus`` in
+     ``Sat``. An absolute path can then name nothing in another document;
+     a relative path can, climbing above its root with ``..``, such as
+     ``../PUS/pus-tm`` written in the root ``PUS17``. The run-time
+     codec's lookups by path (``Mission::parameter`` and the like) take an
+     absolute path as tcs-xtce writes a qualified name, the root's name
+     first, under every reading: it is the interface's own form, not a
+     reference in a document. The editor, tcs-xtcee, finds references by
+     the reading it is given, as the parser does.
 
 Incomplete
 ----------
@@ -8054,6 +8149,35 @@ Types and encodings
     need the calibrated value kept from one packet to the next, and costs
     too much. With ``useCalibratedValue="false"`` the operand names the
     raw value, the value being calibrated, and this point doesn't arise.
+
+25. .. _reading-ambiguous-25:
+
+    **What a float type's** ``sizeInBits`` **means** (`ambiguous 25`_).
+    By default tcs-xtce refuses as unsupported a float parameter or
+    argument type whose written ``sizeInBits`` is narrower than what the
+    type may have to hold, where the readings differ (``--resolve-open
+    float-type-size:reject``): narrower than a float encoding, such as 32
+    with a 64-bit encoding; with an integer encoding, and no calibrator,
+    whose largest magnitude is beyond the integers the float holds
+    exactly, 2 to the 24th for 32 bits and the 53rd for 64, so that a
+    25-bit two's complement or 28-bit packed BCD encoding passes for 32;
+    or below 64 with a calibrator, or for a number held as text, either
+    of which can give a value beyond any narrower float. A type that
+    doesn't write the size is never refused, as its default, 32, is a
+    hint.
+
+    ``float-type-size:encoding-size`` takes the size as the schema's
+    hint: the encoding or the calibration decides, and the value is a
+    double, as tcs-xtce 0 read it; ``float-type-size:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``float-type-size:type-size`` takes a
+    written size as real, as the Element Description does: with 32, a
+    value decoded or encoded is rounded to the nearest 32-bit IEEE 754
+    value, ties to even, and a finite one beyond that format's range is
+    refused with ``OutOfRange``, decoding and encoding, in the generated
+    Rust, C and Python and in the run-time codec. Its valid ranges are
+    checked on the rounded value, and a raw value set as it is isn't
+    rounded. With 64 or 128 the value is a double, as tcs-xtce holds
+    every float.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -8529,6 +8653,15 @@ Types and encodings
     XTCE 1.1 (see `Converting between versions
     <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
     manual).
+
+    tcs-xtce refuses the other spellings -- the Element Description's
+    ``signedMagnitude`` (Tables 4-6 and 4-15) and ``signed`` (Table
+    4-18), and XTCE 1.1's ``twosCompliment`` and ``onesCompliment`` --
+    as its check against the schema does, as an issue in the document,
+    saying where each comes from and what the schema calls it. Refusal is
+    the only choice, as no reading is reasonable: reading one as a schema
+    name would accept a document that every XTCE schema refuses, and so
+    contradict the schema, which tcs-xtce never does.
 
 49. .. _reading-contradictory-49:
 
@@ -9326,12 +9459,13 @@ Alarms, algorithms and names
     (`contradictory 38`_). tcs-xtce takes command arguments as it takes
     parameters: with ``useCalibratedValue="false"``, a comparison reads
     the raw value (see Criteria under `Supported XTCE`_);
-    ``--resolve-open argument-calibrated:flag-inverted`` reverses it for
-    arguments, as the Element Description does.
+    ``--resolve-open argument-calibrated:reversed-for-commands`` reverses
+    it for arguments, as the Element Description does (660.1-G-2,
+    3.4.3.2.6 b).
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-calibrated:reject``); the reading
-    above is ``argument-calibrated:as-parameter``, which
+    above is ``argument-calibrated:as-telemetry``, which
     ``argument-calibrated:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 46. .. _reading-contradictory-46:
@@ -9572,6 +9706,7 @@ Alarms, algorithms and names
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _undefined 100: xtce-issues.html#undefined-100
+.. _undefined 101: xtce-issues.html#undefined-101
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9615,6 +9750,7 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
+.. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -9796,6 +9932,23 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``absolute-path``
+     - ``reject``
+     - An absolute path that names something is refused as unsupported,
+       as XTCE doesn't say whether its first name is a root SpaceSystem's
+       or one's within the root, and the two never name the same thing
+       (`undefined 101`_).
+   * -
+     - ``root-named``
+     - The first name after ``/`` is the name of a root SpaceSystem, the
+       top element of one of the documents read. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``root-implied``
+     - ``/`` is the root of the document the reference is in, and the
+       first name after it is a SpaceSystem's within that root, as ``/``
+       is the top directory of a Unix file system. Source: the Element
+       Description's "Unix-like" paths (3.3.3.1).
    * - ``abstract-packet``
      - ``reject``
      - An abstract container or meta-command is no packet: the generated
@@ -9993,13 +10146,13 @@ The issues, each with its resolutions, the default first:
        calibrator, an enumeration, a boolean held as text, a time -- is
        rejected.
    * -
-     - ``as-parameter``
+     - ``as-telemetry``
      - A comparison reads an argument's raw value with
        ``useCalibratedValue="false"`` and its calibrated value otherwise, as for
        a parameter, as the schema says (`contradictory 38`_). It was the default
        before 1.0; ``tcsxtce-0`` takes it.
    * -
-     - ``flag-inverted``
+     - ``reversed-for-commands``
      - A comparison reads an argument's calibrated value with
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
@@ -10249,10 +10402,13 @@ The issues, each with its resolutions, the default first:
        ``--resolve-open algorithm-output:typed``.
    * -
      - ``half-up``
-     - A value through a calibrator is rounded half up, with negatives 0 for an
-       unsigned integer, and a float without one truncated, as Yamcs does
-       (`undefined 14`_; see "Rounding to an integer" under `Supported XTCE`_).
-       It was the default before 1.0; ``tcsxtce-0`` takes it.
+     - A value through a calibrator is rounded half up, with a decoded value
+       below 0 made 0 for an unsigned integer type, and a float without one
+       truncated, as Yamcs does (`undefined 14`_; see "Rounding to an
+       integer" under `Supported XTCE`_). A raw value encoded that rounds
+       below 0 is out of range for an unsigned encoding, as under the other
+       readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
@@ -10436,7 +10592,8 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An ``ErrorDetectCorrect`` check or transform algorithms in a base
        container of a container a command includes, repeats or extends
-       is refused as unsupported (`undefined 81`_). It is the only
+       is refused as unsupported (`undefined 81`_), a check in a
+       ``BaseMetaCommand``'s container that a meta-command's extends too. It is the only
        resolution, as a reading would cost too much (see
        `reading-undefined-81`_).
    * - ``command-base-other``
@@ -10855,6 +11012,25 @@ The issues, each with its resolutions, the default first:
      - ``any-listed-size``
      - Such a size is taken, as the Element Description lists it, and laid
        out as tcs-xtce lays out its format at that size.
+   * - ``float-type-size``
+     - ``reject``
+     - A float type whose written ``sizeInBits`` is narrower than what it
+       may have to hold -- than a float encoding, than an integer
+       encoding without a calibrator whose values it can't all hold
+       exactly, or below 64 with a calibrator or held as text -- is
+       refused as unsupported (`ambiguous 25`_). A size left unwritten
+       never is.
+   * -
+     - ``encoding-size``
+     - The size is a hint, and the encoding or calibration decides. It
+       was the default before 1.0; ``tcsxtce-0`` takes it. Source: the
+       XTCE schema.
+   * -
+     - ``type-size``
+     - The written size is real: a 32-bit type's value is rounded to a
+       32-bit float's precision, and one beyond its range is refused with
+       ``OutOfRange`` when it is decoded or encoded. Source: the Element
+       Description.
    * - ``foreign-command-container``
      - ``reject``
      - A ``CommandContainer`` of a meta-command without a
@@ -11156,8 +11332,11 @@ The issues, each with its resolutions, the default first:
    * - ``next-self-sized``
      - ``reject``
      - An entry located from the next entry whose size only decoding it
-       tells, such as a terminated string, is refused, as its start
-       can't be found from its end (`undefined 55`_).
+       tells, such as a terminated string, is refused where that next
+       entry is placed from its container's start or end, as its start
+       can't be found from its end (`undefined 55`_). Before an entry
+       placed from the one before it, the distance is the gap between
+       them under either reading.
    * -
      - ``after-previous``
      - It is read after the entry before it, and must end the location's
@@ -11238,13 +11417,21 @@ The issues, each with its resolutions, the default first:
        ``BadPosition``.
    * - ``parameter-set-ref``
      - ``reject``
-     - A ``ParameterSet``'s ``ParameterRef`` is rejected, as XTCE doesn't
-       say how a name finds the parameter it includes (`undefined 69`_).
+     - A reference that would find a parameter only by way of a
+       ``ParameterSet``'s ``ParameterRef``, or a ``ParameterRef`` whose
+       name is had already in its SpaceSystem, is refused as unsupported,
+       as XTCE doesn't say how a name finds the parameter it includes
+       (`undefined 69`_).
    * -
-     - ``alias``
+     - ``also-here``
      - The parameter is found under its own name in the ``ParameterRef``'s
        SpaceSystem too, as one declared there would be; it stays one
-       parameter (see `reading-undefined-69`_).
+       parameter (see `reading-undefined-69`_). Source, by analogy: the
+       Element Description's ``MetaCommandRef``, 4.4.5.4.2.
+   * -
+     - ``ignore``
+     - A ``ParameterRef`` has no effect on names; its reference must name
+       a parameter. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``parameter-to-set-inheritance``
      - ``reject``
      - A meta-command that gives parameters to set, and whose base
@@ -12190,6 +12377,22 @@ allowed. A build with the ``behaviour`` feature evaluates every kind,
 whatever it says. The run-time codec takes the same choice, in Rust as
 ``Options::allow_behaviour``, which ``Allowed::parse`` reads from the
 option's values.
+
+A refusal names the setting that relaxes it in the terms of the caller:
+the command line's option, such as ``--allow-behaviour alarms``; in
+Rust, the library's setting, such as ``Options::allow_behaviour =
+Allowed::parse(["alarms"])``; in C, the argument, such as the
+``resolve`` argument's ``"xinclude:xml"``; in Python, ``Mission``'s
+argument, such as ``resolve_open=["xinclude:xml"]``. The same holds for
+``--resolve-open``, ``--match-implementation`` and ``--leap-seconds``.
+A Rust program also gets the setting as a value, without reading the
+text: each ``Issue``'s ``settings()`` gives a ``Setting`` (such as
+``Setting::AllowBehaviour``, with its kind) and whether it relaxes the
+refusal or is the reading that led to it; ``Issue::render``, and each
+error's ``render``, give the text in any front end's terms. In Python,
+each ``Issue`` has ``settings``, a list of tuples. A message about a
+packet decoded or encoded while a program runs names settings in the
+Rust library's terms, whichever front end reads it.
 
 Documents written for other implementations
 -------------------------------------------
