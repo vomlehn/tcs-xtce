@@ -109,6 +109,33 @@ fn derive(alg: &Algorithm, x: &str) -> String {
     }
 }
 
+/// Writes the expression that makes the double an algorithm gave its
+/// output: through its output parameter type's calibrator first, under
+/// `--resolve-open algorithm-output-value:raw` (undefined 100), and then
+/// as [`derive`] does.
+///
+/// # Arguments
+///
+/// * `cx`    - The context.
+/// * `alg`   - The algorithm's output.
+/// * `x`     - The expression of the double, an `Option<f64>`.
+/// * `place` - Gives the expression for a Local the calibrator uses.
+///
+/// # Returns
+///
+/// The expression, a `pk::Derived`.
+fn output(cx: &Cx<'_>, alg: &Algorithm, x: &str, place: Place<'_>) -> String {
+    let Some(cal) = &alg.cal else {
+        return derive(alg, x);
+    };
+    let y = cx.apply_cal(Some(cal), "x", &rstr(&alg.name), place);
+    format!(
+        "pk::derive_calibrated({x}, |x: f64| -> pk::Result<f64> {{ \
+         let y: f64 = {y}; Ok(y) }}, |y| {})",
+        derive(alg, "y")
+    )
+}
+
 /// What the statics holding strings' restrictionPattern automata are
 /// named, each followed by its place in the mission's `patterns`.
 const PATTERN: &str = "PATTERN";
@@ -5598,7 +5625,9 @@ impl<'m> RustEmitter<'m> {
                      otherwise a float, or under --resolve-open \
                      algorithm-output:typed an integer, an enumeration's \
                      label, a boolean, or the failure of one that isn't a \
-                     value of its parameter's type.",
+                     value of its parameter's type, or, under \
+                     algorithm-output-value:raw, that its calibrator gives \
+                     no value for.",
                 ),
                 ..Doc::default()
             },
@@ -5633,7 +5662,8 @@ impl<'m> RustEmitter<'m> {
                     3,
                 );
                 self.line("})();", 2);
-                self.line(&format!("o.push({name}, {});", derive(alg, "x")), 2);
+                let v = output(&cx, alg, "x", place);
+                self.line(&format!("o.push({name}, {v});"), 2);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
@@ -5651,7 +5681,8 @@ impl<'m> RustEmitter<'m> {
             let value = cx.math_expr(expr, "x", &at);
             if opt.is_empty() {
                 self.line(&format!("let x = Some({value});"), 2);
-                self.line(&format!("o.push({name}, {});", derive(alg, "x")), 2);
+                let v = output(&cx, alg, "x", place);
+                self.line(&format!("o.push({name}, {v});"), 2);
                 continue;
             }
             self.line("let x = (|| -> Option<f64> {", 2);
@@ -5663,7 +5694,8 @@ impl<'m> RustEmitter<'m> {
             }
             self.line(&format!("Some({value})"), 3);
             self.line("})();", 2);
-            self.line(&format!("o.push({name}, {});", derive(alg, "x")), 2);
+            let v = output(&cx, alg, "x", place);
+            self.line(&format!("o.push({name}, {v});"), 2);
         }
         self.line("o", 2);
         self.line("}", 1);
