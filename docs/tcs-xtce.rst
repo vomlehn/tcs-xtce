@@ -3527,11 +3527,13 @@ Strings
      as the Green Book (4.3.2.2.5.5.4) says: decoding keeps every byte of
      the field, zeros too, and encoding fails with ``OutOfRange`` for a
      shorter string; under ``string-fixed-padding:strip-nul`` it ends at
-     its first NUL character, a zero code unit of its character set (two
-     bytes in UTF-16, four in UTF-32), and a shorter one is written
-     followed by a NUL character and zeros. Under either, a longer one fails with ``TooLong``. A
-     boolean's two strings must fill the field, since decoding must give
-     one of them back;
+     its first NUL character, and a shorter one is written followed by a
+     NUL character and zeros. In UTF-16 and UTF-32 such a string is
+     refused by default (`reading-ambiguous-101`_); under
+     ``nul-width:whole-character`` its NUL is a zero code unit (two bytes
+     in UTF-16, four in UTF-32). Under either, a longer one fails with
+     ``TooLong``. A boolean's two strings must fill the field, since
+     decoding must give one of them back;
    * a fixed size with a leading size tag;
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
@@ -8031,6 +8033,26 @@ Types and encodings
     too much. With ``useCalibratedValue="false"`` the operand names the
     raw value, the value being calibrated, and this point doesn't arise.
 
+101. .. _reading-ambiguous-101:
+
+     **What a NUL is in UTF-16 and UTF-32** (`ambiguous 101`_). By default
+     tcs-xtce refuses as unsupported a fixed-size UTF-16 or UTF-32 string
+     that ``string-fixed-padding:strip-nul`` would end at its first NUL
+     (``--resolve-open nul-width:reject``), as XTCE gives that NUL as the
+     one byte ``00``, which there may be a zero byte or the NUL character.
+     In US-ASCII, the single-byte sets and UTF-8 the two are the same, and
+     nothing is refused. Under ``nul-width:whole-character`` the NUL is the
+     character U+0000, a zero code unit, two zero bytes in UTF-16 and four
+     in UTF-32, found only where a code unit starts, both when decoding and
+     when writing a NUL after a shorter string. A zero byte that is part of
+     a code unit ends nothing: the UTF-16BE field ``00 41 20 ac 00 00``
+     holds ``A€``, and the UTF-32BE field ``00 00 03 a9 00 00 00 00``
+     holds ``Ω``. It is what tcs-xtce 0's ``fixed-string:zero`` did, and
+     ``nul-width:tcsxtce-0`` and ``all:tcsxtce-0`` give it. Reading a
+     single zero byte as the end isn't offered: it would end most UTF-16
+     text before its first character, and no other tool surveyed reads it
+     so.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -9390,9 +9412,8 @@ Alarms, algorithms and names
     NUL character, a zero code unit of its character set, as the schema's
     default ``TerminationChar`` would make it, or at the field's end, and
     a shorter string is written followed by a NUL character and zeros to
-    the field's end. A zero byte that is part of a code unit ends nothing:
-    the UTF-16BE field ``00 41 20 ac 00 00`` holds ``A€``, and the
-    UTF-32BE field ``00 00 03 a9 00 00 00 00`` holds ``Ω``. Each reading acts the same in
+    the field's end; what a NUL character is in UTF-16 and UTF-32 is
+    `reading-ambiguous-101`_. Each reading acts the same in
     both directions: tcs-xtce 0 decoded the whole field, as
     ``keep-padding`` does, but wrote a shorter string followed by zeros,
     as ``strip-nul`` does; ``string-fixed-padding:tcsxtce-0`` and
@@ -9591,6 +9612,7 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
+.. _ambiguous 101: xtce-issues.html#ambiguous-101
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11157,6 +11179,17 @@ The issues, each with its resolutions, the default first:
      - Such a packet is the derived container and, as the run-time
        codec's ``Mission::also`` lists, each base it derives from that
        isn't abstract. Source: Yamcs.
+   * - ``nul-width``
+     - ``reject``
+     - A fixed-size UTF-16 or UTF-32 string that
+       ``string-fixed-padding:strip-nul`` ends at its first NUL is refused
+       as unsupported, as XTCE's NUL, ``00``, may there be a zero byte or
+       a whole zero character (`ambiguous 101`_).
+   * -
+     - ``whole-character``
+     - The NUL is a whole zero code unit, two bytes in UTF-16 and four in
+       UTF-32, aligned to the code units, both ways. ``tcsxtce-0`` takes
+       it. Source: tcs-xtce's own.
    * - ``number-text``
      - ``reject``
      - An integer or float type with a ``StringDataEncoding`` is refused
@@ -11651,9 +11684,9 @@ The issues, each with its resolutions, the default first:
        tcs-xtce 0 wrote a shorter string followed by zeros.
    * -
      - ``strip-nul``
-     - It ends at its first NUL character, a zero code unit of its
-       character set (one byte in UTF-8 and the single-byte sets, two in
-       UTF-16, four in UTF-32), or at the field's end, as the schema's
+     - It ends at its first NUL character, a zero byte in UTF-8 and the
+       single-byte sets (in UTF-16 and UTF-32 see ``nul-width``), or at
+       the field's end, as the schema's
        default ``TerminationChar``, ``00``, would make it; a shorter
        string is written followed by a NUL character and zeros to the
        field's end.

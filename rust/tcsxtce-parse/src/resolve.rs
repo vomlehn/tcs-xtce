@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 183] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -671,6 +671,15 @@ pub const ISSUES: [Issue; 182] = [
         "non-abstract-base",
         &["reject", "derived", "base", "both"],
         &["derived"],
+    ),
+    // What a NUL is when string-fixed-padding:strip-nul ends a UTF-16 or
+    // UTF-32 string at one (ambiguous 101): refused, or a whole zero
+    // character aligned to the code units, as tcs-xtce 0's fixed-string:zero
+    // took it.
+    was(
+        "nul-width",
+        &["reject", "whole-character"],
+        &["whole-character"],
     ),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
@@ -2022,7 +2031,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 87] = [
+    const OLD_DEFAULTS: [(&str, &str); 88] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2084,6 +2093,7 @@ mod tests {
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
         ("non-abstract-base", "derived"),
+        ("nul-width", "whole-character"),
         ("overlap", "overwrite"),
         ("path-scope", "exact"),
         ("progress-stage", "as-given"),

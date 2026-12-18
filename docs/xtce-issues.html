@@ -5797,6 +5797,55 @@ zero as &quot;the last decommutated value of the named Parameter&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-23">ambiguous 23 in the manual</a>.</p>
 </div>
+<div class="section" id="ambiguous-101-what-a-nul-is-in-utf-16-and-utf-32">
+<span id="ambiguous-101"></span><h3>Ambiguous 101: What a NUL is in UTF-16 and UTF-32</h3>
+<p>Where a fixed-size string ends at its first NUL, as the schema's
+default <tt class="docutils literal">TerminationChar</tt> would make it (<a class="reference internal" href="#contradictory-73">contradictory 73</a>), the
+documents give that NUL as one byte, <tt class="docutils literal">00</tt>. In US-ASCII, the ISO and
+Windows single-byte sets and UTF-8 a zero byte is the NUL character, and
+every reading agrees. In UTF-16 a character is two bytes or four, and in
+UTF-32 four, and most characters have a zero byte in them: <tt class="docutils literal">A</tt> is
+<tt class="docutils literal">00 41</tt> in UTF-16BE. The one-byte <tt class="docutils literal">00</tt> there can be read as a zero
+byte wherever it falls, which would end <tt class="docutils literal">A</tt> before it starts, or as
+the NUL character, U+0000, which is a zero code unit: two zero bytes in
+UTF-16 and four in UTF-32, starting where a code unit starts. The
+documents say only that the terminator is &quot;null (00)&quot;, and give no rule
+for a character set whose characters are wider than a byte, though the
+Element Description's own example of a <tt class="docutils literal">TerminationChar</tt> is the two
+bytes <tt class="docutils literal">0000</tt>.</p>
+<p>It is ambiguous rather than incomplete: the documents do give one rule
+for every character set, a terminator of <tt class="docutils literal">00</tt>, and the issue is
+which of two things that rule means in a wider one. No other tool
+surveyed reads a single zero byte as the end of a UTF-16 or UTF-32
+string.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7, names UTF-8 and UTF-16 and a termination character, and nothing
+of how the two combine.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SizeInBitsType</tt>'s <tt class="docutils literal">TerminationChar</tt> (line
+4238), of type <tt class="docutils literal">hexBinary</tt> with <tt class="docutils literal"><span class="pre">default=&quot;00&quot;</span></tt>, whose annotation
+calls <tt class="docutils literal">00</tt> null, &quot;the default&quot;; the <tt class="docutils literal">Variable</tt> size's
+<tt class="docutils literal">TerminationChar</tt>s (lines 4279 and 4321), the same;
+<tt class="docutils literal">StringEncodingType</tt> (line 4386), which lists UTF-16, UTF-16LE,
+UTF-16BE, UTF-32, UTF-32LE and UTF-32BE (lines 4395 to 4420).</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.1, p. 7, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">TerminationChar</tt> (lines 3985, 4019 and
+4053), and <tt class="docutils literal">StringEncodingType</tt> (line 4117), its UTF-16 and UTF-32
+values at lines 4126 to 4151.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">TerminationChar</tt> (line 2253), with no default; its
+annotation says such a string usually ends at a null character. Its
+encodings are UTF-8 and UTF-16 (lines 2274 and 2275).</li>
+<li>660.1-G-2: 4.3.2.2.5.5.2, &quot;encoding Attribute&quot;, p. 4-28, lists the
+UTF-16 and UTF-32 encodings; 4.3.2.2.5.5.5,
+&quot;SizeInBits/TerminationChar Element&quot;, p. 4-29, whose example
+terminator is the two bytes <tt class="docutils literal">0000</tt>, with nothing said of its
+character set.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-101">ambiguous 101 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams-2">
 <h2><a class="toc-backref" href="#toc-entry-21">Containers and streams</a></h2>

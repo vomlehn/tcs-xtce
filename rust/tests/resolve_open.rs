@@ -1048,8 +1048,9 @@ for p in (sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
 
 #[test]
 fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
-    // UTF-16BE "A€" padded with one zero code unit: a zero byte that is
-    // half of a code unit ends nothing. The generated Python reads it
+    // UTF-16BE "A€" padded with one zero code unit: under
+    // nul-width:whole-character a zero byte that is half of a code unit
+    // ends nothing. The generated Python reads it
     // through the runtime's string reader, as the Rust and C do; the
     // emitted terminator is the whole zero code unit.
     let doc = container(
@@ -1064,7 +1065,7 @@ fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
     let script = r#"print(repr(sat.P.decode(bytes.fromhex("0041 20ac 0000")).s))
 print(sat.P(s="A\u20ac").to_bytes().hex())
 "#;
-    let r = "string-fixed-padding:strip-nul";
+    let r = "string-fixed-padding:strip-nul,nul-width:whole-character";
     if let Some(got) = in_python(&doc, r, script) {
         assert_eq!(got, ["'A€'", "004120ac0000"]);
     }
