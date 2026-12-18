@@ -256,6 +256,14 @@ SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
 TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
+# Fixed-size UTF-16 and UTF-32 strings ended at their first NUL, for what
+# a NUL is in them (ambiguous 101). Its Rust and C are generated with
+# string-fixed-padding:strip-nul and nul-width:whole-character, for
+# rust/tests/nul_width.rs and cpp/tests/nul_width_test.c; the Rust test
+# generates its Python itself.
+NW       := tests/mission/nul-width.xtce
+NW_RES   := string-fixed-padding:strip-nul,nul-width:whole-character
+NW_GEN   := rust/tests/mission/nul_width.rs cpp/tests/mission/nul_width.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -282,7 +290,7 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN)
+          $(SPAN_GEN) $(TW_GEN) $(NW_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -431,19 +439,27 @@ $(TW_GEN) &: $(TW) $(TCS_XTCE)
 		--lang c --resolve-open $(TW_RES)
 	@touch $(TW_GEN)
 
+$(NW_GEN) &: $(NW) $(TCS_XTCE)
+	$(TCS_XTCE) $(NW) --source-name $(NW) rust/tests/mission/nul_width.rs \
+		--lang rust --resolve-open $(NW_RES)
+	$(TCS_XTCE) $(NW) --source-name $(NW) cpp/tests/mission/nul_width.h \
+		--lang c --resolve-open $(NW_RES)
+	@touch $(NW_GEN)
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NW_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NW_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(AOV_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NW_GEN) \
+     $(AOV_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -874,7 +890,7 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) pyalign
+           $(SPAN_GEN) $(TW_GEN) $(NW_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
