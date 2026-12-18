@@ -1032,6 +1032,9 @@ impl<'m> Cx<'m> {
             // A tuple's items are evaluated in order.
             x = format!("(r.set_lsb(True), {x}, r.set_lsb(False))[1]");
         }
+        if vt.single {
+            x = common::single(Lang::Python, &x, f);
+        }
         let v = format!("_v{depth}");
         match refusal(vt, &v, false, self.m) {
             None => x,
@@ -2895,6 +2898,15 @@ impl<'m> PythonEmitter<'m> {
                 self.line(&format!("w.bytes({data})"), depth);
             }
             _ => {
+                // A float held at single precision is rounded first, and
+                // checked and written so.
+                let x = if vt.single {
+                    let y = common::single(Lang::Python, x, f);
+                    self.line(&format!("_single = {y}"), depth);
+                    "_single"
+                } else {
+                    x
+                };
                 if let Some((ok, kind)) = refusal(vt, x, true, cx.m) {
                     self.line(&format!("if not ({ok}):"), depth);
                     self.line(

@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 183] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -532,6 +532,17 @@ pub const ISSUES: [Issue; 182] = [
     // refused, or taken as the Green Book, which lists every size for
     // every format, allows.
     issue("float-size", &["reject", "any-listed-size"]),
+    // A float type's written sizeInBits narrower than what it may have to
+    // hold (ambiguous 25), which the schema calls a hint and the Element
+    // Description says should be at least the encoding's size: refused
+    // where the readings differ; the encoding or calibration deciding, as
+    // tcs-xtce 0 read it; or the written size real, values rounded to it
+    // and one beyond its range refused.
+    was(
+        "float-type-size",
+        &["reject", "encoding-size", "type-size"],
+        &["encoding-size"],
+    ),
     // A CommandContainer of a meta-command without a BaseMetaCommand that
     // extends another meta-command's CommandContainer (undefined 73):
     // refused, or its arguments taken as the extending meta-command's.
@@ -2022,7 +2033,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 87] = [
+    const OLD_DEFAULTS: [(&str, &str); 88] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2070,6 +2081,7 @@ mod tests {
         ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
         ("float-overflow", "ieee-overflow"),
+        ("float-type-size", "encoding-size"),
         ("included-assignment", "checked"),
         ("instance-past", "in-packet"),
         ("instance-zero", "last"),

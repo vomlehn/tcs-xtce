@@ -2814,7 +2814,13 @@ Floats
    precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
    64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
    nearest double, and encoding rounds to the nearest value of the
-   format.
+   format. A finite 80-bit or 128-bit IEEE value beyond a double's range
+   (about 1.8E308), which a double would hold as an infinity, is refused
+   with ``OutOfRange`` when it is decoded, in the run-time codec and the
+   generated code; an infinity or a NaN in the packet is decoded as it
+   is. A type whose written ``sizeInBits`` is 32 holds its values at
+   single precision under ``--resolve-open float-type-size:type-size``
+   (see `reading-ambiguous-25`_), still in a double.
 
 Times
    A time written in a document, an ``xs:duration`` for a relative time
@@ -5518,11 +5524,15 @@ Ignored, without a warning
    zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
-   find frames. A float type's ``sizeInBits`` and a string type's
-   ``characterWidth`` are ignored too: the schema calls each a hint about
-   the size of the value to use internally, and the encoding gives the
-   sizes in the packet (see Floats under Limitations: engineering values
-   are 64-bit doubles).
+   find frames. A string type's ``characterWidth`` is ignored too: the
+   schema calls it a hint about the size of the value to use internally,
+   and the encoding gives the sizes in the packet. A float type's
+   ``sizeInBits``, which the schema calls a hint too, is read as
+   `reading-ambiguous-25`_ says: by default a written one narrower than
+   what the type may have to hold is refused, and otherwise it changes
+   nothing unless ``--resolve-open float-type-size:type-size`` is given
+   (see Floats under Limitations: engineering values are 64-bit
+   doubles).
 
    So is what names, groups or describes items without changing a bit
    of a packet:
@@ -8031,6 +8041,35 @@ Types and encodings
     too much. With ``useCalibratedValue="false"`` the operand names the
     raw value, the value being calibrated, and this point doesn't arise.
 
+25. .. _reading-ambiguous-25:
+
+    **What a float type's** ``sizeInBits`` **means** (`ambiguous 25`_).
+    By default tcs-xtce refuses as unsupported a float parameter or
+    argument type whose written ``sizeInBits`` is narrower than what the
+    type may have to hold, where the readings differ (``--resolve-open
+    float-type-size:reject``): narrower than a float encoding, such as 32
+    with a 64-bit encoding; with an integer encoding, and no calibrator,
+    whose largest magnitude is beyond the integers the float holds
+    exactly, 2 to the 24th for 32 bits and the 53rd for 64, so that a
+    25-bit two's complement or 28-bit packed BCD encoding passes for 32;
+    or below 64 with a calibrator, or for a number held as text, either
+    of which can give a value beyond any narrower float. A type that
+    doesn't write the size is never refused, as its default, 32, is a
+    hint.
+
+    ``float-type-size:encoding-size`` takes the size as the schema's
+    hint: the encoding or the calibration decides, and the value is a
+    double, as tcs-xtce 0 read it; ``float-type-size:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``float-type-size:type-size`` takes a
+    written size as real, as the Element Description does: with 32, a
+    value decoded or encoded is rounded to the nearest 32-bit IEEE 754
+    value, ties to even, and a finite one beyond that format's range is
+    refused with ``OutOfRange``, decoding and encoding, in the generated
+    Rust, C and Python and in the run-time codec. Its valid ranges are
+    checked on the rounded value, and a raw value set as it is isn't
+    rounded. With 64 or 128 the value is a double, as tcs-xtce holds
+    every float.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -9591,6 +9630,7 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
+.. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10831,6 +10871,25 @@ The issues, each with its resolutions, the default first:
      - ``any-listed-size``
      - Such a size is taken, as the Element Description lists it, and laid
        out as tcs-xtce lays out its format at that size.
+   * - ``float-type-size``
+     - ``reject``
+     - A float type whose written ``sizeInBits`` is narrower than what it
+       may have to hold -- than a float encoding, than an integer
+       encoding without a calibrator whose values it can't all hold
+       exactly, or below 64 with a calibrator or held as text -- is
+       refused as unsupported (`ambiguous 25`_). A size left unwritten
+       never is.
+   * -
+     - ``encoding-size``
+     - The size is a hint, and the encoding or calibration decides. It
+       was the default before 1.0; ``tcsxtce-0`` takes it. Source: the
+       XTCE schema.
+   * -
+     - ``type-size``
+     - The written size is real: a 32-bit type's value is rounded to a
+       32-bit float's precision, and one beyond its range is refused with
+       ``OutOfRange`` when it is decoded or encoded. Source: the Element
+       Description.
    * - ``foreign-command-container``
      - ``reject``
      - A ``CommandContainer`` of a meta-command without a
