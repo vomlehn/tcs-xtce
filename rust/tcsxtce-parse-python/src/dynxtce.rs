@@ -2332,7 +2332,7 @@ impl Mission {
         let b = self.block_id(block)?;
         let mut packets = Vec::new();
         self.m.pack_block(b, |p| packets.push(p.to_vec())).map_err(
-            |e| match e.error {
+            |e| match *e.error {
                 xd::BlockFault::Run(r) => run_error(&self.m, r),
                 xd::BlockFault::Value(v) => PyValueError::new_err(format!(
                     "BlockMetaCommand {}, step {}: {v}",

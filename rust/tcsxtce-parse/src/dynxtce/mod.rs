@@ -264,8 +264,9 @@ pub struct BlockId {
 pub struct BlockError {
     /// The step that couldn't be packed, from 0.
     pub step: usize,
-    /// Why not.
-    pub error: BlockFault,
+    /// Why not, boxed, as a codec error is large and a block's packing
+    /// rarely fails.
+    pub error: Box<BlockFault>,
 }
 
 /// What went wrong packing a step of a block.
@@ -4024,7 +4025,10 @@ impl Mission {
         let mut packets: Vec<Vec<u8>> = Vec::with_capacity(steps.len());
         let mut out = crate::buffer::Buffer::new();
         for (i, step) in steps.iter().enumerate() {
-            let fail = |error| BlockError { step: i, error };
+            let fail = |error| BlockError {
+                step: i,
+                error: Box::new(error),
+            };
             let node = self.block_step_command(block, i);
             let mut store = self.store();
             for (name, text) in &step.arguments {
