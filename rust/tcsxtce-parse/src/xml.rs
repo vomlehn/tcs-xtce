@@ -1272,6 +1272,10 @@ pub struct Reader<'a> {
     /// infinity of its sign, as `--resolve-open double-overflow:infinity`
     /// asks (undefined 99), rather than refused.
     overflow_to_infinity: bool,
+    /// Whether a root element in an earlier XTCE version's namespace is
+    /// read, by its elements' names alone, as `--match-implementation
+    /// element-namespace:yamcs` asks, rather than refused.
+    earlier_by_name: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -1332,6 +1336,7 @@ impl<'a> Reader<'a> {
             text: String::with_capacity(256),
             bindings: Vec::with_capacity(8),
             overflow_to_infinity: false,
+            earlier_by_name: false,
         }
     }
 
@@ -1574,6 +1579,13 @@ impl<'a> Reader<'a> {
             match self.take_token()? {
                 Token::Text(t) if t.trim().is_empty() => {}
                 Token::Start(tag) => {
+                    // This library reads XTCE 1.3 alone; an earlier
+                    // version's document is read by the tcs-xtce command.
+                    if !self.earlier_by_name {
+                        if let Some(m) = crate::namespace::earlier(&tag) {
+                            return Err(self.error_at(tag.offset(), m));
+                        }
+                    }
                     self.opened(&tag);
                     return Ok(tag);
                 }
@@ -1827,6 +1839,14 @@ impl<'a> Reader<'a> {
     /// * `resolve` - The resolutions of what XTCE leaves open.
     pub fn resolve_open(&mut self, resolve: &crate::resolve::Resolutions) {
         self.overflow_to_infinity = resolve.is("double-overflow", "infinity");
+        self.earlier_by_name = resolve.departs("element-namespace").is_some();
+    }
+
+    /// Reads a root element in an earlier XTCE version's namespace, which
+    /// [`Reader::root`] otherwise refuses, for a caller that reports it
+    /// itself.
+    pub(crate) fn allow_earlier(&mut self) {
+        self.earlier_by_name = true;
     }
 
     /// Refuses a value that is an infinity only because its text is a

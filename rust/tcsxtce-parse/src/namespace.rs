@@ -54,6 +54,32 @@ impl Foreign {
     }
 }
 
+/// Says why a root element in an earlier XTCE version's namespace is
+/// refused: this library, and its C and Python bridges, read XTCE 1.3
+/// alone.
+///
+/// # Arguments
+///
+/// * `root` - The root element's start tag.
+///
+/// # Returns
+///
+/// The refusal, naming the tcs-xtce command, which reads the document,
+/// and tcs-xtcee, which converts it; `None` if the element isn't in an
+/// earlier version's namespace.
+pub fn earlier(root: &Tag<'_>) -> Option<String> {
+    let ns = push_scope(root, &mut Vec::new());
+    let (_, v) = EARLIER.iter().find(|(n, _)| *n == ns)?;
+    // Short enough for the C bridge's message, 255 bytes.
+    Some(format!(
+        "<{}> is in XTCE {v}'s namespace, and this library reads XTCE 1.3 \
+         alone: read the document with the tcs-xtce command, or convert it \
+         with tcs-xtcee convert FILE --to 1.3 (see \"Reading XTCE 1.2 and \
+         1.1\" in the tcs-xtce manual)",
+        root.name
+    ))
+}
+
 /// Finds the first element outside XTCE 1.3's namespace.
 ///
 /// # Arguments
@@ -67,6 +93,7 @@ impl Foreign {
 pub fn first_foreign(text: &[u8]) -> Option<Foreign> {
     let text = crate::xml::decode(text).ok()?;
     let mut r = Reader::new(&text).ok()?;
+    r.allow_earlier();
     let root = r.root().ok()?;
     let mut scopes: Vec<HashMap<String, String>> = Vec::new();
     if let Some(f) = enter(&root, &mut scopes) {

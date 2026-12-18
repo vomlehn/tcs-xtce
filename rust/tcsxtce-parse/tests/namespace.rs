@@ -81,19 +81,23 @@ fn no_namespace_is_refused() {
 }
 
 #[test]
-fn earlier_xtce_names_its_version_and_tcs_xtcee() {
+fn earlier_xtce_names_its_version_and_the_tools_that_read_it() {
     for (ns, v) in [
         ("http://www.omg.org/space/xtce", "1.1"),
         ("http://www.omg.org/spec/XTCE/20180204", "1.2"),
     ] {
         let text = doc(&format!(r#"xmlns="{ns}" name="S""#), "");
         let e = read(&text, "").unwrap_err();
-        assert!(e.contains(&format!("in XTCE {v}'s namespace, {ns}")), "{e}");
-        assert!(
-            e.contains("convert the document to XTCE 1.3 with tcs-xtcee"),
-            "{e}"
-        );
+        assert!(e.contains(&format!("in XTCE {v}'s namespace")), "{e}");
+        assert!(e.contains("this library reads XTCE 1.3 alone"), "{e}");
+        assert!(e.contains("tcs-xtce command"), "{e}");
+        assert!(e.contains("tcs-xtcee convert FILE --to 1.3"), "{e}");
         assert_eq!(read(&text, "element-namespace:yamcs"), Ok(()));
+        // The tree reader refuses it too.
+        let e = tcsxtce_parse::Document::from_bytes(text.as_bytes())
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("tcs-xtcee convert FILE --to 1.3"), "{e}");
     }
 }
 

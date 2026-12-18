@@ -405,6 +405,9 @@ struct Frame {
 /// came before it.
 fn scan(doc: &Decoded<'_>, mode: Mode) -> Result<Scan, (Error, bool)> {
     let mut r = Reader::new(doc).map_err(|e| (e, false))?;
+    // Only looking for includes: reading the document itself refuses an
+    // earlier XTCE version's, or reads it by name.
+    r.allow_earlier();
     let root = r.root().map_err(|e| (e, false))?;
     let mut scopes: Vec<HashMap<String, String>> = Vec::new();
     let mut frames: Vec<Frame> = Vec::new();
