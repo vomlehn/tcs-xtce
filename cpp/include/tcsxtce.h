@@ -569,6 +569,10 @@ int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 
 /* --- reading ----------------------------------------------------------- */
 
+/* The most gaps a reader keeps waiting to be checked; one skipped over
+ * when as many wait is checked at once. */
+#define XTCE_PK_MAX_GAPS 8
+
 /* Reads big-endian bit fields from `len` bytes at `data`; `pos` is in bits,
  * and `end` is the furthest bit read.  `lsb` reads strings and binary data
  * least significant bit first (see xtce_pk_read_set_lsb).  The functions
@@ -591,6 +595,16 @@ typedef struct xtce_pk_reader {
 	/* Whether bits no entry occupies must be zero (see
 	 * xtce_pk_read_set_check_unused). */
 	bool check_unused;
+	/* Where the reads since the last move began. */
+	size_t mark;
+	/* Gaps that moves skipped over, waiting to be checked once the
+	 * packet is read (a later entry may fill them), as pairs of their
+	 * first bit and the bit after their last; the first ngaps pairs are
+	 * used. 16 is 2 * XTCE_PK_MAX_GAPS, written out so that
+	 * tcsxtce-h-check can compare it with the library's. */
+	size_t gaps[16];
+	/* How many pairs of gaps are used. */
+	size_t ngaps;
 } xtce_pk_reader;
 
 /** Gives a mask of the low `bits` bits.

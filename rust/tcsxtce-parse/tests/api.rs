@@ -2015,6 +2015,62 @@ fn with_fixed_a_fixed_member_has_no_alarm() {
     assert!(many.alarms.is_empty(), "{:?}", many.alarms.len());
 }
 
+/// A document whose command X holds two copies of C's container, C
+/// assigning the one argument, a, its container holds, then X's own d.
+const ONLY_FIXED: &str = r#"<SpaceSystem name="Demo"
+    xmlns="http://www.omg.org/spec/XTCE/20250214"><CommandMetaData>
+  <ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+    <MetaCommand name="B" abstract="true">
+      <ArgumentList><Argument name="a" argumentTypeRef="U8"/></ArgumentList>
+      <CommandContainer name="BPacket"><EntryList>
+        <ArgumentRefEntry argumentRef="a"/></EntryList></CommandContainer>
+    </MetaCommand>
+    <MetaCommand name="C">
+      <BaseMetaCommand metaCommandRef="B"><ArgumentAssignmentList>
+        <ArgumentAssignment argumentName="a" argumentValue="7"/>
+      </ArgumentAssignmentList></BaseMetaCommand>
+      <CommandContainer name="CPacket"><EntryList/>
+        <BaseContainer containerRef="BPacket"/></CommandContainer>
+    </MetaCommand>
+    <MetaCommand name="X">
+      <ArgumentList><Argument name="d" argumentTypeRef="U8"/></ArgumentList>
+      <CommandContainer name="XPacket"><EntryList>
+        <ContainerRefEntry containerRef="CPacket"><RepeatEntry>
+          <Count><FixedValue>COUNT</FixedValue></Count></RepeatEntry>
+        </ContainerRefEntry>
+        <ArgumentRefEntry argumentRef="d"/></EntryList></CommandContainer>
+    </MetaCommand>
+  </MetaCommandSet></CommandMetaData></SpaceSystem>"#;
+
+#[test]
+fn with_fixed_a_copy_of_fixed_values_alone_is_written() {
+    // Each copy holds only what C fixes, so the copies have no fields.
+    for (count, reading, packed) in [
+        (2, "repeat-count:count-all", "070705"),
+        (2, "repeat-count:count-extra", "07070705"),
+    ] {
+        let text = ONLY_FIXED.replace("COUNT", &count.to_string());
+        let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+            "all:tcsxtce-0",
+            "included-assignment:fixed",
+            reading,
+        ])
+        .unwrap();
+        let m =
+            Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+        let x = m.meta_command(m.top(), "/Demo/X").unwrap();
+        let mut store = m.store();
+        store.set(m.entry(x, "d").unwrap(), Datum::Int(5)).unwrap();
+        let got = pack(&m, x, &store).map_err(|e| m.describe(&e));
+        assert_eq!(got, Ok(bytes(packed)), "{reading}");
+        let mut scratch = m.scratch();
+        assert_eq!(m.unpack(x, &bytes(packed), &mut scratch).unwrap(), x);
+    }
+}
+
 #[test]
 fn with_fixed_every_copy_is_written_and_has_no_slot() {
     let m = demo_fixed();

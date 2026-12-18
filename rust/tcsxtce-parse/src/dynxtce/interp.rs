@@ -8201,7 +8201,11 @@ impl Enc<'_, '_> {
         l: &Local,
         parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
     ) -> CodecResult<()> {
-        let (e, _, body) = parts;
+        let (e, g, body) = parts;
+        // A copy whose every member it is fixed at has no slot, so no
+        // copy can be set: each holds only what it is fixed at, and the
+        // count alone says how many there are.
+        let all_fixed = g.members.iter().all(|m| m.fixed.is_some());
         let fail = at(self.plan, &l.name);
         let outer = self.copy_given;
         self.copy_given = self.given(l);
@@ -8212,11 +8216,15 @@ impl Enc<'_, '_> {
                 return Err(fail(unset(l)));
             };
             let n = count_of(&e.count, &self.ws.vals, OUTER).map_err(&fail)?;
-            if *used != n as usize {
+            let used = match *used {
+                0 if all_fixed && n as usize <= all.len() => n as usize,
+                u => u,
+            };
+            if used != n as usize {
                 return Err(fail(PacketError::BadSize { field: F }));
             }
             let where_ = e.elem.key.as_str();
-            for (i, c) in all[..*used].iter().enumerate() {
+            for (i, c) in all[..used].iter().enumerate() {
                 if i > 0 && !matches!(e.gap, Count::Int(0)) {
                     let gap = count_of(&e.gap, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, where_))?;

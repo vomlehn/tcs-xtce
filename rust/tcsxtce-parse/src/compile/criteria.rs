@@ -708,7 +708,10 @@ pub fn instance_of(
     if found.is_empty() {
         return Ok(None);
     }
-    if -instance >= found.len() as i64 {
+    // How far back the instance is, which i64::MIN's would overflow as
+    // an i64.
+    let back = instance.unsigned_abs();
+    if back >= found.len() as u64 {
         let n = found.len();
         return unsupported(format!(
             "{where_}: instance {instance} of {key}, which the packet holds \
@@ -731,7 +734,7 @@ pub fn instance_of(
     if instance == 0 && res.is("instance-zero", "first-in-packet") {
         return Ok(Some(*found[found.len() - 1]));
     }
-    Ok(Some(*found[(-instance) as usize]))
+    Ok(Some(*found[back as usize]))
 }
 
 /// Reads bytes from hexadecimal as Python's `bytes.fromhex` does: pairs of

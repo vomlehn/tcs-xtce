@@ -6092,3 +6092,112 @@ fn double_overflow_in_a_comparison() {
         }
     }
 }
+
+/// A container P of three 8-bit entries, A, B and C, listed in that
+/// order, each placed from the container's start: A at bit `a`, B at bit
+/// `b` and C at bit `c`.
+///
+/// # Arguments
+///
+/// * `a` - A's location in bits.
+/// * `b` - B's.
+/// * `c` - C's.
+///
+/// # Returns
+///
+/// The document.
+fn placed(a: u32, b: u32, c: u32) -> String {
+    let entry = |n: &str, at: u32| {
+        format!(
+            r#"<ParameterRefEntry parameterRef="{n}">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>{at}</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry>"#
+        )
+    };
+    container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/>
+           <Parameter name="B" parameterTypeRef="U8"/>
+           <Parameter name="C" parameterTypeRef="U8"/>"#,
+        &(entry("A", a) + &entry("B", b) + &entry("C", c)),
+        "",
+    )
+}
+
+#[test]
+fn unused_bits_lets_a_later_entry_fill_a_gap() {
+    // A at 0, B at 16 and C back at 8, then B at 8, A at 0 and C at 16:
+    // every bit belongs to an entry, whatever their order, so neither
+    // reject nor must-be-zero finds unused bits.
+    for doc in [placed(0, 16, 8), placed(8, 0, 16)] {
+        let reject = "overlap:overwrite,unused-bits:reject";
+        generated(&doc, reject);
+        let zero = "overlap:overwrite,unused-bits:must-be-zero";
+        let m = runtime(&doc, zero);
+        let none: [String; 0] = [];
+        unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+        let script = r#"print(vals(sat.P.decode(bytes.fromhex("112233"))))
+"#;
+        if let Some(got) = in_python(&doc, zero, script) {
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert!(!got[0].contains("error"), "{got:?}");
+        }
+    }
+    // A gap no entry fills is still found: A at 0, B at 16, C at 24.
+    let gap = placed(0, 16, 24);
+    let got = refused(&gap, "overlap:overwrite,unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
+    let zero = "overlap:overwrite,unused-bits:must-be-zero";
+    let m = runtime(&gap, zero);
+    let none: [String; 0] = [];
+    let e = unpacked(&m, "/Sat/P", &[1, 0x22, 2, 3], &none, debug);
+    assert!(e.unwrap_err().contains("aren't zero"));
+    unpacked(&m, "/Sat/P", &[1, 0, 2, 3], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_lets_an_included_container_fill_a_gap() {
+    // Inner, X and Y, brought in at bit 0 by a ContainerRefEntry listed
+    // after H, which is placed at bit 16: no bit is left over.
+    let doc = mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
+            <Parameter name="Y" parameterTypeRef="U8"/>
+            <Parameter name="H" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Inner"><EntryList>
+            <ParameterRefEntry parameterRef="X"/>
+            <ParameterRefEntry parameterRef="Y"/></EntryList>
+            </SequenceContainer><SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="H">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>16</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry><ContainerRefEntry containerRef="Inner">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>0</FixedValue></LocationInContainerInBits>
+            </ContainerRefEntry></EntryList></SequenceContainer>
+            </ContainerSet>"#,
+            u(8)
+        ),
+        "",
+    );
+    generated(&doc, "overlap:overwrite,unused-bits:reject");
+    let m = runtime(&doc, "overlap:overwrite,unused-bits:must-be-zero");
+    let none: [String; 0] = [];
+    unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_takes_whole_byte_repeats_as_aligned() {
+    // N, then A5 repeated N times with no offset: every entry is whole
+    // bytes, however many repeats there are, so no bits follow the last
+    // in its byte.
+    let doc = repeated_fixed()
+        .replace("<Offset><FixedValue>4</FixedValue></Offset>", "");
+    assert!(!doc.contains("<Offset>"));
+    generated(&doc, "unused-bits:reject");
+    // With repeats 4 bits apart, bits may follow the last in its byte.
+    let got = refused(&repeated_fixed(), "unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
+}
