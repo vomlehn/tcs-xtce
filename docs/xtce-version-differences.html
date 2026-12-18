@@ -536,6 +536,7 @@ still valid, an empty one is not.</p>
 <p>Open: 1.1's pattern accepts an empty name, which 1.2 refuses; 1.1 gives no
 meaning to an item whose name is empty, and nothing can refer to it.</p>
 <p>Decided: decision 30: refused, with no other reading. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>.</p>
 </li>
 <li><p id="v1112-025"><strong>1112-025</strong> <tt class="docutils literal"><span class="pre">.../CustomAlgorithm/&#64;priority</span></tt> (in
 <tt class="docutils literal">InputOutputTriggerAlgorithmType</tt>); 1.1 line 1566, 1.2 line 2494.</p>
@@ -545,6 +546,7 @@ meaning to an item whose name is empty, and nothing can refer to it.</p>
 1.2/1.3 form; nothing says whether only the relative order of priorities
 matters.</p>
 <p>Decided: decision 40: refused, with no other reading. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>.</p>
 </li>
 <li><p id="v1112-026"><strong>1112-026</strong> <tt class="docutils literal"><span class="pre">.../CustomAlgorithm/&#64;priority</span></tt> (in
 <tt class="docutils literal">InputOutputTriggerAlgorithmType</tt>); 1.1 line 1566, 1.2 line 2494.</p>
@@ -562,6 +564,7 @@ priority number, as 1.2 is commonly read</li>
 </ul>
 <p>Decided: decision 41: an open point, reject by default, offering
 lowest-number-first. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>.</p>
 </li>
 <li><p id="v1112-046"><strong>1112-046</strong> <tt class="docutils literal"><span class="pre">.../CustomAlgorithm/TriggerSet</span></tt> (in <tt class="docutils literal">TriggerSetType</tt>); 1.1
 line 1632, 1.2 line 2614.</p>
@@ -579,6 +582,7 @@ limit, as 1.2 says</li>
 </ul>
 <p>Decided: decision 42: an open point, reject by default, offering
 max-per-second, 0 meaning no limit. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#ambiguous-27">ambiguous 27</a>.</p>
 </li>
 <li><p id="v1112-049"><strong>1112-049</strong> <tt class="docutils literal"><span class="pre">.../TriggerSet/&#64;triggerRate</span></tt> (in <tt class="docutils literal">TriggerSetType</tt>); 1.1
 line 1657, 1.2 line 2640.</p>
@@ -596,6 +600,7 @@ limit, as 1.2 says</li>
 </ul>
 <p>Decided: decision 42: an open point, reject by default, offering
 max-per-second, 0 meaning no limit. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#ambiguous-27">ambiguous 27</a>.</p>
 </li>
 <li><p id="v1112-054"><strong>1112-054</strong> <tt class="docutils literal"><span class="pre">.../TriggerSet/OnParameterUpdateTrigger</span></tt> (in
 <tt class="docutils literal">OnParameterUpdateTriggerType</tt>); 1.1 line 1637, 1.2 line 2619.</p>
@@ -612,6 +617,7 @@ one</li>
 </ul>
 <p>Decided: decision 43: an open point, reject by default, offering
 on-every-update. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous 28</a>.</p>
 </li>
 <li><p id="v1112-069"><strong>1112-069</strong> <tt class="docutils literal"><span class="pre">.../MathOperation/Operator</span></tt>; 1.1 line 2734, 1.2 line 2726.</p>
 <p>1.2 adds many operators; more importantly 1.1's annotation says
@@ -662,6 +668,7 @@ whether the value meant is raw or calibrated (in a calibrator the raw is the
 only sensible input; in an algorithm either could be meant).</p>
 <p>Decided: decision 38: refused, with no other reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>.</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-111">undefined 111</a>.</p>
 </li>
 <li><p id="v1112-094"><strong>1112-094</strong> <tt class="docutils literal"><span class="pre">.../ErrorDetectCorrect/CRC</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.1 line
 2525, 1.2 line 4547.</p>
@@ -682,6 +689,7 @@ plain-crc is often not what a document meant; tcs-xtcee convert --answers
 can state the real values for a permanent upgrade. There is no CCSDS
 reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-59">contradictory 59</a>.</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#incomplete-9">incomplete 9</a>.</p>
 </li>
 <li><p id="v1112-097"><strong>1112-097</strong> <tt class="docutils literal"><span class="pre">.../CRC/&#64;reflectData</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.2 line 3747.</p>
 <p>1.2 adds reflectData with default false; a 1.1 CRC had no way to say, so
@@ -826,6 +834,7 @@ value the intercept alone</li>
 </ul>
 <p>Decided: decision 22: an open point, reject by default, offering
 literal-zero and identity. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#contradictory-84">contradictory 84</a>.</p>
 </li>
 <li><p id="v1112-148"><strong>1112-148</strong> <tt class="docutils literal"><span class="pre">.../FloatDataEncoding/&#64;sizeInBits=128</span></tt> (in
 <tt class="docutils literal">FloatDataEncodingType</tt>); 1.1 line 2230, 1.2 line 3833.</p>
@@ -1006,6 +1015,7 @@ duplicated values.</p>
 </ul>
 <p>Decided: decision 27: an open point, reject by default, offering
 first-label. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-106">undefined 106</a>.</p>
 </li>
 <li><p id="v1112-387"><strong>1112-387</strong> <tt class="docutils literal"><span class="pre">.../BaseContainer/RestrictionCriteria</span></tt> (in
 <tt class="docutils literal">RestrictionCriteriaType</tt>), and 1 other places; 1.1 line 332, 1.2 line
@@ -1053,6 +1063,7 @@ its base's entries</li>
 <p>Decided: decision 19: an open point, reject by default, offering
 from-base-start. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-1">undefined 1</a>.</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>.</p>
 </li>
 <li><p id="v1112-412"><strong>1112-412</strong> <tt class="docutils literal"><span class="pre">.../Offset/&#64;offsetSizeInBits</span></tt> (in <tt class="docutils literal">IntegerValueType</tt>),
 and 1 other places; 1.1 line 2930.</p>
@@ -1094,6 +1105,7 @@ value.</p>
 </ul>
 <p>Decided: decision 32: an open point, reject by default, offering
 engineering, raw. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-102">undefined 102</a>.</p>
 </li>
 <li><p id="v1112-469"><strong>1112-469</strong> <tt class="docutils literal"><span class="pre">.../ArgumentAssignment/&#64;argumentValue</span></tt> (in
 <tt class="docutils literal">ArgumentAssignmentType</tt>); 1.1 line 965, 1.2 line 1325.</p>
@@ -1140,6 +1152,7 @@ say what size an entry without it has.</p>
 <p>Decided: decision 13: an open point, reject by default, offering
 hex-digits. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>.</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-107">undefined 107</a>.</p>
 </li>
 <li><p id="v1112-498"><strong>1112-498</strong> <tt class="docutils literal"><span class="pre">.../FixedValueEntry/&#64;sizeInBits</span></tt> (in
 <tt class="docutils literal">ArgumentFixedValueEntryType</tt>); 1.1 line 1268, 1.2 line 312.</p>
@@ -1148,6 +1161,7 @@ hex-digits. (the user, 2026-12-17)</p>
 <p>Open: A 1.1 sizeInBits of 0 or less has no defined meaning.</p>
 <p>Decided: decision 14: refused, with no other reading. (the user,
 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-107">undefined 107</a>.</p>
 </li>
 <li><p id="v1112-506"><strong>1112-506</strong> <tt class="docutils literal"><span class="pre">.../MetaCommand/ContextSignificanceList</span></tt> (in
 <tt class="docutils literal">ContextSignificanceListType</tt>); 1.1 line 1047, 1.2 line 2010.</p>
@@ -1163,6 +1177,7 @@ ahead of DefaultSignificance</li>
 </ul>
 <p>Decided: decision 33: an open point, reject by default, offering
 first-match. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-103">undefined 103</a>.</p>
 </li>
 <li><p id="v1112-513"><strong>1112-513</strong> <tt class="docutils literal"><span class="pre">.../Significance/&#64;consequenceLevel</span></tt> (in
 <tt class="docutils literal">SignificanceType</tt>); 1.1 line 1408, 1.2 line 2062.</p>
@@ -1224,6 +1239,7 @@ base-first-complete. (the user, 2026-12-17)</p>
 refuses it.</p>
 <p>Decided: decision 29: refused, with no other reading. (the user,
 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-108">undefined 108</a>.</p>
 </li>
 <li><p id="v1112-568"><strong>1112-568</strong> <tt class="docutils literal"><span class="pre">.../PercentComplete/FixedValue</span></tt>; 1.1 line 2436, 1.2 line
 4467.</p>
@@ -1233,6 +1249,7 @@ and 100.</p>
 mean.</p>
 <p>Decided: decision 29: refused, with no other reading. (the user,
 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-108">undefined 108</a>.</p>
 </li>
 <li><p id="v1112-585"><strong>1112-585</strong> <tt class="docutils literal"><span class="pre">.../Parameter/&#64;initialValue</span></tt> (in <tt class="docutils literal">ParameterType</tt>); 1.1
 line 2854, 1.2 line 1067.</p>
@@ -1274,6 +1291,7 @@ so applying the new default may change behavior the author expected.</p>
 </ul>
 <p>Decided: decision 37: an open point, reject by default, offering persist,
 not-persist. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-109">undefined 109</a>.</p>
 </li>
 <li><p id="v1112-593"><strong>1112-593</strong> <tt class="docutils literal"><span class="pre">.../ParameterProperties/&#64;readOnly</span></tt> (in
 <tt class="docutils literal">ParameterPropertiesType</tt>); 1.1 line 648, 1.2 line 1038.</p>
@@ -1290,6 +1308,7 @@ source, but not set by a command or algorithm</li>
 </ul>
 <p>Decided: decision 36: an open point, reject by default, offering
 not-settable. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>.</p>
 </li>
 <li><p id="v1112-603"><strong>1112-603</strong> <tt class="docutils literal"><span class="pre">.../TimeAssociation/&#64;offset</span></tt> (in <tt class="docutils literal">TimeAssociationType</tt>);
 1.1 line 666, 1.2 line 1247.</p>
@@ -1299,6 +1318,7 @@ seconds by default) in 1.2.</p>
 no clear meaning.</p>
 <p>Decided: decision 20: refused, with no other reading. (the user,
 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#contradictory-85">contradictory 85</a>.</p>
 </li>
 <li><p id="v1112-613"><strong>1112-613</strong> <tt class="docutils literal"><span class="pre">.../ArrayParameterType/DimensionList</span></tt> (in
 <tt class="docutils literal">ArrayParameterType</tt>); 1.2 line 853.</p>
@@ -1371,6 +1391,7 @@ or the raw integer value of the enumeration.</p>
 </ul>
 <p>Decided: decision 23: an open point, reject by default, offering label,
 raw-value. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-105">undefined 105</a>.</p>
 </li>
 <li><p id="v1112-668"><strong>1112-668</strong> <tt class="docutils literal"><span class="pre">.../EnumerationAlarm/&#64;enumerationValue</span></tt> (in
 <tt class="docutils literal">EnumerationAlarmLevelType</tt>); 1.1 line 3071.</p>
@@ -1384,6 +1405,7 @@ enumerationLabel.</p>
 </ul>
 <p>Decided: decision 23: an open point, reject by default, offering label,
 raw-value. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-105">undefined 105</a>.</p>
 </li>
 <li><p id="v1112-675"><strong>1112-675</strong> <tt class="docutils literal"><span class="pre">.../FloatParameterType/ContextAlarmList</span></tt> (in
 <tt class="docutils literal">NumericContextAlarmListType</tt>), and 3 other places; 1.1 line 814, 1.2
@@ -1460,6 +1482,7 @@ applies.</p>
 <p>Decided: decision 35: an open point, reject by default, offering
 first-match. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>.</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-110">undefined 110</a>.</p>
 </li>
 </ol>
 </div>
@@ -4477,6 +4500,7 @@ the descriptive items. (the user, 2026-12-17)</p>
 lets it be left out and never says how an unnamed constant reaches the
 algorithm.</p>
 <p>Decided: decision 1: refused, with no other reading. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-113">undefined 113</a>.</p>
 </li>
 <li><p id="v1213-022"><strong>1213-022</strong> <tt class="docutils literal"><span class="pre">.../CRC/&#64;bitsFromReference</span></tt> (in <tt class="docutils literal">CRCType</tt>), and 2 other
 places; 1.2 line 3749, 1.3 line 3960.</p>
@@ -4494,6 +4518,7 @@ point itself is not stated, though it is the evident intent.</p>
 bitsFromReference too, with the same readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a> (related:
 what an error check covers).</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-114">undefined 114</a>.</p>
 </li>
 <li><p id="v1213-029"><strong>1213-029</strong> <tt class="docutils literal"><span class="pre">.../CRC/&#64;width</span></tt> (in <tt class="docutils literal">CRCType</tt>); 1.2 line 3746, 1.3 line
 3940.</p>
@@ -4513,6 +4538,7 @@ For a permanent upgrade, tcs-xtcee convert --answers may state the true
 width; that is the editor's, not a tcs-xtce reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-59">contradictory 59</a>
 (related: polynomial form).</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-114">undefined 114</a>.</p>
 </li>
 <li><p id="v1213-047"><strong>1213-047</strong> <tt class="docutils literal"><span class="pre">.../DiscreteLookupList/&#64;defaultValue</span></tt> (in
 <tt class="docutils literal">DiscreteLookupListType</tt>), and 1 other places; 1.3 line 4797.</p>
@@ -4529,6 +4555,7 @@ holds</li>
 fail-on-no-match. Supplying a value is not a tcs-xtce reading, though
 tcs-xtcee convert --answers may give a real default for a permanent upgrade.
 (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-115">undefined 115</a>.</p>
 </li>
 <li><p id="v1213-049"><strong>1213-049</strong> <tt class="docutils literal"><span class="pre">.../DynamicValue/LinearAdjustment</span></tt> (in
 <tt class="docutils literal">LinearAdjustmentType</tt>); 1.2 line 5729, 1.3 line 6147.</p>
@@ -4542,6 +4569,7 @@ defaulted it to 0).</p>
 </ul>
 <p>Decided: decision 6: an open point, reject by default, offering slope-1; no
 slope-0 reading for 1.2. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#contradictory-84">contradictory 84</a>.</p>
 </li>
 <li><p id="v1213-050"><strong>1213-050</strong> <tt class="docutils literal"><span class="pre">.../LinearAdjustment/&#64;slope</span></tt> (in <tt class="docutils literal">LinearAdjustmentType</tt>);
 1.2 line 5733, 1.3 line 6151.</p>
@@ -4577,6 +4605,7 @@ size tag decides. With neither, an open point, reject by default, offering
 terminator-00 and whole-allocation. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a> (both
 present); compare <a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>.</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-116">undefined 116</a>.</p>
 </li>
 <li><p id="v1213-080"><strong>1213-080</strong> <tt class="docutils literal"><span class="pre">.../ArrayParameterRefEntry/RepeatEntry</span></tt> (in <tt class="docutils literal">RepeatType</tt>);
 1.2 line 5194, 1.3 line 5549.</p>
@@ -4632,6 +4661,7 @@ only a name with optional indices and members in 1.3.</p>
 SpaceSystem members, so it never says what a path to an argument names.</p>
 <p>Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a> (related).</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-112">undefined 112</a>.</p>
 </li>
 <li><p id="v1213-093"><strong>1213-093</strong> <tt class="docutils literal"><span class="pre">.../Argument/&#64;initialValue</span></tt> (in <tt class="docutils literal">ArgumentType</tt>), and 1
 other places; 1.2 line 1630, 1.3 line 1689.</p>
@@ -4656,6 +4686,7 @@ optional indices and members in 1.3.</p>
 <p>Open: 1.2 lets an argument reference be a slash path, but arguments are not
 SpaceSystem members, so it never says what a path to an argument names.</p>
 <p>Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-112">undefined 112</a>.</p>
 </li>
 <li><p id="v1213-105"><strong>1213-105</strong> <tt class="docutils literal"><span class="pre">.../Derivation/ThisParameterOperand</span></tt>; 1.2 line 2721, 1.3
 line 5290.</p>
@@ -4749,6 +4780,7 @@ note for descriptive items</li>
 <p>Decided: decision 9: an open point, reject by default, refusing only where
 the text and the attribute differ, and offering attribute-wins. (the user,
 2026-12-17)</p>
+<p>Issue: <a class="reference external" href="xtce-issues.html#undefined-117">undefined 117</a>.</p>
 </li>
 </ol>
 </div>

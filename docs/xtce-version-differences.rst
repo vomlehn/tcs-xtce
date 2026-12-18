@@ -158,6 +158,8 @@ Open points (category iii), 1.1-1.2
 
    Decided: decision 30: refused, with no other reading. (the user, 2026-12-17)
 
+   Issue: `undefined 104 <xtce-issues.html#undefined-104>`__.
+
 2. .. _v1112-025:
 
    **1112-025** ``.../CustomAlgorithm/@priority`` (in
@@ -171,6 +173,8 @@ Open points (category iii), 1.1-1.2
    matters.
 
    Decided: decision 40: refused, with no other reading. (the user, 2026-12-17)
+
+   Issue: `undefined 101 <xtce-issues.html#undefined-101>`__.
 
 3. .. _v1112-026:
 
@@ -195,6 +199,8 @@ Open points (category iii), 1.1-1.2
    Decided: decision 41: an open point, reject by default, offering
    lowest-number-first. (the user, 2026-12-17)
 
+   Issue: `undefined 101 <xtce-issues.html#undefined-101>`__.
+
 4. .. _v1112-046:
 
    **1112-046** ``.../CustomAlgorithm/TriggerSet`` (in ``TriggerSetType``); 1.1
@@ -217,6 +223,8 @@ Open points (category iii), 1.1-1.2
 
    Decided: decision 42: an open point, reject by default, offering
    max-per-second, 0 meaning no limit. (the user, 2026-12-17)
+
+   Issue: `ambiguous 27 <xtce-issues.html#ambiguous-27>`__.
 
 5. .. _v1112-049:
 
@@ -241,6 +249,8 @@ Open points (category iii), 1.1-1.2
    Decided: decision 42: an open point, reject by default, offering
    max-per-second, 0 meaning no limit. (the user, 2026-12-17)
 
+   Issue: `ambiguous 27 <xtce-issues.html#ambiguous-27>`__.
+
 6. .. _v1112-054:
 
    **1112-054** ``.../TriggerSet/OnParameterUpdateTrigger`` (in
@@ -261,6 +271,8 @@ Open points (category iii), 1.1-1.2
 
    Decided: decision 43: an open point, reject by default, offering
    on-every-update. (the user, 2026-12-17)
+
+   Issue: `ambiguous 28 <xtce-issues.html#ambiguous-28>`__.
 
 7. .. _v1112-069:
 
@@ -331,6 +343,8 @@ Open points (category iii), 1.1-1.2
 
    Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 
+   Issue: `undefined 111 <xtce-issues.html#undefined-111>`__.
+
 10. .. _v1112-094:
 
     **1112-094** ``.../ErrorDetectCorrect/CRC`` (in ``CRCType``); 1.1 line
@@ -356,6 +370,8 @@ Open points (category iii), 1.1-1.2
     reading. (the user, 2026-12-17)
 
     Related issue: `contradictory 59 <xtce-issues.html#contradictory-59>`__.
+
+    Issue: `incomplete 9 <xtce-issues.html#incomplete-9>`__.
 
 11. .. _v1112-097:
 
@@ -548,6 +564,8 @@ Open points (category iii), 1.1-1.2
 
     Decided: decision 22: an open point, reject by default, offering
     literal-zero and identity. (the user, 2026-12-17)
+
+    Issue: `contradictory 84 <xtce-issues.html#contradictory-84>`__.
 
 19. .. _v1112-148:
 
@@ -799,6 +817,8 @@ Open points (category iii), 1.1-1.2
     Decided: decision 27: an open point, reject by default, offering
     first-label. (the user, 2026-12-17)
 
+    Issue: `undefined 106 <xtce-issues.html#undefined-106>`__.
+
 30. .. _v1112-387:
 
     **1112-387** ``.../BaseContainer/RestrictionCriteria`` (in
@@ -864,6 +884,8 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `undefined 1 <xtce-issues.html#undefined-1>`__.
 
+    Issue: `ambiguous 25 <xtce-issues.html#ambiguous-25>`__.
+
 33. .. _v1112-412:
 
     **1112-412** ``.../Offset/@offsetSizeInBits`` (in ``IntegerValueType``),
@@ -922,6 +944,8 @@ Open points (category iii), 1.1-1.2
 
     Decided: decision 32: an open point, reject by default, offering
     engineering, raw. (the user, 2026-12-17)
+
+    Issue: `undefined 102 <xtce-issues.html#undefined-102>`__.
 
 36. .. _v1112-469:
 
@@ -988,6 +1012,8 @@ Open points (category iii), 1.1-1.2
 
     Related issue: `ambiguous 3 <xtce-issues.html#ambiguous-3>`__.
 
+    Issue: `undefined 107 <xtce-issues.html#undefined-107>`__.
+
 39. .. _v1112-498:
 
     **1112-498** ``.../FixedValueEntry/@sizeInBits`` (in
@@ -1000,6 +1026,8 @@ Open points (category iii), 1.1-1.2
 
     Decided: decision 14: refused, with no other reading. (the user,
     2026-12-17)
+
+    Issue: `undefined 107 <xtce-issues.html#undefined-107>`__.
 
 40. .. _v1112-506:
 
@@ -1020,6 +1048,8 @@ Open points (category iii), 1.1-1.2
 
     Decided: decision 33: an open point, reject by default, offering
     first-match. (the user, 2026-12-17)
+
+    Issue: `undefined 103 <xtce-issues.html#undefined-103>`__.
 
 41. .. _v1112-513:
 
@@ -1107,6 +1137,8 @@ Open points (category iii), 1.1-1.2
     Decided: decision 29: refused, with no other reading. (the user,
     2026-12-17)
 
+    Issue: `undefined 108 <xtce-issues.html#undefined-108>`__.
+
 45. .. _v1112-568:
 
     **1112-568** ``.../PercentComplete/FixedValue``; 1.1 line 2436, 1.2 line
@@ -1120,6 +1152,8 @@ Open points (category iii), 1.1-1.2
 
     Decided: decision 29: refused, with no other reading. (the user,
     2026-12-17)
+
+    Issue: `undefined 108 <xtce-issues.html#undefined-108>`__.
 
 46. .. _v1112-585:
 
@@ -1175,6 +1209,8 @@ Open points (category iii), 1.1-1.2
     Decided: decision 37: an open point, reject by default, offering persist,
     not-persist. (the user, 2026-12-17)
 
+    Issue: `undefined 109 <xtce-issues.html#undefined-109>`__.
+
 48. .. _v1112-593:
 
     **1112-593** ``.../ParameterProperties/@readOnly`` (in
@@ -1196,6 +1232,8 @@ Open points (category iii), 1.1-1.2
     Decided: decision 36: an open point, reject by default, offering
     not-settable. (the user, 2026-12-17)
 
+    Issue: `ambiguous 26 <xtce-issues.html#ambiguous-26>`__.
+
 49. .. _v1112-603:
 
     **1112-603** ``.../TimeAssociation/@offset`` (in ``TimeAssociationType``);
@@ -1209,6 +1247,8 @@ Open points (category iii), 1.1-1.2
 
     Decided: decision 20: refused, with no other reading. (the user,
     2026-12-17)
+
+    Issue: `contradictory 85 <xtce-issues.html#contradictory-85>`__.
 
 50. .. _v1112-613:
 
@@ -1312,6 +1352,8 @@ Open points (category iii), 1.1-1.2
     Decided: decision 23: an open point, reject by default, offering label,
     raw-value. (the user, 2026-12-17)
 
+    Issue: `undefined 105 <xtce-issues.html#undefined-105>`__.
+
 55. .. _v1112-668:
 
     **1112-668** ``.../EnumerationAlarm/@enumerationValue`` (in
@@ -1330,6 +1372,8 @@ Open points (category iii), 1.1-1.2
 
     Decided: decision 23: an open point, reject by default, offering label,
     raw-value. (the user, 2026-12-17)
+
+    Issue: `undefined 105 <xtce-issues.html#undefined-105>`__.
 
 56. .. _v1112-675:
 
@@ -1436,6 +1480,8 @@ Open points (category iii), 1.1-1.2
     first-match. (the user, 2026-12-17)
 
     Related issue: `undefined 41 <xtce-issues.html#undefined-41>`__.
+
+    Issue: `undefined 110 <xtce-issues.html#undefined-110>`__.
 
 Different meaning, with a 1.3 equivalent (category ii), 1.1-1.2
 ---------------------------------------------------------------
@@ -6270,6 +6316,8 @@ Open points (category iii), 1.2-1.3
 
    Decided: decision 1: refused, with no other reading. (the user, 2026-12-17)
 
+   Issue: `undefined 113 <xtce-issues.html#undefined-113>`__.
+
 2. .. _v1213-022:
 
    **1213-022** ``.../CRC/@bitsFromReference`` (in ``CRCType``), and 2 other
@@ -6293,6 +6341,8 @@ Open points (category iii), 1.2-1.3
 
    Related issue: `undefined 25 <xtce-issues.html#undefined-25>`__ (related:
    what an error check covers).
+
+   Issue: `undefined 114 <xtce-issues.html#undefined-114>`__.
 
 3. .. _v1213-029:
 
@@ -6319,6 +6369,8 @@ Open points (category iii), 1.2-1.3
    Related issue: `contradictory 59 <xtce-issues.html#contradictory-59>`__
    (related: polynomial form).
 
+   Issue: `undefined 114 <xtce-issues.html#undefined-114>`__.
+
 4. .. _v1213-047:
 
    **1213-047** ``.../DiscreteLookupList/@defaultValue`` (in
@@ -6340,6 +6392,8 @@ Open points (category iii), 1.2-1.3
    tcs-xtcee convert --answers may give a real default for a permanent upgrade.
    (the user, 2026-12-17)
 
+   Issue: `undefined 115 <xtce-issues.html#undefined-115>`__.
+
 5. .. _v1213-049:
 
    **1213-049** ``.../DynamicValue/LinearAdjustment`` (in
@@ -6357,6 +6411,8 @@ Open points (category iii), 1.2-1.3
 
    Decided: decision 6: an open point, reject by default, offering slope-1; no
    slope-0 reading for 1.2. (the user, 2026-12-17)
+
+   Issue: `contradictory 84 <xtce-issues.html#contradictory-84>`__.
 
 6. .. _v1213-050:
 
@@ -6404,6 +6460,8 @@ Open points (category iii), 1.2-1.3
 
    Related issue: `contradictory 7 <xtce-issues.html#contradictory-7>`__ (both
    present); compare `contradictory 73 <xtce-issues.html#contradictory-73>`__.
+
+   Issue: `undefined 116 <xtce-issues.html#undefined-116>`__.
 
 8. .. _v1213-080:
 
@@ -6487,6 +6545,8 @@ Open points (category iii), 1.2-1.3
 
     Related issue: `undefined 60 <xtce-issues.html#undefined-60>`__ (related).
 
+    Issue: `undefined 112 <xtce-issues.html#undefined-112>`__.
+
 12. .. _v1213-093:
 
     **1213-093** ``.../Argument/@initialValue`` (in ``ArgumentType``), and 1
@@ -6521,6 +6581,8 @@ Open points (category iii), 1.2-1.3
     SpaceSystem members, so it never says what a path to an argument names.
 
     Decided: decision 8: refused, with no other reading. (the user, 2026-12-17)
+
+    Issue: `undefined 112 <xtce-issues.html#undefined-112>`__.
 
 14. .. _v1213-105:
 
@@ -6647,6 +6709,8 @@ Open points (category iii), 1.2-1.3
     Decided: decision 9: an open point, reject by default, refusing only where
     the text and the attribute differ, and offering attribute-wins. (the user,
     2026-12-17)
+
+    Issue: `undefined 117 <xtce-issues.html#undefined-117>`__.
 
 Different meaning, with a 1.3 equivalent (category ii), 1.2-1.3
 ---------------------------------------------------------------

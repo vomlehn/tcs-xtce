@@ -6577,6 +6577,11 @@ them as issues in the document, and <tt class="docutils literal"><span class="pr
 implementations: --match-implementation</a>). A string that is neither
 of a boolean's strings, and a number that spells no label, are
 refused under every reading.</p>
+<p>An XTCE 1.2 <tt class="docutils literal">Argument</tt>'s <tt class="docutils literal">initialValue</tt>, where its type is an array or
+aggregate type, is refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v12-argument-initial-value:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>), as
+XTCE 1.2 lists no form for it; <tt class="docutils literal"><span class="pre">v12-argument-initial-value:json</span></tt> reads it
+as the JSON above.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="62">
@@ -6705,6 +6710,51 @@ small for a double rounds to zero, or to the nearest double, as any
 number does. A number held as text in a packet is
 <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>, which refuses one too large with
 <tt class="docutils literal">OutOfRange</tt>.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="106">
+<li><p id="reading-undefined-106"><strong>An XTCE 1.1 enumeration value given twice</strong> (<a class="reference external" href="xtce-issues.html#undefined-106">undefined 106</a>). tcs-xtce
+refuses as unsupported an XTCE 1.1 <tt class="docutils literal">EnumerationList</tt> that gives one
+<tt class="docutils literal">value</tt> twice (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-enum-duplicate:reject</span></tt>, its only
+resolution for now; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>). Decoding the value to
+the first label listed with it can't be written in XTCE 1.3 and isn't
+available yet.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="109">
+<li><p id="reading-undefined-109"><strong>Whether an XTCE 1.1 parameter keeps its value across a reset</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-109">undefined 109</a>). By default tcs-xtce refuses an XTCE 1.1 <tt class="docutils literal">Parameter</tt>
+as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-persistence:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading
+XTCE 1.2 and 1.1</a>). <tt class="docutils literal"><span class="pre">v11-persistence:persist</span></tt> has it keep its value, as
+XTCE 1.3's default says, and <tt class="docutils literal"><span class="pre">v11-persistence:not-persist</span></tt> has it not
+keep it.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="114">
+<li><p id="reading-undefined-114"><strong>An XTCE 1.2 or 1.1 CRC's start, and an XTCE 1.2 CRC's width</strong> (<a class="reference external" href="xtce-issues.html#undefined-114">undefined
+114</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2 or 1.1
+<tt class="docutils literal">CRC</tt> with no <tt class="docutils literal">bitsFromReference</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v12-crc-offset:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>);
+<tt class="docutils literal"><span class="pre">v12-crc-offset:zero-offset</span></tt> starts it at its reference point itself,
+XTCE 1.3's default of 0. One point covers both versions. An XTCE 1.2
+<tt class="docutils literal">CRC</tt> with no <tt class="docutils literal">width</tt> is refused too (<tt class="docutils literal"><span class="pre">v12-crc-width:reject</span></tt>);
+<tt class="docutils literal"><span class="pre">v12-crc-width:from-polynomial</span></tt> gives it 8 bits for each byte its
+<tt class="docutils literal">Polynomial</tt>'s hexadecimal digits fill, which is wrong for a CRC whose
+width isn't a multiple of 8, such as CRC-5 or CRC-15.</p>
+</li>
+<li><p id="reading-undefined-115"><strong>An XTCE 1.2 discrete lookup that no condition matches</strong> (<a class="reference external" href="xtce-issues.html#undefined-115">undefined
+115</a>). tcs-xtce refuses as unsupported an XTCE 1.2 <tt class="docutils literal">DiscreteLookupList</tt>
+with no <tt class="docutils literal">defaultValue</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-lookup-default:reject</span></tt>, its
+only resolution for now; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>). The reading that
+fails the decoding or encoding where no lookup holds can't be written in
+XTCE 1.3 and isn't available yet.</p>
+</li>
+<li><p id="reading-undefined-116"><strong>An XTCE 1.2 variable string with no leading size or terminator</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-116">undefined 116</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2
+<tt class="docutils literal">Variable</tt> string with neither a <tt class="docutils literal">LeadingSize</tt> nor a
+<tt class="docutils literal">TerminationChar</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-variable-string:reject</span></tt>; see
+<a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>). <tt class="docutils literal"><span class="pre">v12-variable-string:terminator-00</span></tt> ends it
+at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.</p>
 </li>
 </ol>
 </div>
@@ -7265,6 +7315,26 @@ refuse every <tt class="docutils literal">IncludeCondition</tt>. The default ref
 it comes.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="107">
+<li><p id="reading-undefined-107"><strong>The size of an XTCE 1.1 fixed value</strong> (<a class="reference external" href="xtce-issues.html#undefined-107">undefined 107</a>). By default
+tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">FixedValueEntry</tt> with no
+<tt class="docutils literal">sizeInBits</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-fixed-size:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE
+1.2 and 1.1</a>); <tt class="docutils literal"><span class="pre">v11-fixed-size:hex-digits</span></tt> gives it 4 bits for each
+hexadecimal digit of its <tt class="docutils literal">binaryValue</tt>. One whose <tt class="docutils literal">sizeInBits</tt> is 0 or
+less is refused under <tt class="docutils literal"><span class="pre">v11-fixed-size-range:reject</span></tt>, its only resolution:
+no reading gives such a size a meaning.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="117">
+<li><p id="reading-undefined-117"><strong>An XTCE 1.2 service reference that names two services</strong> (<a class="reference external" href="xtce-issues.html#undefined-117">undefined
+117</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2
+<tt class="docutils literal">ServiceRef</tt> whose text names another service than its <tt class="docutils literal">serviceRef</tt>
+attribute (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-service-ref:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2
+and 1.1</a>); an empty text, or one naming the attribute's service, is read.
+<tt class="docutils literal"><span class="pre">v12-service-ref:attribute-wins</span></tt> takes the attribute's service and drops
+the text, which the conversion reports as left out.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -7453,6 +7523,43 @@ public one resembles. Transform algorithms in the container a
 meta-command's <tt class="docutils literal">CommandContainer</tt> extends, and in a
 <tt class="docutils literal">BaseMetaCommand</tt>'s container, transform that container's own
 entries, as a base's do in telemetry.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="102">
+<li><p id="reading-undefined-102"><strong>An XTCE 1.1 argument assignment, raw or calibrated</strong> (<a class="reference external" href="xtce-issues.html#undefined-102">undefined 102</a>).
+By default tcs-xtce refuses an XTCE 1.1 <tt class="docutils literal">MetaCommand</tt>'s
+<tt class="docutils literal">ArgumentAssignment</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-argument-value:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>).
+<tt class="docutils literal"><span class="pre">v11-argument-value:engineering</span></tt> reads its <tt class="docutils literal">argumentValue</tt> as the
+calibrated value, as XTCE 1.2 says. Reading it as the raw value isn't
+available yet, as XTCE 1.3 can't write it.</p>
+</li>
+<li><p id="reading-undefined-103"><strong>Which of an XTCE 1.1 command's significances applies</strong> (<a class="reference external" href="xtce-issues.html#undefined-103">undefined
+103</a>). By default tcs-xtce refuses as unsupported an XTCE 1.1
+<tt class="docutils literal">ContextSignificanceList</tt> of more than one <tt class="docutils literal">ContextSignificance</tt>, or of
+one beside a <tt class="docutils literal">DefaultSignificance</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-context-significance:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>).
+<tt class="docutils literal"><span class="pre">v11-context-significance:first-match</span></tt> applies the first whose context
+holds, ahead of the <tt class="docutils literal">DefaultSignificance</tt>, as XTCE 1.2 says.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="108">
+<li><p id="reading-undefined-108"><strong>An XTCE 1.1 percent complete outside 0 to 100</strong> (<a class="reference external" href="xtce-issues.html#undefined-108">undefined 108</a>).
+tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">PercentComplete</tt>'s
+<tt class="docutils literal">FixedValue</tt> outside 0 to 100 (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-percent-complete:reject</span></tt>, its only resolution; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2
+and 1.1</a>): no reading says what such a value means, and XTCE 1.3 can't
+hold it.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="112">
+<li><p id="reading-undefined-112"><strong>A path to an argument in XTCE 1.1 and 1.2</strong> (<a class="reference external" href="xtce-issues.html#undefined-112">undefined 112</a>). tcs-xtce
+refuses as unsupported an XTCE 1.2 or 1.1 argument reference that is a
+path, in an <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> or an
+<tt class="docutils literal">ArgumentRefEntry</tt>'s or <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">argumentRef</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-argument-path:reject</span></tt>, its only resolution; see
+<a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>): arguments aren't a <tt class="docutils literal">SpaceSystem</tt>'s members, so no reading says
+what the path names.</p>
 </li>
 </ol>
 </div>
@@ -7848,6 +7955,57 @@ must say how a calibrated integer type rounds, even under
 and a value held as text is the same number under both, so neither
 is refused.</p>
 </li>
+<li><p id="reading-undefined-101"><strong>The order and range of an XTCE 1.1 algorithm's priority</strong> (<a class="reference external" href="xtce-issues.html#undefined-101">undefined
+101</a>). By default tcs-xtce refuses as unsupported XTCE 1.1
+<tt class="docutils literal">CustomAlgorithm</tt>s whose <tt class="docutils literal">priority</tt> values differ (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-algorithm-order:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>); a document
+with one algorithm, or whose algorithms all give one priority, is read.
+<tt class="docutils literal"><span class="pre">v11-algorithm-order:lowest-number-first</span></tt> runs algorithms triggered
+together in increasing <tt class="docutils literal">priority</tt>, as XTCE 1.2 and 1.3 are commonly read.
+A <tt class="docutils literal">priority</tt> that doesn't fit in 32 signed bits, which XTCE 1.2 and 1.3
+can't hold, is refused under <tt class="docutils literal"><span class="pre">v11-algorithm-priority:reject</span></tt>, its only
+resolution: nothing says that only the priorities' order matters, so no
+reasonable reading maps it.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="104">
+<li><p id="reading-undefined-104"><strong>An empty XTCE 1.1 name</strong> (<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>). tcs-xtce refuses an empty
+XTCE 1.1 <tt class="docutils literal">name</tt> or <tt class="docutils literal">triggerContainer</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-empty-name:reject</span></tt>, its only resolution; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and
+1.1</a>): nothing can refer to the item, and no reading gives it a meaning.</p>
+</li>
+<li><p id="reading-undefined-105"><strong>What an XTCE 1.1 enumeration alarm's value names</strong> (<a class="reference external" href="xtce-issues.html#undefined-105">undefined 105</a>). By
+default tcs-xtce refuses an XTCE 1.1 <tt class="docutils literal">EnumerationAlarm</tt>'s
+<tt class="docutils literal">enumerationValue</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-enum-alarm:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>).
+<tt class="docutils literal"><span class="pre">v11-enum-alarm:label</span></tt> reads it as the label, XTCE 1.2's
+<tt class="docutils literal">enumerationLabel</tt>; <tt class="docutils literal"><span class="pre">v11-enum-alarm:raw-value</span></tt> reads it as a raw value,
+the label the type's <tt class="docutils literal">EnumerationList</tt> gives that value, and refuses a
+value the list doesn't give.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="110">
+<li><p id="reading-undefined-110"><strong>Which of several XTCE 1.1 string alarms applies</strong> (<a class="reference external" href="xtce-issues.html#undefined-110">undefined 110</a>). By
+default tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">StringAlarmList</tt> of
+more than one <tt class="docutils literal">StringAlarm</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-string-alarm-order:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>).
+<tt class="docutils literal"><span class="pre">v11-string-alarm-order:first-match</span></tt> applies the first that matches, as
+XTCE 1.2 says.</p>
+</li>
+<li><p id="reading-undefined-111"><strong>Content in an XTCE 1.1</strong> <tt class="docutils literal">ThisParameterOperand</tt> (<a class="reference external" href="xtce-issues.html#undefined-111">undefined 111</a>).
+tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">ThisParameterOperand</tt> with
+content (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-this-operand:reject</span></tt>, its only resolution;
+see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>): no reading gives the content a meaning.
+An empty one is read as XTCE 1.2's.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="113">
+<li><p id="reading-undefined-113"><strong>An algorithm constant with no name in XTCE 1.1 and 1.2</strong> (<a class="reference external" href="xtce-issues.html#undefined-113">undefined
+113</a>). tcs-xtce refuses as unsupported an XTCE 1.2 or 1.1 algorithm's
+<tt class="docutils literal">Constant</tt> with no <tt class="docutils literal">constantName</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v12-constant-name:reject</span></tt>, its only resolution; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and
+1.1</a>): no reading says how the algorithm would reach it.</p>
+</li>
 </ol>
 </div>
 </div>
@@ -8002,6 +8160,14 @@ tcs-xtce 0 is <tt class="docutils literal"><span class="pre">spline-extrapolate:
 What a value outside the points is when <tt class="docutils literal">extrapolate</tt> is false is
 left open too; tcs-xtce refuses it with <tt class="docutils literal">Calibration</tt>, as it did
 before, under every reading here.</p>
+</li>
+<li><p id="reading-incomplete-9"><strong>What an XTCE 1.1 CRC leaves out</strong> (<a class="reference external" href="xtce-issues.html#incomplete-9">incomplete 9</a>). By default tcs-xtce
+refuses an XTCE 1.1 <tt class="docutils literal">CRC</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-crc:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>). <tt class="docutils literal"><span class="pre">v11-crc:plain-crc</span></tt>
+gives it an initial remainder of 0, no final XOR, and no reflection of its
+data or remainder. Common protocols, CCSDS's among them, use other values, so
+that is often not what a document meant; <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert</tt> can write a
+document's real values into a converted copy.</p>
 </li>
 </ol>
 </div>
@@ -8214,6 +8380,14 @@ too much. With <tt class="docutils literal"><span class="pre">useCalibratedValue
 raw value, the value being calibrated, and this point doesn't arise.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="26">
+<li><p id="reading-ambiguous-26"><strong>What XTCE 1.1 means by a read-only parameter</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>). By
+default tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">Parameter</tt> whose
+<tt class="docutils literal">readOnly</tt> is true (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-read-only:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading
+XTCE 1.2 and 1.1</a>). <tt class="docutils literal"><span class="pre">v11-read-only:not-settable</span></tt> lets its data source
+change it but no command or algorithm set it, as XTCE 1.2 says.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams-1">
 <h3>Containers and streams</h3>
@@ -8307,6 +8481,13 @@ given unless that is abstract; <tt class="docutils literal"><span class="pre">Mi
 from any container, abstract or not, under each reading
 (<tt class="docutils literal">xtce_dyn_classify</tt>, <tt class="docutils literal">Mission.classify</tt>).</p>
 </li>
+<li><p id="reading-ambiguous-25"><strong>Where an XTCE 1.1 derived container's locations count from</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous
+25</a>). By default tcs-xtce refuses as unsupported an XTCE 1.1 derived
+container's entry placed from <tt class="docutils literal">containerStart</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-base-location:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>).
+<tt class="docutils literal"><span class="pre">v11-base-location:from-base-start</span></tt> counts it from the start of its base's
+entries, as XTCE 1.2 says.</p>
+</li>
 </ol>
 </div>
 <div class="section" id="commands-1">
@@ -8399,6 +8580,20 @@ names. <tt class="docutils literal"><span class="pre">--resolve-open</span> <spa
 alone, as the external algorithms are for other ground systems.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="27">
+<li><p id="reading-ambiguous-27"><strong>What XTCE 1.1's trigger rate limits</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-27">ambiguous 27</a>). By default
+tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">TriggerSet</tt>'s <tt class="docutils literal">triggerRate</tt>
+other than 1 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-trigger-rate:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE
+1.2 and 1.1</a>). <tt class="docutils literal"><span class="pre">v11-trigger-rate:max-per-second</span></tt> allows at most
+<tt class="docutils literal">triggerRate</tt> evaluations a second, 0 meaning no limit, as XTCE 1.2 says.</p>
+</li>
+<li><p id="reading-ambiguous-28"><strong>When XTCE 1.1's parameter update trigger fires</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous 28</a>). By
+default tcs-xtce refuses an XTCE 1.1 <tt class="docutils literal">OnParameterUpdateTrigger</tt> as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-update-trigger:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE
+1.2 and 1.1</a>). <tt class="docutils literal"><span class="pre">v11-update-trigger:on-every-update</span></tt> fires it on every
+value received, as XTCE 1.2 and 1.3 say.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="contradictory">
@@ -8438,6 +8633,11 @@ set's order wins over the schema's default. Source: tcs-xtce's own.</li>
 unsupported too (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">utf-byte-order:follow-byte-order</span></tt>, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>An XTCE 1.1 document's <tt class="docutils literal"><span class="pre">UTF-16</span></tt> string data is refused as unsupported by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-utf16:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and
+1.1</a>), as XTCE 1.1 doesn't say whether it starts with a byte order mark;
+<tt class="docutils literal"><span class="pre">v11-utf16:mark-required</span></tt> has it start with one, as XTCE 1.2 requires. A
+mark, or big endian without one, isn't available yet.</p>
 </li>
 <li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). XTCE 1.3's
 <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> has no <tt class="docutils literal">bitOrder</tt> or
@@ -8515,6 +8715,9 @@ formats: a 16-bit <tt class="docutils literal">IEEE754_1985</tt> (the default en
 an 80-bit <tt class="docutils literal">IEEE754</tt> and a 128-bit <tt class="docutils literal">IBM</tt>; <tt class="docutils literal"><span class="pre">float-size:any-listed-size</span></tt>
 takes them as the Element Description lists them. The Element
 Description's ancillary data changes nothing.</p>
+<p>An XTCE 1.1 <tt class="docutils literal">MILSTD_1750A</tt> float of 64 or 128 bits is refused as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-float-size:reject</span></tt>, its only resolution;
+see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>), for the reason above.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
@@ -8768,6 +8971,24 @@ the readings differ on (<tt class="docutils literal"><span class="pre">--resolve
 <tt class="docutils literal"><span class="pre">valid-range-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="84">
+<li><p id="reading-contradictory-84"><strong>The slope of a LinearAdjustment that gives none</strong> (<a class="reference external" href="xtce-issues.html#contradictory-84">contradictory 84</a>).
+By default tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">LinearAdjustment</tt>
+with no <tt class="docutils literal">slope</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-linear-slope:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading
+XTCE 1.2 and 1.1</a>). <tt class="docutils literal"><span class="pre">v11-linear-slope:literal-zero</span></tt> takes XTCE 1.1's
+default of 0, which makes the value the intercept alone, and
+<tt class="docutils literal"><span class="pre">v11-linear-slope:identity</span></tt> takes 1, XTCE 1.3's default. An XTCE 1.2 one
+is refused too (<tt class="docutils literal"><span class="pre">v12-linear-slope:reject</span></tt>), and
+<tt class="docutils literal"><span class="pre">v12-linear-slope:slope-1</span></tt> takes 1. An XTCE 1.3 one has XTCE 1.3's
+default, 1.</p>
+</li>
+<li><p id="reading-contradictory-85"><strong>An XTCE 1.1 time association's offset given as a date</strong> (<a class="reference external" href="xtce-issues.html#contradictory-85">contradictory
+85</a>). tcs-xtce refuses as unsupported an XTCE 1.1 <tt class="docutils literal">TimeAssociation</tt>'s
+<tt class="docutils literal">offset</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-time-offset:reject</span></tt>, its only resolution;
+see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>): a date can't be a relative offset, so no
+reading gives it one.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams-2">
 <h3>Containers and streams</h3>
@@ -8786,6 +9007,10 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 </li>
 <li><p id="reading-contradictory-16"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>). tcs-xtce: 0, as the
 schema says, with no gap after the last repeat.</p>
+<p>An XTCE 1.1 <tt class="docutils literal">Offset</tt> whose <tt class="docutils literal">offsetSizeInBits</tt> is other than 1, its
+default, is refused as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-offset-size:reject</span></tt>, its only resolution; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and
+1.1</a>): no document says what it measures.</p>
 </li>
 <li><p id="reading-contradictory-17"><strong>Criteria on a derived container's own entries</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory 17</a>). By default tcs-xtce follows the
@@ -8924,6 +9149,13 @@ the schemas define it.</p>
 <li><p id="reading-contradictory-58"><strong>Where an array's dimensions are sized</strong> (<a class="reference external" href="xtce-issues.html#contradictory-58">contradictory 58</a>). tcs-xtce
 follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
 sizes, and an entry's <tt class="docutils literal">DimensionList</tt> takes a subset of them.</p>
+<p>An XTCE 1.1 <tt class="docutils literal">ArrayParameterType</tt>, which gives only its number of
+dimensions, is refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-array-sizes:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>), as one type
+sized differently in different containers has no XTCE 1.3 form;
+<tt class="docutils literal"><span class="pre">v11-array-sizes:sizes-from-entries</span></tt> gives it the sizes its parameters'
+<tt class="docutils literal">ArrayParameterRefEntry</tt>s give, where every one gives them, fixed and
+the same.</p>
 </li>
 <li><p id="reading-contradictory-59"><strong>The form of a CRC's polynomial</strong> (<a class="reference external" href="xtce-issues.html#contradictory-59">contradictory 59</a>). tcs-xtce follows
 the schema: the polynomial is <tt class="docutils literal">hexBinary</tt>.</p>
@@ -9080,6 +9312,11 @@ as given, with no meaning attached; what a level demands is the
 application's to decide. The specifications' levels (<tt class="docutils literal">none</tt>,
 <tt class="docutils literal">watch</tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt> and <tt class="docutils literal">severe</tt>) are refused by
 the reader.</p>
+<p>An XTCE 1.1 document's <tt class="docutils literal">consequenceLevel</tt> is refused as unsupported by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-consequence-level:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE
+1.2 and 1.1</a>); <tt class="docutils literal"><span class="pre">v11-consequence-level:map-names</span></tt> reads <tt class="docutils literal">none</tt> as
+<tt class="docutils literal">normal</tt> and <tt class="docutils literal">critical</tt> as <tt class="docutils literal">critical</tt>, and still refuses the others.
+Keeping XTCE 1.1's six levels isn't available yet.</p>
 </li>
 <li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>). No
 reading needed: tcs-xtce reports a transmission constraint's condition
@@ -9113,6 +9350,15 @@ data (see Sending a command under <a class="reference internal" href="#supported
 transmission constraints come first, then each base's in turn, as
 <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a> says, and its parameters to set combine with
 its bases' as <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
+<p>By default an XTCE 1.1 meta-command that gives Execution or Complete
+verifiers, as its base does too, is refused (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v11-verifier-inheritance:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>), as XTCE
+1.1 combines them otherwise than XTCE 1.2: its own <tt class="docutils literal">ExecutionVerifier</tt>
+replaces its base's, and its own <tt class="docutils literal">CompleteVerifier</tt>s are added.
+<tt class="docutils literal"><span class="pre">v11-verifier-inheritance:base-first-complete</span></tt> reads them so, the base's
+Complete verifiers first; as XTCE 1.3 can't write that, it is taken only
+with <tt class="docutils literal"><span class="pre">verifier-inheritance:base-first-complete</span></tt> too, which reads every
+meta-command's verifiers so.</p>
 </li>
 <li><p id="reading-contradictory-67"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>at other stages</strong> (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory
 67</a>). The attribute is an <tt class="docutils literal">Interlock</tt>'s, which tcs-xtce reports as
@@ -9304,6 +9550,11 @@ every operand but -1; one in a <tt class="docutils literal">ParameterToSet</tt>'
 which tcs-xtce reports and doesn't compute, isn't. The reading of
 tcs-xtce 0 is <tt class="docutils literal">complement:bitwise</tt>, which <tt class="docutils literal"><span class="pre">complement:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>By default an XTCE 1.1 <tt class="docutils literal">MathOperation</tt>'s <tt class="docutils literal">^</tt>, <tt class="docutils literal">y^x</tt> or <tt class="docutils literal">%</tt> is
+refused as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v11-math-operator:reject</span></tt>; see
+<a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>), as XTCE 1.1 gives neither the first two's
+operand order nor what <tt class="docutils literal">%</tt> does; <tt class="docutils literal"><span class="pre">v11-math-operator:as-1.2</span></tt> reads them
+as XTCE 1.2 gives them, <tt class="docutils literal">%</tt> then as <tt class="docutils literal"><span class="pre">modulo-sign</span></tt> says.</p>
 </li>
 <li><p id="reading-contradictory-31"><strong>What a math algorithm is</strong> (<a class="reference external" href="xtce-issues.html#contradictory-31">contradictory 31</a>). tcs-xtce follows
 the schema: a whole postfix expression.</p>
@@ -9501,6 +9752,13 @@ looks no further, so other criteria that exclude each other are
 refused too. The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>An XTCE 1.2 <tt class="docutils literal">ContextAlarm</tt> that defines no alarm, in a type whose
+<tt class="docutils literal">DefaultAlarm</tt> defines one, is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">empty-context-alarm:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and
+1.1</a>), as XTCE 1.2 doesn't say what it gives when its context matches.
+<tt class="docutils literal"><span class="pre">empty-context-alarm:no-alarm</span></tt> gives no alarm there, as XTCE 1.3 says;
+<tt class="docutils literal"><span class="pre">empty-context-alarm:default-alarm</span></tt> gives what the <tt class="docutils literal">DefaultAlarm</tt> gives.
+Under either, later contexts aren't consulted.</p>
 </li>
 <li><p id="reading-contradictory-83"><strong>Whether a run of alarm samples crosses a change of context</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>

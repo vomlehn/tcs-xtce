@@ -6350,6 +6350,12 @@ Types and encodings
     of a boolean's strings, and a number that spells no label, are
     refused under every reading.
 
+    An XTCE 1.2 ``Argument``'s ``initialValue``, where its type is an array or
+    aggregate type, is refused as unsupported by default (``--resolve-open
+    v12-argument-initial-value:reject``; see `Reading XTCE 1.2 and 1.1`_), as
+    XTCE 1.2 lists no form for it; ``v12-argument-initial-value:json`` reads it
+    as the JSON above.
+
 62. .. _reading-undefined-62:
 
     **An array** ``initialValue`` **whose count another value gives**
@@ -6483,6 +6489,55 @@ Types and encodings
     number does. A number held as text in a packet is
     `reading-undefined-19`_, which refuses one too large with
     ``OutOfRange``.
+
+106. .. _reading-undefined-106:
+
+     **An XTCE 1.1 enumeration value given twice** (`undefined 106`_). tcs-xtce
+     refuses as unsupported an XTCE 1.1 ``EnumerationList`` that gives one
+     ``value`` twice (``--resolve-open v11-enum-duplicate:reject``, its only
+     resolution for now; see `Reading XTCE 1.2 and 1.1`_). Decoding the value to
+     the first label listed with it can't be written in XTCE 1.3 and isn't
+     available yet.
+
+109. .. _reading-undefined-109:
+
+     **Whether an XTCE 1.1 parameter keeps its value across a reset**
+     (`undefined 109`_). By default tcs-xtce refuses an XTCE 1.1 ``Parameter``
+     as unsupported (``--resolve-open v11-persistence:reject``; see `Reading
+     XTCE 1.2 and 1.1`_). ``v11-persistence:persist`` has it keep its value, as
+     XTCE 1.3's default says, and ``v11-persistence:not-persist`` has it not
+     keep it.
+
+114. .. _reading-undefined-114:
+
+     **An XTCE 1.2 or 1.1 CRC's start, and an XTCE 1.2 CRC's width** (`undefined
+     114`_). By default tcs-xtce refuses as unsupported an XTCE 1.2 or 1.1
+     ``CRC`` with no ``bitsFromReference`` (``--resolve-open
+     v12-crc-offset:reject``; see `Reading XTCE 1.2 and 1.1`_);
+     ``v12-crc-offset:zero-offset`` starts it at its reference point itself,
+     XTCE 1.3's default of 0. One point covers both versions. An XTCE 1.2
+     ``CRC`` with no ``width`` is refused too (``v12-crc-width:reject``);
+     ``v12-crc-width:from-polynomial`` gives it 8 bits for each byte its
+     ``Polynomial``'s hexadecimal digits fill, which is wrong for a CRC whose
+     width isn't a multiple of 8, such as CRC-5 or CRC-15.
+
+115. .. _reading-undefined-115:
+
+     **An XTCE 1.2 discrete lookup that no condition matches** (`undefined
+     115`_). tcs-xtce refuses as unsupported an XTCE 1.2 ``DiscreteLookupList``
+     with no ``defaultValue`` (``--resolve-open v12-lookup-default:reject``, its
+     only resolution for now; see `Reading XTCE 1.2 and 1.1`_). The reading that
+     fails the decoding or encoding where no lookup holds can't be written in
+     XTCE 1.3 and isn't available yet.
+
+116. .. _reading-undefined-116:
+
+     **An XTCE 1.2 variable string with no leading size or terminator**
+     (`undefined 116`_). By default tcs-xtce refuses as unsupported an XTCE 1.2
+     ``Variable`` string with neither a ``LeadingSize`` nor a
+     ``TerminationChar`` (``--resolve-open v12-variable-string:reject``; see
+     `Reading XTCE 1.2 and 1.1`_). ``v12-variable-string:terminator-00`` ends it
+     at a 00 terminator, ``TerminationChar``'s default.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -7081,6 +7136,26 @@ Containers and streams
     refuse every ``IncludeCondition``. The default refuses the value when
     it comes.
 
+107. .. _reading-undefined-107:
+
+     **The size of an XTCE 1.1 fixed value** (`undefined 107`_). By default
+     tcs-xtce refuses as unsupported an XTCE 1.1 ``FixedValueEntry`` with no
+     ``sizeInBits`` (``--resolve-open v11-fixed-size:reject``; see `Reading XTCE
+     1.2 and 1.1`_); ``v11-fixed-size:hex-digits`` gives it 4 bits for each
+     hexadecimal digit of its ``binaryValue``. One whose ``sizeInBits`` is 0 or
+     less is refused under ``v11-fixed-size-range:reject``, its only resolution:
+     no reading gives such a size a meaning.
+
+117. .. _reading-undefined-117:
+
+     **An XTCE 1.2 service reference that names two services** (`undefined
+     117`_). By default tcs-xtce refuses as unsupported an XTCE 1.2
+     ``ServiceRef`` whose text names another service than its ``serviceRef``
+     attribute (``--resolve-open v12-service-ref:reject``; see `Reading XTCE 1.2
+     and 1.1`_); an empty text, or one naming the attribute's service, is read.
+     ``v12-service-ref:attribute-wins`` takes the attribute's service and drops
+     the text, which the conversion reports as left out.
+
 Commands
 ~~~~~~~~
 
@@ -7282,6 +7357,45 @@ Commands
     meta-command's ``CommandContainer`` extends, and in a
     ``BaseMetaCommand``'s container, transform that container's own
     entries, as a base's do in telemetry.
+
+102. .. _reading-undefined-102:
+
+     **An XTCE 1.1 argument assignment, raw or calibrated** (`undefined 102`_).
+     By default tcs-xtce refuses an XTCE 1.1 ``MetaCommand``'s
+     ``ArgumentAssignment`` as unsupported (``--resolve-open
+     v11-argument-value:reject``; see `Reading XTCE 1.2 and 1.1`_).
+     ``v11-argument-value:engineering`` reads its ``argumentValue`` as the
+     calibrated value, as XTCE 1.2 says. Reading it as the raw value isn't
+     available yet, as XTCE 1.3 can't write it.
+
+103. .. _reading-undefined-103:
+
+     **Which of an XTCE 1.1 command's significances applies** (`undefined
+     103`_). By default tcs-xtce refuses as unsupported an XTCE 1.1
+     ``ContextSignificanceList`` of more than one ``ContextSignificance``, or of
+     one beside a ``DefaultSignificance`` (``--resolve-open
+     v11-context-significance:reject``; see `Reading XTCE 1.2 and 1.1`_).
+     ``v11-context-significance:first-match`` applies the first whose context
+     holds, ahead of the ``DefaultSignificance``, as XTCE 1.2 says.
+
+108. .. _reading-undefined-108:
+
+     **An XTCE 1.1 percent complete outside 0 to 100** (`undefined 108`_).
+     tcs-xtce refuses as unsupported an XTCE 1.1 ``PercentComplete``'s
+     ``FixedValue`` outside 0 to 100 (``--resolve-open
+     v11-percent-complete:reject``, its only resolution; see `Reading XTCE 1.2
+     and 1.1`_): no reading says what such a value means, and XTCE 1.3 can't
+     hold it.
+
+112. .. _reading-undefined-112:
+
+     **A path to an argument in XTCE 1.1 and 1.2** (`undefined 112`_). tcs-xtce
+     refuses as unsupported an XTCE 1.2 or 1.1 argument reference that is a
+     path, in an ``ArgumentAssignment``'s ``argumentName`` or an
+     ``ArgumentRefEntry``'s or ``ArrayArgumentRefEntry``'s ``argumentRef``
+     (``--resolve-open v12-argument-path:reject``, its only resolution; see
+     `Reading XTCE 1.2 and 1.1`_): arguments aren't a ``SpaceSystem``'s members, so no reading says
+     what the path names.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -7709,6 +7823,63 @@ Alarms, algorithms and names
      and a value held as text is the same number under both, so neither
      is refused.
 
+101. .. _reading-undefined-101:
+
+     **The order and range of an XTCE 1.1 algorithm's priority** (`undefined
+     101`_). By default tcs-xtce refuses as unsupported XTCE 1.1
+     ``CustomAlgorithm``\ s whose ``priority`` values differ (``--resolve-open
+     v11-algorithm-order:reject``; see `Reading XTCE 1.2 and 1.1`_); a document
+     with one algorithm, or whose algorithms all give one priority, is read.
+     ``v11-algorithm-order:lowest-number-first`` runs algorithms triggered
+     together in increasing ``priority``, as XTCE 1.2 and 1.3 are commonly read.
+     A ``priority`` that doesn't fit in 32 signed bits, which XTCE 1.2 and 1.3
+     can't hold, is refused under ``v11-algorithm-priority:reject``, its only
+     resolution: nothing says that only the priorities' order matters, so no
+     reasonable reading maps it.
+
+104. .. _reading-undefined-104:
+
+     **An empty XTCE 1.1 name** (`undefined 104`_). tcs-xtce refuses an empty
+     XTCE 1.1 ``name`` or ``triggerContainer`` as unsupported (``--resolve-open
+     v11-empty-name:reject``, its only resolution; see `Reading XTCE 1.2 and
+     1.1`_): nothing can refer to the item, and no reading gives it a meaning.
+
+105. .. _reading-undefined-105:
+
+     **What an XTCE 1.1 enumeration alarm's value names** (`undefined 105`_). By
+     default tcs-xtce refuses an XTCE 1.1 ``EnumerationAlarm``'s
+     ``enumerationValue`` as unsupported (``--resolve-open
+     v11-enum-alarm:reject``; see `Reading XTCE 1.2 and 1.1`_).
+     ``v11-enum-alarm:label`` reads it as the label, XTCE 1.2's
+     ``enumerationLabel``; ``v11-enum-alarm:raw-value`` reads it as a raw value,
+     the label the type's ``EnumerationList`` gives that value, and refuses a
+     value the list doesn't give.
+
+110. .. _reading-undefined-110:
+
+     **Which of several XTCE 1.1 string alarms applies** (`undefined 110`_). By
+     default tcs-xtce refuses as unsupported an XTCE 1.1 ``StringAlarmList`` of
+     more than one ``StringAlarm`` (``--resolve-open
+     v11-string-alarm-order:reject``; see `Reading XTCE 1.2 and 1.1`_).
+     ``v11-string-alarm-order:first-match`` applies the first that matches, as
+     XTCE 1.2 says.
+
+111. .. _reading-undefined-111:
+
+     **Content in an XTCE 1.1** ``ThisParameterOperand`` (`undefined 111`_).
+     tcs-xtce refuses as unsupported an XTCE 1.1 ``ThisParameterOperand`` with
+     content (``--resolve-open v11-this-operand:reject``, its only resolution;
+     see `Reading XTCE 1.2 and 1.1`_): no reading gives the content a meaning.
+     An empty one is read as XTCE 1.2's.
+
+113. .. _reading-undefined-113:
+
+     **An algorithm constant with no name in XTCE 1.1 and 1.2** (`undefined
+     113`_). tcs-xtce refuses as unsupported an XTCE 1.2 or 1.1 algorithm's
+     ``Constant`` with no ``constantName`` (``--resolve-open
+     v12-constant-name:reject``, its only resolution; see `Reading XTCE 1.2 and
+     1.1`_): no reading says how the algorithm would reach it.
+
 Incomplete
 ----------
 
@@ -7871,6 +8042,16 @@ Types and encodings
    What a value outside the points is when ``extrapolate`` is false is
    left open too; tcs-xtce refuses it with ``Calibration``, as it did
    before, under every reading here.
+
+9. .. _reading-incomplete-9:
+
+   **What an XTCE 1.1 CRC leaves out** (`incomplete 9`_). By default tcs-xtce
+   refuses an XTCE 1.1 ``CRC`` as unsupported (``--resolve-open
+   v11-crc:reject``; see `Reading XTCE 1.2 and 1.1`_). ``v11-crc:plain-crc``
+   gives it an initial remainder of 0, no final XOR, and no reflection of its
+   data or remainder. Common protocols, CCSDS's among them, use other values, so
+   that is often not what a document meant; ``tcs-xtcee convert`` can write a
+   document's real values into a converted copy.
 
 Documents
 ~~~~~~~~~
@@ -8096,6 +8277,14 @@ Types and encodings
     too much. With ``useCalibratedValue="false"`` the operand names the
     raw value, the value being calibrated, and this point doesn't arise.
 
+26. .. _reading-ambiguous-26:
+
+    **What XTCE 1.1 means by a read-only parameter** (`ambiguous 26`_). By
+    default tcs-xtce refuses as unsupported an XTCE 1.1 ``Parameter`` whose
+    ``readOnly`` is true (``--resolve-open v11-read-only:reject``; see `Reading
+    XTCE 1.2 and 1.1`_). ``v11-read-only:not-settable`` lets its data source
+    change it but no command or algorithm set it, as XTCE 1.2 says.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -8193,6 +8382,15 @@ Containers and streams
     given unless that is abstract; ``Mission::classify`` recognises it
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
+
+25. .. _reading-ambiguous-25:
+
+    **Where an XTCE 1.1 derived container's locations count from** (`ambiguous
+    25`_). By default tcs-xtce refuses as unsupported an XTCE 1.1 derived
+    container's entry placed from ``containerStart`` (``--resolve-open
+    v11-base-location:reject``; see `Reading XTCE 1.2 and 1.1`_).
+    ``v11-base-location:from-base-start`` counts it from the start of its base's
+    entries, as XTCE 1.2 says.
 
 Commands
 ~~~~~~~~
@@ -8292,6 +8490,22 @@ Alarms, algorithms and names
     names. ``--resolve-open external-algorithms:name`` goes by the name
     alone, as the external algorithms are for other ground systems.
 
+27. .. _reading-ambiguous-27:
+
+    **What XTCE 1.1's trigger rate limits** (`ambiguous 27`_). By default
+    tcs-xtce refuses as unsupported an XTCE 1.1 ``TriggerSet``'s ``triggerRate``
+    other than 1 (``--resolve-open v11-trigger-rate:reject``; see `Reading XTCE
+    1.2 and 1.1`_). ``v11-trigger-rate:max-per-second`` allows at most
+    ``triggerRate`` evaluations a second, 0 meaning no limit, as XTCE 1.2 says.
+
+28. .. _reading-ambiguous-28:
+
+    **When XTCE 1.1's parameter update trigger fires** (`ambiguous 28`_). By
+    default tcs-xtce refuses an XTCE 1.1 ``OnParameterUpdateTrigger`` as
+    unsupported (``--resolve-open v11-update-trigger:reject``; see `Reading XTCE
+    1.2 and 1.1`_). ``v11-update-trigger:on-every-update`` fires it on every
+    value received, as XTCE 1.2 and 1.3 say.
+
 Contradictory
 -------------
 
@@ -8334,6 +8548,12 @@ Bit layout
    unsupported too (``--resolve-open utf-byte-order:reject``); the reading
    above is ``utf-byte-order:follow-byte-order``, which ``tcsxtce-0`` and
    ``all:tcsxtce-0`` give too.
+
+   An XTCE 1.1 document's ``UTF-16`` string data is refused as unsupported by
+   default (``--resolve-open v11-utf16:reject``; see `Reading XTCE 1.2 and
+   1.1`_), as XTCE 1.1 doesn't say whether it starts with a byte order mark;
+   ``v11-utf16:mark-required`` has it start with one, as XTCE 1.2 requires. A
+   mark, or big endian without one, isn't available yet.
 2. .. _reading-contradictory-2:
 
    **A container's** ``BinaryEncoding`` (`contradictory 2`_). XTCE 1.3's
@@ -8417,6 +8637,10 @@ Types and encodings
    an 80-bit ``IEEE754`` and a 128-bit ``IBM``; ``float-size:any-listed-size``
    takes them as the Element Description lists them. The Element
    Description's ancillary data changes nothing.
+
+   An XTCE 1.1 ``MILSTD_1750A`` float of 64 or 128 bits is refused as
+   unsupported (``--resolve-open v11-float-size:reject``, its only resolution;
+   see `Reading XTCE 1.2 and 1.1`_), for the reason above.
 7. .. _reading-contradictory-7:
 
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
@@ -8698,6 +8922,26 @@ Types and encodings
     ``valid-range-inheritance:override``, which
     ``valid-range-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
+84. .. _reading-contradictory-84:
+
+    **The slope of a LinearAdjustment that gives none** (`contradictory 84`_).
+    By default tcs-xtce refuses as unsupported an XTCE 1.1 ``LinearAdjustment``
+    with no ``slope`` (``--resolve-open v11-linear-slope:reject``; see `Reading
+    XTCE 1.2 and 1.1`_). ``v11-linear-slope:literal-zero`` takes XTCE 1.1's
+    default of 0, which makes the value the intercept alone, and
+    ``v11-linear-slope:identity`` takes 1, XTCE 1.3's default. An XTCE 1.2 one
+    is refused too (``v12-linear-slope:reject``), and
+    ``v12-linear-slope:slope-1`` takes 1. An XTCE 1.3 one has XTCE 1.3's
+    default, 1.
+
+85. .. _reading-contradictory-85:
+
+    **An XTCE 1.1 time association's offset given as a date** (`contradictory
+    85`_). tcs-xtce refuses as unsupported an XTCE 1.1 ``TimeAssociation``'s
+    ``offset`` (``--resolve-open v11-time-offset:reject``, its only resolution;
+    see `Reading XTCE 1.2 and 1.1`_): a date can't be a relative offset, so no
+    reading gives it one.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -8719,6 +8963,11 @@ Containers and streams
 
     ``RepeatEntry`` ``Offset`` (`contradictory 16`_). tcs-xtce: 0, as the
     schema says, with no gap after the last repeat.
+
+    An XTCE 1.1 ``Offset`` whose ``offsetSizeInBits`` is other than 1, its
+    default, is refused as unsupported (``--resolve-open
+    v11-offset-size:reject``, its only resolution; see `Reading XTCE 1.2 and
+    1.1`_): no document says what it measures.
 17. .. _reading-contradictory-17:
 
     **Criteria on a derived container's own entries**
@@ -8870,6 +9119,14 @@ Containers and streams
     **Where an array's dimensions are sized** (`contradictory 58`_). tcs-xtce
     follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
     sizes, and an entry's ``DimensionList`` takes a subset of them.
+
+    An XTCE 1.1 ``ArrayParameterType``, which gives only its number of
+    dimensions, is refused as unsupported by default (``--resolve-open
+    v11-array-sizes:reject``; see `Reading XTCE 1.2 and 1.1`_), as one type
+    sized differently in different containers has no XTCE 1.3 form;
+    ``v11-array-sizes:sizes-from-entries`` gives it the sizes its parameters'
+    ``ArrayParameterRefEntry``\ s give, where every one gives them, fixed and
+    the same.
 59. .. _reading-contradictory-59:
 
     **The form of a CRC's polynomial** (`contradictory 59`_). tcs-xtce follows
@@ -9039,6 +9296,12 @@ Commands
     application's to decide. The specifications' levels (``none``,
     ``watch``, ``warning``, ``distress`` and ``severe``) are refused by
     the reader.
+
+    An XTCE 1.1 document's ``consequenceLevel`` is refused as unsupported by
+    default (``--resolve-open v11-consequence-level:reject``; see `Reading XTCE
+    1.2 and 1.1`_); ``v11-consequence-level:map-names`` reads ``none`` as
+    ``normal`` and ``critical`` as ``critical``, and still refuses the others.
+    Keeping XTCE 1.1's six levels isn't available yet.
 64. .. _reading-contradictory-64:
 
     **Which way a transmission constraint works** (`contradictory 64`_). No
@@ -9076,6 +9339,16 @@ Commands
     transmission constraints come first, then each base's in turn, as
     `reading-undefined-57`_ says, and its parameters to set combine with
     its bases' as `reading-contradictory-75`_ says.
+
+    By default an XTCE 1.1 meta-command that gives Execution or Complete
+    verifiers, as its base does too, is refused (``--resolve-open
+    v11-verifier-inheritance:reject``; see `Reading XTCE 1.2 and 1.1`_), as XTCE
+    1.1 combines them otherwise than XTCE 1.2: its own ``ExecutionVerifier``
+    replaces its base's, and its own ``CompleteVerifier``\ s are added.
+    ``v11-verifier-inheritance:base-first-complete`` reads them so, the base's
+    Complete verifiers first; as XTCE 1.3 can't write that, it is taken only
+    with ``verifier-inheritance:base-first-complete`` too, which reads every
+    meta-command's verifiers so.
 67. .. _reading-contradictory-67:
 
     ``verificationProgressPercentage`` **at other stages** (`contradictory
@@ -9285,6 +9558,12 @@ Alarms, algorithms and names
     which tcs-xtce reports and doesn't compute, isn't. The reading of
     tcs-xtce 0 is ``complement:bitwise``, which ``complement:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
+
+    By default an XTCE 1.1 ``MathOperation``'s ``^``, ``y^x`` or ``%`` is
+    refused as unsupported (``--resolve-open v11-math-operator:reject``; see
+    `Reading XTCE 1.2 and 1.1`_), as XTCE 1.1 gives neither the first two's
+    operand order nor what ``%`` does; ``v11-math-operator:as-1.2`` reads them
+    as XTCE 1.2 gives them, ``%`` then as ``modulo-sign`` says.
 31. .. _reading-contradictory-31:
 
     **What a math algorithm is** (`contradictory 31`_). tcs-xtce follows
@@ -9501,6 +9780,14 @@ Alarms, algorithms and names
     refused too. The reading of tcs-xtce 0 is
     ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
+
+    An XTCE 1.2 ``ContextAlarm`` that defines no alarm, in a type whose
+    ``DefaultAlarm`` defines one, is refused as unsupported by default
+    (``--resolve-open empty-context-alarm:reject``; see `Reading XTCE 1.2 and
+    1.1`_), as XTCE 1.2 doesn't say what it gives when its context matches.
+    ``empty-context-alarm:no-alarm`` gives no alarm there, as XTCE 1.3 says;
+    ``empty-context-alarm:default-alarm`` gives what the ``DefaultAlarm`` gives.
+    Under either, later contexts aren't consulted.
 83. .. _reading-contradictory-83:
 
     **Whether a run of alarm samples crosses a change of context**
@@ -9614,6 +9901,23 @@ Alarms, algorithms and names
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _undefined 100: xtce-issues.html#undefined-100
+.. _undefined 117: xtce-issues.html#undefined-117
+.. _undefined 101: xtce-issues.html#undefined-101
+.. _undefined 102: xtce-issues.html#undefined-102
+.. _undefined 103: xtce-issues.html#undefined-103
+.. _undefined 104: xtce-issues.html#undefined-104
+.. _undefined 105: xtce-issues.html#undefined-105
+.. _undefined 106: xtce-issues.html#undefined-106
+.. _undefined 107: xtce-issues.html#undefined-107
+.. _undefined 108: xtce-issues.html#undefined-108
+.. _undefined 109: xtce-issues.html#undefined-109
+.. _undefined 110: xtce-issues.html#undefined-110
+.. _undefined 111: xtce-issues.html#undefined-111
+.. _undefined 112: xtce-issues.html#undefined-112
+.. _undefined 113: xtce-issues.html#undefined-113
+.. _undefined 114: xtce-issues.html#undefined-114
+.. _undefined 115: xtce-issues.html#undefined-115
+.. _undefined 116: xtce-issues.html#undefined-116
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9622,6 +9926,7 @@ Alarms, algorithms and names
 .. _incomplete 6: xtce-issues.html#incomplete-6
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
+.. _incomplete 9: xtce-issues.html#incomplete-9
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -9657,6 +9962,10 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
+.. _ambiguous 28: xtce-issues.html#ambiguous-28
+.. _ambiguous 25: xtce-issues.html#ambiguous-25
+.. _ambiguous 26: xtce-issues.html#ambiguous-26
+.. _ambiguous 27: xtce-issues.html#ambiguous-27
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -9739,6 +10048,8 @@ Alarms, algorithms and names
 .. _contradictory 81: xtce-issues.html#contradictory-81
 .. _contradictory 82: xtce-issues.html#contradictory-82
 .. _contradictory 83: xtce-issues.html#contradictory-83
+.. _contradictory 85: xtce-issues.html#contradictory-85
+.. _contradictory 84: xtce-issues.html#contradictory-84
 
 Resolving open issues: --resolve-open
 -------------------------------------
