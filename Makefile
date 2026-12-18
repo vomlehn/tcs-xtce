@@ -654,6 +654,7 @@ built-wheel:
 
 .PHONY: test-editor
 test-editor: $(EDITOR_XSD) $(RUST_GEN) $(RT_NATIVE)
+	cd rust && $(CARGO) test --release -p tcs-xtce-schema
 	cd editor && $(CARGO) test --release
 
 .PHONY: editor-check
@@ -1134,7 +1135,8 @@ DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
            docs/design.html docs/tcs-xtce-design.html \
            docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg \
            docs/xtce-issues.html docs/xtce-implementation-issues.html \
-           docs/xtce-extensions.html docs/getting-started.html \
+           docs/xtce-extensions.html docs/xtce-version-differences.html \
+           docs/getting-started.html \
            docs/troubleshooting.html
 # The editor manual's screenshots, which it finds in shots/ beside it.
 SHOTS   := $(wildcard docs/shots/*.png)
