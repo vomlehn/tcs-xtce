@@ -67,11 +67,16 @@ pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 /// chosen, and the value would be lost (`--resolve-open
 /// excluded-value:runtime-error`).
 pub const XTCE_PK_EXCLUDED: c_int = 21;
+/// When decoding, a string holds no terminator within the bytes it is
+/// given, where one must end it (`--resolve-open
+/// missing-terminator:runtime-error`, or a fixed size its terminator
+/// always follows under `string-size-includes:counted-apart`).
+pub const XTCE_PK_UNTERMINATED: c_int = 22;
 /// When decoding, an include condition compares an argument whose entry
 /// comes after it in the command, which decoding hasn't read yet: such a
 /// command can be built but not decoded (`--resolve-open
 /// forward-condition:given-value`).
-pub const XTCE_PK_UNDECODABLE: c_int = 22;
+pub const XTCE_PK_UNDECODABLE: c_int = 23;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -185,6 +190,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         }
         PacketError::Excluded { field, condition } => {
             (XTCE_PK_EXCLUDED, field, Some(condition))
+        }
+        PacketError::Unterminated { field } => {
+            (XTCE_PK_UNTERMINATED, field, None)
         }
         PacketError::Undecodable {
             container,
@@ -311,6 +319,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_AMBIGUOUS => c!("Ambiguous"),
         XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
         XTCE_PK_EXCLUDED => c!("Excluded"),
+        XTCE_PK_UNTERMINATED => c!("Unterminated"),
         XTCE_PK_UNDECODABLE => c!("Undecodable"),
         _ => c!("Unknown"),
     }
@@ -354,6 +363,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             field,
             condition: e.detail.map_or("", |d| d.to_str()),
         },
+        XTCE_PK_UNTERMINATED => PacketError::Unterminated { field },
         XTCE_PK_UNDECODABLE => PacketError::Undecodable {
             container: field,
             condition: e.detail.map_or("", |d| d.to_str()),
@@ -425,7 +435,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 22] = [
+        const MAPPED: [&str; 23] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -447,6 +457,7 @@ mod tests {
             "Ambiguous",
             "BadOverlay",
             "Excluded",
+            "Unterminated",
             "Undecodable",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);

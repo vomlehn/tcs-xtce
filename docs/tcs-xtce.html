@@ -2242,12 +2242,21 @@ packet, as its include condition doesn't hold or another
 alternative was chosen, so that the value would be lost
 (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>; <tt class="docutils literal">XTCE_PK_EXCLUDED</tt>, 21, in C)</td>
 </tr>
+<tr><td><tt class="docutils literal">Unterminated</tt></td>
+<td>When decoding, a string holds no terminator within the bytes it is
+given, where one must end it: a size a <tt class="docutils literal">DynamicValue</tt> or
+<tt class="docutils literal">DiscreteLookupList</tt> gives, with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">missing-terminator:runtime-error</span></tt>, the default (<a class="reference external" href="xtce-issues.html#undefined-102">undefined
+102</a>), or a fixed size its terminator always follows, with
+<tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt> (<tt class="docutils literal">XTCE_PK_UNTERMINATED</tt>,
+22, in C)</td>
+</tr>
 <tr><td><tt class="docutils literal">Undecodable</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:given-value</span></tt>, decoding
 reaches an include condition that compares an argument whose entry
 comes after it in the command, which it hasn't read yet: such a
 command can be built but not decoded (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>;
-<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 22, in C)</td>
+<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
 </tr>
 </tbody>
 </table>
@@ -3891,7 +3900,9 @@ one of them back;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
 <li>either of these within a size that another field gives
-(<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>).</li>
+(<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>); a terminator must lie
+within it under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">missing-terminator:runtime-error</span></tt>,
+the default (see <a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>).</li>
 </ul>
 <p>Sizes must be whole code units. A size tag counts bytes under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>, bits under
@@ -6299,10 +6310,11 @@ characters, the terminator just after them. A <tt class="docutils literal"><span
 with <tt class="docutils literal"><span class="pre">maxSizeInBits=&quot;32&quot;</span></tt> and a 16-bit tag then holds four
 characters in 48 bits, where under <tt class="docutils literal"><span class="pre">counted-in</span></tt> it holds two in 32.
 A fixed-size string's terminator follows it even where it fills its
-size, and decoding fails with <tt class="docutils literal">TooLong</tt> where the field holds
+size, and decoding fails with <tt class="docutils literal">Unterminated</tt> where the field holds
 none; a size another value gives has the tag's or the terminator's
-bits added to it, and is refused as unsupported with a tag that isn't
-whole bytes, a limitation of tcs-xtce's own (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
+bits added to it, the terminator likewise always following, and is
+refused as unsupported with a tag that isn't whole bytes, a
+limitation of tcs-xtce's own (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:runtime-error</span></tt>
@@ -6698,6 +6710,41 @@ small for a double rounds to zero, or to the nearest double, as any
 number does. A number held as text in a packet is
 <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>, which refuses one too large with
 <tt class="docutils literal">OutOfRange</tt>.</p>
+</li>
+</ol>
+<ol class="arabic" start="102">
+<li><p id="reading-undefined-102"><strong>A terminated string with no terminator within its size</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-102">undefined 102</a>). A <tt class="docutils literal">Variable</tt> string whose size a
+<tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives, ended by a
+<tt class="docutils literal">TerminationChar</tt>, is read under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">string-sizes:tag-or-terminator</span></tt> and, as the terminator counts in that
+size, <tt class="docutils literal"><span class="pre">string-size-includes:counted-in</span></tt>. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">missing-terminator:runtime-error</span></tt>, the default, the terminator must
+lie within that size: decoding fails with <tt class="docutils literal">Unterminated</tt>
+(<tt class="docutils literal">XTCE_PK_UNTERMINATED</tt>, 22, in C), naming the field, where the
+bytes the size gives hold none, and encoding fails with <tt class="docutils literal">TooLong</tt>
+for a value that leaves no room for it. Under
+<tt class="docutils literal"><span class="pre">missing-terminator:fill-allocation</span></tt> the string runs to the end of
+those bytes, and a value that fills them is written without a
+terminator, as tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">missing-terminator:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. With a size of 3 bytes, the bytes
+<tt class="docutils literal">41 42 43</tt> are refused under one and <tt class="docutils literal">ABC</tt> under the other; <tt class="docutils literal">41 42
+00</tt> is <tt class="docutils literal">AB</tt> under both. Both readings are tcs-xtce's own, applied
+alike in the generated Rust, C and Python and in the run-time codec.</p>
+<p>A string bounded by its <tt class="docutils literal">maxSizeInBits</tt> alone is read until its
+terminator, and decoding fails with <tt class="docutils literal">TooLong</tt> where it passes that
+bound first, under either reading. A <tt class="docutils literal">Fixed</tt> size with a
+<tt class="docutils literal">TerminationChar</tt> is not this issue: the string may fill it, as the
+Element Description says it &quot;may be shorter&quot; than its size
+(660.1-G-2, 4.3.2.2.5.5.5, p. 4-29). Under
+<tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt> the terminator always follows
+the size the string is given, and decoding fails with
+<tt class="docutils literal">Unterminated</tt> where it isn't there, under either reading.</p>
+<p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">missing-terminator</span></tt> has no
+<tt class="docutils literal">reject</tt>, an exception the user approved to the rule that the most
+restrictive reading is the default: only a packet or a value without
+the terminator relies on the point, which the default refuses when it
+comes.</p>
 </li>
 </ol>
 </div>
@@ -9644,8 +9691,8 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.</p>
-<p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt> and <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has the
-resolution <tt class="docutils literal">reject</tt>, which
+<p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt> and
+<tt class="docutils literal"><span class="pre">spline-outside</span></tt> has the resolution <tt class="docutils literal">reject</tt>, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -9653,10 +9700,11 @@ depends on data seen only at run time, <tt class="docutils literal">reject</tt> 
 that could make them differ. The table below gives what each issue's
 <tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
 and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.
-<tt class="docutils literal"><span class="pre">excluded-value</span></tt> and <tt class="docutils literal"><span class="pre">spline-outside</span></tt> have no <tt class="docutils literal">reject</tt>, and their
-default is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved for each:
-only a value a packet holds or a program gives relies on them, never the
-document (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a> and <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
+<tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt> and <tt class="docutils literal"><span class="pre">spline-outside</span></tt> have no
+<tt class="docutils literal">reject</tt>, and their default is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user
+approved for each: only a value a packet holds or a program gives relies
+on them, never the document (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>,
+<a class="reference internal" href="#reading-undefined-101">reading-undefined-101</a> and <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -11293,6 +11341,22 @@ It was the default before 1.0; <tt class="docutils literal"><span class="pre">tc
 <td>It leaves it after as many as its <tt class="docutils literal">minViolations</tt>, as the
 schema's annotation says, and as XTCE 1.2, which has no default,
 has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">missing-terminator</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding fails with <tt class="docutils literal">Unterminated</tt> where a <tt class="docutils literal">Variable</tt> string
+whose size a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives holds
+no terminator within that size, and encoding fails with
+<tt class="docutils literal">TooLong</tt> for a value that leaves no room for one (<a class="reference external" href="xtce-issues.html#undefined-102">undefined
+102</a>). There is no <tt class="docutils literal">reject</tt>, as only such a packet or value
+relies on the point (see <a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>). Source:
+tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">fill-allocation</span></tt></td>
+<td>The string runs to the end of its size, and a value that fills it
+is written without a terminator. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">mixed-bit-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

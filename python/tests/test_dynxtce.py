@@ -668,7 +668,7 @@ class DynamicTest(unittest.TestCase):
         m = self.m
         root = m.container(m.top, "/Demo/CCSDSPacket")
         samples = bytes.fromhex(
-            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+            "08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a")
         scratch, store = m.scratch(), m.store()
         node = m.unpack(root, samples, scratch)
         store.commit(scratch)

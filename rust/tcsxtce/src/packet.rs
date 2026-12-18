@@ -111,6 +111,12 @@ pub enum PacketError {
         field: &'static str,
         condition: &'static str,
     },
+    /// When decoding, the string `field` holds no terminator within the
+    /// bytes it is given, where one must end it: a size another value
+    /// gives, under `--resolve-open missing-terminator:runtime-error`
+    /// (undefined 102), or a fixed size its terminator always follows,
+    /// under `string-size-includes:counted-apart`.
+    Unterminated { field: &'static str },
     /// When decoding, an include condition in `container`, `condition`,
     /// compares an argument whose entry comes after it in the command,
     /// which decoding hasn't read yet: under `--resolve-open
@@ -125,7 +131,7 @@ pub enum PacketError {
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 22] = [
+    pub const KINDS: [&'static str; 23] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -147,6 +153,7 @@ impl PacketError {
         "Ambiguous",
         "BadOverlay",
         "Excluded",
+        "Unterminated",
         "Undecodable",
     ];
 
@@ -179,6 +186,7 @@ impl PacketError {
             Self::Ambiguous { .. } => "Ambiguous",
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
+            Self::Unterminated { .. } => "Unterminated",
             Self::Undecodable { .. } => "Undecodable",
         }
     }
@@ -231,6 +239,7 @@ impl PacketError {
                 field,
                 condition: second,
             },
+            "Unterminated" => Self::Unterminated { field },
             "Undecodable" => Self::Undecodable {
                 container: field,
                 condition: second,
@@ -270,6 +279,7 @@ impl PacketError {
             | Self::OutOfRange { field: n }
             | Self::InvalidString { field: n }
             | Self::TooLong { field: n }
+            | Self::Unterminated { field: n }
             | Self::Calibration { field: n }
             | Self::NotInvertible { field: n }
             | Self::Missing { field: n }
@@ -381,6 +391,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
+        "Unterminated" => write!(
+            f,
+            "{n} is a string that must end with its termination character \
+             within the bytes it is given, but none is there: check the \
+             packet; where another value gives its size, --resolve-open \
+             missing-terminator:fill-allocation takes the string to the end \
+             of that size instead"
+        ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
         "NotInvertible" => {
             write!(f, "the calibrator of {n} cannot be inverted for encoding")
@@ -5724,11 +5742,15 @@ pub struct StringSpec<'a> {
     /// [`PacketError::OutOfRange`] rather than following it with zeros
     /// (`--resolve-open string-fixed-padding:keep-padding`).
     pub must_fill: bool,
-    /// Whether the terminator of a fixed-size string always follows it,
-    /// so that the string never fills the field: its size counts the
-    /// characters alone, the terminator taking bits of its own
-    /// (`--resolve-open string-size-includes:counted-apart`). Decoding
-    /// a field with no terminator fails with [`PacketError::TooLong`].
+    /// Whether the terminator of a fixed-size string, or of one whose
+    /// size another value gives, always follows it, so that the string
+    /// never fills the field: its size counts the characters alone, the
+    /// terminator taking bits of its own (`--resolve-open
+    /// string-size-includes:counted-apart`), or the size given must hold
+    /// the terminator (`missing-terminator:runtime-error`). Decoding a
+    /// field with no terminator fails with [`PacketError::Unterminated`],
+    /// and encoding a string that leaves no room for one with
+    /// [`PacketError::TooLong`].
     pub always_terminated: bool,
 }
 
@@ -5944,8 +5966,10 @@ pub fn read_string_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; and `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`].
 pub fn read_wire_to(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5976,8 +6000,10 @@ pub fn read_wire_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; and `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`].
 fn read_wire<S: ByteSink>(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5993,7 +6019,7 @@ fn read_wire<S: ByteSink>(
             match find_unit(b.bytes(), term, unit) {
                 Some(i) => b.truncate(i),
                 None if spec.always_terminated => {
-                    return Err(PacketError::TooLong { field });
+                    return Err(PacketError::Unterminated { field });
                 }
                 None => {}
             }

@@ -84,9 +84,9 @@ class PacketError(ValueError):
     ``InvalidString``, ``TooLong``, ``Calibration``, ``NotInvertible``,
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
-    ``Ambiguous``, ``BadOverlay``, ``Excluded`` or ``Undecodable``.  The
-    messages are the Rust runtime's, with ``{0}`` and ``{1}`` for the names
-    in ``what``.
+    ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated`` or
+    ``Undecodable``.  The messages are the Rust runtime's, with ``{0}`` and
+    ``{1}`` for the names in ``what``.
 
     Attributes:
         kind: The error's name.
