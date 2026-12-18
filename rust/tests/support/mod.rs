@@ -191,11 +191,12 @@ pub fn doc(ns: &str, inside: &str) -> String {
 /// # Returns
 ///
 /// The exit status, standard output and standard error.
-pub fn cli(text: &str, opts: &[&str]) -> (i32, String, String) {
+pub fn cli<S: AsRef<str>>(text: &str, opts: &[S]) -> (i32, String, String) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mission.xtce");
     std::fs::write(&path, text).unwrap();
-    let mut argv: Vec<String> = opts.iter().map(|o| o.to_string()).collect();
+    let mut argv: Vec<String> =
+        opts.iter().map(|o| o.as_ref().to_string()).collect();
     argv.push(path.to_string_lossy().into_owned());
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = tcs_xtce::cli::run(&argv, &mut out, &mut err);
@@ -219,7 +220,12 @@ pub fn cli(text: &str, opts: &[&str]) -> (i32, String, String) {
 /// # Panics
 ///
 /// If the document is read, or the refusal doesn't say so.
-pub fn refused(text: &str, opts: &[&str], tag: &str, offered: &[&str]) {
+pub fn refused<S: AsRef<str>>(
+    text: &str,
+    opts: &[S],
+    tag: &str,
+    offered: &[&str],
+) {
     let (status, _, err) = cli(text, opts);
     assert_eq!(status, 1, "{err}");
     assert!(err.contains(&format!("{tag}:reject")), "{err}");
@@ -242,7 +248,7 @@ pub fn refused(text: &str, opts: &[&str], tag: &str, offered: &[&str]) {
 /// # Panics
 ///
 /// If the older document isn't read, or reads otherwise.
-pub fn same(older: &str, newer: &str, opts: &[&str]) {
+pub fn same<S: AsRef<str>>(older: &str, newer: &str, opts: &[S]) {
     let a = cli(older, opts);
     let b = cli(newer, opts);
     assert_eq!(a.0, 0, "{}", a.2);

@@ -46,7 +46,6 @@ fn opts(dump: &'static str, readings: &[&str]) -> Vec<String> {
 ///               tcs-xtce has no reading of.
 fn refused11(text: &str, tag: &str, offered: &[&str]) {
     let o = opts("--dump-model", &[]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     refused(text, &o, tag, offered);
 }
 
@@ -59,7 +58,6 @@ fn refused11(text: &str, tag: &str, offered: &[&str]) {
 /// * `readings` - The readings both are read with.
 fn same11(older: &str, newer: &str, readings: &[&str]) {
     let o = opts("--dump-model", readings);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(older, newer, &o);
 }
 
@@ -306,7 +304,6 @@ fn a_1_1_enumeration_alarm_of_no_value_is_refused_under_raw_value() {
         &packet("", &enum_type(r#" enumerationValue="ON""#), "", ""),
     );
     let o = opts("--dump-model", &["v11-enum-alarm:raw-value"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     let (status, _, err) = cli(&text, &o);
     assert_eq!(status, 1, "{err}");
     assert!(err.contains("doesn't give one label for it"), "{err}");
@@ -590,7 +587,6 @@ fn a_1_1_argument_assignment_is_refused_by_default() {
 #[test]
 fn a_1_1_argument_assignment_is_calibrated_under_engineering() {
     let o = opts("--dump-commands", &["v11-argument-value:engineering"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &doc(NS11, &commands("", "", ASSIGN, "")),
         &doc(NS13, &commands("", "", ASSIGN, "")),
@@ -625,7 +621,6 @@ fn a_1_1_consequence_level_is_refused_by_default() {
 #[test]
 fn a_1_1_consequence_level_none_is_normal_under_map_names() {
     let o = opts("--dump-commands", &["v11-consequence-level:map-names"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &doc(
             NS11,
@@ -648,7 +643,6 @@ fn a_1_1_consequence_level_none_is_normal_under_map_names() {
 fn a_1_1_consequence_level_watch_is_refused_under_map_names() {
     let d = significance("DefaultSignificance", "watch");
     let o = opts("--dump-commands", &["v11-consequence-level:map-names"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     let (status, _, err) = cli(&doc(NS11, &commands(&d, "", "", "")), &o);
     assert_eq!(status, 1, "{err}");
     assert!(err.contains("reads only none and critical"), "{err}");
@@ -668,7 +662,6 @@ const CONTEXTS: &str = r#"<ContextSignificanceList>
 fn a_1_1_context_significances_are_refused_by_default() {
     let readings = &["v11-consequence-level:map-names"];
     let o = opts("--dump-commands", readings);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     refused(
         &doc(NS11, &commands(CONTEXTS, "", "", "")),
         &o,
@@ -684,7 +677,6 @@ fn a_1_1_context_significances_take_the_first_under_first_match() {
         "v11-context-significance:first-match",
     ];
     let o = opts("--dump-commands", readings);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &doc(NS11, &commands(CONTEXTS, "", "", "")),
         &doc(NS13, &commands(CONTEXTS, "", "", "")),
@@ -709,7 +701,6 @@ fn a_1_1_complete_verifiers_of_base_and_derived_are_refused() {
 #[test]
 fn a_1_1_complete_verifier_of_the_derived_alone_reads() {
     let o = opts("--dump-commands", &[]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &doc(NS11, &commands("", COMPLETE, "", "")),
         &doc(NS13, &commands("", COMPLETE, "", "")),
@@ -742,7 +733,6 @@ fn a_1_1_fixed_value_without_a_size_is_refused_by_default() {
 #[test]
 fn a_1_1_fixed_value_without_a_size_has_4_bits_a_digit_under_hex_digits() {
     let o = opts("--dump-commands", &["v11-fixed-size:hex-digits"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &doc(NS11, &commands("", "", "", &fixed(""))),
         &doc(NS13, &commands("", "", "", &fixed(r#" sizeInBits="8""#))),
@@ -790,7 +780,6 @@ fn a_1_1_percent_complete_above_100_is_refused() {
 #[test]
 fn a_1_1_percent_complete_of_50_reads() {
     let o = opts("--dump-commands", &[]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &doc(NS11, &commands(&percent("50"), "", "", "")),
         &doc(NS13, &commands(&percent("50"), "", "", "")),
@@ -865,7 +854,6 @@ fn a_1_1_array_type_of_entries_that_differ_is_refused_under_sizes_from_entries()
          </ArrayParameterRefEntry></EntryList>",
     );
     let o = opts("--dump-model", &["v11-array-sizes:sizes-from-entries"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     let (status, _, err) = cli(&two, &o);
     assert_eq!(status, 1, "{err}");
     assert!(err.contains("give different sizes"), "{err}");
@@ -875,7 +863,6 @@ fn a_1_1_array_type_of_entries_that_differ_is_refused_under_sizes_from_entries()
 fn a_1_1_last_entry_for_an_array_instance_is_refused() {
     let text = array(NS11, r#" lastEntryForThisArrayInstance="true""#);
     let o = opts("--dump-model", &["v11-array-sizes:sizes-from-entries"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     refused(&text, &o, "v11-last-array-entry", &[]);
 }
 
@@ -1192,7 +1179,6 @@ fn a_1_1_update_trigger_fires_on_every_update_under_on_every_update() {
 fn a_1_1_trigger_rate_other_than_1_is_refused_by_default() {
     let a = custom("A", "", &on_update(r#" triggerRate="5""#));
     let o = opts("--dump-model", &["v11-update-trigger:on-every-update"]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     refused(
         &doc(NS11, &algorithms(&a)),
         &o,
@@ -1331,7 +1317,6 @@ fn ranged(ns: &str, ranges: &str) -> String {
 #[test]
 fn a_1_1_argument_valid_range_narrows_its_valid_range_set() {
     let o = opts("--dump-commands", &[]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &ranged(
             NS11,
@@ -1359,7 +1344,6 @@ fn a_1_1_argument_valid_ranges_with_no_value_in_common_are_refused() {
          <ValidRange minInclusive="30" maxInclusive="40"/></ValidRangeSet>"#,
     );
     let o = opts("--dump-commands", &[]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     let (status, _, err) = cli(&text, &o);
     assert_eq!(status, 1, "{err}");
     assert!(err.contains("no value lies in both"), "{err}");
@@ -1368,7 +1352,6 @@ fn a_1_1_argument_valid_ranges_with_no_value_in_common_are_refused() {
 #[test]
 fn a_1_1_argument_valid_range_alone_reads_as_a_set() {
     let o = opts("--dump-commands", &[]);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     same(
         &ranged(
             NS11,
@@ -1409,7 +1392,6 @@ fn a_1_1_prefixed_comparison_value_is_refused_by_default() {
         "non-abstract-base:derived",
     ];
     let o = opts("--dump-model", readings);
-    let o: Vec<&str> = o.iter().map(String::as_str).collect();
     refused(
         &restricted(NS11, "0x10"),
         &o,
