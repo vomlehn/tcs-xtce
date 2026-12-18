@@ -93,7 +93,7 @@ class PacketError(ValueError):
     Attributes:
         kind: The error's name.
         what: The names its message holds: a field, a container and a
-              criterion, or a field and its include condition.
+              criterion, or a field and why it is left out.
     """
 
     MESSAGES = _packet_messages()

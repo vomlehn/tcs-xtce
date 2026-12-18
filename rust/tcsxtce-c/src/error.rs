@@ -62,9 +62,10 @@ pub const XTCE_PK_AMBIGUOUS: c_int = 19;
 /// they give where they overlap, or in the values of a parameter they
 /// both hold.
 pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
-/// When encoding, a field has a value, but an include condition doesn't
-/// hold, so its entry is left out of the packet and the value would be
-/// lost (`--resolve-open excluded-value:runtime-error`).
+/// When encoding, a field has a value, but it is left out of the packet,
+/// as an include condition doesn't hold or another alternative was
+/// chosen, and the value would be lost (`--resolve-open
+/// excluded-value:runtime-error`).
 pub const XTCE_PK_EXCLUDED: c_int = 21;
 /// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
 /// is a percentage, as a sample it takes the percentage with is 0.
@@ -80,8 +81,8 @@ pub struct xtce_pk_error {
     pub code: c_int,
     /// The field or container involved, a string constant, or NULL.
     pub field: Name,
-    /// The criterion of a Mismatch or the condition of an Excluded, a
-    /// string constant, or NULL.
+    /// The criterion of a Mismatch or why an Excluded's field is left
+    /// out, a string constant, or NULL.
     pub detail: Name,
 }
 
@@ -130,7 +131,7 @@ fn c_name(s: &str, f: Name) -> Name {
 /// # Returns
 ///
 /// The code, the field or container the error names, and the criterion
-/// of a Mismatch or the condition of an Excluded.
+/// of a Mismatch or why an Excluded's field is left out.
 pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
     match *e {
         PacketError::Truncated { field } => (XTCE_PK_TRUNCATED, field, None),
@@ -386,8 +387,8 @@ pub fn xtce_pk_error_message(
 /// * `e`      - The error to fill in, or NULL to record nothing.
 /// * `code`   - The `XTCE_PK_*` error code.
 /// * `field`  - The field or container involved, a string constant.
-/// * `detail` - The criterion of a Mismatch or the condition of an
-///              Excluded, a string constant, or NULL.
+/// * `detail` - The criterion of a Mismatch or why an Excluded's field
+///              is left out, a string constant, or NULL.
 ///
 /// # Returns
 ///

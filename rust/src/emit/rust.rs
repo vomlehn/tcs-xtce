@@ -6968,9 +6968,24 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
             .collect();
+        let arm = c.choice.as_ref().filter(|a| a.checked);
+        let arm = arm.filter(|_| refuses_excluded(cx.m));
+        if let Some(a) = arm.filter(|a| a.index == 0) {
+            // The alternatives taken, for the check after the last.
+            self.e.line(
+                &format!("let mut {} = [false; {}];", a.taken(), a.count),
+                at.depth,
+            );
+        }
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
+        }
+        if let Some(a) = arm {
+            self.e.line(
+                &format!("{}[{}] = true;", a.taken(), a.index),
+                at.depth + 1,
+            );
         }
         if let Some(o) = o {
             self.e.line(
@@ -7017,6 +7032,46 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         if let Some(o) = o.filter(|o| o.last) {
             self.e
                 .line(&format!("w.seek({}, 0, {w})?;", o.far), at.depth);
+        }
+        let check =
+            c.choice.as_ref().and_then(|a| Some((a, a.check.as_ref()?)));
+        if let Some((a, k)) = check.filter(|_| refuses_excluded(cx.m)) {
+            // A value given that the group leaves out (undefined 97).
+            let (taken, why) = (a.taken(), a.why());
+            self.e.line(
+                &format!(
+                    "let {why} = {taken}.iter().position(|&t| t)\
+                     .unwrap_or({});",
+                    a.count
+                ),
+                at.depth,
+            );
+            self.e.line(&format!("let {why} = ["), at.depth);
+            for r in &k.reasons {
+                self.e.line(&format!("{},", rstr(r)), at.depth + 1);
+            }
+            self.e.line(&format!("][{why}];"), at.depth);
+            for (lc, holding) in &k.values {
+                let x = written_place(cx, n, lc, names, &self.copied);
+                let t: Vec<String> =
+                    holding.iter().map(|h| format!("{taken}[{h}]")).collect();
+                let t = if t.len() == 1 {
+                    format!("!{}", t[0])
+                } else {
+                    format!("!({})", t.join(" || "))
+                };
+                self.e
+                    .line(&format!("if {x}.is_some() && {t} {{"), at.depth);
+                self.e.line(
+                    &format!(
+                        "return Err(PacketError::Excluded {{ field: {}, \
+                         condition: {why} }});",
+                        rstr(&cx.local(lc).name)
+                    ),
+                    at.depth + 1,
+                );
+                self.e.line("}", at.depth);
+            }
         }
     }
 

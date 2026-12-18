@@ -505,10 +505,13 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
-                    // A value's name is `field: condition`.
-                    (PacketError::Excluded { .. }, Some((n, t))) => {
-                        crate::packet::write_error_message("Excluded", n, t, f)
-                            .unwrap_or(Ok(()))
+                    // Why the value is left out is a name of its own.
+                    (PacketError::Excluded { .. }, _) => {
+                        let why = self.plan.name(c.detail);
+                        crate::packet::write_error_message(
+                            "Excluded", name, why, f,
+                        )
+                        .unwrap_or(Ok(()))
                     }
                     // The message names the value itself.
                     (PacketError::PercentOfZero { .. }, _) => {
@@ -3382,6 +3385,7 @@ impl Mission {
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
         ws.given.fill(false);
+        ws.slot.fill(usize::MAX);
         for (_, l) in &n.get(self.plan.recs()).fields {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
@@ -3397,6 +3401,7 @@ impl Mission {
             let Some((first, count)) = self.slot_run(l) else {
                 continue;
             };
+            ws.slot[l.id as usize] = first;
             let mut x = ws.vals.take(l.id);
             let mut at = first;
             match gather(vt, &mut x, values, &mut at) {
@@ -3414,6 +3419,7 @@ impl Mission {
                     return Err(RunError::Packet(CodecError {
                         error: PacketError::BadSize { field: "field" },
                         field: self.plan.name_id(&l.name),
+                        detail: interp::NO_DETAIL,
                     }));
                 }
             }
