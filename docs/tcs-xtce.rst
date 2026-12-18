@@ -9312,7 +9312,11 @@ Alarms, algorithms and names
     parameters: with ``useCalibratedValue="false"``, a comparison reads
     the raw value (see Criteria under `Supported XTCE`_);
     ``--resolve-open argument-calibrated:flag-inverted`` reverses it for
-    arguments, as the Element Description does.
+    arguments, as the Element Description does. Under ``flag-inverted``
+    a comparison without ``useCalibratedValue="false"`` takes its value
+    as the argument's raw value, so a value an enumeration's raw value
+    can't be, such as the label ``ON``, is refused when the document is
+    read; the label's integer value is taken instead.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-calibrated:reject``); the reading
@@ -9988,7 +9992,9 @@ The issues, each with its resolutions, the default first:
      - A comparison reads an argument's calibrated value with
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
-       Parameters, and an algorithm's inputs, are read as before.
+       Parameters, and an algorithm's inputs, are read as before. A
+       comparison on an enumeration argument whose value is a label, such
+       as ``ON``, is refused when read, as the raw value is an integer.
    * - ``argument-no-value``
      - ``reject``
      - A concrete meta-command that sends an argument with no starting

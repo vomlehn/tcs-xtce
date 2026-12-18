@@ -9328,7 +9328,11 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">vali
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
 the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:flag-inverted</span></tt> reverses it for
-arguments, as the Element Description does.</p>
+arguments, as the Element Description does. Under <tt class="docutils literal"><span class="pre">flag-inverted</span></tt>
+a comparison without <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> takes its value
+as the argument's raw value, so a value an enumeration's raw value
+can't be, such as the label <tt class="docutils literal">ON</tt>, is refused when the document is
+read; the label's integer value is taken instead.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-parameter</span></tt>, which
@@ -9821,7 +9825,9 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>A comparison reads an argument's calibrated value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
-Parameters, and an algorithm's inputs, are read as before.</td>
+Parameters, and an algorithm's inputs, are read as before. A
+comparison on an enumeration argument whose value is a label, such
+as <tt class="docutils literal">ON</tt>, is refused when read, as the raw value is an integer.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">argument-no-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
