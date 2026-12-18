@@ -33,7 +33,8 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 2] = ["excluded-value", "spline-outside"];
+pub const NO_REJECT: [&str; 3] =
+    ["excluded-value", "missing-terminator", "spline-outside"];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -59,12 +60,13 @@ const fn issue(
 }
 
 /// Makes an issue that tcs-xtce has had since major version 0, whose
-/// default is now `reject` but was another resolution before.
+/// default is now `reject`, or `runtime-error` for one of [`NO_REJECT`],
+/// but was another resolution before.
 ///
 /// # Arguments
 ///
 /// * `tag`         - The issue's tag.
-/// * `resolutions` - Its resolutions, the default, `reject`, first.
+/// * `resolutions` - Its resolutions, the default first.
 /// * `versions`    - The resolution every tcs-xtce before 1.0 took by
 ///                   default, the one `tcsxtce-0` gives.
 ///
@@ -86,7 +88,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 184] = [
+pub const ISSUES: [Issue; 185] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -653,6 +655,17 @@ pub const ISSUES: [Issue; 184] = [
         "min-conformance",
         &["reject", "one", "min-violations"],
         &["one"],
+    ),
+    // A terminated string whose size another value gives, by a
+    // DynamicValue or a DiscreteLookupList, with no terminator within
+    // that size (undefined 102): refused at run time, in decoding and in
+    // encoding a value that leaves no room for one, or the string taken
+    // to the end of the size, as tcs-xtce 0 read it. No reject: only a
+    // packet or value without the terminator relies on the point.
+    was(
+        "missing-terminator",
+        &["runtime-error", "fill-allocation"],
+        &["fill-allocation"],
     ),
     // Fields of different bitOrder that may share a byte (undefined 2):
     // refused, or the byte's bits numbered one way for all of them, as
@@ -2062,7 +2075,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 90] = [
+    const OLD_DEFAULTS: [(&str, &str); 91] = [
         ("absent-compare", "absent-lowest"),
         ("absolute-path", "root-named"),
         ("alarm-bounds", "bound-in-alarm"),
@@ -2120,6 +2133,7 @@ mod tests {
         ("message-container", "with-base"),
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
+        ("missing-terminator", "fill-allocation"),
         ("mixed-bit-order", "share-octet"),
         ("modulo-sign", "floored"),
         ("multi-range-outside", "watch"),
