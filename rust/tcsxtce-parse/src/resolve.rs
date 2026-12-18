@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 183] = [
+pub const ISSUES: [Issue; 184] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -96,6 +96,15 @@ pub const ISSUES: [Issue; 183] = [
         "absent-compare",
         &["reject", "absent-lowest", "false"],
         &["absent-lowest"],
+    ),
+    // Where an absolute path starts (undefined 101): refused where it
+    // names something, as the readings never name the same thing; its
+    // first name a root's, as tcs-xtce 0 read it; or that of a
+    // SpaceSystem within the root of the reference's own tree.
+    was(
+        "absolute-path",
+        &["reject", "root-named", "root-implied"],
+        &["root-named"],
     ),
     // An abstract container or meta-command packed or unpacked as a packet
     // of its own (contradictory 61): refused at run time, as tcs-xtce 0
@@ -178,10 +187,14 @@ pub const ISSUES: [Issue; 183] = [
     ),
     issue("algorithm-scope", &["reject", "mission", "space-system"]),
     issue("alias-refs", &["reject", "namespace"]),
+    // useCalibratedValue on an argument's comparison (contradictory 38):
+    // refused where its raw and calibrated values differ; read as for a
+    // parameter, as the schema says and tcs-xtce 0 read it; or reversed
+    // for command arguments, as the Element Description says.
     was(
         "argument-calibrated",
-        &["reject", "as-parameter", "flag-inverted"],
-        &["as-parameter"],
+        &["reject", "as-telemetry", "reversed-for-commands"],
+        &["as-telemetry"],
     ),
     // An argument a concrete meta-command sends that has no initialValue and
     // that no assignment fixes (undefined 37): refused, or sent as zero (or
@@ -701,9 +714,15 @@ pub const ISSUES: [Issue; 183] = [
         &["overwrite"],
     ),
     // A ParameterSet's ParameterRef, which includes a parameter defined
-    // in another SpaceSystem (undefined 69): refused, or the parameter
-    // found under its own name in the ParameterRef's SpaceSystem too.
-    issue("parameter-set-ref", &["reject", "alias"]),
+    // in another SpaceSystem (undefined 69): refused where a name finds a
+    // parameter only by way of one; the parameter found under its own
+    // name in the ParameterRef's SpaceSystem too; or no effect on names,
+    // as tcs-xtce 0, which skipped one, read it.
+    was(
+        "parameter-set-ref",
+        &["reject", "also-here", "ignore"],
+        &["ignore"],
+    ),
     // How a meta-command's parameters to set combine with its base's
     // (contradictory 75): refused where both give some, or as the
     // specification or the Element Description says.
@@ -2033,8 +2052,9 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 88] = [
+    const OLD_DEFAULTS: [(&str, &str); 90] = [
         ("absent-compare", "absent-lowest"),
+        ("absolute-path", "root-named"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),
@@ -2045,7 +2065,7 @@ mod tests {
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
         ("algorithm-output-value", "engineering"),
-        ("argument-calibrated", "as-parameter"),
+        ("argument-calibrated", "as-telemetry"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("base-assignments", "optional"),
@@ -2097,6 +2117,7 @@ mod tests {
         ("name-scope", "upward"),
         ("non-abstract-base", "derived"),
         ("overlap", "overwrite"),
+        ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),

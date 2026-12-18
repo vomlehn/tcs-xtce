@@ -1002,7 +1002,11 @@ is one such mission):</p>
 </pre>
 <ul class="simple">
 <li>An absolute reference, such as <tt class="docutils literal"><span class="pre">/PUS/pus-tm</span></tt>, starts with the name of a
-document's root SpaceSystem.</li>
+document's root SpaceSystem under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">absolute-path:root-named</span></tt>. XTCE doesn't say whether the first name is
+instead that of a SpaceSystem within the root (<a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>), so
+tcs-xtce refuses an absolute path by default; give
+<tt class="docutils literal"><span class="pre">absolute-path:root-named</span></tt> for this example.</li>
 <li>A relative path, such as <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>, names what it
 points to from the SpaceSystem it appears in. Yamcs also looks one
 that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>,
@@ -7581,20 +7585,36 @@ gave it, is an issue in the document. A raw value, under
 </ol>
 <ol class="arabic simple" start="69">
 <li><p id="reading-undefined-69"><strong>What a ParameterSet's ParameterRef includes</strong> (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).
-tcs-xtce rejects a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt>, in telemetry
-or in commanding. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:alias</span></tt> gives the
-parameter it names a second name, its own, in the SpaceSystem that
-holds the <tt class="docutils literal">ParameterRef</tt>: a reference there, or from a SpaceSystem
-within it, finds the parameter as it would one declared there, by the
-same rules (see <a class="reference internal" href="#reading-contradictory-29">reading-contradictory-29</a>). It is the same
-parameter, compiled once, where it is defined, not a copy. The
-reference is resolved as any parameter reference is; the name must be
-free there, so a parameter declared there or another <tt class="docutils literal">ParameterRef</tt>
-with the same name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is
-followed to the parameter at the end of the chain, and a chain that
-loops is refused, naming each link. One that names the parameter
-through an alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>)
-is not implemented, as its name isn't known until it is resolved.</p>
+By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:reject</span></tt>, tcs-xtce
+refuses as unsupported a reference, in telemetry or in commanding,
+that would find a parameter only by way of a <tt class="docutils literal">ParameterSet</tt>'s
+<tt class="docutils literal">ParameterRef</tt>, and a <tt class="docutils literal">ParameterRef</tt> that would give a
+SpaceSystem a name a parameter declared there, or another
+<tt class="docutils literal">ParameterRef</tt>, has already, as only there do the readings differ;
+a <tt class="docutils literal">ParameterRef</tt> that no name finds a parameter through is taken.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:also-here</span></tt> gives the parameter it
+names a second name, its own, in the SpaceSystem that holds the
+<tt class="docutils literal">ParameterRef</tt>: a reference there, or from a SpaceSystem within it,
+finds the parameter as it would one declared there, by the same rules
+(see <a class="reference internal" href="#reading-contradictory-29">reading-contradictory-29</a>). It is the same parameter, compiled
+once, where it is defined, not a copy. The reference is resolved as
+any parameter reference is; the name must be free there, so a
+parameter declared there or another <tt class="docutils literal">ParameterRef</tt> with the same
+name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is followed to
+the parameter at the end of the chain, and a chain that loops is
+refused, naming each link. One that names the parameter through an
+alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>) is not
+implemented, as its name isn't known until it is resolved. The
+Element Description says a SpaceSystem holding a <tt class="docutils literal">MetaCommandRef</tt>
+&quot;acts as if&quot; the meta-command were its own (660.1-G-2, 4.4.5.4.2, p.
+4-180), which this reading carries over to a <tt class="docutils literal">ParameterRef</tt> by
+analogy only. Under <tt class="docutils literal"><span class="pre">parameter-set-ref:ignore</span></tt> a <tt class="docutils literal">ParameterRef</tt>
+has no effect on names: its reference must name a parameter, and the
+parameter is found only by its own path. tcs-xtce 0 skipped a
+<tt class="docutils literal">ParameterRef</tt>, which <tt class="docutils literal"><span class="pre">parameter-set-ref:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> read as <tt class="docutils literal">ignore</tt>. The run-time codec's lookups by
+name (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) find a parameter by its own
+path only, under every reading.</p>
 </li>
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). By default tcs-xtce rejects as unsupported a
@@ -7799,6 +7819,35 @@ must say how a calibrated integer type rounds, even under
 <p>A boolean's output is true for any value but 0 under either reading,
 and a value held as text is the same number under both, so neither
 is refused.</p>
+</li>
+<li><p id="reading-undefined-101"><strong>The first name of an absolute path</strong> (<a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>). By
+default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absolute-path:reject</span></tt>, tcs-xtce refuses as
+unsupported an absolute path, one that starts with <tt class="docutils literal">/</tt>, that names
+something under either reading below, naming what it is under each
+and suggesting a relative path, which <tt class="docutils literal">..</tt> takes up the tree, in
+its place. The two readings never name the same thing, so every
+absolute path that names something is refused; one that names
+nothing under either is an unresolved reference, an issue in the
+document. Under <tt class="docutils literal"><span class="pre">absolute-path:root-named</span></tt> the first name after
+<tt class="docutils literal">/</tt> is the name of a root SpaceSystem, the top element of one of
+the documents read, so that <tt class="docutils literal">/Sat/Bus/Voltage</tt>, written anywhere in
+any of them, is <tt class="docutils literal">Voltage</tt> in <tt class="docutils literal">Bus</tt> in the root <tt class="docutils literal">Sat</tt>; this lets
+one document name what another defines (see <a class="reference internal" href="#missions-in-several-documents">Missions in several
+documents</a>).
+tcs-xtce 0 read it so, which <tt class="docutils literal"><span class="pre">absolute-path:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under <tt class="docutils literal"><span class="pre">absolute-path:root-implied</span></tt>,
+<tt class="docutils literal">/</tt> stands for the root of the document the reference is in, as
+<tt class="docutils literal">/</tt> stands for the top directory of a Unix file system, and the
+first name is that of a SpaceSystem within it: written in a document
+whose root is <tt class="docutils literal">Sat</tt>, <tt class="docutils literal">/Bus/Voltage</tt> is <tt class="docutils literal">Voltage</tt> in <tt class="docutils literal">Bus</tt> in
+<tt class="docutils literal">Sat</tt>. An absolute path can then name nothing in another document;
+a relative path can, climbing above its root with <tt class="docutils literal">..</tt>, such as
+<tt class="docutils literal"><span class="pre">../PUS/pus-tm</span></tt> written in the root <tt class="docutils literal">PUS17</tt>. The run-time
+codec's lookups by path (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) take an
+absolute path as tcs-xtce writes a qualified name, the root's name
+first, under every reading: it is the interface's own form, not a
+reference in a document. The editor, tcs-xtcee, finds references by
+the reading it is given, as the parser does.</p>
 </li>
 </ol>
 </div>
@@ -8619,7 +8668,7 @@ and Initial values under <a class="reference internal" href="#supported-xtce">Su
 a document against the XTCE 1.3 schema, and refuses these examples.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="47">
+<ol class="arabic" start="47">
 <li><p id="reading-contradictory-47"><strong>The names of the integer encodings</strong> (<a class="reference external" href="xtce-issues.html#contradictory-47">contradictory 47</a>).
 tcs-xtce reads the XTCE 1.2 and 1.3 schemas' names, <tt class="docutils literal">unsigned</tt>,
 <tt class="docutils literal">twosComplement</tt>, <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and
@@ -8629,6 +8678,14 @@ editor, tcs-xtcee, writes XTCE 1.1's <tt class="docutils literal">twosCompliment
 it converts a document from XTCE 1.1, and back when it converts one to
 XTCE 1.1 (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">Converting between versions</a> in the tcs-xtcee
 manual).</p>
+<p>tcs-xtce refuses the other spellings -- the Element Description's
+<tt class="docutils literal">signedMagnitude</tt> (Tables 4-6 and 4-15) and <tt class="docutils literal">signed</tt> (Table
+4-18), and XTCE 1.1's <tt class="docutils literal">twosCompliment</tt> and <tt class="docutils literal">onesCompliment</tt> --
+as its check against the schema does, as an issue in the document,
+saying where each comes from and what the schema calls it. Refusal is
+the only choice, as no reading is reasonable: reading one as a schema
+name would accept a document that every XTCE schema refuses, and so
+contradict the schema, which tcs-xtce never does.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="49">
@@ -9356,11 +9413,12 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">vali
 (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). tcs-xtce takes command arguments as it takes
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
 the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:flag-inverted</span></tt> reverses it for
-arguments, as the Element Description does.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reversed-for-commands</span></tt> reverses
+it for arguments, as the Element Description does (660.1-G-2,
+3.4.3.2.6 b).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-parameter</span></tt>, which
+above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-telemetry</span></tt>, which
 <tt class="docutils literal"><span class="pre">argument-calibrated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
@@ -9605,6 +9663,26 @@ Source: tcs-xtce's own.</td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">absolute-path</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An absolute path that names something is refused as unsupported,
+as XTCE doesn't say whether its first name is a root SpaceSystem's
+or one's within the root, and the two never name the same thing
+(<a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">root-named</span></tt></td>
+<td>The first name after <tt class="docutils literal">/</tt> is the name of a root SpaceSystem, the
+top element of one of the documents read. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">root-implied</span></tt></td>
+<td><tt class="docutils literal">/</tt> is the root of the document the reference is in, and the
+first name after it is a SpaceSystem's within that root, as <tt class="docutils literal">/</tt>
+is the top directory of a Unix file system. Source: the Element
+Description's &quot;Unix-like&quot; paths (3.3.3.1).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">abstract-packet</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An abstract container or meta-command is no packet: the generated
@@ -9839,14 +9917,14 @@ calibrator, an enumeration, a boolean held as text, a time -- is
 rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">as-parameter</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">as-telemetry</span></tt></td>
 <td>A comparison reads an argument's raw value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise, as for
 a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">flag-inverted</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">reversed-for-commands</span></tt></td>
 <td>A comparison reads an argument's calibrated value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
@@ -11327,14 +11405,23 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-set-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> is rejected, as XTCE doesn't
-say how a name finds the parameter it includes (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).</td>
+<td>A reference that would find a parameter only by way of a
+<tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt>, or a <tt class="docutils literal">ParameterRef</tt> whose
+name is had already in its SpaceSystem, is refused as unsupported,
+as XTCE doesn't say how a name finds the parameter it includes
+(<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">alias</tt></td>
+<td><tt class="docutils literal"><span class="pre">also-here</span></tt></td>
 <td>The parameter is found under its own name in the <tt class="docutils literal">ParameterRef</tt>'s
 SpaceSystem too, as one declared there would be; it stays one
-parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>).</td>
+parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>). Source, by analogy: the
+Element Description's <tt class="docutils literal">MetaCommandRef</tt>, 4.4.5.4.2.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>A <tt class="docutils literal">ParameterRef</tt> has no effect on names; its reference must name
+a parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

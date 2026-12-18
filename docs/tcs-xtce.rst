@@ -571,7 +571,11 @@ is one such mission):
        <ParameterRefEntry parameterRef="..."/> <!-- of type /dt/uint16 -->
 
 * An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
-  document's root SpaceSystem.
+  document's root SpaceSystem under ``--resolve-open
+  absolute-path:root-named``. XTCE doesn't say whether the first name is
+  instead that of a SpaceSystem within the root (`undefined 101`_), so
+  tcs-xtce refuses an absolute path by default; give
+  ``absolute-path:root-named`` for this example.
 * A relative path, such as ``../cfs-ccsds/cfs-cmd``, names what it
   points to from the SpaceSystem it appears in. Yamcs also looks one
   that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
@@ -7421,20 +7425,36 @@ Alarms, algorithms and names
 69. .. _reading-undefined-69:
 
     **What a ParameterSet's ParameterRef includes** (`undefined 69`_).
-    tcs-xtce rejects a ``ParameterSet``'s ``ParameterRef``, in telemetry
-    or in commanding. ``--resolve-open parameter-set-ref:alias`` gives the
-    parameter it names a second name, its own, in the SpaceSystem that
-    holds the ``ParameterRef``: a reference there, or from a SpaceSystem
-    within it, finds the parameter as it would one declared there, by the
-    same rules (see `reading-contradictory-29`_). It is the same
-    parameter, compiled once, where it is defined, not a copy. The
-    reference is resolved as any parameter reference is; the name must be
-    free there, so a parameter declared there or another ``ParameterRef``
-    with the same name is an issue; a ``ParameterRef`` naming another is
-    followed to the parameter at the end of the chain, and a chain that
-    loops is refused, naming each link. One that names the parameter
-    through an alias's namespace (``--resolve-open alias-refs:namespace``)
-    is not implemented, as its name isn't known until it is resolved.
+    By default, ``--resolve-open parameter-set-ref:reject``, tcs-xtce
+    refuses as unsupported a reference, in telemetry or in commanding,
+    that would find a parameter only by way of a ``ParameterSet``'s
+    ``ParameterRef``, and a ``ParameterRef`` that would give a
+    SpaceSystem a name a parameter declared there, or another
+    ``ParameterRef``, has already, as only there do the readings differ;
+    a ``ParameterRef`` that no name finds a parameter through is taken.
+    ``--resolve-open parameter-set-ref:also-here`` gives the parameter it
+    names a second name, its own, in the SpaceSystem that holds the
+    ``ParameterRef``: a reference there, or from a SpaceSystem within it,
+    finds the parameter as it would one declared there, by the same rules
+    (see `reading-contradictory-29`_). It is the same parameter, compiled
+    once, where it is defined, not a copy. The reference is resolved as
+    any parameter reference is; the name must be free there, so a
+    parameter declared there or another ``ParameterRef`` with the same
+    name is an issue; a ``ParameterRef`` naming another is followed to
+    the parameter at the end of the chain, and a chain that loops is
+    refused, naming each link. One that names the parameter through an
+    alias's namespace (``--resolve-open alias-refs:namespace``) is not
+    implemented, as its name isn't known until it is resolved. The
+    Element Description says a SpaceSystem holding a ``MetaCommandRef``
+    "acts as if" the meta-command were its own (660.1-G-2, 4.4.5.4.2, p.
+    4-180), which this reading carries over to a ``ParameterRef`` by
+    analogy only. Under ``parameter-set-ref:ignore`` a ``ParameterRef``
+    has no effect on names: its reference must name a parameter, and the
+    parameter is found only by its own path. tcs-xtce 0 skipped a
+    ``ParameterRef``, which ``parameter-set-ref:tcsxtce-0`` and
+    ``all:tcsxtce-0`` read as ``ignore``. The run-time codec's lookups by
+    name (``Mission::parameter`` and the like) find a parameter by its own
+    path only, under every reading.
 70. .. _reading-undefined-70:
 
     **A SpaceSystem's alias as a step of a reference path**
@@ -7653,6 +7673,37 @@ Alarms, algorithms and names
      A boolean's output is true for any value but 0 under either reading,
      and a value held as text is the same number under both, so neither
      is refused.
+
+101. .. _reading-undefined-101:
+
+     **The first name of an absolute path** (`undefined 101`_). By
+     default, ``--resolve-open absolute-path:reject``, tcs-xtce refuses as
+     unsupported an absolute path, one that starts with ``/``, that names
+     something under either reading below, naming what it is under each
+     and suggesting a relative path, which ``..`` takes up the tree, in
+     its place. The two readings never name the same thing, so every
+     absolute path that names something is refused; one that names
+     nothing under either is an unresolved reference, an issue in the
+     document. Under ``absolute-path:root-named`` the first name after
+     ``/`` is the name of a root SpaceSystem, the top element of one of
+     the documents read, so that ``/Sat/Bus/Voltage``, written anywhere in
+     any of them, is ``Voltage`` in ``Bus`` in the root ``Sat``; this lets
+     one document name what another defines (see `Missions in several
+     documents`_).
+     tcs-xtce 0 read it so, which ``absolute-path:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give too. Under ``absolute-path:root-implied``,
+     ``/`` stands for the root of the document the reference is in, as
+     ``/`` stands for the top directory of a Unix file system, and the
+     first name is that of a SpaceSystem within it: written in a document
+     whose root is ``Sat``, ``/Bus/Voltage`` is ``Voltage`` in ``Bus`` in
+     ``Sat``. An absolute path can then name nothing in another document;
+     a relative path can, climbing above its root with ``..``, such as
+     ``../PUS/pus-tm`` written in the root ``PUS17``. The run-time
+     codec's lookups by path (``Mission::parameter`` and the like) take an
+     absolute path as tcs-xtce writes a qualified name, the root's name
+     first, under every reading: it is the interface's own form, not a
+     reference in a document. The editor, tcs-xtcee, finds references by
+     the reading it is given, as the parser does.
 
 Incomplete
 ----------
@@ -8545,6 +8596,15 @@ Types and encodings
     <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
     manual).
 
+    tcs-xtce refuses the other spellings -- the Element Description's
+    ``signedMagnitude`` (Tables 4-6 and 4-15) and ``signed`` (Table
+    4-18), and XTCE 1.1's ``twosCompliment`` and ``onesCompliment`` --
+    as its check against the schema does, as an issue in the document,
+    saying where each comes from and what the schema calls it. Refusal is
+    the only choice, as no reading is reasonable: reading one as a schema
+    name would accept a document that every XTCE schema refuses, and so
+    contradict the schema, which tcs-xtce never does.
+
 49. .. _reading-contradictory-49:
 
     **Who maps an enumeration's values to labels**
@@ -9341,12 +9401,13 @@ Alarms, algorithms and names
     (`contradictory 38`_). tcs-xtce takes command arguments as it takes
     parameters: with ``useCalibratedValue="false"``, a comparison reads
     the raw value (see Criteria under `Supported XTCE`_);
-    ``--resolve-open argument-calibrated:flag-inverted`` reverses it for
-    arguments, as the Element Description does.
+    ``--resolve-open argument-calibrated:reversed-for-commands`` reverses
+    it for arguments, as the Element Description does (660.1-G-2,
+    3.4.3.2.6 b).
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-calibrated:reject``); the reading
-    above is ``argument-calibrated:as-parameter``, which
+    above is ``argument-calibrated:as-telemetry``, which
     ``argument-calibrated:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 46. .. _reading-contradictory-46:
@@ -9587,6 +9648,7 @@ Alarms, algorithms and names
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _undefined 100: xtce-issues.html#undefined-100
+.. _undefined 101: xtce-issues.html#undefined-101
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9812,6 +9874,23 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``absolute-path``
+     - ``reject``
+     - An absolute path that names something is refused as unsupported,
+       as XTCE doesn't say whether its first name is a root SpaceSystem's
+       or one's within the root, and the two never name the same thing
+       (`undefined 101`_).
+   * -
+     - ``root-named``
+     - The first name after ``/`` is the name of a root SpaceSystem, the
+       top element of one of the documents read. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``root-implied``
+     - ``/`` is the root of the document the reference is in, and the
+       first name after it is a SpaceSystem's within that root, as ``/``
+       is the top directory of a Unix file system. Source: the Element
+       Description's "Unix-like" paths (3.3.3.1).
    * - ``abstract-packet``
      - ``reject``
      - An abstract container or meta-command is no packet: the generated
@@ -10009,13 +10088,13 @@ The issues, each with its resolutions, the default first:
        calibrator, an enumeration, a boolean held as text, a time -- is
        rejected.
    * -
-     - ``as-parameter``
+     - ``as-telemetry``
      - A comparison reads an argument's raw value with
        ``useCalibratedValue="false"`` and its calibrated value otherwise, as for
        a parameter, as the schema says (`contradictory 38`_). It was the default
        before 1.0; ``tcsxtce-0`` takes it.
    * -
-     - ``flag-inverted``
+     - ``reversed-for-commands``
      - A comparison reads an argument's calibrated value with
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
@@ -11266,13 +11345,21 @@ The issues, each with its resolutions, the default first:
        ``BadPosition``.
    * - ``parameter-set-ref``
      - ``reject``
-     - A ``ParameterSet``'s ``ParameterRef`` is rejected, as XTCE doesn't
-       say how a name finds the parameter it includes (`undefined 69`_).
+     - A reference that would find a parameter only by way of a
+       ``ParameterSet``'s ``ParameterRef``, or a ``ParameterRef`` whose
+       name is had already in its SpaceSystem, is refused as unsupported,
+       as XTCE doesn't say how a name finds the parameter it includes
+       (`undefined 69`_).
    * -
-     - ``alias``
+     - ``also-here``
      - The parameter is found under its own name in the ``ParameterRef``'s
        SpaceSystem too, as one declared there would be; it stays one
-       parameter (see `reading-undefined-69`_).
+       parameter (see `reading-undefined-69`_). Source, by analogy: the
+       Element Description's ``MetaCommandRef``, 4.4.5.4.2.
+   * -
+     - ``ignore``
+     - A ``ParameterRef`` has no effect on names; its reference must name
+       a parameter. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``parameter-to-set-inheritance``
      - ``reject``
      - A meta-command that gives parameters to set, and whose base
