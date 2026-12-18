@@ -1,0 +1,664 @@
+//! Containers put back together from their segments. When the
+//! ContainerSegmentRefEntry segments of one entry list hold the whole of
+//! a container of fixed size, the container is compiled, and each of its
+//! fields is placed in the segment that holds its bits: whole, or, for a
+//! field split between segments, as the segments of a value, assembled
+//! as a parameter's segments are. Segments that hold only part of their
+//! container stay fields of their own, holding their bits as they are.
+
+use std::collections::{HashMap, HashSet};
+
+use super::containers::{SegRef, Segs};
+use super::layout::{fixed_bits, static_end};
+use super::types::IntValue;
+use super::Compiler;
+use crate::dump::{Mut, Shared};
+use crate::model::{
+    copy_parts, invalid, unsupported, Count, Encoding, Item, Key, Local, Pad,
+    Result, Segment, Value,
+};
+
+/// The items planned for the segments of a container that an entry list
+/// holds the whole of.
+pub struct Planned {
+    /// The items in place of each of its segments, in packet order.
+    pieces: Vec<Vec<Item>>,
+    /// How many of them have been placed so far.
+    placed: usize,
+}
+
+/// One segment of a container in an entry list.
+struct Piece {
+    /// Its bits, its entry's sizeInBits.
+    bits: i64,
+    /// Where it is among the container's segments: its order attribute
+    /// and which repeat of its entry it is, from 0, ranked as
+    /// `--resolve-open segment-repeat-order` says; `None` without an order
+    /// attribute.
+    rank: Option<(i64, i64)>,
+}
+
+/// A field of a container assembled from its segments.
+struct Field {
+    /// Where it starts, in bits from the container's start.
+    at: i64,
+    /// The bits it takes.
+    bits: i64,
+    /// Its item: a Value, a Pad or a Fixed.
+    item: Item,
+}
+
+/// What compiles the container a segment entry is a segment of, as the
+/// entry list's kind includes containers: its items, starting with the
+/// Mark at its start. Its arguments are the compiler, the entry and the
+/// values read so far, which grow.
+pub type IncludeFn<'f, 'a> = dyn FnMut(
+        &mut Compiler<'a>,
+        SegRef<'a>,
+        &mut Vec<Shared<Local>>,
+    ) -> Result<Vec<Item>>
+    + 'f;
+
+/// Describes an item a container assembled from its segments can't hold,
+/// for a refusal.
+///
+/// # Arguments
+///
+/// * `it`   - The item.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// What it is, in words a reader of the XTCE document knows.
+fn unplaceable(it: &Item, recs: &crate::model::Records) -> String {
+    match it {
+        Item::Value(v) => {
+            let l = v.local.get(recs);
+            if l.optional {
+                format!("parameter {}, which is there only sometimes", l.name)
+            } else {
+                format!("parameter {}, whose size varies", l.name)
+            }
+        }
+        Item::Segment(g) => format!(
+            "parameter {} split into segments of its own",
+            g.get(recs).local.get(recs).name
+        ),
+        Item::Seek(_) | Item::EndSeek(_) | Item::NextSeek(_) => {
+            "an entry placed with LocationInContainerInBits".into()
+        }
+        Item::TailSeek(_) | Item::TailPad(_) => {
+            "an entry placed from the end of the container".into()
+        }
+        Item::Cond(_) => {
+            "an entry with an IncludeCondition, or the containers derived \
+             from an abstract one"
+                .into()
+        }
+        Item::Verify(_) | Item::Mark(_) => "ErrorDetectCorrect checks".into(),
+        Item::Transform(_) => "transform algorithms".into(),
+        Item::Fill(_) => "a SizeInBits whose size varies".into(),
+        Item::Fixed(_) => "a FixedValueEntry repeated as a value says".into(),
+        Item::Pad(_) | Item::Require(_) => "padding".into(),
+    }
+}
+
+impl<'a> Compiler<'a> {
+    /// Plans how the containers whose ContainerSegmentRefEntry segments
+    /// an entry list holds are put back together. A container of fixed
+    /// size whose segments here add up to exactly its size is assembled
+    /// from them: its segments hold its bits in the order their `order`
+    /// attributes give (all or none of them must have one), or else in
+    /// the order they come, the first from its start, as the schema's
+    /// annotation of ContainerSegmentRefEntryType says ("the first part of
+    /// a container is first"). Then both readings of ambiguous 20, the
+    /// segments laid from the container's start or counted back from its
+    /// end, agree. Segments that add up to less than their container are
+    /// fields of their own, as the rest of it is elsewhere.
+    ///
+    /// # Arguments
+    ///
+    /// * `entries` - The entry list's ContainerSegmentRefEntry entries, in
+    ///               order, each with whether it has an IncludeCondition.
+    /// * `path`    - The key of the SpaceSystem the entry list is in.
+    /// * `scope`   - The values read before the entry list.
+    /// * `where_`  - What the entry list is in, for error messages.
+    /// * `segs`    - The entry list's segments; gains the plans.
+    /// * `include` - Compiles the container a segment entry is of.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for segments of a container whose size varies, that
+    /// are repeated as a value says, or that add up to at least their
+    /// container but can't be put together into it: with an
+    /// IncludeCondition, more bits than the container (ambiguous 20), or
+    /// a container with an entry a segment can't hold; Invalid, for
+    /// orders missing or given twice; as `include` does.
+    pub fn plan_container_segments(
+        &mut self,
+        entries: &[(SegRef<'a>, bool)],
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        segs: &mut Segs,
+        include: &mut IncludeFn<'_, 'a>,
+    ) -> Result<()> {
+        // The containers, in the order first seen, with their entries.
+        let mut groups: Vec<(String, Vec<(SegRef<'a>, bool)>)> = Vec::new();
+        for (e, cond) in entries {
+            let r = self.segment_ref(*e, path)?;
+            match groups.iter_mut().find(|g| g.0 == r) {
+                Some(g) => g.1.push((*e, *cond)),
+                None => groups.push((r, vec![(*e, *cond)])),
+            }
+        }
+        for (r, group) in groups {
+            if let Some(p) =
+                self.plan_container(&r, &group, path, scope, where_, include)?
+            {
+                segs.planned.insert(r, p);
+            }
+        }
+        Ok(())
+    }
+
+    /// Plans how one container is put back together from its segments in
+    /// an entry list, as [`Compiler::plan_container_segments`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The container's qualified name.
+    /// * `group`   - Its segment entries, in order, each with whether it
+    ///               has an IncludeCondition.
+    /// * `path`    - The key of the SpaceSystem the entry list is in.
+    /// * `scope`   - The values read before the entry list.
+    /// * `where_`  - What the entry list is in, for error messages.
+    /// * `include` - Compiles the container.
+    ///
+    /// # Returns
+    ///
+    /// The plan, or `None` when the segments hold only part of it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::plan_container_segments`].
+    fn plan_container(
+        &mut self,
+        r: &str,
+        group: &[(SegRef<'a>, bool)],
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        include: &mut IncludeFn<'_, 'a>,
+    ) -> Result<Option<Planned>> {
+        let same = self.resolve.is("segment-repeat-order", "same");
+        let mut pieces: Vec<Piece> = Vec::new();
+        let (mut cond, mut varies) = (false, false);
+        // An entry with an order repeated more than once.
+        let mut repeated_order: Option<(i64, i64)> = None;
+        for (e, c) in group {
+            cond |= *c;
+            let bits = e.size_in_bits();
+            let Some(rp) = e.repeat() else {
+                pieces.push(Piece {
+                    bits,
+                    rank: e.order().map(|o| (o, 0)),
+                });
+                continue;
+            };
+            match self.repeat_values(rp, path, where_)? {
+                (IntValue::Int(n), IntValue::Int(_)) => {
+                    if let (Some(o), true) = (e.order(), n > 1) {
+                        repeated_order.get_or_insert((o, n));
+                    }
+                    for i in 0..n {
+                        pieces.push(Piece {
+                            bits,
+                            rank: e.order().map(|o| {
+                                if same {
+                                    (o, i)
+                                } else {
+                                    (o + i, 0)
+                                }
+                            }),
+                        });
+                    }
+                }
+                _ => varies = true,
+            }
+        }
+        let first = group[0].0;
+        // Compiling it leaves nothing behind when it isn't assembled.
+        let (checks, fills, issues) = (
+            self.included_checks.len(),
+            self.tail_fills.len(),
+            self.invalid.len(),
+        );
+        let mut inner = scope.to_vec();
+        let items = include(self, first, &mut inner)?;
+        let start = match items.first() {
+            Some(Item::Mark(m)) => m.id,
+            _ => -1,
+        };
+        let Some((pos, extent)) = static_end(&items, start, &self.recs) else {
+            return unsupported(format!(
+                "{where_}: segments of container {r}, whose size is known \
+                 only when it is decoded; tcs-xtce puts a container back \
+                 together from its segments only when its size is fixed, \
+                 as only then can it tell which of the container's bits \
+                 each segment holds. Give {r} entries of fixed size, or a \
+                 BinaryEncoding with a fixed SizeInBits"
+            ));
+        };
+        let size = pos.max(extent);
+        if varies {
+            return unsupported(format!(
+                "{where_}: segments of container {r} repeated as many times \
+                 as a value says, so that tcs-xtce can't tell whether they \
+                 make up the whole container, which it then puts back \
+                 together; give the RepeatEntry a FixedValue Count"
+            ));
+        }
+        let got: i64 = pieces.iter().map(|p| p.bits).sum();
+        // A segment bigger than the whole container is an issue
+        // `check_container_segments` reports.
+        if got < size || pieces.iter().any(|p| p.bits > size) {
+            // Only part of it: the rest is elsewhere, and its segments are
+            // fields of their own.
+            self.included_checks.truncate(checks);
+            self.tail_fills.truncate(fills);
+            self.invalid.truncate(issues);
+            return Ok(None);
+        }
+        let assembled = |why: &str| -> Result<Option<Planned>> {
+            unsupported(format!(
+                "{where_}: the segments of container {r} have {got} bits, \
+                 enough for the whole {size}-bit container, which tcs-xtce \
+                 then puts back together, but {why}"
+            ))
+        };
+        if cond {
+            return assembled(
+                "one of them has an IncludeCondition, so the container may \
+                 be only partly there; give the segments no \
+                 IncludeCondition, or put one on an entry that includes \
+                 the whole container",
+            );
+        }
+        if got >= 2 * size {
+            return assembled(&format!(
+                "that is more than one copy of it, and tcs-xtce puts \
+                 together only one copy of a container from the segments \
+                 of one entry list; give its segments sizeInBits that add \
+                 up to {size}"
+            ));
+        }
+        if got > size {
+            return crate::resolve::rejected_only(
+                "container-segment-bits",
+                where_,
+                &format!(
+                    "the segments of container {r} have {got} bits, more \
+                     than its {size}, so one segment holds fewer bits than \
+                     its sizeInBits, and XTCE doesn't say which one: the \
+                     last, counting from the container's start, or the \
+                     first, counting back from its end (ambiguous 20); give \
+                     its segments sizeInBits that add up to {size}"
+                ),
+            );
+        }
+        if let Some((o, n)) = repeated_order {
+            if self.resolve.is("segment-repeat-order", "reject") {
+                return crate::resolve::rejected(
+                    "segment-repeat-order",
+                    where_,
+                    &format!(
+                        "a segment entry of container {r} with \
+                         order=\"{o}\" is repeated {n} times, and XTCE \
+                         doesn't say which parts of the container the \
+                         repeats are (undefined 87): give each segment an \
+                         entry and an order of its own"
+                    ),
+                );
+            }
+        }
+        let ranges = segment_ranges(&pieces, r, where_)?;
+        let (fields, late) = self.segment_fields(&items, r, where_)?;
+        let mut pieces = self.place_fields(&fields, &ranges, r, where_)?;
+        // Its RestrictionCriteria are checked once all of it is read.
+        pieces.last_mut().expect("a segment").extend(late);
+        Ok(Some(Planned { pieces, placed: 0 }))
+    }
+
+    /// Lays out the fields of a container to be assembled from its
+    /// segments, from its compiled items.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The container's items, starting with the Mark at its
+    ///              start.
+    /// * `r`      - The container's qualified name, for error messages.
+    /// * `where_` - What holds its segments, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Its fields, in order, and the RestrictionCriteria of the containers
+    /// it extends, to check once all of it is read.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for an item other than a parameter of fixed size that
+    /// is always there, a FixedValueEntry of fixed size, padding, or
+    /// RestrictionCriteria.
+    fn segment_fields(
+        &self,
+        items: &[Item],
+        r: &str,
+        where_: &str,
+    ) -> Result<(Vec<Field>, Vec<Item>)> {
+        let mut fields = Vec::new();
+        let mut late = Vec::new();
+        let mut at = 0;
+        let start = match items.first() {
+            Some(Item::Mark(m)) => Some(m.id),
+            _ => None,
+        };
+        let refuse = |what: String| -> Result<(Vec<Field>, Vec<Item>)> {
+            unsupported(format!(
+                "{where_}: container {r}, whose segments make it up here, \
+                 holds {what}; tcs-xtce puts a container back together from \
+                 its segments only when it holds parameters of fixed size \
+                 that are always there, FixedValueEntry entries and \
+                 padding, one after another, and the RestrictionCriteria \
+                 of the containers it extends"
+            ))
+        };
+        for (i, it) in items.iter().enumerate() {
+            let bits = match it {
+                Item::Mark(_) if i == 0 => continue,
+                Item::Require(_) => {
+                    late.push(it.clone());
+                    continue;
+                }
+                Item::Value(v) => {
+                    let l = v.local.get(&self.recs);
+                    match fixed_bits(l.vt()) {
+                        Some(b) if !l.optional && v.assembled == 0 => b,
+                        _ => return refuse(unplaceable(it, &self.recs)),
+                    }
+                }
+                Item::Pad(p) => p.bits,
+                Item::Fixed(f) if !f.varies() => f.max_bits(),
+                // Padding to the container's fixed SizeInBits.
+                Item::Fill(f) if Some(f.start) == start => {
+                    let Count::Int(size) = f.size else {
+                        return refuse(unplaceable(it, &self.recs));
+                    };
+                    let bits = size - at;
+                    if bits > 0 {
+                        fields.push(Field {
+                            at,
+                            bits,
+                            item: Item::Pad(Pad { bits }),
+                        });
+                        at += bits;
+                    }
+                    continue;
+                }
+                _ => return refuse(unplaceable(it, &self.recs)),
+            };
+            fields.push(Field {
+                at,
+                bits,
+                item: it.clone(),
+            });
+            at += bits;
+        }
+        Ok((fields, late))
+    }
+
+    /// Places a container's fields in the segments that hold their bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `fields` - The container's fields, in order.
+    /// * `ranges` - The bits of the container each segment holds, from
+    ///              its start: first and past the last, in packet order.
+    /// * `r`      - The container's qualified name, for error messages.
+    /// * `where_` - What holds its segments, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The items in place of each segment, in packet order.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a field split between segments that is a
+    /// FixedValueEntry, a repeated container, binary data that isn't
+    /// whole bytes, or more than 64 bits.
+    fn place_fields(
+        &mut self,
+        fields: &[Field],
+        ranges: &[(i64, i64)],
+        r: &str,
+        where_: &str,
+    ) -> Result<Vec<Vec<Item>>> {
+        let mut out: Vec<Vec<Item>> = vec![Vec::new(); ranges.len()];
+        for f in fields {
+            let end = f.at + f.bits;
+            // The segments holding its bits, in packet order.
+            let holding: Vec<usize> = (0..ranges.len())
+                .filter(|&s| {
+                    let (a, b) = ranges[s];
+                    (a < end && b > f.at) || (f.bits == 0 && a == f.at)
+                })
+                .collect();
+            if let [s] = holding[..] {
+                out[s].push(f.item.clone());
+                continue;
+            }
+            let Some(&last) = holding.last() else {
+                // Nothing holds a field of no bits at the container's
+                // end: the segment that ends there does.
+                let s = (0..ranges.len())
+                    .find(|&s| ranges[s].1 == f.at)
+                    .expect("a segment at the container's end");
+                out[s].push(f.item.clone());
+                continue;
+            };
+            let overlap = |s: usize| {
+                let (a, b) = ranges[s];
+                (a.max(f.at), b.min(end))
+            };
+            match &f.item {
+                Item::Pad(_) => {
+                    for &s in &holding {
+                        let (a, b) = overlap(s);
+                        out[s].push(Item::Pad(Pad { bits: b - a }));
+                    }
+                }
+                Item::Value(v) => {
+                    let local = v.local;
+                    self.split_field(local, f.bits, r, where_)?;
+                    for &s in &holding {
+                        let (_, b) = overlap(s);
+                        let (a, _) = overlap(s);
+                        let seg = Mut::new(
+                            &mut self.recs,
+                            Segment {
+                                local,
+                                bits: b - a,
+                                total: f.bits,
+                                shift: end - b,
+                                first: s == holding[0],
+                            },
+                        );
+                        out[s].push(Item::Segment(seg));
+                    }
+                    out[last].push(Item::Value(Value {
+                        local,
+                        assembled: f.bits,
+                    }));
+                    self.segmented.insert(local.get(&self.recs).id);
+                }
+                _ => {
+                    return unsupported(format!(
+                        "{where_}: a FixedValueEntry of container {r} lies \
+                         across two of its segments; tcs-xtce puts a \
+                         container back together only when each of its \
+                         FixedValueEntry entries lies within one segment: \
+                         give the segments sizes whose edges fall between \
+                         entries"
+                    ))
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Checks that a parameter of a container can be split between the
+    /// container's segments and assembled from them, as a parameter's own
+    /// segments are.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The parameter's Local.
+    /// * `bits`   - The bits it takes in the container.
+    /// * `r`      - The container's qualified name, for error messages.
+    /// * `where_` - What holds its segments, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it is a repeated container, binary data that takes
+    /// more bits than it holds, or more than 64 bits.
+    fn split_field(
+        &self,
+        local: Shared<Local>,
+        bits: i64,
+        r: &str,
+        where_: &str,
+    ) -> Result<()> {
+        let l = local.get(&self.recs);
+        let vt = l.vt();
+        let padded = matches!(&vt.enc, Encoding::Binary(b) if b.bits != bits);
+        if bits <= 64 && !padded && copy_parts(vt).is_none() {
+            return Ok(());
+        }
+        unsupported(format!(
+            "{where_}: parameter {} of container {r}, {bits} bits, lies \
+             across two of the container's segments; tcs-xtce assembles a \
+             parameter split between segments only when it is at most 64 \
+             bits, and not a repeated container or binary data padded to \
+             whole bytes: give the segments sizes whose edges fall between \
+             such parameters",
+            l.name
+        ))
+    }
+
+    /// Gives the items in place of a ContainerSegmentRefEntry whose
+    /// container [`Compiler::plan_container_segments`] planned to put back
+    /// together: those of its next segments, one for each repeat.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The entry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `where_` - What it is in, for error messages.
+    /// * `segs`   - The entry list's segments, with the plans.
+    /// * `scope`  - The values read so far; grows by the parameters the
+    ///              items complete.
+    ///
+    /// # Returns
+    ///
+    /// The items, or `None` when its container isn't put back together.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if its RepeatEntry's Count is out of range.
+    pub fn planned_segment(
+        &mut self,
+        e: SegRef<'_>,
+        path: &Key,
+        where_: &str,
+        segs: &mut Segs,
+        scope: &mut Vec<Shared<Local>>,
+    ) -> Result<Option<Vec<Item>>> {
+        if e.parameter_ref().is_some() {
+            return Ok(None);
+        }
+        let r = self.segment_ref(e, path)?;
+        if !segs.planned.contains_key(&r) {
+            return Ok(None);
+        }
+        let (n, gap) = match e.repeat() {
+            None => (1, 0),
+            Some(rp) => match self.repeat_values(rp, path, where_)? {
+                (IntValue::Int(n), IntValue::Int(g)) => (n.max(0) as usize, g),
+                _ => unreachable!("planned only for a fixed count"),
+            },
+        };
+        let p = segs.planned.get_mut(&r).expect("planned");
+        let mut out = Vec::new();
+        for (i, got) in p.pieces[p.placed..p.placed + n].iter().enumerate() {
+            // The Offset between repeats, which aren't the container's
+            // bits.
+            if i > 0 && gap > 0 {
+                out.push(Item::Pad(Pad { bits: gap }));
+            }
+            for it in got {
+                if let Item::Value(v) = it {
+                    scope.push(v.local);
+                }
+            }
+            out.extend(got.iter().cloned());
+        }
+        p.placed += n;
+        Ok(Some(out))
+    }
+}
+
+/// Gives the bits of a container that each of its segments holds, when
+/// the segments add up to exactly its size: in the order their `order`
+/// attributes give, or else in the order they come.
+///
+/// # Arguments
+///
+/// * `pieces` - The segments, in packet order.
+/// * `r`      - The container's qualified name, for error messages.
+/// * `where_` - What holds them, for error messages.
+///
+/// # Returns
+///
+/// The first bit of each and the bit past its last, from the container's
+/// start, in packet order.
+///
+/// # Errors
+///
+/// Invalid, if some have an order and others don't, or two have the same.
+fn segment_ranges(
+    pieces: &[Piece],
+    r: &str,
+    where_: &str,
+) -> Result<Vec<(i64, i64)>> {
+    let mut order: Vec<usize> = (0..pieces.len()).collect();
+    if pieces.iter().any(|p| p.rank.is_some()) {
+        let mut seen = HashSet::new();
+        if pieces
+            .iter()
+            .any(|p| p.rank.is_none() || !seen.insert(p.rank))
+        {
+            return invalid(format!(
+                "{where_}: segments of container {r} whose order is missing \
+                 or repeated"
+            ));
+        }
+        order.sort_by_key(|&i| pieces[i].rank);
+    }
+    let mut ranges: HashMap<usize, (i64, i64)> = HashMap::new();
+    let mut at = 0;
+    for i in order {
+        ranges.insert(i, (at, at + pieces[i].bits));
+        at += pieces[i].bits;
+    }
+    Ok((0..pieces.len()).map(|i| ranges[&i]).collect())
+}

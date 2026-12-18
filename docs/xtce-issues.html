@@ -5910,7 +5910,10 @@ schema's annotation assumes &quot;the first part of a container is first&quot;,
 which says in what order segments come, not which bits of the container
 a segment of a given <tt class="docutils literal">order</tt> holds.</p>
 <p>The two differ only in putting a container back together from its
-segments.</p>
+segments, and there only when the segments add up to more than the
+container, so that one of them holds fewer bits than its <tt class="docutils literal">sizeInBits</tt>:
+the last by the first reading, the first by the second. Where they add
+up to exactly its size, both give each segment the same bits.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>

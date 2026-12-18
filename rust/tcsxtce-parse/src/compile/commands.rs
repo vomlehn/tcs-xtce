@@ -1422,6 +1422,42 @@ impl<'a> Compiler<'a> {
         let arg_key: ArgKey<'_> = Some(&ak);
         let mut items: Vec<Item> = Vec::new();
         let mut segs = Segs::default();
+        let cs: Vec<(SegRef<'a>, bool)> = entries
+            .iter()
+            .filter_map(|en| match en.kind {
+                Kind::Seg(
+                    e @ (SegRef::Container(_) | SegRef::AContainer(_)),
+                ) => Some((e, en.cond.is_some())),
+                _ => None,
+            })
+            .collect();
+        if !cs.is_empty() {
+            self.plan_container_segments(
+                &cs,
+                path,
+                values,
+                where_,
+                &mut segs,
+                &mut |c, e, inner| {
+                    let (r, at) = match e {
+                        SegRef::Container(e) => (&e.container_ref, e.at),
+                        SegRef::AContainer(e) => (&e.container_ref, e.at),
+                        _ => unreachable!("a container segment"),
+                    };
+                    let k = c.tc_key(r, path)?;
+                    if stack.contains(&k) {
+                        return Err(c.cycle(
+                            path,
+                            at,
+                            &format!(
+                                "{where_}: container includes itself, a loop"
+                            ),
+                        ));
+                    }
+                    c.tc_include(&k, scope, where_, inner, stack, false)
+                },
+            )?;
+        }
         // How many times each meta-command's container is included so far.
         let mut included: HashMap<String, i64> = HashMap::new();
         let pending = self.tail_fills.len();

@@ -4271,17 +4271,52 @@ Segments
    with more bits than its container, as the Green Book asks
    (4.3.4.8.4, p. 4-142; 4.3.4.8.6, pp. 4-143 and 4-144: "If the
    referenced container's size underflows the specified segment, an
-   error or warning should be produced"). Neither is checked when the
-   size of the parameter's encoding or of the container is known only
-   when it is decoded, nor for a parameter's encoding of more than 64
-   bits or its segments with an ``IncludeCondition``.
+   error or warning should be produced"). A parameter's are not checked
+   when the size of its encoding is known only when it is decoded, nor
+   for an encoding of more than 64 bits or segments with an
+   ``IncludeCondition``.
+
+   When the ``ContainerSegmentRefEntry`` segments of a container in one
+   entry list add up to exactly its size, the container is put back
+   together. Its segments hold its bits in the order their ``order``
+   attributes give (all or none of them must have one), or else in the
+   order they come, the first from the container's start, as the
+   schema's annotation of ``ContainerSegmentRefEntryType`` assumes the
+   first part of a container comes first. Each of the container's
+   parameters is then a field of the packet, decoded and encoded where
+   the segment holding it is; one split between two segments is
+   assembled as a parameter's own segments are, and becomes a field
+   after the last of them, from which later entries may use it. The
+   ``RestrictionCriteria`` of the containers it extends are checked once
+   all of it is read. The bits of an ``Offset`` between the repeats of a
+   segment entry aren't the container's: decoding skips them and
+   encoding writes zeros. The demo's ``Reassembled`` packet holds the
+   32-bit container ``Halves`` as a 12-bit segment with ``order`` 2,
+   another value, and a 20-bit segment with ``order`` 1, the first part
+   of ``Halves``; ``HalfW`` is split between the two.
+
+   A container is put together so only when its size is fixed and it
+   holds parameters of fixed size that are always there,
+   ``FixedValueEntry`` entries and padding, one after another, with any
+   ``FixedValueEntry`` within one segment and any parameter split
+   between segments at most 64 bits. Other segments that make up the
+   whole container are refused as unsupported, saying why: those of a
+   container with other entries, those with an ``IncludeCondition`` or
+   repeated as many times as a value says, and those adding up to two
+   copies of the container or more. So are the segments of a container
+   whose size is known only when it is decoded, as which of its bits
+   each segment holds can't be told. Segments that add up to more than
+   their container, but less than two copies of it, are refused by
+   default (``--resolve-open container-segment-bits:reject``), as XTCE
+   doesn't say which of them is left short (see `reading-ambiguous-20`_).
 
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the
    entry list doesn't complete (or that varies in size, or has more than
-   64 bits, or has an ``IncludeCondition``), and every container or stream
-   segment, is a field of its own that holds the segment's bits as they
-   are: an unsigned integer of up to 64 bits, or else binary data,
+   64 bits, or has an ``IncludeCondition``), a segment of a container
+   that the entry list holds only part of, and every stream segment, is
+   a field of its own that holds the segment's bits as they are: an
+   unsigned integer of up to 64 bits, or else binary data,
    right-aligned when it isn't whole bytes (see Binary), and at most the
    maximum field size, as any field is. It is
    named for what it is part of and its ``order``, or its place among
@@ -4289,15 +4324,15 @@ Segments
    ``Segmented`` packet splits a 16-bit word around another value and
    sends a float's halves low half first; ``Split`` sends a command
    parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
-   data as a 70-bit segment and a 30-bit one around another value. As a
-   container is never put back together from its segments, which of its
-   bits a segment holds (`ambiguous 20`_) doesn't arise.
+   data as a 70-bit segment and a 30-bit one around another value.
 
    A segment entry repeated a fixed number of times, one right after
    another, is that many segments, so they can still make up a value.
    One whose ``RepeatEntry`` count another value gives, or with an
    ``Offset`` between the repeats, is a list of raw segments, like an
-   array. A repeated segment located from the end of its container takes
+   array, unless they are segments of a container that the entry list
+   holds the whole of. A repeated segment located from the end of its
+   container takes
    its repeats' bits and the gaps between them, which may be fixed or
    given by values decoded before it. XTCE doesn't say which parts of a
    value the repeats of an entry with an ``order`` are; by default such
@@ -4306,8 +4341,9 @@ Segments
    repeat, and the rest are N + 1 and on, so no other entry of the value
    may have those orders (see `reading-undefined-87`_). The demo's
    ``Repeated`` packet assembles ``RepWord`` from four repeated 8-bit
-   segments, sends ``RepCount`` 4-bit segments of ``RepTail``, and two
-   segments of ``Section`` 4 bits apart. In ``EndSegs``, two 4-bit
+   segments, sends ``RepCount`` 4-bit segments of ``RepTail``, and puts
+   the 16-bit container ``Section`` back together from two 8-bit
+   segments 4 bits apart. In ``EndSegs``, two 4-bit
    segments of ``EndPair``, 4 bits apart, end the 16-bit
    ``EndSegBlock``, and ``EndWord``'s two 8-bit segments end a byte
    before the end of the packet. In ``Ordered``, ``OrdWord``'s two 4-bit
@@ -6893,10 +6929,13 @@ Containers and streams
     By default tcs-xtce refuses as unsupported a parameter's segment
     entry with an ``order`` attribute that a ``RepeatEntry`` repeats a
     fixed number of times, more than once (``--resolve-open
-    segment-repeat-order:reject``); a container's or stream's segments,
-    and a parameter's under an ``IncludeCondition`` or repeated a number
-    of times another value gives, are fields of their own, which the
-    ``order`` only names, so the readings don't differ for them. Under
+    segment-repeat-order:reject``), and so is such an entry of a
+    container that the entry list holds the whole of, which is put back
+    together (see Segments under `Supported XTCE`_). Other segments of a
+    container, a stream's, and a parameter's under an ``IncludeCondition``
+    or repeated a number of times another value gives, are fields of
+    their own, which the ``order`` only names, so the readings don't
+    differ for them. Under
     ``segment-repeat-order:count-up``, tcs-xtce 0's reading, an
     ``order`` of N numbers the entry's first repeat, and the rest are
     N + 1 and on, so no other entry of the value may have those orders;
@@ -8025,16 +8064,24 @@ Containers and streams
 
 20. .. _reading-ambiguous-20:
 
-    **Which bits of a container a segment holds** (`ambiguous 20`_). No
-    reading needed: whether a ``ContainerSegmentRefEntry`` holds the
-    first bits of its container or its last matters only to what puts the
-    segments back together into the container, and tcs-xtce never does;
-    each segment is a field of its own that holds its bits as they are
-    (see Segments under `Supported XTCE`_). A segment with more bits than
-    its container is refused as an issue, whichever end it is counted
-    from. So there is no ``--resolve-open`` option for it. Should
-    tcs-xtce come to assemble containers from their segments, it will
-    need one.
+    **Which bits of a container a segment holds** (`ambiguous 20`_).
+    tcs-xtce puts a container back together from the
+    ``ContainerSegmentRefEntry`` segments of one entry list when they add
+    up to exactly its size (see Segments under `Supported XTCE`_). Then
+    the two readings agree: laid from the container's start or counted
+    back from its end, each segment holds the same bits, those after the
+    segments before it in the order their ``order`` attributes give, or
+    else in the order they come. They differ only when the segments add
+    up to more than the container, so that one of them holds fewer bits
+    than its ``sizeInBits``: the last, laid from the start, or the first,
+    counted back from the end. tcs-xtce refuses such segments
+    (``--resolve-open container-segment-bits:reject``, its only
+    resolution so far), naming the issue, until it is settled how many
+    bits of the packet that short segment takes. Segments that add up to
+    less than their container hold only part of it, the rest being in
+    other packets, and are fields of their own whichever reading is
+    taken. A segment with more bits than its container is refused as an
+    issue, whichever end it is counted from.
 
 24. .. _reading-ambiguous-24:
 
@@ -10462,6 +10509,13 @@ The issues, each with its resolutions, the default first:
      - ``logical``
      - ``~`` gives 1 for 0 and 0 otherwise, as ``!`` does. Source: the
        schema, "The result of this can only be 0 or 1".
+   * - ``container-segment-bits``
+     - ``reject``
+     - ``ContainerSegmentRefEntry`` segments of a container that add up to
+       more than the container, though less than two copies of it, are
+       refused as unsupported, as XTCE doesn't say which of them holds
+       fewer bits than its ``sizeInBits`` (`ambiguous 20`_). It is the
+       only resolution so far (see `reading-ambiguous-20`_).
    * - ``context-alarms``
      - ``reject``
      - An alarm with a ``ContextAlarm`` and a ``DefaultAlarm``, or with
