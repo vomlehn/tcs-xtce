@@ -8982,6 +8982,10 @@ Commands
     application's to decide. The specifications' levels (``none``,
     ``watch``, ``warning``, ``distress`` and ``severe``) are refused by
     the reader.
+
+    Why no option: tcs-xtce reports a ``consequenceLevel`` as written and never
+    acts on it, so none of its output depends on the reading; a program that
+    acts on it meets the point itself.
 64. .. _reading-contradictory-64:
 
     **Which way a transmission constraint works** (`contradictory 64`_). No
@@ -9000,6 +9004,10 @@ Commands
     ``timeOut`` as data and never acts on it (see Sending a command under
     `Supported XTCE`_), so the application decides whether the command
     fails or may be sent when the time runs out.
+
+    Why no option: tcs-xtce reports a transmission constraint's ``timeOut`` as
+    written and never acts on it, so none of its output depends on the reading;
+    a program that acts on it meets the point itself.
 66. .. _reading-contradictory-66:
 
     **Inheriting constraints, verifiers and parameters to set** (`contradictory
@@ -9043,6 +9051,10 @@ Commands
     take the container's arrival as passing the verifier, as the schema
     says, or as starting its check, as the Element Description's example
     does.
+
+    Why no option: tcs-xtce reports a verifier's ``ContainerRef`` as written and
+    never acts on it, so none of its output depends on the reading; a program
+    that acts on it meets the point itself.
 
 74. .. _reading-contradictory-74:
 

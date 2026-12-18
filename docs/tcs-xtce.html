@@ -9028,6 +9028,9 @@ as given, with no meaning attached; what a level demands is the
 application's to decide. The specifications' levels (<tt class="docutils literal">none</tt>,
 <tt class="docutils literal">watch</tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt> and <tt class="docutils literal">severe</tt>) are refused by
 the reader.</p>
+<p>Why no option: tcs-xtce reports a <tt class="docutils literal">consequenceLevel</tt> as written and never
+acts on it, so none of its output depends on the reading; a program that
+acts on it meets the point itself.</p>
 </li>
 <li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>). No
 reading needed: tcs-xtce reports a transmission constraint's condition
@@ -9043,6 +9046,9 @@ reading needed: tcs-xtce reports a transmission constraint's
 <tt class="docutils literal">timeOut</tt> as data and never acts on it (see Sending a command under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so the application decides whether the command
 fails or may be sent when the time runs out.</p>
+<p>Why no option: tcs-xtce reports a transmission constraint's <tt class="docutils literal">timeOut</tt> as
+written and never acts on it, so none of its output depends on the reading;
+a program that acts on it meets the point itself.</p>
 </li>
 <li><p id="reading-contradictory-66"><strong>Inheriting constraints, verifiers and parameters to set</strong> (<a class="reference external" href="xtce-issues.html#contradictory-66">contradictory
 66</a>). For verifiers, a stage of one verifier is the derived
@@ -9082,6 +9088,9 @@ reading needed: tcs-xtce reports a verifier's container and its
 take the container's arrival as passing the verifier, as the schema
 says, or as starting its check, as the Element Description's example
 does.</p>
+<p>Why no option: tcs-xtce reports a verifier's <tt class="docutils literal">ContainerRef</tt> as written and
+never acts on it, so none of its output depends on the reading; a program
+that acts on it meets the point itself.</p>
 </li>
 </ol>
 <ol class="arabic" start="74">

@@ -8872,6 +8872,10 @@ Locations:
 tcs-xtce's reading: `contradictory 63 in the manual
 <tcs-xtce.html#reading-contradictory-63>`__.
 
+Why no option: tcs-xtce reports a ``consequenceLevel`` as written and never acts
+on it, so none of its output depends on the reading; a program that acts on it
+meets the point itself.
+
 .. _contradictory 64:
 
 Contradictory 64: Which way a transmission constraint works
@@ -8940,6 +8944,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 65 in the manual
 <tcs-xtce.html#reading-contradictory-65>`__.
+
+Why no option: tcs-xtce reports a transmission constraint's ``timeOut`` as
+written and never acts on it, so none of its output depends on the reading; a
+program that acts on it meets the point itself.
 
 .. _contradictory 66:
 
@@ -9042,6 +9050,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 68 in the manual
 <tcs-xtce.html#reading-contradictory-68>`__.
+
+Why no option: tcs-xtce reports a verifier's ``ContainerRef`` as written and
+never acts on it, so none of its output depends on the reading; a program that
+acts on it meets the point itself.
 
 
 .. _contradictory 74:
