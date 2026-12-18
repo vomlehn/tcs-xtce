@@ -275,7 +275,13 @@ pub struct BlockError {
 pub enum BlockFault {
     /// A value the step gives can't be given to its argument, as
     /// [`Mission::set_field_text`] says.
-    Value(ValueError),
+    Value {
+        /// The value's place among those the step gives, from 0, as
+        /// [`BlockStep::arguments`] lists them.
+        argument: usize,
+        /// Why it can't be given.
+        error: ValueError,
+    },
     /// The step's meta-command can't be packed with its values, as
     /// [`Mission::pack`] says.
     Run(RunError),
@@ -4031,7 +4037,7 @@ impl Mission {
             };
             let node = self.block_step_command(block, i);
             let mut store = self.store();
-            for (name, text) in &step.arguments {
+            for (argument, (name, text)) in step.arguments.iter().enumerate() {
                 self.set_field_text(
                     &mut store,
                     node,
@@ -4039,7 +4045,7 @@ impl Mission {
                     Form::Engineering,
                     text,
                 )
-                .map_err(|e| fail(BlockFault::Value(e)))?;
+                .map_err(|error| fail(BlockFault::Value { argument, error }))?;
             }
             let bytes = self
                 .pack(node, &store, &mut out)

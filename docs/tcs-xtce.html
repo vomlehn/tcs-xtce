@@ -4547,8 +4547,8 @@ by default. A <tt class="docutils literal">MetaCommandRef</tt> gives the meta-co
 second name in its SpaceSystem, which references and
 <tt class="docutils literal"><span class="pre">Mission::meta_command</span></tt> follow to it, as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">meta-command-ref:alias</span></tt> reads it (see <a class="reference internal" href="#reading-undefined-61">reading-undefined-61</a>). The C
-and Python bridges give the same, but for packing a block, which only
-the Python bridge gives (<tt class="docutils literal">Mission.pack_block</tt>).</dd>
+and Python bridges give the same: <tt class="docutils literal">xtce_dyn_pack_block</tt> and
+<tt class="docutils literal">Mission.pack_block</tt> pack a block.</dd>
 <dt>Segments</dt>
 <dd><p class="first"><tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> and
 <tt class="docutils literal">StreamSegmentEntry</tt>, in telemetry and command containers. When the
@@ -8328,8 +8328,10 @@ step's arguments given the step's values and the others their
 <tt class="docutils literal">ArgumentAssignment</tt>s' or <tt class="docutils literal">initialValue</tt>s, and gives each
 packet to a function the caller passes: once for each step under
 <tt class="docutils literal"><span class="pre">per-step</span></tt>, once under <tt class="docutils literal">joined</tt>; <tt class="docutils literal">Mission.pack_block</tt> gives
-them in Python as a list. Packing a block allocates, as it reads the
-steps' values from their text; it is for tools.</p>
+them in Python as a list, <tt class="docutils literal">xtce_dyn_pack_block</tt> to a C function,
+and <tt class="docutils literal"><span class="pre">tcsxtce::pack_block</span></tt> in C++ as a vector. Packing a block
+allocates, as it reads the steps' values from their text; it is for
+tools.</p>
 </li>
 </ol>
 </div>

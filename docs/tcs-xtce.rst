@@ -4257,8 +4257,8 @@ Block commands and imported meta-commands
    second name in its SpaceSystem, which references and
    ``Mission::meta_command`` follow to it, as ``--resolve-open
    meta-command-ref:alias`` reads it (see `reading-undefined-61`_). The C
-   and Python bridges give the same, but for packing a block, which only
-   the Python bridge gives (``Mission.pack_block``).
+   and Python bridges give the same: ``xtce_dyn_pack_block`` and
+   ``Mission.pack_block`` pack a block.
 
 Segments
    ``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` and
@@ -8208,8 +8208,10 @@ Commands
     ``ArgumentAssignment``\ s' or ``initialValue``\ s, and gives each
     packet to a function the caller passes: once for each step under
     ``per-step``, once under ``joined``; ``Mission.pack_block`` gives
-    them in Python as a list. Packing a block allocates, as it reads the
-    steps' values from their text; it is for tools.
+    them in Python as a list, ``xtce_dyn_pack_block`` to a C function,
+    and ``tcsxtce::pack_block`` in C++ as a vector. Packing a block
+    allocates, as it reads the steps' values from their text; it is for
+    tools.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

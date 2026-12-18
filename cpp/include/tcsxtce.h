@@ -12712,6 +12712,11 @@ typedef struct xtce_dyn_result {
  * input's name, as the mission numbers names, and `packet`, an
  * XTCE_PK_ code, why. */
 #define XTCE_DYN_ERROR_RAW_INPUT 54
+/* A value a BlockMetaCommand's step gives can't be given to its
+ * argument: `at` is the block, as its xtce_dyn_block's `index`, `n` the
+ * step and `member` the value's place among those the step gives, each
+ * from 0, as xtce_dyn_block_step_argument numbers them. */
+#define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 55
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -14962,7 +14967,9 @@ xtce_dyn_result xtce_dyn_alarm_suspension_text(const xtce_dyn_mission* m,
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
  * sent, each with the meta-command it sends and the argument values it
- * gives.  Sending them is the application's.  Nothing allocates. */
+ * gives.  xtce_dyn_pack_block packs a block's packets, as --resolve-open
+ * block-packets reads a block; sending them is the application's.
+ * Nothing but xtce_dyn_pack_block allocates. */
 
 /* A BlockMetaCommand of a mission. */
 typedef struct xtce_dyn_block {
@@ -15078,6 +15085,40 @@ xtce_dyn_result xtce_dyn_block_step_argument(const xtce_dyn_mission* m,
 				     XTCE_MUTN_(name, name_cap), (name_len), \
 				     XTCE_MUTN_(value, value_cap),           \
 				     (value_len))
+
+/** Called with each packet of a block.
+ *
+ * @param ctx     The context.
+ * @param packet  The packet's bytes, which last only for the call.
+ * @param len     How many there are. */
+typedef void (*xtce_dyn_packet_fn)(void* ctx, const uint8_t* packet,
+				   size_t len);
+
+/** Packs a BlockMetaCommand's packets, as --resolve-open block-packets
+ * reads a block (ambiguous 26): under per-step, one for each step, in
+ * order; under joined, one holding each step's packet after the one
+ * before.  A block of more than one step is refused when the mission is
+ * read under reject.  Each step is packed with the values it gives, read
+ * from their text, and the others its meta-command gives.  Every step is
+ * packed before `f` is called, so `f` is called with none if a step can't
+ * be packed.  Packing a block allocates; it is for tools, not for
+ * programs that mustn't allocate.
+ *
+ * @param m     The mission.
+ * @param h     The block.
+ * @param f     Called with each packet, in the order it is to be sent.
+ * @param ctx   What `f` is given first.
+ * @param step  Where the step that couldn't be packed goes, from 0, or
+ *              NULL; SIZE_MAX on success, and for a failure of no step.
+ * @return      Success; XTCE_DYN_STATUS_SET with
+ *              XTCE_DYN_ERROR_BLOCK_STEP_VALUE for a value a step gives
+ *              that can't be given to its argument; what xtce_dyn_pack
+ *              gives for a step's meta-command that can't be packed; or
+ *              XTCE_DYN_STATUS_ARGUMENT with XTCE_DYN_ERROR_FOREIGN for a
+ *              handle that isn't the mission's. */
+xtce_dyn_result xtce_dyn_pack_block(const xtce_dyn_mission* m,
+				    xtce_dyn_block h, xtce_dyn_packet_fn f,
+				    void* ctx, size_t* step);
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -18543,6 +18584,41 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
 	xtce_bytes_ref out;
 	xtce_dyn_result r = xtce_dyn_pack(m.get(), n, s.get(), &out);
 	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
+}
+
+/* Why pack_block couldn't pack a block. */
+struct BlockError {
+	/* The step that couldn't be packed, from 0, or SIZE_MAX for a
+	 * failure of no step. */
+	std::size_t step;
+	/* Why not. */
+	Error error;
+};
+
+/* A block's packets, each its bytes. */
+using Packets = std::vector<std::vector<std::uint8_t>>;
+
+/** Packs a BlockMetaCommand's packets, as xtce_dyn_pack_block does: one
+ * for each step, or one joining them, as --resolve-open block-packets
+ * says.
+ *
+ * @param m  The mission.
+ * @param h  The block.
+ * @return   Its packets, in the order they are to be sent, or the step
+ *           that couldn't be packed and why. */
+inline std::expected<Packets, BlockError> pack_block(const Mission& m,
+						     xtce_dyn_block h) {
+	Packets out;
+	std::size_t step = SIZE_MAX;
+	xtce_dyn_result r = xtce_dyn_pack_block(
+		m.get(), h,
+		[](void* ctx, const std::uint8_t* p, std::size_t len) {
+			static_cast<Packets*>(ctx)->emplace_back(p, p + len);
+		},
+		&out, &step);
+	if (r.status != XTCE_DYN_STATUS_OK)
+		return std::unexpected(BlockError{step, Error(r)});
+	return out;
 }
 
 /** Gives the alarm level of each value with an alarm of the packet last

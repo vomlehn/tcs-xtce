@@ -59,6 +59,7 @@ use tcsxtce_parse::model::VType;
 
 mod blocks;
 mod commanding;
+use blocks::describe_step_value;
 pub use blocks::*;
 pub use commanding::*;
 
@@ -551,6 +552,11 @@ pub const XTCE_DYN_ERROR_SET_RANGE: i32 = 53;
 /// `got_i` or `got_f` give the raw value, `n` the input's name, as the
 /// mission numbers names, and `packet`, an `XTCE_PK_` code, why.
 pub const XTCE_DYN_ERROR_RAW_INPUT: i32 = 54;
+/// A value a BlockMetaCommand's step gives can't be given to its
+/// argument: `at` is the block, as its `xtce_dyn_block`'s `index`, `n` the
+/// step and `member` the value's place among those the step gives, each
+/// from 0, as `xtce_dyn_block_step_argument` numbers them.
+pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 55;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -1374,6 +1380,7 @@ fn describe(
                 ),
             }
         }
+        XTCE_DYN_ERROR_BLOCK_STEP_VALUE => describe_step_value(r, m, f),
         XTCE_DYN_ERROR_RAW_INPUT => {
             let input = u32::try_from(r.n).unwrap_or(0);
             let why = packet_error(r.packet).map(|e| e.kind());
@@ -1431,7 +1438,9 @@ fn describe(
 /// naming the field or node it is about if the mission is given.  A
 /// lookup's or a document's message lacks the path and the reader's
 /// words, which the result doesn't hold, and which the lookup's and the
-/// read's `why` give.  It allocates nothing.
+/// read's `why` give.  It allocates nothing, but for the message of a
+/// block's step's value, given the mission, which reads the value again
+/// to say why it can't be given.
 ///
 /// # Arguments
 ///
