@@ -4885,8 +4885,10 @@ pub fn xtce_dyn_store_get<'a>(
     get(m, s, h, false, out, has)
 }
 
-/// Gives a slot's raw value: what its encoding holds, before calibration;
-/// its engineering value if it has no other.
+/// Gives a slot's raw value: what its encoding holds, before calibration,
+/// such as a boolean's integer, 0 or 1, or its text, and an enumeration's
+/// integer; for a value set and not yet unpacked whose raw value only
+/// encoding works out, a calibrated one's, its engineering value.
 ///
 /// # Arguments
 ///

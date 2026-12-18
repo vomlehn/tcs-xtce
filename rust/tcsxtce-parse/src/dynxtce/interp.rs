@@ -4312,9 +4312,7 @@ impl Plan {
                     self.register_items(&body.items, recs);
                 }
                 // A raw value a comparison reads is read too.
-                if calibrated(vt)
-                    || l.raw.is_some()
-                    || !l.raw_members.is_empty()
+                if keeps_raw(vt) || l.raw.is_some() || !l.raw_members.is_empty()
                 {
                     let rt = Arc::new(raw_type(vt));
                     self.raw_templates[id] = template(&rt);
@@ -6473,7 +6471,13 @@ fn write_raw(
     }
 }
 
-/// Says whether a type, or one inside it, has a calibrator.
+/// Says whether decoding a type, or one inside it, keeps its raw value
+/// beside its engineering value, read again from the same bits: one with
+/// a calibrator, and a float (a time in seconds too) held in an integer
+/// encoding, whose raw value is that integer, which a float can't give
+/// exactly past 2^53. A boolean's or enumeration's raw value is its
+/// engineering value's integer, or a boolean's string, which
+/// `raw_view` gives without it.
 ///
 /// # Arguments
 ///
@@ -6481,16 +6485,46 @@ fn write_raw(
 ///
 /// # Returns
 ///
-/// Whether it has.
-pub fn calibrated(vt: &VType) -> bool {
+/// Whether it keeps one.
+pub fn keeps_raw(vt: &VType) -> bool {
     vt.calibrator.is_some()
         || match &vt.enc {
             Encoding::Aggregate(e) => {
-                e.members.iter().any(|m| calibrated(&m.vtype))
+                e.members.iter().any(|m| keeps_raw(&m.vtype))
             }
-            Encoding::Array(e) => calibrated(&e.elem),
+            Encoding::Array(e) => keeps_raw(&e.elem),
+            Encoding::Int(_) => vt.kind == "float",
             _ => false,
         }
+}
+
+/// Gives a value's raw value, where decoding keeps none apart from it
+/// (see [`keeps_raw`]): the integer an integer encoding holds, 0 or 1
+/// for a boolean (or, kept under `--resolve-open unlisted-enum:accept`,
+/// the other integer it held) and the value for an enumeration; the
+/// `oneStringValue` or `zeroStringValue` a boolean held as text holds;
+/// and any other value as it is, a time as its seconds.
+///
+/// # Arguments
+///
+/// * `v`  - The value, a single one.
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The raw value.
+pub(crate) fn raw_view<'v>(
+    v: &'v Val,
+    vt: &'v VType,
+) -> crate::dynxtce::api::Datum<'v> {
+    use crate::dynxtce::api::Datum;
+    match (v, &vt.enc) {
+        (Val::Bool(true), Encoding::String(_)) => Datum::Str(&vt.one_string),
+        (Val::Bool(false), Encoding::String(_)) => Datum::Str(&vt.zero_string),
+        (Val::Bool(b), _) => Datum::Int(*b as i128),
+        (Val::Enum(i), _) => Datum::Int(*i as i128),
+        _ => crate::dynxtce::api::to_datum(v),
+    }
 }
 
 /// Gives the raw type of a type: the type its raw value has, with no
@@ -6520,6 +6554,8 @@ pub fn raw_type(vt: &VType) -> VType {
     match &mut r.enc {
         Encoding::Int(_) => r.kind = "int".into(),
         Encoding::Float(_) => r.kind = "float".into(),
+        // A boolean held as text: the text, one of its two strings.
+        Encoding::String(_) if r.kind == "bool" => r.kind = "string".into(),
         Encoding::Aggregate(e) => {
             for m in &mut e.members {
                 m.vtype = Arc::new(raw_type(&m.vtype));
@@ -6890,10 +6926,8 @@ pub(crate) fn raw_is(
     use crate::dynxtce::wide;
     let k = match &vt.enc {
         Encoding::Int(_) | Encoding::Float(_) => kept_raw(vt, want, vals),
-        _ => {
-            return crate::dynxtce::api::to_datum(want)
-                == crate::dynxtce::api::to_datum(got)
-        }
+        // A boolean held as text is compared as its text.
+        _ => return raw_view(want, vt) == raw_view(got, vt),
     };
     let int = |i: i128| match got {
         Val::Int(g) | Val::RawInt(g) => *g == i,
@@ -6952,6 +6986,17 @@ pub(crate) fn eng_of_raw(
         Val::RawBig(b) => (wide::to_i128(b), wide::to_f64(b)),
         Val::RawFloat(y) => {
             return Ok(Some(Val::Float(calibrate(vt, *y, vals)?)))
+        }
+        // A boolean held as text, given as its text: as decoding reads
+        // it, one of its two strings, and refused if neither.
+        Val::Str(s) if vt.kind == "bool" => {
+            return if *s == vt.one_string {
+                Ok(Some(Val::Bool(true)))
+            } else if *s == vt.zero_string {
+                Ok(Some(Val::Bool(false)))
+            } else {
+                Err(PacketError::OutOfRange { field: F })
+            };
         }
         _ => return Ok(None),
     };
