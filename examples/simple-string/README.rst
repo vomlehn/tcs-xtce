@@ -1,8 +1,9 @@
 simple-string
 =============
 
-A data structure holding a single string of up to 8 bytes, described in XTCE
-and serialized and deserialized from Rust, C, C++ and Python.
+A data layout holding a single string of up to 8 bytes, described in XTCE,
+and the data structure generated from it, serialized and deserialized from
+Rust, C, C++ and Python.
 
 The XTCE description
 --------------------

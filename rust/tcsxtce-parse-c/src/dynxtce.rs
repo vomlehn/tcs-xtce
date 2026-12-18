@@ -5292,7 +5292,9 @@ pub struct xtce_dyn_output {
     pub label_len: usize,
     /// 0; or, when the double isn't a value of the parameter's type,
     /// `XTCE_PK_OUT_OF_RANGE` for an integer, or `XTCE_PK_INVALID_VALUE`
-    /// for an enumeration no label of which lists it.
+    /// for an enumeration no label of which lists it; or
+    /// `XTCE_PK_CALIBRATION` when the calibrator it goes through under
+    /// `--resolve-open algorithm-output-value:raw` gives no value.
     pub error: c_int,
 }
 
@@ -5332,6 +5334,9 @@ impl xtce_dyn_output {
             Derived::Bool(b) => int(&mut o, XTCE_PK_OUTPUT_BOOL, i128::from(b)),
             Derived::Failed(OutputError::InvalidValue) => {
                 o.error = pk::XTCE_PK_INVALID_VALUE
+            }
+            Derived::Failed(OutputError::Calibration) => {
+                o.error = pk::XTCE_PK_CALIBRATION
             }
             Derived::Failed(_) => o.error = pk::XTCE_PK_OUT_OF_RANGE,
             _ => {}

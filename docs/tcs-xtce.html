@@ -500,8 +500,9 @@ document it generates data structures for every packet, along with
 methods that encode them to the bytes that go on the wire and decode
 them from those bytes. It presently generates code for C/C++, Rust and
 Python 3.</p>
-<p>The key use of XTCE here is to define data structures that programs
-written in different languages can exchange. The code generated for
+<p>The key use of XTCE here is to define the layout of data that programs
+written in different languages exchange; tcs-xtce defines the data
+structures that hold it in each language. The code generated for
 each language writes exactly the same bytes, and reads the bytes any of
 the others wrote. The packets are bit-packed: each field takes the bits
 its encoding gives, and nothing more, so they are much smaller than the
@@ -544,7 +545,7 @@ owns them goes away.</p>
 byte-identical output. The test suite checks this on every build.</p>
 <div class="section" id="exchanging-data-between-programs">
 <h2><a class="toc-backref" href="#toc-entry-3">Exchanging data between programs</a></h2>
-<p>An XTCE document defines data structures once, for every language. The
+<p>An XTCE document defines a data layout once, for every language. The
 packet codecs generated from it are interchangeable: a packet that the
 Rust code encodes, the C, C++ or Python code decodes to the same values,
 and encoding those values again gives the same bytes. The <tt class="docutils literal"><span class="pre">to-from</span></tt>
@@ -4559,16 +4560,49 @@ encoding are refused as an issue, as is a <tt class="docutils literal">Container
 with more bits than its container, as the Green Book asks
 (4.3.4.8.4, p. 4-142; 4.3.4.8.6, pp. 4-143 and 4-144: &quot;If the
 referenced container's size underflows the specified segment, an
-error or warning should be produced&quot;). Neither is checked when the
-size of the parameter's encoding or of the container is known only
-when it is decoded, nor for a parameter's encoding of more than 64
-bits or its segments with an <tt class="docutils literal">IncludeCondition</tt>.</p>
+error or warning should be produced&quot;). A parameter's are not checked
+when the size of its encoding is known only when it is decoded, nor
+for an encoding of more than 64 bits or segments with an
+<tt class="docutils literal">IncludeCondition</tt>.</p>
+<p>When the <tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of a container in one
+entry list add up to exactly its size, the container is put back
+together. Its segments hold its bits in the order their <tt class="docutils literal">order</tt>
+attributes give (all or none of them must have one), or else in the
+order they come, the first from the container's start, as the
+schema's annotation of <tt class="docutils literal">ContainerSegmentRefEntryType</tt> assumes the
+first part of a container comes first. Each of the container's
+parameters is then a field of the packet, decoded and encoded where
+the segment holding it is; one split between two segments is
+assembled as a parameter's own segments are, and becomes a field
+after the last of them, from which later entries may use it. The
+<tt class="docutils literal">RestrictionCriteria</tt> of the containers it extends are checked once
+all of it is read. The bits of an <tt class="docutils literal">Offset</tt> between the repeats of a
+segment entry aren't the container's: decoding skips them and
+encoding writes zeros. The demo's <tt class="docutils literal">Reassembled</tt> packet holds the
+32-bit container <tt class="docutils literal">Halves</tt> as a 12-bit segment with <tt class="docutils literal">order</tt> 2,
+another value, and a 20-bit segment with <tt class="docutils literal">order</tt> 1, the first part
+of <tt class="docutils literal">Halves</tt>; <tt class="docutils literal">HalfW</tt> is split between the two.</p>
+<p>A container is put together so only when its size is fixed and it
+holds parameters of fixed size that are always there,
+<tt class="docutils literal">FixedValueEntry</tt> entries and padding, one after another, with any
+<tt class="docutils literal">FixedValueEntry</tt> within one segment and any parameter split
+between segments at most 64 bits. Other segments that make up the
+whole container are refused as unsupported, saying why: those of a
+container with other entries, those with an <tt class="docutils literal">IncludeCondition</tt> or
+repeated as many times as a value says, and those adding up to two
+copies of the container or more. So are the segments of a container
+whose size is known only when it is decoded, as which of its bits
+each segment holds can't be told. Segments that add up to more than
+their container, but less than two copies of it, are refused by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">container-segment-bits:reject</span></tt>), as XTCE
+doesn't say which of them is left short (see <a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</p>
 <p>XTCE's segments may also be spread over several packets, which a
 packet codec can't put together. So a segment of a parameter that the
 entry list doesn't complete (or that varies in size, or has more than
-64 bits, or has an <tt class="docutils literal">IncludeCondition</tt>), and every container or stream
-segment, is a field of its own that holds the segment's bits as they
-are: an unsigned integer of up to 64 bits, or else binary data,
+64 bits, or has an <tt class="docutils literal">IncludeCondition</tt>), a segment of a container
+that the entry list holds only part of, and every stream segment, is
+a field of its own that holds the segment's bits as they are: an
+unsigned integer of up to 64 bits, or else binary data,
 right-aligned when it isn't whole bytes (see Binary), and at most the
 maximum field size, as any field is. It is
 named for what it is part of and its <tt class="docutils literal">order</tt>, or its place among
@@ -4576,14 +4610,14 @@ that thing's segments in the entry list: <tt class="docutils literal">SegPartSeg
 <tt class="docutils literal">Segmented</tt> packet splits a 16-bit word around another value and
 sends a float's halves low half first; <tt class="docutils literal">Split</tt> sends a command
 parameter's bytes the same way. <tt class="docutils literal">WideSegs</tt> sends 100 bits of binary
-data as a 70-bit segment and a 30-bit one around another value. As a
-container is never put back together from its segments, which of its
-bits a segment holds (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>) doesn't arise.</p>
+data as a 70-bit segment and a 30-bit one around another value.</p>
 <p class="last">A segment entry repeated a fixed number of times, one right after
 another, is that many segments, so they can still make up a value.
 One whose <tt class="docutils literal">RepeatEntry</tt> count another value gives, or with an
 <tt class="docutils literal">Offset</tt> between the repeats, is a list of raw segments, like an
-array. A repeated segment located from the end of its container takes
+array, unless they are segments of a container that the entry list
+holds the whole of. A repeated segment located from the end of its
+container takes
 its repeats' bits and the gaps between them, which may be fixed or
 given by values decoded before it. XTCE doesn't say which parts of a
 value the repeats of an entry with an <tt class="docutils literal">order</tt> are; by default such
@@ -4592,8 +4626,9 @@ an entry is refused, and under <tt class="docutils literal"><span class="pre">--
 repeat, and the rest are N + 1 and on, so no other entry of the value
 may have those orders (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>). The demo's
 <tt class="docutils literal">Repeated</tt> packet assembles <tt class="docutils literal">RepWord</tt> from four repeated 8-bit
-segments, sends <tt class="docutils literal">RepCount</tt> 4-bit segments of <tt class="docutils literal">RepTail</tt>, and two
-segments of <tt class="docutils literal">Section</tt> 4 bits apart. In <tt class="docutils literal">EndSegs</tt>, two 4-bit
+segments, sends <tt class="docutils literal">RepCount</tt> 4-bit segments of <tt class="docutils literal">RepTail</tt>, and puts
+the 16-bit container <tt class="docutils literal">Section</tt> back together from two 8-bit
+segments 4 bits apart. In <tt class="docutils literal">EndSegs</tt>, two 4-bit
 segments of <tt class="docutils literal">EndPair</tt>, 4 bits apart, end the 16-bit
 <tt class="docutils literal">EndSegBlock</tt>, and <tt class="docutils literal">EndWord</tt>'s two 8-bit segments end a byte
 before the end of the packet. In <tt class="docutils literal">Ordered</tt>, <tt class="docutils literal">OrdWord</tt>'s two 4-bit
@@ -4936,7 +4971,13 @@ a value of its type, and one its type doesn't hold fails alone, as
 <tt class="docutils literal">xtce_pk_output</tt> whose <tt class="docutils literal">form</tt> says which of <tt class="docutils literal">value</tt>,
 <tt class="docutils literal">integer</tt> and <tt class="docutils literal">label</tt> holds it, and whose <tt class="docutils literal">error</tt> says why it
 failed; in Python an <tt class="docutils literal">int</tt>, a label, a <tt class="docutils literal">bool</tt>, or the
-<tt class="docutils literal">PacketError</tt>, returned, not raised. The demo's <tt class="docutils literal">Derive</tt>
+<tt class="docutils literal">PacketError</tt>, returned, not raised. An output whose parameter's raw
+and engineering values differ, as a calibrated one's do, is refused
+unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output-value</span></tt> says which the double
+is (see <a class="reference internal" href="#reading-undefined-100">reading-undefined-100</a>); under
+<tt class="docutils literal"><span class="pre">algorithm-output-value:raw</span></tt> its type's calibrator makes it the
+output's value, and one the calibrator gives none for fails alone, as
+<tt class="docutils literal">Calibration</tt>. The demo's <tt class="docutils literal">Derive</tt>
 packet triggers <tt class="docutils literal">SpeedToKph</tt> by <tt class="docutils literal">DrSpeed</tt> and <tt class="docutils literal">Ratio</tt> by its
 container (<tt class="docutils literal">Ratio</tt>'s <tt class="docutils literal">DrB</tt> may be absent), and the test tools
 print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>.</p>
@@ -7084,10 +7125,13 @@ with another name, so that each stream has one source.</p>
 By default tcs-xtce refuses as unsupported a parameter's segment
 entry with an <tt class="docutils literal">order</tt> attribute that a <tt class="docutils literal">RepeatEntry</tt> repeats a
 fixed number of times, more than once (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">segment-repeat-order:reject</span></tt>); a container's or stream's segments,
-and a parameter's under an <tt class="docutils literal">IncludeCondition</tt> or repeated a number
-of times another value gives, are fields of their own, which the
-<tt class="docutils literal">order</tt> only names, so the readings don't differ for them. Under
+<span class="pre">segment-repeat-order:reject</span></tt>), and so is such an entry of a
+container that the entry list holds the whole of, which is put back
+together (see Segments under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Other segments of a
+container, a stream's, and a parameter's under an <tt class="docutils literal">IncludeCondition</tt>
+or repeated a number of times another value gives, are fields of
+their own, which the <tt class="docutils literal">order</tt> only names, so the readings don't
+differ for them. Under
 <tt class="docutils literal"><span class="pre">segment-repeat-order:count-up</span></tt>, tcs-xtce 0's reading, an
 <tt class="docutils literal">order</tt> of N numbers the entry's first repeat, and the rest are
 N + 1 and on, so no other entry of the value may have those orders;
@@ -7470,7 +7514,10 @@ and <tt class="docutils literal">signed</tt> (default true) hold, as a calibrate
 rounded into; and only what its <tt class="docutils literal">ValidRange</tt> holds, where that
 applies to the value once calibrated (<a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>);</li>
 <li>an enumeration's is the double rounded the same way, named by the
-label that lists it, and fails with <tt class="docutils literal">InvalidValue</tt> when none does;</li>
+label that lists it, and fails with <tt class="docutils literal">InvalidValue</tt> when none does:
+the double is its raw value, which a label lists, so that
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output-value</span></tt> must say so
+(<a class="reference internal" href="#reading-undefined-100">reading-undefined-100</a>);</li>
 <li>a boolean's is true for any value but 0, as the logical operators
 take an operand and as a boolean's integer encoding takes a raw
 value; NaN, which is no number, fails with <tt class="docutils literal">InvalidValue</tt>, and
@@ -7486,7 +7533,10 @@ parameter isn't of a float type (<tt class="docutils literal"><span class="pre">
 <tt class="docutils literal"><span class="pre">algorithm-output:double</span></tt>, which <tt class="docutils literal"><span class="pre">algorithm-output:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under <tt class="docutils literal">typed</tt>, <tt class="docutils literal"><span class="pre">calibrated-rounding:reject</span></tt>
 refuses an integer or enumerated output, as the readings of
-<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a> round it differently.</p>
+<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a> round it differently. Whether the double is the raw
+or the engineering value of an output parameter whose type has a
+calibrator, or of an enumeration under <tt class="docutils literal">typed</tt>, is
+<a class="reference internal" href="#reading-undefined-100">reading-undefined-100</a>, under either reading.</p>
 </li>
 <li><p id="reading-undefined-49"><strong>Comparing floats</strong> (<a class="reference external" href="xtce-issues.html#undefined-49">undefined 49</a>). tcs-xtce compares the decoded
 value, as a double, with the value written, as a double, so a 32-bit
@@ -7688,6 +7738,57 @@ first, and last from the top of the tree, as Yamcs does (its
 run-time codec's lookups by path (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the
 like) follow the reading the mission was read with, and under
 <tt class="docutils literal">reject</tt> refuse such a path with a <tt class="docutils literal">LookupError</tt> that says why.</p>
+</li>
+</ol>
+<ol class="arabic" start="100">
+<li><p id="reading-undefined-100"><strong>An algorithm's output as a raw or an engineering value</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-100">undefined 100</a>). An algorithm computes a double, and XTCE doesn't
+say whether it is the raw or the engineering value of its output
+parameter, though an input says which it takes
+(<tt class="docutils literal">useCalibratedValue</tt>). The readings differ where the two differ:
+an output parameter of an integer or float type with a calibrator,
+a <tt class="docutils literal">DefaultCalibrator</tt> or a <tt class="docutils literal">ContextCalibratorList</tt>, and, under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output:typed</span></tt> (<a class="reference internal" href="#reading-undefined-48">reading-undefined-48</a>),
+one of an enumerated type, whose raw value is an integer and whose
+engineering value is a label. By default tcs-xtce refuses such an
+output as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-output-value:reject</span></tt>), a calibrated float's among them,
+which tcs-xtce took as the engineering value before this issue was
+listed.</p>
+<p>Under <tt class="docutils literal"><span class="pre">algorithm-output-value:engineering</span></tt> the double is the
+engineering value: the output is as <tt class="docutils literal"><span class="pre">algorithm-output</span></tt> makes it of
+the double, and its raw value, which tcs-xtce doesn't report, is what
+the calibrator's inverse would give. An enumerated output is refused
+as unsupported under <tt class="docutils literal">typed</tt>, as no number is a label. It is
+tcs-xtce 0's reading, which <tt class="docutils literal"><span class="pre">algorithm-output-value:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>Under <tt class="docutils literal"><span class="pre">algorithm-output-value:raw</span></tt> the double is the raw value, and
+the output parameter type's calibrator gives the engineering value,
+as decoding a value of the type does: a context calibrator chooses by
+the packet's values, as <tt class="docutils literal"><span class="pre">context-no-match</span></tt>, <tt class="docutils literal"><span class="pre">calibrator-this</span></tt>,
+<tt class="docutils literal"><span class="pre">calibration-precision</span></tt> and the spline issues say, and the
+calibrator may read any value the packet holds and doesn't compute.
+The double is calibrated as it is, unrounded, whatever the type's
+encoding. Under <tt class="docutils literal"><span class="pre">algorithm-output:double</span></tt> the output is then the
+calibrated double, unrounded, for an integer type as for a float.
+Under <tt class="docutils literal">typed</tt> the calibrated double is made a value of the type as
+an uncalibrated one is: an integer's rounded into its own
+<tt class="docutils literal">sizeInBits</tt> and <tt class="docutils literal">signed</tt>, failing with <tt class="docutils literal">OutOfRange</tt> outside
+them or its <tt class="docutils literal">ValidRange</tt>, and an enumeration's named by the label
+that lists the double rounded, as <a class="reference internal" href="#reading-undefined-48">reading-undefined-48</a> says. A
+calibrator that gives no value, such as a spline the double is
+outside of that doesn't extrapolate, or context calibrators none of
+whose criteria hold under <tt class="docutils literal"><span class="pre">context-no-match:runtime-error</span></tt>, makes
+the output fail with <tt class="docutils literal">Calibration</tt>, and it has no value: in Rust a
+<tt class="docutils literal"><span class="pre">pk::Derived::Failed</span></tt> of <tt class="docutils literal"><span class="pre">OutputError::Calibration</span></tt>, in C an
+<tt class="docutils literal">error</tt> of <tt class="docutils literal">XTCE_PK_CALIBRATION</tt>, and in Python the
+<tt class="docutils literal">PacketError</tt> <tt class="docutils literal">Calibration</tt>, returned, not raised. The type is
+compiled as decoding compiles it, so that <tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt>
+must say how a calibrated integer type rounds, even under
+<tt class="docutils literal"><span class="pre">algorithm-output:double</span></tt>.</p>
+<p>A boolean's output is true for any value but 0 under either reading,
+and a value held as text is the same number under both, so neither
+is refused.</p>
 </li>
 </ol>
 </div>
@@ -8106,16 +8207,24 @@ byte.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="20">
-<li><p id="reading-ambiguous-20"><strong>Which bits of a container a segment holds</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>). No
-reading needed: whether a <tt class="docutils literal">ContainerSegmentRefEntry</tt> holds the
-first bits of its container or its last matters only to what puts the
-segments back together into the container, and tcs-xtce never does;
-each segment is a field of its own that holds its bits as they are
-(see Segments under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A segment with more bits than
-its container is refused as an issue, whichever end it is counted
-from. So there is no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for it. Should
-tcs-xtce come to assemble containers from their segments, it will
-need one.</p>
+<li><p id="reading-ambiguous-20"><strong>Which bits of a container a segment holds</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>).
+tcs-xtce puts a container back together from the
+<tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of one entry list when they add
+up to exactly its size (see Segments under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Then
+the two readings agree: laid from the container's start or counted
+back from its end, each segment holds the same bits, those after the
+segments before it in the order their <tt class="docutils literal">order</tt> attributes give, or
+else in the order they come. They differ only when the segments add
+up to more than the container, so that one of them holds fewer bits
+than its <tt class="docutils literal">sizeInBits</tt>: the last, laid from the start, or the first,
+counted back from the end. tcs-xtce refuses such segments
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">container-segment-bits:reject</span></tt>, its only
+resolution so far), naming the issue, until it is settled how many
+bits of the packet that short segment takes. Segments that add up to
+less than their container hold only part of it, the rest being in
+other packets, and are fields of their own whichever reading is
+taken. A segment with more bits than its container is refused as an
+issue, whichever end it is counted from.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="24">
@@ -9634,6 +9743,25 @@ double rounded as <tt class="docutils literal"><span class="pre">calibrated-roun
 the type's range or labels, a boolean true unless 0; other types are
 refused.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">algorithm-output-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An algorithm whose output parameter's raw and engineering values
+differ, as a calibrated integer's or float's do, and an
+enumeration's under <tt class="docutils literal"><span class="pre">algorithm-output:typed</span></tt>, is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-100">undefined 100</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">engineering</tt></td>
+<td>The double an algorithm computes is the output's engineering value;
+an enumerated output under <tt class="docutils literal">typed</tt> is refused, as no number is a
+label. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">raw</tt></td>
+<td>The double is the output's raw value, which its type's calibrator
+makes the engineering value, a run-time error where it gives none.
+Source: tcs-xtce's own, as decoding calibrates a raw value.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">algorithm-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Algorithms of one name in two SpaceSystems are refused as unsupported
@@ -10335,6 +10463,14 @@ it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
 <td><tt class="docutils literal">logical</tt></td>
 <td><tt class="docutils literal">~</tt> gives 1 for 0 and 0 otherwise, as <tt class="docutils literal">!</tt> does. Source: the
 schema, &quot;The result of this can only be 0 or 1&quot;.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">container-segment-bits</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td><tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of a container that add up to
+more than the container, though less than two copies of it, are
+refused as unsupported, as XTCE doesn't say which of them holds
+fewer bits than its <tt class="docutils literal">sizeInBits</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>). It is the
+only resolution so far (see <a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-alarms</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

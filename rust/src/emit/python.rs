@@ -110,6 +110,33 @@ fn derive(alg: &Algorithm, x: &str) -> String {
     }
 }
 
+/// Writes the expression that makes the double an algorithm gave its
+/// output: through its output parameter type's calibrator first, under
+/// `--resolve-open algorithm-output-value:raw` (undefined 100), and then
+/// as [`derive`] does.
+///
+/// # Arguments
+///
+/// * `cx`    - The context.
+/// * `alg`   - The algorithm's output.
+/// * `x`     - The expression of the double, None when it has none.
+/// * `place` - Gives the expression for a Local the calibrator uses.
+///
+/// # Returns
+///
+/// The expression of the output's value.
+fn output(cx: &Cx<'_>, alg: &Algorithm, x: &str, place: Place<'_>) -> String {
+    let Some(cal) = &alg.cal else {
+        return derive(alg, x);
+    };
+    let name = pstr(&alg.name);
+    let y = cx.apply_cal(Some(cal), "x", &name, place);
+    format!(
+        "pk.derive_calibrated({x}, lambda x: {y}, lambda y: {}, {name})",
+        derive(alg, "y")
+    )
+}
+
 /// Gives the name decoding keeps a raw value of a packet's record in:
 /// `raw<id>`, or `raws<id>[<n>]` for a member's or element's.
 ///
@@ -4116,7 +4143,9 @@ impl<'m> PythonEmitter<'m> {
                      --resolve-open algorithm-output:typed an int, an \
                      enumeration's label, a bool, or the PacketError, \
                      returned, not raised, of one that isn't a value of its \
-                     parameter's type.",
+                     parameter's type, or, under \
+                     algorithm-output-value:raw, that its calibrator gives \
+                     no value for.",
                 ),
                 ..Doc::default()
             },
@@ -4133,7 +4162,8 @@ impl<'m> PythonEmitter<'m> {
                     h.outputs,
                     alg.index
                 );
-                self.line(&format!("({name}, {}),", derive(alg, &x)), 3);
+                let v = output(&cx, alg, &x, place);
+                self.line(&format!("({name}, {v}),"), 3);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
@@ -4146,7 +4176,8 @@ impl<'m> PythonEmitter<'m> {
             if !absent.is_empty() {
                 value = format!("None if {} else {value}", absent.join(" or "));
             }
-            self.line(&format!("({name}, {}),", derive(alg, &value)), 3);
+            let v = output(&cx, alg, &value, place);
+            self.line(&format!("({name}, {v}),"), 3);
         }
         self.line("]", 2);
         self.blank();
