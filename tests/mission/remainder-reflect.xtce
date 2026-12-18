@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CRCs with reflectRemainder="true", for the readings of what it does
+     to the remainder (ambiguous 25), the resolve-open remainder-reflect.
+     The Makefile generates its Rust with remainder-reflect:bit-reflect and
+     with remainder-reflect:byte-swap, and its C with byte-swap;
+     rust/tests/remainder_reflect.rs tests them, and generates its Python
+     and reads it into the run-time codec itself;
+     cpp/tests/remainder_reflect_test.c runs the C.
+
+     Each container holds A, B, C and D, one byte each, and then its CRC
+     of them. Crc32 is CRC-32 (polynomial 04C11DB7, initial remainder and
+     final XOR FFFFFFFF, reflectData); Crc16 is polynomial 1021, initial
+     remainder FFFF and final XOR 00FF, whose bytes differ, so that it
+     tells a swap before the XOR from one after it; Crc24 is polynomial
+     864CFB, initial remainder B704CE; Crc8 is polynomial 07, where a swap
+     leaves the remainder as it is. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Rem">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U24" signed="false">
+        <IntegerDataEncoding sizeInBits="24"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U32" signed="false">
+        <IntegerDataEncoding sizeInBits="32"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="U8"/>
+      <Parameter name="D" parameterTypeRef="U8"/>
+      <Parameter name="Sum32" parameterTypeRef="U32"/>
+      <Parameter name="Sum16" parameterTypeRef="U16"/>
+      <Parameter name="Sum24" parameterTypeRef="U24"/>
+      <Parameter name="Sum8" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Crc32">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="32" parameterRef="Sum32" reference="start"
+                 reflectData="true" reflectRemainder="true">
+              <Polynomial>04C11DB7</Polynomial>
+              <InitRemainder>FFFFFFFF</InitRemainder>
+              <FinalXOR>FFFFFFFF</FinalXOR>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Sum32"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Crc16">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Sum16" reference="start"
+                 reflectRemainder="true">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+              <FinalXOR>00FF</FinalXOR>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Sum16"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Crc24">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="24" parameterRef="Sum24" reference="start"
+                 reflectRemainder="true">
+              <Polynomial>864CFB</Polynomial>
+              <InitRemainder>B704CE</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Sum24"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Crc8">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="8" parameterRef="Sum8" reference="start"
+                 reflectRemainder="true">
+              <Polynomial>07</Polynomial>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Sum8"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

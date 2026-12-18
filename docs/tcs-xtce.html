@@ -4084,7 +4084,8 @@ ending XORed with <tt class="docutils literal">FinalXOR</tt>, each truncated to 
 <tt class="docutils literal">reflectData</tt> each byte is taken least significant bit first, and
 with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflected before the final
 XOR, as in the usual model of CRCs (so CRC-32 is width 32,
-<tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both reflections).
+<tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both reflections), once
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">remainder-reflect</span></tt> says so: see <a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>.
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too (both
 together cancel, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> says
 otherwise: see <a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</li>
@@ -8249,6 +8250,23 @@ given unless that is abstract; <tt class="docutils literal"><span class="pre">Mi
 from any container, abstract or not, under each reading
 (<tt class="docutils literal">xtce_dyn_classify</tt>, <tt class="docutils literal">Mission.classify</tt>).</p>
 </li>
+<li><p id="reading-ambiguous-25"><strong>What</strong> <tt class="docutils literal">reflectRemainder</tt> <strong>does to a CRC's remainder</strong>
+(<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>). By default tcs-xtce refuses a CRC of 2 bits or
+more with <tt class="docutils literal"><span class="pre">reflectRemainder=&quot;true&quot;</span></tt> as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">remainder-reflect:reject</span></tt>); on a 1-bit CRC every
+reading leaves the remainder as it is. <tt class="docutils literal"><span class="pre">remainder-reflect:bit-reflect</span></tt>
+reverses the remainder's bits before the final XOR, as the usual model
+of CRCs does and as tcs-xtce always has; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">remainder-reflect:byte-swap</span></tt> puts
+the remainder's bytes in the other order before the final XOR, where
+<tt class="docutils literal"><span class="pre">bit-reflect</span></tt> reverses its bits, and leaves a one-byte remainder as
+it is; it refuses a CRC that isn't a whole number of bytes, such as a
+12-bit one, as unsupported, with no other reading, as such a remainder
+has no bytes to swap. The final XOR is applied to the swapped
+remainder. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>) says
+only how the data is taken in, and this only what is done to the
+remainder, so each of its readings goes with each of these.</p>
+</li>
 </ol>
 </div>
 <div class="section" id="commands-1">
@@ -11406,6 +11424,25 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">
 value is, and the comparison's value is read as the calibrated
 value's is. Source: tcs-xtce's own, as no document says what the
 raw value of a number held as text is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">remainder-reflect</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A CRC of 2 bits or more with <tt class="docutils literal"><span class="pre">reflectRemainder=&quot;true&quot;</span></tt> is refused
+as unsupported, as reversing its remainder's bits and swapping its
+bytes give different checksums (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">bit-reflect</span></tt></td>
+<td>The remainder's bits are reversed before the final XOR, as in the
+usual model of CRCs. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: <tt class="docutils literal">CRCType</tt>'s annotation.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">byte-swap</span></tt></td>
+<td>The remainder's bytes are put in the other order before the final
+XOR; a CRC that isn't a whole number of bytes is refused as
+unsupported. Source: the <tt class="docutils literal">reflectRemainder</tt> attribute's
+annotation.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

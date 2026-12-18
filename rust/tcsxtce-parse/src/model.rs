@@ -3651,8 +3651,8 @@ impl ToTree for Choice {
 #[derive(Debug, Clone)]
 pub enum Spec {
     /// `("crc", width, polynomial, init, final xor, reflect data,
-    /// reflect remainder)`.
-    Crc(i64, u64, u64, u64, bool, bool),
+    /// reflect remainder, swap remainder)`.
+    Crc(i64, u64, u64, u64, bool, bool, bool),
     /// `("custom", hook)`.
     Custom(Shared<Hook>),
     /// A named checksum: `(name, bits)`, or `(name,)` without bits.
@@ -3667,7 +3667,7 @@ impl ToTree for Spec {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         let s = |t: &str| Tree::Str(t.into());
         Tree::List(match self {
-            Spec::Crc(w, p, i, x, rd, rr) => vec![
+            Spec::Crc(w, p, i, x, rd, rr, sr) => vec![
                 s("crc"),
                 w.tree(cx),
                 Tree::Int(p.to_string()),
@@ -3675,6 +3675,7 @@ impl ToTree for Spec {
                 Tree::Int(x.to_string()),
                 rd.tree(cx),
                 rr.tree(cx),
+                sr.tree(cx),
             ],
             Spec::Custom(h) => vec![s("custom"), h.tree(cx)],
             Spec::Named(n, Some(b)) => vec![s(n), b.tree(cx)],

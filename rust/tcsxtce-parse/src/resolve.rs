@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 183] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -735,6 +735,15 @@ pub const ISSUES: [Issue; 182] = [
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),
+    // What a CRC's reflectRemainder="true" does to its remainder
+    // (ambiguous 25): refused on a CRC of 2 bits or more, where the
+    // readings differ; its bits reversed, as tcs-xtce 0 read it; or its
+    // bytes swapped, refused on a CRC that isn't whole bytes.
+    was(
+        "remainder-reflect",
+        &["reject", "bit-reflect", "byte-swap"],
+        &["bit-reflect"],
+    ),
     was(
         "repeat-count",
         &["reject", "count-all", "count-extra"],
@@ -2022,7 +2031,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 87] = [
+    const OLD_DEFAULTS: [(&str, &str); 88] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2088,6 +2097,7 @@ mod tests {
         ("path-scope", "exact"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
+        ("remainder-reflect", "bit-reflect"),
         ("repeat-count", "count-all"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
