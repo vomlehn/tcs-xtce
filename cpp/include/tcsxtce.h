@@ -12957,7 +12957,9 @@ xtce_dyn_result xtce_dyn_read_error_name(const xtce_dyn_read_error* e,
 	xtce_dyn_read_error_name((e), (index), XTCE_MUTN_(buf, cap), (len))
 
 /** Writes what an issue of a read error says into a buffer, as snprintf
- * does, without where it is; called as (e, index, buf, cap, len).
+ * does, without where it is; called as (e, index, buf, cap, len).  A
+ * setting that would relax a refusal is named as this library's
+ * argument, such as the resolve argument "xinclude:xml".
  *
  * @param e      The read error.
  * @param index  The issue's place, from 0.
@@ -12975,8 +12977,9 @@ xtce_dyn_result xtce_dyn_read_error_message(const xtce_dyn_read_error* e,
 
 /** Writes the whole of what a read error says into a buffer, as snprintf
  * does: each issue, "NAME: LINE:COLUMN: MESSAGE" with as much of its
- * place as is known, under a heading where there are several.  Called as
- * (e, buf, cap, len).
+ * place as is known, under a heading where there are several, naming
+ * settings as xtce_dyn_read_error_message does.  Called as (e, buf, cap,
+ * len).
  *
  * @param e    The read error.
  * @param buf  Where the text goes.

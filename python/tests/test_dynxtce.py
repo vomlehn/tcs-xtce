@@ -286,8 +286,8 @@ class DynamicTest(unittest.TestCase):
         sub = m.space_system(m.top, "Sat/Sub")
         with self.assertRaisesRegex(LookupError,
                                     "it names /Sat/X in an enclosing "
-                                    "SpaceSystem.*--resolve-open "
-                                    "name-scope:reject rejects it"):
+                                    "SpaceSystem.*resolve_open="
+                                    r'\["name-scope:reject"\] rejects it'):
             m.parameter(sub, "X")
         m = Mission([doc], resolve_open=["name-scope:local"])
         sub = m.space_system(m.top, "Sat/Sub")
@@ -412,6 +412,29 @@ class DynamicTest(unittest.TestCase):
         self.assertNotIn("sat.xtce", first.message)
         self.assertTrue(str(second).startswith("sat.xtce: 6:3: "))
         self.assertIn("\n  sat.xtce: 6:3: ", str(e))
+
+    def test_a_refusal_names_the_setting_as_missions_argument(self):
+        # A document in no namespace is refused unless Yamcs's reading is
+        # copied: the message names Mission's argument, not the tcs-xtce
+        # program's option, and gives the setting as a value too.
+        doc = (b'<SpaceSystem name="S"><TelemetryMetaData/>'
+               b"</SpaceSystem>")
+        with self.assertRaises(ValueError) as caught:
+            Mission([doc])
+        e = caught.exception
+        want = 'match_implementation=["element-namespace:yamcs"]'
+        self.assertIn(want, str(e))
+        self.assertIn(want, e.issues[0].message)
+        self.assertNotIn("--match-implementation", str(e))
+        self.assertIn(("relaxes", "match_implementation",
+                       "element-namespace:yamcs"), e.issues[0].settings)
+        Mission([doc], match_implementation=["element-namespace:yamcs"])
+
+    def test_a_bad_reading_names_missions_argument(self):
+        with self.assertRaises(ValueError) as caught:
+            Mission([self.TWO_ISSUES], resolve_open=["no-such-issue:x"])
+        self.assertTrue(str(caught.exception).startswith("resolve_open: "),
+                        str(caught.exception))
 
     def test_a_read_error_says_where_it_is_as_attributes(self):
         with self.assertRaises(ValueError) as caught:
