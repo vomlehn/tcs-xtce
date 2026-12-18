@@ -26,6 +26,7 @@ use tcs_xtce::emit::python;
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, Options};
 
 /// Reads the mission.
@@ -159,7 +160,7 @@ fn the_crcs_are_known_ones() {
 #[test]
 fn reject_refuses_where_the_readings_differ() {
     let got = match xtce::try_compile_with(&[&doc()], &Options::current("")) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with the defaults"),
     };
     for c in ["StartMid", "SkipMid", "EndMid"] {
@@ -183,7 +184,7 @@ fn reject_refuses_where_the_readings_differ() {
 fn to_field_refuses_a_check_that_would_cover_its_own_field() {
     let opts = Options::current("check-span:to-field");
     let got = match xtce::try_compile_with(&[&doc()], &opts) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled EndMid under to-field"),
     };
     assert!(got.contains("/Span/EndMid:"), "{got}");

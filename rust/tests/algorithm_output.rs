@@ -25,6 +25,7 @@ use std::process::Command;
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 
 /// The readings the mission is read with besides `calibrated-rounding`: its
 /// outputs typed, Ranged's ValidRange read as tcs-xtce 0 read it
@@ -282,7 +283,7 @@ fn refused(text: &str, readings: &str) -> String {
     match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(_) => panic!("{readings}: read"),
         Err(e) => {
-            let m = e.to_string();
+            let m = e.render(Spelling::CommandLine);
             assert!(m.contains("unsupported"), "{readings}: {m}");
             m
         }
