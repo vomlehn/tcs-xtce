@@ -1398,7 +1398,10 @@ impl<'a> Compiler<'a> {
             .enumerate()
             .filter_map(|(i, s)| {
                 let f = s.foreign.as_ref()?;
-                Some(Issue::at(Some(s.location(i, f.offset)), f.message()))
+                Some(Issue::at(
+                    Some(s.location(i, f.offset)),
+                    f.marked_message(),
+                ))
             })
             .collect();
         if found.is_empty() {
@@ -1495,7 +1498,7 @@ impl<'a> Compiler<'a> {
         match e {
             Error::Invalid(m) => {
                 let place = self.node_place(node);
-                let text = m.as_str().to_string();
+                let text = m.marked();
                 self.invalid.extend(
                     m.into_issues()
                         .into_iter()
@@ -1503,7 +1506,7 @@ impl<'a> Compiler<'a> {
                 );
                 Ok(text)
             }
-            e => self.caught(e).map(|r| r.as_str().to_string()),
+            e => self.caught(e).map(|r| r.marked()),
         }
     }
 
@@ -2035,7 +2038,7 @@ impl<'a> Compiler<'a> {
             if !self.skip_unsupported {
                 return Err(Error::Unsupported(m.into()));
             }
-            self.warn(format!("{m}; it is left out"));
+            self.warn(format!("{}; it is left out", m.marked()));
         }
         Ok(())
     }
@@ -2364,7 +2367,7 @@ impl<'a> Compiler<'a> {
         self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;
         let hint = if r.contains(':') && !aliased {
             "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
-             through an alias's namespace: give --resolve-open \
+             through an alias's namespace: give \x01--resolve-open \
              alias-refs:namespace to read it as namespace:alias"
         } else {
             ""

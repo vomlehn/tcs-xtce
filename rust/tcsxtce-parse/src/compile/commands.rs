@@ -2381,7 +2381,7 @@ impl<'a> Compiler<'a> {
         if mc.base_meta_command.is_some() {
             return unsupported(format!(
                 "{what}: {} has a BaseMetaCommand, whose container and \
-                 argument assignments --resolve-open {reading} doesn't say \
+                 argument assignments \x02--resolve-open {reading} doesn't say \
                  how to take; extend a meta-command without one",
                 qname(owner)
             ));

@@ -856,7 +856,7 @@ impl<'a> Compiler<'a> {
         if dynamic && e.repeat_entry.is_some() {
             return unsupported(format!(
                 "{where_}: a repeated ContainerRefEntry to abstract container \
-                 {}, which others derive from: --resolve-open \
+                 {}, which others derive from: \x02--resolve-open \
                  dynamic-match:{reading} doesn't yet repeat the derived \
                  containers it includes; include it once",
                 qname(&ckey)
@@ -1017,7 +1017,7 @@ impl<'a> Compiler<'a> {
                      {} that it includes, is {}, and the Element Description \
                      speaks only of concrete containers derived from the one \
                      included (660.1-G-2, 5.5, p. 5-15): what \
-                     --resolve-open dynamic-match:{reading} includes then \
+                     \x02--resolve-open dynamic-match:{reading} includes then \
                      isn't decided yet",
                     qname(&k),
                     qname(base),
@@ -1032,7 +1032,7 @@ impl<'a> Compiler<'a> {
                 return unsupported(format!(
                     "{where_}: container {}, derived from abstract container \
                      {} that it includes, has a BinaryEncoding, whose size, \
-                     checks or transform algorithms --resolve-open \
+                     checks or transform algorithms \x02--resolve-open \
                      dynamic-match:{reading} doesn't yet place",
                     qname(&k),
                     qname(base)
@@ -2275,7 +2275,7 @@ impl<'a> Compiler<'a> {
                             "{where_}: a location from the container's end \
                              for {}, whose size only decoding it tells, so \
                              that its start can't be found from its end \
-                             (--resolve-open end-self-sized:after-previous \
+                             (\x02--resolve-open end-self-sized:after-previous \
                              reads it after the entry before it)",
                             l.get(&self.recs).name
                         ))
@@ -2349,7 +2349,7 @@ impl<'a> Compiler<'a> {
                     return unsupported(format!(
                         "{where_}: a location from the end of an included \
                          container whose size varies, which has no end but \
-                         its entries' (--resolve-open \
+                         its entries' (\x02--resolve-open \
                          end-unsized-container:packet-end takes the \
                          packet's end)"
                     ));
@@ -2834,7 +2834,7 @@ impl<'a> Compiler<'a> {
         if let Some(bc) = command_base {
             return unsupported(format!(
                 "{what}: its container extends {}, the CommandContainer of \
-                 meta-command {}, which --resolve-open \
+                 meta-command {}, which \x02--resolve-open \
                  command-container-extend:own-arguments reads only for a \
                  container included once, not repeated: tcs-xtce doesn't yet \
                  place that container's arguments in each copy",
@@ -3457,7 +3457,7 @@ impl<'a> Compiler<'a> {
                 _ => {
                     return invalid(format!(
                         "{what} has an entry located from the end of the \
-                         packet, under --resolve-open \
+                         packet, under \x02--resolve-open \
                          end-unsized-container:packet-end, so every copy \
                          would place it on the same bits: locate it within \
                          the container, or move it out of the repeated \

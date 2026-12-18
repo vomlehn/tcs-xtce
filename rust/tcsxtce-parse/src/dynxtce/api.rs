@@ -542,7 +542,7 @@ impl Mission {
                         "the value it calibrates to, or the raw value \
                          itself, is outside what the type holds",
                         "; or, if the raw value is outside the type's \
-                         ValidRange under --resolve-open \
+                         ValidRange under \x02--resolve-open \
                          valid-range-domain:raw, give valid-range:accept \
                          to take it",
                     ),
@@ -550,7 +550,7 @@ impl Mission {
                         "no calibrator of the type gives one for it",
                         "; or, if no context calibrator's context holds \
                          and there is no default calibrator, give \
-                         --resolve-open context-no-match:raw to take the \
+                         \x01--resolve-open context-no-match:raw to take the \
                          raw value as it is",
                     ),
                     _ => ("its calibrator can't turn it into one", ""),
@@ -561,8 +561,14 @@ impl Mission {
                      {because}; but {} reads its engineering value. Set it \
                      as an engineering value instead, or to a raw value \
                      that gives one, or have the input read the raw value \
-                     (useCalibratedValue=\"false\"){hint}",
-                    self.plan.name(*input)
+                     (useCalibratedValue=\"false\"){}",
+                    self.plan.name(*input),
+                    // A run-time message names settings in the library's
+                    // terms, whichever front end reads it.
+                    crate::setting::render(
+                        hint,
+                        crate::setting::Spelling::Library,
+                    )
                 )
             }
             RunError::Copies { fault, slot, other }

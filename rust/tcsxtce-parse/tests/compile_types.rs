@@ -11,6 +11,7 @@ use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit, Mission};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Document;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_loop, assert_reject_only,
@@ -727,7 +728,7 @@ fn a_size_range_in_characters_that_allows_nothing_is_refused() {
             &Options::resolving("size-range:characters"),
         )
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
         assert!(got.contains(want), "{range}: {got}");
     }
 }
@@ -743,7 +744,7 @@ fn an_initial_value_outside_the_size_range_is_refused() {
         &Options::resolving("size-range:characters"),
     )
     .expect_err("refused")
-    .to_string();
+    .render(Spelling::CommandLine);
     assert!(
         got.contains("has 1 character, outside the 2 to 3 characters"),
         "{got}"
@@ -960,8 +961,10 @@ fn values_in_xtces_forms() {
     match value("Tai", "2020-01-01T00:00:00", false) {
         Ok(got) => panic!("gave {got:?}"),
         Err(e) => assert!(
-            e.message().contains("--resolve-open time-zone:reject")
-                && e.message().contains("its other resolution, utc"),
+            e.render(Spelling::CommandLine)
+                .contains("--resolve-open time-zone:reject")
+                && e.render(Spelling::CommandLine)
+                    .contains("its other resolution, utc"),
             "{e}"
         ),
     }
@@ -970,7 +973,7 @@ fn values_in_xtces_forms() {
         match value(t, v, raw) {
             Ok(got) => panic!("{t} {v}: gave {got:?}"),
             Err(e) => assert!(
-                e.message().contains(&want),
+                e.render(Spelling::CommandLine).contains(&want),
                 "{t} {v}: {e} does not say {want:?}"
             ),
         }
@@ -1043,7 +1046,8 @@ fn times_too_large_say_so() {
         match value(t, &v) {
             Ok(got) => panic!("{v}: gave {got:?}"),
             Err(e) => assert!(
-                e.message().starts_with(&want) && e.message().contains(limit),
+                e.render(Spelling::CommandLine).starts_with(&want)
+                    && e.render(Spelling::CommandLine).contains(limit),
                 "{v}: {e} does not say {want:?} and {limit:?}"
             ),
         }
@@ -1083,10 +1087,12 @@ fn prefixed_integers_follow_integer_prefix() {
         ] {
             match value(t, v, raw) {
                 Err(e) if refused => assert!(
-                    e.message().contains(&format!(
+                    e.render(Spelling::CommandLine).contains(&format!(
                         "here: integer '{v}' has a {} prefix",
                         &v[..2]
-                    )) && e.message().contains("integer-prefix:reject"),
+                    )) && e
+                        .render(Spelling::CommandLine)
+                        .contains("integer-prefix:reject"),
                     "{flags} {t} {v}: {e}"
                 ),
                 Err(e) => panic!("{flags} {t} {v}: {e}"),
@@ -1645,14 +1651,25 @@ fn an_expired_leap_seconds_list_is_warned_of() {
         leap_list(2_840_140_800, &[(2_272_060_800, 10), (2_698_012_800, 23)]);
     let m = with_leap(&tai_initial("1986-01-01T00:00:00Z"), &list).unwrap();
     assert_eq!(t_initial(&m), Lit::Float(883612823.0));
+    let said = |spelling| {
+        m.warnings
+            .iter()
+            .map(|w| tcsxtce_parse::setting::render(w, spelling))
+            .collect::<Vec<_>>()
+    };
+    let text = "the leap-second table expired on 1990-01-01, so a leap \
+                second announced since may be missing from the times \
+                converted with it; give a newer leap-seconds.list, from the \
+                IERS, NIST or IANA, with ";
+    // The warning names the setting that gives a newer list in each front
+    // end's terms.
     assert_eq!(
-        m.warnings,
-        [
-            "the leap-second table expired on 1990-01-01, so a leap second \
-          announced since may be missing from the times converted with it; \
-          give a newer leap-seconds.list, from the IERS, NIST or IANA, with \
-          --leap-seconds"
-        ]
+        said(tcsxtce_parse::setting::Spelling::CommandLine),
+        [format!("{text}--leap-seconds")]
+    );
+    assert_eq!(
+        said(tcsxtce_parse::setting::Spelling::Library),
+        [format!("{text}Options::leap_seconds")]
     );
     // Unused, it isn't.
     let m = with_leap(
@@ -1759,7 +1776,7 @@ fn more_than_one_string_size_is_refused_on_request() {
     compile(&fixed);
     let got = try_compile_with(&[&fixed], &refuse)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(
         got.contains("both a LeadingSize and a TerminationChar"),
         "{got}"
@@ -1775,7 +1792,7 @@ fn more_than_one_string_size_is_refused_on_request() {
     );
     let got = try_compile_with(&[&variable], &refuse)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(got.contains("and a TerminationChar"), "{got}");
 }
 
@@ -1802,7 +1819,8 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
             leap: &c.leap,
             resolve: &resolve,
         };
-        literal(&vt, v, false, "here", vx).map_err(|e| e.to_string())
+        literal(&vt, v, false, "here", vx)
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     let int = |i: i64| Ok(Lit::Int(Int::from(i)));
     assert_eq!(read("enum-number:label-first", "1"), int(5));
@@ -1833,7 +1851,7 @@ fn all_of_cs_escapes_are_read_on_request() {
                 let n = m.nodes[0].get(&m.recs);
                 n.fields[0].1.get(&m.recs).initial.clone()
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     let s = |v: &str| Ok(Some(Lit::Str(v.into())));
     // Code units: UTF-8 bytes C3 A9 are é; in ISO-8859-1 each is a
@@ -2144,7 +2162,7 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
         let text = go(&t, &format!(" initialValue='{json}'"));
         match try_compile_with(&[&text], &Options::current(LABELS)) {
             Err(e @ tcsxtce_parse::model::Error::Unsupported(_)) => {
-                let m = e.to_string();
+                let m = e.render(Spelling::CommandLine);
                 for want in [
                     "json-initial:reject rejects it",
                     "(undefined 53)",
@@ -2163,7 +2181,7 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
         ] {
             match try_compile_with(&[&text], &opts) {
                 Err(e @ tcsxtce_parse::model::Error::Invalid(_)) => {
-                    let m = e.to_string();
+                    let m = e.render(Spelling::CommandLine);
                     assert!(m.contains(strict), "{json}: {m:?}");
                 }
                 other => panic!("{json}: {opts:?}: {other:?}"),
@@ -2287,7 +2305,7 @@ fn a_json_array_of_several_dimensions_is_read_on_request() {
             &Options::resolving("json-dimensions:nested"),
         )
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
         assert!(got.contains(why), "{json}: {got:?} does not say {why:?}");
     }
 }
