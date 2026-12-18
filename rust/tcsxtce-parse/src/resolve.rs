@@ -33,7 +33,8 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 2] = ["excluded-value", "spline-outside"];
+pub const NO_REJECT: [&str; 3] =
+    ["excluded-value", "spline-outside", "undefined-arithmetic"];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -86,7 +87,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 183] = [
+pub const ISSUES: [Issue; 184] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -957,6 +958,16 @@ pub const ISSUES: [Issue; 183] = [
     // Transformed data that may not start on a byte boundary (undefined
     // 30): refused, the only reading so far.
     issue("transform-start", &["reject"]),
+    // An operation of a MathOperation that XTCE leaves undefined, such as
+    // / by 0 (undefined 47): the value it gives fails at run time, or it
+    // gives its floating-point result, an infinity or NaN, as tcs-xtce 0
+    // gave it. No reject: nearly every operator is undefined for some
+    // operand, and only a value a packet holds relies on the point.
+    was(
+        "undefined-arithmetic",
+        &["runtime-error", "float-result"],
+        &["float-result"],
+    ),
     was(
         "unlisted-enum",
         &["reject", "runtime-error", "accept"],
@@ -2031,7 +2042,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 88] = [
+    const OLD_DEFAULTS: [(&str, &str); 89] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2114,6 +2125,7 @@ mod tests {
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
         ("transform-check", "before"),
+        ("undefined-arithmetic", "float-result"),
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "unchecked"),
         ("utf-byte-order", "follow-byte-order"),

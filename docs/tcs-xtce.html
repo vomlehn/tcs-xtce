@@ -2129,7 +2129,8 @@ if bytes are left over</td>
 <tt class="docutils literal">tcsxtce.packet.PacketError</tt> (a Python <tt class="docutils literal">ValueError</tt>). In C and C++
 they are the code a function returns, plus the <tt class="docutils literal">xtce_pk_error</tt> it
 fills in: <tt class="docutils literal">code</tt>, the <tt class="docutils literal">field</tt> involved and, for <tt class="docutils literal">Mismatch</tt>, the
-criterion in <tt class="docutils literal">detail</tt>, or for <tt class="docutils literal">Excluded</tt>, why the field is left out.
+criterion in <tt class="docutils literal">detail</tt>, for <tt class="docutils literal">Excluded</tt>, why the field is left out,
+or for <tt class="docutils literal">Undefined</tt>, the operation that is undefined and its operand.
 Each error carries a <em>kind</em> that is the same in every language:
 <tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
@@ -2236,6 +2237,14 @@ encoding is given a value for a field that is left out of the
 packet, as its include condition doesn't hold or another
 alternative was chosen, so that the value would be lost
 (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>; <tt class="docutils literal">XTCE_PK_EXCLUDED</tt>, 21, in C)</td>
+</tr>
+<tr><td><tt class="docutils literal">Undefined</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">undefined-arithmetic:runtime-error</span></tt>, the
+default, an operation of a MathOperation that XTCE leaves
+undefined, such as <tt class="docutils literal">/</tt> by 0, gives a field's value; the error
+says which operation and which operand (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>;
+<tt class="docutils literal">XTCE_PK_UNDEFINED</tt>, 22, in C). A <tt class="docutils literal">MathAlgorithm</tt>'s output
+fails the same way, written <tt class="docutils literal">error(Undefined)</tt></td>
 </tr>
 </tbody>
 </table>
@@ -7484,9 +7493,130 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 tcs-xtce gives them the <tt class="docutils literal">defaultAlarmLevel</tt>, normal unless the
 document says otherwise.</p>
 </li>
-<li><p id="reading-undefined-47"><strong>Undefined operations</strong> (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). tcs-xtce gives IEEE 754's
-results (an infinity for <tt class="docutils literal">/</tt> by 0, NaN for the rest) rather than
-failing.</p>
+<li><p id="reading-undefined-47"><strong>Undefined operations</strong> (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). The schema names
+conditions in which an operator is undefined, such as <tt class="docutils literal">/</tt> by 0, and
+doesn't say what follows. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">undefined-arithmetic:runtime-error</span></tt>, the default, a value one of
+whose operations is undefined fails with <tt class="docutils literal">Undefined</tt>
+(<tt class="docutils literal">XTCE_PK_UNDEFINED</tt> in C), naming the field and the operation and
+saying which operand is at fault: decoding a field whose calibrator
+has one fails, and a <tt class="docutils literal">MathAlgorithm</tt>'s output fails, written
+<tt class="docutils literal">error(Undefined)</tt> (<tt class="docutils literal">Failed(Undefined)</tt> in Rust, <tt class="docutils literal">error</tt>
+<tt class="docutils literal">XTCE_PK_UNDEFINED</tt> in C, the <tt class="docutils literal">PacketError</tt> returned in Python).
+Under <tt class="docutils literal"><span class="pre">undefined-arithmetic:float-result</span></tt>, tcs-xtce 0's reading,
+the operation gives what IEEE 754 arithmetic gives, an infinity for
+<tt class="docutils literal">/</tt> by 0 and NaN for most of the rest, and the value carries on.
+Both readings are tcs-xtce's own, applied alike in the generated
+Rust, C and Python and in the run-time codec.</p>
+<p>An operation counts as undefined where the schema calls it so, or
+where IEEE 754 signals an invalid operation or a division by zero;
+an operand that is already NaN, such as a float raw value, isn't
+counted, and gives NaN under both readings. A result too large for a
+double, such as <tt class="docutils literal">e^x</tt> of 1000 or <tt class="docutils literal">x!</tt> of 171, is an overflow,
+not an undefined operation, and is an infinity under both. <tt class="docutils literal">x1</tt> is
+the first operand, <tt class="docutils literal">x2</tt> the second, as the schema names them:</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="12%" />
+<col width="30%" />
+<col width="29%" />
+<col width="29%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Operator</th>
+<th class="head">Undefined where</th>
+<th class="head">XTCE 1.3 schema</th>
+<th class="head">IEEE 754</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><tt class="docutils literal">/</tt></td>
+<td><tt class="docutils literal">x2</tt> is 0; or both are infinities</td>
+<td>&quot;if x2 is 0&quot;</td>
+<td>0 by 0 and an infinity by an infinity are invalid; another
+number by 0 is a division by zero</td>
+</tr>
+<tr><td><tt class="docutils literal">%</tt></td>
+<td><tt class="docutils literal">x2</tt> is 0, or <tt class="docutils literal">x1</tt> is an infinity</td>
+<td>&quot;if x2 is 0&quot;</td>
+<td>both invalid</td>
+</tr>
+<tr><td><tt class="docutils literal">div</tt></td>
+<td><tt class="docutils literal">x2</tt> is 0, or either is an infinity</td>
+<td>not addressed</td>
+<td>not an operation of IEEE 754's; tcs-xtce 0 gave NaN</td>
+</tr>
+<tr><td><tt class="docutils literal">^</tt>, <tt class="docutils literal">y^x</tt></td>
+<td>the base is below 0 and the power isn't a whole number; or the
+base is 0 and the power below 0</td>
+<td>&quot;if an imaginary number is the result&quot;</td>
+<td>the first is invalid, the second a division by zero</td>
+</tr>
+<tr><td><tt class="docutils literal">ln</tt>, <tt class="docutils literal">log</tt></td>
+<td><tt class="docutils literal">x</tt> is 0 or below</td>
+<td>&quot;if x is less than or equal to 0&quot;</td>
+<td>below 0 is invalid, 0 a division by zero</td>
+</tr>
+<tr><td><tt class="docutils literal">1/x</tt></td>
+<td><tt class="docutils literal">x</tt> is 0 or below</td>
+<td>&quot;if x is less than 0&quot;, though 1/x of a number below 0 is one;
+0 isn't named</td>
+<td>0 is a division by zero; below 0 is defined</td>
+</tr>
+<tr><td><tt class="docutils literal">x!</tt></td>
+<td><tt class="docutils literal">x</tt> is below 0 or not a whole number</td>
+<td>&quot;if x is less than 0&quot;; a number that isn't whole is not
+addressed</td>
+<td>not an operation of IEEE 754's; tcs-xtce 0 gave NaN</td>
+</tr>
+<tr><td><tt class="docutils literal">atan2</tt></td>
+<td>both are 0</td>
+<td>&quot;if x1 and x2 are 0&quot;</td>
+<td>defined: ±0 or ±π</td>
+</tr>
+<tr><td><tt class="docutils literal">atanh</tt></td>
+<td><tt class="docutils literal">x</tt> is -1, 1, or outside them</td>
+<td>&quot;if x is outside the range [-1.0,+1.0]&quot;</td>
+<td>outside is invalid, -1 and 1 divisions by zero</td>
+</tr>
+<tr><td><tt class="docutils literal">acosh</tt></td>
+<td><tt class="docutils literal">x</tt> is below 1</td>
+<td>&quot;if n is less than 1&quot;</td>
+<td>invalid</td>
+</tr>
+<tr><td><tt class="docutils literal">acos</tt>, <tt class="docutils literal">asin</tt></td>
+<td><tt class="docutils literal">x</tt> is below -1 or above 1</td>
+<td>not addressed</td>
+<td>invalid</td>
+</tr>
+<tr><td><tt class="docutils literal">sin</tt>, <tt class="docutils literal">cos</tt>, <tt class="docutils literal">tan</tt></td>
+<td><tt class="docutils literal">x</tt> is an infinity</td>
+<td>not addressed</td>
+<td>invalid</td>
+</tr>
+<tr><td><tt class="docutils literal">+</tt>, <tt class="docutils literal">-</tt>, <tt class="docutils literal">*</tt></td>
+<td>infinities of opposite signs added (or of one sign
+subtracted), or 0 times an infinity</td>
+<td>not addressed</td>
+<td>invalid</td>
+</tr>
+<tr><td><tt class="docutils literal">&lt;&lt;</tt>, <tt class="docutils literal">&gt;&gt;</tt>, <tt class="docutils literal">&amp;</tt>, <tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt>, <tt class="docutils literal">~</tt></td>
+<td>an operand a 64-bit integer can't hold, or a shift by a count
+below 0 or above 63</td>
+<td>not addressed, beyond using them on unsigned operands only
+(<tt class="docutils literal"><span class="pre">bitwise-signed</span></tt>)</td>
+<td>not operations of IEEE 754's; tcs-xtce 0 gave NaN</td>
+</tr>
+</tbody>
+</table>
+<p>No other operator is undefined for any operand that isn't NaN.</p>
+<p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has
+no <tt class="docutils literal">reject</tt>, an exception the user approved to the rule that the
+most restrictive reading is the default: nearly every operator is
+undefined for some operand, and only a value a packet holds relies on
+the point, which the default refuses when it comes. The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">undefined-arithmetic:float-result</span></tt>, which
+<tt class="docutils literal"><span class="pre">undefined-arithmetic:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 <p>The bitwise operators, <tt class="docutils literal">&lt;&lt;</tt>, <tt class="docutils literal">&gt;&gt;</tt>, <tt class="docutils literal">&amp;</tt>, <tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt> and
 <tt class="docutils literal">~</tt>, are read two ways where an operand may be negative, which the
 schema says they are not to be used on (&quot;Use bitwise operators only
@@ -9510,7 +9640,8 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.</p>
-<p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt> and <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has the
+<p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">spline-outside</span></tt> and
+<tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has the
 resolution <tt class="docutils literal">reject</tt>, which
 rejects a document only where the issue's readings would give it
 different results: a document
@@ -9519,10 +9650,11 @@ depends on data seen only at run time, <tt class="docutils literal">reject</tt> 
 that could make them differ. The table below gives what each issue's
 <tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
 and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.
-<tt class="docutils literal"><span class="pre">excluded-value</span></tt> and <tt class="docutils literal"><span class="pre">spline-outside</span></tt> have no <tt class="docutils literal">reject</tt>, and their
-default is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved for each:
-only a value a packet holds or a program gives relies on them, never the
-document (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a> and <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
+<tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">spline-outside</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> have
+no <tt class="docutils literal">reject</tt>, and their default is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the
+user approved for each: only a value a packet holds or a program gives
+relies on them, never the document (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>,
+<a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a> and <a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -12011,6 +12143,20 @@ reading would cost too much (see <a class="reference internal" href="#reading-un
 <td>Transformed data that may not start on a byte boundary is refused
 as unsupported (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>). It is the only resolution, as a
 reading would cost too much (see <a class="reference internal" href="#reading-undefined-30">reading-undefined-30</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>A value one of whose operations is undefined, such as <tt class="docutils literal">/</tt> by 0,
+fails with <tt class="docutils literal">Undefined</tt>: decoding a field whose calibrator has
+one, or a <tt class="docutils literal">MathAlgorithm</tt>'s output (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). There is
+no <tt class="docutils literal">reject</tt>, as only such a value relies on the point (see
+<a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a>). Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">float-result</span></tt></td>
+<td>The operation gives what IEEE 754 arithmetic gives, such as an
+infinity or NaN, and the value carries on. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -200,6 +200,35 @@ pub trait Exprs {
     /// The call.
     fn math_call(&self, op: &str, a: &str, b: &str) -> String;
 
+    /// Gives the runtime's call computing a MathOperator, `+`, `-` and `*`
+    /// among them, that fails where XTCE leaves the operation undefined,
+    /// as `--resolve-open undefined-arithmetic:runtime-error` asks
+    /// (undefined 47).
+    ///
+    /// # Arguments
+    ///
+    /// * `op` - The operator, as XTCE writes it.
+    /// * `a`  - The expression for its first operand.
+    /// * `b`  - The expression for its second, `0.0` for one with one.
+    /// * `f`  - The field's or algorithm's name, as a string literal, for
+    ///          the error.
+    ///
+    /// # Returns
+    ///
+    /// The call, failing as the language's fallible calls do.
+    fn math_call_defined(&self, op: &str, a: &str, b: &str, f: &str) -> String;
+
+    /// Says whether an operation XTCE leaves undefined fails, as
+    /// `--resolve-open undefined-arithmetic:runtime-error` asks, rather
+    /// than giving its floating-point result.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    fn undefined_fails(&self) -> bool {
+        super::common::undefined_fails(self.mission())
+    }
+
     /// Gives the operator joining terms of which all, or any, must hold.
     ///
     /// # Arguments
@@ -247,15 +276,22 @@ pub trait Exprs {
     /// * `e`     - The tree.
     /// * `x`     - The expression for the value being calibrated, which
     ///             `Raw` stands for.
+    /// * `f`     - The field's or algorithm's name, as a string literal,
+    ///             for the error of an operation that is undefined.
     /// * `place` - Gives how the code reaches a Local the tree uses.
     ///
     /// # Returns
     ///
-    /// The expression, a double; it can't fail.
+    /// The expression, a double; it fails, as the language's fallible
+    /// calls do, where an operation is undefined, under [`undefined_fails`]
+    /// (undefined 47), and can't fail otherwise.
+    ///
+    /// [`undefined_fails`]: Exprs::undefined_fails
     fn math_expr(
         &self,
         e: &Expr,
         x: &str,
+        f: &str,
         place: PlaceOf<'_, Self::Acc>,
     ) -> String {
         match e {
@@ -272,7 +308,11 @@ pub trait Exprs {
             }
             Expr::Op(op, a) => {
                 let args: Vec<String> =
-                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
+                    a.iter().map(|a| self.math_expr(a, x, f, place)).collect();
+                if self.undefined_fails() {
+                    let b = args.get(1).map_or("0.0", String::as_str);
+                    return self.math_call_defined(op, &args[0], b, f);
+                }
                 if matches!(op.as_str(), "+" | "-" | "*") {
                     return format!("({} {op} {})", args[0], args[1]);
                 }
@@ -606,7 +646,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 self.fallible(call)
             }
             Some(Calibrator::Math(m)) => {
-                self.bind("x", x, &self.math_expr(&m.expr, "x", place))
+                self.bind("x", x, &self.math_expr(&m.expr, "x", f, place))
             }
             Some(Calibrator::Context(c)) => {
                 let body = self.choose(

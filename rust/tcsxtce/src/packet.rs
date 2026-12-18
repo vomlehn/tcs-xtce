@@ -110,12 +110,20 @@ pub enum PacketError {
         field: &'static str,
         condition: &'static str,
     },
+    /// An operation of a MathOperation that XTCE leaves undefined, such as
+    /// `/` by 0, gives the value of `field`, under `--resolve-open
+    /// undefined-arithmetic:runtime-error` (undefined 47): `operation`,
+    /// one of [`UNDEFINED_OPERATIONS`], says which, and which operand.
+    Undefined {
+        field: &'static str,
+        operation: &'static str,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 21] = [
+    pub const KINDS: [&'static str; 22] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -137,6 +145,7 @@ impl PacketError {
         "Ambiguous",
         "BadOverlay",
         "Excluded",
+        "Undefined",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -168,6 +177,7 @@ impl PacketError {
             Self::Ambiguous { .. } => "Ambiguous",
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
+            Self::Undefined { .. } => "Undefined",
         }
     }
 
@@ -218,6 +228,10 @@ impl PacketError {
                 field,
                 condition: second,
             },
+            "Undefined" => Self::Undefined {
+                field,
+                operation: second,
+            },
             _ => return None,
         })
     }
@@ -239,6 +253,7 @@ impl PacketError {
                 criterion,
             } => (container, criterion),
             Self::Excluded { field, condition } => (field, condition),
+            Self::Undefined { field, operation } => (field, operation),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
@@ -310,6 +325,14 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
              {second}, so the value would be lost: give it no value, or see \
              that it is included; --resolve-open excluded-value:ignore \
              drops such a value instead"
+        ),
+        "Undefined" => write!(
+            f,
+            "{n} has no value: it is computed with {second}, which XTCE \
+             leaves undefined (undefined 47); give it data for which the \
+             operation is defined, or change the MathOperation; \
+             --resolve-open undefined-arithmetic:float-result gives the \
+             floating-point result, such as an infinity or NaN, instead"
         ),
         "OutOfRange" => write!(
             f,
@@ -4677,6 +4700,13 @@ pub enum MathOperator {
     /// C's `fmod`: the remainder takes the sign of the dividend. `Mod`
     /// is `%` read as floored, taking the sign of the divisor.
     Rem,
+    /// `+`, which the generated code writes as plain arithmetic except
+    /// where it checks for undefined operations.
+    Add,
+    /// `-`, as `+` is written.
+    Sub,
+    /// `*`, as `+` is written.
+    Mul,
 }
 
 impl MathOperator {
@@ -4767,6 +4797,9 @@ impl MathOperator {
             "min" => Min,
             "max" => Max,
             "rem" => Rem,
+            "+" => Add,
+            "-" => Sub,
+            "*" => Mul,
             _ => return None,
         })
     }
@@ -4826,6 +4859,9 @@ fn truth(b: bool) -> f64 {
 pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
     use MathOperator::*;
     match op {
+        Add => a + b,
+        Sub => a - b,
+        Mul => a * b,
         Div => a / b,
         Mod => {
             let mut m = if b != 0.0 && a.is_finite() {
@@ -4971,6 +5007,223 @@ pub fn correctly_rounded(op: MathOperator, a: f64, b: f64) -> f64 {
     } else {
         math(op, a, b)
     }
+}
+
+/// Declares each way a MathOperation's operation can be undefined, as a
+/// constant of [`undefined_operation`] holding its text, and
+/// [`UNDEFINED_OPERATIONS`] and [`UNDEFINED_OPERATIONS_NUL`] listing them.
+macro_rules! undefined_operations {
+    ($($(#[$doc:meta])* $name:ident = $text:literal,)*) => {
+        /// The ways an operation of a MathOperation can be undefined
+        /// (undefined 47), each naming the operator and the operand at
+        /// fault, as [`PacketError::Undefined`] gives them.
+        pub mod undefined_operation {
+            $($(#[$doc])* pub const $name: &str = $text;)*
+        }
+
+        /// Every one of [`undefined_operation`]'s texts.
+        pub const UNDEFINED_OPERATIONS: &[&str] = &[$($text),*];
+
+        /// The same texts, each ending in a NUL, as C reads them.
+        pub const UNDEFINED_OPERATIONS_NUL: &[&str] =
+            &[$(concat!($text, "\0")),*];
+    };
+}
+
+undefined_operations! {
+    /// `/` by 0.
+    DIV_ZERO = "/ with a divisor, x2, of 0",
+    /// `/` of an infinity by an infinity.
+    DIV_INFINITE = "/ of an infinity, x1, by an infinity, x2",
+    /// `%` by 0.
+    MOD_ZERO = "% with a divisor, x2, of 0",
+    /// `%` of an infinity.
+    MOD_INFINITE = "% of an infinity, x1",
+    /// `div` by 0.
+    EUCLID_ZERO = "div with a divisor, x2, of 0",
+    /// `div` with an infinite operand.
+    EUCLID_INFINITE = "div with an infinite operand, x1 or x2",
+    /// `^` or `y^x` of a number below 0 to a power that isn't whole.
+    POW_IMAGINARY = "^ or y^x of a base below 0 to a power that isn't a \
+                     whole number, whose result is imaginary",
+    /// `^` or `y^x` of 0 to a power below 0.
+    POW_ZERO = "^ or y^x of a base of 0 to a power below 0",
+    /// `ln` of 0 or a number below 0.
+    LN_DOMAIN = "ln of x, 0 or below",
+    /// `log` of 0 or a number below 0.
+    LOG_DOMAIN = "log of x, 0 or below",
+    /// `1/x` of 0.
+    INV_ZERO = "1/x of x, 0",
+    /// `1/x` of a number below 0, which the schema calls undefined.
+    INV_NEGATIVE = "1/x of x below 0, which the XTCE schema calls \
+                    undefined",
+    /// `x!` of a number below 0 or not whole.
+    FACTORIAL_DOMAIN = "x! of x below 0 or not a whole number",
+    /// `atan2` of two zeros.
+    ATAN2_ZEROS = "atan2 with x1 and x2 both 0",
+    /// `atanh` of -1, 1 or a number outside them.
+    ATANH_DOMAIN = "atanh of x, -1, 1 or outside them",
+    /// `acosh` of a number below 1.
+    ACOSH_DOMAIN = "acosh of x below 1",
+    /// `acos` or `asin` of a number outside -1 to 1.
+    ARC_DOMAIN = "acos or asin of x below -1 or above 1",
+    /// `sin`, `cos` or `tan` of an infinity.
+    TRIG_INFINITE = "sin, cos or tan of x, an infinity",
+    /// `+` of infinities of opposite signs.
+    ADD_INFINITIES = "+ of infinities of opposite signs, x1 and x2",
+    /// `-` of infinities of one sign.
+    SUB_INFINITIES = "- of infinities of one sign, x1 and x2",
+    /// `*` of 0 and an infinity.
+    MUL_ZERO_INFINITE = "* of 0 and an infinity, x1 and x2",
+    /// A bitwise operator on a number a 64-bit integer can't hold, or a
+    /// shift by a count outside 0 to 63.
+    BITWISE_RANGE = "a bitwise operator on x1 or x2 that a 64-bit integer \
+                     can't hold, or a shift by a count, x2, below 0 or \
+                     above 63",
+    /// Any other operation that gives NaN from operands that aren't.
+    OTHER = "an operation that gives no number for x1 and x2",
+}
+
+/// Says whether, and how, an operation of a MathOperation is undefined
+/// (undefined 47): where the XTCE schema calls it so, or where IEEE 754
+/// signals an invalid operation or a division by zero. An operand that is
+/// already NaN isn't counted, and neither is an overflow.
+///
+/// # Arguments
+///
+/// * `op` - The operator.
+/// * `a`  - The first operand, x1.
+/// * `b`  - The second operand, x2, 0.0 for one that takes one.
+/// * `r`  - The result [`math`] or [`correctly_rounded`] gave.
+///
+/// # Returns
+///
+/// One of [`UNDEFINED_OPERATIONS`], or `None` where it is defined.
+pub fn undefined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    r: f64,
+) -> Option<&'static str> {
+    use undefined_operation as u;
+    use MathOperator::*;
+    if a.is_nan() || b.is_nan() {
+        return None;
+    }
+    let nan = r.is_nan();
+    Some(match op {
+        Div if b == 0.0 => u::DIV_ZERO,
+        Div if nan => u::DIV_INFINITE,
+        Mod | Rem if b == 0.0 => u::MOD_ZERO,
+        Mod | Rem if nan => u::MOD_INFINITE,
+        EuclidDiv if b == 0.0 => u::EUCLID_ZERO,
+        EuclidDiv if nan => u::EUCLID_INFINITE,
+        Pow if a == 0.0 && b < 0.0 => u::POW_ZERO,
+        RevPow if b == 0.0 && a < 0.0 => u::POW_ZERO,
+        Pow | RevPow if nan => u::POW_IMAGINARY,
+        Ln if a <= 0.0 => u::LN_DOMAIN,
+        Log10 if a <= 0.0 => u::LOG_DOMAIN,
+        Inv if a == 0.0 => u::INV_ZERO,
+        Inv if a < 0.0 => u::INV_NEGATIVE,
+        Factorial if nan => u::FACTORIAL_DOMAIN,
+        Atan2 if a == 0.0 && b == 0.0 => u::ATAN2_ZEROS,
+        Atanh if a.abs() >= 1.0 => u::ATANH_DOMAIN,
+        Acosh if a < 1.0 => u::ACOSH_DOMAIN,
+        Acos | Asin if nan => u::ARC_DOMAIN,
+        Sin | Cos | Tan if nan => u::TRIG_INFINITE,
+        Add if nan => u::ADD_INFINITIES,
+        Sub if nan => u::SUB_INFINITIES,
+        Mul if nan => u::MUL_ZERO_INFINITE,
+        Shl | Shr | BitAnd | BitOr | BitXor | BitNot if nan => u::BITWISE_RANGE,
+        _ if nan => u::OTHER,
+        _ => return None,
+    })
+}
+
+/// Gives the result of an operation, or fails where it is undefined, as
+/// `--resolve-open undefined-arithmetic:runtime-error` asks.
+///
+/// # Arguments
+///
+/// * `op`    - The operator.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `r`     - The result.
+/// * `field` - The field or algorithm, for the error.
+///
+/// # Returns
+///
+/// `r`.
+///
+/// # Errors
+///
+/// `Undefined`, if [`undefined`] says the operation is.
+pub fn defined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    r: f64,
+    field: &'static str,
+) -> Result<f64> {
+    match undefined(op, a, b, r) {
+        Some(operation) => Err(PacketError::Undefined { field, operation }),
+        None => Ok(r),
+    }
+}
+
+/// Applies a MathOperationCalibrator operator, as [`math`] does, but fails
+/// where the operation is undefined, as `--resolve-open
+/// undefined-arithmetic:runtime-error` asks.
+///
+/// # Arguments
+///
+/// * `op`    - The operator.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `field` - The field or algorithm, for the error.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `Undefined`, where the operation is.
+pub fn math_defined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    field: &'static str,
+) -> Result<f64> {
+    defined(op, a, b, math(op, a, b), field)
+}
+
+/// Applies a MathOperationCalibrator operator, as [`correctly_rounded`]
+/// does, but fails where the operation is undefined, as [`math_defined`]
+/// does: only with the coremath-c feature.
+///
+/// # Arguments
+///
+/// * `op`    - The operator.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `field` - The field or algorithm, for the error.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `Undefined`, where the operation is.
+#[cfg(feature = "coremath-c")]
+pub fn correctly_rounded_defined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    field: &'static str,
+) -> Result<f64> {
+    defined(op, a, b, correctly_rounded(op, a, b), field)
 }
 
 /// Inverts a linear spline whose calibrated values are strictly monotonic.
@@ -7945,6 +8198,10 @@ pub enum OutputError {
     /// value: it is outside a spline's points, or no context calibrator's
     /// criteria hold.
     Calibration,
+    /// An operation computing the value is one XTCE leaves undefined,
+    /// such as `/` by 0, under `--resolve-open
+    /// undefined-arithmetic:runtime-error` (undefined 47).
+    Undefined,
 }
 
 impl OutputError {
@@ -7952,12 +8209,13 @@ impl OutputError {
     ///
     /// # Returns
     ///
-    /// `OutOfRange`, `InvalidValue` or `Calibration`.
+    /// `OutOfRange`, `InvalidValue`, `Calibration` or `Undefined`.
     pub fn kind(self) -> &'static str {
         match self {
             Self::OutOfRange => "OutOfRange",
             Self::InvalidValue => "InvalidValue",
             Self::Calibration => "Calibration",
+            Self::Undefined => "Undefined",
         }
     }
 }
@@ -8067,7 +8325,8 @@ pub fn write_derived<W: fmt::Write + ?Sized>(
 /// # Returns
 ///
 /// What `then` makes of the calibrated value; `then(None)` when `x` is
-/// `None`; or `Failed(Calibration)` when the calibrator fails.
+/// `None`; `Failed(Undefined)` when an operation of the calibrator is
+/// undefined; or `Failed(Calibration)` when the calibrator fails otherwise.
 pub fn derive_calibrated<'a>(
     x: Option<f64>,
     cal: impl FnOnce(f64) -> Result<f64>,
@@ -8076,7 +8335,39 @@ pub fn derive_calibrated<'a>(
     match x.map(cal) {
         None => then(None),
         Some(Ok(y)) => then(Some(y)),
+        Some(Err(PacketError::Undefined { .. })) => {
+            Derived::Failed(OutputError::Undefined)
+        }
         Some(Err(_)) => Derived::Failed(OutputError::Calibration),
+    }
+}
+
+/// Makes the double an algorithm gave its output, as `then` does, or its
+/// failure where an operation computing it was undefined, under
+/// `--resolve-open undefined-arithmetic:runtime-error` (undefined 47).
+///
+/// # Arguments
+///
+/// * `x`    - The double, `None` when the output has no value, or the
+///            error computing it gave.
+/// * `then` - Makes the double the output, as [`Derived::float`],
+///            [`derive_int`], [`derive_enum`], [`derive_bool`] or
+///            [`derive_calibrated`] does.
+///
+/// # Returns
+///
+/// What `then` makes of the double; `Failed(Undefined)` for an
+/// `Undefined` error; or `Absent` for any other.
+pub fn derive_defined<'a>(
+    x: Result<Option<f64>>,
+    then: impl FnOnce(Option<f64>) -> Derived<'a>,
+) -> Derived<'a> {
+    match x {
+        Ok(x) => then(x),
+        Err(PacketError::Undefined { .. }) => {
+            Derived::Failed(OutputError::Undefined)
+        }
+        Err(_) => Derived::Absent,
     }
 }
 
@@ -8592,6 +8883,107 @@ mod tests {
         o.push("b", Derived::Bool(false));
         o.push("c", none);
         assert_eq!(o.to_string(), "a=7, b=false, c=error(InvalidValue)");
+    }
+
+    #[test]
+    fn undefined_operations() {
+        // Undefined 47: what the schema calls undefined, and what IEEE 754
+        // signals as an invalid operation or a division by zero.
+        use undefined_operation as u;
+        use MathOperator::*;
+        let inf = f64::INFINITY;
+        let cases = [
+            (Div, 1.0, 0.0, Some(u::DIV_ZERO)),
+            (Div, 0.0, 0.0, Some(u::DIV_ZERO)),
+            (Div, inf, inf, Some(u::DIV_INFINITE)),
+            (Div, 1.0, 4.0, None),
+            (Mod, 7.0, 0.0, Some(u::MOD_ZERO)),
+            (Rem, inf, 2.0, Some(u::MOD_INFINITE)),
+            (Mod, 7.0, -3.0, None),
+            (EuclidDiv, 7.0, 0.0, Some(u::EUCLID_ZERO)),
+            (EuclidDiv, inf, 2.0, Some(u::EUCLID_INFINITE)),
+            (Pow, -8.0, 0.5, Some(u::POW_IMAGINARY)),
+            (Pow, 0.0, -1.0, Some(u::POW_ZERO)),
+            (Pow, -8.0, 3.0, None),
+            (RevPow, -1.0, 0.0, Some(u::POW_ZERO)),
+            (RevPow, 0.5, -8.0, Some(u::POW_IMAGINARY)),
+            (Ln, 0.0, 0.0, Some(u::LN_DOMAIN)),
+            (Ln, -1.0, 0.0, Some(u::LN_DOMAIN)),
+            (Log10, 0.0, 0.0, Some(u::LOG_DOMAIN)),
+            (Log10, 10.0, 0.0, None),
+            (Inv, 0.0, 0.0, Some(u::INV_ZERO)),
+            (Inv, -2.0, 0.0, Some(u::INV_NEGATIVE)),
+            (Inv, 2.0, 0.0, None),
+            (Factorial, -1.0, 0.0, Some(u::FACTORIAL_DOMAIN)),
+            (Factorial, 2.5, 0.0, Some(u::FACTORIAL_DOMAIN)),
+            (Factorial, 171.0, 0.0, None),
+            (Atan2, 0.0, 0.0, Some(u::ATAN2_ZEROS)),
+            (Atan2, 0.0, 1.0, None),
+            (Atanh, 1.0, 0.0, Some(u::ATANH_DOMAIN)),
+            (Atanh, -2.0, 0.0, Some(u::ATANH_DOMAIN)),
+            (Atanh, 0.5, 0.0, None),
+            (Acosh, 0.5, 0.0, Some(u::ACOSH_DOMAIN)),
+            (Acos, 2.0, 0.0, Some(u::ARC_DOMAIN)),
+            (Asin, -2.0, 0.0, Some(u::ARC_DOMAIN)),
+            (Sin, inf, 0.0, Some(u::TRIG_INFINITE)),
+            (Tan, 1.0, 0.0, None),
+            (Add, inf, -inf, Some(u::ADD_INFINITIES)),
+            (Sub, inf, inf, Some(u::SUB_INFINITIES)),
+            (Mul, 0.0, inf, Some(u::MUL_ZERO_INFINITE)),
+            (Mul, 1e300, 1e300, None),
+            (Exp, 1000.0, 0.0, None),
+            (BitAnd, 1e30, 1.0, Some(u::BITWISE_RANGE)),
+            (Shl, 1.0, 64.0, Some(u::BITWISE_RANGE)),
+            (Shr, 8.0, -1.0, Some(u::BITWISE_RANGE)),
+            (Shl, 1.0, 63.0, None),
+            // An operand that is already NaN isn't counted.
+            (Div, f64::NAN, 0.0, None),
+            (Ln, f64::NAN, 0.0, None),
+        ];
+        for (op, a, b, want) in cases {
+            let r = math(op, a, b);
+            assert_eq!(undefined(op, a, b, r), want, "{op:?} {a} {b}");
+            let got = math_defined(op, a, b, "f");
+            match want {
+                Some(operation) => assert_eq!(
+                    got,
+                    Err(PacketError::Undefined {
+                        field: "f",
+                        operation
+                    })
+                ),
+                None => {
+                    assert_eq!(got.map(f64::to_bits), Ok(r.to_bits()), "{op:?}")
+                }
+            }
+        }
+        let e = PacketError::Undefined {
+            field: "Q",
+            operation: u::DIV_ZERO,
+        };
+        let text = e.to_string();
+        assert!(text.starts_with("Q has no value"), "{text}");
+        assert!(text.contains(u::DIV_ZERO), "{text}");
+        assert!(text.contains("undefined-arithmetic:float-result"), "{text}");
+        assert_eq!(UNDEFINED_OPERATIONS.len(), UNDEFINED_OPERATIONS_NUL.len());
+        for (t, n) in UNDEFINED_OPERATIONS.iter().zip(UNDEFINED_OPERATIONS_NUL)
+        {
+            assert_eq!(format!("{t}\0"), *n);
+        }
+        // An output fails with Undefined, and so does one whose
+        // calibrator has an operation that is.
+        let undefined = Derived::Failed(OutputError::Undefined);
+        assert_eq!(derive_defined(Err(e.clone()), Derived::float), undefined);
+        assert_eq!(
+            derive_defined(Ok(Some(2.0)), Derived::float),
+            Derived::Float(2.0)
+        );
+        let fails = |_: f64| -> Result<f64> { Err(e.clone()) };
+        assert_eq!(
+            derive_calibrated(Some(1.0), fails, Derived::float),
+            undefined
+        );
+        assert_eq!(undefined.to_string(), "error(Undefined)");
     }
 
     #[test]

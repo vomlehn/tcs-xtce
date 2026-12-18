@@ -233,6 +233,28 @@ $(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
 		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/undefined-arithmetic.xtce, generated two
+# ways (undefined 47): UA_FAIL and UA_FLOAT choose the header.
+UA_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UA_SRC  := tests/undefined_arithmetic_test.c
+UA_H    := tests/mission/undefined_arithmetic
+
+$(BUILD)/ua_fail_test: $(UA_SRC) $(UA_H)_fail.h $(UA_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_fail_test_cxx: $(UA_SRC) $(UA_H)_fail.h $(UA_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/ua_float_test: $(UA_SRC) $(UA_H)_float.h $(UA_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_float_test_cxx: $(UA_SRC) $(UA_H)_float.h $(UA_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
@@ -275,7 +297,9 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
-      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx
+      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx \
+      $(BUILD)/ua_fail_test $(BUILD)/ua_fail_test_cxx \
+      $(BUILD)/ua_float_test $(BUILD)/ua_float_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
 	$(BUILD)/observe_test
@@ -298,6 +322,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/aov_double_raw_test_cxx
 	$(BUILD)/aov_double_eng_test
 	$(BUILD)/aov_double_eng_test_cxx
+	$(BUILD)/ua_fail_test
+	$(BUILD)/ua_fail_test_cxx
+	$(BUILD)/ua_float_test
+	$(BUILD)/ua_float_test_cxx
 
 $(BUILD):
 	mkdir -p $@

@@ -948,7 +948,8 @@ fn math_operator(op: &str) -> pk::MathOperator {
 /// # Errors
 ///
 /// Missing, if a value it reads isn't there; BadSize, if an element it
-/// reads isn't.
+/// reads isn't; Undefined, if an operation is one XTCE leaves undefined,
+/// unless [`Rules::float_result`] (undefined 47).
 pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
     Ok(match e {
         Expr::Const(c) => *c,
@@ -968,16 +969,12 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
                 Some(b) => math(b, x, vals)?,
                 None => 0.0,
             };
-            match op.as_str() {
-                "+" => a + b,
-                "-" => a - b,
-                "*" => a * b,
-                _ => operate(
-                    math_operator(op),
-                    a,
-                    b,
-                    vals.rules().correctly_rounded,
-                ),
+            let o = math_operator(op);
+            let r = operate(o, a, b, vals.rules().correctly_rounded);
+            if vals.rules().float_result {
+                r
+            } else {
+                pk::defined(o, a, b, r, F)?
             }
         }
     })
@@ -1724,6 +1721,11 @@ pub struct Rules {
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).
     pub ieee_overflow: bool,
+    /// Whether an operation of a MathOperation that XTCE leaves undefined,
+    /// such as `/` by 0, gives its floating-point result, as
+    /// `undefined-arithmetic:float-result` asks, rather than failing with
+    /// `Undefined` (undefined 47).
+    pub float_result: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,

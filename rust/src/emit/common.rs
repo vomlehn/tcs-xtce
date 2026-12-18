@@ -368,6 +368,11 @@ pub fn math_op(op: &str) -> &'static str {
         "max" => "Max",
         // % read as truncated (--resolve-open modulo-sign:truncated).
         "rem" => "Rem",
+        // Written as plain arithmetic but where undefined operations fail
+        // (--resolve-open undefined-arithmetic:runtime-error).
+        "+" => "Add",
+        "-" => "Sub",
+        "*" => "Mul",
         o => panic!("unknown MathOperation operator {o}"),
     }
 }
@@ -885,6 +890,22 @@ pub fn resolved(mission: &Mission, choice: &str) -> bool {
 /// Whether it does.
 pub fn correctly_rounded(mission: &Mission) -> bool {
     resolved(mission, "calibration-precision:correctly-rounded")
+}
+
+/// Says whether an operation of a MathOperation that XTCE leaves undefined,
+/// such as `/` by 0, fails, as `--resolve-open
+/// undefined-arithmetic:runtime-error`, the default, asks, rather than
+/// giving its floating-point result (undefined 47).
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn undefined_fails(mission: &Mission) -> bool {
+    !resolved(mission, "undefined-arithmetic:float-result")
 }
 
 /// Says whether a MathOperation operator is computed correctly rounded:

@@ -513,6 +513,16 @@ impl Mission {
                         )
                         .unwrap_or(Ok(()))
                     }
+                    // The operation is a name of its own (undefined 47).
+                    (PacketError::Undefined { operation, .. }, _) => {
+                        crate::packet::write_error_message(
+                            "Undefined",
+                            name,
+                            operation,
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
+                    }
                     _ => write!(f, "{name}: {}", c.error),
                 }
             }

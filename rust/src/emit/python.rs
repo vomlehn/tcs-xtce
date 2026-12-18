@@ -1911,6 +1911,15 @@ impl Exprs for Cx<'_> {
         format!("pk.{f}({}, {a}, {b})", pyfmt::repr(op))
     }
 
+    fn math_call_defined(&self, op: &str, a: &str, b: &str, f: &str) -> String {
+        let g = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded_defined_op"
+        } else {
+            "math_defined_op"
+        };
+        format!("pk.{g}({}, {a}, {b}, {f})", pyfmt::repr(op))
+    }
+
     fn joiner(&self, any: bool) -> &'static str {
         if any {
             " or "
@@ -4167,7 +4176,7 @@ impl<'m> PythonEmitter<'m> {
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
-            let mut value = cx.math_expr(expr, "x", place);
+            let mut value = cx.math_expr(expr, "x", &name, place);
             let absent: Vec<String> = inputs(expr, recs)
                 .iter()
                 .filter(|lc| cx.local(lc).optional)
@@ -4176,7 +4185,12 @@ impl<'m> PythonEmitter<'m> {
             if !absent.is_empty() {
                 value = format!("None if {} else {value}", absent.join(" or "));
             }
-            let v = output(&cx, alg, &value, place);
+            let mut v = output(&cx, alg, &value, place);
+            if cx.undefined_fails() {
+                // An operation XTCE leaves undefined fails the output
+                // (undefined 47).
+                v = format!("pk.undefined_output(lambda: {v})");
+            }
             self.line(&format!("({name}, {v}),"), 3);
         }
         self.line("]", 2);

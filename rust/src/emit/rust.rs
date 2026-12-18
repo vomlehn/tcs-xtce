@@ -3100,6 +3100,15 @@ impl Exprs for Cx<'_> {
         format!("pk::{f}(pk::MathOperator::{}, {a}, {b})", math_op(op))
     }
 
+    fn math_call_defined(&self, op: &str, a: &str, b: &str, f: &str) -> String {
+        let g = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded_defined"
+        } else {
+            "math_defined"
+        };
+        format!("pk::{g}(pk::MathOperator::{}, {a}, {b}, {f})?", math_op(op))
+    }
+
     fn joiner(&self, any: bool) -> &'static str {
         if any {
             " || "
@@ -5667,7 +5676,30 @@ impl<'m> RustEmitter<'m> {
                     place(lc)
                 }
             };
-            let value = cx.math_expr(expr, "x", &at);
+            let value = cx.math_expr(expr, "x", &name, &at);
+            if cx.undefined_fails() {
+                // An operation XTCE leaves undefined fails the output
+                // (undefined 47).
+                self.line("let x = (|| -> pk::Result<Option<f64>> {", 2);
+                for lc in &opt {
+                    self.line(
+                        &format!(
+                            "let Some(i{}) = {} else {{ return Ok(None) }};",
+                            cx.local(lc).id,
+                            place(lc)
+                        ),
+                        3,
+                    );
+                }
+                self.line(&format!("Ok(Some({value}))"), 3);
+                self.line("})();", 2);
+                let v = output(&cx, alg, "x", place);
+                self.line(
+                    &format!("o.push({name}, pk::derive_defined(x, |x| {v}));"),
+                    2,
+                );
+                continue;
+            }
             if opt.is_empty() {
                 self.line(&format!("let x = Some({value});"), 2);
                 let v = output(&cx, alg, "x", place);

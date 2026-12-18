@@ -2123,6 +2123,7 @@ impl Mission {
                 .resolve
                 .is("context-alarms", "fall-through"),
             ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
+            float_result: c.resolve.is("undefined-arithmetic", "float-result"),
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(

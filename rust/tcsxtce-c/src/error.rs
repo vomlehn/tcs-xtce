@@ -6,7 +6,7 @@ use core::fmt::Write;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::Text;
-use tcsxtce::packet::PacketError;
+use tcsxtce::packet::{self, PacketError};
 
 /// The name of a field, container or criterion, as C gives one: a
 /// NUL-terminated string constant, or NULL.
@@ -67,6 +67,10 @@ pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 /// chosen, and the value would be lost (`--resolve-open
 /// excluded-value:runtime-error`).
 pub const XTCE_PK_EXCLUDED: c_int = 21;
+/// An operation of a MathOperation that XTCE leaves undefined, such as `/`
+/// by 0, gives the value (`--resolve-open
+/// undefined-arithmetic:runtime-error`).
+pub const XTCE_PK_UNDEFINED: c_int = 22;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -95,10 +99,12 @@ pub struct xtce_pk_error {
 /// The same name as a C string constant, or `None` if it isn't one the
 /// bridge knows.
 fn static_name(s: &str) -> Name {
-    match s {
-        tcsxtce::writer::PACKET => Some(c!("packet")),
-        _ => None,
+    if s == tcsxtce::writer::PACKET {
+        return Some(c!("packet"));
     }
+    // An Undefined's operation, as the runtime's NUL-ended copy.
+    let i = packet::UNDEFINED_OPERATIONS.iter().position(|o| *o == s)?;
+    char_p::Ref::try_from(packet::UNDEFINED_OPERATIONS_NUL[i]).ok()
 }
 
 /// Gives the C name for a name in an error of the Rust runtime.
@@ -178,6 +184,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         }
         PacketError::Excluded { field, condition } => {
             (XTCE_PK_EXCLUDED, field, Some(condition))
+        }
+        PacketError::Undefined { field, operation } => {
+            (XTCE_PK_UNDEFINED, field, Some(operation))
         }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
@@ -300,6 +309,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_AMBIGUOUS => c!("Ambiguous"),
         XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
         XTCE_PK_EXCLUDED => c!("Excluded"),
+        XTCE_PK_UNDEFINED => c!("Undefined"),
         _ => c!("Unknown"),
     }
 }
@@ -341,6 +351,10 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
         XTCE_PK_EXCLUDED => PacketError::Excluded {
             field,
             condition: e.detail.map_or("", |d| d.to_str()),
+        },
+        XTCE_PK_UNDEFINED => PacketError::Undefined {
+            field,
+            operation: e.detail.map_or("", |d| d.to_str()),
         },
         _ => return None,
     })
@@ -408,7 +422,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 21] = [
+        const MAPPED: [&str; 22] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -430,6 +444,7 @@ mod tests {
             "Ambiguous",
             "BadOverlay",
             "Excluded",
+            "Undefined",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }
