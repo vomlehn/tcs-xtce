@@ -3003,7 +3003,9 @@ pub const ISSUES_HEADING: &str = "issues in the XTCE documents:";
 pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 
 /// Makes the error that refuses issues in the documents, listing each
-/// once, in the order found.
+/// once, in the order found. An issue met at several places, such as a
+/// type's met again where each value of that type is, is listed at the
+/// first, with the others after it.
 ///
 /// # Arguments
 ///
@@ -3013,11 +3015,33 @@ pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 ///
 /// The error.
 pub fn issues_found(errors: &[Issue]) -> Error {
-    let mut seen = HashSet::new();
-    let errors: Vec<Issue> = errors
-        .iter()
-        .filter(|e| seen.insert(e.to_string()))
-        .cloned()
+    // Each message, with where it was met, in the order first met.
+    let mut order: Vec<(&str, Vec<&Option<Location>>)> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for e in errors {
+        let i = *index.entry(&e.message).or_insert_with(|| {
+            order.push((&e.message, Vec::new()));
+            order.len() - 1
+        });
+        let places = &mut order[i].1;
+        if !places.contains(&&e.location) {
+            places.push(&e.location);
+        }
+    }
+    let errors: Vec<Issue> = order
+        .into_iter()
+        .map(|(message, places)| {
+            let others: Vec<String> = places[1..]
+                .iter()
+                .filter_map(|l| l.as_ref().map(Location::to_string))
+                .collect();
+            let message = if others.is_empty() {
+                message.to_string()
+            } else {
+                format!("{message} (also at {})", others.join(", "))
+            };
+            Issue::at(places[0].clone(), message)
+        })
         .collect();
     Error::Invalid(Reason::list(ISSUES_HEADING, errors))
 }

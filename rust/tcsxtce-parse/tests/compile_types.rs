@@ -2416,3 +2416,40 @@ fn calendar_units_rejects_days_months_and_years() {
         "{got}"
     );
 }
+
+#[test]
+fn a_types_initial_value_issue_is_listed_once() {
+    // The type, the parameter of that type and the entry that holds it
+    // each meet the type's initialValue, which strict JSON refuses: one
+    // issue, listed once, where the type is.
+    let text = mission(
+        r#"<ParameterTypeSet>
+          <BooleanParameterType name="Flag">
+            <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>
+          <AggregateParameterType name="Switch"
+              initialValue='{"on": "True"}'><MemberList>
+            <Member name="on" typeRef="Flag"/></MemberList>
+          </AggregateParameterType></ParameterTypeSet>
+        <ParameterSet><Parameter name="S" parameterTypeRef="Switch"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="S"/></EntryList>
+        </SequenceContainer></ContainerSet>"#,
+        "",
+    );
+    let r = Resolutions::parse([
+        "all:tcsxtce-0",
+        "json-initial:strict,boolean-value:boolean,unlisted-enum:accept",
+    ])
+    .unwrap();
+    let Err(e) = tcsxtce_parse::dynxtce::Mission::read_from_with(
+        numbered([text.as_bytes()]),
+        &r,
+    ) else {
+        panic!("read, where it should be refused");
+    };
+    let m = e.to_string();
+    let want = "found a string where bool type /Sat/Flag takes true or false";
+    assert_eq!(m.matches(want).count(), 1, "{m}");
+    assert!(m.contains("also at"), "{m}");
+}
