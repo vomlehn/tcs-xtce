@@ -4,7 +4,6 @@
 //! which only a build with the coremath-c feature can read.
 
 use tcsxtce::packet::{self as pk, MathOperator};
-use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 
 /// A mission whose one parameter, X, is an 8-bit raw value calibrated by
