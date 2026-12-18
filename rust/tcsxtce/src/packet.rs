@@ -100,10 +100,12 @@ pub enum PacketError {
     /// run-time codec decodes, in the values of a parameter they both
     /// hold.
     BadOverlay { container: &'static str },
-    /// When encoding, `field` has a value, but an include condition,
-    /// `condition`, doesn't hold, so the entry holding it is left out of
-    /// the packet and its value would be lost, under `--resolve-open
-    /// excluded-value:runtime-error` (undefined 97).
+    /// When encoding, `field` has a value, but it is left out of the
+    /// packet, and its value would be lost, under `--resolve-open
+    /// excluded-value:runtime-error`: `condition` says why, as an
+    /// include condition that doesn't hold, the choice an
+    /// IndirectParameterRefEntry made, or the container derived from an
+    /// included abstract one that was chosen instead (undefined 97).
     Excluded {
         field: &'static str,
         condition: &'static str,
@@ -176,8 +178,8 @@ impl PacketError {
     ///
     /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
     /// * `first`  - The field, container or algorithm it is about.
-    /// * `second` - The criterion of a `Mismatch`, or the condition of an
-    ///              `Excluded`; ignored by the others.
+    /// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
+    ///              field is left out; ignored by the others.
     ///
     /// # Returns
     ///
@@ -228,8 +230,8 @@ impl PacketError {
     /// # Returns
     ///
     /// The field, container or algorithm the error is about, and the
-    /// criterion of a `Mismatch` or the condition of an `Excluded` (empty
-    /// for every other error).
+    /// criterion of a `Mismatch` or why an `Excluded`'s field is left out
+    /// (empty for every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
@@ -268,8 +270,8 @@ impl PacketError {
 ///
 /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`  - The field, container or algorithm it is about.
-/// * `second` - The criterion of a `Mismatch`, or the condition of an
-///              `Excluded`; ignored by the others.
+/// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
+///              field is left out; ignored by the others.
 /// * `f`      - Where the message is written.
 ///
 /// # Returns
@@ -304,11 +306,10 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "Mismatch" => write!(f, "{n} requires {second}"),
         "Excluded" => write!(
             f,
-            "{n} has a value, but its entry is left out of the packet, as \
-             its include condition {second} doesn't hold, so the value \
-             would be lost: give it no value, or make the condition hold; \
-             --resolve-open excluded-value:ignore drops such a value \
-             instead"
+            "{n} has a value, but it is left out of the packet, as \
+             {second}, so the value would be lost: give it no value, or see \
+             that it is included; --resolve-open excluded-value:ignore \
+             drops such a value instead"
         ),
         "OutOfRange" => write!(
             f,

@@ -21,13 +21,13 @@ use super::layout::check_aligned;
 use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
-use crate::model::Choice;
 use crate::model::Records;
 use crate::model::{
     invalid, unsupported, walk, Cond, Count, Criterion, DynSize, Fixed, Item,
     Key, Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
     MAX_FIELD_BITS,
 };
+use crate::model::{Alt, Choice};
 
 /// The arguments visible in a meta-command: each one's name, with the key
 /// of the meta-command that has it and its definition.
@@ -1440,6 +1440,42 @@ impl<'a> Compiler<'a> {
         let arg_key: ArgKey<'_> = Some(&ak);
         let mut items: Vec<Item> = Vec::new();
         let mut segs = Segs::default();
+        let cs: Vec<(SegRef<'a>, bool)> = entries
+            .iter()
+            .filter_map(|en| match en.kind {
+                Kind::Seg(
+                    e @ (SegRef::Container(_) | SegRef::AContainer(_)),
+                ) => Some((e, en.cond.is_some())),
+                _ => None,
+            })
+            .collect();
+        if !cs.is_empty() {
+            self.plan_container_segments(
+                &cs,
+                path,
+                values,
+                where_,
+                &mut segs,
+                &mut |c, e, inner| {
+                    let (r, at) = match e {
+                        SegRef::Container(e) => (&e.container_ref, e.at),
+                        SegRef::AContainer(e) => (&e.container_ref, e.at),
+                        _ => unreachable!("a container segment"),
+                    };
+                    let k = c.tc_key(r, path)?;
+                    if stack.contains(&k) {
+                        return Err(c.cycle(
+                            path,
+                            at,
+                            &format!(
+                                "{where_}: container includes itself, a loop"
+                            ),
+                        ));
+                    }
+                    c.tc_include(&k, scope, where_, inner, stack, false)
+                },
+            )?;
+        }
         // How many times each meta-command's container is included so far.
         let mut included: HashMap<String, i64> = HashMap::new();
         let pending = self.tail_fills.len();
@@ -1655,6 +1691,7 @@ impl<'a> Compiler<'a> {
                         items: out,
                         group: 0,
                         choice: Choice::Exclusive,
+                        alt: Alt::Entry,
                     }));
                 }
             }
