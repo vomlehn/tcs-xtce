@@ -1085,6 +1085,11 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-102">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-103">103</a></td>
+<td>Two inputs of one <tt class="docutils literal">InputSet</tt> with one name</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-103">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5246,6 +5251,51 @@ starts.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-101">undefined 101 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-103-two-inputs-of-one-inputset-with-one-name">
+<span id="undefined-103"></span><h3>Undefined 103: Two inputs of one <tt class="docutils literal">InputSet</tt> with one name</h3>
+<p>An algorithm's <tt class="docutils literal">InputSet</tt> lists what the algorithm is given:
+parameters, each by an <tt class="docutils literal">InputParameterInstanceRef</tt> with an optional
+<tt class="docutils literal">inputName</tt>; in a command, arguments, each by an
+<tt class="docutils literal">InputArgumentInstanceRef</tt>, which has no name of its own; and
+<tt class="docutils literal">Constant</tt>s, each with a <tt class="docutils literal">constantName</tt>. Nothing says that the
+names of one <tt class="docutils literal">InputSet</tt>'s inputs must differ, nor what an input
+without an <tt class="docutils literal">inputName</tt> is called. An implementation that hands an
+algorithm its inputs by name must call such an input something, and the
+name of what it reads, the last part of its reference, is the natural
+choice; then <tt class="docutils literal">A/Temp</tt> and <tt class="docutils literal">B/Temp</tt>, or a parameter and an argument
+both called <tt class="docutils literal">Temp</tt>, have one name, as may a <tt class="docutils literal">Constant</tt> and either.
+The schema has no constraint that would refuse two inputs of one name,
+and an algorithm given two can't tell which is which.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.6.3, &quot;InputAlgorithm&quot;,
+p. 11, says only that the inputs &quot;may be named Parameter Instances or
+constants&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">InputSetType</tt> (line 2647) and
+<tt class="docutils literal">ArgumentInputSetType</tt> (line 1525), lists of inputs with no
+constraint on their names; <tt class="docutils literal">InputParameterInstanceRefType</tt> (line
+2637), whose annotation calls <tt class="docutils literal">inputName</tt> an optional &quot;friendly&quot;
+name; <tt class="docutils literal">ConstantType</tt> (line 2547), whose <tt class="docutils literal">constantName</tt> is the name
+the algorithm reads the value by; and <tt class="docutils literal">ArgumentInstanceRefType</tt>
+(line 1547), with no name attribute besides <tt class="docutils literal">argumentRef</tt>.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.6.3, &quot;InputAlgorithm&quot;, p. 11.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">InputSetType</tt> (line 2512),
+<tt class="docutils literal">ArgumentInputSetType</tt> (line 1483),
+<tt class="docutils literal">InputParameterInstanceRefType</tt> (line 2502), <tt class="docutils literal">ConstantType</tt> (line
+2420) and <tt class="docutils literal">ArgumentInstanceRefType</tt> (line 1500).</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.2.6.3, &quot;InputAlgorithm&quot;,
+p. 13, as in 1.3.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">InputAlgorithmType</tt>'s <tt class="docutils literal">InputSet</tt> (line 1491),
+whose <tt class="docutils literal">ParameterInstanceRef</tt> has an optional <tt class="docutils literal">inputName</tt> (line
+1501) and whose <tt class="docutils literal">Constant</tt> has a <tt class="docutils literal">constantName</tt> (line 1511); there
+are no argument inputs.</li>
+<li>660.1-G-2: not addressed; 3.4.3.5, &quot;CustomAlgorithm Element&quot;, p.
+3-14, says only that the element &quot;includes a list of parameters and
+constants&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-103">undefined 103 in the manual</a>.</p>
 </div>
 </div>
 </div>

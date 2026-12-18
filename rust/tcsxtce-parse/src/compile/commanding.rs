@@ -8,8 +8,9 @@ use crate::generated as x;
 use crate::pyfmt::repr;
 
 use super::criteria::{
-    input_name, inputs_of, literal, raw_form, raw_is_value, raw_literal,
-    walk_members, xs_duration, CritRef, InputRef, ValueRules,
+    distinct_input_names, input_name, inputs_of, literal, raw_form,
+    raw_is_value, raw_literal, walk_members, xs_duration, CritRef, InputRef,
+    ValueRules,
 };
 use super::types::member_path;
 use super::{prefixed, qname, AlgorithmDef, Compiler, TypeTable};
@@ -889,9 +890,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if an input names no parameter, or under `reject` its
-    /// external algorithms differ from another definition's;
-    /// Unsupported, for an input of an instance yet to come.
+    /// Invalid, if an input names no parameter, two inputs have one name,
+    /// or under `reject` its external algorithms differ from another
+    /// definition's; Unsupported, for an input of an instance yet to
+    /// come.
     fn algorithm_data(
         &mut self,
         a: &x::InputAlgorithmType,
@@ -907,8 +909,14 @@ impl<'a> Compiler<'a> {
             external: a.external_algorithm_set.as_ref(),
             where_,
         })?;
+        let refs = inputs_of(a);
+        distinct_input_names(
+            &refs,
+            &format!("CustomAlgorithm {}", a.name),
+            where_,
+        )?;
         let mut inputs = Vec::new();
-        for i in inputs_of(a) {
+        for i in refs {
             inputs.push(match i {
                 InputRef::Const(c) => AlgorithmInput::Constant {
                     name: c.constant_name.clone(),
