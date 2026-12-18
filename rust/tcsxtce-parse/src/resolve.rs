@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 184] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -952,6 +952,15 @@ pub const ISSUES: [Issue; 182] = [
     // algorithm (see docs/xtce-version-differences.rst, 1213-006): refused,
     // the only reading.
     issue("v12-constant-name", &["reject"]),
+    // An XTCE 1.2 CRC with no bitsFromReference, to which 1.2 gives no
+    // default (see docs/xtce-version-differences.rst, 1213-022): refused, or
+    // read as starting at the reference point itself, 1.3's default of 0.
+    issue("v12-crc-offset", &["reject", "zero-offset"]),
+    // An XTCE 1.2 CRC with no width, which 1.3 requires and 1.2 gives no
+    // rule for (see docs/xtce-version-differences.rst, 1213-029): refused,
+    // or 8 bits for each byte of the polynomial, which is wrong for a width
+    // that isn't a multiple of 8.
+    issue("v12-crc-width", &["reject", "from-polynomial"]),
     // An XTCE 1.2 LinearAdjustment with no slope, to which 1.2 gives no
     // default (see docs/xtce-version-differences.rst, 1213-049): refused,
     // or read as slope 1, 1.3's default.

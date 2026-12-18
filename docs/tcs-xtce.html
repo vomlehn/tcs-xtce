@@ -11879,6 +11879,27 @@ read in the order the mark gives.</td>
 as unsupported: XTCE 1.2 doesn't say how a constant the algorithm has no
 name for reaches it, and tcs-xtce has no reading of it.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-crc-offset</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">CRC</tt> with no <tt class="docutils literal">bitsFromReference</tt> is refused as
+unsupported, as XTCE 1.2 gives it no default.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">zero-offset</span></tt></td>
+<td>It starts at its reference point itself: <tt class="docutils literal">bitsFromReference</tt> 0, XTCE
+1.3's default.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-crc-width</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">CRC</tt> with no <tt class="docutils literal">width</tt> is refused as unsupported, as XTCE
+1.2 gives no rule for it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">from-polynomial</span></tt></td>
+<td>Its width is 8 bits for each byte the <tt class="docutils literal">Polynomial</tt>'s hexadecimal
+digits fill. This is wrong for a CRC whose width isn't a multiple of 8,
+such as CRC-5 or CRC-15; give such a CRC its width instead.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">v12-linear-slope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.2 <tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> is refused as

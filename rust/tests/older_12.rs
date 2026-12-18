@@ -140,3 +140,113 @@ fn a_1_2_constant_with_a_name_reads_as_1_3() {
         &["--dump-model"],
     );
 }
+
+/// A packet with a CRC over it in its container's encoding.
+///
+/// # Arguments
+///
+/// * `crc`  - The CRC's attributes, written out.
+/// * `poly` - Its polynomial's hexadecimal digits.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn crc(crc: &str, poly: &str) -> String {
+    format!(
+        r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U16" signed="false">
+    <IntegerDataEncoding sizeInBits="16"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="a" parameterTypeRef="U16"/>
+   <Parameter name="c" parameterTypeRef="U16"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <BinaryEncoding>
+     <ErrorDetectCorrect>
+      <CRC{crc}>
+       <Polynomial>{poly}</Polynomial>
+      </CRC>
+     </ErrorDetectCorrect>
+     <SizeInBits><FixedValue>32</FixedValue></SizeInBits>
+    </BinaryEncoding>
+    <EntryList>
+     <ParameterRefEntry parameterRef="a"/>
+     <ParameterRefEntry parameterRef="c"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_crc_without_an_offset_is_refused_by_default() {
+    let text = doc(NS12, &crc(r#" width="16""#, "1021"));
+    refused(&text, &["--dump-model"], "v12-crc-offset", &["zero-offset"]);
+}
+
+#[test]
+fn a_1_2_crc_without_an_offset_reads_as_offset_0_under_zero_offset() {
+    same(
+        &doc(NS12, &crc(r#" width="16""#, "1021")),
+        &doc(NS13, &crc(r#" width="16" bitsFromReference="0""#, "1021")),
+        &[
+            "--dump-model",
+            "--resolve-open",
+            "v12-crc-offset:zero-offset",
+        ],
+    );
+}
+
+#[test]
+fn a_1_2_crc_without_a_width_is_refused_by_default() {
+    let text = doc(NS12, &crc(r#" bitsFromReference="0""#, "1021"));
+    refused(
+        &text,
+        &["--dump-model"],
+        "v12-crc-width",
+        &["from-polynomial"],
+    );
+}
+
+#[test]
+fn a_1_2_crc_without_a_width_has_8_bits_a_byte_under_from_polynomial() {
+    for (poly, width) in [("1021", "16"), ("07", "8"), ("04C11DB7", "32")] {
+        same(
+            &doc(NS12, &crc(r#" bitsFromReference="0""#, poly)),
+            &doc(
+                NS13,
+                &crc(
+                    &format!(r#" width="{width}" bitsFromReference="0""#),
+                    poly,
+                ),
+            ),
+            &[
+                "--dump-model",
+                "--resolve-open",
+                "v12-crc-width:from-polynomial",
+            ],
+        );
+    }
+}
+
+#[test]
+fn a_1_2_polynomial_of_an_odd_number_of_digits_is_invalid() {
+    // hexBinary holds whole bytes, so the 1.2 schema refuses the document
+    // before a width could be worked out from it.
+    let text = doc(NS12, &crc(r#" bitsFromReference="0""#, "107"));
+    let (status, _, err) = cli(
+        &text,
+        &[
+            "--dump-model",
+            "--resolve-open",
+            "v12-crc-width:from-polynomial",
+        ],
+    );
+    assert_eq!(status, 1, "{err}");
+    assert!(err.contains("isn't valid against the XTCE 1.2"), "{err}");
+}

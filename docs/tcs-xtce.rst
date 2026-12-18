@@ -11692,6 +11692,23 @@ The issues, each with its resolutions, the default first:
      - An XTCE 1.2 algorithm's ``Constant`` with no ``constantName`` is refused
        as unsupported: XTCE 1.2 doesn't say how a constant the algorithm has no
        name for reaches it, and tcs-xtce has no reading of it.
+   * - ``v12-crc-offset``
+     - ``reject``
+     - An XTCE 1.2 ``CRC`` with no ``bitsFromReference`` is refused as
+       unsupported, as XTCE 1.2 gives it no default.
+   * -
+     - ``zero-offset``
+     - It starts at its reference point itself: ``bitsFromReference`` 0, XTCE
+       1.3's default.
+   * - ``v12-crc-width``
+     - ``reject``
+     - An XTCE 1.2 ``CRC`` with no ``width`` is refused as unsupported, as XTCE
+       1.2 gives no rule for it.
+   * -
+     - ``from-polynomial``
+     - Its width is 8 bits for each byte the ``Polynomial``'s hexadecimal
+       digits fill. This is wrong for a CRC whose width isn't a multiple of 8,
+       such as CRC-5 or CRC-15; give such a CRC its width instead.
    * - ``v12-linear-slope``
      - ``reject``
      - An XTCE 1.2 ``LinearAdjustment`` with no ``slope`` is refused as

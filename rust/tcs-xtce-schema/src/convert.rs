@@ -1621,18 +1621,43 @@ fn rules_up_12_13(
             )),
         }
     }
-    // CRC/@width: derived from the polynomial's hex digits.
+    // CRC/@width: required in 1.3, and 1.2 gives no rule for an absent
+    // one (v12-crc-width).  An answer the editor was given for it is the
+    // document's own value, not a reading.
     if e.local() == "CRC" && e.get("width").is_none() {
-        let digits = e
-            .elements()
-            .find(|c| c.local() == "Polynomial")
-            .map(|p| p.text().trim().len())
-            .unwrap_or(0);
-        let w = (digits * 4).to_string();
-        put_attr(e, "width", &w);
-        out.push(Record::Changed(format!(
-            "{here}: width {w}, from the polynomial's hex digits"
-        )));
+        let key = format!("{here}@width");
+        let what = "the CRC has no width, which XTCE 1.3 requires and \
+                    XTCE 1.2 gives no rule for";
+        if let Some(w) = cx.answers.get(&key) {
+            put_attr(e, "width", w);
+            out.push(Record::Changed(format!("{here}: width {w}, as given")));
+        } else if cx.point("v12-crc-width", e.id, &here, what, out).is_some() {
+            // hexBinary holds whole bytes, two digits each, so a valid
+            // polynomial has an even number of digits.
+            let digits = e
+                .elements()
+                .find(|c| c.local() == "Polynomial")
+                .map(|p| p.text().trim().len())
+                .unwrap_or(0);
+            let w = (digits.div_ceil(2) * 8).to_string();
+            put_attr(e, "width", &w);
+            out.push(Record::Changed(format!(
+                "{here}: width {w}, 8 bits for each byte of the \
+                 polynomial, by v12-crc-width:from-polynomial"
+            )));
+        }
+    }
+    // v12-crc-offset: 1.3 reads an absent bitsFromReference as 0, and
+    // 1.2 gives it no default.
+    if e.local() == "CRC" && e.get("bitsFromReference").is_none() {
+        let what = "the CRC has no bitsFromReference, to which XTCE 1.2 \
+                    gives no default, so where it starts isn't stated";
+        if cx.point("v12-crc-offset", e.id, &here, what, out).is_some() {
+            put_attr(e, "bitsFromReference", "0");
+            out.push(Record::Changed(format!(
+                "{here}: bitsFromReference 0, by v12-crc-offset:zero-offset"
+            )));
+        }
     }
     // v12-constant-name: 1.2 lets an algorithm's Constant leave out
     // the name the algorithm sees it by, which 1.3 requires, and never
@@ -2615,6 +2640,24 @@ mod tests {
                 assert_eq!(lost.count(), 2, "{:?}", o.lost);
             }
         }
+    }
+
+    #[test]
+    fn gives_a_12_crc_no_direction() {
+        // XTCE 1.3's direction is new, and its default is what 1.2 meant
+        // (1213-024), so the conversion writes none.
+        let inside = "<TelemetryMetaData><ContainerSet>\
+             <SequenceContainer name=\"p\"><BinaryEncoding>\
+             <ErrorDetectCorrect><CRC width=\"16\" \
+             bitsFromReference=\"0\"><Polynomial>1021</Polynomial>\
+             </CRC></ErrorDetectCorrect>\
+             <SizeInBits><FixedValue>16</FixedValue></SizeInBits>\
+             </BinaryEncoding><EntryList/></SequenceContainer>\
+             </ContainerSet></TelemetryMetaData>";
+        let o = up_from_12(inside);
+        let text = o.doc.as_ref().unwrap().write();
+        assert!(text.contains("<CRC"), "{text}");
+        assert!(!text.contains("direction"), "{text}");
     }
 
     #[test]
