@@ -58,6 +58,12 @@ manual of its own:
     are undefined, incomplete, ambiguous or contradictory, each with
     every place it appears and a link to what tcs-xtce does about it.
 
+`Differences between XTCE versions <xtce-version-differences.html>`__
+    Every place where XTCE 1.1, 1.2 and 1.3 differ, found by comparing
+    their schemas, each sorted by what it means for reading an older
+    document: the same meaning, a different meaning 1.3 can state, an
+    open point, or something 1.3 can't state at all.
+
 `Issues with other XTCE implementations <xtce-implementation-issues.html>`__
     Where other tools that read XTCE, Yamcs, space_packet_parser and the
     documents written for them, depart from XTCE's documents.

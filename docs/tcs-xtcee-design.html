@@ -379,7 +379,11 @@ in the <a class="reference external" href="tcs-xtcee.html">tcs-xtcee manual</a>.
 <h1><a class="toc-backref" href="#toc-entry-1">The editor</a></h1>
 <p>The editor is a Rust program in <tt class="docutils literal">editor/</tt>, its windows in Slint, as
 the TCS ground programs' are.  Its parts, each a module of the
-<tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> crate:</p>
+<tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> crate, except <tt class="docutils literal">tree</tt>, <tt class="docutils literal">schema</tt>, <tt class="docutils literal">content</tt>,
+<tt class="docutils literal">validate</tt>, <tt class="docutils literal">fetch</tt> and <tt class="docutils literal">convert</tt>, which are the
+<tt class="docutils literal"><span class="pre">tcs-xtce-schema</span></tt> crate's (<tt class="docutils literal"><span class="pre">rust/tcs-xtce-schema/</span></tt>), with no window
+in them, so that the parser can share them; the editor re-exports them
+under the same names:</p>
 <dl class="docutils">
 <dt><tt class="docutils literal">tree</tt></dt>
 <dd>The document as it was written.  The XML binding reads a document into

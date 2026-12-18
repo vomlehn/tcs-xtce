@@ -15,6 +15,7 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId};
 use tcsxtce_parse::model::Error;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_invalid, assert_rejected, assert_unsupported, mission, resolved,
     runtime, try_compile_with, Options,
@@ -327,6 +328,7 @@ fn a_boolean_names_a_parameter_by_its_strings() {
     let opts = Options::resolving("indirect-boolean:string");
     match try_compile_with(&[&text], &opts) {
         Err(Error::Invalid(m)) => {
+            let m = m.render(Spelling::CommandLine);
             assert!(m.contains("string 'Nothing' of /Sat/Sel"), "{m}")
         }
         other => panic!("not refused as invalid: {other:?}"),
@@ -608,7 +610,7 @@ fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
         let got =
             try_compile_with(&[&absent_pair("&lt;")], &Options::current(pin))
                 .unwrap_err()
-                .to_string();
+                .render(Spelling::CommandLine);
         assert!(got.contains("absent-compare:tcsxtce-0 rejects it"), "{got}");
         assert!(got.contains("absent-lowest, false"), "{got}");
         assert_eq!(
@@ -617,7 +619,7 @@ fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
                 &Options::current(pin)
             )
             .map(|_| ())
-            .map_err(|e| e.to_string()),
+            .map_err(|e| e.render(Spelling::CommandLine)),
             Ok(()),
             "{pin}"
         );

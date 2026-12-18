@@ -668,7 +668,7 @@ impl Compiler<'_> {
                         &format!(
                             "a RepeatEntry on {what} {}, which has an \
                              initialValue that each copy starts with \
-                             (--resolve-open {REPEAT_ISSUE}:each), and a \
+                             (\x02--resolve-open {REPEAT_ISSUE}:each), and a \
                              count {} gives, where XTCE doesn't say what \
                              count to fit the copies to (undefined 62)",
                             l.key,
@@ -844,7 +844,7 @@ impl Compiler<'_> {
             return unsupported(format!(
                 "{where_}: a DimensionList on {what} {}, whose array type's \
                  size another value gives, and which has an initialValue \
-                 (--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
+                 (\x02--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
                  take part of the initial value of such an array; give the \
                  array type FixedValue dimensions, or leave out the \
                  initialValue",
@@ -859,7 +859,7 @@ impl Compiler<'_> {
                     &format!(
                         "a DimensionList on {what} {}, which has an \
                          initialValue whose elements the entry's part of the \
-                         array starts with (--resolve-open \
+                         array starts with (\x02--resolve-open \
                          {SUBSET_ISSUE}:indices), and a size {} gives, where \
                          XTCE doesn't say what size to fit the part to \
                          (undefined 62)",
@@ -1744,7 +1744,7 @@ impl Compiler<'_> {
                              absent. XTCE doesn't say what size an absent \
                              value gives (undefined 72), and tcs-xtce \
                              doesn't check for one in a lookup's criteria \
-                             under either reading of --resolve-open \
+                             under either reading of \x02--resolve-open \
                              size-absent (see Limitations in the manual): \
                              compare a value without an IncludeCondition",
                             lc.get(&self.recs).name
@@ -1784,7 +1784,7 @@ impl Compiler<'_> {
                          by ArgumentInstanceRef {}, which names no argument \
                          of the command but a member of an aggregate around \
                          the array. XTCE's ArgumentInstanceRef names an \
-                         argument; give --match-implementation \
+                         argument; give \x01--match-implementation \
                          member-reference:yamcs to read it as the member, as \
                          Yamcs does",
                         d.names_member,
@@ -2186,7 +2186,7 @@ impl Compiler<'_> {
                 return unsupported(format!(
                     "{where_}: an entry located from the next entry for \
                      {name}, whose size only decoding it tells, so that its \
-                     start can't be found from its end (--resolve-open \
+                     start can't be found from its end (\x02--resolve-open \
                      next-self-sized:after-previous reads it after the entry \
                      before it)"
                 ));

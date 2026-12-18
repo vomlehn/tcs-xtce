@@ -26,6 +26,7 @@ use crate::flat::swap_bytes;
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
 };
+use crate::setting::{Rendering, Spelling};
 use crate::value::write_double;
 #[cfg(feature = "alloc")]
 pub use crate::writer::BitWriter;
@@ -110,12 +111,18 @@ pub enum PacketError {
         field: &'static str,
         condition: &'static str,
     },
+    /// When decoding, the string `field` holds no terminator within the
+    /// bytes it is given, where one must end it: a size another value
+    /// gives, under `--resolve-open missing-terminator:runtime-error`
+    /// (undefined 102), or a fixed size its terminator always follows,
+    /// under `string-size-includes:counted-apart`.
+    Unterminated { field: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 21] = [
+    pub const KINDS: [&'static str; 22] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -137,6 +144,7 @@ impl PacketError {
         "Ambiguous",
         "BadOverlay",
         "Excluded",
+        "Unterminated",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -168,6 +176,7 @@ impl PacketError {
             Self::Ambiguous { .. } => "Ambiguous",
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
+            Self::Unterminated { .. } => "Unterminated",
         }
     }
 
@@ -218,6 +227,7 @@ impl PacketError {
                 field,
                 condition: second,
             },
+            "Unterminated" => Self::Unterminated { field },
             _ => return None,
         })
     }
@@ -248,6 +258,7 @@ impl PacketError {
             | Self::OutOfRange { field: n }
             | Self::InvalidString { field: n }
             | Self::TooLong { field: n }
+            | Self::Unterminated { field: n }
             | Self::Calibration { field: n }
             | Self::NotInvertible { field: n }
             | Self::Missing { field: n }
@@ -264,7 +275,9 @@ impl PacketError {
 
 /// Writes the message of an error of a kind, about names known only at
 /// run time: [`PacketError`]'s own message, for runtimes, such as
-/// Python's, whose names aren't `'static`.
+/// Python's, whose names aren't `'static`. A setting the message names is
+/// named as the `tcs-xtce` program's option, the one the generated code
+/// was made with.
 ///
 /// # Arguments
 ///
@@ -283,7 +296,35 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
     second: &str,
     f: &mut W,
 ) -> Option<fmt::Result> {
+    write_error_message_as(kind, first, second, Spelling::CommandLine, f)
+}
+
+/// Writes the message of an error of a kind, as [`write_error_message`]
+/// does, naming any setting in a front end's terms: the Rust library's
+/// for a codec read at run time, which no `tcs-xtce` option made.
+///
+/// # Arguments
+///
+/// * `kind`     - The error's name, as [`PacketError::kind`] gives it.
+/// * `first`    - The field, container or algorithm it is about.
+/// * `second`   - The criterion of a `Mismatch`, or why an `Excluded`'s
+///                field is left out; ignored by the others.
+/// * `spelling` - The front end's terms.
+/// * `f`        - Where the message is written.
+///
+/// # Returns
+///
+/// `None` if no error has that name, else whether writing succeeded.
+pub fn write_error_message_as<W: fmt::Write + ?Sized>(
+    kind: &str,
+    first: &str,
+    second: &str,
+    spelling: Spelling,
+    f: &mut W,
+) -> Option<fmt::Result> {
+    use core::fmt::Write as _;
     let n = first;
+    let f = &mut Rendering { out: f, spelling };
     Some(match kind {
         "Truncated" => write!(f, "packet too short for {n}"),
         "BadPosition" => write!(f, "{n} is placed before the packet start"),
@@ -291,13 +332,14 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "Ambiguous" => write!(
             f,
             "the criteria of more than one container derived from {n} \
-             hold, which --resolve-open derived-match:runtime-error \
-             refuses; --resolve-open derived-match:first takes the first"
+             hold, which \u{2}--resolve-open derived-match:runtime-error \
+             refuses; \u{1}--resolve-open derived-match:first takes the \
+             first"
         ),
         "BadOverlay" => write!(
             f,
             "in {n}, the containers derived from an abstract one it \
-             includes whose criteria hold, which --resolve-open \
+             includes whose criteria hold, which \u{2}--resolve-open \
              dynamic-match:overlay lays over one another, disagree, in the \
              bits they give where they overlap or in the values of a \
              parameter they both hold: give their fields values on which \
@@ -308,8 +350,8 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
             f,
             "{n} has a value, but it is left out of the packet, as \
              {second}, so the value would be lost: give it no value, or see \
-             that it is included; --resolve-open excluded-value:ignore \
-             drops such a value instead"
+             that it is included; \u{1}--resolve-open \
+             excluded-value:ignore drops such a value instead"
         ),
         "OutOfRange" => write!(
             f,
@@ -318,6 +360,14 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
+        "Unterminated" => write!(
+            f,
+            "{n} is a string that must end with its termination character \
+             within the bytes it is given, but none is there: check the \
+             packet; where another value gives its size, --resolve-open \
+             missing-terminator:fill-allocation takes the string to the end \
+             of that size instead"
+        ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
         "NotInvertible" => {
             write!(f, "the calibrator of {n} cannot be inverted for encoding")
@@ -346,10 +396,34 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
     })
 }
 
-impl fmt::Display for PacketError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl PacketError {
+    /// Writes the error's message, as its `Display` does, naming any
+    /// setting in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    /// * `f`        - Where the message is written.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `f` gives.
+    pub fn write_as<W: fmt::Write + ?Sized>(
+        &self,
+        spelling: Spelling,
+        f: &mut W,
+    ) -> fmt::Result {
         let (first, second) = self.names();
-        write_error_message(self.kind(), first, second, f).unwrap_or(Ok(()))
+        write_error_message_as(self.kind(), first, second, spelling, f)
+            .unwrap_or(Ok(()))
+    }
+}
+
+impl fmt::Display for PacketError {
+    /// Writes the message, naming any setting as the `tcs-xtce` program's
+    /// option, which generated code was made with.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_as(Spelling::CommandLine, f)
     }
 }
 
@@ -838,7 +912,22 @@ pub struct BitReader<'a> {
     /// The bits of the packet a read that ran past its end wanted, for
     /// [`BitReader::wanted`].
     wanted: usize,
+    /// Where the reads since the last move began: the bits from it to
+    /// the position are occupied by entries.
+    mark: usize,
+    /// Gaps that moves skipped over and no entry has occupied yet, each
+    /// its first bit and the bit after its last, checked are zero once
+    /// the packet is read, as a later entry may yet fill them; the first
+    /// `ngaps` pairs are used.
+    gaps: [usize; 2 * MAX_GAPS],
+    /// How many pairs of `gaps` are used.
+    ngaps: usize,
 }
+
+/// The most gaps that wait to be checked, which a [`BitReader`] keeps
+/// without allocating: a gap skipped over when as many wait is checked at
+/// once, before a later entry may fill it.
+pub const MAX_GAPS: usize = 8;
 
 /// Where a [`BitReader`] is in its packet and how it reads, apart from
 /// the packet's bytes: what [`BitReader::state`] gives and
@@ -856,6 +945,13 @@ pub struct ReaderState {
     pub check_unused: bool,
     /// The bits of the packet a read that ran past its end wanted.
     pub wanted: usize,
+    /// Where the reads since the last move began.
+    pub mark: usize,
+    /// Gaps waiting to be checked, as pairs of their first bit and the
+    /// bit after their last; the first `ngaps` pairs are used.
+    pub gaps: [usize; 2 * MAX_GAPS],
+    /// How many pairs of `gaps` are used.
+    pub ngaps: usize,
 }
 
 impl<'a> BitReader<'a> {
@@ -877,6 +973,9 @@ impl<'a> BitReader<'a> {
             lsb: state.lsb,
             check_unused: state.check_unused,
             wanted: state.wanted,
+            mark: state.mark,
+            gaps: state.gaps,
+            ngaps: state.ngaps.min(MAX_GAPS),
         }
     }
 
@@ -892,6 +991,9 @@ impl<'a> BitReader<'a> {
             lsb: self.lsb,
             check_unused: self.check_unused,
             wanted: self.wanted,
+            mark: self.mark,
+            gaps: self.gaps,
+            ngaps: self.ngaps,
         }
     }
 
@@ -921,6 +1023,9 @@ impl<'a> BitReader<'a> {
             lsb: false,
             check_unused: false,
             wanted: 0,
+            mark: 0,
+            gaps: [0; 2 * MAX_GAPS],
+            ngaps: 0,
         }
     }
 
@@ -983,9 +1088,105 @@ impl<'a> BitReader<'a> {
         Ok(())
     }
 
+    /// Takes the bits from the mark to the position, which entries have
+    /// read, out of the gaps waiting to be checked.
+    ///
+    /// # Arguments
+    ///
+    /// * `gaps`  - The gaps, as pairs; the first `n` are used.
+    /// * `n`     - How many are used, updated.
+    /// * `a`     - The first bit read.
+    /// * `b`     - The bit after the last read.
+    ///
+    /// # Returns
+    ///
+    /// The part of a gap split in two that found no room among them, to
+    /// be checked at once, if any.
+    fn occupy(
+        gaps: &mut [usize; 2 * MAX_GAPS],
+        n: &mut usize,
+        a: usize,
+        b: usize,
+    ) -> Option<(usize, usize)> {
+        let mut spill = None;
+        let mut i = 0;
+        while a < b && i < *n {
+            let (g0, g1) = (gaps[2 * i], gaps[2 * i + 1]);
+            if b <= g0 || g1 <= a {
+                i += 1;
+                continue;
+            }
+            // What is left of the gap before and after the bits read.
+            let before = (g0 < a).then_some((g0, a));
+            let after = (b < g1).then_some((b, g1));
+            match (before, after) {
+                (Some(x), Some(y)) => {
+                    (gaps[2 * i], gaps[2 * i + 1]) = x;
+                    if *n < MAX_GAPS {
+                        (gaps[2 * *n], gaps[2 * *n + 1]) = y;
+                        *n += 1;
+                    } else {
+                        spill = Some(y);
+                    }
+                    i += 1;
+                }
+                (Some(x), None) | (None, Some(x)) => {
+                    (gaps[2 * i], gaps[2 * i + 1]) = x;
+                    i += 1;
+                }
+                (None, None) => {
+                    *n -= 1;
+                    gaps[2 * i] = gaps[2 * *n];
+                    gaps[2 * i + 1] = gaps[2 * *n + 1];
+                }
+            }
+        }
+        spill
+    }
+
+    /// Moves to a position, keeping the bits skipped over past the
+    /// furthest read as a gap to check once the packet is read, when
+    /// asked to check them, since a later entry may occupy them.
+    ///
+    /// # Arguments
+    ///
+    /// * `p`     - The new position.
+    /// * `field` - The entry's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if bits checked at once, for want of room to keep them,
+    /// aren't zero.
+    fn move_to(&mut self, p: usize, field: &'static str) -> Result<()> {
+        if self.check_unused {
+            let (mark, pos) = (self.mark, self.pos);
+            if let Some((a, b)) =
+                Self::occupy(&mut self.gaps, &mut self.ngaps, mark, pos)
+            {
+                self.unused(a, b, field)?;
+            }
+            let from = self.end.max(self.pos);
+            if from < p {
+                if self.ngaps < MAX_GAPS {
+                    self.gaps[2 * self.ngaps] = from;
+                    self.gaps[2 * self.ngaps + 1] = p;
+                    self.ngaps += 1;
+                } else {
+                    self.unused(from, p, field)?;
+                }
+            }
+        }
+        self.pos = p;
+        self.mark = p;
+        self.end = self.end.max(p);
+        Ok(())
+    }
+
     /// The bytes of the packet read so far, as [`BitReader::used`] gives,
-    /// after checking, when asked to, that the bits after the last entry
-    /// in its byte are zero.
+    /// after checking, when asked to, that the bits no entry occupies are
+    /// zero: the gaps that moves skipped over and no entry filled
+    /// afterwards, whatever the order of the entries, and the bits after
+    /// the last entry in its byte.
     ///
     /// # Arguments
     ///
@@ -999,6 +1200,17 @@ impl<'a> BitReader<'a> {
     ///
     /// `Unused` if one of those bits is not zero.
     pub fn used_checked(&self, field: &'static str) -> Result<usize> {
+        if self.check_unused {
+            let (mut gaps, mut n) = (self.gaps, self.ngaps.min(MAX_GAPS));
+            if let Some((a, b)) =
+                Self::occupy(&mut gaps, &mut n, self.mark, self.pos)
+            {
+                self.unused(a, b, field)?;
+            }
+            for i in 0..n {
+                self.unused(gaps[2 * i], gaps[2 * i + 1], field)?;
+            }
+        }
         self.unused(self.end, self.end.div_ceil(8) * 8, field)?;
         Ok(self.used())
     }
@@ -1024,9 +1236,12 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `BadPosition` if the new position is before the packet start, and
-    /// `Unused` if bits skipped over aren't zero when
-    /// [`BitReader::set_check_unused`] asks.
+    /// `BadPosition` if the new position is before the packet start.
+    /// Bits skipped over are checked, when
+    /// [`BitReader::set_check_unused`] asks, by
+    /// [`BitReader::used_checked`] once the packet is read, unless an
+    /// entry occupies them by then; `Unused` if more than [`MAX_GAPS`]
+    /// wait and those checked at once aren't zero.
     pub fn seek(
         &mut self,
         start: usize,
@@ -1034,10 +1249,7 @@ impl<'a> BitReader<'a> {
         field: &'static str,
     ) -> Result<()> {
         let p = position(start, offset, field)?;
-        self.unused(self.end.max(self.pos), p, field)?;
-        self.pos = p;
-        self.end = self.end.max(self.pos);
-        Ok(())
+        self.move_to(p, field)
     }
 
     /// Moves to `offset` bits from `start`, as [`BitReader::seek`], but not
@@ -1065,10 +1277,7 @@ impl<'a> BitReader<'a> {
         if p < self.pos {
             return Err(PacketError::BadPosition { field });
         }
-        self.unused(self.end.max(self.pos), p, field)?;
-        self.pos = p;
-        self.end = self.end.max(p);
-        Ok(())
+        self.move_to(p, field)
     }
 
     /// Moves to a position before the end of the packet, which must not be
@@ -1085,12 +1294,7 @@ impl<'a> BitReader<'a> {
     /// current position.
     pub fn seek_end(&mut self, back: usize, field: &'static str) -> Result<()> {
         match (self.data.len() * 8).checked_sub(back) {
-            Some(p) if p >= self.pos => {
-                self.unused(self.end.max(self.pos), p, field)?;
-                self.pos = p;
-                self.end = self.end.max(p);
-                Ok(())
-            }
+            Some(p) if p >= self.pos => self.move_to(p, field),
             _ => Err(PacketError::BadPosition { field }),
         }
     }
@@ -3248,8 +3452,11 @@ pub fn wide_int_to_f64(raw: u128, bits: u32, enc: IntEncoding) -> f64 {
 pub enum Rounding {
     /// Half away from zero, tcs-xtce's `calibrated-rounding:half-away`.
     HalfAway,
-    /// Half up, towards +infinity, with negatives made 0 for an unsigned
-    /// integer, as Java's `Math.round` and Yamcs's calibrators do.
+    /// Half up, towards +infinity, as Java's `Math.round` and Yamcs's
+    /// calibrators do. A calibrated value decoded into an unsigned
+    /// integer type that rounds below 0 is made 0, as Yamcs makes it;
+    /// a raw value encoded that rounds below 0 is out of range for an
+    /// unsigned encoding, as under every other rounding.
     HalfUp,
     /// Towards zero, as a Java cast does, and a C cast of a float to an
     /// integer; tcs-xtce's `calibrated-rounding:toward-zero`.
@@ -3266,7 +3473,9 @@ pub enum Rounding {
 /// * `x`        - The value.
 /// * `mode`     - How.
 /// * `unsigned` - Whether the integer is unsigned, which makes a finite
-///                negative value 0 with [`Rounding::HalfUp`].
+///                negative value 0 with [`Rounding::HalfUp`]: true only
+///                where a decoded value is rounded, never where a raw
+///                value is encoded.
 ///
 /// # Returns
 ///
@@ -3307,7 +3516,8 @@ pub fn rounded(x: f64, mode: Rounding, unsigned: bool) -> f64 {
 ///
 /// # Errors
 ///
-/// `OutOfRange` unless the field holds the rounded value.
+/// `OutOfRange` unless the field holds the rounded value; for an
+/// unsigned field, under every rounding, if it rounds below 0.
 pub fn f64_to_wide(
     x: f64,
     bits: u32,
@@ -3316,7 +3526,9 @@ pub fn f64_to_wide(
     mode: Rounding,
 ) -> Result<u128> {
     let unsigned = enc == IntEncoding::Unsigned;
-    let r = rounded(x, mode, unsigned);
+    // Never made 0: a value that rounds below 0 is out of range for an
+    // unsigned field under every rounding.
+    let r = rounded(x, mode, false);
     // 2^128 and 2^127, which no u128 and i128 reach.
     let two_128 = f64::from_bits(u64::from(1023 + 128u32) << 52);
     let fail = Err(PacketError::OutOfRange { field });
@@ -3496,8 +3708,7 @@ pub fn cmp_u128_i128(a: u128, b: i128) -> core::cmp::Ordering {
     CmpInt::from(a).cmp(&CmpInt::from(b))
 }
 
-/// Rounds an engineering value (half away from zero) to a raw integer
-/// field.
+/// Rounds an engineering value to a raw integer field.
 ///
 /// # Arguments
 ///
@@ -3514,7 +3725,8 @@ pub fn cmp_u128_i128(a: u128, b: i128) -> core::cmp::Ordering {
 /// # Errors
 ///
 /// `OutOfRange` unless the value is finite and the field holds it
-/// rounded.
+/// rounded; for an unsigned field, under every rounding, if it rounds
+/// below 0.
 pub fn f64_to_int(
     x: f64,
     bits: u32,
@@ -3522,7 +3734,9 @@ pub fn f64_to_int(
     field: &'static str,
     mode: Rounding,
 ) -> Result<u64> {
-    let r = rounded(x, mode, enc == IntEncoding::Unsigned);
+    // Never made 0: a value that rounds below 0 is out of range for an
+    // unsigned field under every rounding.
+    let r = rounded(x, mode, false);
     if !r.is_finite() || r.abs() >= 18446744073709551616.0 {
         return Err(PacketError::OutOfRange { field });
     }
@@ -4260,7 +4474,11 @@ pub fn ti_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
 ///
 /// # Errors
 ///
-/// `InvalidValue` for a DEC reserved operand.
+/// `InvalidValue` for a DEC reserved operand; `OutOfRange` for a finite
+/// value of an IEEE format wider than a double (80 or 128 bits) beyond a
+/// double's range, which a double would hold as an infinity: tcs-xtce
+/// holds every float in a double, a limitation of its own. An infinity
+/// or NaN in the field is decoded as it is.
 pub fn float_decode(
     fmt: FloatFormat,
     bits: u32,
@@ -4268,7 +4486,16 @@ pub fn float_decode(
     field: &'static str,
 ) -> Result<f64> {
     Ok(match fmt {
-        FloatFormat::Ieee => ieee_decode(raw, bits),
+        FloatFormat::Ieee => {
+            let x = ieee_decode(raw, bits);
+            let (ebits, fbits, _) = ieee_params(bits);
+            let special =
+                (raw >> fbits) & ((1 << ebits) - 1) == (1 << ebits) - 1;
+            if x.is_infinite() && !special {
+                return Err(PacketError::OutOfRange { field });
+            }
+            x
+        }
         FloatFormat::Mil1750a => mil1750a_decode(raw, bits),
         FloatFormat::Dec => return dec_decode(raw, bits, field),
         FloatFormat::Ibm => ibm_decode(raw, bits),
@@ -5484,11 +5711,15 @@ pub struct StringSpec<'a> {
     /// [`PacketError::OutOfRange`] rather than following it with zeros
     /// (`--resolve-open string-fixed-padding:keep-padding`).
     pub must_fill: bool,
-    /// Whether the terminator of a fixed-size string always follows it,
-    /// so that the string never fills the field: its size counts the
-    /// characters alone, the terminator taking bits of its own
-    /// (`--resolve-open string-size-includes:counted-apart`). Decoding
-    /// a field with no terminator fails with [`PacketError::TooLong`].
+    /// Whether the terminator of a fixed-size string, or of one whose
+    /// size another value gives, always follows it, so that the string
+    /// never fills the field: its size counts the characters alone, the
+    /// terminator taking bits of its own (`--resolve-open
+    /// string-size-includes:counted-apart`), or the size given must hold
+    /// the terminator (`missing-terminator:runtime-error`). Decoding a
+    /// field with no terminator fails with [`PacketError::Unterminated`],
+    /// and encoding a string that leaves no room for one with
+    /// [`PacketError::TooLong`].
     pub always_terminated: bool,
     /// Whether another value gives the field's size, as
     /// [`StringSpec::sized`] makes it: the bytes after its terminator are
@@ -5716,8 +5947,10 @@ pub fn read_string_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`]; and `Unused` as [`read_string`]'s.
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`]; and `Unused` as [`read_string`]'s.
 pub fn read_wire_to(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5748,8 +5981,10 @@ pub fn read_wire_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`]; and `Unused` if bits left within
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`]; and `Unused` if bits left within
 /// its size after its content aren't zero when
 /// [`BitReader::set_check_unused`] asks.
 fn read_wire<S: ByteSink>(
@@ -5775,7 +6010,7 @@ fn read_wire<S: ByteSink>(
                     b.truncate(i)
                 }
                 None if spec.always_terminated => {
-                    return Err(PacketError::TooLong { field });
+                    return Err(PacketError::Unterminated { field });
                 }
                 None => {}
             }
@@ -8657,17 +8892,50 @@ mod tests {
         for (x, mode, want) in cases {
             assert_eq!(rounded(x, mode, false), want, "{x} {mode:?}");
         }
-        // Negatives into unsigned integers: 0 as Yamcs makes them, or out
-        // of range.
+        // Negatives decoded into unsigned integers: 0 as Yamcs makes them,
+        // or out of range.
         assert_eq!(rounded(-3.7, HalfUp, true), 0.0);
         assert_eq!(round_to_int(-3.7, 0.0, 256.0, "x", HalfUp).unwrap(), 0.0);
         assert!(round_to_int(-3.7, 0.0, 256.0, "x", HalfAway).is_err());
         let u = IntEncoding::Unsigned;
-        assert_eq!(f64_to_int(-3.7, 8, u, "x", HalfUp).unwrap(), 0);
         assert!(f64_to_int(-3.7, 8, u, "x", Trunc).is_err());
         assert!(f64_to_int(-3.7, 8, u, "x", HalfAway).is_err());
         assert_eq!(f64_to_int(2.5, 8, u, "x", Trunc).unwrap(), 2);
         assert!(rounded(f64::NEG_INFINITY, HalfUp, true).is_infinite());
+    }
+
+    /// A raw value encoded into an unsigned field that rounds below 0 is
+    /// out of range under every rounding, half up too, never written as
+    /// 0; one that rounds to 0 is written as 0.
+    #[test]
+    fn negative_raw_values_are_out_of_range_for_unsigned_fields() {
+        use Rounding::*;
+        let u = IntEncoding::Unsigned;
+        let out = |r: Result<u64>| {
+            matches!(r, Err(PacketError::OutOfRange { field: "x" }))
+        };
+        let out_wide = |r: Result<u128>| {
+            matches!(r, Err(PacketError::OutOfRange { field: "x" }))
+        };
+        for mode in [HalfUp, HalfAway, HalfEven, Trunc] {
+            for x in [-30.0, -3.7, -1.0] {
+                assert!(out(f64_to_int(x, 16, u, "x", mode)), "{x} {mode:?}");
+                assert!(
+                    out_wide(f64_to_wide(x, 100, u, "x", mode)),
+                    "{x} {mode:?}"
+                );
+            }
+            assert_eq!(f64_to_int(-0.3, 16, u, "x", mode).unwrap(), 0);
+            assert_eq!(f64_to_wide(-0.3, 100, u, "x", mode).unwrap(), 0);
+        }
+        // -0.5 rounds to 0 half up, half to even and towards zero, and to
+        // -1 half away from zero; -0.6 rounds to -1 half up.
+        for mode in [HalfUp, HalfEven, Trunc] {
+            assert_eq!(f64_to_int(-0.5, 16, u, "x", mode).unwrap(), 0);
+        }
+        assert!(out(f64_to_int(-0.5, 16, u, "x", HalfAway)));
+        assert!(out(f64_to_int(-0.6, 16, u, "x", HalfUp)));
+        assert!(out_wide(f64_to_wide(-0.6, 100, u, "x", HalfUp)));
     }
 
     /// A batch's 32-bit length bounds its capacity, and a larger one is
@@ -8907,6 +9175,29 @@ mod tests {
                 let raw = float_encode(Ieee, bits, x, "f").unwrap();
                 assert_eq!(float_decode(Ieee, bits, raw, "f"), Ok(x));
             }
+        }
+        // A finite value beyond a double's range, 2 to the 1024th, is
+        // refused rather than held as an infinity; an infinity or NaN in
+        // the field is decoded as it is.
+        let big80 = (0x3fffu128 + 1024) << 64 | 1 << 63;
+        let big128 = (0x3fffu128 + 1024) << 112;
+        for (bits, raw) in [(80, big80), (128, big128)] {
+            assert_eq!(
+                float_decode(Ieee, bits, raw, "f"),
+                Err(PacketError::OutOfRange { field: "f" })
+            );
+            let neg = raw | 1 << (bits - 1);
+            assert_eq!(
+                float_decode(Ieee, bits, neg, "f"),
+                Err(PacketError::OutOfRange { field: "f" })
+            );
+        }
+        let inf80 = 0x7fffu128 << 64 | 1 << 63;
+        let inf128 = 0x7fffu128 << 112;
+        for (bits, raw) in [(80, inf80), (128, inf128)] {
+            assert_eq!(float_decode(Ieee, bits, raw, "f"), Ok(f64::INFINITY));
+            let nan = float_decode(Ieee, bits, raw | 1, "f").unwrap();
+            assert!(nan.is_nan(), "{bits}");
         }
     }
 

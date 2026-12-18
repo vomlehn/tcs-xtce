@@ -313,7 +313,12 @@ fn include_condition() {
         }
     );
     let msg = got.to_string();
-    assert!(msg.contains("excluded-value:ignore"), "{msg}");
+    // Generated code names the tcs-xtce option it was made with.
+    assert!(
+        msg.contains("--resolve-open excluded-value:ignore"),
+        "{msg}"
+    );
+    assert!(!msg.contains(['\u{1}', '\u{2}']), "{msg:?}");
     ev.coarse_time = None;
     let got = ev.to_bytes().unwrap_err();
     assert_eq!(
@@ -382,8 +387,20 @@ fn arrays_and_sizes_from_other_fields() {
     s.label_size = 4;
     s.label_ = "abcde".into();
     assert_eq!(bad(&s), Err("Label is too long for its encoding".into()));
-    s.label_ = "abcd".into(); // fills its size, without a terminator
-    assert_eq!(Samples::decode(&s.to_bytes().unwrap()).unwrap(), s);
+    // A label that fills its size leaves no room for its terminator, which
+    // must lie within it, under --resolve-open
+    // missing-terminator:runtime-error, the default; and a packet whose
+    // label holds none within its size is refused.
+    s.label_ = "abcd".into();
+    assert_eq!(s.to_bytes(), Err(PacketError::TooLong { field: "Label" }));
+    // Its label is "hello" in a size of 5 bytes.
+    let bytes = unhex("08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a");
+    assert_eq!(
+        Samples::decode(&bytes),
+        Err(PacketError::Unterminated { field: "Label" })
+    );
+    let got = Samples::decode(&bytes).unwrap_err().to_string();
+    assert!(got.contains("missing-terminator:fill-allocation"), "{got}");
 
     let mut up = Upload {
         words: vec![1, 2, 3],

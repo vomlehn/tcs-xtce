@@ -358,7 +358,7 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
         ],
         Some(
             "unlisted-enum:runtime-error,valid-range:runtime-error,\
-             boolean-value:boolean",
+             boolean-value:boolean,absolute-path:root-named",
         ),
     ),
     (

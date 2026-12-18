@@ -14,7 +14,11 @@ The editor
 
 The editor is a Rust program in ``editor/``, its windows in Slint, as
 the TCS ground programs' are.  Its parts, each a module of the
-``tcs-xtcee`` crate:
+``tcs-xtcee`` crate, except ``tree``, ``schema``, ``content``,
+``validate``, ``fetch`` and ``convert``, which are the
+``tcs-xtce-schema`` crate's (``rust/tcs-xtce-schema/``), with no window
+in them, so that the parser can share them; the editor re-exports them
+under the same names:
 
 ``tree``
    The document as it was written.  The XML binding reads a document into

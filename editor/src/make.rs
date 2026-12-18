@@ -339,6 +339,7 @@ pub fn sample(version: crate::schema::Version, seed: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::convert::{convert, Answers};
     use crate::schema::Version;
     use crate::tree::Document;
     use crate::validate::check;
@@ -370,6 +371,46 @@ mod tests {
                     "{v} seed {seed}: {:?}\n{text}",
                     r.problems.first()
                 );
+            }
+        }
+    }
+
+    /// Converts random documents of every version to every other, the
+    /// conversion's own code being tcs-xtce-schema's and the documents
+    /// this module's: each conversion goes through and gives a valid
+    /// document of the version asked for.
+    #[test]
+    fn converts_random_documents_between_every_pair_of_versions() {
+        for from in Version::ALL {
+            for seed in 0..12 {
+                let d = Document::parse(&sample(from, seed)).unwrap();
+                for to in Version::ALL {
+                    let mut answers = Answers::new();
+                    let mut o = convert(&d, to, &answers);
+                    for _ in 0..3 {
+                        if o.needs.is_empty() {
+                            break;
+                        }
+                        for n in &o.needs {
+                            let a = n.suggestion.clone().unwrap_or("8".into());
+                            answers.insert(n.key.clone(), a);
+                        }
+                        o = convert(&d, to, &answers);
+                    }
+                    assert!(
+                        o.refused.is_empty(),
+                        "{from}->{to} {seed}: {:?}",
+                        o.refused
+                    );
+                    let out = o.doc.expect("converted");
+                    let r = check(&out);
+                    assert!(
+                        !r.has_errors(),
+                        "{from}->{to} {seed}: {:?}",
+                        r.problems
+                    );
+                    assert_eq!(Version::of_document(&out), Ok(to));
+                }
             }
         }
     }

@@ -1375,6 +1375,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tcs-xtce-schema"
+version = "0.8.1"
+dependencies = [
+ "regex",
+ "tcsxtce-parse",
+ "tempfile",
+]
+
+[[package]]
 name = "tcsccsds"
 version = "0.3.1"
 

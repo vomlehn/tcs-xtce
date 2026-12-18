@@ -56,6 +56,7 @@ use tcsxtce_parse::dynxtce::{
 use crate::text::put;
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::VType;
+use tcsxtce_parse::setting::{render, Spelling};
 
 mod blocks;
 mod commanding;
@@ -730,7 +731,7 @@ const MESSAGES: [(i32, &str); 37] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 21] = [
+const PACKET_KINDS: [(i32, &str); 22] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -751,6 +752,7 @@ const PACKET_KINDS: [(i32, &str); 21] = [
     (pk::XTCE_PK_AMBIGUOUS, "Ambiguous"),
     (pk::XTCE_PK_BAD_OVERLAY, "BadOverlay"),
     (pk::XTCE_PK_EXCLUDED, "Excluded"),
+    (pk::XTCE_PK_UNTERMINATED, "Unterminated"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1830,13 +1832,13 @@ pub fn xtce_dyn_mission_read_match(
             Ok(r) => r,
             Err(e) => {
                 out.write(None);
-                explain(err, argument(&e));
+                explain(err, e.reason().clone());
                 return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
         };
         if let Err(e) = resolve.match_implementations([departs]) {
             out.write(None);
-            explain(err, argument(&e));
+            explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
         }
         let leap_seconds = if leap.is_none() {
@@ -1953,7 +1955,9 @@ pub fn xtce_dyn_read_error_name(
 }
 
 /// Writes what an issue of a read error says into a buffer, as `snprintf`
-/// does, without where it is.
+/// does, without where it is. A setting that would relax a refusal is
+/// named as this library's argument, such as `the resolve argument
+/// "xinclude:xml"`.
 ///
 /// # Arguments
 ///
@@ -1976,7 +1980,7 @@ pub fn xtce_dyn_read_error_message(
 ) -> xtce_dyn_result {
     match issue_at(e, index) {
         Some(i) => {
-            tell(Told::new(buf, len), &i.message);
+            tell(Told::new(buf, len), &render(&i.message, Spelling::C));
             OK
         }
         None => fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ISSUE),
@@ -1985,7 +1989,8 @@ pub fn xtce_dyn_read_error_message(
 
 /// Writes the whole of what a read error says into a buffer, as
 /// `snprintf` does: each issue, `NAME: LINE:COLUMN: MESSAGE` with as much
-/// of its place as is known, under a heading where there are several.
+/// of its place as is known, under a heading where there are several,
+/// naming settings as `xtce_dyn_read_error_message` does.
 ///
 /// # Arguments
 ///
@@ -2003,7 +2008,7 @@ pub fn xtce_dyn_read_error_text(
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    tell(Told::new(buf, len), &e.r);
+    tell(Told::new(buf, len), &e.r.render(Spelling::C));
     OK
 }
 
@@ -2270,7 +2275,7 @@ fn missed(m: &Mission, e: Missed, why: Told<'_>) -> xtce_dyn_result {
             r
         }
         Missed::Look(l) => {
-            tell(why, &l);
+            tell(why, &l.render(Spelling::C));
             looked(l)
         }
     }

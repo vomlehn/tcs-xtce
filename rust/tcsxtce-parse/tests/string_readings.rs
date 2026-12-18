@@ -10,6 +10,7 @@ mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{numbered, Datum, Mission, Resolutions, RunError};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_rejected, command, decoded, encoded, mission, resolved, runtime,
     typed, TCSXTCE_0,
@@ -185,7 +186,8 @@ fn a_size_counts_the_terminator_in_or_apart() {
     assert!(encoded(&m, Datum::Str("ABCDE")).is_err());
     assert_eq!(decoded(&m, b"ABCD\0"), text("ABCD"));
     assert_eq!(decoded(&m, b"AB\0\0\0"), text("AB"));
-    assert_eq!(decoded(&m, b"ABCDE"), Err("TooLong"));
+    // No terminator where one must follow.
+    assert_eq!(decoded(&m, b"ABCDE"), Err("Unterminated"));
     // A variable string: at most 32 bits of characters, then the
     // terminator.
     let variable = ascii(
@@ -399,11 +401,25 @@ fn assert_apart_refused(text: &str) {
     let flags = "string-size-includes:counted-apart";
     let parsed = resolved(text, flags).unwrap_err();
     let read = Resolutions::parse([TCSXTCE_0, flags]).unwrap();
-    let codec =
-        match Mission::read_from_with(numbered([text.as_bytes()]), &read) {
-            Ok(_) => panic!("the run-time codec took it"),
-            Err(e) => e.to_string(),
-        };
+    let err = match Mission::read_from_with(numbered([text.as_bytes()]), &read)
+    {
+        Ok(_) => panic!("the run-time codec took it"),
+        Err(e) => e,
+    };
+    // A library caller is told of the library's settings, and the
+    // tcs-xtce program of its options, which name the reading in force
+    // and the one that relaxes the refusal.
+    let codec = err.to_string();
+    assert!(!codec.contains("--resolve-open"), "{codec}");
+    let line = err.render(Spelling::CommandLine);
+    assert!(
+        line.contains("--resolve-open string-size-includes:counted-apart"),
+        "{line}"
+    );
+    assert!(
+        line.contains("give --resolve-open string-size-includes:counted-in"),
+        "{line}"
+    );
     for got in [parsed, codec] {
         assert!(got.contains("whole allocation"), "{got}");
         assert!(got.contains("counted-apart puts the"), "{got}");
