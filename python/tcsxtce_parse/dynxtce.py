@@ -164,7 +164,10 @@ codec's field names:
 each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 (a MetaCommandRef it names followed to the meta-command it imports), and
 ``arguments``, the argument values the step gives of its own, a list of
-``(argument, value)``.  Sending them is the application's.
+``(argument, value)``.  Sending them is the application's;
+``Mission.pack_block(block)`` packs them, as a list of packets: one for
+each step under ``--resolve-open block-packets:per-step``, one joining
+them under ``block-packets:joined``.
 """
 
 from ._native import dynxtce as _dynxtce

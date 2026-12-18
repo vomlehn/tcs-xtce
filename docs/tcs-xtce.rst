@@ -4248,12 +4248,16 @@ Block commands and imported meta-commands
    take its place, and each of its arguments has a value, from the step,
    or, as ``--resolve-open block-step-values`` allows, an
    ``ArgumentAssignment`` or an ``initialValue`` (see
-   `reading-undefined-60`_). Sending the steps is the application's. A
-   ``MetaCommandRef`` gives the meta-command it names a second name in
-   its SpaceSystem, which references and ``Mission::meta_command``
-   follow to it, as ``--resolve-open meta-command-ref:alias`` reads it
-   (see `reading-undefined-61`_). The C and Python bridges
-   give the same.
+   `reading-undefined-60`_). Sending the steps is the application's;
+   ``Mission::pack_block`` packs them, as one packet for each step or one
+   joining them, as ``--resolve-open block-packets`` says (see
+   `reading-ambiguous-26`_), and a block of more than one step is refused
+   by default. A ``MetaCommandRef`` gives the meta-command it names a
+   second name in its SpaceSystem, which references and
+   ``Mission::meta_command`` follow to it, as ``--resolve-open
+   meta-command-ref:alias`` reads it (see `reading-undefined-61`_). The C
+   and Python bridges give the same, but for packing a block, which only
+   the Python bridge gives (``Mission.pack_block``).
 
 Segments
    ``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` and
@@ -8049,6 +8053,28 @@ Commands
     block-names:separate`` allows it, and a step or reference with the
     name then means the meta-command.
 
+26. .. _reading-ambiguous-26:
+
+    **Whether a** ``BlockMetaCommand`` **is one packet or one per step**
+    (`ambiguous 26`_). By default tcs-xtce refuses, as
+    unsupported, a ``BlockMetaCommand`` of more than one step, its
+    nested blocks' steps counted under ``block-nesting:expand``, naming
+    it (``--resolve-open block-packets:reject``); a block of one step is
+    one packet under both readings. ``--resolve-open
+    block-packets:per-step`` sends each step as a packet of its own, in
+    order, as tcs-xtce's block API has always presented a block: steps,
+    each with its meta-command and argument values, for the application
+    to pack and send; ``tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+    ``block-packets:joined`` sends the steps as one packet, the steps'
+    packets one after another, in order, with nothing between them.
+    ``Mission::pack_block`` packs a block as its reading says, each
+    step's arguments given the step's values and the others their
+    ``ArgumentAssignment``\ s' or ``initialValue``\ s, and gives each
+    packet to a function the caller passes: once for each step under
+    ``per-step``, once under ``joined``; ``Mission.pack_block`` gives
+    them in Python as a list. Packing a block allocates, as it reads the
+    steps' values from their text; it is for tools.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -9537,6 +9563,7 @@ Alarms, algorithms and names
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
+.. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10058,6 +10085,20 @@ The issues, each with its resolutions, the default first:
      - The step is replaced by that block's steps, in order. Source:
        tcs-xtce's own, as the schema says only that a step is "a
        MetaCommand with associated arguments".
+   * - ``block-packets``
+     - ``reject``
+     - A ``BlockMetaCommand`` of more than one step is refused as
+       unsupported (`ambiguous 26`_).
+   * -
+     - ``per-step``
+     - Each step is a packet of its own, sent in order. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the schema's
+       "ordered grouping of MetaCommands" (``BlockMetaCommandType``).
+   * -
+     - ``joined``
+     - The steps' packets, in order and with nothing between them, are
+       one packet. Source: the Element Description's "sent as one unit"
+       (4.4.5.4.3, p. 4-180).
    * - ``block-step-abstract``
      - ``reject``
      - A ``BlockMetaCommand``'s step that names an abstract meta-command is

@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 183] = [
+pub const ISSUES: [Issue; 184] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -240,6 +240,14 @@ pub const ISSUES: [Issue; 183] = [
     // (undefined 60): refused, or the step replaced by that block's
     // steps.
     issue("block-nesting", &["reject", "expand"]),
+    // Whether a BlockMetaCommand of more than one step is one packet or
+    // one for each step (ambiguous 26): refused, a packet for each, as
+    // tcs-xtce 0's block API gave its steps, or one joining them all.
+    was(
+        "block-packets",
+        &["reject", "per-step", "joined"],
+        &["per-step"],
+    ),
     // A BlockMetaCommand's step that names an abstract meta-command
     // (undefined 60): refused, the only reading, as an abstract
     // meta-command isn't instantiated.
@@ -2033,7 +2041,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 89] = [
+    const OLD_DEFAULTS: [(&str, &str); 90] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2053,6 +2061,7 @@ mod tests {
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
+        ("block-packets", "per-step"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
         ("boolean-value", "boolean"),

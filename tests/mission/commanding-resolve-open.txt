@@ -7,6 +7,7 @@
 # documents like it, read this file.
 argument-no-value:zero
 base-assignments:optional
+block-packets:per-step
 boolean-value:boolean
 fixed-value-check:ignore
 instance-past:in-packet

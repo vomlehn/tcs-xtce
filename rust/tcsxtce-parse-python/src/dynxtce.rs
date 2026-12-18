@@ -2300,6 +2300,50 @@ impl Mission {
             .collect()
     }
 
+    /// Packs a BlockMetaCommand's packets, as `--resolve-open
+    /// block-packets` reads a block (ambiguous 26): one for each step
+    /// under `per-step`, one joining them all under `joined`. Each step's
+    /// arguments are given its values, read from their text, and the
+    /// others what the meta-command gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `block` - The block.
+    ///
+    /// # Returns
+    ///
+    /// The packets, in the order they are sent.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's block or a step's value that
+    /// its argument can't take, naming the step; `PacketError` or
+    /// `UnsupportedError`, as `pack` raises them, or what a supplied
+    /// function raised.
+    fn pack_block<'py>(
+        &self,
+        py: Python<'py>,
+        block: &Block,
+    ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+        let b = self.block_id(block)?;
+        let mut packets = Vec::new();
+        self.m.pack_block(b, |p| packets.push(p.to_vec())).map_err(
+            |e| match e.error {
+                xd::BlockFault::Run(r) => run_error(&self.m, r),
+                xd::BlockFault::Value(v) => PyValueError::new_err(format!(
+                    "BlockMetaCommand {}, step {}: {v}",
+                    self.m.block_path(b),
+                    e.step + 1
+                )),
+                // A kind of failure added later, in words.
+                f => PyValueError::new_err(format!("{f:?}")),
+            },
+        )?;
+        raise_kept()?;
+        Ok(packets.iter().map(|p| PyBytes::new(py, p)).collect())
+    }
+
     /// Supplies the function for one of the mission's algorithms. It is
     /// called with Python values, as `tcsxtce_parse.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that

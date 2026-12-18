@@ -259,6 +259,27 @@ pub struct BlockId {
     index: usize,
 }
 
+/// Why [`Mission::pack_block`] couldn't pack a block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockError {
+    /// The step that couldn't be packed, from 0.
+    pub step: usize,
+    /// Why not.
+    pub error: BlockFault,
+}
+
+/// What went wrong packing a step of a block.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum BlockFault {
+    /// A value the step gives can't be given to its argument, as
+    /// [`Mission::set_field_text`] says.
+    Value(ValueError),
+    /// The step's meta-command can't be packed with its values, as
+    /// [`Mission::pack`] says.
+    Run(RunError),
+}
+
 /// A container or meta-command of a mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodeId {
@@ -3961,6 +3982,74 @@ impl Mission {
             mission: self.id,
             index,
         }
+    }
+
+    /// Packs a BlockMetaCommand's packets, as `--resolve-open
+    /// block-packets` reads a block (ambiguous 26): under `per-step`, one
+    /// for each step, in order; under `joined`, one holding each step's
+    /// packet after the one before, with nothing between them. A block of
+    /// more than one step is refused when the mission is read under
+    /// `reject`, and one of a single step is its step's packet under each.
+    ///
+    /// Each step is packed from a fresh store: its arguments with the
+    /// step's values, read from their text as [`Mission::set_field_text`]
+    /// reads them, and the others with what [`Mission::store`] and the
+    /// meta-command give them. A step that gives an argument an
+    /// ArgumentAssignment fixes another value, as `--resolve-open
+    /// block-step-override:step` allows, is refused, as packing the
+    /// meta-command refuses that value.
+    ///
+    /// Packing a block allocates; it is for tools, not for programs that
+    /// mustn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `block` - The block's handle, which must be this mission's.
+    /// * `f`     - Called with each packet, in the order it is to be sent.
+    ///             Nothing is called if a step can't be packed.
+    ///
+    /// # Errors
+    ///
+    /// The step that couldn't be packed, from 0, and why.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn pack_block(
+        &self,
+        block: BlockId,
+        mut f: impl FnMut(&[u8]),
+    ) -> Result<(), BlockError> {
+        let steps = self.block_steps(block);
+        let mut packets: Vec<Vec<u8>> = Vec::with_capacity(steps.len());
+        let mut out = crate::buffer::Buffer::new();
+        for (i, step) in steps.iter().enumerate() {
+            let fail = |error| BlockError { step: i, error };
+            let node = self.block_step_command(block, i);
+            let mut store = self.store();
+            for (name, text) in &step.arguments {
+                self.set_field_text(
+                    &mut store,
+                    node,
+                    name,
+                    Form::Engineering,
+                    text,
+                )
+                .map_err(|e| fail(BlockFault::Value(e)))?;
+            }
+            let bytes = self
+                .pack(node, &store, &mut out)
+                .map_err(|e| fail(BlockFault::Run(e)))?;
+            packets.push(bytes.to_vec());
+        }
+        if self.resolve.get("block-packets") == "joined" {
+            f(&packets.concat());
+        } else {
+            for p in &packets {
+                f(p);
+            }
+        }
+        Ok(())
     }
 
     /// Gives a block's model, after checking its handle.
