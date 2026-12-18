@@ -5102,8 +5102,8 @@ pub fn xtce_dyn_store_set<'a>(
     put_value(m, s, h, false, d)
 }
 
-/// Sets a slot's raw value, from which its engineering value is
-/// calibrated.
+/// Sets a slot's raw value. The slot has no engineering value until one
+/// is set or unpacked.
 ///
 /// # Arguments
 ///
