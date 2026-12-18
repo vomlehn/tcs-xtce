@@ -1,5 +1,6 @@
 //! What the tcs-xtce crate's integration tests share: where the repository
-//! is, and running the C compiler and Python on generated code.
+//! is, running the C compiler and Python on generated code, and running
+//! the command line on a document of any XTCE version.
 //!
 //! Each test file that uses it says `mod support;`, and not every one uses
 //! all of it.
@@ -151,4 +152,99 @@ pub fn unhex(h: &str) -> Vec<u8> {
         .step_by(2)
         .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
         .collect()
+}
+
+/// The namespace of XTCE 1.1.
+pub const NS11: &str = "http://www.omg.org/space/xtce";
+
+/// The namespace of XTCE 1.2.
+pub const NS12: &str = "http://www.omg.org/spec/XTCE/20180204";
+
+/// The namespace of XTCE 1.3.
+pub const NS13: &str = "http://www.omg.org/spec/XTCE/20250214";
+
+/// Makes a document: a SpaceSystem in a namespace, holding some XTCE.
+///
+/// # Arguments
+///
+/// * `ns`     - The XTCE namespace.
+/// * `inside` - What the SpaceSystem holds.
+///
+/// # Returns
+///
+/// The document.
+pub fn doc(ns: &str, inside: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <SpaceSystem xmlns=\"{ns}\" name=\"Demo\">\n{inside}\n\
+         </SpaceSystem>\n"
+    )
+}
+
+/// Runs the tcs-xtce command line on a document written to a file.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `opts` - Options before the file, a dump option among them.
+///
+/// # Returns
+///
+/// The exit status, standard output and standard error.
+pub fn cli(text: &str, opts: &[&str]) -> (i32, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mission.xtce");
+    std::fs::write(&path, text).unwrap();
+    let mut argv: Vec<String> = opts.iter().map(|o| o.to_string()).collect();
+    argv.push(path.to_string_lossy().into_owned());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = tcs_xtce::cli::run(&argv, &mut out, &mut err);
+    (
+        status,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+/// Checks that an older document is refused, naming an open point.
+///
+/// # Arguments
+///
+/// * `text`    - The older document.
+/// * `opts`    - Options before the file.
+/// * `tag`     - The point's tag, which the refusal must name.
+/// * `offered` - The readings the refusal must offer; none for a point
+///               tcs-xtce has no reading of, which it must say.
+///
+/// # Panics
+///
+/// If the document is read, or the refusal doesn't say so.
+pub fn refused(text: &str, opts: &[&str], tag: &str, offered: &[&str]) {
+    let (status, _, err) = cli(text, opts);
+    assert_eq!(status, 1, "{err}");
+    assert!(err.contains(&format!("{tag}:reject")), "{err}");
+    if offered.is_empty() {
+        assert!(err.contains("tcs-xtce has no reading of it"), "{err}");
+    }
+    for r in offered {
+        assert!(err.contains(r), "{err}");
+    }
+}
+
+/// Checks that an older document reads as its 1.3 equivalent does.
+///
+/// # Arguments
+///
+/// * `older` - The older document.
+/// * `newer` - The 1.3 equivalent.
+/// * `opts`  - Options before the file, for both.
+///
+/// # Panics
+///
+/// If the older document isn't read, or reads otherwise.
+pub fn same(older: &str, newer: &str, opts: &[&str]) {
+    let a = cli(older, opts);
+    let b = cli(newer, opts);
+    assert_eq!(a.0, 0, "{}", a.2);
+    assert_eq!(a, b);
 }

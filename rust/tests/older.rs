@@ -8,13 +8,10 @@
 //! The conversion needs OMG's XTCE schemas, which `make test-rust` fetches
 //! into references/ first.
 
+mod support;
+
+use support::{cli, NS12, NS13};
 use tcs_xtce::cli::run;
-
-/// The namespace of XTCE 1.2.
-const NS12: &str = "http://www.omg.org/spec/XTCE/20180204";
-
-/// The namespace of XTCE 1.3.
-const NS13: &str = "http://www.omg.org/spec/XTCE/20250214";
 
 /// A mission whose binary field's size a count gives, plus 8 bits.
 ///
@@ -76,19 +73,9 @@ fn sized(ns: &str, slope: &str) -> String {
 ///
 /// The exit status, standard output and standard error.
 fn dump(text: &str, opts: &[&str]) -> (i32, String, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("mission.xtce");
-    std::fs::write(&path, text).unwrap();
-    let mut argv: Vec<String> = opts.iter().map(|o| o.to_string()).collect();
-    argv.push("--dump-containers".to_string());
-    argv.push(path.to_string_lossy().into_owned());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = run(&argv, &mut out, &mut err);
-    (
-        status,
-        String::from_utf8(out).unwrap(),
-        String::from_utf8(err).unwrap(),
-    )
+    let mut opts = opts.to_vec();
+    opts.push("--dump-containers");
+    cli(text, &opts)
 }
 
 #[test]
