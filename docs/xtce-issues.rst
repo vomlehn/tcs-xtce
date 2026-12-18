@@ -3933,6 +3933,11 @@ Locations:
 tcs-xtce's reading: `undefined 42 in the manual
 <tcs-xtce.html#reading-undefined-42>`__.
 
+Why no option: the schema has a ``CustomAlarm``'s algorithm return a boolean and
+gives no level (XTCE 1.3 schema, ``CustomAlarmType``, lines 4722 and 4729), and
+tcs-xtce's hook returns a level, so the application that writes the hook already
+chooses the level it means.
+
 .. _undefined 43:
 
 Undefined 43: The level of a value outside every ``AlarmMultiRanges`` range

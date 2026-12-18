@@ -7455,6 +7455,10 @@ is <tt class="docutils literal"><span class="pre">alarm-kinds:most-severe</span>
 </li>
 <li><p id="reading-undefined-42"><strong>Which level a</strong> <tt class="docutils literal">CustomAlarm</tt> <strong>raises</strong> (<a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>).
 tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
+<p>Why no option: the schema has a <tt class="docutils literal">CustomAlarm</tt>'s algorithm return a boolean
+and gives no level (XTCE 1.3 schema, <tt class="docutils literal">CustomAlarmType</tt>, lines 4722 and
+4729), and tcs-xtce's hook returns a level, so the application that writes
+the hook already chooses the level it means.</p>
 </li>
 <li><p id="reading-undefined-43"><strong>The level of a value outside every range of</strong> <tt class="docutils literal">AlarmMultiRanges</tt>
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value is at watch, the lowest
