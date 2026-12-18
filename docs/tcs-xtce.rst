@@ -1799,6 +1799,14 @@ formats the message.
        packet, as its include condition doesn't hold or another
        alternative was chosen, so that the value would be lost
        (`undefined 97`_; ``XTCE_PK_EXCLUDED``, 21, in C)
+   * - ``Unterminated``
+     - When decoding, a string holds no terminator within the bytes it is
+       given, where one must end it: a size a ``DynamicValue`` or
+       ``DiscreteLookupList`` gives, with ``--resolve-open
+       missing-terminator:runtime-error``, the default (`undefined
+       102`_), or a fixed size its terminator always follows, with
+       ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
+       22, in C)
 
 
 Canonical text
@@ -2771,6 +2779,14 @@ Message size
    buffer of that size always holds it. What bounds a packet whose size
    varies is the maximum field size.
 
+Gaps waiting to be checked
+   Under ``--resolve-open unused-bits:must-be-zero`` a reader keeps up to
+   eight gaps that locations skipped over, waiting to be checked once the
+   packet is read, as a later entry may yet occupy them
+   (`reading-undefined-6`_). A gap skipped over while eight wait is
+   checked at once, so a packet with more such gaps, some filled only by
+   entries placed later, may fail with ``Unused``.
+
 Maximum field size
    A value whose size, count or location another value gives takes at
    most 64 KiB (65536 bytes) on the wire. A ``ValidRange`` on the size or
@@ -3554,7 +3570,9 @@ Strings
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
    * either of these within a size that another field gives
-     (``Variable`` with a ``DynamicValue``).
+     (``Variable`` with a ``DynamicValue``); a terminator must lie
+     within it under ``--resolve-open missing-terminator:runtime-error``,
+     the default (see `reading-undefined-102`_).
 
    Sizes must be whole code units. A size tag counts bytes under
    ``--resolve-open size-tag-unit:bytes``, bits under
@@ -3697,10 +3715,13 @@ Error detection
    sequence container, whether a packet, a base container or an included
    one, or of a command container): every ``CRC``, ``Checksum``, ``XOR``
    and ``Parity`` whose ``parameterRef`` names the field that holds its
-   value. (One without a ``parameterRef`` only documents the container,
-   and is ignored.) That field is not a field of the generated struct:
-   encoding computes it once the packet is written, and decoding
-   computes it and fails with
+   value. One without a ``parameterRef`` is refused as unsupported: no
+   XTCE document says which field then holds its value, so tcs-xtce could
+   neither make nor check it, and it would otherwise be skipped unnoticed
+   (tcs-xtce 0.8.1 and earlier ignored it). A document converted from
+   XTCE 1.1 or 1.2, which had no ``parameterRef``, needs one added. The
+   field is not a field of the generated struct: encoding computes it once
+   the packet is written, and decoding computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, or, with
    ``--resolve-open check-field:raw-bits``, any value on an
@@ -4216,8 +4237,9 @@ Verifiers and significance
    duration as its ``xs:duration``. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
    positive ``instance`` (a value yet to come), a negative one unless
-   ``--resolve-open instance-past:in-packet`` reports it as written
-   (`reading-undefined-90`_), or a percentage or change from a value that
+   ``--resolve-open instance-past:from-latest`` or ``instance-zero:last``
+   lets it be reported as written (`reading-undefined-90`_), or a
+   percentage or change from a value that
    isn't a number, is refused. An algorithm's
    inputs, here and in a context's or a transmission constraint's
    condition, are those of its ``InputSet``, in order: a parameter it
@@ -5119,11 +5141,13 @@ Messages
 Instances
    A ``ParameterInstanceRef`` (in a criterion, a size, a location or a
    calibrator) names the value of a parameter decoded last before it, its
-   ``instance`` 0. A negative ``instance`` looks further back: -1 is the
-   value decoded before that one, in the same packet, under
-   ``--resolve-open instance-past:in-packet``; by default a negative
-   ``instance`` is refused (`undefined 90`_). A packet that
-   doesn't hold the value that many times before the reference, or a
+   ``instance`` 0. A negative ``instance`` looks further back, in the same
+   packet: -1 is the value decoded before the latest under
+   ``--resolve-open instance-past:from-latest``, or the value before
+   instance 0 under ``from-instance-zero``; by default a negative
+   ``instance`` is refused where the two differ (`undefined 90`_). A
+   packet that doesn't hold the value that many times before the
+   reference, or a
    positive ``instance`` (a value yet to come), is not supported, since
    that value would come from another packet. Instance 0 is the last
    value decoded, as the Element Description says (3.4.4: "An instance of
@@ -5435,9 +5459,10 @@ Low priority
      parameter received before, in an earlier packet. It needs each such
      parameter's recent values kept, as many as its most negative
      ``instance`` asks, in room sized when the mission is read. Until
-     then, ``instance-past:reject`` refuses a negative ``instance`` and
-     ``in-packet`` reads it within the packet. Evidence: none; not core;
-     cost: medium.
+     then, ``instance-past``'s readings, ``from-latest`` and
+     ``from-instance-zero``, read it within the packet, and ``reject``
+     refuses it where those two differ. Evidence: none; not core; cost:
+     medium.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -5905,7 +5930,15 @@ Bit layout
    padding to a container's ``SizeInBits``, and the bits that round a
    packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
    Yamcs does, and doesn't check them when decoding; ``--resolve-open
-   unused-bits:must-be-zero`` checks that they are zero.
+   unused-bits:must-be-zero`` checks that they are zero. A bit is unused
+   only if no entry of the packet occupies it, whatever the order and
+   locations of the entries: a location may skip bits that a later entry,
+   placed back over them, occupies, and ``unused-bits:reject`` doesn't
+   refuse a packet whose entries, at locations that don't depend on the
+   data, occupy every bit. Decoding checks the bits skipped over once the
+   packet is read; it keeps up to eight such gaps waiting without
+   allocating, and checks one skipped over while eight wait at once (see
+   `Limitations`_).
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open unused-bits:reject``); the reading above is
@@ -6022,10 +6055,11 @@ Types and encodings
     with ``maxSizeInBits="32"`` and a 16-bit tag then holds four
     characters in 48 bits, where under ``counted-in`` it holds two in 32.
     A fixed-size string's terminator follows it even where it fills its
-    size, and decoding fails with ``TooLong`` where the field holds
+    size, and decoding fails with ``Unterminated`` where the field holds
     none; a size another value gives has the tag's or the terminator's
-    bits added to it, and is refused as unsupported with a tag that isn't
-    whole bytes, a limitation of tcs-xtce's own (see `Limitations`_).
+    bits added to it, the terminator likewise always following, and is
+    refused as unsupported with a tag that isn't whole bytes, a
+    limitation of tcs-xtce's own (see `Limitations`_).
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
@@ -6444,6 +6478,43 @@ Types and encodings
     `reading-undefined-19`_, which refuses one too large with
     ``OutOfRange``.
 
+102. .. _reading-undefined-102:
+
+     **A terminated string with no terminator within its size**
+     (`undefined 102`_). A ``Variable`` string whose size a
+     ``DynamicValue`` or ``DiscreteLookupList`` gives, ended by a
+     ``TerminationChar``, is read under ``--resolve-open
+     string-sizes:tag-or-terminator`` and, as the terminator counts in that
+     size, ``string-size-includes:counted-in``. Under ``--resolve-open
+     missing-terminator:runtime-error``, the default, the terminator must
+     lie within that size: decoding fails with ``Unterminated``
+     (``XTCE_PK_UNTERMINATED``, 22, in C), naming the field, where the
+     bytes the size gives hold none, and encoding fails with ``TooLong``
+     for a value that leaves no room for it. Under
+     ``missing-terminator:fill-allocation`` the string runs to the end of
+     those bytes, and a value that fills them is written without a
+     terminator, as tcs-xtce 0 read it; ``missing-terminator:tcsxtce-0``
+     and ``all:tcsxtce-0`` give it too. With a size of 3 bytes, the bytes
+     ``41 42 43`` are refused under one and ``ABC`` under the other; ``41 42
+     00`` is ``AB`` under both. Both readings are tcs-xtce's own, applied
+     alike in the generated Rust, C and Python and in the run-time codec.
+
+     A string bounded by its ``maxSizeInBits`` alone is read until its
+     terminator, and decoding fails with ``TooLong`` where it passes that
+     bound first, under either reading. A ``Fixed`` size with a
+     ``TerminationChar`` is not this issue: the string may fill it, as the
+     Element Description says it "may be shorter" than its size
+     (660.1-G-2, 4.3.2.2.5.5.5, p. 4-29). Under
+     ``string-size-includes:counted-apart`` the terminator always follows
+     the size the string is given, and decoding fails with
+     ``Unterminated`` where it isn't there, under either reading.
+
+     Refusing the document isn't offered, so ``missing-terminator`` has no
+     ``reject``, an exception the user approved to the rule that the most
+     restrictive reading is the default: only a packet or a value without
+     the terminator relies on the point, which the default refuses when it
+     comes.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -6819,8 +6890,10 @@ Containers and streams
     ``--resolve-open included-assignment:fixed``, every copy's are
     written by the codec and checked when decoding, and are no fields:
     a conditional copy's when its condition holds, each repeated copy's
-    in every copy. Both cover argument assignments and ``==`` restriction
-    criteria with a constant alike. Under ``fixed``, a value whose size
+    in every copy. A repeated copy that holds nothing but what it is
+    fixed at has nothing to set, and the run-time codec writes as many
+    copies as its count says. Both cover argument assignments and ``==``
+    restriction criteria with a constant alike. Under ``fixed``, a value whose size
     or count a fixed value gives has the size that value gives, the same
     in every copy: an array a fixed count, a string or binary value a
     fixed size. A fixed value that gives no size the value allows -- not
@@ -6850,13 +6923,17 @@ Containers and streams
 
     ``nextEntry`` **before an entry whose size varies**
     (`undefined 55`_). tcs-xtce follows the Element Description's "known
-    fixed size or range": an entry whose size values decoded before it
-    give goes back that size from the next entry, an included container
-    or segment as well as a value. One whose size only
-    decoding it tells is refused; ``--resolve-open
-    next-self-sized:after-previous`` reads it after the entry before it,
-    and it must end by the place the location gives (see Locations under
-    `Supported XTCE`_).
+    fixed size or range": where the next entry is placed from its
+    container's start or end, an entry whose size values decoded before
+    it give goes back that size from it, an included container or
+    segment as well as a value. One whose size only decoding it tells is
+    refused; ``--resolve-open next-self-sized:after-previous`` reads it
+    after the entry before it, and it must end by the place the location
+    gives (see Locations under `Supported XTCE`_). Where the next entry
+    is placed from the entry before it, nothing goes back: the distance
+    is the gap between them, and the entry is read after the one before
+    it whatever its size, so both readings read it alike and none is
+    refused.
 
 64. .. _reading-undefined-64:
 
@@ -7174,8 +7251,9 @@ Commands
     step's value takes the assignment's place: it is reported among the
     step's values, checked against the argument's type, and the step
     sends it. The run-time codec's ``pack`` still writes what the
-    assignment fixes, so an application that sends such a step must
-    encode that value itself. Under ``block-step-values:step-only``, a
+    assignment fixes, and fails with ``Requires`` if the step's value is
+    set for the argument instead, so an application that sends such a
+    step must encode that value itself. Under ``block-step-values:step-only``, a
     step gives every argument its value, those an assignment fixes too,
     so a step of a meta-command with assignments is read only under
     ``block-step-override:step``.
@@ -7247,9 +7325,10 @@ Commands
     (`undefined 81`_). tcs-xtce rejects an ``ErrorDetectCorrect`` check
     in a base container of a container that a command includes, repeats
     or extends, in the container a meta-command's ``CommandContainer``
-    extends, and in a ``BaseMetaCommand``'s container that an included
-    meta-command's extends; and transform algorithms in a base container
-    of a container that a command includes or repeats
+    extends (its ``BaseMetaCommand``'s, a base of that, or another
+    meta-command's), and in a ``BaseMetaCommand``'s container that an
+    included meta-command's extends; and transform algorithms in a base
+    container of a container that a command includes or repeats
     (``--resolve-open command-base-check-transform:reject``, its only
     resolution). A reading would cost too much: each place would need
     its own scope for the check or transform, the base's entries, the
@@ -7599,25 +7678,45 @@ Alarms, algorithms and names
 90. .. _reading-undefined-90:
 
     **What a negative** ``instance`` **refers to** (`undefined 90`_).
-    Under ``--resolve-open instance-past:in-packet``, tcs-xtce 0's
-    reading, tcs-xtce's own, a negative ``instance`` is an earlier value
-    of the parameter in the same packet: -1 is the value decoded before
-    instance 0 (which ``instance-zero`` places, `reading-contradictory-28`_),
-    -2 the one before that, and so on, wherever a ``ParameterInstanceRef``
-    is read in a packet (a criterion, a size, a count, a location, a
-    calibrator's context); a packet that doesn't hold the value that many
-    times before the reference is refused as unsupported. A
-    ``ParameterInstanceRef`` that a meta-command's verifiers,
+    tcs-xtce reads a negative ``instance`` as an earlier value of the
+    parameter in the same packet, wherever a ``ParameterInstanceRef`` is
+    read in a packet (a criterion, a size, a count, a location, a
+    calibrator's context). Where the count starts is read two ways:
+
+    * ``--resolve-open instance-past:from-latest``, tcs-xtce 0's reading:
+      -1 is the value decoded before the latest one, -2 the one before
+      that, and so on, wherever ``instance-zero`` puts instance 0
+      (`reading-contradictory-28`_). ``instance-past:tcsxtce-0`` and
+      ``all:tcsxtce-0`` give this reading too.
+    * ``--resolve-open instance-past:from-instance-zero``: -1 is the value
+      decoded before instance 0, wherever ``instance-zero`` puts it, -2
+      the one before that, and so on. Under ``instance-zero:last`` this is
+      ``from-latest``'s value; under ``instance-zero:first-in-packet``
+      nothing in the packet comes before instance 0; and under
+      ``instance-zero:reject``, a packet that holds the value more than
+      once before the reference is refused, as instance 0 is.
+
+    Under either, a packet that doesn't hold the value that many times
+    before the reference is refused as unsupported.
+
+    By default (``--resolve-open instance-past:reject``) tcs-xtce refuses
+    a negative ``instance`` as unsupported where the two readings pick
+    different values: where ``instance-zero`` doesn't put instance 0 at
+    the latest value and the packet holds an earlier one. Where they
+    always agree, under ``instance-zero:last``, it is read as both read
+    it.
+
+    A ``ParameterInstanceRef`` that a meta-command's verifiers,
     significances, constraints or conditions hold, outside any packet, is
     reported with its ``instance`` as written, as tcs-xtce 0 reported it,
-    for the system that runs them. ``instance-past:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give this reading too.
+    for the system that runs them: under ``from-latest``, or under
+    ``instance-zero:last``, where the readings agree. Otherwise a
+    negative ``instance`` there is refused as unsupported, as nothing
+    says where instance 0 is outside a packet.
 
-    By default tcs-xtce refuses every negative ``instance`` as unsupported
-    (``--resolve-open instance-past:reject``), as the readings differ on
-    each: the Element Description's "recorded values in the past"
-    (3.4.4, p. 3-18) may as well be values received in earlier packets.
-    That reading, ``instance-past:history``, is not implemented (see `Not
+    The Element Description's "recorded values in the past" (3.4.4, p.
+    3-18) may also be values received in earlier packets. That reading,
+    ``instance-past:history``, is not implemented (see `Not
     implemented`_). A positive ``instance``, a value yet to come, is
     refused as unsupported under every reading, the only choice: no
     reading is reasonable for a codec, as decoding a packet can't wait for
@@ -9677,6 +9776,7 @@ Alarms, algorithms and names
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _undefined 100: xtce-issues.html#undefined-100
 .. _undefined 101: xtce-issues.html#undefined-101
+.. _undefined 102: xtce-issues.html#undefined-102
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9828,8 +9928,8 @@ option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.
 
-Every issue but ``excluded-value`` and ``spline-outside`` has the
-resolution ``reject``, which
+Every issue but ``excluded-value``, ``missing-terminator`` and
+``spline-outside`` has the resolution ``reject``, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -9837,10 +9937,11 @@ depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
-``excluded-value`` and ``spline-outside`` have no ``reject``, and their
-default is ``runtime-error``, an exception the user approved for each:
-only a value a packet holds or a program gives relies on them, never the
-document (see `reading-undefined-97`_ and `reading-undefined-96`_).
+``excluded-value``, ``missing-terminator`` and ``spline-outside`` have no
+``reject``, and their default is ``runtime-error``, an exception the user
+approved for each: only a value a packet holds or a program gives relies
+on them, never the document (see `reading-undefined-97`_,
+`reading-undefined-101`_ and `reading-undefined-96`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -10562,7 +10663,8 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An ``ErrorDetectCorrect`` check or transform algorithms in a base
        container of a container a command includes, repeats or extends
-       is refused as unsupported (`undefined 81`_). It is the only
+       is refused as unsupported (`undefined 81`_), a check in a
+       ``BaseMetaCommand``'s container that a meta-command's extends too. It is the only
        resolution, as a reading would cost too much (see
        `reading-undefined-81`_).
    * - ``command-base-other``
@@ -11109,14 +11211,21 @@ The issues, each with its resolutions, the default first:
    * - ``instance-past``
      - ``reject``
      - A ``ParameterInstanceRef`` of a negative ``instance`` is refused as
-       unsupported, as XTCE doesn't say what a recorded value in the past
-       is (`undefined 90`_).
+       unsupported where ``from-latest`` and ``from-instance-zero`` pick
+       different values (`undefined 90`_); under ``instance-zero:last``
+       they agree.
    * -
-     - ``in-packet``
-     - It is an earlier value of the parameter in the same packet; outside
-       a packet, in a meta-command's verifiers and conditions, it is
-       reported as written. It was the default before 1.0; ``tcsxtce-0``
-       takes it. Source: tcs-xtce's own.
+     - ``from-latest``
+     - It is an earlier value of the parameter in the same packet, counted
+       back from the latest; outside a packet, in a meta-command's
+       verifiers and conditions, it is reported as written. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``from-instance-zero``
+     - It is an earlier value of the parameter in the same packet, counted
+       back from instance 0, wherever ``instance-zero`` puts it; a packet
+       without one that far back is refused. Source: tcs-xtce's own.
    * - ``instance-zero``
      - ``reject``
      - A ``ParameterInstanceRef`` of instance 0 to a value the packet holds more
@@ -11220,6 +11329,20 @@ The issues, each with its resolutions, the default first:
      - It leaves it after as many as its ``minViolations``, as the
        schema's annotation says, and as XTCE 1.2, which has no default,
        has it.
+   * - ``missing-terminator``
+     - ``runtime-error``
+     - Decoding fails with ``Unterminated`` where a ``Variable`` string
+       whose size a ``DynamicValue`` or ``DiscreteLookupList`` gives holds
+       no terminator within that size, and encoding fails with
+       ``TooLong`` for a value that leaves no room for one (`undefined
+       102`_). There is no ``reject``, as only such a packet or value
+       relies on the point (see `reading-undefined-102`_). Source:
+       tcs-xtce's own.
+   * -
+     - ``fill-allocation``
+     - The string runs to the end of its size, and a value that fills it
+       is written without a terminator. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``mixed-bit-order``
      - ``reject``
      - A packet in which fields of different ``bitOrder`` may share an
@@ -11295,8 +11418,11 @@ The issues, each with its resolutions, the default first:
    * - ``next-self-sized``
      - ``reject``
      - An entry located from the next entry whose size only decoding it
-       tells, such as a terminated string, is refused, as its start
-       can't be found from its end (`undefined 55`_).
+       tells, such as a terminated string, is refused where that next
+       entry is placed from its container's start or end, as its start
+       can't be found from its end (`undefined 55`_). Before an entry
+       placed from the one before it, the distance is the gap between
+       them under either reading.
    * -
      - ``after-previous``
      - It is read after the entry before it, and must end the location's

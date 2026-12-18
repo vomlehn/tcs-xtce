@@ -337,6 +337,47 @@ static void test_raw_comparisons(void) {
 	CHECK(strcmp(ENCODE(demo_RawChosen, &e), "Missing") == 0);
 }
 
+/** Reads a packet of A at bit 0, B at bit 16 and C at bit 8, in that
+ * order, checking unused bits.
+ *
+ * @param data  The packet's three bytes.
+ * @return      What the last read or check returned. */
+static int read_placed(const uint8_t data[3]) {
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+	int rc;
+
+	xtce_pk_read_set_check_unused(&r, true);
+	if ((rc = xtce_pk_read_be(&r, 8, "A", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 16, "B")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "B", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 8, "C")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "C", &v)) != 0)
+		return rc;
+	return xtce_pk_read_used_checked(&r, "P", &used);
+}
+
+/** Checks that bits a location skips over, which a later entry placed
+ * back over them occupies, aren't taken as unused (undefined 6): only
+ * bits no entry occupies once the packet is read are. */
+static void test_gap_filled_later(void) {
+	static const uint8_t data[3] = {0x11, 0x22, 0x33};
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+
+	CHECK(read_placed(data) == 0);
+	/* A gap no entry fills is still checked: A, then B at bit 16. */
+	xtce_pk_read_set_check_unused(&r, true);
+	CHECK(xtce_pk_read_be(&r, 8, "A", &v) == 0);
+	CHECK(xtce_pk_read_seek(&r, 0, 16, "B") == 0);
+	CHECK(xtce_pk_read_be(&r, 8, "B", &v) == 0);
+	CHECK(xtce_pk_read_used_checked(&r, "P", &used) == XTCE_PK_UNUSED);
+}
+
 /** Checks checksum fields with an include condition: GatedSum, GatedCheck
  * and GatedCrc, there only when GuardOn is true, and GatedCheck only when
  * GatedData isn't 0 too. An absent one is neither computed nor checked; a
@@ -418,6 +459,7 @@ int main(void) {
 	test_member_alarms();
 	test_raw_comparisons();
 	test_gated_checksums();
+	test_gap_filled_later();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
 	demo_Housekeeping_init(&hk2);
@@ -644,6 +686,11 @@ int main(void) {
 	/* Arrays, repeated entries and sizes from other fields. */
 	{
 		demo_Samples s, s2;
+		static const uint8_t hello[] = {
+			0x08, 0xfa, 0xc0, 0x2a, 0x00, 0x13, 0x03, 0x00, 0x01,
+			0xff, 0xfe, 0x7f, 0xff, 0x12, 0x34, 0x56, 0x8a, 0x0a,
+			0xd0, 0xca, 0xd8, 0xd8, 0xde, 0x05, 0xbd, 0x5a,
+		};
 		size_t i;
 		char msg[128];
 		demo_Samples_init(&s);
@@ -697,10 +744,19 @@ int main(void) {
 		s.label_size = 4;
 		SET_STR(s.label_, "abcde");
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* A label that fills its size leaves no room for its
+		 * terminator, which must lie within it, under --resolve-open
+		 * missing-terminator:runtime-error, the default; and a packet
+		 * whose label holds none within its size is refused. */
 		SET_STR(s.label_, "abcd");
-		CHECK(strcmp(ENCODE(demo_Samples, &s), "Ok") == 0);
-		CHECK(demo_Samples_decode(&s2, buf, len, &err) == 0 &&
-		      strcmp(s2.label_.data, "abcd") == 0);
+		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* Its label is "hello" in a size of 5 bytes. */
+		CHECK(demo_Samples_decode(&s2, hello, sizeof hello, &err) ==
+		      XTCE_PK_UNTERMINATED);
+		CHECK(strcmp(err.field, "Label") == 0);
+		xtce_pk_error_message(&err, msg, sizeof msg);
+		CHECK(strstr(msg, "termination character") != NULL);
+		SET_STR(s.label_, "abc");
 		s.has_grid = false;
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "Missing") == 0);
 	}
@@ -1462,9 +1518,10 @@ int main(void) {
 		w = xtce_pk_writer_init(o, sizeof o, &err);
 		CHECK(xtce_pk_write_string(&w, &ends, "ABCDE", 5, "f") ==
 		      XTCE_PK_TOO_LONG);
+		/* No terminator where one must follow. */
 		r = xtce_pk_reader_init((const uint8_t *)"ABCDE", 5, &err);
 		CHECK(xtce_pk_read_string(&r, &ends, "f", out, sizeof out,
-					  &n) == XTCE_PK_TOO_LONG);
+					  &n) == XTCE_PK_UNTERMINATED);
 	}
 
 	{

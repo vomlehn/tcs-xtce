@@ -501,6 +501,11 @@ enum {
 	 * alternative was chosen, and the value would be lost
 	 * (--resolve-open excluded-value:runtime-error). */
 	XTCE_PK_EXCLUDED = 21,
+	/* When decoding, a string holds no terminator within the bytes it
+	 * is given, where one must end it (--resolve-open
+	 * missing-terminator:runtime-error, or a fixed size its terminator
+	 * always follows under string-size-includes:counted-apart). */
+	XTCE_PK_UNTERMINATED = 22,
 };
 
 /* An error: what went wrong, and where. */
@@ -562,6 +567,10 @@ int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 
 /* --- reading ----------------------------------------------------------- */
 
+/* The most gaps a reader keeps waiting to be checked; one skipped over
+ * when as many wait is checked at once. */
+#define XTCE_PK_MAX_GAPS 8
+
 /* Reads big-endian bit fields from `len` bytes at `data`; `pos` is in bits,
  * and `end` is the furthest bit read.  `lsb` reads strings and binary data
  * least significant bit first (see xtce_pk_read_set_lsb).  The functions
@@ -584,6 +593,16 @@ typedef struct xtce_pk_reader {
 	/* Whether bits no entry occupies must be zero (see
 	 * xtce_pk_read_set_check_unused). */
 	bool check_unused;
+	/* Where the reads since the last move began. */
+	size_t mark;
+	/* Gaps that moves skipped over, waiting to be checked once the
+	 * packet is read (a later entry may fill them), as pairs of their
+	 * first bit and the bit after their last; the first ngaps pairs are
+	 * used. 16 is 2 * XTCE_PK_MAX_GAPS, written out so that
+	 * tcsxtce-h-check can compare it with the library's. */
+	size_t gaps[16];
+	/* How many pairs of gaps are used. */
+	size_t ngaps;
 } xtce_pk_reader;
 
 /** Gives a mask of the low `bits` bits.
@@ -2960,7 +2979,8 @@ typedef struct xtce_pk_string_spec {
 	 * be filled: encoding refuses a shorter string. */
 	bool must_fill;
 	/* Whether a terminator always follows the string, even one that
-	 * fills a fixed size. */
+	 * fills a fixed size or a size another value gives: decoding a field
+	 * without one fails with XTCE_PK_UNTERMINATED. */
 	bool always_terminated;
 } xtce_pk_string_spec;
 

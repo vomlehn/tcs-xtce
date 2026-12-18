@@ -185,7 +185,8 @@ fn a_size_counts_the_terminator_in_or_apart() {
     assert!(encoded(&m, Datum::Str("ABCDE")).is_err());
     assert_eq!(decoded(&m, b"ABCD\0"), text("ABCD"));
     assert_eq!(decoded(&m, b"AB\0\0\0"), text("AB"));
-    assert_eq!(decoded(&m, b"ABCDE"), Err("TooLong"));
+    // No terminator where one must follow.
+    assert_eq!(decoded(&m, b"ABCDE"), Err("Unterminated"));
     // A variable string: at most 32 bits of characters, then the
     // terminator.
     let variable = ascii(

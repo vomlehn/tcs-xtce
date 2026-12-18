@@ -111,12 +111,18 @@ pub enum PacketError {
         field: &'static str,
         condition: &'static str,
     },
+    /// When decoding, the string `field` holds no terminator within the
+    /// bytes it is given, where one must end it: a size another value
+    /// gives, under `--resolve-open missing-terminator:runtime-error`
+    /// (undefined 102), or a fixed size its terminator always follows,
+    /// under `string-size-includes:counted-apart`.
+    Unterminated { field: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 21] = [
+    pub const KINDS: [&'static str; 22] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -138,6 +144,7 @@ impl PacketError {
         "Ambiguous",
         "BadOverlay",
         "Excluded",
+        "Unterminated",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -169,6 +176,7 @@ impl PacketError {
             Self::Ambiguous { .. } => "Ambiguous",
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
+            Self::Unterminated { .. } => "Unterminated",
         }
     }
 
@@ -219,6 +227,7 @@ impl PacketError {
                 field,
                 condition: second,
             },
+            "Unterminated" => Self::Unterminated { field },
             _ => return None,
         })
     }
@@ -249,6 +258,7 @@ impl PacketError {
             | Self::OutOfRange { field: n }
             | Self::InvalidString { field: n }
             | Self::TooLong { field: n }
+            | Self::Unterminated { field: n }
             | Self::Calibration { field: n }
             | Self::NotInvertible { field: n }
             | Self::Missing { field: n }
@@ -350,6 +360,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
+        "Unterminated" => write!(
+            f,
+            "{n} is a string that must end with its termination character \
+             within the bytes it is given, but none is there: check the \
+             packet; where another value gives its size, --resolve-open \
+             missing-terminator:fill-allocation takes the string to the end \
+             of that size instead"
+        ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
         "NotInvertible" => {
             write!(f, "the calibrator of {n} cannot be inverted for encoding")
@@ -894,7 +912,22 @@ pub struct BitReader<'a> {
     /// The bits of the packet a read that ran past its end wanted, for
     /// [`BitReader::wanted`].
     wanted: usize,
+    /// Where the reads since the last move began: the bits from it to
+    /// the position are occupied by entries.
+    mark: usize,
+    /// Gaps that moves skipped over and no entry has occupied yet, each
+    /// its first bit and the bit after its last, checked are zero once
+    /// the packet is read, as a later entry may yet fill them; the first
+    /// `ngaps` pairs are used.
+    gaps: [usize; 2 * MAX_GAPS],
+    /// How many pairs of `gaps` are used.
+    ngaps: usize,
 }
+
+/// The most gaps that wait to be checked, which a [`BitReader`] keeps
+/// without allocating: a gap skipped over when as many wait is checked at
+/// once, before a later entry may fill it.
+pub const MAX_GAPS: usize = 8;
 
 /// Where a [`BitReader`] is in its packet and how it reads, apart from
 /// the packet's bytes: what [`BitReader::state`] gives and
@@ -912,6 +945,13 @@ pub struct ReaderState {
     pub check_unused: bool,
     /// The bits of the packet a read that ran past its end wanted.
     pub wanted: usize,
+    /// Where the reads since the last move began.
+    pub mark: usize,
+    /// Gaps waiting to be checked, as pairs of their first bit and the
+    /// bit after their last; the first `ngaps` pairs are used.
+    pub gaps: [usize; 2 * MAX_GAPS],
+    /// How many pairs of `gaps` are used.
+    pub ngaps: usize,
 }
 
 impl<'a> BitReader<'a> {
@@ -933,6 +973,9 @@ impl<'a> BitReader<'a> {
             lsb: state.lsb,
             check_unused: state.check_unused,
             wanted: state.wanted,
+            mark: state.mark,
+            gaps: state.gaps,
+            ngaps: state.ngaps.min(MAX_GAPS),
         }
     }
 
@@ -948,6 +991,9 @@ impl<'a> BitReader<'a> {
             lsb: self.lsb,
             check_unused: self.check_unused,
             wanted: self.wanted,
+            mark: self.mark,
+            gaps: self.gaps,
+            ngaps: self.ngaps,
         }
     }
 
@@ -977,6 +1023,9 @@ impl<'a> BitReader<'a> {
             lsb: false,
             check_unused: false,
             wanted: 0,
+            mark: 0,
+            gaps: [0; 2 * MAX_GAPS],
+            ngaps: 0,
         }
     }
 
@@ -1039,9 +1088,105 @@ impl<'a> BitReader<'a> {
         Ok(())
     }
 
+    /// Takes the bits from the mark to the position, which entries have
+    /// read, out of the gaps waiting to be checked.
+    ///
+    /// # Arguments
+    ///
+    /// * `gaps`  - The gaps, as pairs; the first `n` are used.
+    /// * `n`     - How many are used, updated.
+    /// * `a`     - The first bit read.
+    /// * `b`     - The bit after the last read.
+    ///
+    /// # Returns
+    ///
+    /// The part of a gap split in two that found no room among them, to
+    /// be checked at once, if any.
+    fn occupy(
+        gaps: &mut [usize; 2 * MAX_GAPS],
+        n: &mut usize,
+        a: usize,
+        b: usize,
+    ) -> Option<(usize, usize)> {
+        let mut spill = None;
+        let mut i = 0;
+        while a < b && i < *n {
+            let (g0, g1) = (gaps[2 * i], gaps[2 * i + 1]);
+            if b <= g0 || g1 <= a {
+                i += 1;
+                continue;
+            }
+            // What is left of the gap before and after the bits read.
+            let before = (g0 < a).then_some((g0, a));
+            let after = (b < g1).then_some((b, g1));
+            match (before, after) {
+                (Some(x), Some(y)) => {
+                    (gaps[2 * i], gaps[2 * i + 1]) = x;
+                    if *n < MAX_GAPS {
+                        (gaps[2 * *n], gaps[2 * *n + 1]) = y;
+                        *n += 1;
+                    } else {
+                        spill = Some(y);
+                    }
+                    i += 1;
+                }
+                (Some(x), None) | (None, Some(x)) => {
+                    (gaps[2 * i], gaps[2 * i + 1]) = x;
+                    i += 1;
+                }
+                (None, None) => {
+                    *n -= 1;
+                    gaps[2 * i] = gaps[2 * *n];
+                    gaps[2 * i + 1] = gaps[2 * *n + 1];
+                }
+            }
+        }
+        spill
+    }
+
+    /// Moves to a position, keeping the bits skipped over past the
+    /// furthest read as a gap to check once the packet is read, when
+    /// asked to check them, since a later entry may occupy them.
+    ///
+    /// # Arguments
+    ///
+    /// * `p`     - The new position.
+    /// * `field` - The entry's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if bits checked at once, for want of room to keep them,
+    /// aren't zero.
+    fn move_to(&mut self, p: usize, field: &'static str) -> Result<()> {
+        if self.check_unused {
+            let (mark, pos) = (self.mark, self.pos);
+            if let Some((a, b)) =
+                Self::occupy(&mut self.gaps, &mut self.ngaps, mark, pos)
+            {
+                self.unused(a, b, field)?;
+            }
+            let from = self.end.max(self.pos);
+            if from < p {
+                if self.ngaps < MAX_GAPS {
+                    self.gaps[2 * self.ngaps] = from;
+                    self.gaps[2 * self.ngaps + 1] = p;
+                    self.ngaps += 1;
+                } else {
+                    self.unused(from, p, field)?;
+                }
+            }
+        }
+        self.pos = p;
+        self.mark = p;
+        self.end = self.end.max(p);
+        Ok(())
+    }
+
     /// The bytes of the packet read so far, as [`BitReader::used`] gives,
-    /// after checking, when asked to, that the bits after the last entry
-    /// in its byte are zero.
+    /// after checking, when asked to, that the bits no entry occupies are
+    /// zero: the gaps that moves skipped over and no entry filled
+    /// afterwards, whatever the order of the entries, and the bits after
+    /// the last entry in its byte.
     ///
     /// # Arguments
     ///
@@ -1055,6 +1200,17 @@ impl<'a> BitReader<'a> {
     ///
     /// `Unused` if one of those bits is not zero.
     pub fn used_checked(&self, field: &'static str) -> Result<usize> {
+        if self.check_unused {
+            let (mut gaps, mut n) = (self.gaps, self.ngaps.min(MAX_GAPS));
+            if let Some((a, b)) =
+                Self::occupy(&mut gaps, &mut n, self.mark, self.pos)
+            {
+                self.unused(a, b, field)?;
+            }
+            for i in 0..n {
+                self.unused(gaps[2 * i], gaps[2 * i + 1], field)?;
+            }
+        }
         self.unused(self.end, self.end.div_ceil(8) * 8, field)?;
         Ok(self.used())
     }
@@ -1080,9 +1236,12 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `BadPosition` if the new position is before the packet start, and
-    /// `Unused` if bits skipped over aren't zero when
-    /// [`BitReader::set_check_unused`] asks.
+    /// `BadPosition` if the new position is before the packet start.
+    /// Bits skipped over are checked, when
+    /// [`BitReader::set_check_unused`] asks, by
+    /// [`BitReader::used_checked`] once the packet is read, unless an
+    /// entry occupies them by then; `Unused` if more than [`MAX_GAPS`]
+    /// wait and those checked at once aren't zero.
     pub fn seek(
         &mut self,
         start: usize,
@@ -1090,10 +1249,7 @@ impl<'a> BitReader<'a> {
         field: &'static str,
     ) -> Result<()> {
         let p = position(start, offset, field)?;
-        self.unused(self.end.max(self.pos), p, field)?;
-        self.pos = p;
-        self.end = self.end.max(self.pos);
-        Ok(())
+        self.move_to(p, field)
     }
 
     /// Moves to `offset` bits from `start`, as [`BitReader::seek`], but not
@@ -1121,10 +1277,7 @@ impl<'a> BitReader<'a> {
         if p < self.pos {
             return Err(PacketError::BadPosition { field });
         }
-        self.unused(self.end.max(self.pos), p, field)?;
-        self.pos = p;
-        self.end = self.end.max(p);
-        Ok(())
+        self.move_to(p, field)
     }
 
     /// Moves to a position before the end of the packet, which must not be
@@ -1141,12 +1294,7 @@ impl<'a> BitReader<'a> {
     /// current position.
     pub fn seek_end(&mut self, back: usize, field: &'static str) -> Result<()> {
         match (self.data.len() * 8).checked_sub(back) {
-            Some(p) if p >= self.pos => {
-                self.unused(self.end.max(self.pos), p, field)?;
-                self.pos = p;
-                self.end = self.end.max(p);
-                Ok(())
-            }
+            Some(p) if p >= self.pos => self.move_to(p, field),
             _ => Err(PacketError::BadPosition { field }),
         }
     }
@@ -5563,11 +5711,15 @@ pub struct StringSpec<'a> {
     /// [`PacketError::OutOfRange`] rather than following it with zeros
     /// (`--resolve-open string-fixed-padding:keep-padding`).
     pub must_fill: bool,
-    /// Whether the terminator of a fixed-size string always follows it,
-    /// so that the string never fills the field: its size counts the
-    /// characters alone, the terminator taking bits of its own
-    /// (`--resolve-open string-size-includes:counted-apart`). Decoding
-    /// a field with no terminator fails with [`PacketError::TooLong`].
+    /// Whether the terminator of a fixed-size string, or of one whose
+    /// size another value gives, always follows it, so that the string
+    /// never fills the field: its size counts the characters alone, the
+    /// terminator taking bits of its own (`--resolve-open
+    /// string-size-includes:counted-apart`), or the size given must hold
+    /// the terminator (`missing-terminator:runtime-error`). Decoding a
+    /// field with no terminator fails with [`PacketError::Unterminated`],
+    /// and encoding a string that leaves no room for one with
+    /// [`PacketError::TooLong`].
     pub always_terminated: bool,
 }
 
@@ -5783,8 +5935,10 @@ pub fn read_string_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; and `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`].
 pub fn read_wire_to(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5815,8 +5969,10 @@ pub fn read_wire_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; and `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`].
 fn read_wire<S: ByteSink>(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5832,7 +5988,7 @@ fn read_wire<S: ByteSink>(
             match find_unit(b.bytes(), term, unit) {
                 Some(i) => b.truncate(i),
                 None if spec.always_terminated => {
-                    return Err(PacketError::TooLong { field });
+                    return Err(PacketError::Unterminated { field });
                 }
                 None => {}
             }

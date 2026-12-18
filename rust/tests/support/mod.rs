@@ -99,6 +99,65 @@ pub fn assert_compiles(code: &str, langs: &[&str]) {
     }
 }
 
+/// Compiles a C program on a generated header, without warnings, and runs
+/// it.
+///
+/// # Arguments
+///
+/// * `code` - The header, included as `sat.h` with `SAT_HOOKS` defined.
+/// * `main` - The program's `main` function, and anything before it.
+///
+/// # Returns
+///
+/// What the program printed, or `None` if there is no `cc` to compile it.
+///
+/// # Panics
+///
+/// If the compiler fails or warns, the program fails, or libtcsxtce, the
+/// packet runtime it links, isn't built.
+pub fn run_c(code: &str, main: &str) -> Option<String> {
+    if !have_cc() {
+        eprintln!("no cc: not run");
+        return None;
+    }
+    let lib = top().join("cpp/build/libtcsxtce.a");
+    assert!(
+        lib.exists(),
+        "{} is not built: run make c-runtime at the top of the repository",
+        lib.display()
+    );
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("sat.h"), code).unwrap();
+    let src = d.path().join("main.c");
+    let text = format!(
+        "#include <stdio.h>\n#define SAT_HOOKS\n#include \"sat.h\"\n{main}"
+    );
+    std::fs::write(&src, text).unwrap();
+    let exe = d.path().join("main");
+    let include = format!("-I{}", top().join("cpp/include").display());
+    let out = Command::new("cc")
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", &include])
+        .arg(&src)
+        .arg(&lib)
+        .arg("-lm")
+        .arg("-o")
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = Command::new(&exe).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Some(String::from_utf8(out.stdout).unwrap())
+}
+
 /// Runs Python on a generated module, with the repository's `tcsxtce`
 /// runtime on its path.
 ///

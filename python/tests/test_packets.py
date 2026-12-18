@@ -304,8 +304,20 @@ class PacketTests(unittest.TestCase):
                          "OutOfRange")
         self.assertEqual(self.kind(dataclasses.replace(s, label_="abcde")),
                          "TooLong")
-        full = dataclasses.replace(s, label_="abcd")
-        self.assertEqual(demo.Samples.decode(full.to_bytes()), full)
+        # A label that fills its size leaves no room for its terminator,
+        # which must lie within it, under --resolve-open
+        # missing-terminator:runtime-error, the default; and a packet whose
+        # label holds none within its size is refused.
+        self.assertEqual(self.kind(dataclasses.replace(s, label_="abcd")),
+                         "TooLong")
+        # Its label is "hello" in a size of 5 bytes.
+        hello = bytes.fromhex(
+            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+        with self.assertRaises(PacketError) as cm:
+            demo.Samples.decode(hello)
+        self.assertEqual(cm.exception.kind, "Unterminated")
+        self.assertEqual(cm.exception.what[0], "Label")
+        self.assertIn("missing-terminator:fill-allocation", str(cm.exception))
         self.assertEqual(self.kind(dataclasses.replace(s, grid=None)),
                          "Missing")
 

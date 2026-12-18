@@ -11,7 +11,7 @@
 mod xtce;
 
 mod support;
-use support::{assert_compiles, have_cc, unhex};
+use support::{assert_compiles, have_cc, run_c, unhex};
 use tcsxtce_parse::dynxtce::numbered;
 
 use tcs_xtce::emit::{c, python, rust};
@@ -1151,7 +1151,7 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
             [
                 "0020414243445758595a00",
                 "['ABCD', 'WXYZ']",
-                "error TooLong"
+                "error Unterminated"
             ]
         );
     }
@@ -1165,6 +1165,111 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
+}
+
+/// A document whose P holds N, an 8-bit size in bytes, then S, a
+/// US-ASCII string ended by a NUL within the N bytes a DynamicValue
+/// gives it, then C, an 8-bit value.
+///
+/// # Returns
+///
+/// The document.
+fn terminated_in_allocation() -> String {
+    container(
+        &format!(
+            r#"{}<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><Variable maxSizeInBits="64">
+            <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            <LinearAdjustment slope="8"/></DynamicValue>
+            <TerminationChar>00</TerminationChar></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="S" parameterTypeRef="T"/>
+          <Parameter name="C" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="C"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn missing_terminator() {
+    // A string whose size N gives holds no terminator within it: refused
+    // by default, decoding and encoding, or the string taken to the end
+    // of its size, in the generated Python run, the Rust and C emitted
+    // and the run-time codec (undefined 102).
+    let doc = terminated_in_allocation();
+    let script = r#"for h in ("03414200cc", "03414243cc"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))))
+for s in ("AB", "ABC"):
+    print(attempt(lambda: sat.P(n=3, s=s, c=0xcc).to_bytes().hex()))
+"#;
+    let s = ["/Sat/S".to_string(), "/Sat/C".to_string()];
+    // These tests start from tcs-xtce 0's defaults, so runtime-error, the
+    // default now, is asked for; tests/packets.rs and the C and Python
+    // tests of the demo mission check the default itself.
+    let r = "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+             missing-terminator:runtime-error";
+    if let Some(got) = in_python(&doc, r, script) {
+        let want = [
+            "[3, 'AB', 204]",
+            "error Unterminated",
+            "03414200cc",
+            "error TooLong",
+        ];
+        assert_eq!(got, want);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("always_terminated: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("false, 0, false, true};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // The run-time codec, read with tcs-xtce 0's defaults, which give
+    // fill-allocation unless runtime-error is asked for.
+    let m = runtime(&doc, "missing-terminator:runtime-error");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let got = got.unwrap_err();
+    assert!(got.contains("must end with its termination"), "{got}");
+    assert!(got.contains("missing-terminator:fill-allocation"), "{got}");
+    // tcs-xtce 0's reading, fill-allocation, asked for or pinned.
+    for r in [
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+         missing-terminator:fill-allocation",
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in",
+    ] {
+        if let Some(got) = in_python(&doc, r, script) {
+            let want = [
+                "[3, 'AB', 204]",
+                "[3, 'ABC', 204]",
+                "03414200cc",
+                "03414243cc",
+            ];
+            assert_eq!(got, want, "{r}");
+        }
+        let g = generated(&doc, r);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(!rs.contains("always_terminated: true"), "{rs}");
+    }
+    let m = runtime(&doc, "");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let want = [
+        format!("{:?}", Datum::Str("ABC")),
+        format!("{:?}", Datum::Int(0xcc)),
+    ];
+    assert_eq!(got.unwrap(), want);
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["missing-terminator:reject"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are runtime-error, fill-allocation"),
+        "{got}"
+    );
 }
 
 #[test]
@@ -2200,6 +2305,129 @@ fn instance_zero() {
         if let Some(got) = in_python(&doc, flags, &script) {
             assert_eq!(got, [d], "{flags}");
         }
+    }
+}
+
+/// A document whose packet P holds 8-bit M three times, then U, a 32-bit
+/// float times 10 where instance -1 of M is 2, and times 1 otherwise.
+///
+/// # Returns
+///
+/// The document.
+fn past_calibrated() -> String {
+    container(
+        &(u(8)
+            + r#"<FloatParameterType name="Scaled" sizeInBits="64">
+                <FloatDataEncoding sizeInBits="32"><DefaultCalibrator>
+                <PolynomialCalibrator><Term coefficient="1" exponent="1"/>
+                </PolynomialCalibrator></DefaultCalibrator>
+                <ContextCalibratorList><ContextCalibrator><ContextMatch>
+                <Comparison parameterRef="M" instance="-1" value="2"/>
+                </ContextMatch><Calibrator><PolynomialCalibrator>
+                <Term coefficient="10" exponent="1"/></PolynomialCalibrator>
+                </Calibrator></ContextCalibrator></ContextCalibratorList>
+                </FloatDataEncoding></FloatParameterType>"#),
+        r#"<Parameter name="M" parameterTypeRef="U8"/>
+           <Parameter name="U" parameterTypeRef="Scaled"/>"#,
+        r#"<ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="U"/>"#,
+        "",
+    )
+}
+
+/// What the Rust emitted for [`past_calibrated`] tests when U is encoded:
+/// the second M, instance -1 counted back from the third.
+const RUST_M1: &str = "if (self.m2 as i128) == 2 {";
+
+/// What the C emitted for [`past_calibrated`] tests when U is encoded.
+const C_M1: &str = "xtce_pk_cmp_u(p->m2, UINT64_C(2))";
+
+/// A C program that decodes [`past_calibrated`]'s two packets with the
+/// generated C and prints U of each.
+const C_MAIN: &str = r#"int main(void) {
+	static const uint8_t a[] = {1, 2, 3, 0x3f, 0xc0, 0, 0};
+	static const uint8_t b[] = {2, 1, 3, 0x3f, 0xc0, 0, 0};
+	const uint8_t* ps[] = {a, b};
+	for (int i = 0; i < 2; ++i) {
+		sat_P p;
+		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
+			return 1;
+		printf("%.1f\n", p.u);
+	}
+	return 0;
+}
+"#;
+
+#[test]
+fn instance_past() {
+    // Undefined 90: M is 1, 2, 3, then U 1.5, so instance -1 of M is 2
+    // and U 15.0; with M 2, 1, 3, it is 1 and U 1.5. That is so counting
+    // back from the latest M (from-latest), and from instance 0 where
+    // instance-zero:last puts it there (from-instance-zero), so reject,
+    // which refuses only where the two differ, reads it too; in the
+    // run-time codec, the generated Python run, and the Rust and C
+    // emitted.
+    let doc = past_calibrated();
+    let packets = ["0102033fc00000", "0201033fc00000"];
+    let script = format!(
+        "for h in {packets:?}:\n    print(sat.P.decode(bytes.fromhex(h)).u)\n"
+    );
+    let agree = [
+        "instance-past:from-latest",
+        "instance-past:from-latest,instance-zero:first-in-packet",
+        "instance-past:from-latest,instance-zero:reject",
+        "instance-past:reject",
+        "instance-past:from-instance-zero",
+    ];
+    for flags in agree {
+        let m = runtime(&doc, flags);
+        let u = ["/Sat/U".to_string()];
+        for (h, want) in packets.iter().zip(["Float(15.0)", "Float(1.5)"]) {
+            let got = unpacked(&m, "/Sat/P", &unhex(h), &u, debug);
+            assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+        }
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, ["15.0", "1.5"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains(RUST_M1), "{flags}: {rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains(C_M1), "{flags}: {cs}");
+        if let Some(got) = run_c(&cs, C_MAIN) {
+            assert_eq!(got, "15.0\n1.5\n", "{flags}");
+            assert_compiles(&cs, &["c++"]);
+        }
+    }
+    // Where instance-zero puts instance 0 at the first M, or refuses it,
+    // the readings differ: reject refuses, and from-instance-zero finds
+    // nothing before instance 0.
+    for zero in ["first-in-packet", "reject"] {
+        let flags: &'static str = Box::leak(
+            format!("instance-past:reject,instance-zero:{zero}").into(),
+        );
+        let got = refused(&doc, flags);
+        assert!(got.contains("instance-past:reject rejects it"), "{got}");
+    }
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+    );
+    assert!(got.contains("none comes 1 before it"), "{got}");
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:reject",
+    );
+    assert!(got.contains("instance-zero:reject rejects it"), "{got}");
+    // This version's defaults, instance-zero:reject among them, refuse it.
+    match try_compile_with(&[&doc], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
+            assert!(m.contains("instance-past:reject rejects it"), "{m}")
+        }
+        other => panic!("by default {:?}", other.err()),
     }
 }
 
@@ -6355,4 +6583,113 @@ fn double_overflow_in_a_comparison() {
             generated(&doc, flags);
         }
     }
+}
+
+/// A container P of three 8-bit entries, A, B and C, listed in that
+/// order, each placed from the container's start: A at bit `a`, B at bit
+/// `b` and C at bit `c`.
+///
+/// # Arguments
+///
+/// * `a` - A's location in bits.
+/// * `b` - B's.
+/// * `c` - C's.
+///
+/// # Returns
+///
+/// The document.
+fn placed(a: u32, b: u32, c: u32) -> String {
+    let entry = |n: &str, at: u32| {
+        format!(
+            r#"<ParameterRefEntry parameterRef="{n}">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>{at}</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry>"#
+        )
+    };
+    container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/>
+           <Parameter name="B" parameterTypeRef="U8"/>
+           <Parameter name="C" parameterTypeRef="U8"/>"#,
+        &(entry("A", a) + &entry("B", b) + &entry("C", c)),
+        "",
+    )
+}
+
+#[test]
+fn unused_bits_lets_a_later_entry_fill_a_gap() {
+    // A at 0, B at 16 and C back at 8, then B at 8, A at 0 and C at 16:
+    // every bit belongs to an entry, whatever their order, so neither
+    // reject nor must-be-zero finds unused bits.
+    for doc in [placed(0, 16, 8), placed(8, 0, 16)] {
+        let reject = "overlap:overwrite,unused-bits:reject";
+        generated(&doc, reject);
+        let zero = "overlap:overwrite,unused-bits:must-be-zero";
+        let m = runtime(&doc, zero);
+        let none: [String; 0] = [];
+        unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+        let script = r#"print(vals(sat.P.decode(bytes.fromhex("112233"))))
+"#;
+        if let Some(got) = in_python(&doc, zero, script) {
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert!(!got[0].contains("error"), "{got:?}");
+        }
+    }
+    // A gap no entry fills is still found: A at 0, B at 16, C at 24.
+    let gap = placed(0, 16, 24);
+    let got = refused(&gap, "overlap:overwrite,unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
+    let zero = "overlap:overwrite,unused-bits:must-be-zero";
+    let m = runtime(&gap, zero);
+    let none: [String; 0] = [];
+    let e = unpacked(&m, "/Sat/P", &[1, 0x22, 2, 3], &none, debug);
+    assert!(e.unwrap_err().contains("aren't zero"));
+    unpacked(&m, "/Sat/P", &[1, 0, 2, 3], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_lets_an_included_container_fill_a_gap() {
+    // Inner, X and Y, brought in at bit 0 by a ContainerRefEntry listed
+    // after H, which is placed at bit 16: no bit is left over.
+    let doc = mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
+            <Parameter name="Y" parameterTypeRef="U8"/>
+            <Parameter name="H" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Inner"><EntryList>
+            <ParameterRefEntry parameterRef="X"/>
+            <ParameterRefEntry parameterRef="Y"/></EntryList>
+            </SequenceContainer><SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="H">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>16</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry><ContainerRefEntry containerRef="Inner">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>0</FixedValue></LocationInContainerInBits>
+            </ContainerRefEntry></EntryList></SequenceContainer>
+            </ContainerSet>"#,
+            u(8)
+        ),
+        "",
+    );
+    generated(&doc, "overlap:overwrite,unused-bits:reject");
+    let m = runtime(&doc, "overlap:overwrite,unused-bits:must-be-zero");
+    let none: [String; 0] = [];
+    unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_takes_whole_byte_repeats_as_aligned() {
+    // N, then A5 repeated N times with no offset: every entry is whole
+    // bytes, however many repeats there are, so no bits follow the last
+    // in its byte.
+    let doc = repeated_fixed()
+        .replace("<Offset><FixedValue>4</FixedValue></Offset>", "");
+    assert!(!doc.contains("<Offset>"));
+    generated(&doc, "unused-bits:reject");
+    // With repeats 4 bits apart, bits may follow the last in its byte.
+    let got = refused(&repeated_fixed(), "unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
 }
