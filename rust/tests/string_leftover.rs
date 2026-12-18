@@ -203,3 +203,107 @@ fn the_run_time_codec_checks_the_space_as_asked() {
         }
     }
 }
+
+/// The mission with S's size given in bits by N itself, with no
+/// LinearAdjustment, and ended by a line feed, 0A, and without M and T:
+/// P is then N, S and Z.
+///
+/// # Returns
+///
+/// The document.
+fn in_bits() -> String {
+    let text = doc()
+        .replace(
+            r#"<ParameterInstanceRef parameterRef="N"/>
+              <LinearAdjustment slope="8"/>"#,
+            r#"<ParameterInstanceRef parameterRef="N"/>"#,
+        )
+        .replace(
+            "<TerminationChar>00</TerminationChar>",
+            "<TerminationChar>0A</TerminationChar>",
+        )
+        .replace(
+            r#"<ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="T"/>"#,
+            "",
+        );
+    assert!(text.contains("0A</TerminationChar>"));
+    assert!(!text.contains(
+        r#"parameterRef="T"/>
+          <ParameterRefEntry"#
+    ));
+    text
+}
+
+/// P of [`in_bits`] with N 32, a 4-byte allocation, holding S "ab", its
+/// line feed and one zero byte, then Z 7.
+const IN_BITS: [u8; 6] = [0x20, b'a', b'b', 0x0a, 0x00, 0x07];
+
+#[test]
+fn a_dynamic_value_gives_the_whole_allocation() {
+    // The size N gives, 32 bits, is S's whole allocation: its
+    // characters, its terminator and a zero byte left over, under
+    // string-size-includes:counted-in.
+    let doc = in_bits();
+    let r = Resolutions::parse(UNCHECKED.split(',')).unwrap();
+    let m = dynxtce::Mission::read_from_with(
+        [("string-leftover.xtce", doc.as_bytes())],
+        &r,
+    )
+    .unwrap();
+    let p = m.container(m.top(), "/Left/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &IN_BITS, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let slot = m.parameter(m.top(), "/Left/S").unwrap();
+    assert_eq!(format!("{:?}", store.get(slot).unwrap()), r#"Str("ab")"#);
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(p, &store, &mut out).unwrap(), IN_BITS);
+    let script = r#"import sat
+p = sat.P(n=32, s="ab", z=7)
+print(p.to_bytes().hex())
+print(sat.P.decode(p.to_bytes()).s)
+"#;
+    let g = compile_with(&[&doc], &Options::current(UNCHECKED));
+    let code = python::emit(&g, "string-leftover.xtce").unwrap();
+    if let Some(out) = support::run_python(&code, script) {
+        assert_eq!(out.lines().collect::<Vec<_>>(), ["2061620a0007", "ab"]);
+    }
+}
+
+#[test]
+fn counted_apart_is_refused_with_an_allocation() {
+    // The size N gives is S's and T's whole allocation, and counted-apart
+    // would put the terminator or the size tag outside it: the parser,
+    // which the generators read through, and the run-time codec refuse
+    // it, whatever unused-bits says.
+    for unused in ["unchecked", "must-be-zero", "reject"] {
+        let flags = format!(
+            "string-sizes:tag-or-terminator,\
+             string-size-includes:counted-apart,size-tag-unit:bytes,\
+             unused-bits:{unused}"
+        )
+        .leak();
+        let parsed = match try_compile_with(&[&doc()], &Options::current(flags))
+        {
+            Err(Error::Unsupported(m)) => m.into(),
+            Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
+            Ok(_) => panic!("{flags}: compiled, but should be refused"),
+        };
+        let r = Resolutions::parse(flags.split(',')).unwrap();
+        let codec = match dynxtce::Mission::read_from_with(
+            [("string-leftover.xtce", doc().as_bytes())],
+            &r,
+        ) {
+            Ok(_) => panic!("{flags}: the run-time codec took it"),
+            Err(e) => e.to_string(),
+        };
+        for got in [parsed, codec] {
+            let got: String = got;
+            assert!(got.contains("whole allocation"), "{got}");
+            assert!(got.contains("counted-apart puts the"), "{got}");
+            assert!(got.contains("string-size-includes:counted-in"), "{got}");
+        }
+    }
+}

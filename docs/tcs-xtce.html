@@ -3196,10 +3196,7 @@ such an integer either (<a class="reference external" href="xtce-issues.html#und
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-partial:right-aligned</span></tt>); a size another
 value gives is in whole bytes. A string held as binary data must be
 whole bytes: one that isn't is refused as unsupported, as its text
-would start with part of a byte. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">string-size-includes:counted-apart</span></tt>, a string whose size another value
-gives must have a size tag of whole bytes, as that size is used in
-whole bytes; one that doesn't is refused as unsupported.</dd>
+would start with part of a byte.</dd>
 <dt>Initial values</dt>
 <dd><p class="first">Fitting an <tt class="docutils literal">initialValue</tt> to a size or count another value gives
 (<a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>, <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>,
@@ -6263,9 +6260,19 @@ with <tt class="docutils literal"><span class="pre">maxSizeInBits=&quot;32&quot;
 characters in 48 bits, where under <tt class="docutils literal"><span class="pre">counted-in</span></tt> it holds two in 32.
 A fixed-size string's terminator follows it even where it fills its
 size, and decoding fails with <tt class="docutils literal">TooLong</tt> where the field holds
-none; a size another value gives has the tag's or the terminator's
-bits added to it, and is refused as unsupported with a tag that isn't
-whole bytes, a limitation of tcs-xtce's own (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
+none.</p>
+<p>A size that a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives a
+<tt class="docutils literal">Variable</tt> string is not a count of its characters but the entry's
+whole allocation in bits, as the XTCE 1.3 schema's
+<tt class="docutils literal">VariableStringType</tt> says (&quot;the container entry list allocation in
+bits&quot;), and the tag or terminator lies within it. <tt class="docutils literal"><span class="pre">counted-apart</span></tt>
+puts them outside the size, so the two conflict: under
+<tt class="docutils literal"><span class="pre">counted-apart</span></tt> such a string, with a <tt class="docutils literal">LeadingSize</tt> or a
+<tt class="docutils literal">TerminationChar</tt>, is refused as unsupported, whatever else is
+chosen, and the message names <tt class="docutils literal"><span class="pre">counted-in</span></tt>, the reading that agrees
+with an allocation. This is a refusal only, because no reasonable
+reading fits both settings. <tt class="docutils literal"><span class="pre">counted-apart</span></tt> keeps its meaning where
+a size isn't an allocation: a fixed size and <tt class="docutils literal">maxSizeInBits</tt>.</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:runtime-error</span></tt>
@@ -8470,7 +8477,10 @@ Description's ancillary data changes nothing.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
-<tt class="docutils literal">DynamicValue</tt> bounds a terminated or tagged string; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives a terminated or tagged
+string's whole allocation in bits (&quot;the container entry list allocation
+in bits&quot;, XTCE 1.3 schema, <tt class="docutils literal">VariableStringType</tt>), within which the
+terminator or tag ends its characters; <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">string-sizes:reject</span></tt> refuses either, as the Element Description calls
 them errors.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
@@ -11823,15 +11833,19 @@ them or not (<a class="reference external" href="xtce-issues.html#undefined-12">
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">counted-in</span></tt></td>
 <td>The size tag and the terminator count in the fixed size, in
-<tt class="docutils literal">maxSizeInBits</tt> and in a size another value gives. It was the
-default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+<tt class="docutils literal">maxSizeInBits</tt> and in a size another value gives, which is the
+string's whole allocation. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">counted-apart</span></tt></td>
-<td>Those sizes count the characters alone: the size tag takes bits of
-its own just before them, and the terminator just after them, a
-fixed-size string's terminator following it even where it fills
-its size.</td>
+<td>A fixed size and <tt class="docutils literal">maxSizeInBits</tt> count the characters alone: the
+size tag takes bits of its own just before them, and the terminator
+just after them, a fixed-size string's terminator following it even
+where it fills its size. A terminated or tagged string whose size a
+<tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives is refused, as that
+size is its whole allocation, which leaves nothing outside it; this
+is a refusal only, as no reading fits both (use <tt class="docutils literal"><span class="pre">counted-in</span></tt>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-sizes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -11842,9 +11856,9 @@ unsupported, as the Element Description says (<a class="reference external" href
 <td><tt class="docutils literal"><span class="pre">tag-or-terminator</span></tt></td>
 <td>A fixed string with both a <tt class="docutils literal">LeadingSize</tt> and a <tt class="docutils literal">TerminationChar</tt> is
 sized by its tag, and a <tt class="docutils literal">Variable</tt> string with a <tt class="docutils literal">DynamicValue</tt> or
-<tt class="docutils literal">DiscreteLookupList</tt> as well as a tag or terminator is sized by the tag
-or terminator, within that bound, as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory
-7</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<tt class="docutils literal">DiscreteLookupList</tt> as well as a tag or terminator takes the whole
+allocation that value gives, its characters ended by the tag or
+terminator within it, as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">subset-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
