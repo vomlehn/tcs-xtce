@@ -307,3 +307,71 @@ fn counted_apart_is_refused_with_an_allocation() {
         }
     }
 }
+
+/// [`in_bits`]'s mission with S's size given by a DiscreteLookupList
+/// rather than a DynamicValue: 32 bits where N is 1, else none.
+///
+/// # Returns
+///
+/// The document.
+fn by_lookup() -> String {
+    let text = in_bits().replace(
+        r#"<DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue>"#,
+        r#"<DiscreteLookupList defaultValue="0">
+              <DiscreteLookup value="32">
+                <Comparison parameterRef="N" value="1"/>
+              </DiscreteLookup>
+            </DiscreteLookupList>"#,
+    );
+    assert!(text.contains("<DiscreteLookup value"), "{text}");
+    text
+}
+
+#[test]
+fn a_lookup_gives_the_whole_allocation_and_refuses_counted_apart() {
+    // As a DynamicValue's: where N is 1 the lookup gives S a 32-bit
+    // allocation, holding "a", its line feed and two zero bytes, under
+    // counted-in; counted-apart, which would put the terminator beyond
+    // it, is refused by the parser and the run-time codec.
+    let doc = by_lookup();
+    let want = [0x01, b'a', 0x0a, 0x00, 0x00, 0x07];
+    let r = Resolutions::parse(UNCHECKED.split(',')).unwrap();
+    let m = dynxtce::Mission::read_from_with(
+        [("string-leftover.xtce", doc.as_bytes())],
+        &r,
+    )
+    .unwrap();
+    let p = m.container(m.top(), "/Left/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &want, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let slot = m.parameter(m.top(), "/Left/S").unwrap();
+    assert_eq!(format!("{:?}", store.get(slot).unwrap()), r#"Str("a")"#);
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(p, &store, &mut out).unwrap(), want);
+    let flags = "string-sizes:tag-or-terminator,\
+                 string-size-includes:counted-apart,size-tag-unit:bytes,\
+                 unused-bits:unchecked";
+    let parsed = match try_compile_with(&[&doc], &Options::current(flags)) {
+        Err(Error::Unsupported(m)) => m.into(),
+        Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
+        Ok(_) => panic!("compiled, but should be refused"),
+    };
+    let r = Resolutions::parse(flags.split(',')).unwrap();
+    let codec = match dynxtce::Mission::read_from_with(
+        [("string-leftover.xtce", doc.as_bytes())],
+        &r,
+    ) {
+        Ok(_) => panic!("the run-time codec took it"),
+        Err(e) => e.to_string(),
+    };
+    for got in [parsed, codec] {
+        let got: String = got;
+        assert!(got.contains("whole allocation"), "{got}");
+        assert!(got.contains("DiscreteLookupList"), "{got}");
+        assert!(got.contains("string-size-includes:counted-in"), "{got}");
+    }
+}
