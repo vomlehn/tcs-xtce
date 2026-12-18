@@ -26,8 +26,9 @@ use crate::model::{
     Reason, Result, SiteStep, Spec, Term, VType, ValueRef, Watched,
     MAX_ALARM_RANK,
 };
-use crate::model::{Criterion, Dfa, Key, Member, OutForm, PathStep, Records};
+use crate::model::{CalCase, Calibrator, Criterion, Dfa, Key, Member};
 use crate::model::{Error, MAX_FIELD_BITS};
+use crate::model::{OutForm, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
 
@@ -605,6 +606,44 @@ fn input_locals(inputs: &[Input]) -> Vec<Shared<Local>> {
             Input::Const(_) => None,
         })
         .collect()
+}
+
+/// Gives the values of the packet a bound calibrator reads: its contexts'
+/// criteria's, and those its math operations use.
+///
+/// # Arguments
+///
+/// * `cal`  - The calibrator, bound.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The Locals, repeats included.
+fn cal_locals(cal: &Calibrator, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out = Vec::new();
+    match cal {
+        Calibrator::Context(c) => {
+            for case in &c.cases {
+                if let CalCase::Bound(terms, k) = case {
+                    for t in terms {
+                        out.extend(t.locals(recs));
+                    }
+                    out.extend(cal_locals(k, recs));
+                }
+            }
+            if let Some(d) = &c.default {
+                out.extend(cal_locals(d, recs));
+            }
+        }
+        Calibrator::Math(m) => {
+            let mut refs = Vec::new();
+            super::bind::expr_refs(&m.expr, &mut refs);
+            out.extend(refs.iter().filter_map(|r| r.get(recs).local));
+        }
+        Calibrator::Direct(d) => out.extend(cal_locals(&d.curve, recs)),
+        Calibrator::Poly(_) | Calibrator::Spline(_) => {}
+    }
+    out
 }
 
 /// Gives the last part of a qualified name.
@@ -2521,18 +2560,21 @@ impl<'a> Compiler<'a> {
                 unreachable!("a MathAlgorithm")
             };
             let mo = &m.math_operation;
-            let got: Result<(String, Expr, OutForm)> = (|| {
+            type Got = (String, Expr, OutForm, Option<Calibrator>);
+            let got: Result<Got> = (|| {
                 let pkey =
                     self.resolve_param(&mo.output_parameter_ref, &path)?;
-                let form = self.output_form(&pkey, &where_)?;
+                let (form, cal) = self.output_form(&pkey, &where_)?;
+                let cal =
+                    self.output_cal(cal, &pkey, &scope, &known, &where_)?;
                 let expr = self
                     .math_operation(&triggered_items(mo), &path, &where_)?
                     .expr;
                 let expr = self.bind_inputs(&expr, &scope, &known, &where_)?;
-                Ok((qname(&pkey), expr, form))
+                Ok((qname(&pkey), expr, form, cal))
             })();
             match got {
-                Ok((out, expr, form)) => {
+                Ok((out, expr, form, cal)) => {
                     let name = names.take(&[&snake(last(&out)), &snake(&out)]);
                     n.get_mut(&mut self.recs).algorithms.push(Algorithm {
                         key: out,
@@ -2542,6 +2584,7 @@ impl<'a> Compiler<'a> {
                         inputs: Vec::new(),
                         index: 0,
                         form,
+                        cal,
                     });
                 }
                 Err(e) => {
@@ -2606,8 +2649,9 @@ impl<'a> Compiler<'a> {
                  outputs: give them names of their own"
             ));
         }
-        // Each output: its parameter's name, and what it becomes.
-        type Outs = Vec<(String, OutForm)>;
+        // Each output: its parameter's name, what it becomes, and the
+        // calibrator its double goes through first.
+        type Outs = Vec<(String, OutForm, Option<Calibrator>)>;
         let got: Result<(Vec<Input>, Outs)> = (|| {
             let inputs = self.hook_inputs(
                 hook,
@@ -2633,8 +2677,9 @@ impl<'a> Compiler<'a> {
                 .flat_map(|s| s.output_parameter_ref.iter())
             {
                 let pkey = self.resolve_param(&o.parameter_ref, path)?;
-                let form = self.output_form(&pkey, where_)?;
-                outs.push((qname(&pkey), form));
+                let (form, cal) = self.output_form(&pkey, where_)?;
+                let cal = self.output_cal(cal, &pkey, scope, known, where_)?;
+                outs.push((qname(&pkey), form, cal));
             }
             if outs.is_empty() {
                 return invalid(format!("{where_}: no outputs"));
@@ -2649,7 +2694,7 @@ impl<'a> Compiler<'a> {
                 return Ok(());
             }
         };
-        for (i, (out, form)) in outs.into_iter().enumerate() {
+        for (i, (out, form, cal)) in outs.into_iter().enumerate() {
             let name = names.take(&[&snake(last(&out)), &snake(&out)]);
             n.get_mut(&mut self.recs).algorithms.push(Algorithm {
                 key: out,
@@ -2659,9 +2704,57 @@ impl<'a> Compiler<'a> {
                 inputs: inputs.clone(),
                 index: i as i64,
                 form,
+                cal,
             });
         }
         Ok(())
+    }
+
+    /// Binds the calibrator an algorithm's output goes through, under
+    /// `--resolve-open algorithm-output-value:raw` (undefined 100), to the
+    /// values of the packet, as a field's is bound.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal`    - The calibrator, unbound, and the name of the type that
+    ///              has it, if the output has one.
+    /// * `pkey`   - The output parameter's key.
+    /// * `scope`  - The packet's values.
+    /// * `known`  - The packet's fields and the values it fixes.
+    /// * `where_` - What the algorithm is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The calibrator, bound; `None` without one.
+    ///
+    /// # Errors
+    ///
+    /// As binding a field's calibrator gives; Unsupported, if the
+    /// calibrator uses a value the packet computes.
+    fn output_cal(
+        &mut self,
+        cal: Option<(Calibrator, String)>,
+        pkey: &super::Key,
+        scope: &[Shared<Local>],
+        known: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<Calibrator>> {
+        let Some((cal, ty)) = cal else {
+            return Ok(None);
+        };
+        let own = qname(pkey);
+        let cal =
+            self.bind_cal(&cal, scope, where_, None, Some((&own, &ty)))?;
+        for lc in cal_locals(&cal, &self.recs) {
+            if !holds(known, &lc) {
+                return unsupported(format!(
+                    "{where_}: its output parameter's calibrator uses {}, \
+                     which the packet computes",
+                    lc.get(&self.recs).name
+                ));
+            }
+        }
+        Ok(Some(cal))
     }
 
     /// Binds a MathAlgorithm's expression to the fields of a packet.

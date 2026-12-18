@@ -863,7 +863,7 @@ fn excluded_value() {
         let g = generated(&doc, r);
         let rs = rust::emit(&g, "test.xtce", true);
         assert!(rs.contains("} else if self.a.is_some() {"), "{rs}");
-        assert!(rs.contains("condition: \"/Sat/N == 1\""), "{rs}");
+        assert!(rs.contains("include condition /Sat/N == 1 doesn't"), "{rs}");
         let cs = c::emit(&g, "test.xtce", None).unwrap();
         assert!(cs.contains("if (p->has_a)"), "{cs}");
         assert!(cs.contains("XTCE_PK_EXCLUDED, \"A\""), "{cs}");
@@ -890,6 +890,162 @@ fn excluded_value() {
         got.contains("its resolutions are runtime-error, ignore"),
         "{got}"
     );
+}
+
+/// A document whose 8-bit enumeration Sel, labels A (1) and S (2),
+/// chooses the parameter of an IndirectParameterRefEntry in P, between
+/// Sel and C; and whose U includes abstract container Base, holding N,
+/// then C: X, derived from Base where N is 1, holds A and S, and Y, where
+/// N is 2, W and S.
+///
+/// # Returns
+///
+/// The document.
+fn not_chosen() -> String {
+    mission(
+        r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+             <EnumeratedParameterType name="Pick">
+               <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+                 <Enumeration value="1" label="A"/>
+                 <Enumeration value="2" label="S"/>
+               </EnumerationList></EnumeratedParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="Sel" parameterTypeRef="Pick"/>
+             <Parameter name="N" parameterTypeRef="U8"/>
+             <Parameter name="A" parameterTypeRef="U8"/>
+             <Parameter name="S" parameterTypeRef="U8"/>
+             <Parameter name="W" parameterTypeRef="U8"/>
+             <Parameter name="C" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet>
+             <SequenceContainer name="P"><EntryList>
+               <ParameterRefEntry parameterRef="Sel"/>
+               <IndirectParameterRefEntry>
+                 <ParameterInstance parameterRef="Sel"/>
+               </IndirectParameterRefEntry>
+               <ParameterRefEntry parameterRef="C"/>
+             </EntryList></SequenceContainer>
+             <SequenceContainer name="Base" abstract="true"><EntryList>
+               <ParameterRefEntry parameterRef="N"/></EntryList>
+             </SequenceContainer>
+             <SequenceContainer name="X"><EntryList>
+               <ParameterRefEntry parameterRef="A"/>
+               <ParameterRefEntry parameterRef="S"/></EntryList>
+               <BaseContainer containerRef="Base"><RestrictionCriteria>
+                 <Comparison parameterRef="N" value="1"/>
+               </RestrictionCriteria></BaseContainer>
+             </SequenceContainer>
+             <SequenceContainer name="Y"><EntryList>
+               <ParameterRefEntry parameterRef="W"/>
+               <ParameterRefEntry parameterRef="S"/></EntryList>
+               <BaseContainer containerRef="Base"><RestrictionCriteria>
+                 <Comparison parameterRef="N" value="2"/>
+               </RestrictionCriteria></BaseContainer>
+             </SequenceContainer>
+             <SequenceContainer name="U"><EntryList>
+               <ContainerRefEntry containerRef="Base"/>
+               <ParameterRefEntry parameterRef="C"/>
+             </EntryList></SequenceContainer>
+           </ContainerSet>"#,
+        "",
+    )
+}
+
+#[test]
+fn excluded_value_not_chosen() {
+    // A value given for a parameter an IndirectParameterRefEntry didn't
+    // choose, or for an entry of a container derived from an included
+    // abstract one that wasn't chosen: refused by default, or dropped, in
+    // the generated Python run and the Rust and C emitted (undefined 97).
+    // Base's N is always written. In generated code each entry is a field
+    // of its own: U's s is X's S, written where X is chosen, and s2 is
+    // Y's, which is then left out.
+    let doc = not_chosen();
+    let script = r#"for p in (sat.P(sel=sat.Pick.A, a=9, c=7),
+          sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
+          sat.U(n=1, a=9, s=5, c=7), sat.U(n=1, a=9, s=5, s2=5, c=7),
+          sat.U(n=3, c=7), sat.U(n=3, s=5, c=7)):
+    print(attempt(lambda: p.to_bytes().hex()))
+for p in (sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
+          sat.U(n=1, a=9, s=5, w_=8, c=7), sat.U(n=3, s=5, c=7)):
+    try:
+        p.to_bytes()
+    except pk.PacketError as e:
+        print(e.what[0], "|", e)
+"#;
+    for r in [
+        "dynamic-match:first,unlisted-enum:runtime-error",
+        "dynamic-match:first,unlisted-enum:runtime-error,\
+         excluded-value:runtime-error",
+    ] {
+        if let Some(got) = in_python(&doc, r, script) {
+            let want = [
+                "010907",
+                "error Excluded",
+                "01090507",
+                "error Excluded",
+                "0307",
+                "error Excluded",
+            ];
+            assert_eq!(got[..6], want, "{r}");
+            let (field, msg) = got[6].split_once(" | ").unwrap();
+            assert_eq!(field, "A", "{r}");
+            assert!(
+                msg.contains(
+                    "/Sat/Sel == S chose parameter /Sat/S for the \
+                     IndirectParameterRefEntry that could hold it"
+                ),
+                "{r}: {msg}"
+            );
+            assert!(msg.contains("excluded-value:ignore"), "{r}: {msg}");
+            let (field, msg) = got[7].split_once(" | ").unwrap();
+            assert_eq!(field, "W", "{r}");
+            assert!(
+                msg.contains(
+                    "container /Sat/X, derived from abstract container \
+                     /Sat/Base, was chosen instead of the one holding it, as \
+                     its restriction criteria /Sat/N == 1 hold"
+                ),
+                "{r}: {msg}"
+            );
+            let (field, msg) = got[8].split_once(" | ").unwrap();
+            assert_eq!(field, "S", "{r}");
+            assert!(
+                msg.contains(
+                    "no container derived from abstract container /Sat/Base \
+                     was chosen"
+                ),
+                "{r}: {msg}"
+            );
+        }
+        let g = generated(&doc, r);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("if self.a.is_some() && !taken"), "{rs}");
+        assert!(rs.contains("if self.s2.is_some() && !taken"), "{rs}");
+        assert!(rs.contains("chose parameter /Sat/S for the"), "{rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains("XTCE_PK_EXCLUDED, \"A\""), "{cs}");
+        assert!(cs.contains("XTCE_PK_EXCLUDED, \"W\""), "{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    let r = "dynamic-match:first,unlisted-enum:runtime-error,\
+             excluded-value:ignore";
+    if let Some(got) = in_python(&doc, r, script) {
+        let want = ["010907", "020507", "01090507", "01090507", "0307", "0307"];
+        assert_eq!(got, want);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(!rs.contains("PacketError::Excluded"), "{rs}");
+    assert!(!rs.contains("let mut taken"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(!cs.contains("XTCE_PK_EXCLUDED"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
 }
 
 #[test]

@@ -29,9 +29,10 @@ use tcsxtce_parse::setting::Spelling;
 
 /// The readings the mission is read with besides `calibrated-rounding`: its
 /// outputs typed, Ranged's ValidRange read as tcs-xtce 0 read it
-/// (contradictory 34), and its booleans true or false (ambiguous 22).
+/// (contradictory 34), its booleans true or false (ambiguous 22), and
+/// AoMode's value its raw value, which a label lists (undefined 100).
 const TYPED: &str = "algorithm-output:typed,valid-range:runtime-error,\
-                     boolean-value:boolean";
+                     boolean-value:boolean,algorithm-output-value:raw";
 
 /// The values of X each test decodes.
 const XS: [u8; 5] = [1, 5, 10, 101, 255];
@@ -317,7 +318,7 @@ fn outputs_of_other_than_float_types_are_refused_by_default() {
 #[test]
 fn typed_outputs_are_refused_without_a_rounding() {
     let readings = "algorithm-output:typed,valid-range:runtime-error,\
-                    boolean-value:boolean,\
+                    boolean-value:boolean,algorithm-output-value:raw,\
                     calibrated-rounding:reject";
     let why = refused(&document(), readings);
     assert!(

@@ -13,6 +13,7 @@ use crate::xml::XmlElement;
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::commands::{and_text, asserted};
+use super::container_segments::Planned;
 use super::criteria::{set_inputs, ArgKey, CritRef, XRef};
 use super::layout::{
     check_aligned, copy_alignment, fixed_bits, max_bits, measure,
@@ -21,7 +22,6 @@ use super::layout::{
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, AlgorithmDef, Bin, Compiler, Included, Table};
 use crate::dump::{Mut, Shared};
-use crate::model::Choice;
 use crate::model::InitialFill;
 use crate::model::Issue;
 use crate::model::Lit;
@@ -34,6 +34,7 @@ use crate::model::{
     PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
     TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
+use crate::model::{Alt, Choice};
 use crate::names::{snake, Namer};
 
 /// One segment of a value an entry list holds in segments: the segment,
@@ -54,6 +55,9 @@ pub struct Segs {
     /// The values still incomplete, in the order first seen: each one's
     /// Local, the bits of its encoding, and its segments.
     groups: Vec<Group>,
+    /// The containers the entry list holds the whole of, by qualified
+    /// name, and how each is put back together from its segments.
+    pub planned: HashMap<String, Planned>,
 }
 
 /// The names of the algorithms that transform the bits of a container's
@@ -212,7 +216,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It.
-    fn size_in_bits(&self) -> i64 {
+    pub fn size_in_bits(&self) -> i64 {
         match self {
             SegRef::Param(e) => e.size_in_bits,
             SegRef::Container(e) => e.size_in_bits,
@@ -228,7 +232,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It, if given.
-    fn order(&self) -> Option<i64> {
+    pub fn order(&self) -> Option<i64> {
         match self {
             SegRef::Param(e) => e.order,
             SegRef::Container(e) => e.order,
@@ -244,7 +248,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It, if given.
-    fn repeat(&self) -> Option<RepeatRef<'b>> {
+    pub fn repeat(&self) -> Option<RepeatRef<'b>> {
         match *self {
             SegRef::Param(e) => RepeatRef::of(e.repeat_entry.as_ref()),
             SegRef::Container(e) => RepeatRef::of(e.repeat_entry.as_ref()),
@@ -260,7 +264,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// Its reference, or `None` for a container or stream segment.
-    fn parameter_ref(&self) -> Option<&'b str> {
+    pub fn parameter_ref(&self) -> Option<&'b str> {
         match *self {
             SegRef::Param(e) => Some(&e.parameter_ref),
             SegRef::AParam(e) => Some(&e.parameter_ref),
@@ -613,6 +617,41 @@ impl<'a> Compiler<'a> {
             &where_,
         )?;
         let be = sc.binary_encoding.as_ref();
+        let cs: Vec<(SegRef<'a>, bool)> = sc
+            .entry_list
+            .items
+            .iter()
+            .filter_map(|ch| match ch {
+                E::ContainerSegmentRefEntry(e) => {
+                    Some((SegRef::Container(e), e.include_condition.is_some()))
+                }
+                _ => None,
+            })
+            .collect();
+        if !cs.is_empty() {
+            let w = where_.clone();
+            self.plan_container_segments(
+                &cs,
+                path,
+                scope,
+                &where_,
+                &mut segs,
+                &mut |c, e, inner| {
+                    let SegRef::Container(e) = e else {
+                        unreachable!("a container segment")
+                    };
+                    let k = c.container_key(&e.container_ref, path)?;
+                    if stack.contains(&k) {
+                        return Err(c.cycle(
+                            path,
+                            e.at,
+                            &format!("{w}: container includes itself, a loop"),
+                        ));
+                    }
+                    c.include_once(&k, stack, inner, &w, false)
+                },
+            )?;
+        }
         let pending = self.tail_fills.len();
         for ch in &sc.entry_list.items {
             let en = entry(ch);
@@ -782,6 +821,7 @@ impl<'a> Compiler<'a> {
                         items: out,
                         group: 0,
                         choice: Choice::Exclusive,
+                        alt: Alt::Entry,
                     }));
                 }
             }
@@ -829,8 +869,7 @@ impl<'a> Compiler<'a> {
                 &format!("{where_}: container includes itself, a loop"),
             ));
         }
-        let (cpath, inc) =
-            self.container_table(false).get(&ckey).unwrap().clone();
+        let (_, inc) = self.container_table(false).get(&ckey).unwrap().clone();
         let dynamic = inc.abstract_.unwrap_or(false)
             && self.derived_keys().contains(&ckey);
         if dynamic && self.resolve.is("dynamic-match", "reject") {
@@ -848,10 +887,10 @@ impl<'a> Compiler<'a> {
         }
         let mut out = Vec::new();
         // How the derived containers are included.
-        let (choice, reading) = if self.resolve.is("dynamic-match", "first") {
-            (Choice::First, "first")
+        let reading = if self.resolve.is("dynamic-match", "first") {
+            "first"
         } else {
-            (Choice::Overlay, "overlay")
+            "overlay"
         };
         if dynamic && e.repeat_entry.is_some() {
             return unsupported(format!(
@@ -869,6 +908,56 @@ impl<'a> Compiler<'a> {
             )?);
             return Ok(out);
         }
+        out.extend(self.include_once(
+            &ckey,
+            stack,
+            scope,
+            where_,
+            conditional,
+        )?);
+        Ok(out)
+    }
+
+    /// Compiles a container included once, as a ContainerRefEntry without
+    /// a RepeatEntry includes it: a Mark at its start, its bases' entries
+    /// and its own, those of the containers derived from it when it is
+    /// abstract and others derive from it, padding to its size, and its
+    /// checks, all in a Transform when it has transform algorithms.
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`        - The container's key.
+    /// * `stack`       - The keys of the containers being compiled.
+    /// * `scope`       - The values read so far; grows.
+    /// * `where_`      - What includes it, for error messages.
+    /// * `conditional` - Whether it is inside an IncludeCondition.
+    ///
+    /// # Returns
+    ///
+    /// The items.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::tm_items`]; Cycle, if it includes itself.
+    pub fn include_once(
+        &mut self,
+        ckey: &Key,
+        stack: &[Key],
+        scope: &mut Vec<Shared<Local>>,
+        where_: &str,
+        conditional: bool,
+    ) -> Result<Vec<Item>> {
+        let ckey = ckey.clone();
+        let (cpath, inc) =
+            self.container_table(false).get(&ckey).unwrap().clone();
+        let dynamic = inc.abstract_.unwrap_or(false)
+            && self.derived_keys().contains(&ckey);
+        let choice = if self.resolve.is("dynamic-match", "first") {
+            Choice::First
+        } else {
+            Choice::Overlay
+        };
+        let mut out = Vec::new();
         let m = self.next_id();
         let mut inner = vec![Item::Mark(Mark { id: m })];
         // The values its size may come from, read before it.
@@ -1065,6 +1154,10 @@ impl<'a> Compiler<'a> {
                 items,
                 group,
                 choice,
+                alt: Alt::Container {
+                    base: qname(base),
+                    container: qname(&k),
+                },
             }));
         }
         Ok(out)
@@ -1305,6 +1398,9 @@ impl<'a> Compiler<'a> {
         arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
         self.note_container_segment(e, path, where_)?;
+        if let Some(got) = self.planned_segment(e, path, where_, segs, scope)? {
+            return Ok(got);
+        }
         let Some(rp) = e.repeat() else {
             return self.one_segment(
                 e,
@@ -1949,6 +2045,10 @@ impl<'a> Compiler<'a> {
                         })],
                         group,
                         choice: Choice::Exclusive,
+                        alt: Alt::Parameter {
+                            selector: pkey.clone(),
+                            parameter: qname(key),
+                        },
                     }));
                     continue;
                 }
@@ -1964,6 +2064,10 @@ impl<'a> Compiler<'a> {
                 })],
                 group,
                 choice: Choice::Exclusive,
+                alt: Alt::Parameter {
+                    selector: pkey.clone(),
+                    parameter: qname(key),
+                },
             }));
             chosen.push(lc);
         }

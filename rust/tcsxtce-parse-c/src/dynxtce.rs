@@ -44,7 +44,7 @@ use tcsxtce_c::text::{
     XTCE_PK_OUTPUT_BOOL, XTCE_PK_OUTPUT_ENUM, XTCE_PK_OUTPUT_INT,
 };
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::interp::CodecError;
+use tcsxtce_parse::dynxtce::interp::{CodecError, NO_DETAIL};
 use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, DocumentName,
     Error as ReadError, InputView, Inputs, Issue, LookupError, Measured,
@@ -282,8 +282,11 @@ pub struct xtce_dyn_result {
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
     /// names, the other slot named, as its `xtce_dyn_slot`'s `index`
     /// (`COPIES`), the criterion, as the mission numbers names
-    /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), or the
-    /// type's or encoding's `sizeInBits` (`SET_RANGE`).
+    /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), the
+    /// type's or encoding's `sizeInBits` (`SET_RANGE`), or why the field
+    /// is left out, as the mission numbers names (`PACKET` with
+    /// `XTCE_PK_EXCLUDED`; `SIZE_MAX` for none, and for the other
+    /// `PACKET` errors).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -975,6 +978,11 @@ fn run_error(
     match e {
         RunError::Packet(c) => xtce_dyn_result {
             packet: packet_code(&c.error),
+            n: if c.detail == NO_DETAIL {
+                usize::MAX
+            } else {
+                c.detail as usize
+            },
             mission: number(m),
             at: c.field as usize,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_PACKET)
@@ -1298,7 +1306,12 @@ fn describe(
                 return write!(f, "unknown packet error {}", r.packet);
             };
             let field = u32::try_from(r.at).unwrap_or(u32::MAX);
-            let e = RunError::Packet(CodecError { error, field });
+            let detail = u32::try_from(r.n).unwrap_or(NO_DETAIL);
+            let e = RunError::Packet(CodecError {
+                error,
+                field,
+                detail,
+            });
             match m {
                 Some(m) => m.write_error(&e, f),
                 None => write!(f, "{e}"),
@@ -5283,7 +5296,9 @@ pub struct xtce_dyn_output {
     pub label_len: usize,
     /// 0; or, when the double isn't a value of the parameter's type,
     /// `XTCE_PK_OUT_OF_RANGE` for an integer, or `XTCE_PK_INVALID_VALUE`
-    /// for an enumeration no label of which lists it.
+    /// for an enumeration no label of which lists it; or
+    /// `XTCE_PK_CALIBRATION` when the calibrator it goes through under
+    /// `--resolve-open algorithm-output-value:raw` gives no value.
     pub error: c_int,
 }
 
@@ -5323,6 +5338,9 @@ impl xtce_dyn_output {
             Derived::Bool(b) => int(&mut o, XTCE_PK_OUTPUT_BOOL, i128::from(b)),
             Derived::Failed(OutputError::InvalidValue) => {
                 o.error = pk::XTCE_PK_INVALID_VALUE
+            }
+            Derived::Failed(OutputError::Calibration) => {
+                o.error = pk::XTCE_PK_CALIBRATION
             }
             Derived::Failed(_) => o.error = pk::XTCE_PK_OUT_OF_RANGE,
             _ => {}

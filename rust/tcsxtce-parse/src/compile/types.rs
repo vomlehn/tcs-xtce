@@ -1433,8 +1433,11 @@ impl Compiler<'_> {
     }
 
     /// Says what an algorithm's output becomes of the double the algorithm
-    /// computes, as `--resolve-open algorithm-output` says (undefined 48):
-    /// the double itself, or a value of its parameter's type.
+    /// computes: the double itself, or a value of its parameter's type, as
+    /// `--resolve-open algorithm-output` says (undefined 48); and whether
+    /// that double is first calibrated, as the raw value of the
+    /// parameter, as `--resolve-open algorithm-output-value` says
+    /// (undefined 100).
     ///
     /// # Arguments
     ///
@@ -1443,7 +1446,9 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// What the output becomes.
+    /// What the output becomes, and the calibrator, not yet bound to the
+    /// packet's values, that the double goes through first, if any, with
+    /// the name of the type that has it.
     ///
     /// # Errors
     ///
@@ -1451,13 +1456,16 @@ impl Compiler<'_> {
     /// isn't of a float type; under `typed` for one of a type no number
     /// becomes, for an integer or enumeration under
     /// `calibrated-rounding:reject`, and for an integer whose range a 128-bit
-    /// integer doesn't hold. Invalid or Unsupported, for a type that doesn't
-    /// compile.
-    pub fn output_form(&mut self, pkey: &Key, where_: &str) -> Result<OutForm> {
+    /// integer doesn't hold; under `algorithm-output-value:reject` for one
+    /// whose raw and engineering values differ, and under its
+    /// `engineering` for an enumeration. Invalid or Unsupported, for a type
+    /// that doesn't compile.
+    pub fn output_form(
+        &mut self,
+        pkey: &Key,
+        where_: &str,
+    ) -> Result<(OutForm, Option<(Calibrator, String)>)> {
         let reading = self.resolve.get("algorithm-output");
-        if reading == "double" {
-            return Ok(OutForm::Double);
-        }
         let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
             &p.parameter_type_ref,
@@ -1467,8 +1475,24 @@ impl Compiler<'_> {
         )?;
         let t = self.inherited(&tkey, TypeTable::Param, &[])?;
         let kind = t.kind();
-        if kind == "FloatParameterType" {
-            return Ok(OutForm::Double);
+        // Only an integer or float type has a calibrator an output's
+        // double goes through.
+        let calibrated =
+            match t.data_encoding() {
+                Some(EncRef::Int(e)) => {
+                    e.default_calibrator.is_some()
+                        || e.context_calibrator_list.is_some()
+                }
+                Some(EncRef::Float(e)) => {
+                    e.default_calibrator.is_some()
+                        || e.context_calibrator_list.is_some()
+                }
+                _ => false,
+            } && matches!(kind, "IntegerParameterType" | "FloatParameterType");
+        if reading == "double" || kind == "FloatParameterType" {
+            let cal =
+                self.output_value(calibrated, false, &tkey, pkey, where_)?;
+            return Ok((OutForm::Double, cal));
         }
         let what = match kind {
             "IntegerParameterType" => "an integer",
@@ -1498,7 +1522,7 @@ impl Compiler<'_> {
             );
         }
         match kind {
-            "BooleanParameterType" => return Ok(OutForm::Bool),
+            "BooleanParameterType" => return Ok((OutForm::Bool, None)),
             "IntegerParameterType" | "EnumeratedParameterType" => {}
             _ => {
                 return unsupported(format!(
@@ -1511,6 +1535,14 @@ impl Compiler<'_> {
                 ))
             }
         }
+        let is_enum = kind == "EnumeratedParameterType";
+        let cal = self.output_value(
+            calibrated || is_enum,
+            is_enum,
+            &tkey,
+            pkey,
+            where_,
+        )?;
         if self.resolve.is("calibrated-rounding", "reject") {
             return rejected(
                 "calibrated-rounding",
@@ -1531,7 +1563,7 @@ impl Compiler<'_> {
         if kind == "EnumeratedParameterType" {
             let tw = format!("type {}", qname(&tkey));
             let labels = self.enum_labels(&t, &tw)?;
-            return Ok(OutForm::Enum { labels, rounding });
+            return Ok((OutForm::Enum { labels, rounding }, None));
         }
         let (lo, hi) = self.output_range(&t, &tkey)?;
         if lo.to_i128().is_none() || hi.to_i128().is_none() {
@@ -1544,11 +1576,89 @@ impl Compiler<'_> {
                  \x01--resolve-open algorithm-output:double"
             ));
         }
-        Ok(OutForm::Int {
-            lo: f64_at_least(&lo),
-            hi: f64_at_most(&hi),
-            rounding,
-        })
+        Ok((
+            OutForm::Int {
+                lo: f64_at_least(&lo),
+                hi: f64_at_most(&hi),
+                rounding,
+            },
+            cal,
+        ))
+    }
+
+    /// Says whether the double an algorithm computes is its output
+    /// parameter's raw or its engineering value, as `--resolve-open
+    /// algorithm-output-value` says (undefined 100), where the two differ:
+    /// under `engineering` it is the output's value as it is, and under
+    /// `raw` the parameter type's calibrator gives that value of it.
+    ///
+    /// # Arguments
+    ///
+    /// * `differs` - Whether the parameter's raw and engineering values
+    ///               differ: its type has a calibrator, or is an
+    ///               enumeration made a value of its type.
+    /// * `is_enum` - Whether it is such an enumeration, whose engineering
+    ///               value is a label, which no number is.
+    /// * `tkey`    - The parameter type's key.
+    /// * `pkey`    - The parameter's key.
+    /// * `where_`  - What the algorithm is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The type's calibrator, not yet bound to the packet's values, and
+    /// the type's name, under `raw` where the type has one; `None`
+    /// otherwise.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject` where the values differ, and under
+    /// `engineering` for an enumeration; what compiling the type gives.
+    fn output_value(
+        &mut self,
+        differs: bool,
+        is_enum: bool,
+        tkey: &Key,
+        pkey: &Key,
+        where_: &str,
+    ) -> Result<Option<(Calibrator, String)>> {
+        if !differs {
+            return Ok(None);
+        }
+        let out = format!(
+            "its output parameter {} is of type {}, {}",
+            qname(pkey),
+            qname(tkey),
+            if is_enum {
+                "an enumeration, whose raw value is an integer and whose \
+                 engineering value is a label"
+            } else {
+                "whose calibrator makes its raw value an engineering value \
+                 that differs from it"
+            }
+        );
+        match self.resolve.get("algorithm-output-value") {
+            "reject" => rejected(
+                "algorithm-output-value",
+                where_,
+                &format!(
+                    "{out}, and XTCE doesn't say whether the value an \
+                     algorithm computes is the raw or the engineering value \
+                     of its output parameter (undefined 100)"
+                ),
+            ),
+            "engineering" if is_enum => unsupported(format!(
+                "{where_}: {out}; --resolve-open \
+                 algorithm-output-value:engineering takes the value an \
+                 algorithm computes as the engineering value, and no number \
+                 is a label: take it as the raw value, which a label lists, \
+                 with algorithm-output-value:raw"
+            )),
+            "raw" if !is_enum => {
+                let vt = self.vtype(tkey, TypeTable::Param)?;
+                Ok(vt.calibrator.clone().map(|c| (c, qname(tkey))))
+            }
+            _ => Ok(None),
+        }
     }
 
     /// Gives the integers an algorithm's output of an integer type may be,

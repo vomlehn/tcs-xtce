@@ -160,17 +160,20 @@ fn output_py<'py>(
         D::Failed(e) => {
             let why = match e {
                 E::InvalidValue => {
-                    "is one that no label of its output parameter's \
+                    ", rounded, is one that no label of its output parameter's \
                      enumeration lists"
                 }
+                E::Calibration => {
+                    " is one its output parameter type's calibrator gives \
+                     no value for"
+                }
                 _ => {
-                    "is outside the range of its output parameter's integer \
-                      type"
+                    ", rounded, is outside the range of its output parameter's \
+                     integer type"
                 }
             };
             let m = format!(
-                "algorithm output {name}: the algorithm's value, rounded, \
-                 {why} ({})",
+                "algorithm output {name}: the algorithm's value{why} ({})",
                 e.kind()
             );
             PacketError::new_err(m).value(py).clone().into_any()

@@ -496,10 +496,10 @@ enum {
 	 * they give where they overlap, or in the values of a parameter
 	 * they both hold. */
 	XTCE_PK_BAD_OVERLAY = 20,
-	/* When encoding, a field has a value, but an include condition
-	 * doesn't hold, so its entry is left out of the packet and the
-	 * value would be lost (--resolve-open
-	 * excluded-value:runtime-error). */
+	/* When encoding, a field has a value, but it is left out of the
+	 * packet, as an include condition doesn't hold or another
+	 * alternative was chosen, and the value would be lost
+	 * (--resolve-open excluded-value:runtime-error). */
 	XTCE_PK_EXCLUDED = 21,
 };
 
@@ -509,8 +509,8 @@ typedef struct xtce_pk_error {
 	int code;
 	/* The field or container involved, a string constant. */
 	const char* field;
-	/* The criterion of a Mismatch or the condition of an Excluded, a
-	 * string constant. */
+	/* The criterion of a Mismatch or why an Excluded's field is left
+	 * out, a string constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -537,8 +537,8 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param e       The error to fill in, or NULL to record nothing.
  * @param code    The XTCE_PK_* error code.
  * @param field   The field or container involved, a string constant.
- * @param detail  The criterion of a Mismatch or the condition of an
- *                Excluded, a string constant, or NULL.
+ * @param detail  The criterion of a Mismatch or why an Excluded's
+ *                field is left out, a string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		 const char* detail);
@@ -3687,7 +3687,9 @@ typedef struct xtce_pk_output {
 	const char* label;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it. */
+	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * when the calibrator it goes through under --resolve-open
+	 * algorithm-output-value:raw gives no value. */
 	int error;
 } xtce_pk_output;
 
@@ -3754,6 +3756,14 @@ void xtce_pk_output_enum(xtce_pk_output* o, int mode,
  *
  * @param o  The output. */
 void xtce_pk_output_bool(xtce_pk_output* o);
+
+/** Makes an output whose double the calibrator it goes through under
+ * --resolve-open algorithm-output-value:raw (undefined 100) gave no value
+ * for one that failed: `error` XTCE_PK_CALIBRATION and `present` false.
+ *
+ * @param o     The output.
+ * @param form  What it would have been, an XTCE_PK_OUTPUT_*. */
+void xtce_pk_output_uncalibrated(xtce_pk_output* o, int form);
 
 /* Outputs the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -12451,8 +12461,11 @@ typedef struct xtce_dyn_result {
 	 * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
 	 * the other slot named, as its xtce_dyn_slot's `index`
 	 * (COPIES), the criterion, as the mission numbers names
-	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), or the
-	 * type's or encoding's sizeInBits (SET_RANGE). */
+	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), the
+	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
+	 * is left out, as the mission numbers names (PACKET with
+	 * XTCE_PK_EXCLUDED; SIZE_MAX for none, and for the other PACKET
+	 * errors). */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -15698,7 +15711,9 @@ typedef struct xtce_dyn_output {
 	size_t label_len;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it. */
+	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * when the calibrator it goes through under --resolve-open
+	 * algorithm-output-value:raw gives no value. */
 	int error;
 } xtce_dyn_output;
 

@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 180] = [
+pub const ISSUES: [Issue; 182] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -164,6 +164,17 @@ pub const ISSUES: [Issue; 180] = [
         "algorithm-output",
         &["reject", "double", "typed"],
         &["double"],
+    ),
+    // Whether the value an algorithm computes is its output parameter's
+    // raw or engineering value, where the two differ: a calibrated
+    // integer or float, or, under algorithm-output:typed, an enumeration
+    // (undefined 100). Refused; the engineering value, as tcs-xtce 0
+    // gave it, an enumeration then refused, as no number is a label; or
+    // the raw value, its calibrator giving the engineering value.
+    was(
+        "algorithm-output-value",
+        &["reject", "engineering", "raw"],
+        &["engineering"],
     ),
     issue("algorithm-scope", &["reject", "mission", "space-system"]),
     issue("alias-refs", &["reject", "namespace"]),
@@ -406,6 +417,11 @@ pub const ISSUES: [Issue; 180] = [
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // Which bits of a container its ContainerSegmentRefEntry segments
+    // hold when they add up to more than the container (ambiguous 20):
+    // refused, the only resolution until it is decided how many bits of
+    // the packet the segment left short takes.
+    issue("container-segment-bits", &["reject"]),
     // Which of an alarm's contexts gives its level (contradictory 82):
     // refused where the readings may differ; the first whose criteria
     // hold, as tcs-xtce 0 read it; the most severe of all that hold; or
@@ -2008,7 +2024,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 86] = [
+    const OLD_DEFAULTS: [(&str, &str); 87] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2019,6 +2035,7 @@ mod tests {
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
+        ("algorithm-output-value", "engineering"),
         ("argument-calibrated", "as-parameter"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
