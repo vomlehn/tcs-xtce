@@ -207,10 +207,31 @@ AO       := tests/mission/algorithm-output.xtce
 # Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34),
 # and its booleans true or false (ambiguous 22).
 AO_RES   := algorithm-output:typed,valid-range:runtime-error
-AO_RES   := $(AO_RES),boolean-value:boolean
+AO_RES   := $(AO_RES),boolean-value:boolean,algorithm-output-value:raw
 AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
             rust/tests/mission/algorithm_output_half_away.rs \
             rust/tests/mission/algorithm_output_half_even.rs
+# A mission whose algorithms' outputs are of types whose raw and
+# engineering values differ: a calibrated integer, calibrated floats and an
+# enumeration (undefined 100). Its Rust is generated with --resolve-open
+# algorithm-output-value:raw under algorithm-output:typed and
+# algorithm-output:double, and with algorithm-output-value:engineering
+# under algorithm-output:double, for rust/tests/algorithm_output_value.rs
+# to run, and its C the same three ways, for
+# cpp/tests/algorithm_output_value_test.c; the Rust test generates its
+# Python itself.
+AOV      := tests/mission/algorithm-output-value.xtce
+AOV_RES  := calibrated-rounding:half-away
+AOV_TYPED  := algorithm-output:typed
+AOV_DOUBLE := algorithm-output:double
+AOV_RAW  := algorithm-output-value:raw
+AOV_ENG  := algorithm-output-value:engineering
+AOV_GEN  := rust/tests/mission/algorithm_output_value_typed_raw.rs \
+            rust/tests/mission/algorithm_output_value_double_raw.rs \
+            rust/tests/mission/algorithm_output_value_double_eng.rs \
+            cpp/tests/mission/algorithm_output_value_typed_raw.h \
+            cpp/tests/mission/algorithm_output_value_double_raw.h \
+            cpp/tests/mission/algorithm_output_value_double_eng.h
 # The Green Book's pattern with dynamic secondary header matching, read
 # with --resolve-open dynamic-match:overlay and derived-match:first. Its
 # C and Python are generated in rust/tests/dynamic_overlay.rs.
@@ -230,6 +251,12 @@ SPAN_TOOL := $(TCS_XTCE) $(SPAN) --source-name $(SPAN)
 SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
              rust/tests/mission/check_span_to_field.rs \
              cpp/tests/mission/check_span.h $(SPAN_TO)
+# Float types held as their written sizeInBits asks, under --resolve-open
+# float-type-size:type-size (ambiguous 25), and a float field wider than a
+# double, for cpp/tests/float_type_size_test.c; rust/tests/resolve_open.rs
+# tests the reading in the Rust and Python.
+FTS      := tests/mission/float-type-size.xtce
+FTS_GEN  := cpp/tests/mission/float_type_size.h
 # Calibrated integer types narrower than their fields, for decoding's check
 # that a calibrated value fits its type's own sizeInBits and signed. Its
 # Rust and C are generated with calibrated-rounding:half-away and
@@ -239,6 +266,16 @@ SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
 TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
+# Float types held in unsigned integer encodings through a calibrator, for
+# encoding's check that a raw value which rounds below 0 is out of range
+# under calibrated-rounding:half-up as under the others. Its Rust and C are
+# generated with calibrated-rounding:half-up, for rust/tests/negative_raw.rs
+# and cpp/tests/negative_raw_test.c; the Rust test generates its Python
+# itself.
+NR       := tests/mission/negative-raw.xtce
+NR_RES   := calibrated-rounding:half-up
+NR_GEN   := rust/tests/mission/negative_raw.rs \
+            cpp/tests/mission/negative_raw.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -264,8 +301,8 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN)
+          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
+          $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -371,6 +408,26 @@ $(AO_GEN) &: $(AO) $(TCS_XTCE)
 		--resolve-open $(AO_RES),calibrated-rounding:half-even
 	@touch $(AO_GEN)
 
+$(AOV_GEN) &: $(AOV) $(TCS_XTCE)
+	for lang in rust c; do \
+		ext=rs; dir=rust/tests/mission; \
+		if [ $$lang = c ]; then ext=h; dir=cpp/tests/mission; fi; \
+		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+			$$dir/algorithm_output_value_typed_raw.$$ext \
+			--lang $$lang \
+			--resolve-open $(AOV_RES),$(AOV_TYPED),$(AOV_RAW) && \
+		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+			$$dir/algorithm_output_value_double_raw.$$ext \
+			--lang $$lang \
+			--resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_RAW) && \
+		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
+			$$dir/algorithm_output_value_double_eng.$$ext \
+			--lang $$lang \
+			--resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_ENG) || \
+		exit 1; \
+	done
+	@touch $(AOV_GEN)
+
 $(OVER_GEN): $(OVER) $(TCS_XTCE)
 	$(TCS_XTCE) $(OVER) --source-name $(OVER) $@ --lang rust \
 		--resolve-open $(OVER_RES)
@@ -394,19 +451,32 @@ $(TW_GEN) &: $(TW) $(TCS_XTCE)
 		--lang c --resolve-open $(TW_RES)
 	@touch $(TW_GEN)
 
+$(NR_GEN) &: $(NR) $(TCS_XTCE)
+	$(TCS_XTCE) $(NR) --source-name $(NR) \
+		rust/tests/mission/negative_raw.rs --lang rust \
+		--resolve-open $(NR_RES)
+	$(TCS_XTCE) $(NR) --source-name $(NR) cpp/tests/mission/negative_raw.h \
+		--lang c --resolve-open $(NR_RES)
+	@touch $(NR_GEN)
+
+$(FTS_GEN): $(FTS) $(TCS_XTCE)
+	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
+		--resolve-open float-type-size:type-size
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(OVER_GEN) $(SPAN_GEN) $(TW_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
+     $(FTS_GEN) $(AOV_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -600,6 +670,7 @@ built-wheel:
 
 .PHONY: test-editor
 test-editor: $(EDITOR_XSD) $(RUST_GEN) $(RT_NATIVE)
+	cd rust && $(CARGO) test --release -p tcs-xtce-schema
 	cd editor && $(CARGO) test --release
 
 .PHONY: editor-check
@@ -848,8 +919,8 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) pyalign
+           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
+           $(SPAN_GEN) $(TW_GEN) $(NR_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
@@ -1080,7 +1151,8 @@ DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
            docs/design.html docs/tcs-xtce-design.html \
            docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg \
            docs/xtce-issues.html docs/xtce-implementation-issues.html \
-           docs/xtce-extensions.html docs/getting-started.html \
+           docs/xtce-extensions.html docs/xtce-version-differences.html \
+           docs/getting-started.html \
            docs/troubleshooting.html
 # The editor manual's screenshots, which it finds in shots/ beside it.
 SHOTS   := $(wildcard docs/shots/*.png)

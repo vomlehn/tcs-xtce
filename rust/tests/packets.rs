@@ -308,14 +308,26 @@ fn include_condition() {
         got,
         PacketError::Excluded {
             field: "CoarseTime",
-            condition: "/Demo/SecHdrFlag == true"
+            condition: "its include condition /Demo/SecHdrFlag == true \
+                        doesn't hold"
         }
     );
     let msg = got.to_string();
-    assert!(msg.contains("excluded-value:ignore"), "{msg}");
+    // Generated code names the tcs-xtce option it was made with.
+    assert!(
+        msg.contains("--resolve-open excluded-value:ignore"),
+        "{msg}"
+    );
+    assert!(!msg.contains(['\u{1}', '\u{2}']), "{msg:?}");
     ev.coarse_time = None;
     let got = ev.to_bytes().unwrap_err();
-    assert_eq!(got.names(), ("FineTime", "/Demo/SecHdrFlag == true"));
+    assert_eq!(
+        got.names(),
+        (
+            "FineTime",
+            "its include condition /Demo/SecHdrFlag == true doesn't hold"
+        )
+    );
     ev.fine_time = None;
     let short = ev.to_bytes().unwrap();
     assert_eq!(short.len() + 6, back.to_bytes().unwrap().len());
@@ -1017,4 +1029,40 @@ fn alarms_on_raw_values_read_what_decoding_kept() {
     let valid = made.validity();
     assert_eq!(valid.as_slice()[0].valid, None);
     assert_eq!(p.validity().as_slice()[0].valid, Some(true));
+}
+
+#[test]
+fn indirect_entry_not_chosen() {
+    // DwellSel chooses DwellTemp, which is written; a value given for
+    // DwellVolt, which it didn't choose, would be lost, which
+    // --resolve-open excluded-value:runtime-error, the default, refuses
+    // (undefined 97). DwellTemp2 and DwellVolt2 are the second entry's,
+    // fields of their own.
+    let mut d = Dwell {
+        dwell_sel: DwellSelType::DWELL_TEMP,
+        dwell_temp: Some(-5),
+        dwell_alias_sel: DwellAliasSelType::V1,
+        dwell_volt2: Some(3),
+        dwell_end: 9,
+        ..Default::default()
+    };
+    let back = Dwell::decode(&d.to_bytes().unwrap()).unwrap();
+    assert_eq!((back.dwell_temp, back.dwell_volt2), (Some(-5), Some(3)));
+    d.dwell_volt = Some(7);
+    let got = d.to_bytes().unwrap_err();
+    assert_eq!(
+        got,
+        PacketError::Excluded {
+            field: "DwellVolt",
+            condition: "/Demo/DwellSel == DwellTemp chose parameter \
+                        /Demo/DwellTemp for the IndirectParameterRefEntry \
+                        that could hold it"
+        }
+    );
+    let msg = got.to_string();
+    assert!(msg.starts_with("DwellVolt has a value"), "{msg}");
+    assert!(msg.contains("excluded-value:ignore"), "{msg}");
+    d.dwell_volt = None;
+    d.dwell_temp2 = Some(1);
+    assert_eq!(d.to_bytes().unwrap_err().names().0, "DwellTemp");
 }

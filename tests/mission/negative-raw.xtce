@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Float types held in unsigned integer encodings through a calibrator,
+     for encoding's check that a raw value which rounds below 0 is out of
+     range, never written as 0, under calibrated-rounding:half-up as under
+     every other rounding. The Makefile generates its Rust and C with
+     calibrated-rounding:half-up;
+     rust/tests/negative_raw.rs tests the Rust, generates its Python and
+     reads it into the run-time codec itself, and
+     cpp/tests/negative_raw_test.c tests the C.
+
+     Container P holds V16, volts, a 16-bit unsigned raw value of counts,
+     each 0.01 V: -0.3 V is raw -30, out of range; -0.003 V is raw -0.3,
+     which rounds half up to 0 and is written as 0; -0.006 V is raw -0.6,
+     which rounds half up to -1, out of range.
+
+     Container Q holds V128, the same in a 128-bit unsigned raw value. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Neg">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <FloatParameterType name="Volts16">
+        <IntegerDataEncoding sizeInBits="16" encoding="unsigned">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.01" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="Volts128">
+        <IntegerDataEncoding sizeInBits="128" encoding="unsigned">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.01" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="V16" parameterTypeRef="Volts16"/>
+      <Parameter name="V128" parameterTypeRef="Volts128"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="V16"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Q">
+        <EntryList>
+          <ParameterRefEntry parameterRef="V128"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

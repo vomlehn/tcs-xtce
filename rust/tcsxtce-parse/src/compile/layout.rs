@@ -1577,7 +1577,7 @@ impl super::Compiler<'_> {
         if let Some(b) = b {
             return unsupported(if yamcs {
                 format!(
-                    "{where_}: under --match-implementation \
+                    "{where_}: under \x02--match-implementation \
                      partial-byte-order:yamcs, {a} and {b} may share an \
                      octet, laid out from opposite ends of it (little-endian \
                      values from its least significant bit, as Yamcs lays \
@@ -1591,8 +1591,8 @@ impl super::Compiler<'_> {
             } else {
                 format!(
                     "{where_}: {a} and {b} may share an octet, but \
-                     --resolve-open partial-byte-order:lsb-first-fill fills \
-                     each octet from its least significant bit, while \
+                     \x02--resolve-open partial-byte-order:lsb-first-fill \
+                     fills each octet from its least significant bit, while \
                      anything else is placed from the octet's most \
                      significant bit, so either may overwrite the other's \
                      bits; such values may share octets only with each \
@@ -1609,13 +1609,13 @@ impl super::Compiler<'_> {
         };
         let (how, fix) = if yamcs {
             (
-                "under --match-implementation partial-byte-order:yamcs \
+                "under \x02--match-implementation partial-byte-order:yamcs \
                  little-endian values fill",
                 "leave the departure off",
             )
         } else {
             (
-                "--resolve-open partial-byte-order:lsb-first-fill fills",
+                "\x02--resolve-open partial-byte-order:lsb-first-fill fills",
                 "partial-byte-order another reading",
             )
         };
@@ -1718,7 +1718,7 @@ pub fn check_rest_last(
     fn follows(name: &str, where_: &str) -> Result<Option<String>> {
         invalid(format!(
             "{where_}: {name} is binary data of size -1, which \
-             --resolve-open negative-size:rest-of-packet reads as the rest \
+             \x02--resolve-open negative-size:rest-of-packet reads as the rest \
              of the packet, but an entry follows it: make it the packet's \
              last entry, or give it a size"
         ))

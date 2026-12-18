@@ -2178,8 +2178,13 @@ impl<'m> CEmitter<'m> {
     fn declare_consts(&mut self) {
         let p = self.cx.p;
         let mut strings: Vec<(String, Arc<VType>)> = Vec::new();
-        let mut cals: Vec<(String, &Calibrator, Arc<VType>)> = Vec::new();
+        // Each table's name, calibrator, and the type or value it is of.
+        let mut cals: Vec<(String, &Calibrator, String)> = Vec::new();
         let vts = self.vtypes.clone();
+        // Each calibrator, and the type or value it is of: the types', and
+        // those algorithms' outputs go through under --resolve-open
+        // algorithm-output-value:raw (undefined 100).
+        let mut found: Vec<(&Calibrator, String)> = Vec::new();
         for vt in &vts {
             if let Encoding::String(_) = &vt.enc {
                 let name =
@@ -2188,25 +2193,35 @@ impl<'m> CEmitter<'m> {
                 strings.push((name, vt.clone()));
             }
             for cal in leaf_calibrators(vt.calibrator.as_ref()) {
-                if self.tables.iter().any(|t| t.addr == addr(cal)) {
-                    continue;
-                }
-                let name =
-                    format!("{p}k{}", self.strings.len() + self.tables.len());
-                self.tables.push(Table {
-                    addr: addr(cal),
-                    name: name.clone(),
-                    count: 0,
-                    orders: None,
-                });
-                cals.push((name, cal, vt.clone()));
+                found.push((cal, vt.key.clone()));
             }
+        }
+        let recs = self.cx.recs;
+        let nodes = self.cx.m.nodes.iter().map(|n| n.get(recs));
+        for alg in nodes.flat_map(|n| n.algorithms.iter()) {
+            for cal in leaf_calibrators(alg.cal.as_ref()) {
+                found.push((cal, alg.key.clone()));
+            }
+        }
+        for (cal, key) in found {
+            if self.tables.iter().any(|t| t.addr == addr(cal)) {
+                continue;
+            }
+            let name =
+                format!("{p}k{}", self.strings.len() + self.tables.len());
+            self.tables.push(Table {
+                addr: addr(cal),
+                name: name.clone(),
+                count: 0,
+                orders: None,
+            });
+            cals.push((name, cal, key));
         }
         if strings.is_empty() && cals.is_empty() {
             return;
         }
         self.blank();
-        for (name, cal, vt) in &cals {
+        for (name, cal, key) in &cals {
             let k = self
                 .tables
                 .iter()
@@ -2226,7 +2241,7 @@ impl<'m> CEmitter<'m> {
                              /* {} */",
                             poly.terms.len(),
                             terms.join(", "),
-                            vt.key
+                            key
                         ),
                         0,
                     );
@@ -2244,7 +2259,7 @@ impl<'m> CEmitter<'m> {
                              /* {} */",
                             s.points.len(),
                             pts.join(", "),
-                            vt.key
+                            key
                         ),
                         0,
                     );
@@ -3024,7 +3039,38 @@ impl<'m> CEmitter<'m> {
         } else {
             self.read_bytes(vt, dst, f, depth, r);
         }
+        if vt.single {
+            self.single(dst, "r->err", f, depth);
+        }
         self.refuse(vt, dst, "r->err", f, false, depth);
+    }
+
+    /// Writes the statements holding a float value at single precision, as
+    /// `--resolve-open float-type-size:type-size` reads a written
+    /// sizeInBits of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE
+    /// 754 value, ties to even, and refused with OutOfRange if it is finite
+    /// and beyond that format's range (see `common::single`).
+    ///
+    /// # Arguments
+    ///
+    /// * `x`     - The value, a double lvalue, rounded in place.
+    /// * `err`   - The expression for where the error goes.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn single(&mut self, x: &str, err: &str, f: &str, depth: usize) {
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_float_fit({x}, 32, {f}, {err}, &{x}));"
+            ),
+            depth,
+        );
+        self.line(
+            &format!(
+                "{x} = xtce_pk_float_from_raw(xtce_pk_float_to_raw({x}, 32), \
+                 32);"
+            ),
+            depth,
+        );
     }
 
     /// Writes the statement refusing a value its type doesn't allow, as
@@ -4121,6 +4167,41 @@ impl<'m> CEmitter<'m> {
     ///             count.
     /// * `fixed` - The value when `x` is its literal, else `None`.
     fn write_value(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+        fixed: Option<&Lit>,
+    ) {
+        if vt.single {
+            // Rounded to single precision first, and checked and written
+            // so.
+            self.line("{", depth);
+            self.line(&format!("double single = {x};"), depth + 1);
+            self.single("single", "w->err", f, depth + 1);
+            self.write_held(vt, "single", f, depth + 1, r, fixed);
+            self.line("}", depth);
+            return;
+        }
+        self.write_held(vt, x, f, depth, r, fixed);
+    }
+
+    /// Writes `write_value`'s statements, for a value already held as its
+    /// type holds it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value: a field access, a local,
+    ///             or the literal of `fixed`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    /// * `fixed` - The value when `x` is its literal, else `None`.
+    fn write_held(
         &mut self,
         vt: &VType,
         x: &str,
@@ -6850,15 +6931,16 @@ impl<'m> CEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `alg` - The algorithm's output.
-    /// * `i`   - Its place in `out`.
-    fn derive(&mut self, alg: &Algorithm, i: usize) {
+    /// * `alg`   - The algorithm's output.
+    /// * `i`     - Its place in `out`.
+    /// * `depth` - The indentation level.
+    fn derive(&mut self, alg: &Algorithm, i: usize, depth: usize) {
         let mode = |r: &tcsxtce_parse::packet::Rounding| {
             rounding_name(Rounding::of(*r))
         };
         match &alg.form {
             OutForm::Double => {
-                self.line(&format!("xtce_pk_output_float(&out[{i}]);"), 1)
+                self.line(&format!("xtce_pk_output_float(&out[{i}]);"), depth)
             }
             OutForm::Int { lo, hi, rounding } => self.line(
                 &format!(
@@ -6867,11 +6949,11 @@ impl<'m> CEmitter<'m> {
                     flt(*hi),
                     mode(rounding)
                 ),
-                1,
+                depth,
             ),
             OutForm::Enum { labels, rounding } => {
-                self.line("{", 1);
-                self.line("static const xtce_pk_label labels[] = {", 2);
+                self.line("{", depth);
+                self.line("static const xtce_pk_label labels[] = {", depth + 1);
                 for l in labels {
                     self.line(
                         &format!(
@@ -6880,28 +6962,105 @@ impl<'m> CEmitter<'m> {
                             islit(l.max_value),
                             cs(&l.label)
                         ),
-                        3,
+                        depth + 2,
                     );
                 }
                 if labels.is_empty() {
                     // C has no empty array: a label that holds no value.
-                    self.line("{1, 0, NULL},", 3);
+                    self.line("{1, 0, NULL},", depth + 2);
                 }
-                self.line("};", 2);
+                self.line("};", depth + 1);
                 self.line(
                     &format!(
                         "xtce_pk_output_enum(&out[{i}], {}, labels, {});",
                         mode(rounding),
                         labels.len().max(1)
                     ),
-                    2,
+                    depth + 1,
                 );
-                self.line("}", 1);
+                self.line("}", depth);
             }
             OutForm::Bool => {
-                self.line(&format!("xtce_pk_output_bool(&out[{i}]);"), 1)
+                self.line(&format!("xtce_pk_output_bool(&out[{i}]);"), depth)
             }
         }
+    }
+
+    /// Writes the function calibrating the double an algorithm gave,
+    /// under `--resolve-open algorithm-output-value:raw` (undefined 100),
+    /// which takes it as its output parameter's raw value: `<t>_output<i>`,
+    /// which sets `*y` to the engineering value of `x`, and returns 0, or
+    /// the XTCE_PK_* code of why the calibrator gives none.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`     - The packet's C type.
+    /// * `i`     - The output's place in `out`.
+    /// * `alg`   - The algorithm's output.
+    /// * `cal`   - Its output parameter type's calibrator, bound.
+    /// * `place` - Gives the Acc of a Local the calibrator uses.
+    fn output_cal(
+        &mut self,
+        t: &str,
+        i: usize,
+        alg: &Algorithm,
+        cal: &Calibrator,
+        place: Place<'_>,
+    ) {
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_output{i}(const {t}* p, double x, \
+                 double* y) {{"
+            ),
+            0,
+        );
+        self.line("xtce_pk_error e_ = XTCE_PK_ZERO;", 1);
+        self.line("xtce_pk_error* err = &e_;", 1);
+        self.line("(void)p;", 1);
+        self.line("(void)err;", 1);
+        let f = cs(&alg.name);
+        self.apply_cal(Some(cal), "x", "*y", &f, 1, place, "err");
+        self.line("return 0;", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the statements that make the double an algorithm gave, in
+    /// an output whose `present` and `value` are set, what the output
+    /// becomes: through `<t>_output<i>` first where it is calibrated
+    /// under `--resolve-open algorithm-output-value:raw`, and then as
+    /// [`CEmitter::derive`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`   - The packet's C type.
+    /// * `alg` - The algorithm's output.
+    /// * `i`   - Its place in `out`.
+    fn derive_output(&mut self, t: &str, alg: &Algorithm, i: usize) {
+        if alg.cal.is_none() {
+            self.derive(alg, i, 1);
+            return;
+        }
+        self.line(&format!("if (out[{i}].present &&"), 1);
+        self.line(
+            &format!(
+                "{t}_output{i}(p, out[{i}].value, &out[{i}].value) != 0) {{"
+            ),
+            3,
+        );
+        let form = match alg.form {
+            OutForm::Double => "XTCE_PK_OUTPUT_FLOAT",
+            OutForm::Int { .. } => "XTCE_PK_OUTPUT_INT",
+            OutForm::Enum { .. } => "XTCE_PK_OUTPUT_ENUM",
+            OutForm::Bool => "XTCE_PK_OUTPUT_BOOL",
+        };
+        self.line(
+            &format!("xtce_pk_output_uncalibrated(&out[{i}], {form});"),
+            2,
+        );
+        self.line("} else {", 1);
+        self.derive(alg, i, 2);
+        self.line("}", 1);
     }
 
     /// Writes the definitions of a packet's _algorithms, _alarms and
@@ -6916,6 +7075,11 @@ impl<'m> CEmitter<'m> {
         let recs = cx.recs;
         let names = field_accs(cx, n);
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
+        for (i, alg) in n.algorithms.iter().enumerate() {
+            if let Some(cal) = &alg.cal {
+                self.output_cal(t, i, alg, cal, &place);
+            }
+        }
         self.blank();
         self.line(
             &format!(
@@ -6947,7 +7111,7 @@ impl<'m> CEmitter<'m> {
                     2,
                 );
                 self.line("}", 1);
-                self.derive(alg, i);
+                self.derive_output(t, alg, i);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
@@ -6973,7 +7137,7 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             }
-            self.derive(alg, i);
+            self.derive_output(t, alg, i);
         }
         self.line(&format!("return {};", n.algorithms.len()), 1);
         self.line("}", 0);
@@ -9889,9 +10053,24 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 .line(&format!("uint8_t {}[{}];", o.saved, o.bytes), at.depth);
         }
         let cond = alternative_cond(a, cx.terms(c.criteria, &place));
+        let arm = c.choice.as_ref().filter(|a| a.checked);
+        let arm = arm.filter(|_| refuses_excluded(cx.m));
+        if let Some(a) = arm.filter(|a| a.index == 0) {
+            // The alternatives taken, for the check after the last.
+            self.e.line(
+                &format!("bool {}[{}] = {{false}};", a.taken(), a.count),
+                at.depth,
+            );
+        }
         self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
+        }
+        if let Some(a) = arm {
+            self.e.line(
+                &format!("{}[{}] = true;", a.taken(), a.index),
+                at.depth + 1,
+            );
         }
         if let Some(o) = o {
             let w = cs(at.where_);
@@ -9947,6 +10126,45 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 ),
                 at.depth,
             );
+        }
+        let check =
+            c.choice.as_ref().and_then(|a| Some((a, a.check.as_ref()?)));
+        if let Some((a, k)) = check.filter(|_| refuses_excluded(cx.m)) {
+            // A value given that the group leaves out (undefined 97): why,
+            // by the first alternative taken, the last for none.
+            let (taken, why, d) = (a.taken(), a.why(), at.depth);
+            self.e.line(
+                &format!("static const char *const {why}_text[] = {{"),
+                d,
+            );
+            for r in &k.reasons {
+                self.e.line(&format!("{},", cs(r)), d + 1);
+            }
+            self.e.line("};", d);
+            let n = a.count;
+            self.e
+                .line(&format!("const char *{why} = {why}_text[{n}];"), d);
+            self.e.line(
+                &format!("for (size_t {why}_k = {n}; {why}_k-- > 0;)"),
+                d,
+            );
+            self.e.line(&format!("if ({taken}[{why}_k])"), d + 1);
+            self.e.line(&format!("{why} = {why}_text[{why}_k];"), d + 2);
+            for (lc, holding) in &k.values {
+                let acc = cx.place(self.n, lc, &self.names);
+                let p = acc.present.as_ref().expect("an optional field's flag");
+                let t: Vec<String> =
+                    holding.iter().map(|h| format!("!{taken}[{h}]")).collect();
+                self.e.line(&format!("if ({p} && {})", t.join(" && ")), d);
+                self.e.line(
+                    &format!(
+                        "return xtce_pk_fail(w->err, XTCE_PK_EXCLUDED, {}, \
+                         {why});",
+                        cs(&cx.local(lc).name)
+                    ),
+                    d + 1,
+                );
+            }
         }
     }
 

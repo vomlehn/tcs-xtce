@@ -24,6 +24,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with, as the Makefile's OVER_RES
@@ -69,7 +70,7 @@ fn middle() -> Vec<u8> {
 #[test]
 fn the_defaults_refuse_the_mission() {
     let got = match try_compile_with(&[&doc()], &Options::current("")) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with the defaults"),
     };
     assert!(got.contains("(contradictory 22)"), "{got}");
@@ -117,6 +118,45 @@ fn the_generated_rust_lays_the_matches_over_one_another() {
     // Picking the packet from the header.
     let (k, _) = HeaderKind::decode_prefix(&middle()).unwrap();
     assert!(matches!(k, HeaderKind::Middle(_)), "{k:?}");
+}
+
+#[test]
+fn the_generated_rust_refuses_a_value_left_out() {
+    // Id 5: Time1 alone is chosen, and its Seconds and Millis written. A
+    // value given for Time2's Seconds, a field of its own, or for Coarse,
+    // neither of them chosen, would be lost, which --resolve-open
+    // excluded-value:runtime-error, the default, refuses (undefined 97).
+    let data = unhex("00010500000010000209");
+    let (h, _) = Housekeeping::decode_prefix(&data).unwrap();
+    assert_eq!(h.to_bytes().unwrap(), data);
+    let bad = Housekeeping {
+        seconds2: Some(16),
+        ..h.clone()
+    };
+    let got = bad.to_bytes().unwrap_err();
+    assert_eq!(got.kind(), "Excluded");
+    assert_eq!(
+        got.names(),
+        (
+            "Seconds",
+            "container /Overlay/Time1, derived from abstract container \
+             /Overlay/SecondaryHeader, was chosen instead of the one \
+             holding it, as its restriction criteria /Overlay/Id < 100 \
+             hold"
+        )
+    );
+    let bad = Housekeeping {
+        coarse_seconds: Some(16),
+        ..h.clone()
+    };
+    assert_eq!(bad.to_bytes().unwrap_err().names().0, "CoarseSeconds");
+    // With no secondary header, none is chosen: the include condition
+    // around them refuses it first.
+    let bad = Housekeeping {
+        sec_hdr_flag: 0,
+        ..h
+    };
+    assert_eq!(bad.to_bytes().unwrap_err().kind(), "Excluded");
 }
 
 #[test]
@@ -219,6 +259,14 @@ try:
     p.to_bytes()
 except pk.PacketError as e:
     print("error", e.kind)
+# Id 60: Time2 isn't chosen, and a value given for its Seconds would be
+# lost (undefined 97).
+p.coarse_seconds = 16
+p.seconds2 = 16
+try:
+    p.to_bytes()
+except pk.PacketError as e:
+    print("error", e.kind, e.what[0], "Time1, derived" in str(e))
 "#
     );
     let code = python::emit(&generated(FLAGS), "dynamic-overlay.xtce");
@@ -228,7 +276,12 @@ except pk.PacketError as e:
     let got: Vec<&str> = out.lines().collect();
     assert_eq!(
         got,
-        ["Middle 10 16 2 16 7 None", MIDDLE, "error BadOverlay"]
+        [
+            "Middle 10 16 2 16 7 None",
+            MIDDLE,
+            "error BadOverlay",
+            "error Excluded Seconds True"
+        ]
     );
 }
 
@@ -237,6 +290,8 @@ fn the_generated_c_compiles() {
     let code = c::emit(&generated(FLAGS), "dynamic-overlay.xtce", None);
     let code = code.unwrap();
     assert!(code.contains("xtce_pk_write_overlay_open"));
+    // A value given for a container not chosen is refused (undefined 97).
+    assert!(code.contains("XTCE_PK_EXCLUDED, \"Seconds\""), "{code}");
     if have_cc() {
         assert_compiles(&code, &["c", "c++"]);
     }

@@ -14,6 +14,7 @@ use num_bigint::BigInt;
 
 use crate::dump::{Cx, Dict, Elem, Mut, Shared, ToTree, Tree};
 pub use crate::packet::TagUnit;
+use crate::setting::{Mention, Spelling};
 use crate::{shared_record, value_record};
 
 /// The path of SpaceSystem names to a definition, followed by its name.
@@ -208,7 +209,10 @@ pub struct Issue {
     /// Where it is, or `None` where that isn't known or it is about the
     /// mission as a whole.
     pub location: Option<Location>,
-    /// What is wrong, without where.
+    /// What is wrong, without where. Each setting it names, such as one
+    /// that would relax a refusal, is marked (see [`crate::setting`]):
+    /// [`Issue::message_as`] gives it as text, and [`Issue::settings`] as
+    /// structured values.
     pub message: String,
 }
 
@@ -288,14 +292,89 @@ impl Issue {
     }
 }
 
+impl Issue {
+    /// Gives the settings the issue names: the one that would relax a
+    /// refusal, such as `--allow-behaviour alarms`, or the one whose
+    /// reading in force led to it, as structured values, so that a caller
+    /// needs no text to act on them.
+    ///
+    /// # Returns
+    ///
+    /// Each setting named, in the order the message names them.
+    pub fn settings(&self) -> impl Iterator<Item = Mention<'_>> {
+        crate::setting::mentions(&self.message)
+    }
+
+    /// Gives what is wrong, without where, naming each setting in a
+    /// front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::Library`] for this crate's API.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn message_as(&self, spelling: Spelling) -> String {
+        crate::setting::render(&self.message, spelling)
+    }
+
+    /// Writes the issue as messages give it, `NAME: LINE:COLUMN:
+    /// MESSAGE`, with as much of the place as is known, naming each
+    /// setting in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::CommandLine`] for `--resolve-open`.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: Spelling) -> String {
+        self.write(Some(spelling))
+    }
+
+    /// Writes the issue as [`Issue::render`] does, but with each setting
+    /// still marked, for a message that holds this one:
+    /// [`crate::setting::render`] makes its text.
+    ///
+    /// # Returns
+    ///
+    /// The text, with its marks.
+    pub fn marked(&self) -> String {
+        self.write(None)
+    }
+
+    /// Writes the issue with as much of its place as is known.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms to name settings in, or
+    ///                `None` to leave them marked.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    fn write(&self, spelling: Option<Spelling>) -> String {
+        let message = match spelling {
+            Some(s) => self.message_as(s),
+            None => self.message.clone(),
+        };
+        match &self.location {
+            Some(l) => format!("{l}: {message}"),
+            None => message,
+        }
+    }
+}
+
 impl std::fmt::Display for Issue {
     /// Writes the issue as messages give it: `NAME: LINE:COLUMN: MESSAGE`,
-    /// with as much of the place as is known.
+    /// with as much of the place as is known, and each setting named in
+    /// this crate's terms ([`Spelling::Library`]).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.location {
-            Some(l) => write!(f, "{l}: {}", self.message),
-            None => f.write_str(&self.message),
-        }
+        f.write_str(&self.render(Spelling::Library))
     }
 }
 
@@ -313,7 +392,8 @@ pub struct Reason {
     heading: Option<String>,
     /// The issues, in the order found; one, for one alone.
     issues: Vec<Issue>,
-    /// What it says, as [`Reason::render`] writes it.
+    /// What it says, as [`Reason::render`] writes it in this crate's
+    /// terms.
     text: String,
 }
 
@@ -362,28 +442,72 @@ impl Reason {
             issues,
             text: String::new(),
         };
-        r.render();
+        r.refresh();
         r
     }
 
-    /// Writes what the reason says from its heading and issues.
-    fn render(&mut self) {
-        self.text = match &self.heading {
-            None => self
-                .issues
-                .iter()
-                .map(Issue::to_string)
-                .collect::<Vec<_>>()
-                .join("\n"),
+    /// Writes what the reason says from its heading and issues, naming
+    /// settings in this crate's terms.
+    fn refresh(&mut self) {
+        self.text = self.render(Spelling::Library);
+    }
+
+    /// Writes what the reason says, each issue on a line of its own under
+    /// any heading, naming each setting in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::CommandLine`] for `--resolve-open`.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: Spelling) -> String {
+        self.write(Some(spelling))
+    }
+
+    /// Writes what the reason says, as [`Reason::render`] does, but
+    /// with each setting still marked, for a message that holds this one:
+    /// [`crate::setting::render`] makes its text.
+    ///
+    /// # Returns
+    ///
+    /// The text, with its marks.
+    pub fn marked(&self) -> String {
+        self.write(None)
+    }
+
+    /// Writes what the reason says, each issue on a line of its own under
+    /// any heading.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms to name settings in, or
+    ///                `None` to leave them marked.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    fn write(&self, spelling: Option<Spelling>) -> String {
+        let issue = |i: &Issue| i.write(spelling);
+        let words = |t: &str| match spelling {
+            Some(s) => crate::setting::render(t, s),
+            None => t.to_string(),
+        };
+        match &self.heading {
+            None => {
+                self.issues.iter().map(issue).collect::<Vec<_>>().join("\n")
+            }
             Some(h) => {
-                let mut t = h.clone();
+                let mut t = words(h);
                 for i in &self.issues {
                     t.push_str("\n  ");
-                    t.push_str(&i.to_string());
+                    t.push_str(&issue(i));
                 }
                 t
             }
-        };
+        }
     }
 
     /// Gives what it says.
@@ -441,7 +565,7 @@ impl Reason {
             .into_iter()
             .map(|i| i.located(location.clone()))
             .collect();
-        self.render();
+        self.refresh();
         self
     }
 
@@ -457,7 +581,7 @@ impl Reason {
     pub fn prefixed(mut self, text: &str) -> Reason {
         self.issues =
             self.issues.into_iter().map(|i| i.prefixed(text)).collect();
-        self.render();
+        self.refresh();
         self
     }
 }
@@ -508,6 +632,30 @@ impl Error {
     /// Its message.
     pub fn message(&self) -> &str {
         self.reason().as_str()
+    }
+
+    /// Gives what the error says, naming each setting in a front end's
+    /// terms, as [`Reason::render`] writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: Spelling) -> String {
+        self.reason().render(spelling)
+    }
+
+    /// Gives what the error says with each setting still marked, as
+    /// [`Reason::marked`] does, for a message that holds this one.
+    ///
+    /// # Returns
+    ///
+    /// The text, with its marks.
+    pub fn marked(&self) -> String {
+        self.reason().marked()
     }
 
     /// Gives what the error says, with where each issue is.
@@ -2278,6 +2426,13 @@ pub struct VType {
     /// value is that integer, decoded and encoded unchanged. Not in the
     /// dump: the mission's resolutions say so.
     pub bool_raw: bool,
+    /// Whether it is a float whose value is held at single precision, as
+    /// `--resolve-open float-type-size:type-size` reads a written
+    /// sizeInBits of 32 (ambiguous 25): a value decoded or encoded is
+    /// rounded to the nearest 32-bit IEEE 754 value, and a finite one
+    /// beyond that format's range is refused as out of range. Not in the
+    /// dump: the mission's resolutions say so.
+    pub single: bool,
 }
 value_record!(
     VType,
@@ -2343,6 +2498,7 @@ impl VType {
             relative_time: false,
             bool_text: false,
             bool_raw: false,
+            single: false,
         }
     }
 
@@ -3516,8 +3672,105 @@ pub struct Cond {
     pub group: i64,
     /// How its group's alternatives are taken.
     pub choice: Choice,
+    /// What it stands for, for an error about a value it leaves out.
+    pub alt: Alt,
 }
-value_record!(Cond, "Cond", [criteria, items, group, choice]);
+value_record!(Cond, "Cond", [criteria, items, group, choice, alt]);
+
+/// What a Cond stands for, for an error about a value given for an entry
+/// it leaves out when encoding (`--resolve-open excluded-value`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Alt {
+    /// An entry's IncludeCondition (undefined 97).
+    #[default]
+    Entry,
+    /// One of the parameters an IndirectParameterRefEntry can hold.
+    Parameter {
+        /// The qualified name of the value that chooses it.
+        selector: String,
+        /// The parameter's qualified name.
+        parameter: String,
+    },
+    /// One of the containers derived from an abstract container that
+    /// another includes.
+    Container {
+        /// The abstract container's qualified name.
+        base: String,
+        /// The derived container's qualified name.
+        container: String,
+    },
+}
+
+impl ToTree for Alt {
+    fn tree(&self, _cx: &mut Cx<'_>) -> Tree {
+        Tree::Str(match self {
+            Alt::Entry => "entry".into(),
+            Alt::Parameter { parameter, .. } => {
+                format!("parameter {parameter}")
+            }
+            Alt::Container { container, .. } => {
+                format!("container {container}")
+            }
+        })
+    }
+}
+
+impl Cond {
+    /// Says why a value given is left out of the packet, for an error
+    /// about it, whose message puts it after `as`: for an entry's include
+    /// condition, a value inside it when the condition doesn't hold; for
+    /// an alternative of a group, a value of the others when this one is
+    /// the first taken.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The reason, which names what was chosen and by what criteria.
+    pub fn chosen_reason(&self, recs: &Records) -> String {
+        let crit = and_text(&self.criteria, recs);
+        match &self.alt {
+            Alt::Entry => format!("its include condition {crit} doesn't hold"),
+            Alt::Parameter { parameter, .. } => format!(
+                "{crit} chose parameter {parameter} for the \
+                 IndirectParameterRefEntry that could hold it"
+            ),
+            Alt::Container { base, container } if crit.is_empty() => format!(
+                "container {container}, derived from abstract container \
+                 {base}, was chosen instead of the one holding it, having no \
+                 restriction criteria"
+            ),
+            Alt::Container { base, container } => format!(
+                "container {container}, derived from abstract container \
+                 {base}, was chosen instead of the one holding it, as its \
+                 restriction criteria {crit} hold"
+            ),
+        }
+    }
+
+    /// Says why a value given for an entry of a group of alternatives is
+    /// left out of the packet when none of them is taken, as
+    /// [`Cond::chosen_reason`] does when one is.
+    ///
+    /// # Returns
+    ///
+    /// The reason, or `None` for a Cond of no such group.
+    pub fn none_reason(&self) -> Option<String> {
+        match &self.alt {
+            Alt::Entry => None,
+            Alt::Parameter { selector, .. } => Some(format!(
+                "{selector} chose none of the parameters of the \
+                 IndirectParameterRefEntry that could hold it"
+            )),
+            Alt::Container { base, .. } => Some(format!(
+                "no container derived from abstract container {base} was \
+                 chosen, as the restriction criteria of none of them hold"
+            )),
+        }
+    }
+}
 
 /// How the alternatives of a group of Conds are taken.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -3830,11 +4083,16 @@ pub struct Algorithm {
     pub index: i64,
     /// What its output becomes of the double the algorithm gives.
     pub form: OutForm,
+    /// The calibrator the double goes through before `form` makes it the
+    /// output, bound to the packet's values: its output parameter type's,
+    /// under `--resolve-open algorithm-output-value:raw`, which takes the
+    /// double as the raw value (undefined 100); `None` otherwise.
+    pub cal: Option<Calibrator>,
 }
 value_record!(
     Algorithm,
     "Algorithm",
-    [key, name, expr, hook, inputs, index, form]
+    [key, name, expr, hook, inputs, index, form, cal]
 );
 
 // --- commanding data ------------------------------------------------------
@@ -4152,7 +4410,8 @@ pub struct Node {
     pub next_container: Option<String>,
     /// The most bytes it takes.
     pub max_bytes: i64,
-    /// Why it can't be compiled, if it can't.
+    /// Why it can't be compiled, if it can't, with each setting it names
+    /// marked, as an [`Issue`]'s message holds it.
     pub error: Option<String>,
     /// Each value with an alarm, in the order their entries are given.
     pub alarms: Vec<AlarmSite>,
@@ -5189,9 +5448,14 @@ pub struct Mission {
     pub kinds: Vec<Shared<Kind>>,
     /// The roots of the trees behind `kinds`.
     pub roots: Vec<Shared<Node>>,
-    /// What was left out, and why.
+    /// What was left out, and why, each setting it names marked as
+    /// [`crate::setting`] describes: [`crate::setting::render`] gives
+    /// the text a front end shows.
     pub skipped: Vec<String>,
     /// What the documents allow that generated code can only guess at.
+    /// A setting a warning names, such as `--leap-seconds`, is marked, as
+    /// an [`Issue`]'s message holds it: [`crate::setting::render`] names
+    /// it in a front end's terms.
     pub warnings: Vec<String>,
     /// The values whose alarms depend on earlier samples.
     pub monitored: Vec<Watched>,

@@ -148,7 +148,7 @@ fn an_unsupported_error_gives_its_place() {
     let text = r#"<SpaceSystem name="Sat"
     xmlns="http://www.omg.org/spec/XTCE/20250214">
   <CommandMetaData><MetaCommandSet>
-    <MetaCommandRef>/Sat/Far/B</MetaCommandRef>
+    <MetaCommandRef>Far/B</MetaCommandRef>
   </MetaCommandSet></CommandMetaData>
   <SpaceSystem name="Far"><CommandMetaData><MetaCommandSet>
     <MetaCommand name="Noop"/>
@@ -186,9 +186,10 @@ fn a_cycle_gives_the_document_and_line_that_closes_it() {
         )
     };
     let (a, b) = (space("A", "B", 4), space("B", "A", 0));
+    // Each names the other's root by an absolute path (undefined 101).
     let e = Mission::read_from_with(
         [("a.xtce", a.as_bytes()), ("b.xtce", b.as_bytes())],
-        &Resolutions::default(),
+        &Resolutions::parse(["absolute-path:root-named"]).unwrap(),
     )
     .unwrap_err();
     assert!(matches!(e, Error::Cycle(_)), "{e:?}");
