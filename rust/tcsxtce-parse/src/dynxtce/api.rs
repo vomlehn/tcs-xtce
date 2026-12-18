@@ -3306,6 +3306,7 @@ impl Mission {
                 return Err(RunError::Packet(CodecError {
                     error: PacketError::PercentOfZero { field: "field" },
                     field: self.plan.name_id(name),
+                    detail: interp::NO_DETAIL,
                 }));
             }
         }
