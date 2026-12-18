@@ -1729,7 +1729,8 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 ``tcsxtce.packet.PacketError`` (a Python ``ValueError``). In C and C++
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
-criterion in ``detail``, or for ``Excluded``, why the field is left out.
+criterion in ``detail``, for ``Excluded``, why the field is left out, or
+for ``Undecodable``, the include condition that can't be tested.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -1824,6 +1825,12 @@ formats the message.
        102`_), or a fixed size its terminator always follows, with
        ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
        22, in C)
+   * - ``Undecodable``
+     - With ``--resolve-open forward-condition:given-value``, decoding
+       reaches an include condition that compares an argument whose entry
+       comes after it in the command, which it hasn't read yet: such a
+       command can be built but not decoded (`contradictory 79`_;
+       ``XTCE_PK_UNDECODABLE``, 23, in C)
 
 
 Canonical text
@@ -4494,7 +4501,9 @@ Alarms
      says such values are "non-normal" without saying at which level
      (`undefined 43`_); ``--resolve-open multi-range-outside`` chooses
      another. A range at ``normal`` covers its values, so they are
-     normal.
+     normal. Whether the values between the bounds of an outside range
+     are normal or in no range is read as ``--resolve-open
+     multi-range-inside`` says (`ambiguous 26`_).
    * ``EnumerationAlarmList``: the level of the value's label, else
      ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
      type's labels is an error in the documents, as XTCE asks for that
@@ -5199,6 +5208,13 @@ Initial values
    as XTCE doesn't say what fills it out, unless ``--resolve-open
    initial-binary-short:pad`` pads it with zeros at the front
    (`incomplete 2`_).
+
+   A value the application sets replaces the ``initialValue``. What a
+   packet gives a parameter with one that it leaves out, and which a
+   derived meta-command sends where its ``ArgumentAssignment`` gives
+   another value than its base's argument's ``initialValue``, are open in
+   XTCE, and refused by default (``--resolve-open absent-initial`` and
+   ``assignment-initial``, see `reading-undefined-37`_).
 
    An array's or an aggregate's ``initialValue`` is JSON, as XTCE 1.3
    gives it, such as ``[1, 2, 3]`` or ``{"First": 1, "Second": 7}``,
@@ -6849,10 +6865,18 @@ Containers and streams
     meta-command derived from it replaces.
 37. .. _reading-undefined-37:
 
-    **What an argument with no value is sent as** (`undefined 37`_).
-    tcs-xtce: a field starts with its ``initialValue``, the argument's own
-    taking precedence over its type's, as XTCE says, and is sent so until
-    the application sets it; one with no ``initialValue`` starts zero (or
+    **What an initialValue gives** (`undefined 37`_). XTCE says only
+    that an ``initialValue`` is the value a parameter or argument starts
+    with, the argument's or parameter's own taking precedence over its
+    type's. That a value the application sets replaces it is settled by
+    that, and needs no option; how a boolean ``initialValue`` written
+    ``true`` or ``1`` is read is ``boolean-values``' point
+    (`reading-ambiguous-8`_). Three points are left open, each with an
+    option of its own.
+
+    *An argument with no value* (``argument-no-value``). tcs-xtce: a
+    field starts with its ``initialValue`` and is sent so until the
+    application sets it; one with no ``initialValue`` starts zero (or
     empty) in the generated code, which sends it so (see Initial values
     under `Supported XTCE`_), a reading of tcs-xtce's own: XTCE never
     says that an argument with no value is sent, nor that a command
@@ -6865,14 +6889,13 @@ Containers and streams
     ``argument-no-value:tcsxtce-0`` and ``all:tcsxtce-0`` give the
     reading too, but there the run-time codec refuses to pack such an
     argument with ``Unset`` until it is set, as tcs-xtce 0 did. The
-    readings differ on an argument a concrete
-    meta-command sends, which the application sets, that has no
-    starting value: neither its own ``initialValue`` nor its type's
-    (for an aggregate, each member's; for an array whose count another
-    value gives, its own), and that no ``ArgumentAssignment`` or ``==``
-    criterion fixes. An array of a fixed size whose elements have no
-    starting value starts empty, which encoding refuses whatever the
-    reading, and so isn't refused.
+    readings differ on an argument a concrete meta-command sends, which
+    the application sets, that has no starting value: neither its own
+    ``initialValue`` nor its type's (for an aggregate, each member's;
+    for an array whose count another value gives, its own), and that no
+    ``ArgumentAssignment`` or ``==`` criterion fixes. An array of a fixed
+    size whose elements have no starting value starts empty, which
+    encoding refuses whatever the reading, and so isn't refused.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-no-value:reject``), with the
@@ -6883,6 +6906,59 @@ Containers and streams
     would fail for an argument the application never set. It needs a
     record, in each language, of which values were set, and isn't built
     yet.
+
+    *A parameter a packet leaves out* (``absent-initial``). XTCE doesn't
+    say what a packet gives a parameter with an ``initialValue`` that it
+    leaves out: an entry whose ``IncludeCondition`` doesn't hold, one in
+    a container included under such a condition, or an alternative an
+    indirect entry doesn't choose. tcs-xtce: the packet gives it no
+    value, as it gives any value it leaves out, so it has no alarm level
+    and the generated code's field is empty (``None`` in Rust); the
+    ``initialValue`` is only the value it starts with before anything is
+    set. The run-time codec's ``Store``, a table of current values,
+    keeps the value it had, as it does for any value a packet leaves
+    out: the one the last packet that held it gave, or its
+    ``initialValue`` if none has. The readings differ on a parameter
+    with a starting value, its own ``initialValue``, its type's, or its
+    members' or elements', in such an entry.
+
+    By default tcs-xtce refuses a container or meta-command that holds
+    such a parameter as unsupported (``--resolve-open
+    absent-initial:reject``), with those derived from it; the reading
+    above is ``absent-initial:absent``, which
+    ``absent-initial:tcsxtce-0`` and ``all:tcsxtce-0`` give too. Two more
+    readings are planned: ``initial-value``, the packet giving such a
+    parameter its ``initialValue``, and ``last-value``, the packet giving
+    it the value from the last packet that held it, or its
+    ``initialValue`` if none has. Neither is built yet: what the
+    packet's later entries read of it, what encoding does with the value
+    decoding gave, and, for ``last-value``, where the generated code
+    would keep values from one packet to the next, which it doesn't do
+    now, are still open.
+
+    *A base's initialValue against an assignment*
+    (``assignment-initial``). A meta-command derived from another may
+    give an argument of its base a value with an ``ArgumentAssignment``
+    other than the one the argument starts with, its own
+    ``initialValue`` or its type's. XTCE doesn't say whether the
+    assignment fixes the value, the ``initialValue`` being only where it
+    starts, or whether the two disagree. tcs-xtce: the assignment fixes
+    the value, which the derived meta-command sends; a value the
+    application sets for the argument must still be the assigned one.
+    tcs-xtce 0's generated code read it so; its run-time codec refused
+    to pack such a command, saying, for example, that ``/Sat/Base#K is
+    0, but /Sat/D requires K = 7``, until the application set the
+    assigned value. The readings differ only where the two values
+    differ; an assignment of the value the argument starts with is
+    taken.
+
+    By default tcs-xtce refuses such a meta-command as unsupported
+    (``--resolve-open assignment-initial:reject``), with those derived
+    from it; the reading above is
+    ``assignment-initial:assignment-wins``, which
+    ``assignment-initial:tcsxtce-0`` and ``all:tcsxtce-0`` give too, but
+    there the run-time codec refuses to pack the ``initialValue``
+    against the assignment, as tcs-xtce 0 did.
 38. .. _reading-undefined-38:
 
     **Criteria other than** ``==`` **on a command** (`undefined 38`_).
@@ -7436,7 +7512,10 @@ Alarms, algorithms and names
     (`undefined 43`_). tcs-xtce: such a value is at watch, the lowest
     level that isn't normal, as the schema says it is "non-normal";
     ``--resolve-open multi-range-outside`` chooses another level. A range
-    without a level is normal.
+    without a level is normal. The values between the bounds of a range of
+    the outside form are another issue, `ambiguous 26`_: by default a
+    document that leaves one in no range is refused naming
+    ``multi-range-inside``, not ``multi-range-outside``.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open multi-range-outside:reject``); the reading
@@ -8494,6 +8573,28 @@ Alarms, algorithms and names
     names. ``--resolve-open external-algorithms:name`` goes by the name
     alone, as the external algorithms are for other ground systems.
 
+26. .. _reading-ambiguous-26:
+
+    **Whether the middle of an outside** ``AlarmMultiRanges`` **range is
+    normal** (`ambiguous 26`_). A ``Range`` of the outside form puts in
+    alarm the values beyond its minimum and maximum; the values between
+    them are its middle. By default tcs-xtce refuses as unsupported an
+    ``AlarmMultiRanges`` with such a range whose middle holds a value the
+    type can have -- for an integer, one its encoding holds -- that no
+    other range covers (``--resolve-open multi-range-inside:reject``). A
+    range at ``normal`` over the middle settles it, and is the change to
+    make to the document.
+
+    ``multi-range-inside:normal-inside`` takes the middle as normal, as the
+    schema's note on ``rangeForm`` draws the outside form; another range
+    over part of it still raises that part to its own level.
+    ``multi-range-inside:unspecified-inside`` takes the middle as in no
+    range, which the schema calls non-normal, at the level
+    ``--resolve-open multi-range-outside`` chooses (`undefined 43`_), as
+    tcs-xtce 0 read it; ``multi-range-inside:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. Under it, ``multi-range-outside:reject``
+    refuses the document instead.
+
 Contradictory
 -------------
 
@@ -9172,6 +9273,23 @@ Containers and streams
     criteria would be tested before the derived container's entries are
     decoded, against the value each names from the last packet that held
     it, as Yamcs tests them.
+
+    A command's ``IncludeCondition`` may compare an argument whose entry
+    comes after it in the ``CommandContainer``, as one sending a
+    ``Payload`` only when a later ``Mode`` is 2 does. ``reject``, the
+    default, refuses it as unsupported, as ``decode-then-test`` does too,
+    which reads telemetry's criteria alone. ``forward-condition:given-value``
+    reads it for building the command: encoding tests the condition
+    against the value the program gives the later argument, as it gives
+    every argument before encoding starts. Decoding a received command
+    can't, as the later argument isn't read yet where the condition is, so
+    decoding such a command fails with ``Undecodable``
+    (``XTCE_PK_UNDECODABLE`` in C), in the run-time codec and in the
+    generated Rust, C and Python alike: it can be built, not decoded.
+    Only an argument whose later entry holds it whole and once is read
+    so; one whose entry is repeated or holds part of an array, one the
+    command's entries never hold, and one an included container or a
+    derived meta-command holds, stay refused under every resolution.
 
 Commands
 ~~~~~~~~
@@ -9875,6 +9993,7 @@ Alarms, algorithms and names
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
+.. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10057,6 +10176,20 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``absent-initial``
+     - ``reject``
+     - A container or meta-command holding a parameter with a starting
+       value, its own ``initialValue``, its type's, or its members' or
+       elements', in an entry the packet may leave out, such as one whose
+       ``IncludeCondition`` doesn't hold, is refused as unsupported, with
+       those derived from it (`undefined 37`_).
+   * -
+     - ``absent``
+     - A packet that leaves such a parameter out gives it no value, and no
+       alarm level; the run-time codec's ``Store`` keeps the value it had.
+       It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       tcs-xtce's own. ``initial-value`` and ``last-value`` readings are
+       planned (see `reading-undefined-37`_).
    * - ``absolute-path``
      - ``reject``
      - An absolute path that names something is refused as unsupported,
@@ -10311,6 +10444,19 @@ The issues, each with its resolutions, the default first:
      - The first dimension changes fastest, for every array of the
        mission. Source: the Green Book, 4.3.4.8.9.1 (p. 4-146), "by
        agreement".
+   * - ``assignment-initial``
+     - ``reject``
+     - A meta-command whose ``ArgumentAssignment`` gives an argument of
+       its base another value than the argument's ``initialValue``, its
+       own or its type's, is refused as unsupported, with those derived
+       from it (`undefined 37`_).
+   * -
+     - ``assignment-wins``
+     - The assignment fixes the value, which the meta-command sends; the
+       ``initialValue`` is only where the argument starts. It was the
+       default before 1.0; ``tcsxtce-0`` takes it, though the run-time
+       codec then refuses to pack the ``initialValue`` against the
+       assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.
    * - ``base-assignments``
      - ``reject``
      - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
@@ -11170,19 +11316,31 @@ The issues, each with its resolutions, the default first:
    * - ``forward-condition``
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
-       a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). For an ``IndirectParameterRefEntry`` or a
-       lookup's criteria it is the only reading, as the value isn't known
-       when the condition is. For an ``IncludeCondition`` it is the only one
-       implemented: ``history``, the parameter's value from the last packet
-       that held it, is planned (see `Not implemented`_).
+       a value the telemetry packet decodes after it, or a command's
+       ``IncludeCondition`` on an argument whose entry comes after it, is
+       refused as unsupported (`contradictory 79`_). For an
+       ``IndirectParameterRefEntry`` or a lookup's criteria it is the only
+       reading, as the value isn't known when the condition is. For a
+       telemetry ``IncludeCondition`` it is the only one implemented:
+       ``history``, the parameter's value from the last packet that held
+       it, is planned (see `Not implemented`_).
    * -
      - ``decode-then-test``
      - A derived container's ``RestrictionCriteria`` on its own entries
        are tested once those are decoded; where they don't hold, the next
        derived container is tried from the same place (`contradictory
        17`_). Source: the Green Book, 5.8.3 (p. 5-29) and its example in
-       4.3.4.9.3 (p. 4-151).
+       4.3.4.9.3 (p. 4-151). A command's ``IncludeCondition`` on a later
+       argument stays refused.
+   * -
+     - ``given-value``
+     - A command's ``IncludeCondition`` on an argument whose entry comes
+       after it in the command tests, when the command is built, the value
+       the program gives that argument; decoding such a command fails with
+       ``Undecodable``, as the argument isn't read yet (see
+       `reading-contradictory-79`_). Telemetry's conditions and criteria
+       are read as under ``reject``. Source: the Green Book's example in
+       5.8.4 (p. 5-29), whose condition compares a value that comes later.
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet
@@ -11424,6 +11582,20 @@ The issues, each with its resolutions, the default first:
      - ``truncated``
      - The result takes the sign of the dividend, as C's ``fmod`` gives
        it. Source: tcs-xtce's own, as a remainder is in C.
+   * - ``multi-range-inside``
+     - ``reject``
+     - An ``AlarmMultiRanges`` with a range of the outside form whose
+       middle, between its minimum and maximum, holds a value its type can
+       have that no other range covers is rejected (`ambiguous 26`_).
+   * -
+     - ``normal-inside``
+     - That middle is normal, where no other range raises it. Source: the
+       schema's note on ``rangeForm``.
+   * -
+     - ``unspecified-inside``
+     - That middle is in no range, at the level ``multi-range-outside``
+       chooses. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's note on ``AlarmMultiRanges``.
    * - ``multi-range-outside``
      - ``reject``
      - An ``AlarmMultiRanges`` that leaves a value its type can hold in no range

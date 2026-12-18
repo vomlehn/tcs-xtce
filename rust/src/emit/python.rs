@@ -4780,6 +4780,21 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
             self.line(&format!("{} = r.pos", o.start), at.depth);
             self.line(&format!("{} = {}", o.far, o.start), at.depth);
         }
+        if let Some(text) = &c.undecodable {
+            // A condition on an argument decoding hasn't read yet
+            // (contradictory 79): an error, and the entry, never reached,
+            // still written.
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Undecodable\", {}, {})",
+                    pstr(at.where_),
+                    pstr(text)
+                ),
+                at.depth,
+            );
+            self.line("if False:", at.depth);
+            return;
+        }
         let t: Vec<String> = Alternative::untaken(a, |f| format!("not {f}"))
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))

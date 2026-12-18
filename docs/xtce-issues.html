@@ -761,7 +761,7 @@ number leads to the issue itself.</p>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-36">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-37">37</a></td>
-<td>What an argument with no value is sent as</td>
+<td>What an initialValue gives</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-37">reading</a></td>
 </tr>
@@ -1291,6 +1291,12 @@ parameter</td>
 <td>What a float type's <tt class="docutils literal">sizeInBits</tt> means</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-26">26</a></td>
+<td>Whether the middle of an outside <tt class="docutils literal">AlarmMultiRanges</tt> range is
+normal</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -3466,11 +3472,25 @@ operator '=='&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-36">undefined 36 in the manual</a>.</p>
 </div>
-<div class="section" id="undefined-37-what-an-argument-with-no-value-is-sent-as">
-<span id="undefined-37"></span><h3>Undefined 37: What an argument with no value is sent as</h3>
-<p>An argument's <tt class="docutils literal">initialValue</tt> takes precedence over its type's, but XTCE
-never says that it is sent when the operator gives none, nor that a command
-can't be sent without one.</p>
+<div class="section" id="undefined-37-what-an-initialvalue-gives">
+<span id="undefined-37"></span><h3>Undefined 37: What an initialValue gives</h3>
+<p>An argument's or parameter's <tt class="docutils literal">initialValue</tt> takes precedence over its
+type's, and is the value it starts with, but XTCE says no more of what it
+gives:</p>
+<ul class="simple">
+<li>XTCE never says that an argument's is sent when the operator gives none,
+nor that a command can't be sent without one, nor what an argument with
+none is sent as.</li>
+<li>It doesn't say what a packet gives a parameter with one that the packet
+leaves out, such as an entry whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold: no
+value, the <tt class="docutils literal">initialValue</tt>, or the value the last packet that held it
+gave.</li>
+<li>It doesn't say which a derived meta-command sends where its
+<tt class="docutils literal">ArgumentAssignment</tt> gives an argument of its base another value than
+the argument's <tt class="docutils literal">initialValue</tt>: the assigned value, the
+<tt class="docutils literal">initialValue</tt> being only where the argument starts, or neither, the
+two disagreeing.</li>
+</ul>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.3.2.2, &quot;ArgumentList&quot;,
@@ -6539,6 +6559,45 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-17">ambiguous 17 in the manual</a>.</p>
 </div>
+<div class="section" id="ambiguous-26-whether-the-middle-of-an-outside-alarmmultiranges-range-is-normal">
+<span id="ambiguous-26"></span><h3>Ambiguous 26: Whether the middle of an outside <tt class="docutils literal">AlarmMultiRanges</tt> range is normal</h3>
+<p>A <tt class="docutils literal">Range</tt> of an <tt class="docutils literal">AlarmMultiRanges</tt> whose <tt class="docutils literal">rangeForm</tt> is
+<tt class="docutils literal">outside</tt>, the schema's default for it, puts in alarm the values below
+its minimum and above its maximum. The documents leave open what the
+values between the two are. The schema's note on <tt class="docutils literal">rangeForm</tt> describes
+the outside form as a run of levels with normal in the middle, so those
+values would be normal. Its note on <tt class="docutils literal">AlarmMultiRanges</tt> says values in
+no range are non-normal, and the outside form's range, as both that note
+and the Element Description spell it out, is only the two stretches
+beyond the bounds; so those values, where no other range covers them,
+would be in no range, and not normal, at a level <a class="reference internal" href="#undefined-43">undefined 43</a> leaves
+open. The readings differ on every such value the type can have.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">AlarmMultiRangesType</tt> (lines 5835 and 5837) and its
+<tt class="docutils literal">Range</tt> (lines 5842 and 5844): the outside form is the two stretches
+&quot;(-inf, min) or (-inf,min] and [max, +inf) or (max,+inf)&quot;, and
+&quot;Ranges within the value spectrum non-specified are non-normal&quot;;
+<tt class="docutils literal">MultiRangeType</tt> (lines 6154 and 6156), &quot;a 'barber pole'
+definition&quot;, and its <tt class="docutils literal">rangeForm</tt> (lines 6160 and 6162), <tt class="docutils literal">outside</tt>
+by default, a run of levels from severe below through normal to severe
+above.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">AlarmMultiRangesType</tt> (lines 5452 and
+5454; <tt class="docutils literal">Range</tt>, lines 5459 and 5461), without the intervals;
+<tt class="docutils literal">MultiRangeType</tt> (lines 5736 and 5738) and its <tt class="docutils literal">rangeForm</tt> (lines
+5742 and 5744), the run of levels alone.</li>
+<li>XTCE 1.1 specification and schema: not addressed; there is no
+<tt class="docutils literal">AlarmMultiRanges</tt>.</li>
+<li>660.1-G-2: 4.3.2.3.8.1, &quot;AlarmMultiRange--rangeForm&quot;, p. 4-64: for
+outside, the ranges are the stretches below the minimum and above the
+maximum, and nothing is said of the values between them; 4.3.2.3.8,
+&quot;MultiRange&quot;, p. 4-62: the most severe range gives the level.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">ambiguous 26 in the manual</a>.</p>
+</div>
 </div>
 </div>
 <div class="section" id="contradictory">
@@ -8646,13 +8705,26 @@ the schema, and &quot;the last decommutated value&quot; in the Element Descripti
 A <tt class="docutils literal">MathOperationCalibrator</tt>'s <tt class="docutils literal">ParameterInstanceRefOperand</tt> naming a
 value that comes later is not a condition but an input with no value yet
 when the calibrator runs: see <a class="reference internal" href="#undefined-85">undefined 85</a>.</p>
+<p>A command argument's entry has an <tt class="docutils literal">IncludeCondition</tt> too, of
+<tt class="docutils literal">ArgumentMatchCriteriaType</tt>, which may compare an argument whose entry
+comes after it in the <tt class="docutils literal">CommandContainer</tt>: a <tt class="docutils literal">Payload</tt> sent only when a
+later <tt class="docutils literal">Mode</tt> is 2, say. The schema doesn't forbid it, and the Element
+Description's rule against referring forward speaks of parameter
+instances, with a telemetry container as its example, and says nothing
+of arguments. A program building the command gives every argument's value
+before encoding starts, so it could test the condition against the value
+given; a ground system decoding a received command, to show or check what
+was sent, hasn't read the later argument where the condition is, and
+nothing says how it would.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 1033 and 1035): &quot;a 0
 value for count means use the current value of the parameter or the first
 value in a container&quot;; <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">IncludeCondition</tt> (line
-687).</li>
+687); <tt class="docutils literal">ArgumentSequenceEntryType</tt>'s <tt class="docutils literal">IncludeCondition</tt> (line 724), of
+<tt class="docutils literal">ArgumentMatchCriteriaType</tt> (line 1639), whose comparisons may name an
+argument through <tt class="docutils literal">ArgumentInstanceRefType</tt> (line 1547).</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 996 and
 998) and <tt class="docutils literal">IncludeCondition</tt> (line 650).</li>

@@ -6519,10 +6519,21 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("let {} = r.position();", o.start), at.depth);
             self.line(&format!("let mut {} = {};", o.far, o.start), at.depth);
         }
-        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
-            .into_iter()
-            .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
-            .collect();
+        let t: Vec<String> = match &c.undecodable {
+            // A condition on an argument decoding hasn't read yet
+            // (contradictory 79): an error, though not one the compiler
+            // sees always returns, which would leave the rest unreachable.
+            Some(text) => vec![format!(
+                "Err::<bool, PacketError>(PacketError::Undecodable {{ \
+                 container: {}, condition: {} }})?",
+                rstr(at.where_),
+                rstr(text)
+            )],
+            None => Alternative::untaken(a, |f| format!("!{f}"))
+                .into_iter()
+                .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
+                .collect(),
+        };
         self.line(&format!("if {} {{", conjunction(&t)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.line(&x, at.depth + 1);
