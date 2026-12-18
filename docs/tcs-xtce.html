@@ -2133,7 +2133,8 @@ if bytes are left over</td>
 <tt class="docutils literal">tcsxtce.packet.PacketError</tt> (a Python <tt class="docutils literal">ValueError</tt>). In C and C++
 they are the code a function returns, plus the <tt class="docutils literal">xtce_pk_error</tt> it
 fills in: <tt class="docutils literal">code</tt>, the <tt class="docutils literal">field</tt> involved and, for <tt class="docutils literal">Mismatch</tt>, the
-criterion in <tt class="docutils literal">detail</tt>, or for <tt class="docutils literal">Excluded</tt>, why the field is left out.
+criterion in <tt class="docutils literal">detail</tt>, for <tt class="docutils literal">Excluded</tt>, why the field is left out, or
+for <tt class="docutils literal">Undecodable</tt>, the include condition that can't be tested.
 Each error carries a <em>kind</em> that is the same in every language:
 <tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
@@ -2250,6 +2251,13 @@ given, where one must end it: a size a <tt class="docutils literal">DynamicValue
 102</a>), or a fixed size its terminator always follows, with
 <tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt> (<tt class="docutils literal">XTCE_PK_UNTERMINATED</tt>,
 22, in C)</td>
+</tr>
+<tr><td><tt class="docutils literal">Undecodable</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:given-value</span></tt>, decoding
+reaches an include condition that compares an argument whose entry
+comes after it in the command, which it hasn't read yet: such a
+command can be built but not decoded (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>;
+<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
 </tr>
 </tbody>
 </table>
@@ -9212,6 +9220,22 @@ planned too, though not yet implemented (see <a class="reference internal" href=
 criteria would be tested before the derived container's entries are
 decoded, against the value each names from the last packet that held
 it, as Yamcs tests them.</p>
+<p>A command's <tt class="docutils literal">IncludeCondition</tt> may compare an argument whose entry
+comes after it in the <tt class="docutils literal">CommandContainer</tt>, as one sending a
+<tt class="docutils literal">Payload</tt> only when a later <tt class="docutils literal">Mode</tt> is 2 does. <tt class="docutils literal">reject</tt>, the
+default, refuses it as unsupported, as <tt class="docutils literal"><span class="pre">decode-then-test</span></tt> does too,
+which reads telemetry's criteria alone. <tt class="docutils literal"><span class="pre">forward-condition:given-value</span></tt>
+reads it for building the command: encoding tests the condition
+against the value the program gives the later argument, as it gives
+every argument before encoding starts. Decoding a received command
+can't, as the later argument isn't read yet where the condition is, so
+decoding such a command fails with <tt class="docutils literal">Undecodable</tt>
+(<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt> in C), in the run-time codec and in the
+generated Rust, C and Python alike: it can be built, not decoded.
+Only an argument whose later entry holds it whole and once is read
+so; one whose entry is repeated or holds part of an array, one the
+command's entries never hold, and one an included container or a
+derived meta-command holds, stay refused under every resolution.</p>
 </li>
 </ol>
 </div>
@@ -11148,12 +11172,14 @@ one it hasn't is an issue (see <a class="reference internal" href="#reading-unde
 <tr><td><tt class="docutils literal"><span class="pre">forward-condition</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A criterion, <tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> on
-a value the telemetry packet decodes after it is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an <tt class="docutils literal">IndirectParameterRefEntry</tt> or a
-lookup's criteria it is the only reading, as the value isn't known
-when the condition is. For an <tt class="docutils literal">IncludeCondition</tt> it is the only one
-implemented: <tt class="docutils literal">history</tt>, the parameter's value from the last packet
-that held it, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</td>
+a value the telemetry packet decodes after it, or a command's
+<tt class="docutils literal">IncludeCondition</tt> on an argument whose entry comes after it, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> or a lookup's criteria it is the only
+reading, as the value isn't known when the condition is. For a
+telemetry <tt class="docutils literal">IncludeCondition</tt> it is the only one implemented:
+<tt class="docutils literal">history</tt>, the parameter's value from the last packet that held
+it, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">decode-then-test</span></tt></td>
@@ -11161,7 +11187,18 @@ that held it, is planned (see <a class="reference internal" href="#not-implement
 are tested once those are decoded; where they don't hold, the next
 derived container is tried from the same place (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory
 17</a>). Source: the Green Book, 5.8.3 (p. 5-29) and its example in
-4.3.4.9.3 (p. 4-151).</td>
+4.3.4.9.3 (p. 4-151). A command's <tt class="docutils literal">IncludeCondition</tt> on a later
+argument stays refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">given-value</span></tt></td>
+<td>A command's <tt class="docutils literal">IncludeCondition</tt> on an argument whose entry comes
+after it in the command tests, when the command is built, the value
+the program gives that argument; decoding such a command fails with
+<tt class="docutils literal">Undecodable</tt>, as the argument isn't read yet (see
+<a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>). Telemetry's conditions and criteria
+are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
+5.8.4 (p. 5-29), whose condition compares a value that comes later.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
