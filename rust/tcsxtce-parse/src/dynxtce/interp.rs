@@ -1034,7 +1034,11 @@ fn choose<'c>(
 ///
 /// The runtime's, if a spline doesn't cover the value; Missing, if a value
 /// a calibrator reads isn't there.
-fn apply(cal: Option<&Calibrator>, x: f64, vals: &dyn Look) -> pk::Result<f64> {
+pub(crate) fn apply(
+    cal: Option<&Calibrator>,
+    x: f64,
+    vals: &dyn Look,
+) -> pk::Result<f64> {
     Ok(match cal {
         None => x,
         Some(Calibrator::Poly(p)) => {
