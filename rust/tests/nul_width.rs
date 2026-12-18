@@ -103,7 +103,12 @@ fn strip_nul_in_utf16_and_utf32_is_refused_by_default() {
         [("nul-width.xtce", text.as_bytes())],
         &r,
     );
-    let got = m.err().expect("the run-time codec read it").to_string();
+    let Err(e) = m else {
+        panic!(
+            "the run-time codec read it, but nul-width:reject should refuse"
+        );
+    };
+    let got = e.to_string();
     assert!(got.contains("nul-width:reject rejects it"), "{got}");
     // tcs-xtce 0's fixed-string:zero took the whole character.
     let o =
