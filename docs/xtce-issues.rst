@@ -566,6 +566,10 @@ number leads to the issue itself.
      - An algorithm's output as a raw or an engineering value
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-100>`__
+   * - `101 <undefined 101_>`__
+     - The first name of an absolute path
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-101>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -713,6 +717,10 @@ number leads to the issue itself.
      - Which container a packet is when its base isn't abstract
      - Containers and streams
      - `reading <tcs-xtce.html#reading-ambiguous-24>`__
+   * - `25 <ambiguous 25_>`__
+     - What a float type's ``sizeInBits`` means
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-25>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -2955,7 +2963,9 @@ Locations:
 * XTCE 1.1 schema: the same, ``IncludeCondition`` (lines 390 and 392).
 * 660.1-G-2: not addressed; 4.3.4.8.10.4, "IncludeCondition Element",
   p. 4-149, and 5.3.4, "IncludeCondition", p. 5-8, say only that the entry
-  is included when the condition holds.
+  is included when the condition holds; 4.3.4.8.8, on the
+  ``IndirectParameterRefEntry``, and 5.5, p. 5-15, on including an
+  abstract container, say only what is included.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 34 in the manual
@@ -3518,6 +3528,14 @@ for it is not written anywhere. Nothing says whether an encoder refuses
 such a value or drops it without a word. Only a value a program gives
 relies on the point, never the document.
 
+Two other constructs leave out a value given in the same way. An
+``IndirectParameterRefEntry`` holds the one parameter its selecting value
+names, and a value given for another parameter it could hold is not
+written. A ``ContainerRefEntry`` to an abstract container holds the
+containers derived from it whose restriction criteria hold (see
+`contradictory 22`_), and a value given for an entry of one that isn't
+chosen is not written. Neither says what becomes of such a value.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
@@ -3534,7 +3552,9 @@ Locations:
 * XTCE 1.1 schema: ``IncludeCondition`` (lines 390 and 392).
 * 660.1-G-2: not addressed; 4.3.4.8.10.4, "IncludeCondition Element",
   p. 4-149, and 5.3.4, "IncludeCondition", p. 5-8, say only that the entry
-  is included when the condition holds.
+  is included when the condition holds; 4.3.4.8.8, on the
+  ``IndirectParameterRefEntry``, and 5.5, p. 5-15, on including an
+  abstract container, say only what is included.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 97 in the manual
@@ -4306,8 +4326,14 @@ including SpaceSystem then finds the parameter as though it were
 declared there, and under which name; whether it is the same parameter
 or a copy with values of its own; whether the name may be one a
 parameter declared there has; and whether a ``ParameterRef`` may name
-another. A document that relies on one reading may find another
-parameter of the same name, in an enclosing SpaceSystem, under another.
+another. It may also have no effect on names at all, the parameter
+being reachable only by its own path. A document that relies on one
+reading may find another parameter of the same name, in an enclosing
+SpaceSystem, or none, under another. The Element Description answers
+the like question for a ``MetaCommandRef``: the SpaceSystem that holds
+one "acts as if" the meta-command were in its ``MetaCommandSet``; it says
+nothing of the kind for a ``ParameterRef``, and the answer for one
+element is no more than an analogy for the other.
 
 Locations:
 
@@ -4323,7 +4349,10 @@ Locations:
 * XTCE 1.1 schema: the same, lines 2864 and 2866.
 * 660.1-G-2: 4.3.3.1, "General", p. 4-121: "A ParameterSet may also
   define a ParameterRef, which is used to import a Parameter defined in
-  another SpaceSystem into this SpaceSystem ParameterSet."
+  another SpaceSystem into this SpaceSystem ParameterSet."; by analogy
+  only, 4.4.5.4.2, "MetaCommandRef Element", p. 4-180: "The SpaceSystem
+  containing the MetaCommandRef acts as if the MetaCommand being
+  referenced is in the MetaCommandSet."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 69 in the manual
@@ -4988,6 +5017,51 @@ Locations:
 
 tcs-xtce's reading: `undefined 100 in the manual
 <tcs-xtce.html#reading-undefined-100>`__.
+
+.. _undefined 101:
+
+Undefined 101: The first name of an absolute path
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A reference may be an absolute path, one that starts with ``/``, such
+as ``/Sat/Bus/Voltage``, and XTCE says paths work "Unix-like", but
+nothing says where an absolute path starts. Its first name may be the
+name of the root SpaceSystem, the document's top element, so that
+``/Sat/Bus/Voltage`` is ``Voltage`` in ``Bus`` within the root ``Sat``;
+or ``/`` may itself stand for the root, as ``/`` is the top directory in
+a Unix file system, so that the first name is that of a SpaceSystem
+within the root, and the same path is ``Voltage`` in ``Bus`` within
+``Sat`` within the root. Every absolute path that names something under
+one reading names something else, or nothing, under the other. The
+examples in the schema's annotations are relative paths, and the
+Element Description has none that starts with ``/``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1, "The Root Object - The
+  SpaceSystem", p. 5: the '/' "is used as the SpaceSystem separator
+  (Unix and HTTP style)".
+* XTCE 1.3 schema: ``NameReferenceWithPathType`` (line 5358), its
+  annotation (line 5360): paths have "similar meaning" to file system
+  paths, with "three overall forms for name references:  absolute path,
+  relative path and just the name"; nothing on where an absolute path
+  starts.
+* XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.
+* XTCE 1.2 schema: the same, ``NameReferenceType`` (line 5011), its
+  annotation (line 5013).
+* XTCE 1.1 specification: not addressed; 7.1, p. 5, as in 1.3.
+* XTCE 1.1 schema: ``NameReferenceType`` (line 2759), its annotation
+  (line 2761): "a Unix 'like' name referencing mechanism across the
+  SpaceSystem Tree (e.g., SimpleSat/Bus/EPDS/BatteryOne/Voltage)"; no
+  absolute path.
+* 660.1-G-2: 3.3.1, "General", p. 3-2: "The path form may be relative or
+  absolute."; 3.3.3.1, "General", p. 3-3: "'/', '.', and '..' are used to
+  navigate through the hierarchy"; nothing on where an absolute path
+  starts.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 101 in the manual
+<tcs-xtce.html#reading-undefined-101>`__.
 
 Incomplete
 ==========
@@ -5818,6 +5892,62 @@ Locations:
 tcs-xtce's reading: `ambiguous 23 in the manual
 <tcs-xtce.html#reading-ambiguous-23>`__.
 
+.. _ambiguous 25:
+
+Ambiguous 25: What a float type's ``sizeInBits`` means
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``FloatParameterType`` or ``FloatArgumentType`` has a ``sizeInBits``
+of its own, 32, 64 or 128, and 32 where the document leaves it out,
+apart from its encoding's size. The schema calls it a hint about the
+size of the engineering value an implementation holds, and asks a
+tolerant one to hold every value the type can have: read so, the
+encoding, or the calibrator, decides, and the size can be passed over.
+The Element Description calls it the size the value is held in, which
+should be at least what the encoding needs: read so, the size is real.
+The readings differ wherever a written size is narrower than what the
+type may have to hold. A 32-bit type with a 64-bit float encoding keeps
+1e300 under the first, and can't hold it under the second; with a
+32-bit integer encoding it keeps every integer under the first, and
+under the second only those a 32-bit float holds exactly, up to 2 to
+the 24th; a calibrator can give a value beyond any float narrower than
+a double. The Element Description's own table gives the default 32 to
+an integer encoding of any size.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.1, "ParameterTypeSet", p. 8: a type's
+  attributes, ``sizeInBits`` among them, "provide hints on the
+  precision required to store the data", and a ground system may hold
+  values in larger formats of its own; nothing on a size narrower than
+  the encoding.
+* XTCE 1.3 schema: ``FloatDataType`` (line 3550), its ``sizeInBits``
+  (line 3584), 32 by default, annotated as an "Optional hint" about
+  "the engineering/calibrated data type to use internally", and as large
+  as every value needs in "A tolerant implementation";
+  ``ArgumentFloatDataType`` (line 3524), its ``sizeInBits`` (line 3542),
+  the same; ``FloatSizeInBitsType`` (line 4132), 32, 64 or 128.
+* XTCE 1.2 specification: 6.1.2.1, p. 8, as in 1.3.
+* XTCE 1.2 schema: the same, ``FloatDataType`` (line 3397) and its
+  ``sizeInBits`` (line 3431); ``ArgumentFloatDataType`` (line 3371) and
+  its ``sizeInBits`` (line 3389); ``FloatSizeInBitsType`` (line 3896).
+* XTCE 1.1 specification: not addressed; Figure 7.3, "ParameterTypeSet",
+  p. 8, shows the attribute and its default, 32.
+* XTCE 1.1 schema: ``FloatDataType`` (line 2035), its ``sizeInBits``
+  (line 2053), 32, 64 or 128, 32 by default, without an annotation.
+* 660.1-G-2: 4.3.2.4.6.3, "sizeInBits Attribute", p. 4-95: the size is
+  the precision of a calibrator's output, and the destination "should
+  match or exceed the precision needed by the encoding", so that with a
+  32-bit encoding the type's size "should be at least 32 bits"; Table
+  4-17, "Settings for Calibrated FloatParameterType", p. 4-119, pairs
+  each float encoding with a size at least its precision; Table 4-18,
+  "Settings for Calibrated FloatParameterType from Integer", p. 4-120,
+  gives the default 32 to an integer encoding of any size.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 25 in the manual
+<tcs-xtce.html#reading-ambiguous-25>`__.
+
 Containers and streams
 ----------------------
 
@@ -5965,7 +6095,10 @@ which says in what order segments come, not which bits of the container
 a segment of a given ``order`` holds.
 
 The two differ only in putting a container back together from its
-segments.
+segments, and there only when the segments add up to more than the
+container, so that one of them holds fewer bits than its ``sizeInBits``:
+the last by the first reading, the first by the second. Where they add
+up to exactly its size, both give each segment the same bits.
 
 Locations:
 
@@ -7546,6 +7679,11 @@ Locations:
   "signed" in three rows, which no schema has.
 * 660.0-B-2: as XTCE 1.2, p. 17 (6.1.2.1, ParameterTypeSet), and through
   Annex A, the XTCE 1.2 schema.
+
+Refusal is the only choice for the spellings no schema has,
+``signedMagnitude`` and ``signed``, and for XTCE 1.1's in a document of
+a later version: no reading is reasonable, as taking one as a schema's
+name would accept a document every schema of its version refuses.
 
 tcs-xtce's reading: `contradictory 47 in the manual
 <tcs-xtce.html#reading-contradictory-47>`__.

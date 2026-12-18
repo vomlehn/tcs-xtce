@@ -1004,7 +1004,7 @@ impl<'a> Compiler<'a> {
             return Err(issues_found(&self.invalid));
         }
         let mut msgs: Vec<String> =
-            roots.iter().chain(&derived).map(Issue::to_string).collect();
+            roots.iter().chain(&derived).map(Issue::marked).collect();
         if !msgs.is_empty() && !self.skip_unsupported {
             if !derived.is_empty() {
                 // Not an issue of its own: a count of those left unlisted.
@@ -1152,7 +1152,7 @@ impl<'a> Compiler<'a> {
                 dropped,
             )));
         }
-        msgs.extend(dropped.iter().map(Issue::to_string));
+        msgs.extend(dropped.iter().map(Issue::marked));
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -1226,7 +1226,7 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         if self.leap.used_expired(today()) {
-            let w = self.leap.expiry_warning();
+            let w = self.leap.marked_expiry_warning();
             self.warn(w);
         }
         Ok(Mission {
@@ -1486,7 +1486,7 @@ impl<'a> Compiler<'a> {
     /// * `base` - The packet as its derived packets' message names it,
     ///            such as `base meta-command /Sat/Cmd`.
     fn refuse_node(&mut self, n: &Shared<Node>, e: &Error, base: &str) {
-        n.get_mut(&mut self.recs).error = Some(e.message().to_string());
+        n.get_mut(&mut self.recs).error = Some(e.marked());
         let why = format!("{base} is not supported");
         for d in n.descendants(&self.recs) {
             let db = d.get_mut(&mut self.recs);
@@ -2467,7 +2467,7 @@ impl<'a> Compiler<'a> {
                 return Some(format!(
                     "{what} {}: its {name}: {}",
                     qname(key),
-                    e.message()
+                    e.marked()
                 ));
             }
         }

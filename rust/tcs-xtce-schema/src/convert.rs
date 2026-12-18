@@ -473,6 +473,45 @@ fn take_children(e: &mut Element, name: &str) -> Vec<Element> {
     out
 }
 
+/// The attributes of an element that XTCE 1.1 types as
+/// FixedIntegerValueType, which may be written in hexadecimal, octal or
+/// binary there and only in decimal in 1.2.
+///
+/// # Arguments
+///
+/// * `e`    - The element.
+/// * `path` - The places of it and its ancestors, outermost first.
+///
+/// # Returns
+///
+/// The names of those attributes; none for an element that has none.
+fn fixed_integer_attributes(
+    e: &Element,
+    path: &[String],
+) -> &'static [&'static str] {
+    // The nearest ancestor that is a type, skipping ValidRangeSet.
+    let integer_type = |p: &String| {
+        p.starts_with("IntegerParameterType")
+            || p.starts_with("IntegerArgumentType")
+    };
+    match e.local() {
+        "IntegerParameterType" | "IntegerArgumentType" => &["initialValue"],
+        "SizeRangeInCharacters" => &["minInclusive", "maxInclusive"],
+        "ValidRange" => {
+            let above = path[..path.len().saturating_sub(1)]
+                .iter()
+                .rev()
+                .find(|p| !p.starts_with("ValidRangeSet"));
+            if above.is_some_and(integer_type) {
+                &["minInclusive", "maxInclusive"]
+            } else {
+                &[]
+            }
+        }
+        _ => &[],
+    }
+}
+
 /// Writes a whole number given in 1.1's hexadecimal, octal or binary forms
 /// in decimal, as 1.2 requires.
 ///
@@ -1655,8 +1694,9 @@ fn rules_up_11_12(
             out.push(Record::Changed(format!("{here}: {enc} -> {n}")));
         }
     }
-    // 11-fixedinteger-lexical.
-    for a in ["initialValue", "minInclusive", "maxInclusive"] {
+    // 11-fixedinteger-lexical: only attributes 1.1 types as
+    // FixedIntegerValueType; strings and the like keep what they hold.
+    for &a in fixed_integer_attributes(e, path) {
         if let Some(v) = e.get(a) {
             if let Some(d) = to_decimal(&v) {
                 put_attr(e, a, &d);
@@ -2330,5 +2370,34 @@ mod tests {
         assert_eq!(to_decimal("0x1F").as_deref(), Some("31"));
         assert_eq!(to_decimal("0b101").as_deref(), Some("5"));
         assert_eq!(to_decimal("12"), None);
+    }
+
+    #[test]
+    fn writes_only_11_integer_attributes_in_decimal() {
+        let inside = "<TelemetryMetaData><ParameterTypeSet>\
+            <StringParameterType name=\"s\" initialValue=\"0x41\">\
+            <UnitSet/><StringDataEncoding><SizeInBits><Fixed><FixedValue>8\
+            </FixedValue></Fixed></SizeInBits></StringDataEncoding>\
+            <SizeRangeInCharacters minInclusive=\"0x1\" \
+            maxInclusive=\"0x2\"/></StringParameterType>\
+            <IntegerParameterType name=\"i\" initialValue=\"0x41\">\
+            <UnitSet/><IntegerDataEncoding/><ValidRange minInclusive=\"0x10\" \
+            maxInclusive=\"0x20\"/></IntegerParameterType>\
+            </ParameterTypeSet></TelemetryMetaData>";
+        let d = doc(Version::V1_1, inside);
+        assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
+        let o = convert(&d, Version::V1_2, &Answers::new());
+        assert!(o.refused.is_empty(), "{:?}", o.refused);
+        let text = o.doc.unwrap().write();
+        assert!(text.contains("name=\"s\" initialValue=\"0x41\""), "{text}");
+        assert!(
+            text.contains("minInclusive=\"1\" maxInclusive=\"2\""),
+            "{text}"
+        );
+        assert!(text.contains("name=\"i\" initialValue=\"65\""), "{text}");
+        assert!(
+            text.contains("minInclusive=\"16\" maxInclusive=\"32\""),
+            "{text}"
+        );
     }
 }

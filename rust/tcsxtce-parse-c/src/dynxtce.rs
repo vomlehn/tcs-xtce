@@ -44,7 +44,7 @@ use tcsxtce_c::text::{
     XTCE_PK_OUTPUT_BOOL, XTCE_PK_OUTPUT_ENUM, XTCE_PK_OUTPUT_INT,
 };
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::interp::CodecError;
+use tcsxtce_parse::dynxtce::interp::{CodecError, NO_DETAIL};
 use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, DocumentName,
     Error as ReadError, InputView, Inputs, Issue, LookupError, Measured,
@@ -56,6 +56,7 @@ use tcsxtce_parse::dynxtce::{
 use crate::text::put;
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::VType;
+use tcsxtce_parse::setting::{render, Spelling};
 
 mod blocks;
 mod commanding;
@@ -281,8 +282,11 @@ pub struct xtce_dyn_result {
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
     /// names, the other slot named, as its `xtce_dyn_slot`'s `index`
     /// (`COPIES`), the criterion, as the mission numbers names
-    /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), or the
-    /// type's or encoding's `sizeInBits` (`SET_RANGE`).
+    /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), the
+    /// type's or encoding's `sizeInBits` (`SET_RANGE`), or why the field
+    /// is left out, as the mission numbers names (`PACKET` with
+    /// `XTCE_PK_EXCLUDED`; `SIZE_MAX` for none, and for the other
+    /// `PACKET` errors).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -974,6 +978,11 @@ fn run_error(
     match e {
         RunError::Packet(c) => xtce_dyn_result {
             packet: packet_code(&c.error),
+            n: if c.detail == NO_DETAIL {
+                usize::MAX
+            } else {
+                c.detail as usize
+            },
             mission: number(m),
             at: c.field as usize,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_PACKET)
@@ -1297,7 +1306,12 @@ fn describe(
                 return write!(f, "unknown packet error {}", r.packet);
             };
             let field = u32::try_from(r.at).unwrap_or(u32::MAX);
-            let e = RunError::Packet(CodecError { error, field });
+            let detail = u32::try_from(r.n).unwrap_or(NO_DETAIL);
+            let e = RunError::Packet(CodecError {
+                error,
+                field,
+                detail,
+            });
             match m {
                 Some(m) => m.write_error(&e, f),
                 None => write!(f, "{e}"),
@@ -1817,13 +1831,13 @@ pub fn xtce_dyn_mission_read_match(
             Ok(r) => r,
             Err(e) => {
                 out.write(None);
-                explain(err, argument(&e));
+                explain(err, e.reason().clone());
                 return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
         };
         if let Err(e) = resolve.match_implementations([departs]) {
             out.write(None);
-            explain(err, argument(&e));
+            explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
         }
         let leap_seconds = if leap.is_none() {
@@ -1940,7 +1954,9 @@ pub fn xtce_dyn_read_error_name(
 }
 
 /// Writes what an issue of a read error says into a buffer, as `snprintf`
-/// does, without where it is.
+/// does, without where it is. A setting that would relax a refusal is
+/// named as this library's argument, such as `the resolve argument
+/// "xinclude:xml"`.
 ///
 /// # Arguments
 ///
@@ -1963,7 +1979,7 @@ pub fn xtce_dyn_read_error_message(
 ) -> xtce_dyn_result {
     match issue_at(e, index) {
         Some(i) => {
-            tell(Told::new(buf, len), &i.message);
+            tell(Told::new(buf, len), &render(&i.message, Spelling::C));
             OK
         }
         None => fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ISSUE),
@@ -1972,7 +1988,8 @@ pub fn xtce_dyn_read_error_message(
 
 /// Writes the whole of what a read error says into a buffer, as
 /// `snprintf` does: each issue, `NAME: LINE:COLUMN: MESSAGE` with as much
-/// of its place as is known, under a heading where there are several.
+/// of its place as is known, under a heading where there are several,
+/// naming settings as `xtce_dyn_read_error_message` does.
 ///
 /// # Arguments
 ///
@@ -1990,7 +2007,7 @@ pub fn xtce_dyn_read_error_text(
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    tell(Told::new(buf, len), &e.r);
+    tell(Told::new(buf, len), &e.r.render(Spelling::C));
     OK
 }
 
@@ -2257,7 +2274,7 @@ fn missed(m: &Mission, e: Missed, why: Told<'_>) -> xtce_dyn_result {
             r
         }
         Missed::Look(l) => {
-            tell(why, &l);
+            tell(why, &l.render(Spelling::C));
             looked(l)
         }
     }

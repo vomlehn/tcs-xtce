@@ -212,9 +212,9 @@ static int run_orders(void) {
 
 /** Checks the runtime's four ways of rounding a value to an integer,
  * which --resolve-open calibrated-rounding chooses among: half away from zero;
- * half up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
- * do; towards zero, as a Java or C cast does; and half to even, IEEE 754's
- * default. */
+ * half up, with a decoded value below 0 made 0 for an unsigned integer, as
+ * Yamcs's calibrators do, and an encoded one out of range; towards zero, as
+ * a Java or C cast does; and half to even, IEEE 754's default. */
 static void test_rounding(void) {
 	double v = 0;
 	uint64_t raw = 0;
@@ -243,8 +243,15 @@ static void test_rounding(void) {
 	CHECK(xtce_pk_round_to_int(-2.5, -128, 128, XTCE_PK_ROUND_HALF_UP,
 				   "x", &err, &v) == 0 &&
 	      v == -2);
-	/* Into an unsigned encoding. */
+	/* Into an unsigned encoding: out of range half up too, never 0,
+	 * where it rounds below 0; 0 where it rounds to 0. */
 	CHECK(xtce_pk_double_to_int(-3.7, 8, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.6, 16, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.3, 16, XTCE_PK_UNSIGNED,
 				    XTCE_PK_ROUND_HALF_UP, "x", &err,
 				    &raw) == 0 &&
 	      raw == 0);
@@ -565,6 +572,37 @@ int main(void) {
 	CHECK(demo_ModeArgType_label(set.mode) == NULL);
 	CHECK(strcmp(ENCODE(demo_SetMode, &set), "InvalidValue") == 0);
 
+	/* An IndirectParameterRefEntry: DwellSel chooses DwellTemp, which
+	 * is written; a value given for DwellVolt, which it didn't choose,
+	 * would be lost, which --resolve-open excluded-value:runtime-error,
+	 * the default, refuses (undefined 97). */
+	{
+		demo_Dwell d, d2;
+		demo_Dwell_init(&d);
+		d.dwell_sel = demo_DwellSelType_DWELL_TEMP;
+		d.has_dwell_temp = true;
+		d.dwell_temp = -5;
+		d.dwell_alias_sel = demo_DwellAliasSelType_V1;
+		d.has_dwell_volt2 = true;
+		d.dwell_volt2 = 3;
+		d.dwell_end = 9;
+		CHECK(strcmp(ENCODE(demo_Dwell, &d), "Ok") == 0);
+		CHECK(demo_Dwell_decode(&d2, buf, len, &err) == 0 &&
+		      d2.has_dwell_temp && d2.dwell_temp == -5 &&
+		      !d2.has_dwell_volt);
+		d.has_dwell_volt = true;
+		d.dwell_volt = 7;
+		CHECK(strcmp(ENCODE(demo_Dwell, &d), "Excluded") == 0);
+		CHECK(err.field && strcmp(err.field, "DwellVolt") == 0);
+		CHECK(err.detail &&
+		      strstr(err.detail, "chose parameter /Demo/DwellTemp")
+		      != NULL);
+		d.has_dwell_volt = false;
+		d.has_dwell_temp2 = true;
+		CHECK(strcmp(ENCODE(demo_Dwell, &d), "Excluded") == 0);
+		CHECK(err.field && strcmp(err.field, "DwellTemp") == 0);
+	}
+
 	/* Include conditions. */
 	demo_Event_init(&timed);
 	timed.sec_hdr_flag = true;
@@ -584,7 +622,8 @@ int main(void) {
 	CHECK(err.code == XTCE_PK_EXCLUDED);
 	CHECK(err.field && strcmp(err.field, "CoarseTime") == 0);
 	CHECK(err.detail &&
-	      strcmp(err.detail, "/Demo/SecHdrFlag == true") == 0);
+	      strcmp(err.detail, "its include condition "
+		     "/Demo/SecHdrFlag == true doesn't hold") == 0);
 	{
 		char msg[512];
 		xtce_pk_error_message(&err, msg, sizeof msg);

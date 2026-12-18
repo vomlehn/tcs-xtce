@@ -23,6 +23,7 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::{Derived, PacketError};
+use crate::setting::Spelling;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
@@ -505,12 +506,24 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
-                    // A value's name is `field: condition`.
-                    (PacketError::Excluded { .. }, Some((n, t))) => {
-                        crate::packet::write_error_message("Excluded", n, t, f)
-                            .unwrap_or(Ok(()))
+                    // Why the value is left out is a name of its own.
+                    (PacketError::Excluded { .. }, _) => {
+                        let why = self.plan.name(c.detail);
+                        crate::packet::write_error_message_as(
+                            "Excluded",
+                            name,
+                            why,
+                            Spelling::Library,
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
                     }
-                    _ => write!(f, "{name}: {}", c.error),
+                    // A codec read at run time names the library's
+                    // settings, not the tcs-xtce program's options.
+                    _ => {
+                        write!(f, "{name}: ")?;
+                        c.error.write_as(Spelling::Library, f)
+                    }
                 }
             }
             RunError::Requires {
@@ -542,7 +555,7 @@ impl Mission {
                         "the value it calibrates to, or the raw value \
                          itself, is outside what the type holds",
                         "; or, if the raw value is outside the type's \
-                         ValidRange under --resolve-open \
+                         ValidRange under \x02--resolve-open \
                          valid-range-domain:raw, give valid-range:accept \
                          to take it",
                     ),
@@ -550,7 +563,7 @@ impl Mission {
                         "no calibrator of the type gives one for it",
                         "; or, if no context calibrator's context holds \
                          and there is no default calibrator, give \
-                         --resolve-open context-no-match:raw to take the \
+                         \x01--resolve-open context-no-match:raw to take the \
                          raw value as it is",
                     ),
                     _ => ("its calibrator can't turn it into one", ""),
@@ -561,8 +574,11 @@ impl Mission {
                      {because}; but {} reads its engineering value. Set it \
                      as an engineering value instead, or to a raw value \
                      that gives one, or have the input read the raw value \
-                     (useCalibratedValue=\"false\"){hint}",
-                    self.plan.name(*input)
+                     (useCalibratedValue=\"false\"){}",
+                    self.plan.name(*input),
+                    // A run-time message names settings in the library's
+                    // terms, whichever front end reads it.
+                    crate::setting::render(hint, Spelling::Library,)
                 )
             }
             RunError::Copies { fault, slot, other }
@@ -3358,6 +3374,7 @@ impl Mission {
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
         ws.given.fill(false);
+        ws.slot.fill(usize::MAX);
         for (_, l) in &n.get(self.plan.recs()).fields {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
@@ -3373,6 +3390,7 @@ impl Mission {
             let Some((first, count)) = self.slot_run(l) else {
                 continue;
             };
+            ws.slot[l.id as usize] = first;
             let mut x = ws.vals.take(l.id);
             let mut at = first;
             match gather(vt, &mut x, values, &mut at) {
@@ -3390,6 +3408,7 @@ impl Mission {
                     return Err(RunError::Packet(CodecError {
                         error: PacketError::BadSize { field: "field" },
                         field: self.plan.name_id(&l.name),
+                        detail: interp::NO_DETAIL,
                     }));
                 }
             }
