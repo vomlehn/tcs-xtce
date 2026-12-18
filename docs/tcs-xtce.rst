@@ -6907,10 +6907,9 @@ Containers and streams
     decoding checks the value assembled. Other forms are refused as
     unsupported (see `Limitations`_).
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open segment-order:reject``); the reading above is
-    ``segment-order:msb-first``, which ``segment-order:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    The reading above is ``segmented-check:first-segment``;
+    ``segmented-check:tcsxtce-0`` and ``all:tcsxtce-0`` give the default,
+    ``segmented-check:reject``.
 
 84. .. _reading-undefined-84:
 

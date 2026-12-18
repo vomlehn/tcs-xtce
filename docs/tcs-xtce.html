@@ -7104,10 +7104,9 @@ any segmented value is, by <tt class="docutils literal"><span class="pre">segmen
 once the packet is written and puts each part in its segment;
 decoding checks the value assembled. Other forms are refused as
 unsupported (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">segment-order:msb-first</span></tt>, which <tt class="docutils literal"><span class="pre">segment-order:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>The reading above is <tt class="docutils literal"><span class="pre">segmented-check:first-segment</span></tt>;
+<tt class="docutils literal"><span class="pre">segmented-check:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give the default,
+<tt class="docutils literal"><span class="pre">segmented-check:reject</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-84"><strong>A stream fed from two places</strong> (<a class="reference external" href="xtce-issues.html#undefined-84">undefined 84</a>). tcs-xtce refuses
 a stream that two others feed, through a <tt class="docutils literal">StreamRef</tt>, a
