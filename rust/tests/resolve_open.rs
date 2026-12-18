@@ -1349,6 +1349,118 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
     }
 }
 
+/// A container P of a 4-bit field A, then an 8-bit field B 4 bits later,
+/// with an idlePattern.
+///
+/// # Arguments
+///
+/// * `pattern` - The idlePattern's text.
+///
+/// # Returns
+///
+/// The document.
+fn idle_gap(pattern: &str) -> String {
+    container(
+        &(u(4) + &u(8)),
+        r#"<Parameter name="A" parameterTypeRef="U4"/><Parameter name="B"
+            parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/><ParameterRefEntry
+            parameterRef="B"><LocationInContainerInBits
+            referenceLocation="previousEntry"><FixedValue>4</FixedValue>
+            </LocationInContainerInBits></ParameterRefEntry>"#,
+        "",
+    )
+    .replace(
+        r#"<SequenceContainer name="P">"#,
+        &format!(r#"<SequenceContainer name="P" idlePattern="{pattern}">"#),
+    )
+}
+
+#[test]
+fn idle_pattern() {
+    // Contradictory 21: the schema puts an idlePattern in a container's
+    // unallocated bits, the Element Description makes it a whole idle
+    // container's. A non-zero one where the container has a gap is
+    // refused by default.
+    let doc = idle_gap("0xAA");
+    let why = refused(&doc, "idle-pattern:reject");
+    assert!(why.contains("(contradictory 21)"), "{why}");
+    assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
+    assert!(why.contains("a gap a location may leave"), "{why}");
+    assert_default_rejects(&doc, "idle-pattern");
+    // Under whole-container, tcs-xtce 0's reading, the pattern is
+    // ignored: the gap is written as zeros, and isn't checked.
+    let flags = "idle-pattern:whole-container";
+    let script = r#"print(sat.P(a=10, b=0x55).to_bytes().hex())
+print(vals(sat.P.decode(bytes.fromhex("a555"))))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["a055", "[10, 85]"]);
+    }
+    let m = runtime(&doc, flags);
+    let none: [String; 0] = [];
+    unpacked(&m, "/Sat/P", &[0xa5, 0x55], &none, debug).unwrap();
+    let g = generated(&doc, flags);
+    rust::emit(&g, "test.xtce", true);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // A zero pattern, in any form, fills a gap as both readings do.
+    for zero in ["0", "0x00", "0b0", "0o0", "-0", " 0 "] {
+        generated(&idle_gap(zero), "idle-pattern:reject");
+    }
+    // Without a gap, the pattern has nowhere to go but a whole container.
+    let whole = container(
+        &u(8),
+        r#"<Parameter name="B" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="B"/>"#,
+        "",
+    )
+    .replace(
+        r#"<SequenceContainer name="P">"#,
+        r#"<SequenceContainer name="P" idlePattern="0xAA">"#,
+    );
+    generated(&whole, "idle-pattern:reject");
+}
+
+#[test]
+fn idle_pattern_of_a_base_container() {
+    // Q, derived from abstract P, adds a gap: P's pattern may fill it,
+    // and Q is refused.
+    let doc = mission(
+        &format!(
+            "<ParameterTypeSet>{}</ParameterTypeSet><ParameterSet>\
+             <Parameter name=\"A\" parameterTypeRef=\"U4\"/>\
+             <Parameter name=\"B\" parameterTypeRef=\"U8\"/></ParameterSet>\
+             <ContainerSet><SequenceContainer name=\"P\" \
+             abstract=\"true\" idlePattern=\"0xAA\"><EntryList>\
+             <ParameterRefEntry parameterRef=\"A\"/></EntryList>\
+             </SequenceContainer>\
+             <SequenceContainer name=\"Q\"><EntryList><ParameterRefEntry \
+             parameterRef=\"B\"><LocationInContainerInBits \
+             referenceLocation=\"previousEntry\"><FixedValue>4</FixedValue>\
+             </LocationInContainerInBits></ParameterRefEntry></EntryList>\
+             <BaseContainer containerRef=\"P\"/></SequenceContainer>\
+             </ContainerSet>",
+            u(4) + &u(8)
+        ),
+        "",
+    );
+    let why = refused(&doc, "idle-pattern:reject");
+    assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
+    assert!(why.contains("/Sat/Q"), "{why}");
+    generated(&doc, "idle-pattern:whole-container");
+}
+
+#[test]
+fn idle_pattern_must_be_an_integer() {
+    for bad in ["0xZZ", "0x", "AA", "1 2", "0b2", "12O"] {
+        let why = invalid_under(&idle_gap(bad), "idle-pattern:whole-container");
+        assert!(why.contains("is not an integer as XTCE writes"), "{why}");
+    }
+}
+
 #[test]
 fn binary_span() {
     // Incomplete 6 in generated code: X, binary data of 12 bits ABC, then

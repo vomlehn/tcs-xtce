@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 183] = [
+pub const ISSUES: [Issue; 184] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -548,6 +548,16 @@ pub const ISSUES: [Issue; 183] = [
     // algorithm or calibrator runs (undefined 85): refused, the only
     // reading, as it has no value yet.
     issue("hook-input-order", &["reject"]),
+    // A container's non-zero idlePattern where it may have bits no entry
+    // occupies (contradictory 21): refused, as the schema puts the
+    // pattern in those bits; or the pattern of a whole idle container,
+    // as the Element Description says and tcs-xtce 0 read it, which a
+    // packet codec never makes, leaving the bits zero.
+    was(
+        "idle-pattern",
+        &["reject", "whole-container"],
+        &["whole-container"],
+    ),
     was(
         "included-assignment",
         &["reject", "checked", "fixed"],
@@ -2040,7 +2050,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 88] = [
+    const OLD_DEFAULTS: [(&str, &str); 89] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2088,6 +2098,7 @@ mod tests {
         ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
         ("float-overflow", "ieee-overflow"),
+        ("idle-pattern", "whole-container"),
         ("included-assignment", "checked"),
         ("instance-past", "in-packet"),
         ("instance-zero", "last"),
