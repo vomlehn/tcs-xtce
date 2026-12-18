@@ -7136,8 +7136,9 @@ Commands
     step's value takes the assignment's place: it is reported among the
     step's values, checked against the argument's type, and the step
     sends it. The run-time codec's ``pack`` still writes what the
-    assignment fixes, so an application that sends such a step must
-    encode that value itself. Under ``block-step-values:step-only``, a
+    assignment fixes, and fails with ``Requires`` if the step's value is
+    set for the argument instead, so an application that sends such a
+    step must encode that value itself. Under ``block-step-values:step-only``, a
     step gives every argument its value, those an assignment fixes too,
     so a step of a meta-command with assignments is read only under
     ``block-step-override:step``.

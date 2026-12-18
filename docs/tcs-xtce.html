@@ -7319,8 +7319,9 @@ Under <tt class="docutils literal"><span class="pre">block-step-override:step</s
 step's value takes the assignment's place: it is reported among the
 step's values, checked against the argument's type, and the step
 sends it. The run-time codec's <tt class="docutils literal">pack</tt> still writes what the
-assignment fixes, so an application that sends such a step must
-encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
+assignment fixes, and fails with <tt class="docutils literal">Requires</tt> if the step's value is
+set for the argument instead, so an application that sends such a
+step must encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
 step gives every argument its value, those an assignment fixes too,
 so a step of a meta-command with assignments is read only under
 <tt class="docutils literal"><span class="pre">block-step-override:step</span></tt>.</p>

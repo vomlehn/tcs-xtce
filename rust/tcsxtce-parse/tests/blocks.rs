@@ -4,8 +4,9 @@
 mod xtce;
 
 use tcsxtce_parse::dynxtce::numbered;
-use tcsxtce_parse::dynxtce::{Mission, Options};
+use tcsxtce_parse::dynxtce::{Form, Mission, Options, RunError};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::Buffer;
 use xtce::{assert_reject_only, assert_rejects, resolved, TCSXTCE_0};
 
 /// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
@@ -363,6 +364,18 @@ fn under_step_a_step_value_takes_an_assignments_place() {
     let m = read(&bad, &["block-step-override:step"]).unwrap();
     let b = m.block(m.top(), "/Sat/B").unwrap();
     assert_eq!(m.block_steps(b)[0].arguments, [("Op".into(), "1".into())]);
+    // pack still writes what the assignment fixes, and refuses the step's
+    // value set in its place: the application encodes that itself.
+    let node = m.block_step_command(b, 0);
+    let mut store = m.store();
+    m.set_field_text(&mut store, node, "Level", Form::Engineering, "2")
+        .unwrap();
+    let mut out = Buffer::with_capacity(64);
+    assert_eq!(m.pack(node, &store, &mut out).unwrap(), [7, 2]);
+    m.set_field_text(&mut store, node, "Op", Form::Engineering, "1")
+        .unwrap();
+    let e = m.pack(node, &store, &mut out).unwrap_err();
+    assert!(matches!(e, RunError::Requires { .. }), "{e:?}");
     // The value is checked against the argument's type all the same.
     let wide = doc(&block("B", &step("Set", &[("Op", "300")])), "");
     let e = refused_under(&wide, &["block-step-override:step"]);
