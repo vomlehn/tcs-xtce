@@ -484,8 +484,10 @@ line-width:
 # built by cpp/Makefile and tested by test-cpp and the checks. CORE-MATH's
 # correctly rounded functions, which only the coremath-c feature builds,
 # as calibration-precision:correctly-rounded needs, are tested with it.
+# Tests that run the C the parser generates link libtcsxtce, which
+# c-runtime builds first.
 .PHONY: test-rust
-test-rust: rust $(SAMPLES) $(RT_NATIVE)
+test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features
@@ -507,8 +509,14 @@ test-rust: rust $(SAMPLES) $(RT_NATIVE)
 # integer's storage is made at setup, and arithmetic overflow, which a
 # release build lets wrap, panic here.
 .PHONY: test-debug
-test-debug: rust $(SAMPLES) $(RT_NATIVE)
+test-debug: rust $(SAMPLES) $(RT_NATIVE) c-runtime
 	cd rust && $(CARGO) test --workspace
+
+# libtcsxtce, the packet runtime that generated C links, as cpp/Makefile
+# builds it, for the Rust tests that run generated C.
+.PHONY: c-runtime
+c-runtime:
+	$(MAKE) -C cpp tcsxtce-lib
 
 # cpp/include/tcsxtce.h, written by hand but for the part make generate
 # writes, against the declarations safer_ffi makes of what
