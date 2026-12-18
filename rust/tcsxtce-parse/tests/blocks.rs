@@ -604,7 +604,10 @@ fn an_import_whose_references_move_is_rejected_by_default() {
     // name-scope:local, A8 isn't looked for in Sat.
     let local = "meta-command-ref:reject,name-scope:local";
     let e = resolved(&doc("", ""), local).unwrap_err();
-    assert!(e.contains("it names nothing, or is refused,"), "{e}");
+    assert!(
+        e.contains("it names nothing, or is refused, so that"),
+        "{e}"
+    );
 }
 
 #[test]
