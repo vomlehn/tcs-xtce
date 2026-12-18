@@ -132,6 +132,44 @@ pub struct Origins {
 }
 
 impl Origins {
+    /// Says where each place in a text made from another document came
+    /// from, for a document converted from an earlier XTCE version, whose
+    /// messages are to name the places in the document as it was written.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`     - The document's name, as messages give it.
+    /// * `original` - The document's text as it was written.
+    /// * `parts`    - Each run of the text made: where it starts in that
+    ///                text and where it came from in `original`, in the
+    ///                order of their starts, the first starting at 0.
+    ///
+    /// # Returns
+    ///
+    /// The origins, with the document as their only file.
+    pub fn mapped(
+        name: DocumentName,
+        original: &str,
+        parts: &[(usize, usize)],
+    ) -> Origins {
+        Origins {
+            files: vec![Origin {
+                name,
+                lines: Lines::new(original),
+                included_at: None,
+            }],
+            parts: parts
+                .iter()
+                .map(|&(start, offset)| Part {
+                    start,
+                    file: 0,
+                    offset,
+                })
+                .collect(),
+            foreign: None,
+        }
+    }
+
     /// Finds the file a place in the expanded text came from.
     ///
     /// # Arguments

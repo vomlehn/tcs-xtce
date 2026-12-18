@@ -11687,6 +11687,13 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * - ``v12-linear-slope``
+     - ``reject``
+     - An XTCE 1.2 ``LinearAdjustment`` with no ``slope`` is refused as
+       unsupported, as XTCE 1.2 gives the slope no default.
+   * -
+     - ``slope-1``
+     - Its slope is 1, XTCE 1.3's default.
    * - ``valid-range``
      - ``reject``
      - A type whose encoding can hold a value outside its ``ValidRange`` is

@@ -437,6 +437,11 @@ line-width:
 # root crate, the parser.  tcsxtce-parse-c's tests include that the
 # run-time codec's C interface allocates nothing once it is set up.  The
 # parser's tests run the Python it generates, which needs tcsxtce._native.
+# The XTCE schemas OMG publishes for 1.1, 1.2 and 1.3, which reading an
+# XTCE 1.2 or 1.1 document needs, as does the editor (see below); its
+# tests and the editor's fetch them first.
+EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
+
 # tcsxtce is built without the standard library, with and without alloc,
 # as well.  Tests have the standard library and unwind, so tcsxtce-c's
 # are run with its std feature; libtcsxtce itself, which has neither, is
@@ -444,7 +449,7 @@ line-width:
 # correctly rounded functions, which only the coremath-c feature builds,
 # as calibration-precision:correctly-rounded needs, are tested with it.
 .PHONY: test-rust
-test-rust: rust $(SAMPLES) $(RT_NATIVE)
+test-rust: rust $(SAMPLES) $(RT_NATIVE) $(EDITOR_XSD)
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features
@@ -493,8 +498,8 @@ tcsxtce-h-check: $(C_GEN)
 # fetched once by address, so that they need no network and ask nothing.
 # They ask the parser, which the editor runs in its own process, and its
 # tester runs the Python codecs the parser writes on the tcsxtce package,
-# so they need that package's extension module.
-EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
+# so they need that package's extension module.  EDITOR_XSD, the schemas,
+# is set above test-rust.
 
 $(EDITOR_XSD):
 	$(MAKE) -C references editor

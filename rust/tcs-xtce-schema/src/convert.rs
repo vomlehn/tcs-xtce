@@ -45,6 +45,10 @@ pub struct Outcome {
     pub needs: Vec<Need>,
     /// Why the conversion cannot go through at all.
     pub refused: Vec<String>,
+    /// The element each refusal in `refused` is about, by its id, which
+    /// is the id it had in the document converted from; `None` where a
+    /// refusal is about no one element.
+    pub refused_at: Vec<Option<Id>>,
 }
 
 impl Outcome {
@@ -70,8 +74,77 @@ pub struct Need {
     pub suggestion: Option<String>,
 }
 
-/// The answers given to a conversion's needs, by key.
+/// The answers given to a conversion's needs, by key.  An answer whose
+/// key is `resolve-open:<tag>` chooses the reading of an open point, as
+/// tcs-xtce's `--resolve-open <tag>:<reading>` does.
 pub type Answers = BTreeMap<String, String>;
+
+/// What the caller of a conversion says about an open point: a place
+/// where the version converted from is undefined, incomplete, ambiguous
+/// or contradictory, so that converting it needs a reading the
+/// conversion must not choose by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading<'a> {
+    /// Convert it by this reading, one of the point's resolutions.
+    Chosen(&'a str),
+    /// Refuse the conversion where the readings differ, naming the point
+    /// and the readings that would allow it.
+    Refuse,
+    /// Ask: report a need whose answer is the reading.
+    Ask,
+}
+
+/// Gives the reading of each open point a conversion meets.  tcs-xtce
+/// gives its `--resolve-open` settings; the editor gives the answers the
+/// person has given, and asks for the rest.
+pub trait Readings: Send + Sync {
+    /// Gives what to do about an open point.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag` - The point's tag, one of tcs-xtce's `--resolve-open`
+    ///           issues.
+    ///
+    /// # Returns
+    ///
+    /// The reading, or whether to refuse or ask.
+    fn reading(&self, tag: &str) -> Reading<'_>;
+}
+
+/// The key of the answer that chooses an open point's reading.
+///
+/// # Arguments
+///
+/// * `tag` - The point's tag.
+///
+/// # Returns
+///
+/// The key, `resolve-open:<tag>`.
+pub fn reading_key(tag: &str) -> String {
+    format!("resolve-open:{tag}")
+}
+
+impl Readings for Answers {
+    /// Gives the answer for the point, refusing where it is `reject` and
+    /// asking where there is none.
+    fn reading(&self, tag: &str) -> Reading<'_> {
+        match self.get(&reading_key(tag)).map(String::as_str) {
+            Some("reject") => Reading::Refuse,
+            Some(r) => Reading::Chosen(r),
+            None => Reading::Ask,
+        }
+    }
+}
+
+impl Readings for tcsxtce_parse::resolve::Resolutions {
+    /// Gives the point's resolution, refusing under `reject`.
+    fn reading(&self, tag: &str) -> Reading<'_> {
+        match self.get(tag) {
+            "reject" => Reading::Refuse,
+            r => Reading::Chosen(r),
+        }
+    }
+}
 
 /// Converts a document to another version.
 ///
@@ -87,11 +160,34 @@ pub type Answers = BTreeMap<String, String>;
 /// nothing refused and every need answered.  The losses are what the
 /// person must agree to before the result replaces the document.
 pub fn convert(doc: &Document, target: Version, answers: &Answers) -> Outcome {
+    convert_with(doc, target, answers, answers)
+}
+
+/// Converts a document to another version, as [`convert`] does, taking
+/// the reading of each open point it meets from `readings`.
+///
+/// # Arguments
+///
+/// * `doc`      - The document, which is not changed.
+/// * `target`   - The version to convert it to.
+/// * `answers`  - Answers to needs a previous try reported.
+/// * `readings` - The reading of each open point.
+///
+/// # Returns
+///
+/// What the conversion did, as [`convert`] says.
+pub fn convert_with(
+    doc: &Document,
+    target: Version,
+    answers: &Answers,
+    readings: &dyn Readings,
+) -> Outcome {
     let mut out = Outcome::default();
     let from = match Version::of_document(doc) {
         Ok(v) => v,
         Err(e) => {
             out.refused.push(e);
+            out.refused_at.push(None);
             return out;
         }
     };
@@ -106,6 +202,7 @@ pub fn convert(doc: &Document, target: Version, answers: &Answers) -> Outcome {
                 .filter(|p| p.severity == Severity::Error)
                 .count()
         ));
+        out.refused_at.push(None);
         return out;
     }
     if from == target {
@@ -119,6 +216,7 @@ pub fn convert(doc: &Document, target: Version, answers: &Answers) -> Outcome {
         let mut step = Step {
             doc: &mut cur,
             answers,
+            readings,
             out: &mut out,
             from: at,
             to: next,
@@ -171,6 +269,8 @@ struct Step<'a> {
     doc: &'a mut Document,
     /// The answers to needs.
     answers: &'a Answers,
+    /// The reading of each open point.
+    readings: &'a dyn Readings,
     /// What the conversion has done so far.
     out: &'a mut Outcome,
     /// The version the document is in.
@@ -528,9 +628,20 @@ impl Step<'_> {
     ///
     /// * `why` - Why the conversion cannot go through, and what to change.
     fn refuse(&mut self, why: String) {
+        self.refuse_at(why, None);
+    }
+
+    /// Records a refusal about one element.
+    ///
+    /// # Arguments
+    ///
+    /// * `why` - Why the conversion cannot go through, and what to change.
+    /// * `id`  - The element it is about, or `None`.
+    fn refuse_at(&mut self, why: String, id: Option<Id>) {
         self.out
             .refused
             .push(format!("{}->{}: {why}", self.from, self.to));
+        self.out.refused_at.push(id);
     }
 
     /// The answer to a need, or records the need if it has none.
@@ -654,10 +765,10 @@ impl Step<'_> {
             }
             for p in errors {
                 let path = path_of(self.doc, p.id).unwrap_or_default();
-                self.refuse(format!(
-                    "{path}: {} in XTCE {}",
-                    p.message, self.to
-                ));
+                self.refuse_at(
+                    format!("{path}: {} in XTCE {}", p.message, self.to),
+                    Some(p.id),
+                );
             }
             return;
         }
@@ -1146,10 +1257,75 @@ impl Step<'_> {
             match r {
                 Record::Changed(s) => self.changed(s),
                 Record::Lost(s) => self.lost(s),
-                Record::Refused(s) => self.refuse(s),
+                Record::Refused(id, s) => self.refuse_at(s, Some(id)),
                 Record::Need(key, q, s) => {
                     self.need(key, q, s);
                 }
+            }
+        }
+    }
+}
+
+/// What a rule may consult: the answers to needs and the readings of
+/// open points.
+#[derive(Clone, Copy)]
+struct Ctx<'a> {
+    /// The answers to the conversion's needs.
+    answers: &'a Answers,
+    /// The reading of each open point.
+    readings: &'a dyn Readings,
+}
+
+impl Ctx<'_> {
+    /// Gives the reading of an open point met at a place, or records why
+    /// there is none: a refusal naming the point and the readings that
+    /// allow it, or a need whose answer is the reading.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The point's tag, one of tcs-xtce's `--resolve-open`
+    ///            issues.
+    /// * `id`   - The element it is met at.
+    /// * `here` - Where it is met.
+    /// * `what` - The construct, and why the readings differ on it.
+    /// * `out`  - What the rules find, added to.
+    ///
+    /// # Returns
+    ///
+    /// The reading, or `None` if there is none.
+    fn point(
+        &self,
+        tag: &str,
+        id: Id,
+        here: &str,
+        what: &str,
+        out: &mut Vec<Record>,
+    ) -> Option<String> {
+        match self.readings.reading(tag) {
+            Reading::Chosen(r) => Some(r.to_string()),
+            Reading::Refuse => {
+                out.push(Record::Refused(
+                    id,
+                    tcsxtce_parse::resolve::rejection(tag, here, what),
+                ));
+                None
+            }
+            Reading::Ask => {
+                let others: Vec<&str> = tcsxtce_parse::resolve::ISSUES
+                    .iter()
+                    .find(|i| i.tag == tag)
+                    .map(|i| i.resolutions.to_vec())
+                    .unwrap_or_default();
+                out.push(Record::Need(
+                    reading_key(tag),
+                    format!(
+                        "{here}: {what}.  Choose the reading of {tag}, one \
+                         of {}; reject refuses the conversion.",
+                        others.join(", ")
+                    ),
+                    None,
+                ));
+                None
             }
         }
     }
@@ -1161,8 +1337,8 @@ enum Record {
     Changed(String),
     /// A loss, and where.
     Lost(String),
-    /// A refusal, and why.
-    Refused(String),
+    /// A refusal about the element the rule was applied to, and why.
+    Refused(Id, String),
     /// A need: its key, its question and a suggested answer.
     Need(String, String, Option<String>),
 }
@@ -1174,9 +1350,12 @@ impl Step<'_> {
     /// XTCE 1.2 to 1.3.
     fn up_12_13(&mut self) {
         self.renames(RENAMED_12_13, true);
-        let answers = self.answers.clone();
+        let cx = Ctx {
+            answers: self.answers,
+            readings: self.readings,
+        };
         let records =
-            self.each(|e, path, out| rules_up_12_13(e, path, &answers, out));
+            self.each(|e, path, out| rules_up_12_13(e, path, &cx, out));
         self.renumber_new();
         self.record(records);
     }
@@ -1184,15 +1363,21 @@ impl Step<'_> {
     /// XTCE 1.3 to 1.2.
     fn down_13_12(&mut self) {
         self.renames(RENAMED_12_13, false);
-        let answers = self.answers.clone();
+        let cx = Ctx {
+            answers: self.answers,
+            readings: self.readings,
+        };
         let records =
-            self.each(|e, path, out| rules_down_13_12(e, path, &answers, out));
+            self.each(|e, path, out| rules_down_13_12(e, path, &cx, out));
         self.record(records);
     }
 
     /// XTCE 1.1 to 1.2.
     fn up_11_12(&mut self) {
-        let answers = self.answers.clone();
+        let cx = Ctx {
+            answers: self.answers,
+            readings: self.readings,
+        };
         // The argument lists of block steps change their attributes'
         // names as well as their own.
         let records = self.each(|e, path, out| {
@@ -1210,17 +1395,20 @@ impl Step<'_> {
         self.record(records);
         self.renames(RENAMED_11_12, true);
         let records =
-            self.each(|e, path, out| rules_up_11_12(e, path, &answers, out));
+            self.each(|e, path, out| rules_up_11_12(e, path, &cx, out));
         self.renumber_new();
         self.record(records);
     }
 
     /// XTCE 1.2 to 1.1.
     fn down_12_11(&mut self) {
-        let answers = self.answers.clone();
+        let cx = Ctx {
+            answers: self.answers,
+            readings: self.readings,
+        };
         self.renames(RENAMED_11_12, false);
         let records =
-            self.each(|e, path, out| rules_down_12_11(e, path, &answers, out));
+            self.each(|e, path, out| rules_down_12_11(e, path, &cx, out));
         self.renumber_new();
         self.record(records);
     }
@@ -1275,12 +1463,12 @@ fn strip_space(e: &mut Element) {
 ///
 /// * `e`       - The element.
 /// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
+/// * `cx`      - The answers to needs and the readings of open points.
 /// * `out`     - What the rules find, added to.
 fn rules_up_12_13(
     e: &mut Element,
     path: &[String],
-    answers: &Answers,
+    cx: &Ctx<'_>,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
@@ -1303,11 +1491,14 @@ fn rules_up_12_13(
                         "{here}: unit {u} -> {n}"
                     )));
                 }
-                None => out.push(Record::Refused(format!(
-                    "{here}: the unit {u} has no XTCE 1.3 \
+                None => out.push(Record::Refused(
+                    e.id,
+                    format!(
+                        "{here}: the unit {u} has no XTCE 1.3 \
                      equivalent; give the offset in another unit \
                      first"
-                ))),
+                    ),
+                )),
             }
         }
     }
@@ -1363,10 +1554,24 @@ fn rules_up_12_13(
             out.push(Record::Lost(format!("{here}: its text {t:?}")));
         }
     }
+    // v12-linear-slope: 1.2 gives an absent slope no default, and 1.3
+    // reads one as 1.
+    if e.local() == "LinearAdjustment" && e.get("slope").is_none() {
+        let what = "it has no slope, to which XTCE 1.2 gives no default";
+        if cx
+            .point("v12-linear-slope", e.id, &here, what, out)
+            .is_some()
+        {
+            put_attr(e, "slope", "1");
+            out.push(Record::Changed(format!(
+                "{here}: slope 1, by v12-linear-slope:slope-1"
+            )));
+        }
+    }
     // 12-discretelookup-default: required in 1.3.
     if e.local() == "DiscreteLookupList" && e.get("defaultValue").is_none() {
         let key = format!("{here}@defaultValue");
-        match answers.get(&key) {
+        match cx.answers.get(&key) {
             Some(v) => put_attr(e, "defaultValue", v),
             None => out.push(Record::Need(
                 key,
@@ -1437,11 +1642,14 @@ fn rules_up_12_13(
     if e.local() == "ArgumentAssignment" {
         if let Some(n) = e.get("argumentName") {
             if n.contains('/') {
-                out.push(Record::Refused(format!(
-                    "{here}: the argument reference {n} has a path, \
+                out.push(Record::Refused(
+                    e.id,
+                    format!(
+                        "{here}: the argument reference {n} has a path, \
                      which XTCE 1.3 does not allow; name the \
                      argument alone"
-                )));
+                    ),
+                ));
             }
         }
     }
@@ -1453,12 +1661,12 @@ fn rules_up_12_13(
 ///
 /// * `e`       - The element.
 /// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
+/// * `cx`      - The answers to needs and the readings of open points.
 /// * `out`     - What the rules find, added to.
 fn rules_down_13_12(
     e: &mut Element,
     path: &[String],
-    answers: &Answers,
+    cx: &Ctx<'_>,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
@@ -1475,9 +1683,10 @@ fn rules_down_13_12(
             if let Some(off) = e.get("offset") {
                 match off.trim().parse::<f64>() {
                     Ok(v) => put_attr(e, "offset", &(v * by).to_string()),
-                    Err(_) => out.push(Record::Refused(format!(
-                        "{here}: the offset {off} is not a number"
-                    ))),
+                    Err(_) => out.push(Record::Refused(
+                        e.id,
+                        format!("{here}: the offset {off} is not a number"),
+                    )),
                 }
             }
             put_attr(e, "unit", unit);
@@ -1502,11 +1711,14 @@ fn rules_down_13_12(
                         "{here}: unit {u} -> {o}"
                     )));
                 }
-                None => out.push(Record::Refused(format!(
-                    "{here}: the unit {u} has no XTCE 1.2 \
+                None => out.push(Record::Refused(
+                    e.id,
+                    format!(
+                        "{here}: the unit {u} has no XTCE 1.2 \
                      equivalent; give the offset in another unit \
                      first"
-                ))),
+                    ),
+                )),
             }
         }
     }
@@ -1523,11 +1735,14 @@ fn rules_down_13_12(
     if e.local() == "Derivation"
         && ends_with(path, &["ParameterToSet", "Derivation"])
     {
-        out.push(Record::Refused(format!(
-            "{here}: XTCE 1.2's schema makes a Derivation's type \
+        out.push(Record::Refused(
+            e.id,
+            format!(
+                "{here}: XTCE 1.2's schema makes a Derivation's type \
              abstract, so no 1.2 document can have one; take it out \
              first"
-        )));
+            ),
+        ));
     }
     // FrameStreamType/ServiceRef holds the service's name as its
     // text in 1.2 as well as in serviceRef.
@@ -1545,7 +1760,7 @@ fn rules_down_13_12(
         && child_index(e, "SizeInBits").is_none()
     {
         let key = format!("{here}/SizeInBits");
-        match answers.get(&key) {
+        match cx.answers.get(&key) {
             Some(v) => {
                 let mut size = sibling(e, "SizeInBits", 0);
                 let mut fv = sibling(e, "FixedValue", 0);
@@ -1587,10 +1802,13 @@ fn rules_down_13_12(
             if let Some(v) = e.get(a) {
                 let parts = v.split('/').next_back().unwrap_or("");
                 if parts.contains('[') || parts.contains('.') {
-                    out.push(Record::Refused(format!(
-                        "{here}: the reference {v} names a member or \
+                    out.push(Record::Refused(
+                        e.id,
+                        format!(
+                            "{here}: the reference {v} names a member or \
                          an array element, which XTCE 1.2 cannot"
-                    )));
+                        ),
+                    ));
                 }
             }
         }
@@ -1599,10 +1817,13 @@ fn rules_down_13_12(
         && child_index(e, "DynamicValue").is_none()
         && child_index(e, "DiscreteLookupList").is_none()
     {
-        out.push(Record::Refused(format!(
-            "{here}: XTCE 1.2 needs a DynamicValue or \
+        out.push(Record::Refused(
+            e.id,
+            format!(
+                "{here}: XTCE 1.2 needs a DynamicValue or \
              DiscreteLookupList in a variable string; add one first"
-        )));
+            ),
+        ));
     }
     // systemType and assetType are new; unknown is no loss.
     if e.local() == "SpaceSystem" {
@@ -1620,12 +1841,12 @@ fn rules_down_13_12(
 ///
 /// * `e`       - The element.
 /// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
+/// * `cx`      - The answers to needs and the readings of open points.
 /// * `out`     - What the rules find, added to.
 fn rules_up_11_12(
     e: &mut Element,
     path: &[String],
-    answers: &Answers,
+    cx: &Ctx<'_>,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
@@ -1701,10 +1922,13 @@ fn rules_up_11_12(
                         put_attr(e, "exponent", &w);
                     }
                 }
-                _ => out.push(Record::Refused(format!(
-                    "{here}: the exponent {x} is not a whole number \
+                _ => out.push(Record::Refused(
+                    e.id,
+                    format!(
+                        "{here}: the exponent {x} is not a whole number \
                      0 or more, which 1.2 requires"
-                ))),
+                    ),
+                )),
             }
         }
     }
@@ -1728,10 +1952,13 @@ fn rules_up_11_12(
     if e.local() == "FixedValueEntry" && e.get("sizeInBits").is_none() {
         let n = e.get("binaryValue").map_or(0, |b| b.trim().len()) * 4;
         if n == 0 {
-            out.push(Record::Refused(format!(
-                "{here}: has neither sizeInBits nor a binaryValue \
+            out.push(Record::Refused(
+                e.id,
+                format!(
+                    "{here}: has neither sizeInBits nor a binaryValue \
                  to take it from"
-            )));
+                ),
+            ));
         } else {
             put_attr(e, "sizeInBits", &n.to_string());
             out.push(Record::Changed(format!(
@@ -1761,7 +1988,7 @@ fn rules_up_11_12(
         let new = match c.as_str() {
             "none" => Some("normal".to_string()),
             "critical" => Some("critical".to_string()),
-            _ => answers.get(&key).cloned(),
+            _ => cx.answers.get(&key).cloned(),
         };
         match new {
             Some(n) => {
@@ -1786,11 +2013,14 @@ fn rules_up_11_12(
     // 11-timeassoc-offset: a date, which cannot be a number of
     // seconds.
     if e.local() == "TimeAssociation" && e.get("offset").is_some() {
-        out.push(Record::Refused(format!(
-            "{here}: its offset is a date in XTCE 1.1 and a number \
+        out.push(Record::Refused(
+            e.id,
+            format!(
+                "{here}: its offset is a date in XTCE 1.1 and a number \
              of seconds in 1.2; take it out, then give it again \
              after converting"
-        )));
+            ),
+        ));
     }
     // 11-validrange-applies: onto the ValidRange.
     if matches!(e.local(), "FloatParameterType" | "IntegerParameterType") {
@@ -1805,6 +2035,7 @@ fn rules_up_11_12(
     if matches!(e.local(), "FloatArgumentType" | "IntegerArgumentType") {
         let applies = take_attr(e, "validRangeAppliesToCalibrated");
         let ranges = take_children(e, "ValidRange");
+        let id = e.id;
         if !ranges.is_empty() {
             if child_index(e, "ValidRangeSet").is_none() {
                 let set = sibling(e, "ValidRangeSet", 0);
@@ -1816,12 +2047,15 @@ fn rules_up_11_12(
             let had = set.get("validRangeAppliesToCalibrated");
             match (&applies, &had) {
                 (Some(a), Some(h)) if a.trim() != h.trim() => {
-                    out.push(Record::Refused(format!(
-                        "{here}: its ValidRange and its ValidRangeSet \
+                    out.push(Record::Refused(
+                        id,
+                        format!(
+                            "{here}: its ValidRange and its ValidRangeSet \
                          say differently whether they apply to the \
                          calibrated value, which 1.2 cannot; make \
                          them agree first"
-                    )));
+                        ),
+                    ));
                 }
                 (Some(a), None) => {
                     put_attr(set, "validRangeAppliesToCalibrated", a)
@@ -1862,11 +2096,14 @@ fn rules_up_11_12(
         {
             Some(order.join(","))
         } else {
-            out.push(Record::Refused(format!(
-                "{here}: the byte order {} names a byte above 15, \
+            out.push(Record::Refused(
+                e.id,
+                format!(
+                    "{here}: the byte order {} names a byte above 15, \
                  which XTCE 1.2 cannot",
-                order.join(",")
-            )));
+                    order.join(",")
+                ),
+            ));
             None
         };
         if let Some(v) = value {
@@ -1922,10 +2159,13 @@ fn rules_up_11_12(
                         "{here}: polynomial terms -> {hex}, width {width}"
                     )));
                 } else {
-                    out.push(Record::Refused(format!(
-                        "{here}: the polynomial's terms are not each \
+                    out.push(Record::Refused(
+                        e.id,
+                        format!(
+                            "{here}: the polynomial's terms are not each \
                          a coefficient 0 or 1 and a whole exponent"
-                    )));
+                        ),
+                    ));
                 }
             }
         }
@@ -1956,7 +2196,7 @@ fn rules_up_11_12(
             let mut list = sibling(e, "DimensionList", 0);
             for d in 0..dims {
                 let key = format!("{here}/Dimension[{d}]@size");
-                let Some(size) = answers.get(&key) else {
+                let Some(size) = cx.answers.get(&key) else {
                     out.push(Record::Need(
                         key,
                         format!(
@@ -2000,16 +2240,16 @@ fn rules_up_11_12(
 ///
 /// * `e`       - The element.
 /// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
+/// * `cx`      - The answers to needs and the readings of open points.
 /// * `out`     - What the rules find, added to.
 fn rules_down_12_11(
     e: &mut Element,
     path: &[String],
-    answers: &Answers,
+    cx: &Ctx<'_>,
     out: &mut Vec<Record>,
 ) {
     // No rule of this step asks anything, so there is nothing to answer.
-    let _ = answers;
+    let _ = cx;
     let here = place(path);
     if e.local() == "ArgumentAssignment"
         || (e.local() == "Argument"
@@ -2055,10 +2295,13 @@ fn rules_down_12_11(
         match c.as_str() {
             "normal" => put_attr(e, "consequenceLevel", "none"),
             "critical" => {}
-            other => out.push(Record::Refused(format!(
-                "{here}: consequenceLevel {other} has no XTCE 1.1 \
+            other => out.push(Record::Refused(
+                e.id,
+                format!(
+                    "{here}: consequenceLevel {other} has no XTCE 1.1 \
                  equivalent; make it normal or critical first"
-            ))),
+                ),
+            )),
         }
     }
     if e.local() == "CustomAlarm" {
@@ -2089,11 +2332,14 @@ fn rules_down_12_11(
                             (0..bits / 8).map(|i| i.to_string()).collect();
                         put_byte_list(e, &list);
                     }
-                    _ => out.push(Record::Refused(format!(
-                        "{here}: least significant byte first needs \
+                    _ => out.push(Record::Refused(
+                        e.id,
+                        format!(
+                            "{here}: least significant byte first needs \
                          the size in bytes, which this encoding \
                          does not give"
-                    ))),
+                        ),
+                    )),
                 }
             }
             list => {
@@ -2106,9 +2352,10 @@ fn rules_down_12_11(
     if e.local() == "CRC" {
         for n in ["InitRemainder", "FinalXOR"] {
             if child_index(e, n).is_some() {
-                out.push(Record::Refused(format!(
-                    "{here}: XTCE 1.1 cannot give a CRC's {n}"
-                )));
+                out.push(Record::Refused(
+                    e.id,
+                    format!("{here}: XTCE 1.1 cannot give a CRC's {n}"),
+                ));
             }
         }
         let width = take_attr(e, "width");
@@ -2138,9 +2385,10 @@ fn rules_down_12_11(
                     }
                     p.empty = false;
                 }
-                Err(_) => out.push(Record::Refused(format!(
-                    "{here}: the polynomial {hex} is not hexadecimal"
-                ))),
+                Err(_) => out.push(Record::Refused(
+                    e.id,
+                    format!("{here}: the polynomial {hex} is not hexadecimal"),
+                )),
             }
         }
     }

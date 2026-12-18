@@ -11873,6 +11873,15 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-linear-slope</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> is refused as
+unsupported, as XTCE 1.2 gives the slope no default.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">slope-1</span></tt></td>
+<td>Its slope is 1, XTCE 1.3's default.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A type whose encoding can hold a value outside its <tt class="docutils literal">ValidRange</tt> is

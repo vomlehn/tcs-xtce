@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 180] = [
+pub const ISSUES: [Issue; 181] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -947,6 +947,10 @@ pub const ISSUES: [Issue; 180] = [
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
     ),
+    // An XTCE 1.2 LinearAdjustment with no slope, to which 1.2 gives no
+    // default (see docs/xtce-version-differences.rst, 1213-049): refused,
+    // or read as slope 1, 1.3's default.
+    issue("v12-linear-slope", &["reject", "slope-1"]),
     was(
         "valid-range",
         &["reject", "runtime-error", "accept"],
@@ -1131,7 +1135,7 @@ fn invalid(text: String) -> Error {
 /// # Panics
 ///
 /// If the issue is unknown.
-pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
+pub fn rejection(tag: &str, where_: &str, what: &str) -> String {
     rejection_as(tag, where_, what, false)
 }
 
