@@ -491,11 +491,14 @@ line-width:
 # tcsxtce is built without the standard library, with and without alloc,
 # as well.  Tests have the standard library and unwind, so tcsxtce-c's
 # are run with its std feature; libtcsxtce itself, which has neither, is
-# built by cpp/Makefile and tested by test-cpp and the checks. CORE-MATH's
+# built by cpp/Makefile and tested by test-cpp and the checks; it is built
+# first here, as tests/resolve_open.rs links generated C with it and runs
+# it. CORE-MATH's
 # correctly rounded functions, which only the coremath-c feature builds,
 # as calibration-precision:correctly-rounded needs, are tested with it.
 .PHONY: test-rust
 test-rust: rust $(SAMPLES) $(RT_NATIVE)
+	$(MAKE) -C cpp tcsxtce-lib
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features
