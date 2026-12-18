@@ -352,9 +352,10 @@ fn each_kind_of_verifier_is_reported_as_data() {
 
 #[test]
 fn a_verifiers_past_instance_follows_instance_past() {
-    // Undefined 90: a verifier's condition on instance -1 of T is
-    // reported as written under in-packet, as tcs-xtce 0 did, and
-    // refused under reject.
+    // Undefined 90: a verifier's condition on instance -1 of T, outside
+    // any packet, is reported as written under from-latest, as tcs-xtce 0
+    // did, and where instance-zero:last makes the readings agree; else
+    // refused, as nothing says where instance 0 is outside a packet.
     let text = doc(
         "",
         &set(r#"
@@ -362,11 +363,29 @@ fn a_verifiers_past_instance_follows_instance_past() {
           instance="-1" value="9"/>
         <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>"#),
     );
-    let (m, cmd) = read(&text, &["instance-past:in-packet"]).unwrap();
-    assert_eq!(names(&m, cmd), ["Complete:Done"]);
+    for flags in [
+        ["instance-past:from-latest", "instance-zero:first-in-packet"],
+        ["instance-past:reject", "instance-zero:last"],
+        ["instance-past:from-instance-zero", "instance-zero:last"],
+    ] {
+        let (m, cmd) = read(&text, &flags).unwrap();
+        assert_eq!(names(&m, cmd), ["Complete:Done"], "{flags:?}");
+    }
     let got = read(&text, &["instance-past:reject"]).unwrap_err();
     assert!(got.contains("instance-past:reject rejects it"), "{got}");
     assert!(got.contains("(undefined 90)"), "{got}");
+    let got = read(
+        &text,
+        &[
+            "instance-past:from-instance-zero",
+            "instance-zero:first-in-packet",
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        got.contains("give --resolve-open instance-zero:last"),
+        "{got}"
+    );
 }
 
 #[test]

@@ -1600,7 +1600,7 @@ impl<'m> Cx<'m> {
             "StringSpec {{ fixed_bits: {fixed}, max_bits: {}, terminator: \
              {term}, size_tag_bits: {}, tag_little: {}, charset: \
              pk::Charset::{}, tag_unit: pk::TagUnit::{:?}, must_fill: {}, \
-             always_terminated: {} }}",
+             always_terminated: {}, sized: false }}",
             s.max,
             s.tag,
             tf(s.tag_little),

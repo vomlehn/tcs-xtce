@@ -262,6 +262,19 @@ FTS_GEN  := cpp/tests/mission/float_type_size.h
 TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
+# Strings whose size another value gives, with space left after their
+# content (undefined 6). Its Rust and C are generated with
+# --resolve-open unused-bits:unchecked and unused-bits:must-be-zero, for
+# rust/tests/string_leftover.rs and cpp/tests/string_leftover_test.c;
+# the Rust test generates its Python itself.
+SL       := tests/mission/string-leftover.xtce
+SL_SIZES := string-size-includes:counted-in,size-tag-unit:bytes
+SL_RES   := string-sizes:tag-or-terminator,$(SL_SIZES)
+SL_GEN   := rust/tests/mission/string_leftover_unchecked.rs \
+            rust/tests/mission/string_leftover_zero.rs \
+            cpp/tests/mission/string_leftover_unchecked.h \
+            cpp/tests/mission/string_leftover_zero.h
+
 # Float types held in unsigned integer encodings through a calibrator, for
 # encoding's check that a raw value which rounds below 0 is out of range
 # under calibrated-rounding:half-up as under the others. Its Rust and C are
@@ -282,6 +295,16 @@ FG       := tests/mission/forward-given.xtce
 FG_RES   := forward-condition:given-value,argument-no-value:zero
 FG_GEN   := rust/tests/mission/forward_given.rs \
             cpp/tests/mission/forward_given.h
+
+# An AlarmMultiRanges with a range of the outside form whose middle no
+# other range covers (ambiguous 26). Its Rust and C are generated with
+# multi-range-inside:normal-inside, for rust/tests/multi_range_inside.rs and
+# cpp/tests/multi_range_inside_test.c; the Rust test generates its Python
+# itself.
+MRI      := tests/mission/multi-range-inside.xtce
+MRI_RES  := multi-range-inside:normal-inside,alarm-bounds:bound-in-alarm
+MRI_GEN  := rust/tests/mission/multi_range_inside.rs \
+            cpp/tests/mission/multi_range_inside.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -308,7 +331,8 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN)
+          $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
+          $(MRI_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -457,6 +481,23 @@ $(TW_GEN) &: $(TW) $(TCS_XTCE)
 		--lang c --resolve-open $(TW_RES)
 	@touch $(TW_GEN)
 
+$(SL_GEN) &: $(SL) $(TCS_XTCE)
+	for lang in rust c; do \
+		if [ $$lang = rust ]; then \
+			dir=rust/tests/mission ext=rs; \
+		else \
+			dir=cpp/tests/mission ext=h; \
+		fi; \
+		$(TCS_XTCE) $(SL) --source-name $(SL) \
+			$$dir/string_leftover_unchecked.$$ext --lang $$lang \
+			--resolve-open $(SL_RES),unused-bits:unchecked && \
+		$(TCS_XTCE) $(SL) --source-name $(SL) \
+			$$dir/string_leftover_zero.$$ext --lang $$lang \
+			--resolve-open $(SL_RES),unused-bits:must-be-zero || \
+		exit 1; \
+	done
+	@touch $(SL_GEN)
+
 $(NR_GEN) &: $(NR) $(TCS_XTCE)
 	$(TCS_XTCE) $(NR) --source-name $(NR) \
 		rust/tests/mission/negative_raw.rs --lang rust \
@@ -478,22 +519,31 @@ $(FTS_GEN): $(FTS) $(TCS_XTCE)
 	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
 		--resolve-open float-type-size:type-size
 
+$(MRI_GEN) &: $(MRI) $(TCS_XTCE)
+	$(TCS_XTCE) $(MRI) --source-name $(MRI) \
+		rust/tests/mission/multi_range_inside.rs --lang rust \
+		--resolve-open $(MRI_RES)
+	$(TCS_XTCE) $(MRI) --source-name $(MRI) \
+		cpp/tests/mission/multi_range_inside.h --lang c \
+		--resolve-open $(MRI_RES)
+	@touch $(MRI_GEN)
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FG_GEN) \
-         $(FTS_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
+         $(FG_GEN) $(FTS_GEN) $(MRI_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-      $(FG_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
+      $(NR_GEN) $(FG_GEN) $(MRI_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FG_GEN) $(FTS_GEN) $(AOV_GEN)
+     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -534,8 +584,10 @@ line-width:
 # built by cpp/Makefile and tested by test-cpp and the checks. CORE-MATH's
 # correctly rounded functions, which only the coremath-c feature builds,
 # as calibration-precision:correctly-rounded needs, are tested with it.
+# Tests that run the C the parser generates link libtcsxtce, which
+# c-runtime builds first.
 .PHONY: test-rust
-test-rust: rust $(SAMPLES) $(RT_NATIVE)
+test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features
@@ -557,8 +609,14 @@ test-rust: rust $(SAMPLES) $(RT_NATIVE)
 # integer's storage is made at setup, and arithmetic overflow, which a
 # release build lets wrap, panic here.
 .PHONY: test-debug
-test-debug: rust $(SAMPLES) $(RT_NATIVE)
+test-debug: rust $(SAMPLES) $(RT_NATIVE) c-runtime
 	cd rust && $(CARGO) test --workspace
+
+# libtcsxtce, the packet runtime that generated C links, as cpp/Makefile
+# builds it, for the Rust tests that run generated C.
+.PHONY: c-runtime
+c-runtime:
+	$(MAKE) -C cpp tcsxtce-lib
 
 # cpp/include/tcsxtce.h, written by hand but for the part make generate
 # writes, against the declarations safer_ffi makes of what
@@ -925,7 +983,8 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FG_GEN) pyalign
+           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
+           pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

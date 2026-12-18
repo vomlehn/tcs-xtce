@@ -2305,6 +2305,8 @@ impl<'m> CEmitter<'m> {
                 (s.tag_unit as u8).to_string(),
                 tf(s.must_fill).to_string(),
                 tf(s.always_terminated).to_string(),
+                // Set only by xtce_pk_string_spec_sized.
+                "false".to_string(),
             ];
             self.line(
                 &format!(

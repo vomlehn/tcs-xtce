@@ -1287,6 +1287,12 @@ parameter</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-26">26</a></td>
+<td>Whether the middle of an outside <tt class="docutils literal">AlarmMultiRanges</tt> range is
+normal</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1950,9 +1956,11 @@ schema.</li>
 <div class="section" id="undefined-6-the-value-of-bits-no-entry-occupies">
 <span id="undefined-6"></span><h3>Undefined 6: The value of bits no entry occupies</h3>
 <p>Entries may leave gaps, a container's <tt class="docutils literal">SizeInBits</tt> may be larger than
-its entries, and a packet is sent in whole octets, but XTCE never says
-what the bits no entry occupies hold when encoding, nor whether they are
-checked when decoding.</p>
+its entries, a string's size that another value gives may be larger than
+its characters and the terminator or size tag that ends them, and a
+packet is sent in whole octets, but XTCE never says what the bits no
+entry occupies hold when encoding, nor whether they are checked when
+decoding.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -1962,7 +1970,12 @@ means it is offset 1-bit from the previous entry&quot;, and <tt class="docutils 
 <tt class="docutils literal">Offset</tt> (line 5549 and following), &quot;an optional offset in bits
 between repeats&quot;, and a container's size from <tt class="docutils literal">ContainerType</tt>'s
 <tt class="docutils literal">BinaryEncoding</tt> (lines 472 and 474), &quot;provide the size (when it can't
-be derived)&quot;; none gives the value of the bits left over.</li>
+be derived)&quot;; and a string's from <tt class="docutils literal">VariableStringType</tt> (line 4292 and
+following), whose <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives &quot;the
+container entry list allocation in bits&quot; (line 4299), and whose
+<tt class="docutils literal">LeadingSize</tt> or <tt class="docutils literal">TerminationChar</tt> says how &quot;the string content is
+encoded or decoded within&quot; it (line 4314); none gives the value of the
+bits left over.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: not addressed; the same annotations,
 <tt class="docutils literal">LocationInContainerInBitsType</tt> (lines 548 and 550) and
@@ -5043,7 +5056,10 @@ Description that negative instances &quot;reference recorded values in the
 past&quot;. Nothing says what a recorded value is: an earlier value of the
 parameter in the same packet, which is all a codec has while it decodes
 one, or one received before, in an earlier packet, which needs the
-parameter's past values kept. Nor does anything say what it is while a
+parameter's past values kept. Nor does anything say where the count
+starts: -1 may be the value before the latest one decoded, or the value
+before instance 0, which differ where instance 0 is the first value in
+the packet. Nor does anything say what it is while a
 container is being identified, before the packet's values are known. A
 positive <tt class="docutils literal">instance</tt>, &quot;forward in time&quot;, is a value yet to come; the
 Element Description says it &quot;can be specified ... but this is not
@@ -6478,6 +6494,45 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 <li>660.0-B-2: 6.1.2.6.2, &quot;SimpleAlgorithm&quot;, p. 21: XTCE 1.2's text.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-17">ambiguous 17 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-26-whether-the-middle-of-an-outside-alarmmultiranges-range-is-normal">
+<span id="ambiguous-26"></span><h3>Ambiguous 26: Whether the middle of an outside <tt class="docutils literal">AlarmMultiRanges</tt> range is normal</h3>
+<p>A <tt class="docutils literal">Range</tt> of an <tt class="docutils literal">AlarmMultiRanges</tt> whose <tt class="docutils literal">rangeForm</tt> is
+<tt class="docutils literal">outside</tt>, the schema's default for it, puts in alarm the values below
+its minimum and above its maximum. The documents leave open what the
+values between the two are. The schema's note on <tt class="docutils literal">rangeForm</tt> describes
+the outside form as a run of levels with normal in the middle, so those
+values would be normal. Its note on <tt class="docutils literal">AlarmMultiRanges</tt> says values in
+no range are non-normal, and the outside form's range, as both that note
+and the Element Description spell it out, is only the two stretches
+beyond the bounds; so those values, where no other range covers them,
+would be in no range, and not normal, at a level <a class="reference internal" href="#undefined-43">undefined 43</a> leaves
+open. The readings differ on every such value the type can have.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">AlarmMultiRangesType</tt> (lines 5835 and 5837) and its
+<tt class="docutils literal">Range</tt> (lines 5842 and 5844): the outside form is the two stretches
+&quot;(-inf, min) or (-inf,min] and [max, +inf) or (max,+inf)&quot;, and
+&quot;Ranges within the value spectrum non-specified are non-normal&quot;;
+<tt class="docutils literal">MultiRangeType</tt> (lines 6154 and 6156), &quot;a 'barber pole'
+definition&quot;, and its <tt class="docutils literal">rangeForm</tt> (lines 6160 and 6162), <tt class="docutils literal">outside</tt>
+by default, a run of levels from severe below through normal to severe
+above.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">AlarmMultiRangesType</tt> (lines 5452 and
+5454; <tt class="docutils literal">Range</tt>, lines 5459 and 5461), without the intervals;
+<tt class="docutils literal">MultiRangeType</tt> (lines 5736 and 5738) and its <tt class="docutils literal">rangeForm</tt> (lines
+5742 and 5744), the run of levels alone.</li>
+<li>XTCE 1.1 specification and schema: not addressed; there is no
+<tt class="docutils literal">AlarmMultiRanges</tt>.</li>
+<li>660.1-G-2: 4.3.2.3.8.1, &quot;AlarmMultiRange--rangeForm&quot;, p. 4-64: for
+outside, the ranges are the stretches below the minimum and above the
+maximum, and nothing is said of the values between them; 4.3.2.3.8,
+&quot;MultiRange&quot;, p. 4-62: the most severe range gives the level.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">ambiguous 26 in the manual</a>.</p>
 </div>
 </div>
 </div>
