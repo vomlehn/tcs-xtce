@@ -327,6 +327,27 @@ fn a_self_sized_entry_before_the_next_is_read_on_request() {
 }
 
 #[test]
+fn a_self_sized_entry_before_one_that_follows_it_is_read_alike() {
+    // B follows Text, so nothing places B but Text's end, and Text starts
+    // after N under every reading of next-self-sized (undefined 55): the
+    // 8 bits are the gap between them, whatever Text's size, and
+    // next-self-sized:reject has nothing to refuse.
+    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+        + &located("Text", "nextEntry", 8)
+        + r#"<ParameterRefEntry parameterRef="B"/>"#));
+    let data = [1, b'h', b'i', 0, 0, 0x33];
+    for reading in ["next-self-sized:reject", "next-self-sized:after-previous"]
+    {
+        let m = read(&text, reading).unwrap();
+        let (got, packed) = round_trip(&m, &data, "Text").unwrap();
+        assert_eq!(got.as_deref(), Some("hi"), "{reading}");
+        assert_eq!(packed, data, "{reading}");
+        let (got, _) = round_trip(&m, &data, "B").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(51)"), "{reading}");
+    }
+}
+
+#[test]
 fn a_next_entry_location_is_warned_of() {
     let text = doc(&(located("A", "nextEntry", 0)
         + r#"<ParameterRefEntry parameterRef="N"/>"#
