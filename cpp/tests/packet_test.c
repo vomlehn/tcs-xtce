@@ -330,6 +330,47 @@ static void test_raw_comparisons(void) {
 	CHECK(strcmp(ENCODE(demo_RawChosen, &e), "Missing") == 0);
 }
 
+/** Reads a packet of A at bit 0, B at bit 16 and C at bit 8, in that
+ * order, checking unused bits.
+ *
+ * @param data  The packet's three bytes.
+ * @return      What the last read or check returned. */
+static int read_placed(const uint8_t data[3]) {
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+	int rc;
+
+	xtce_pk_read_set_check_unused(&r, true);
+	if ((rc = xtce_pk_read_be(&r, 8, "A", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 16, "B")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "B", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 8, "C")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "C", &v)) != 0)
+		return rc;
+	return xtce_pk_read_used_checked(&r, "P", &used);
+}
+
+/** Checks that bits a location skips over, which a later entry placed
+ * back over them occupies, aren't taken as unused (undefined 6): only
+ * bits no entry occupies once the packet is read are. */
+static void test_gap_filled_later(void) {
+	static const uint8_t data[3] = {0x11, 0x22, 0x33};
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+
+	CHECK(read_placed(data) == 0);
+	/* A gap no entry fills is still checked: A, then B at bit 16. */
+	xtce_pk_read_set_check_unused(&r, true);
+	CHECK(xtce_pk_read_be(&r, 8, "A", &v) == 0);
+	CHECK(xtce_pk_read_seek(&r, 0, 16, "B") == 0);
+	CHECK(xtce_pk_read_be(&r, 8, "B", &v) == 0);
+	CHECK(xtce_pk_read_used_checked(&r, "P", &used) == XTCE_PK_UNUSED);
+}
+
 /** Checks checksum fields with an include condition: GatedSum, GatedCheck
  * and GatedCrc, there only when GuardOn is true, and GatedCheck only when
  * GatedData isn't 0 too. An absent one is neither computed nor checked; a
@@ -411,6 +452,7 @@ int main(void) {
 	test_member_alarms();
 	test_raw_comparisons();
 	test_gated_checksums();
+	test_gap_filled_later();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
 	demo_Housekeeping_init(&hk2);

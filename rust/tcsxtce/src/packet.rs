@@ -838,7 +838,22 @@ pub struct BitReader<'a> {
     /// The bits of the packet a read that ran past its end wanted, for
     /// [`BitReader::wanted`].
     wanted: usize,
+    /// Where the reads since the last move began: the bits from it to
+    /// the position are occupied by entries.
+    mark: usize,
+    /// Gaps that moves skipped over and no entry has occupied yet, each
+    /// its first bit and the bit after its last, checked are zero once
+    /// the packet is read, as a later entry may yet fill them; the first
+    /// `ngaps` pairs are used.
+    gaps: [usize; 2 * MAX_GAPS],
+    /// How many pairs of `gaps` are used.
+    ngaps: usize,
 }
+
+/// The most gaps that wait to be checked, which a [`BitReader`] keeps
+/// without allocating: a gap skipped over when as many wait is checked at
+/// once, before a later entry may fill it.
+pub const MAX_GAPS: usize = 8;
 
 /// Where a [`BitReader`] is in its packet and how it reads, apart from
 /// the packet's bytes: what [`BitReader::state`] gives and
@@ -856,6 +871,13 @@ pub struct ReaderState {
     pub check_unused: bool,
     /// The bits of the packet a read that ran past its end wanted.
     pub wanted: usize,
+    /// Where the reads since the last move began.
+    pub mark: usize,
+    /// Gaps waiting to be checked, as pairs of their first bit and the
+    /// bit after their last; the first `ngaps` pairs are used.
+    pub gaps: [usize; 2 * MAX_GAPS],
+    /// How many pairs of `gaps` are used.
+    pub ngaps: usize,
 }
 
 impl<'a> BitReader<'a> {
@@ -877,6 +899,9 @@ impl<'a> BitReader<'a> {
             lsb: state.lsb,
             check_unused: state.check_unused,
             wanted: state.wanted,
+            mark: state.mark,
+            gaps: state.gaps,
+            ngaps: state.ngaps.min(MAX_GAPS),
         }
     }
 
@@ -892,6 +917,9 @@ impl<'a> BitReader<'a> {
             lsb: self.lsb,
             check_unused: self.check_unused,
             wanted: self.wanted,
+            mark: self.mark,
+            gaps: self.gaps,
+            ngaps: self.ngaps,
         }
     }
 
@@ -921,6 +949,9 @@ impl<'a> BitReader<'a> {
             lsb: false,
             check_unused: false,
             wanted: 0,
+            mark: 0,
+            gaps: [0; 2 * MAX_GAPS],
+            ngaps: 0,
         }
     }
 
@@ -983,9 +1014,105 @@ impl<'a> BitReader<'a> {
         Ok(())
     }
 
+    /// Takes the bits from the mark to the position, which entries have
+    /// read, out of the gaps waiting to be checked.
+    ///
+    /// # Arguments
+    ///
+    /// * `gaps`  - The gaps, as pairs; the first `n` are used.
+    /// * `n`     - How many are used, updated.
+    /// * `a`     - The first bit read.
+    /// * `b`     - The bit after the last read.
+    ///
+    /// # Returns
+    ///
+    /// The part of a gap split in two that found no room among them, to
+    /// be checked at once, if any.
+    fn occupy(
+        gaps: &mut [usize; 2 * MAX_GAPS],
+        n: &mut usize,
+        a: usize,
+        b: usize,
+    ) -> Option<(usize, usize)> {
+        let mut spill = None;
+        let mut i = 0;
+        while a < b && i < *n {
+            let (g0, g1) = (gaps[2 * i], gaps[2 * i + 1]);
+            if b <= g0 || g1 <= a {
+                i += 1;
+                continue;
+            }
+            // What is left of the gap before and after the bits read.
+            let before = (g0 < a).then_some((g0, a));
+            let after = (b < g1).then_some((b, g1));
+            match (before, after) {
+                (Some(x), Some(y)) => {
+                    (gaps[2 * i], gaps[2 * i + 1]) = x;
+                    if *n < MAX_GAPS {
+                        (gaps[2 * *n], gaps[2 * *n + 1]) = y;
+                        *n += 1;
+                    } else {
+                        spill = Some(y);
+                    }
+                    i += 1;
+                }
+                (Some(x), None) | (None, Some(x)) => {
+                    (gaps[2 * i], gaps[2 * i + 1]) = x;
+                    i += 1;
+                }
+                (None, None) => {
+                    *n -= 1;
+                    gaps[2 * i] = gaps[2 * *n];
+                    gaps[2 * i + 1] = gaps[2 * *n + 1];
+                }
+            }
+        }
+        spill
+    }
+
+    /// Moves to a position, keeping the bits skipped over past the
+    /// furthest read as a gap to check once the packet is read, when
+    /// asked to check them, since a later entry may occupy them.
+    ///
+    /// # Arguments
+    ///
+    /// * `p`     - The new position.
+    /// * `field` - The entry's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if bits checked at once, for want of room to keep them,
+    /// aren't zero.
+    fn move_to(&mut self, p: usize, field: &'static str) -> Result<()> {
+        if self.check_unused {
+            let (mark, pos) = (self.mark, self.pos);
+            if let Some((a, b)) =
+                Self::occupy(&mut self.gaps, &mut self.ngaps, mark, pos)
+            {
+                self.unused(a, b, field)?;
+            }
+            let from = self.end.max(self.pos);
+            if from < p {
+                if self.ngaps < MAX_GAPS {
+                    self.gaps[2 * self.ngaps] = from;
+                    self.gaps[2 * self.ngaps + 1] = p;
+                    self.ngaps += 1;
+                } else {
+                    self.unused(from, p, field)?;
+                }
+            }
+        }
+        self.pos = p;
+        self.mark = p;
+        self.end = self.end.max(p);
+        Ok(())
+    }
+
     /// The bytes of the packet read so far, as [`BitReader::used`] gives,
-    /// after checking, when asked to, that the bits after the last entry
-    /// in its byte are zero.
+    /// after checking, when asked to, that the bits no entry occupies are
+    /// zero: the gaps that moves skipped over and no entry filled
+    /// afterwards, whatever the order of the entries, and the bits after
+    /// the last entry in its byte.
     ///
     /// # Arguments
     ///
@@ -999,6 +1126,17 @@ impl<'a> BitReader<'a> {
     ///
     /// `Unused` if one of those bits is not zero.
     pub fn used_checked(&self, field: &'static str) -> Result<usize> {
+        if self.check_unused {
+            let (mut gaps, mut n) = (self.gaps, self.ngaps.min(MAX_GAPS));
+            if let Some((a, b)) =
+                Self::occupy(&mut gaps, &mut n, self.mark, self.pos)
+            {
+                self.unused(a, b, field)?;
+            }
+            for i in 0..n {
+                self.unused(gaps[2 * i], gaps[2 * i + 1], field)?;
+            }
+        }
         self.unused(self.end, self.end.div_ceil(8) * 8, field)?;
         Ok(self.used())
     }
@@ -1024,9 +1162,12 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `BadPosition` if the new position is before the packet start, and
-    /// `Unused` if bits skipped over aren't zero when
-    /// [`BitReader::set_check_unused`] asks.
+    /// `BadPosition` if the new position is before the packet start.
+    /// Bits skipped over are checked, when
+    /// [`BitReader::set_check_unused`] asks, by
+    /// [`BitReader::used_checked`] once the packet is read, unless an
+    /// entry occupies them by then; `Unused` if more than [`MAX_GAPS`]
+    /// wait and those checked at once aren't zero.
     pub fn seek(
         &mut self,
         start: usize,
@@ -1034,10 +1175,7 @@ impl<'a> BitReader<'a> {
         field: &'static str,
     ) -> Result<()> {
         let p = position(start, offset, field)?;
-        self.unused(self.end.max(self.pos), p, field)?;
-        self.pos = p;
-        self.end = self.end.max(self.pos);
-        Ok(())
+        self.move_to(p, field)
     }
 
     /// Moves to `offset` bits from `start`, as [`BitReader::seek`], but not
@@ -1065,10 +1203,7 @@ impl<'a> BitReader<'a> {
         if p < self.pos {
             return Err(PacketError::BadPosition { field });
         }
-        self.unused(self.end.max(self.pos), p, field)?;
-        self.pos = p;
-        self.end = self.end.max(p);
-        Ok(())
+        self.move_to(p, field)
     }
 
     /// Moves to a position before the end of the packet, which must not be
@@ -1085,12 +1220,7 @@ impl<'a> BitReader<'a> {
     /// current position.
     pub fn seek_end(&mut self, back: usize, field: &'static str) -> Result<()> {
         match (self.data.len() * 8).checked_sub(back) {
-            Some(p) if p >= self.pos => {
-                self.unused(self.end.max(self.pos), p, field)?;
-                self.pos = p;
-                self.end = self.end.max(p);
-                Ok(())
-            }
+            Some(p) if p >= self.pos => self.move_to(p, field),
             _ => Err(PacketError::BadPosition { field }),
         }
     }
