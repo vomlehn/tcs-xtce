@@ -3257,6 +3257,270 @@ fn derived_matches_that_exclude_each_other_are_taken() {
     assert!(got.contains("container /Sat/CB"), "{got}");
 }
 
+/// A mission whose abstract container Base holds X, an 8-bit value, and
+/// CA and CB, holding A and B, derive from it with the criteria given.
+///
+/// # Arguments
+///
+/// * `ca` - The XML inside CA's RestrictionCriteria.
+/// * `cb` - The XML inside CB's.
+///
+/// # Returns
+///
+/// The document.
+fn two_derived_doc(ca: &str, cb: &str) -> String {
+    let derived = |name: &str, p: &str, crit: &str| {
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>
+            <ParameterRefEntry parameterRef="{p}"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+            {crit}</RestrictionCriteria></BaseContainer>
+            </SequenceContainer>"#
+        )
+    };
+    let params: String = ["X", "A", "B"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="Base"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList></SequenceContainer>
+            {}{}</ContainerSet>"#,
+            u(8),
+            derived("CA", "A", ca),
+            derived("CB", "B", cb),
+        ),
+        "",
+    )
+}
+
+/// A Comparison of X with a value, for [`two_derived_doc`].
+///
+/// # Arguments
+///
+/// * `op`    - The operator, escaped for XML.
+/// * `value` - The value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_is(op: &str, value: &str) -> String {
+    format!(
+        r#"<Comparison parameterRef="X" comparisonOperator="{op}"
+        value="{value}"/>"#
+    )
+}
+
+/// A ComparisonList of comparisons of X, all of which must hold.
+///
+/// # Arguments
+///
+/// * `cs` - Each comparison's operator, escaped for XML, and value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_all(cs: &[(&str, &str)]) -> String {
+    let all: String = cs.iter().map(|(o, v)| x_is(o, v)).collect();
+    format!("<ComparisonList>{all}</ComparisonList>")
+}
+
+/// A BooleanExpression of conditions on X, one of which must hold.
+///
+/// # Arguments
+///
+/// * `cs` - Each condition's operator, escaped for XML, and value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_any(cs: &[(&str, &str)]) -> String {
+    let any: String = cs
+        .iter()
+        .map(|(o, v)| {
+            format!(
+                r#"<Condition><ParameterInstanceRef parameterRef="X"/>
+                <ComparisonOperator>{o}</ComparisonOperator>
+                <Value>{v}</Value></Condition>"#
+            )
+        })
+        .collect();
+    format!(
+        "<BooleanExpression><ORedConditions>{any}</ORedConditions>\
+         </BooleanExpression>"
+    )
+}
+
+#[test]
+fn derived_matches_no_value_meets_together_are_taken() {
+    // Undefined 24: criteria that leave X nothing it can be in both are
+    // read under the default, comparisons other than == too.
+    for (ca, cb) in [
+        (x_is("&gt;", "10"), x_is("&lt;=", "10")),
+        (x_is("==", "5"), x_is("&gt;", "10")),
+        (x_is("&lt;", "3"), x_is("&gt;=", "3")),
+        (x_is("!=", "4"), x_is("==", "4")),
+        (
+            x_all(&[("&gt;=", "1"), ("&lt;=", "5")]),
+            x_all(&[("&gt;=", "6"), ("&lt;=", "9")]),
+        ),
+        // Together they leave X only 5, which != takes away.
+        (x_all(&[("&gt;=", "5"), ("!=", "5")]), x_is("&lt;=", "5")),
+        (x_any(&[("==", "1"), ("==", "2")]), x_is("&gt;=", "3")),
+        (
+            x_any(&[("&lt;", "2"), ("&gt;", "8")]),
+            x_all(&[("&gt;=", "2"), ("&lt;=", "8")]),
+        ),
+    ] {
+        let doc = two_derived_doc(&ca, &cb);
+        let m = generated(&doc, "derived-match:reject");
+        assert!(
+            m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()),
+            "{ca} {cb}"
+        );
+    }
+}
+
+#[test]
+fn derived_matches_some_value_meets_together_are_refused() {
+    // Each leaves X a value that meets both, or one tcs-xtce can't rule
+    // out: X is 1.5 for > 1 and < 2, as far as the test knows.
+    for (ca, cb) in [
+        (x_is("&gt;=", "5"), x_is("&lt;=", "5")),
+        (
+            x_all(&[("&gt;=", "1"), ("&lt;=", "5")]),
+            x_all(&[("&gt;=", "5"), ("&lt;=", "9")]),
+        ),
+        (x_is("&gt;", "1"), x_is("&lt;", "2")),
+        (x_is("!=", "1"), x_is("!=", "2")),
+        (x_any(&[("==", "1"), ("==", "3")]), x_is("&gt;=", "3")),
+    ] {
+        let doc = two_derived_doc(&ca, &cb);
+        let got = refused(&doc, "derived-match:reject");
+        assert!(got.contains("container /Sat/CB"), "{ca} {cb}: {got}");
+        assert!(got.contains("X > 10 and X <= 10"), "{got}");
+    }
+}
+
+/// A mission whose abstract container Base holds H, an 8-bit value, and
+/// CA and CB derive from it, each where an ID is 1 and 2: the ID Base
+/// holds after H, or, with `own`, an ID each holds first itself, as
+/// `--resolve-open forward-condition:decode-then-test` reads criteria on
+/// a container's own entries (contradictory 17).
+///
+/// # Arguments
+///
+/// * `own`    - Whether each holds its own ID.
+/// * `before` - What CB holds before its ID: nothing, or an entry.
+/// * `cb_id`  - The parameter CB holds as its ID: `ID`, or `Wide`, a
+///              16-bit value.
+///
+/// # Returns
+///
+/// The document.
+fn id_doc(own: bool, before: &str, cb_id: &str) -> String {
+    let derived = |name: &str, id: &str, pre: &str, value: &str| {
+        let entry = if own {
+            format!(r#"{pre}<ParameterRefEntry parameterRef="{id}"/>"#)
+        } else {
+            String::new()
+        };
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>{entry}
+            <ParameterRefEntry parameterRef="{name}V"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+            <Comparison parameterRef="{id}" value="{value}"/>
+            </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        )
+    };
+    let params: String = ["H", "ID", "CAV", "CBV"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    let base_id = if own {
+        ""
+    } else {
+        r#"<ParameterRefEntry parameterRef="ID"/>"#
+    };
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}{}</ParameterTypeSet>
+            <ParameterSet>{params}<Parameter name="Wide"
+            parameterTypeRef="U16"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Base"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="H"/>{base_id}</EntryList></SequenceContainer>
+            {}{}</ContainerSet>"#,
+            u(8),
+            u(16),
+            derived("CA", "ID", "", "1"),
+            derived("CB", cb_id, before, "2"),
+        ),
+        "",
+    )
+}
+
+#[test]
+fn derived_ids_read_from_one_place_exclude_each_other() {
+    // ID == 1 and ID == 2 of the ID Base holds, under each
+    // forward-condition reading.
+    let doc = id_doc(false, "", "ID");
+    for flags in [
+        "derived-match:reject",
+        "derived-match:reject,forward-condition:decode-then-test",
+    ] {
+        let m = generated(&doc, flags);
+        assert!(
+            m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()),
+            "{flags}"
+        );
+    }
+    // Each holding its own ID, at the same place, of the same type: the
+    // two read the same bits the same way.
+    let flags = "derived-match:reject,forward-condition:decode-then-test";
+    let doc = id_doc(true, "", "ID");
+    let m = generated(&doc, flags);
+    assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
+    let show = |d: &Datum| match d {
+        Datum::Int(v) => v.to_string(),
+        _ => format!("{d:?}"),
+    };
+    let m = runtime(&doc, flags);
+    for (data, want) in [("000107", "7 -"), ("000209", "- 9")] {
+        let node = m.container(m.top(), "/Sat/Base").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(node, &unhex(data), &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = ["/Sat/CAV", "/Sat/CBV"]
+            .iter()
+            .map(|p| {
+                let slot = m.parameter(m.top(), p).unwrap();
+                store.get(slot).map_or("-".into(), |d| show(&d))
+            })
+            .collect();
+        assert_eq!(got.join(" "), want, "{data}");
+    }
+    // Under forward-condition:reject criteria on their own entries are
+    // refused for that, before derived-match.
+    let got = refused(&doc, "derived-match:reject");
+    assert!(got.contains("forward-condition"), "{got}");
+    // An ID at another place, or of another type, may hold 1 where the
+    // other holds 2.
+    for doc in [
+        id_doc(true, r#"<ParameterRefEntry parameterRef="H"/>"#, "ID"),
+        id_doc(true, "", "Wide"),
+    ] {
+        let got = refused(&doc, flags);
+        assert!(got.contains("container /Sat/CB"), "{got}");
+        assert!(got.contains("same place with the same type"), "{got}");
+    }
+}
+
 #[test]
 fn derived_command_matches_are_refused_taken_or_failed() {
     // Undefined 36: Ping and Echo both assign Op 1.

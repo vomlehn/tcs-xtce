@@ -6752,10 +6752,28 @@ comes.</p>
 unsupported, a container derived from one whose criteria may hold
 together with those of another derived from the same one before it:
 the readings below differ there. Two sets of criteria are known not to
-hold together where each compares the same value with a constant by
-<tt class="docutils literal">==</tt>, the constants differing, or one by <tt class="docutils literal">==</tt> and the other by
-<tt class="docutils literal">!=</tt> with the same constant (the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt>
-uses); one with no criteria may hold with any.</p>
+hold together where their comparisons of some one value with
+constants leave no value that meets them all: <tt class="docutils literal">== 1</tt> and <tt class="docutils literal">== 2</tt>,
+<tt class="docutils literal">&gt; 10</tt> and <tt class="docutils literal">&lt;= 10</tt>, <tt class="docutils literal">== 5</tt> and <tt class="docutils literal">&gt; 10</tt>, <tt class="docutils literal">&lt; 3</tt> and <tt class="docutils literal">&gt;= 3</tt>,
+<tt class="docutils literal">== 4</tt> and <tt class="docutils literal">!= 4</tt>, or ranges that don't overlap, such as <tt class="docutils literal">&gt;= 1</tt>
+and <tt class="docutils literal">&lt;= 5</tt> in one <tt class="docutils literal">ComparisonList</tt> and <tt class="docutils literal">&gt;= 6</tt> in the other.
+Values are ordered as decoding compares them: integers and floats by
+their numeric value, exactly, strings and binary data byte by byte,
+and false before true; a value compared with no constant, such as a
+comparison of two parameters or a custom algorithm, may hold of any
+packet. tcs-xtce assumes nothing of the values between two constants,
+so <tt class="docutils literal">&gt; 1</tt> and <tt class="docutils literal">&lt; 2</tt> are refused even of an integer, and refuses
+whatever it can't show to be exclusive. A set holding where one of
+several alternatives does (<tt class="docutils literal">ORedConditions</tt>) is exclusive with
+another where every alternative is. Under
+<tt class="docutils literal"><span class="pre">forward-condition:decode-then-test</span></tt> (<a class="reference internal" href="#reading-contradictory-17">reading-contradictory-17</a>),
+criteria comparing each container's own entries count two entries as
+one value where each lies the same number of bits after the base's
+entries, after entries of a fixed size, with the same type: the two
+then read the same bits the same way. An entry at another place, of
+another type, or after one whose size varies, counts as a different
+value. This is the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt> uses too. One with
+no criteria may hold with any.</p>
 <p><tt class="docutils literal">first</tt>, tcs-xtce 0's reading, tries the containers derived from one
 in document order (with several documents, in the order they are
 given) and takes the first whose criteria hold. If that one is
@@ -9636,11 +9654,11 @@ with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils 
 <tt class="docutils literal"><span class="pre">fall-through</span></tt> alone goes on to the default when the context raises
 nothing, and one with two <tt class="docutils literal">ContextAlarm</tt> elements whose
 <tt class="docutils literal">ContextMatch</tt> may hold at once. Two can't hold at once, and are
-accepted, when each compares the same parameter with a constant of
-the same kind, by <tt class="docutils literal">==</tt> with different constants or by <tt class="docutils literal">==</tt> and
-<tt class="docutils literal">!=</tt> with the same one, as contexts chosen by a mode do; tcs-xtce
-looks no further, so other criteria that exclude each other are
-refused too. The reading of tcs-xtce 0 is
+accepted, when their comparisons of some one parameter with
+constants leave no value that meets them all, as contexts chosen by
+a mode do, or ranges that don't overlap: the test
+<a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a> describes. tcs-xtce looks no further, so
+other criteria that exclude each other are refused too. The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
@@ -10768,7 +10786,8 @@ and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 <td>A container or meta-command derived from one, whose criteria may
 hold together with those of one derived from the same one before
 it, is rejected (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>); criteria that
-compare the same value by <tt class="docutils literal">==</tt> with different constants can't.</td>
+leave some one value nothing it can be in both, such as <tt class="docutils literal">== 1</tt>
+and <tt class="docutils literal">== 2</tt> or <tt class="docutils literal">&gt; 10</tt> and <tt class="docutils literal">&lt;= 10</tt>, can't.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">first</tt></td>

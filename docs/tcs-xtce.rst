@@ -6525,10 +6525,28 @@ Containers and streams
     unsupported, a container derived from one whose criteria may hold
     together with those of another derived from the same one before it:
     the readings below differ there. Two sets of criteria are known not to
-    hold together where each compares the same value with a constant by
-    ``==``, the constants differing, or one by ``==`` and the other by
-    ``!=`` with the same constant (the test ``context-alarms:reject``
-    uses); one with no criteria may hold with any.
+    hold together where their comparisons of some one value with
+    constants leave no value that meets them all: ``== 1`` and ``== 2``,
+    ``> 10`` and ``<= 10``, ``== 5`` and ``> 10``, ``< 3`` and ``>= 3``,
+    ``== 4`` and ``!= 4``, or ranges that don't overlap, such as ``>= 1``
+    and ``<= 5`` in one ``ComparisonList`` and ``>= 6`` in the other.
+    Values are ordered as decoding compares them: integers and floats by
+    their numeric value, exactly, strings and binary data byte by byte,
+    and false before true; a value compared with no constant, such as a
+    comparison of two parameters or a custom algorithm, may hold of any
+    packet. tcs-xtce assumes nothing of the values between two constants,
+    so ``> 1`` and ``< 2`` are refused even of an integer, and refuses
+    whatever it can't show to be exclusive. A set holding where one of
+    several alternatives does (``ORedConditions``) is exclusive with
+    another where every alternative is. Under
+    ``forward-condition:decode-then-test`` (`reading-contradictory-17`_),
+    criteria comparing each container's own entries count two entries as
+    one value where each lies the same number of bits after the base's
+    entries, after entries of a fixed size, with the same type: the two
+    then read the same bits the same way. An entry at another place, of
+    another type, or after one whose size varies, counts as a different
+    value. This is the test ``context-alarms:reject`` uses too. One with
+    no criteria may hold with any.
 
     ``first``, tcs-xtce 0's reading, tries the containers derived from one
     in document order (with several documents, in the order they are
@@ -9637,11 +9655,11 @@ Alarms, algorithms and names
     ``fall-through`` alone goes on to the default when the context raises
     nothing, and one with two ``ContextAlarm`` elements whose
     ``ContextMatch`` may hold at once. Two can't hold at once, and are
-    accepted, when each compares the same parameter with a constant of
-    the same kind, by ``==`` with different constants or by ``==`` and
-    ``!=`` with the same one, as contexts chosen by a mode do; tcs-xtce
-    looks no further, so other criteria that exclude each other are
-    refused too. The reading of tcs-xtce 0 is
+    accepted, when their comparisons of some one parameter with
+    constants leave no value that meets them all, as contexts chosen by
+    a mode do, or ranges that don't overlap: the test
+    `reading-undefined-24`_ describes. tcs-xtce looks no further, so
+    other criteria that exclude each other are refused too. The reading of tcs-xtce 0 is
     ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
 83. .. _reading-contradictory-83:
@@ -10832,7 +10850,8 @@ The issues, each with its resolutions, the default first:
      - A container or meta-command derived from one, whose criteria may
        hold together with those of one derived from the same one before
        it, is rejected (`undefined 24`_, `undefined 36`_); criteria that
-       compare the same value by ``==`` with different constants can't.
+       leave some one value nothing it can be in both, such as ``== 1``
+       and ``== 2`` or ``> 10`` and ``<= 10``, can't.
    * -
      - ``first``
      - The first in document order whose criteria hold. Source:
