@@ -252,7 +252,7 @@ pub const ISSUES: [Issue; 187] = [
     // steps.
     issue("block-nesting", &["reject", "expand"]),
     // Whether a BlockMetaCommand of more than one step is one packet or
-    // one for each step (ambiguous 26): refused, a packet for each, as
+    // one for each step (ambiguous 27): refused, a packet for each, as
     // tcs-xtce 0's block API gave its steps, or one joining them all.
     was(
         "block-packets",
@@ -319,7 +319,7 @@ pub const ISSUES: [Issue; 187] = [
     // read it; the calibrated value would be circular.
     was("calibrator-this", &["reject", "raw"], &["raw"]),
     // Which sample a ChangeAlarmRanges' percentageChange is a percentage
-    // of (ambiguous 25): refused, the earlier, as tcs-xtce 0 read it, or
+    // of (ambiguous 26): refused, the earlier, as tcs-xtce 0 read it, or
     // the later. A sample of 0 that a percentage would be of is refused at
     // run time under both, which tcs-xtce 0 let raise nothing.
     was(

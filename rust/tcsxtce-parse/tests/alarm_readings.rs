@@ -265,13 +265,13 @@ fn levels_or_error(m: &Mission, samples: &[u8]) -> Vec<String> {
 
 #[test]
 fn percentage_change_alarms_follow_change_percent() {
-    // Ambiguous 25: nothing says which sample the percentage is of.
+    // Ambiguous 26: nothing says which sample the percentage is of.
     let text = alarmed("", PERCENT_WARNING);
     let absolute = alarmed("", &change(r#"minInclusive="5""#));
     assert_rejects(&text, &absolute, "change-percent:reject");
     let got = resolved(&text, "change-percent:reject").unwrap_err();
     assert!(got.contains("percentageChange"), "{got}");
-    assert!(got.contains("(ambiguous 25)"), "{got}");
+    assert!(got.contains("(ambiguous 26)"), "{got}");
     assert!(got.contains("of-earlier, of-later"), "{got}");
     // A rise from 10 to 14 is 40% of the earlier sample and 28.6% of the
     // later one; from 14 to 20, 42.9% and 30%.
@@ -290,7 +290,7 @@ fn percentage_change_alarms_follow_change_percent() {
 
 #[test]
 fn a_percentage_of_a_sample_of_0_fails_the_monitor() {
-    // Ambiguous 25: a change from 0 has no percentage under either
+    // Ambiguous 26: a change from 0 has no percentage under either
     // reading, and one to 0 none of the later sample; tcs-xtce 0 let it
     // raise nothing.
     let text = alarmed("", PERCENT_WARNING);

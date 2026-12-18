@@ -1923,7 +1923,7 @@ for t, x in enumerate((10, 3, 20)):
 
 #[test]
 fn change_percent() {
-    // Ambiguous 25: a rise from 10 to 14 is 40% of the earlier sample,
+    // Ambiguous 26: a rise from 10 to 14 is 40% of the earlier sample,
     // in the warning range, and 28.6% of the later one, not; a change
     // from 0 can't be judged under either.
     let doc = container(
@@ -1938,7 +1938,7 @@ fn change_percent() {
         "",
     );
     let why = refused(&doc, "change-percent:reject");
-    assert!(why.contains("(ambiguous 25)"), "{why}");
+    assert!(why.contains("(ambiguous 26)"), "{why}");
     assert_default_rejects(&doc, "change-percent");
     let script = r#"m = sat.AlarmMonitor()
 for t, x in enumerate((10, 14)):

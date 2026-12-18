@@ -14,7 +14,7 @@
 //! refused, or, under `block-step-override:step`, replaces it (undefined
 //! 60). A block of more than one step is refused under
 //! `block-packets:reject`, as XTCE doesn't say whether it is one packet
-//! or one for each step (ambiguous 26).
+//! or one for each step (ambiguous 27).
 
 use crate::generated as x;
 use crate::model::{Block, BlockStep};
@@ -54,7 +54,7 @@ impl<'a> Compiler<'a> {
     /// relies on a point of undefined 60 its `--resolve-open` issue
     /// rejects, or the block has more than one step, its nested blocks'
     /// counted, under `--resolve-open block-packets:reject` (ambiguous
-    /// 26).
+    /// 27).
     pub(super) fn block(&mut self, key: &Key) -> Result<Block> {
         self.refuse_block_loop(key, &mut Vec::new())?;
         let mut steps = Vec::new();
@@ -66,7 +66,7 @@ impl<'a> Compiler<'a> {
                 &format!(
                     "it has {} steps, and XTCE doesn't say whether a block \
                      is sent as one packet holding every step's or as a \
-                     packet for each step (ambiguous 26)",
+                     packet for each step (ambiguous 27)",
                     steps.len()
                 ),
             );

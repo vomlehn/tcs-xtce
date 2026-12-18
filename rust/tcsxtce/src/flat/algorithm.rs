@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn a_percentage_of_an_earlier_sample_of_0_is_refused() {
-        // Under both readings of the percentage's base (ambiguous 25).
+        // Under both readings of the percentage's base (ambiguous 26).
         let mut s = AlarmState::default();
         let (mut v, mut t) = ([0.0; 1], [0.0; 1]);
         s.push(&mut v, &mut t, 0.0, 1.0);

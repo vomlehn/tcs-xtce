@@ -279,7 +279,7 @@ pub type xtce_dyn_packet_fn =
     extern "C" fn(ctx: *mut c_void, packet: *const u8, len: usize);
 
 /// Packs a BlockMetaCommand's packets, as `--resolve-open block-packets`
-/// reads a block (ambiguous 26): under `per-step`, one for each step, in
+/// reads a block (ambiguous 27): under `per-step`, one for each step, in
 /// order; under `joined`, one holding each step's packet after the one
 /// before. A block of more than one step is refused when the mission is
 /// read under `reject`. Each step is packed with the values it gives, read

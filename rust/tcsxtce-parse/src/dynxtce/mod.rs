@@ -3992,7 +3992,7 @@ impl Mission {
     }
 
     /// Packs a BlockMetaCommand's packets, as `--resolve-open
-    /// block-packets` reads a block (ambiguous 26): under `per-step`, one
+    /// block-packets` reads a block (ambiguous 27): under `per-step`, one
     /// for each step, in order; under `joined`, one holding each step's
     /// packet after the one before, with nothing between them. A block of
     /// more than one step is refused when the mission is read under

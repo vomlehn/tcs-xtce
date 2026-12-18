@@ -721,14 +721,14 @@ number leads to the issue itself.
      - Which container a packet is when its base isn't abstract
      - Containers and streams
      - `reading <tcs-xtce.html#reading-ambiguous-24>`__
-   * - `25 <ambiguous 25_>`__
+   * - `26 <ambiguous 26_>`__
      - Which sample a change alarm's percentage is of
      - Alarms, algorithms and names
-     - `reading <tcs-xtce.html#reading-ambiguous-25>`__
-   * - `26 <ambiguous 26_>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-26>`__
+   * - `27 <ambiguous 27_>`__
      - Whether a ``BlockMetaCommand`` is one packet or one per step
      - Commands
-     - `reading <tcs-xtce.html#reading-ambiguous-26>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-27>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -6175,9 +6175,9 @@ Locations:
 tcs-xtce's reading: `ambiguous 19 in the manual
 <tcs-xtce.html#reading-ambiguous-19>`__.
 
-.. _ambiguous 26:
+.. _ambiguous 27:
 
-Ambiguous 26: Whether a ``BlockMetaCommand`` is one packet or one per step
+Ambiguous 27: Whether a ``BlockMetaCommand`` is one packet or one per step
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A ``BlockMetaCommand`` groups meta-commands into an ordered list of
@@ -6206,8 +6206,8 @@ Locations:
   quoted, with an example block.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 26 in the manual
-<tcs-xtce.html#reading-ambiguous-26>`__.
+tcs-xtce's reading: `ambiguous 27 in the manual
+<tcs-xtce.html#reading-ambiguous-27>`__.
 
 Alarms, algorithms and names
 ----------------------------
@@ -6416,9 +6416,9 @@ Locations:
 tcs-xtce's reading: `ambiguous 17 in the manual
 <tcs-xtce.html#reading-ambiguous-17>`__.
 
-.. _ambiguous 25:
+.. _ambiguous 26:
 
-Ambiguous 25: Which sample a change alarm's percentage is of
+Ambiguous 26: Which sample a change alarm's percentage is of
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` judges
@@ -6449,8 +6449,8 @@ Locations:
   is a percentage without saying of what.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 25 in the manual
-<tcs-xtce.html#reading-ambiguous-25>`__.
+tcs-xtce's reading: `ambiguous 26 in the manual
+<tcs-xtce.html#reading-ambiguous-26>`__.
 
 Contradictory
 =============

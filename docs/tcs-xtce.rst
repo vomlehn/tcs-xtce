@@ -4252,7 +4252,7 @@ Block commands and imported meta-commands
    `reading-undefined-60`_). Sending the steps is the application's;
    ``Mission::pack_block`` packs them, as one packet for each step or one
    joining them, as ``--resolve-open block-packets`` says (see
-   `reading-ambiguous-26`_), and a block of more than one step is refused
+   `reading-ambiguous-27`_), and a block of more than one step is refused
    by default. A ``MetaCommandRef`` gives the meta-command it names a
    second name in its SpaceSystem, which references and
    ``Mission::meta_command`` follow to it, as ``--resolve-open
@@ -4539,7 +4539,7 @@ Alarms
      default) per second between the two samples' times, and with
      ``changeBasis="percentageChange"`` as a percentage of the earlier
      or the later sample, as
-     ``--resolve-open change-percent`` says (`ambiguous 25`_); a
+     ``--resolve-open change-percent`` says (`ambiguous 26`_); a
      percentage of a sample of 0 fails the monitor with
      ``PercentOfZero``. Until there is such a sample, the value's level is
      as ``--resolve-open change-too-few`` says (`incomplete 9`_): the
@@ -8215,10 +8215,10 @@ Commands
     block-names:separate`` allows it, and a step or reference with the
     name then means the meta-command.
 
-26. .. _reading-ambiguous-26:
+27. .. _reading-ambiguous-27:
 
     **Whether a** ``BlockMetaCommand`` **is one packet or one per step**
-    (`ambiguous 26`_). By default tcs-xtce refuses, as
+    (`ambiguous 27`_). By default tcs-xtce refuses, as
     unsupported, a ``BlockMetaCommand`` of more than one step, its
     nested blocks' steps counted under ``block-nesting:expand``, naming
     it (``--resolve-open block-packets:reject``); a block of one step is
@@ -8312,10 +8312,10 @@ Alarms, algorithms and names
     names. ``--resolve-open external-algorithms:name`` goes by the name
     alone, as the external algorithms are for other ground systems.
 
-25. .. _reading-ambiguous-25:
+26. .. _reading-ambiguous-26:
 
     **Which sample a change alarm's percentage is of** (`ambiguous
-    25`_). By default tcs-xtce refuses, as unsupported, a
+    26`_). By default tcs-xtce refuses, as unsupported, a
     ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"``, naming
     it (``--resolve-open change-percent:reject``), as the readings give
     different changes whenever two samples differ. ``--resolve-open
@@ -9730,8 +9730,8 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
-.. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
+.. _ambiguous 27: xtce-issues.html#ambiguous-27
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10272,7 +10272,7 @@ The issues, each with its resolutions, the default first:
    * - ``block-packets``
      - ``reject``
      - A ``BlockMetaCommand`` of more than one step is refused as
-       unsupported (`ambiguous 26`_).
+       unsupported (`ambiguous 27`_).
    * -
      - ``per-step``
      - Each step is a packet of its own, sent in order. It was the
@@ -10439,7 +10439,7 @@ The issues, each with its resolutions, the default first:
    * - ``change-percent``
      - ``reject``
      - A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` is
-       refused as unsupported (`ambiguous 25`_).
+       refused as unsupported (`ambiguous 26`_).
    * -
      - ``of-earlier``
      - The change is a percentage of the earlier sample; one of 0 fails
