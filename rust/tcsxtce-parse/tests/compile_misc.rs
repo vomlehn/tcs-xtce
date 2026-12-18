@@ -15,6 +15,7 @@ use tcsxtce_parse::model::{
     walk, CalCase, Calibrator, Count, Encoding, Error, Expr, Int, IntEnc, Item,
     Lit, Mission, Order, Spec, Term, VType,
 };
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
     assert_reject_only, assert_rejected, assert_unsupported, command,
@@ -776,7 +777,7 @@ fn math_operation_double_overflow() {
         ];
         match try_compile_with(&[&doc], &Options::current(raw)) {
             Err(Error::Unsupported(m)) if overflows => {
-                let m: String = m.into();
+                let m: String = m.render(Spelling::CommandLine);
                 assert!(
                     m.contains("ValueOperand: number")
                         && m.contains("(undefined 99)")
@@ -1219,7 +1220,7 @@ fn a_check_larger_than_its_field_is_refused_on_request() {
         for pin in ["", "check-size:tcsxtce-0", "all:tcsxtce-0"] {
             let got = try_compile_with(&[&text], &Options::current(pin))
                 .unwrap_err()
-                .to_string();
+                .render(Spelling::CommandLine);
             assert!(got.contains(&want), "{pin}: {got}");
             let by = if pin.is_empty() {
                 "reject"
@@ -1707,7 +1708,9 @@ fn a_check_smaller_than_its_field_is_refused_on_request() {
     );
     compile(&text);
     let opts = Options::resolving("check-size:reject");
-    let got = try_compile_with(&[&text], &opts).unwrap_err().to_string();
+    let got = try_compile_with(&[&text], &opts)
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(
         got.contains("the 8-bit value of its CRC is smaller than its 16-bit"),
         "{got}"
@@ -1755,7 +1758,9 @@ fn a_reference_names_an_alias_on_request() {
         r#"<Parameter name="Other" parameterTypeRef="U8"><AliasSet>
            <Alias nameSpace="ops:v2" alias="T1"/></AliasSet></Parameter>"#,
     );
-    let got = try_compile_with(&[&twice], &opts).unwrap_err().to_string();
+    let got = try_compile_with(&[&twice], &opts)
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(got.contains("name one of them"), "{got}");
 }
 
@@ -1789,7 +1794,9 @@ fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
         };
         try_compile_with(&[&text], &opts)
     };
-    let got = read("name-scope:reject").unwrap_err().to_string();
+    let got = read("name-scope:reject")
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(
         got.contains(
             "parameter reference 'ops:T1' in /Sat/Sub: it names /Sat/Temp \
@@ -1802,7 +1809,9 @@ fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
     let m = read("name-scope:upward").unwrap();
     let n = node(&m, "P");
     assert_eq!(n.fields[0].1.get(&m.recs).key, "/Sat/Temp");
-    let got = read("name-scope:local").unwrap_err().to_string();
+    let got = read("name-scope:local")
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(
         got.contains("unresolved parameter reference 'ops:T1' in /Sat/Sub"),
         "{got}"

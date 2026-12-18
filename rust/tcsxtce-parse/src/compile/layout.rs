@@ -818,6 +818,85 @@ fn padded(vt: &VType) -> bool {
     }
 }
 
+/// Says whether every bit of a packet up to its last whole byte belongs
+/// to an entry, where the positions and sizes of its entries don't
+/// depend on the data, whatever the order the entries are listed in: a
+/// location may skip bits that a later entry, placed back over them,
+/// occupies.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Whether it is so; false where it depends on the data, or the packet
+/// has padding.
+fn fully_occupied(items: &[Item], recs: &Records) -> bool {
+    let mut pos = 0i64;
+    let mut marks: HashMap<i64, i64> = HashMap::from([(0, 0)]);
+    let mut spans: Vec<(i64, i64)> = Vec::new();
+    for it in items {
+        let bits = match it {
+            Item::Mark(m) => {
+                marks.insert(m.id, pos);
+                continue;
+            }
+            Item::Seek(s) => {
+                let Count::Int(off) = s.offset else {
+                    return false;
+                };
+                if s.varies() {
+                    return false;
+                }
+                let base = match s.from_start {
+                    Some(m) => match marks.get(&m) {
+                        Some(b) => *b,
+                        None => return false,
+                    },
+                    None => pos,
+                };
+                pos = base + off - s.back;
+                continue;
+            }
+            Item::Value(v) if v.assembled != 0 => 0,
+            // A value with padding of its own leaves bits no entry
+            // occupies.
+            Item::Value(v)
+                if v.local.get(recs).vtype.as_deref().is_some_and(padded) =>
+            {
+                return false;
+            }
+            Item::Value(v) => match fixed_bits(&v.local.get(recs).vt().clone())
+            {
+                Some(b) => b,
+                None => return false,
+            },
+            Item::Fixed(f) if !f.varies() && matches!(f.gap, Count::Int(0)) => {
+                f.max_bits()
+            }
+            Item::Require(_) | Item::Verify(_) => 0,
+            // Padding, data-dependent layouts, transforms and the rest.
+            _ => return false,
+        };
+        if pos < 0 {
+            return false;
+        }
+        spans.push((pos, pos + bits));
+        pos += bits;
+    }
+    spans.sort_unstable();
+    let mut reach = 0;
+    for (a, b) in spans {
+        if a > reach {
+            return false;
+        }
+        reach = reach.max(b);
+    }
+    reach % 8 == 0
+}
+
 /// Finds bits in a packet that may belong to no entry, which decoding
 /// ignores under one reading of undefined 6 and checks are zero under
 /// another: padding, the padding after binary data that isn't whole
@@ -834,6 +913,11 @@ fn padded(vt: &VType) -> bool {
 ///
 /// What such bits are, or `None` if there are none.
 pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
+    // Before the walk, which takes any location that may skip bits as a
+    // gap, though a later entry may fill it.
+    if fully_occupied(items, recs) {
+        return None;
+    }
     /// Finds padding or a gap in a list of items.
     ///
     /// # Arguments
@@ -1263,7 +1347,11 @@ fn walk_aligned(
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
             Item::Fixed(f) if f.varies() => {
                 mix.field(pos, None, None, false, "");
-                pos = None;
+                // Repeats of whole bytes, whole bytes apart, keep the
+                // alignment however many there are.
+                let whole = f.bits % 8 == 0
+                    && matches!(f.gap, Count::Int(g) if g % 8 == 0);
+                pos = if whole { pos } else { None };
             }
             Item::Transform(t) => {
                 let t = t.get(recs);
@@ -1577,7 +1665,7 @@ impl super::Compiler<'_> {
         if let Some(b) = b {
             return unsupported(if yamcs {
                 format!(
-                    "{where_}: under --match-implementation \
+                    "{where_}: under \x02--match-implementation \
                      partial-byte-order:yamcs, {a} and {b} may share an \
                      octet, laid out from opposite ends of it (little-endian \
                      values from its least significant bit, as Yamcs lays \
@@ -1591,8 +1679,8 @@ impl super::Compiler<'_> {
             } else {
                 format!(
                     "{where_}: {a} and {b} may share an octet, but \
-                     --resolve-open partial-byte-order:lsb-first-fill fills \
-                     each octet from its least significant bit, while \
+                     \x02--resolve-open partial-byte-order:lsb-first-fill \
+                     fills each octet from its least significant bit, while \
                      anything else is placed from the octet's most \
                      significant bit, so either may overwrite the other's \
                      bits; such values may share octets only with each \
@@ -1609,13 +1697,13 @@ impl super::Compiler<'_> {
         };
         let (how, fix) = if yamcs {
             (
-                "under --match-implementation partial-byte-order:yamcs \
+                "under \x02--match-implementation partial-byte-order:yamcs \
                  little-endian values fill",
                 "leave the departure off",
             )
         } else {
             (
-                "--resolve-open partial-byte-order:lsb-first-fill fills",
+                "\x02--resolve-open partial-byte-order:lsb-first-fill fills",
                 "partial-byte-order another reading",
             )
         };
@@ -1718,7 +1806,7 @@ pub fn check_rest_last(
     fn follows(name: &str, where_: &str) -> Result<Option<String>> {
         invalid(format!(
             "{where_}: {name} is binary data of size -1, which \
-             --resolve-open negative-size:rest-of-packet reads as the rest \
+             \x02--resolve-open negative-size:rest-of-packet reads as the rest \
              of the packet, but an entry follows it: make it the packet's \
              last entry, or give it a size"
         ))

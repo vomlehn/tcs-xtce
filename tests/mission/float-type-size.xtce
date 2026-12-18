@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Float types whose values the generated C holds as their written
+     sizeInBits asks, under float-type-size:type-size (ambiguous 25), and
+     a float field wider than a double. The Makefile generates its C with
+     that reading, and cpp/tests/float_type_size_test.c tests it.
+
+     Container P holds F, a 32-bit float type in a 64-bit IEEE encoding,
+     whose values are rounded to a 32-bit float's and refused beyond its
+     range, decoding and encoding; then W, a 128-bit IEEE field whose
+     finite values beyond a double's range are refused when decoded.
+     Meta-command C sends A, a 32-bit float argument type in a 64-bit
+     IEEE encoding, rounded as F is. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Fts">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <FloatParameterType name="Single" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="64"/>
+      </FloatParameterType>
+      <FloatParameterType name="Quad" sizeInBits="128">
+        <FloatDataEncoding sizeInBits="128"/>
+      </FloatParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="F" parameterTypeRef="Single"/>
+      <Parameter name="W" parameterTypeRef="Quad"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="W"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <FloatArgumentType name="SingleArg" sizeInBits="32" initialValue="0">
+        <FloatDataEncoding sizeInBits="64"/>
+      </FloatArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="C">
+        <ArgumentList>
+          <Argument name="A" argumentTypeRef="SingleArg"/>
+        </ArgumentList>
+        <CommandContainer name="CC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="A"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

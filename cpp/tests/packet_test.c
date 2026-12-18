@@ -212,9 +212,9 @@ static int run_orders(void) {
 
 /** Checks the runtime's four ways of rounding a value to an integer,
  * which --resolve-open calibrated-rounding chooses among: half away from zero;
- * half up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
- * do; towards zero, as a Java or C cast does; and half to even, IEEE 754's
- * default. */
+ * half up, with a decoded value below 0 made 0 for an unsigned integer, as
+ * Yamcs's calibrators do, and an encoded one out of range; towards zero, as
+ * a Java or C cast does; and half to even, IEEE 754's default. */
 static void test_rounding(void) {
 	double v = 0;
 	uint64_t raw = 0;
@@ -243,8 +243,15 @@ static void test_rounding(void) {
 	CHECK(xtce_pk_round_to_int(-2.5, -128, 128, XTCE_PK_ROUND_HALF_UP,
 				   "x", &err, &v) == 0 &&
 	      v == -2);
-	/* Into an unsigned encoding. */
+	/* Into an unsigned encoding: out of range half up too, never 0,
+	 * where it rounds below 0; 0 where it rounds to 0. */
 	CHECK(xtce_pk_double_to_int(-3.7, 8, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.6, 16, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.3, 16, XTCE_PK_UNSIGNED,
 				    XTCE_PK_ROUND_HALF_UP, "x", &err,
 				    &raw) == 0 &&
 	      raw == 0);
@@ -330,6 +337,47 @@ static void test_raw_comparisons(void) {
 	CHECK(strcmp(ENCODE(demo_RawChosen, &e), "Missing") == 0);
 }
 
+/** Reads a packet of A at bit 0, B at bit 16 and C at bit 8, in that
+ * order, checking unused bits.
+ *
+ * @param data  The packet's three bytes.
+ * @return      What the last read or check returned. */
+static int read_placed(const uint8_t data[3]) {
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+	int rc;
+
+	xtce_pk_read_set_check_unused(&r, true);
+	if ((rc = xtce_pk_read_be(&r, 8, "A", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 16, "B")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "B", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 8, "C")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "C", &v)) != 0)
+		return rc;
+	return xtce_pk_read_used_checked(&r, "P", &used);
+}
+
+/** Checks that bits a location skips over, which a later entry placed
+ * back over them occupies, aren't taken as unused (undefined 6): only
+ * bits no entry occupies once the packet is read are. */
+static void test_gap_filled_later(void) {
+	static const uint8_t data[3] = {0x11, 0x22, 0x33};
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+
+	CHECK(read_placed(data) == 0);
+	/* A gap no entry fills is still checked: A, then B at bit 16. */
+	xtce_pk_read_set_check_unused(&r, true);
+	CHECK(xtce_pk_read_be(&r, 8, "A", &v) == 0);
+	CHECK(xtce_pk_read_seek(&r, 0, 16, "B") == 0);
+	CHECK(xtce_pk_read_be(&r, 8, "B", &v) == 0);
+	CHECK(xtce_pk_read_used_checked(&r, "P", &used) == XTCE_PK_UNUSED);
+}
+
 /** Checks checksum fields with an include condition: GatedSum, GatedCheck
  * and GatedCrc, there only when GuardOn is true, and GatedCheck only when
  * GatedData isn't 0 too. An absent one is neither computed nor checked; a
@@ -411,6 +459,7 @@ int main(void) {
 	test_member_alarms();
 	test_raw_comparisons();
 	test_gated_checksums();
+	test_gap_filled_later();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
 	demo_Housekeeping_init(&hk2);

@@ -11,6 +11,7 @@ use tcsxtce_parse::model::{
     VType,
 };
 use tcsxtce_parse::regex::compile_pattern;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_loop, assert_reject_only,
     assert_rejected, compile, compile_skipping, compile_with, dim, fixed,
@@ -1279,7 +1280,7 @@ fn ranges_that_dont_nest_are_refused_on_request() {
         let opts = Options::resolving("alarm-nesting:reject");
         try_compile_with(&[&text], &opts)
             .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     // Outside: the warning range within the critical one.
     let w = r#"minInclusive="10" maxInclusive="90""#;

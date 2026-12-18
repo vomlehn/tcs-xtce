@@ -23,6 +23,7 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::{Derived, PacketError};
+use crate::setting::Spelling;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
@@ -508,12 +509,21 @@ impl Mission {
                     // Why the value is left out is a name of its own.
                     (PacketError::Excluded { .. }, _) => {
                         let why = self.plan.name(c.detail);
-                        crate::packet::write_error_message(
-                            "Excluded", name, why, f,
+                        crate::packet::write_error_message_as(
+                            "Excluded",
+                            name,
+                            why,
+                            Spelling::Library,
+                            f,
                         )
                         .unwrap_or(Ok(()))
                     }
-                    _ => write!(f, "{name}: {}", c.error),
+                    // A codec read at run time names the library's
+                    // settings, not the tcs-xtce program's options.
+                    _ => {
+                        write!(f, "{name}: ")?;
+                        c.error.write_as(Spelling::Library, f)
+                    }
                 }
             }
             RunError::Requires {
@@ -545,7 +555,7 @@ impl Mission {
                         "the value it calibrates to, or the raw value \
                          itself, is outside what the type holds",
                         "; or, if the raw value is outside the type's \
-                         ValidRange under --resolve-open \
+                         ValidRange under \x02--resolve-open \
                          valid-range-domain:raw, give valid-range:accept \
                          to take it",
                     ),
@@ -553,7 +563,7 @@ impl Mission {
                         "no calibrator of the type gives one for it",
                         "; or, if no context calibrator's context holds \
                          and there is no default calibrator, give \
-                         --resolve-open context-no-match:raw to take the \
+                         \x01--resolve-open context-no-match:raw to take the \
                          raw value as it is",
                     ),
                     _ => ("its calibrator can't turn it into one", ""),
@@ -564,8 +574,11 @@ impl Mission {
                      {because}; but {} reads its engineering value. Set it \
                      as an engineering value instead, or to a raw value \
                      that gives one, or have the input read the raw value \
-                     (useCalibratedValue=\"false\"){hint}",
-                    self.plan.name(*input)
+                     (useCalibratedValue=\"false\"){}",
+                    self.plan.name(*input),
+                    // A run-time message names settings in the library's
+                    // terms, whichever front end reads it.
+                    crate::setting::render(hint, Spelling::Library,)
                 )
             }
             RunError::Copies { fault, slot, other }

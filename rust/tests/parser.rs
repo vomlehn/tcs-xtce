@@ -242,6 +242,9 @@ fn several_documents() {
     let d = tempfile::tempdir().unwrap();
     let names = split_mission(d.path());
     let mut args: Vec<&str> = names.iter().map(String::as_str).collect();
+    // Its documents name each other's items by absolute paths starting
+    // with a root's name (undefined 101).
+    args.extend(["--resolve-open", "absolute-path:root-named"]);
     args.extend(["-", "--lang", "rust"]);
     let (status, out, err) = tcs_xtce(&args);
     assert_eq!((status, err.as_str()), (0, ""));
@@ -317,6 +320,43 @@ fn allow_behaviour() {
         assert_eq!(status, 2);
         assert!(err.contains("is not a kind of behaviour"), "{err}");
         assert!(err.contains("alarms, algorithms, calibrators"), "{err}");
+    }
+}
+
+#[test]
+fn refusals_name_the_option_that_relaxes_them() {
+    // The library names its own settings; the command line names its
+    // options instead, for a refusal of the documents and of a value
+    // given to an option.
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("none.xtce");
+    std::fs::write(
+        &path,
+        "<SpaceSystem name=\"S\"><TelemetryMetaData/></SpaceSystem>",
+    )
+    .unwrap();
+    let doc = path.to_string_lossy().into_owned();
+    let (status, _, err) = tcs_xtce(&[&doc, "-", "--lang", "rust"]);
+    assert_eq!(status, 1, "{err}");
+    assert!(
+        err.contains("or give --match-implementation element-namespace:yamcs"),
+        "{err}"
+    );
+    assert!(!err.contains("Resolutions::"), "{err}");
+    let demo = demo();
+    let bad = [
+        ("--allow-behaviour=alarm", "--allow-behaviour: 'alarm'"),
+        ("--resolve-open=nothing:x", "--resolve-open: "),
+        (
+            "--match-implementation=nothing:x",
+            "--match-implementation: ",
+        ),
+    ];
+    for (arg, want) in bad {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", arg]);
+        assert_eq!(status, 2, "{arg}: {err}");
+        assert!(err.contains(want), "{arg}: {err}");
+        assert!(!err.contains("::"), "{arg}: {err}");
     }
 }
 
@@ -459,6 +499,7 @@ fn fatal_warnings_without_warnings() {
     let d = tempfile::tempdir().unwrap();
     let names = split_mission(d.path());
     let mut args: Vec<&str> = names.iter().map(String::as_str).collect();
+    args.extend(["--resolve-open", "absolute-path:root-named"]);
     args.extend(["-", "--lang", "rust", "--fatal-warnings"]);
     let (status, out, err) = tcs_xtce(&args);
     assert_eq!((status, err.as_str()), (0, ""));
