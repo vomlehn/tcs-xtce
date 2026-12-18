@@ -310,7 +310,9 @@ pub struct xtce_pk_output {
     pub label: Name,
     /// 0; or, when the double isn't a value of the parameter's type,
     /// `XTCE_PK_OUT_OF_RANGE` for an integer, or `XTCE_PK_INVALID_VALUE`
-    /// for an enumeration no label of which lists it.
+    /// for an enumeration no label of which lists it; or
+    /// `XTCE_PK_CALIBRATION` when the calibrator it goes through under
+    /// `--resolve-open algorithm-output-value:raw` gives no value.
     pub error: c_int,
 }
 
@@ -334,6 +336,9 @@ impl xtce_pk_output {
             0 => {}
             crate::error::XTCE_PK_INVALID_VALUE => {
                 return Derived::Failed(OutputError::InvalidValue)
+            }
+            crate::error::XTCE_PK_CALIBRATION => {
+                return Derived::Failed(OutputError::Calibration)
             }
             _ => return Derived::Failed(OutputError::OutOfRange),
         }
@@ -383,6 +388,9 @@ impl xtce_pk_output {
             }
             Derived::Failed(OutputError::InvalidValue) => {
                 self.error = crate::error::XTCE_PK_INVALID_VALUE
+            }
+            Derived::Failed(OutputError::Calibration) => {
+                self.error = crate::error::XTCE_PK_CALIBRATION
             }
             Derived::Failed(_) => {
                 self.error = crate::error::XTCE_PK_OUT_OF_RANGE
@@ -498,6 +506,19 @@ pub fn xtce_pk_output_bool(o: &mut xtce_pk_output) {
     o.set(XTCE_PK_OUTPUT_BOOL, packet::derive_bool(o.double()), &[]);
 }
 
+/// Makes an output whose double the calibrator it goes through under
+/// `--resolve-open algorithm-output-value:raw` (undefined 100) gave no
+/// value for one that failed with `XTCE_PK_CALIBRATION`.
+///
+/// # Arguments
+///
+/// * `o`    - The output.
+/// * `form` - What it would have been, an `XTCE_PK_OUTPUT_*`.
+#[ffi_export]
+pub fn xtce_pk_output_uncalibrated(o: &mut xtce_pk_output, form: c_int) {
+    o.set(form, Derived::Failed(OutputError::Calibration), &[]);
+}
+
 /// Writes `name=value` for each output, `none` for one that is absent,
 /// separated by ", ", as every runtime writes them, like snprintf.
 ///
@@ -611,5 +632,15 @@ mod tests {
         let n =
             xtce_pk_describe_outputs((&all[..]).into(), (&mut buf[..]).into());
         assert_eq!(&buf[..n], b"o=-2, o=ON, o=error(OutOfRange)");
+    }
+
+    #[test]
+    fn an_uncalibrated_output_fails() {
+        // Undefined 100, under algorithm-output-value:raw.
+        let mut o = output(Some(2.0));
+        xtce_pk_output_uncalibrated(&mut o, XTCE_PK_OUTPUT_INT);
+        assert_eq!((o.form, o.present), (XTCE_PK_OUTPUT_INT, false));
+        assert_eq!(o.error, crate::error::XTCE_PK_CALIBRATION);
+        assert_eq!(o.derived(), Derived::Failed(OutputError::Calibration));
     }
 }

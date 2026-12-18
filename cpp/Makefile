@@ -196,6 +196,43 @@ $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/algorithm-output-value.xtce, generated three
+# ways (undefined 100): AOV_TYPED_RAW, AOV_DOUBLE_RAW and AOV_DOUBLE_ENG
+# choose the header.
+AOV_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+AOV_SRC  := tests/algorithm_output_value_test.c
+AOV_H    := tests/mission/algorithm_output_value
+
+$(BUILD)/aov_typed_raw_test: $(AOV_SRC) $(AOV_H)_typed_raw.h $(AOV_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DAOV_TYPED_RAW $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/aov_typed_raw_test_cxx: $(AOV_SRC) $(AOV_H)_typed_raw.h \
+		$(AOV_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DAOV_TYPED_RAW \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/aov_double_raw_test: $(AOV_SRC) $(AOV_H)_double_raw.h \
+		$(AOV_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DAOV_DOUBLE_RAW $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/aov_double_raw_test_cxx: $(AOV_SRC) $(AOV_H)_double_raw.h \
+		$(AOV_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
+		-DAOV_DOUBLE_RAW -x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/aov_double_eng_test: $(AOV_SRC) $(AOV_H)_double_eng.h \
+		$(AOV_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DAOV_DOUBLE_ENG $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
+		$(AOV_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
+		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
+
 $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
@@ -235,7 +272,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
-      $(BUILD)/int128_test $(BUILD)/int128_test_cxx
+      $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
+      $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
+      $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
+      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
 	$(BUILD)/observe_test
@@ -252,6 +292,12 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/type_width_test_cxx
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
+	$(BUILD)/aov_typed_raw_test
+	$(BUILD)/aov_typed_raw_test_cxx
+	$(BUILD)/aov_double_raw_test
+	$(BUILD)/aov_double_raw_test_cxx
+	$(BUILD)/aov_double_eng_test
+	$(BUILD)/aov_double_eng_test_cxx
 
 $(BUILD):
 	mkdir -p $@
