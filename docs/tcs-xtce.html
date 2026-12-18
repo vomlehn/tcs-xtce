@@ -8566,6 +8566,9 @@ reading either.</p>
 follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.
 Where an encoding has no <tt class="docutils literal">DefaultCalibrator</tt> and no context
 matches, see <a class="reference internal" href="#reading-undefined-94">reading-undefined-94</a>.</p>
+<p>Why no option: no valid document can give a context calibrator without its
+<tt class="docutils literal">Calibrator</tt> (XTCE 1.3 schema, line 4709), so none can rely on an empty
+change for a calibrator; the alarm side is <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>'s.</p>
 </li>
 <li><p id="reading-contradictory-14"><tt class="docutils literal">ErrorDetectCorrect</tt> <strong>in a data encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>).
 tcs-xtce refuses a <tt class="docutils literal">Parity</tt> there as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -8848,6 +8851,12 @@ sent before, which is the commanding system's to know.</p>
 <li><p id="reading-contradictory-19"><tt class="docutils literal">IndirectParameterRefEntry</tt> (<a class="reference external" href="xtce-issues.html#contradictory-19">contradictory 19</a>). tcs-xtce follows
 the second reading, an entry whose parameter the value of a
 <tt class="docutils literal">ParameterInstance</tt> names.</p>
+<p>Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+<tt class="docutils literal">aliasNameSpace</tt> attribute (line 581), which has a use only when the
+instance's value names a parameter, and the Element Description (4.3.4.8.8,
+pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+one-line annotation (lines 562 and 1836) differs, and a previous value has
+no meaning as bits being decoded.</p>
 </li>
 <li><p id="reading-contradictory-20"><strong>Segment</strong> <tt class="docutils literal">order</tt> (<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>). tcs-xtce accepts 0, and
 puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits;
@@ -9365,6 +9374,12 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 </li>
 <li><p id="reading-contradictory-31"><strong>What a math algorithm is</strong> (<a class="reference external" href="xtce-issues.html#contradictory-31">contradictory 31</a>). tcs-xtce follows
 the schema: a whole postfix expression.</p>
+<p>Why no option: the schema's structure allows any number of operations (XTCE
+1.3 schema, <tt class="docutils literal">MathOperationType</tt>, lines 5312 and 5314), as the Element
+Description's example shows (5.11, p. 5-31), and the specification's
+sentence (6.1.2.6.1, p. 11) is garbled on its own terms, ending with an
+operand where an operator is meant; no document is read differently by the
+two, only accepted or not.</p>
 </li>
 <li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). Every reading
 follows the XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt> as far as it

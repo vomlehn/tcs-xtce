@@ -6889,10 +6889,12 @@ DataEncodings are optional&quot;.</li>
 </div>
 <div class="section" id="contradictory-13-a-context-with-no-calibrator">
 <span id="contradictory-13"></span><h3>Contradictory 13: A context with no calibrator</h3>
-<p>XTCE 1.3 says a context match may have an &quot;empty context change&quot;, which
-replaces the default with nothing, but a <tt class="docutils literal">ContextCalibrator</tt> must have
-a <tt class="docutils literal">Calibrator</tt>; there is no way to write the empty change it
-describes.</p>
+<p>XTCE 1.3 says a context match may have an &quot;empty context change&quot;, which replaces
+the default with nothing, but a <tt class="docutils literal">ContextCalibrator</tt> must have a
+<tt class="docutils literal">Calibrator</tt>; there is no way to write the empty change it describes for a
+calibrator. The same annotation is on the <tt class="docutils literal">ContextMatch</tt> of every
+<tt class="docutils literal">ContextAlarm</tt>, and there an empty change can be written, as an alarm's
+content is all optional; that side is <a class="reference internal" href="#contradictory-82">contradictory 82</a>'s.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -6919,6 +6921,9 @@ sentence).</li>
 <p><a class="reference internal" href="#undefined-94">Undefined 94</a> is near it: an encoding with no default, where no
 context matches.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-13">contradictory 13 in the manual</a>.</p>
+<p>Why no option: no valid document can give a context calibrator without its
+<tt class="docutils literal">Calibrator</tt> (XTCE 1.3 schema, line 4709), so none can rely on an empty change
+for a calibrator; the alarm side is <a class="reference internal" href="#contradictory-82">contradictory 82</a>'s.</p>
 </div>
 <div class="section" id="contradictory-14-errordetectcorrect-in-a-data-encoding">
 <span id="contradictory-14"></span><h3>Contradictory 14: <tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding</h3>
@@ -7720,6 +7725,14 @@ the same of <tt class="docutils literal">EnumerationContextAlarmListType</tt> (a
 <tt class="docutils literal">BooleanContextAlarmListType</tt> (line 5908),
 <tt class="docutils literal">StringContextAlarmListType</tt> (line 6257) and
 <tt class="docutils literal">TimeContextAlarmListType</tt> (line 6301).</li>
+<li>XTCE 1.3 schema, an empty context: <tt class="docutils literal">ContextMatchType</tt>'s annotation
+(line 4714) says a match may have an &quot;empty context change&quot;, which replaces
+the default with nothing. Every <tt class="docutils literal">ContextAlarm</tt> has a <tt class="docutils literal">ContextMatch</tt> of
+that type, and an alarm's content is all optional (<tt class="docutils literal">AlarmType</tt>'s choice,
+line 5805; <tt class="docutils literal">NumericAlarmType</tt>'s ranges, lines 6180 to 6190), so a
+<tt class="docutils literal">ContextAlarm</tt> with only its <tt class="docutils literal">ContextMatch</tt> is valid, and when it holds
+the default isn't used: this bears on <tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt>, which
+goes on to the default when a context raises no level.</li>
 <li>XTCE 1.2 schema: the same of <tt class="docutils literal">EnumerationContextAlarmListType</tt>
 (annotation, line 927), <tt class="docutils literal">NumericContextAlarmListType</tt> (line 986),
 <tt class="docutils literal">BinaryContextAlarmListType</tt> (line 5495) and
@@ -7973,6 +7986,12 @@ streams&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-19">contradictory 19 in the manual</a>.</p>
+<p>Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+<tt class="docutils literal">aliasNameSpace</tt> attribute (line 581), which has a use only when the
+instance's value names a parameter, and the Element Description (4.3.4.8.8,
+pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+one-line annotation (lines 562 and 1836) differs, and a previous value has no
+meaning as bits being decoded.</p>
 </div>
 <div class="section" id="contradictory-20-segment-order">
 <span id="contradictory-20"></span><h3>Contradictory 20: Segment <tt class="docutils literal">order</tt></h3>
@@ -9151,6 +9170,12 @@ Pseudo-Parameters&quot;, p. 5-31, has three operators and four operands.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 21.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-31">contradictory 31 in the manual</a>.</p>
+<p>Why no option: the schema's structure allows any number of operations (XTCE 1.3
+schema, <tt class="docutils literal">MathOperationType</tt>, lines 5312 and 5314), as the Element
+Description's example shows (5.11, p. 5-31), and the specification's sentence
+(6.1.2.6.1, p. 11) is garbled on its own terms, ending with an operand where an
+operator is meant; no document is read differently by the two, only accepted or
+not.</p>
 </div>
 <div class="section" id="contradictory-32-what-a-name-may-hold">
 <span id="contradictory-32"></span><h3>Contradictory 32: What a name may hold</h3>

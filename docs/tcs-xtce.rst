@@ -8482,6 +8482,10 @@ Types and encodings
     follows the schema, which requires the context's ``Calibrator``.
     Where an encoding has no ``DefaultCalibrator`` and no context
     matches, see `reading-undefined-94`_.
+
+    Why no option: no valid document can give a context calibrator without its
+    ``Calibrator`` (XTCE 1.3 schema, line 4709), so none can rely on an empty
+    change for a calibrator; the alarm side is `contradictory 82`_'s.
 14. .. _reading-contradictory-14:
 
     ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
@@ -8799,6 +8803,13 @@ Containers and streams
     ``IndirectParameterRefEntry`` (`contradictory 19`_). tcs-xtce follows
     the second reading, an entry whose parameter the value of a
     ``ParameterInstance`` names.
+
+    Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+    ``aliasNameSpace`` attribute (line 581), which has a use only when the
+    instance's value names a parameter, and the Element Description (4.3.4.8.8,
+    pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+    one-line annotation (lines 562 and 1836) differs, and a previous value has
+    no meaning as bits being decoded.
 20. .. _reading-contradictory-20:
 
     **Segment** ``order`` (`contradictory 20`_). tcs-xtce accepts 0, and
@@ -9371,6 +9382,13 @@ Alarms, algorithms and names
 
     **What a math algorithm is** (`contradictory 31`_). tcs-xtce follows
     the schema: a whole postfix expression.
+
+    Why no option: the schema's structure allows any number of operations (XTCE
+    1.3 schema, ``MathOperationType``, lines 5312 and 5314), as the Element
+    Description's example shows (5.11, p. 5-31), and the specification's
+    sentence (6.1.2.6.1, p. 11) is garbled on its own terms, ending with an
+    operand where an operator is meant; no document is read differently by the
+    two, only accepted or not.
 32. .. _reading-contradictory-32:
 
     **What a name may hold** (`contradictory 32`_). Every reading

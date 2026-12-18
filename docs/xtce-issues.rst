@@ -6974,10 +6974,12 @@ tcs-xtce's reading: `contradictory 12 in the manual
 Contradictory 13: A context with no calibrator
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-XTCE 1.3 says a context match may have an "empty context change", which
-replaces the default with nothing, but a ``ContextCalibrator`` must have
-a ``Calibrator``; there is no way to write the empty change it
-describes.
+XTCE 1.3 says a context match may have an "empty context change", which replaces
+the default with nothing, but a ``ContextCalibrator`` must have a
+``Calibrator``; there is no way to write the empty change it describes for a
+calibrator. The same annotation is on the ``ContextMatch`` of every
+``ContextAlarm``, and there an empty change can be written, as an alarm's
+content is all optional; that side is `contradictory 82`_'s.
 
 Locations:
 
@@ -7007,6 +7009,10 @@ context matches.
 
 tcs-xtce's reading: `contradictory 13 in the manual
 <tcs-xtce.html#reading-contradictory-13>`__.
+
+Why no option: no valid document can give a context calibrator without its
+``Calibrator`` (XTCE 1.3 schema, line 4709), so none can rely on an empty change
+for a calibrator; the alarm side is `contradictory 82`_'s.
 
 .. _contradictory 14:
 
@@ -7914,6 +7920,14 @@ Locations:
   ``BooleanContextAlarmListType`` (line 5908),
   ``StringContextAlarmListType`` (line 6257) and
   ``TimeContextAlarmListType`` (line 6301).
+* XTCE 1.3 schema, an empty context: ``ContextMatchType``'s annotation
+  (line 4714) says a match may have an "empty context change", which replaces
+  the default with nothing. Every ``ContextAlarm`` has a ``ContextMatch`` of
+  that type, and an alarm's content is all optional (``AlarmType``'s choice,
+  line 5805; ``NumericAlarmType``'s ranges, lines 6180 to 6190), so a
+  ``ContextAlarm`` with only its ``ContextMatch`` is valid, and when it holds
+  the default isn't used: this bears on ``context-alarms:fall-through``, which
+  goes on to the default when a context raises no level.
 * XTCE 1.2 schema: the same of ``EnumerationContextAlarmListType``
   (annotation, line 927), ``NumericContextAlarmListType`` (line 986),
   ``BinaryContextAlarmListType`` (line 5495) and
@@ -8199,6 +8213,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 19 in the manual
 <tcs-xtce.html#reading-contradictory-19>`__.
+
+Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+``aliasNameSpace`` attribute (line 581), which has a use only when the
+instance's value names a parameter, and the Element Description (4.3.4.8.8,
+pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+one-line annotation (lines 562 and 1836) differs, and a previous value has no
+meaning as bits being decoded.
 
 .. _contradictory 20:
 
@@ -9549,6 +9570,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 31 in the manual
 <tcs-xtce.html#reading-contradictory-31>`__.
+
+Why no option: the schema's structure allows any number of operations (XTCE 1.3
+schema, ``MathOperationType``, lines 5312 and 5314), as the Element
+Description's example shows (5.11, p. 5-31), and the specification's sentence
+(6.1.2.6.1, p. 11) is garbled on its own terms, ending with an operand where an
+operator is meant; no document is read differently by the two, only accepted or
+not.
 
 .. _contradictory 32:
 
