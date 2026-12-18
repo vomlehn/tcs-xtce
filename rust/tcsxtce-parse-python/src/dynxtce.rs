@@ -342,7 +342,9 @@ fn py_setting(m: Mention<'_>) -> (&'static str, &'static str, Option<String>) {
             implementation,
         } => (
             "match_implementation",
-            departure.zip(implementation).map(|(d, i)| format!("{d}:{i}")),
+            departure
+                .zip(implementation)
+                .map(|(d, i)| format!("{d}:{i}")),
         ),
         Setting::ResolveOpen { issue, reading } => (
             "resolve_open",
