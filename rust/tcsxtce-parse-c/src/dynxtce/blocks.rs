@@ -355,9 +355,10 @@ pub fn xtce_dyn_pack_block(
 /// * `m` - The mission the result is of, if it was given.
 /// * `f` - Where the message goes.
 ///
-/// # Returns
+/// # Errors
 ///
-/// What writing gives.
+/// Fails if writing fails, which writing to a buffer, as `describe`
+/// does, never does.
 pub(super) fn describe_step_value(
     r: &xtce_dyn_result,
     m: Option<&Mission>,

@@ -2334,11 +2334,13 @@ impl Mission {
         self.m.pack_block(b, |p| packets.push(p.to_vec())).map_err(
             |e| match *e.error {
                 xd::BlockFault::Run(r) => run_error(&self.m, r),
-                xd::BlockFault::Value { error: v, .. } => PyValueError::new_err(format!(
-                    "BlockMetaCommand {}, step {}: {v}",
-                    self.m.block_path(b),
-                    e.step + 1
-                )),
+                xd::BlockFault::Value { error: v, .. } => {
+                    PyValueError::new_err(format!(
+                        "BlockMetaCommand {}, step {}: {v}",
+                        self.m.block_path(b),
+                        e.step + 1
+                    ))
+                }
                 // A kind of failure added later, in words.
                 f => PyValueError::new_err(format!("{f:?}")),
             },
