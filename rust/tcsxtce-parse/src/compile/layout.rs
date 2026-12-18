@@ -861,6 +861,13 @@ fn fully_occupied(items: &[Item], recs: &Records) -> bool {
                 continue;
             }
             Item::Value(v) if v.assembled != 0 => 0,
+            // A value with padding of its own leaves bits no entry
+            // occupies.
+            Item::Value(v)
+                if v.local.get(recs).vtype.as_deref().is_some_and(padded) =>
+            {
+                return false;
+            }
             Item::Value(v) => match fixed_bits(&v.local.get(recs).vt().clone())
             {
                 Some(b) => b,
