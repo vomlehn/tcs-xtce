@@ -12,7 +12,7 @@ use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
-use super::checks::edc_items;
+use super::checks::{edc_items, refuse_unplaced_checks};
 use super::containers::{
     check_tail, has_transform, included_sized, EndSized, Indirect, SegRef, Segs,
 };
@@ -292,8 +292,10 @@ fn cc_criteria(
         .and_then(|b| b.restriction_criteria.as_ref())
 }
 
-/// Refuses a CommandContainer's own ancillary data, as
-/// [`super::refuse_own_ancillary`] does an element's.
+/// Refuses what tcs-xtce doesn't support in a CommandContainer: its own
+/// ancillary data, as [`super::refuse_own_ancillary`] does an element's,
+/// and checks that name no field for their value, as
+/// [`refuse_unplaced_checks`] does.
 ///
 /// # Arguments
 ///
@@ -302,15 +304,17 @@ fn cc_criteria(
 ///
 /// # Errors
 ///
-/// As [`super::refuse_own_ancillary`].
-fn refuse_cc_ancillary(
+/// As [`super::refuse_own_ancillary`] and [`refuse_unplaced_checks`].
+fn refuse_cc_unsupported(
     cc: &x::CommandContainerType,
     where_: &str,
 ) -> Result<()> {
+    let what = format!("{where_}: command container {}", cc.name);
     super::refuse_own_ancillary(
         &|w| cc.write_xml(w, "CommandContainer"),
-        &format!("{where_}: command container {}", cc.name),
-    )
+        &what,
+    )?;
+    refuse_unplaced_checks(cc.binary_encoding.as_ref(), &what)
 }
 
 /// Views the entries of a CommandContainer.
@@ -1044,6 +1048,24 @@ impl<'a> Compiler<'a> {
                 node.get_mut(&mut self.recs).base = None;
             }
         }
+        // A check in the container its CommandContainer extends, its
+        // BaseMetaCommand's or a base of that, may or may not cover its own
+        // entries (undefined 81).
+        let extended = match (&mc.command_container, &base) {
+            (Some(_), Some(b)) => b.chain(&self.recs),
+            _ => Vec::new(),
+        };
+        for n in extended {
+            let edc = self.node_edc.get(&n.index()).cloned().flatten();
+            if !edc_items(edc.and_then(|e| e.0)).is_empty() {
+                let key = n.get(&self.recs).key.clone();
+                return base_check_transform(
+                    &where_,
+                    &format!("the CommandContainer of {key}"),
+                    "ErrorDetectCorrect",
+                );
+            }
+        }
         self.included_checks = Vec::new();
         self.tc_conditional = false;
         if let Some(cc) = &mc.command_container {
@@ -1121,10 +1143,7 @@ impl<'a> Compiler<'a> {
             // With command-container-base:extend, a CommandContainer without a
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
-            super::refuse_own_ancillary(
-                &|w| cc.write_xml(w, "CommandContainer"),
-                &format!("command container {}", cc.name),
-            )?;
+            refuse_cc_unsupported(cc, &where_)?;
             let entries = tc_entries(cc);
             let from = values.len();
             if has_transform(be) {
@@ -1745,6 +1764,10 @@ impl<'a> Compiler<'a> {
         }
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
+            refuse_unplaced_checks(
+                kbe,
+                &format!("{where_}: container {}", qname(key)),
+            )?;
             let is_base = base || i + 1 < chain.len();
             if is_base && !edc_items(kbe).is_empty() {
                 return base_check_transform(
@@ -2284,7 +2307,7 @@ impl<'a> Compiler<'a> {
             &ak,
             key,
         )?);
-        refuse_cc_ancillary(cc, where_)?;
+        refuse_cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
         let mid = values.len();
         inner.extend(self.tc_items(
@@ -2452,7 +2475,7 @@ impl<'a> Compiler<'a> {
             &ak,
             owner,
         )?);
-        refuse_cc_ancillary(cc, where_)?;
+        refuse_cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
         inner.extend(
             self.tc_items(

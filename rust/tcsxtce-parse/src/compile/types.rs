@@ -3202,14 +3202,9 @@ impl Compiler<'_> {
                  value yet to come"
             ));
         }
-        if let R::P(p) = &r {
-            super::criteria::check_past(
-                instance,
-                p.parameter_ref.trim(),
-                where_,
-                &self.resolve,
-            )?;
-        }
+        // A negative instance is checked when the size is bound to a
+        // value of the packet, where instance-past's readings can be told
+        // apart (see criteria::instance_of).
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {
@@ -4178,8 +4173,9 @@ impl Compiler<'_> {
                     "a Variable string has both a size from a DynamicValue \
                  or DiscreteLookupList and a {other}, which the XTCE \
                  Element Description (4.3.2.2.5.5.7) calls an error and \
-                 the schema lets the {other} give the size within that \
-                 bound (contradictory 7); give only one"
+                 the schema lets the {other} end the string within the \
+                 allocation that the value gives (contradictory 7); give \
+                 only one"
                 ),
             );
         }
@@ -4219,6 +4215,26 @@ impl Compiler<'_> {
             "TerminationChar"
         };
         self.string_sizes_count(&cs, &sized, Some(ends), where_)?;
+        if apart && dyn_.is_some() {
+            // The size is the entry's whole allocation, which leaves no
+            // room outside it for what counted-apart puts there.
+            let what = if leading.is_some() {
+                "size tag"
+            } else {
+                "terminator"
+            };
+            return unsupported(format!(
+                "{where_}: a Variable string whose size a DynamicValue or \
+                 DiscreteLookupList gives, ended by a {ends}, under \
+                 \x02--resolve-open string-size-includes:counted-apart; \
+                 that value gives the entry's whole allocation in bits, as \
+                 the XTCE 1.3 schema's VariableStringType says, while \
+                 counted-apart puts the {what} outside the size, so the two \
+                 conflict and no reading fits both: give \x01--resolve-open \
+                 string-size-includes:counted-in, the reading that agrees \
+                 with an allocation"
+            ));
+        }
         if let Some(ls) = leading {
             let tag = ls
                 .size_in_bits_of_size_tag
@@ -4228,18 +4244,25 @@ impl Compiler<'_> {
             if !apart {
                 return Ok(new(None, mx, None, Some(tag), dyn_));
             }
-            let dyn_ = apart_size(dyn_, tag, where_)?;
-            return Ok(new(None, mx + tag, None, Some(tag), dyn_));
+            return Ok(new(None, mx + tag, None, Some(tag), None));
         }
         let t = term(term_char, &cs, where_)?;
         if !apart {
-            return Ok(new(None, mx, Some(t), None, dyn_));
+            // Under missing-terminator:runtime-error the terminator must
+            // lie within a size a DynamicValue or DiscreteLookupList
+            // gives, so the string never fills it (undefined 102); with
+            // maxSizeInBits alone, reading stops at the bound anyway.
+            let within = dyn_.is_some()
+                && self.resolve.is("missing-terminator", "runtime-error");
+            return Ok(StringEnc {
+                always_terminated: within,
+                ..new(None, mx, Some(t), None, dyn_)
+            });
         }
         let bits = 8 * t.len() as i64;
-        let dyn_ = apart_size(dyn_, bits, where_)?;
         Ok(StringEnc {
             always_terminated: true,
-            ..new(None, mx + bits, Some(t), None, dyn_)
+            ..new(None, mx + bits, Some(t), None, None)
         })
     }
 
@@ -5311,46 +5334,6 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
         table: Some((path.clone(), l)),
         ..DynSize::default()
     }
-}
-
-/// Counts a string's size tag or terminator in the size another value
-/// gives it, which under `--resolve-open string-size-includes:counted-apart`
-/// counts the characters alone.
-///
-/// # Arguments
-///
-/// * `dyn_`   - The size another value gives, if any.
-/// * `bits`   - The bits of the size tag or the terminator.
-/// * `where_` - What the string belongs to, for error messages.
-///
-/// # Returns
-///
-/// The size, with `bits` added to its LinearAdjustment's intercept, so
-/// that it gives the whole field.
-///
-/// # Errors
-///
-/// Unsupported, if `bits` isn't whole bytes, as a size another value
-/// gives is used in whole bytes.
-fn apart_size(
-    dyn_: Option<DynSize>,
-    bits: i64,
-    where_: &str,
-) -> Result<Option<DynSize>> {
-    let Some(mut d) = dyn_ else {
-        return Ok(None);
-    };
-    if bits % 8 != 0 {
-        return unsupported(format!(
-            "{where_}: a string whose size another value gives, with a \
-             {bits}-bit size tag, under \x02--resolve-open \
-             string-size-includes:counted-apart; tcs-xtce lays out such a \
-             string only with a tag of whole bytes, a limitation of its own \
-             (see Limitations in the manual): make the tag whole bytes"
-        ));
-    }
-    d.intercept += bits as f64;
-    Ok(Some(d))
 }
 
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it

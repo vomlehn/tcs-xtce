@@ -18,10 +18,10 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
-    assert_reject_only, assert_rejected, command, command_with, compile,
-    compile_with, decoded, field_vt, invalid, last_vt, mission, node,
-    param_refs, resolved, runtime, try_compile_with, typed, unsupported,
-    Options, NS, U8_ARG,
+    assert_reject_only, assert_rejected, assert_unsupported, command,
+    command_with, compile, compile_with, decoded, field_vt, invalid, last_vt,
+    mission, node, param_refs, resolved, runtime, try_compile_with, typed,
+    unsupported, Options, NS, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -1087,11 +1087,7 @@ fn checks() {
     );
     assert_eq!((c.skip, c.from_end), (16, true));
 
-    let m = compile(&checked_mission(
-        r#"<XOR parameterRef="K"/><Parity type="Even"/>"#,
-        "",
-        "U8",
-    ));
+    let m = compile(&checked_mission(r#"<XOR parameterRef="K"/>"#, "", "U8"));
     let n = m.nodes[0].get(&m.recs);
     let specs: Vec<String> = n
         .checks
@@ -1099,6 +1095,16 @@ fn checks() {
         .map(|c| format!("{:?}", c.get(&m.recs).spec))
         .collect();
     assert_eq!(specs, ["Xor(8)"]);
+
+    // A check naming no field for its value is refused, not skipped.
+    assert_unsupported(
+        &checked_mission(
+            r#"<XOR parameterRef="K"/><Parity type="Even"/>"#,
+            "",
+            "U8",
+        ),
+        "a Parity with no parameterRef",
+    );
 }
 
 #[test]
