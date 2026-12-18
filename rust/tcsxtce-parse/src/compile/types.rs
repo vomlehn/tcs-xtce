@@ -2161,6 +2161,40 @@ impl Compiler<'_> {
                     );
                 }
                 if ranges == "intersect" {
+                    // Bounding ranges on raw values by ranges on
+                    // calibrated ones, or the other way, means nothing,
+                    // whichever base-type-merge reading gives the type's
+                    // validRangeAppliesToCalibrated.
+                    let domain = |x: &XType| {
+                        x.valid_ranges().and_then(|v| v.applies_to_calibrated())
+                    };
+                    let base_cal = domain(&base).unwrap_or(true);
+                    let own_cal = domain(&t).or(domain(&out)).unwrap_or(true);
+                    if own_cal != base_cal {
+                        let kind = |cal: bool| {
+                            if cal {
+                                "calibrated"
+                            } else {
+                                "raw"
+                            }
+                        };
+                        return unsupported(format!(
+                            "{where_}: its ValidRangeSet applies to {} \
+                             values and its baseType {}'s to {} values, so \
+                             --resolve-open \
+                             valid-range-inheritance:intersect, which bounds \
+                             its ranges by its base type's, would bound \
+                             ranges of one kind of value by ranges of the \
+                             other, which means nothing; give both \
+                             ValidRangeSets the same \
+                             validRangeAppliesToCalibrated, or give \
+                             valid-range-inheritance another resolution, \
+                             such as override",
+                            kind(own_cal),
+                            qname(&bkey),
+                            kind(base_cal)
+                        ));
+                    }
                     merged = out.clone();
                     let left = super::inherit::intersect_valid_ranges(
                         &t,

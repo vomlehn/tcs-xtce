@@ -578,6 +578,106 @@ fn valid_range_inheritance_intersect() {
     );
 }
 
+/// A command with an argument of type D, an integer argument type whose
+/// base type B calibrates its raw value tenfold and has a ValidRangeSet
+/// of raw values 1..3.
+///
+/// # Arguments
+///
+/// * `own` - D's own ValidRangeSet.
+///
+/// # Returns
+///
+/// The document.
+fn raw_based_ranges(own: &str) -> String {
+    inherited_ranges(own)
+        .replace(
+            r#"<IntegerDataEncoding sizeInBits="8"/>"#,
+            r#"<IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                 <PolynomialCalibrator><Term coefficient="10" exponent="1"/>
+                 </PolynomialCalibrator></DefaultCalibrator>
+                 </IntegerDataEncoding>"#,
+        )
+        .replacen(
+            "<ValidRangeSet>",
+            r#"<ValidRangeSet validRangeAppliesToCalibrated="false">"#,
+            1,
+        )
+}
+
+#[test]
+fn a_derived_types_validity_domain_follows_base_type_merge() {
+    // Contradictory 9: D says its ranges are on calibrated values, B's on
+    // raw ones. table-rules keeps B's, with a warning; replace-or-merge,
+    // as the schema lets a derived type redefine an attribute, takes D's;
+    // reject refuses D, as the two differ.
+    let text = raw_based_ranges(
+        r#"<ValidRangeSet validRangeAppliesToCalibrated="true">
+             <ValidRange minInclusive="10" maxInclusive="20"/>
+           </ValidRangeSet>"#,
+    );
+    let range = |flags: &'static str| {
+        let m = compile_with(&[&text], &Options::resolving(flags));
+        field_vt(&m, 0).valid_range
+    };
+    let table = "base-type-merge:table-rules,valid-range-inheritance:override";
+    assert_eq!(range(table), None);
+    let schema =
+        "base-type-merge:replace-or-merge,valid-range-inheritance:override";
+    assert_eq!(range(schema), Some((10, 20)));
+    let reject = "base-type-merge:reject,valid-range-inheritance:override";
+    let got = try_compile_with(&[&text], &Options::resolving(reject))
+        .unwrap_err()
+        .to_string();
+    assert!(got.contains("base-type-merge:reject rejects it"), "{got}");
+}
+
+#[test]
+fn intersect_refuses_ranges_on_another_kind_of_value() {
+    // Contradictory 81: bounding D's ranges on calibrated values by B's on
+    // raw ones means nothing, so valid-range-inheritance:intersect refuses
+    // it under either base-type-merge reading, naming another resolution.
+    let written = raw_based_ranges(
+        r#"<ValidRangeSet validRangeAppliesToCalibrated="true">
+             <ValidRange minInclusive="10" maxInclusive="20"/>
+           </ValidRangeSet>"#,
+    );
+    // Left out, D's is the schema's default, calibrated, where D's set
+    // replaces B's whole, and B's under table-rules.
+    let left_out = raw_based_ranges(
+        r#"<ValidRangeSet><ValidRange minInclusive="2"
+             maxInclusive="20"/></ValidRangeSet>"#,
+    );
+    let table = "base-type-merge:table-rules,valid-range-inheritance:intersect";
+    let schema =
+        "base-type-merge:replace-or-merge,valid-range-inheritance:intersect";
+    for (text, flags, refused) in [
+        (&written, table, true),
+        (&written, schema, true),
+        (&left_out, table, false),
+        (&left_out, schema, true),
+    ] {
+        let got = try_compile_with(&[text], &Options::resolving(flags));
+        if !refused {
+            // B's 1..3 bounds D's 2..20, both raw.
+            if let Err(e) = got {
+                panic!("{flags}: {e}");
+            }
+            continue;
+        }
+        let got = got.map(|_| ()).unwrap_err();
+        let msg = got.to_string();
+        assert!(matches!(got, Error::Unsupported(_)), "{flags}: {msg}");
+        assert!(
+            msg.contains(
+                "its ValidRangeSet applies to calibrated values and its \
+                 baseType /Sat/B's to raw values"
+            ) && msg.contains("valid-range-inheritance another resolution"),
+            "{flags}: {msg}"
+        );
+    }
+}
+
 #[test]
 fn calibrated_raw_comparison_reads_the_raw_value() {
     let text = mission(

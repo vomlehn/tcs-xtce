@@ -8383,7 +8383,11 @@ Types and encodings
    change (see Parameter and argument types under `Supported XTCE`_);
    ``--resolve-open base-type-merge:replace-or-merge`` reads types as Yamcs
    does, and as the schema's "any of which may be redefined" has it for
-   attributes.
+   attributes. A derived type's ``validRangeAppliesToCalibrated``, for
+   one, is its base type's under the Element Description's rules, with a
+   warning where it gives another, and its own under
+   ``replace-or-merge``, with the ``ValidRange`` or ``ValidRangeSet`` it
+   is on.
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open base-type-merge:reject``); the reading above is
@@ -8622,8 +8626,15 @@ Types and encodings
     type's, and a type none of whose ranges overlaps any of its base
     type's is refused as invalid, as no value would be valid. The XTCE
     1.3 schema says nothing of it. In every reading a type
-    whose ``ValidRangeSet`` has no ranges has its base type's, and its
-    ``validRangeAppliesToCalibrated`` is its base type's.
+    whose ``ValidRangeSet`` has no ranges has its base type's. Its
+    ``validRangeAppliesToCalibrated`` is as ``--resolve-open
+    base-type-merge`` reads it (see `reading-contradictory-9`_): its base
+    type's under ``table-rules``, its own under ``replace-or-merge``.
+    Under ``intersect``, a type whose ranges apply to calibrated values
+    where its base type's apply to raw ones, or the other way, is refused
+    as unsupported under either reading, as bounding ranges of one kind of
+    value by ranges of the other means nothing: give both the same
+    ``validRangeAppliesToCalibrated``, or another resolution.
 
     By default tcs-xtce refuses as unsupported an argument type that has
     a ``ValidRangeSet`` where its base type has one with ranges, the case
@@ -11893,7 +11904,9 @@ The issues, each with its resolutions, the default first:
      - Its ranges further bound its base type's: a value is valid where it
        lies in one of its ranges and in one of its base type's; a type
        none of whose ranges overlaps any of its base type's is refused as
-       invalid. Source: the XTCE 1.1 schema, the annotation of
+       invalid, and one whose ranges apply to calibrated values where its
+       base type's apply to raw ones, or the other way, as unsupported.
+       Source: the XTCE 1.1 schema, the annotation of
        ``IntegerArgumentType``'s and ``FloatArgumentType``'s
        ``ValidRangeSet`` (lines 903 and 925), "Used to further bound
        argument values inside the ValidRange for the overall Data
