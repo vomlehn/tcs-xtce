@@ -5229,7 +5229,11 @@ fn assert_context_levels(
     assert_eq!(context_levels(&m, packets, false), some, "{flags}");
     // Monitored alone, each packet's level is the same.
     for (p, w) in packets.iter().zip(&some) {
-        assert_eq!(context_levels(&m, &[*p], true), [w.clone()], "{flags}");
+        assert_eq!(
+            context_levels(&m, &[*p], true),
+            std::slice::from_ref(w),
+            "{flags}"
+        );
     }
     let list: Vec<String> =
         packets.iter().map(|[m, x]| format!("({m}, {x})")).collect();
