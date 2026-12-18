@@ -506,11 +506,16 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
-                    // Why the value is left out is a name of its own.
-                    (PacketError::Excluded { .. }, _) => {
+                    // Why the value is left out, or the condition that
+                    // can't be tested, is a name of its own.
+                    (
+                        PacketError::Excluded { .. }
+                        | PacketError::Undecodable { .. },
+                        _,
+                    ) => {
                         let why = self.plan.name(c.detail);
                         crate::packet::write_error_message_as(
-                            "Excluded",
+                            c.error.kind(),
                             name,
                             why,
                             Spelling::Library,
@@ -2654,7 +2659,9 @@ impl Mission {
     /// # Errors
     ///
     /// Unsupported, if it is of a kind the codec doesn't run yet; Foreign,
-    /// for another mission's node or scratch.
+    /// for another mission's node or scratch; Packet, with Undecodable, if
+    /// it is a command whose include condition compares an argument that
+    /// comes after it (`--resolve-open forward-condition:given-value`).
     pub fn measure(
         &self,
         node: NodeId,
@@ -2681,6 +2688,10 @@ impl Mission {
         };
         Ok(match got {
             Ok(d) => Measured::Length(d.used),
+            // Such a packet may start there, but can't be decoded.
+            Err(e) if e.kind() == "Undecodable" => {
+                return Err(RunError::Packet(e));
+            }
             Err(e) if e.kind() == "Truncated" => Measured::Need(
                 scratch.work.wanted.saturating_sub(bytes.len()).max(1),
             ),

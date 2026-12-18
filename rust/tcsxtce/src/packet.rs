@@ -117,12 +117,21 @@ pub enum PacketError {
     /// (undefined 102), or a fixed size its terminator always follows,
     /// under `string-size-includes:counted-apart`.
     Unterminated { field: &'static str },
+    /// When decoding, an include condition in `container`, `condition`,
+    /// compares an argument whose entry comes after it in the command,
+    /// which decoding hasn't read yet: under `--resolve-open
+    /// forward-condition:given-value` such a command can be built, from
+    /// the values a program gives, but not decoded (contradictory 79).
+    Undecodable {
+        container: &'static str,
+        condition: &'static str,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 22] = [
+    pub const KINDS: [&'static str; 23] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -145,6 +154,7 @@ impl PacketError {
         "BadOverlay",
         "Excluded",
         "Unterminated",
+        "Undecodable",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -177,6 +187,7 @@ impl PacketError {
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
             Self::Unterminated { .. } => "Unterminated",
+            Self::Undecodable { .. } => "Undecodable",
         }
     }
 
@@ -187,8 +198,9 @@ impl PacketError {
     ///
     /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
     /// * `first`  - The field, container or algorithm it is about.
-    /// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
-    ///              field is left out; ignored by the others.
+    /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
+    ///              field is left out, or the include condition an
+    ///              `Undecodable` can't test; ignored by the others.
     ///
     /// # Returns
     ///
@@ -228,6 +240,10 @@ impl PacketError {
                 condition: second,
             },
             "Unterminated" => Self::Unterminated { field },
+            "Undecodable" => Self::Undecodable {
+                container: field,
+                condition: second,
+            },
             _ => return None,
         })
     }
@@ -240,8 +256,9 @@ impl PacketError {
     /// # Returns
     ///
     /// The field, container or algorithm the error is about, and the
-    /// criterion of a `Mismatch` or why an `Excluded`'s field is left out
-    /// (empty for every other error).
+    /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
+    /// or the include condition an `Undecodable` can't test (empty for
+    /// every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
@@ -249,6 +266,10 @@ impl PacketError {
                 criterion,
             } => (container, criterion),
             Self::Excluded { field, condition } => (field, condition),
+            Self::Undecodable {
+                container,
+                condition,
+            } => (container, condition),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
@@ -283,8 +304,9 @@ impl PacketError {
 ///
 /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`  - The field, container or algorithm it is about.
-/// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
-///              field is left out; ignored by the others.
+/// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
+///              field is left out, or the include condition an
+///              `Undecodable` can't test; ignored by the others.
 /// * `f`      - Where the message is written.
 ///
 /// # Returns
@@ -307,8 +329,9 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 ///
 /// * `kind`     - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`    - The field, container or algorithm it is about.
-/// * `second`   - The criterion of a `Mismatch`, or why an `Excluded`'s
-///                field is left out; ignored by the others.
+/// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
+///                field is left out, or the include condition an
+///                `Undecodable` can't test; ignored by the others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -352,6 +375,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              {second}, so the value would be lost: give it no value, or see \
              that it is included; \u{1}--resolve-open \
              excluded-value:ignore drops such a value instead"
+        ),
+        "Undecodable" => write!(
+            f,
+            "{n} can't be decoded: its include condition {second} compares \
+             an argument whose entry comes after the condition in the \
+             command, which decoding hasn't read yet; \u{2}--resolve-open \
+             forward-condition:given-value tests the value a program gives \
+             when it builds such a command, and can't decode one"
         ),
         "OutOfRange" => write!(
             f,
@@ -5721,6 +5752,13 @@ pub struct StringSpec<'a> {
     /// and encoding a string that leaves no room for one with
     /// [`PacketError::TooLong`].
     pub always_terminated: bool,
+    /// Whether another value gives the field's size, as
+    /// [`StringSpec::sized`] makes it: the bytes after its terminator are
+    /// then space left within that size, bits no entry occupies, which
+    /// decoding checks are zero when [`BitReader::set_check_unused`] asks
+    /// (`--resolve-open unused-bits:must-be-zero`, undefined 6).  Those
+    /// after a size tag's content are checked so for any fixed size.
+    pub sized: bool,
 }
 
 impl<'a> StringSpec<'a> {
@@ -5732,11 +5770,13 @@ impl<'a> StringSpec<'a> {
     ///
     /// # Returns
     ///
-    /// This spec, but occupying exactly `bytes` bytes.
+    /// This spec, but occupying exactly `bytes` bytes, and marked as
+    /// sized by another value ([`StringSpec::sized`]).
     pub fn sized(&self, bytes: usize) -> StringSpec<'a> {
         StringSpec {
             fixed_bits: Some(bytes * 8),
             max_bits: bytes * 8,
+            sized: true,
             ..*self
         }
     }
@@ -5788,8 +5828,11 @@ pub fn find_unit(b: &[u8], term: &[u8], unit: usize) -> Option<usize> {
 ///
 /// `Truncated` if the packet ends first, `TooLong` if the string is
 /// longer than its encoding allows, `InvalidString` if its bytes are
-/// not valid in its character set or not valid UTF-8, and `BadSize` for
-/// a variable-size string's terminator longer than [`MAX_TERMINATOR`].
+/// not valid in its character set or not valid UTF-8, `BadSize` for
+/// a variable-size string's terminator longer than [`MAX_TERMINATOR`],
+/// and `Unused` if bits left within its size after its content aren't
+/// zero when [`BitReader::set_check_unused`] asks (see
+/// [`StringSpec::sized`]).
 pub fn read_string(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5937,8 +5980,8 @@ pub fn read_string_to(
 /// the bytes before the terminator pass the field's size or `b`'s
 /// capacity; `Unterminated` if a field that
 /// [`StringSpec::always_terminated`] says must hold a terminator holds
-/// none; and `BadSize` if the terminator of a variable-size string is
-/// longer than [`MAX_TERMINATOR`].
+/// none; `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`]; and `Unused` as [`read_string`]'s.
 pub fn read_wire_to(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5971,8 +6014,10 @@ pub fn read_wire_to(
 /// the bytes before the terminator pass the field's size or `b`'s
 /// capacity; `Unterminated` if a field that
 /// [`StringSpec::always_terminated`] says must hold a terminator holds
-/// none; and `BadSize` if the terminator of a variable-size string is
-/// longer than [`MAX_TERMINATOR`].
+/// none; `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`]; and `Unused` if bits left within
+/// its size after its content aren't zero when
+/// [`BitReader::set_check_unused`] asks.
 fn read_wire<S: ByteSink>(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5986,7 +6031,15 @@ fn read_wire<S: ByteSink>(
         (Some(bits), Some(term)) => {
             r.bytes_into(bits / 8, b, field)?;
             match find_unit(b.bytes(), term, unit) {
-                Some(i) => b.truncate(i),
+                Some(i) => {
+                    if spec.sized {
+                        // The space left after the terminator, within the
+                        // size another value gives (undefined 6).
+                        let end = start + (i + term.len()) * 8;
+                        r.unused(end, start + bits, field)?;
+                    }
+                    b.truncate(i)
+                }
                 None if spec.always_terminated => {
                     return Err(PacketError::Unterminated { field });
                 }
@@ -9044,6 +9097,7 @@ mod tests {
             tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: Charset::Utf8,
         };
         let mut r = BitReader::new(&data);
@@ -9069,6 +9123,7 @@ mod tests {
             tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: Charset::Utf8,
         };
         assert_eq!(

@@ -1462,7 +1462,8 @@ int main(void) {
 		static const uint8_t data[4] = {0x41, 0x42, 0x00, 0x43};
 		xtce_pk_string_spec spec = {true, 32, 32, false,
 					    NULL, 0,  0,  XTCE_PK_UTF8, false,
-					    XTCE_PK_TAG_BYTES, false, false};
+					    XTCE_PK_TAG_BYTES, false, false,
+					    false};
 		char out[8];
 		size_t n;
 		uint8_t o[4];
@@ -1488,13 +1489,13 @@ int main(void) {
 		static const uint8_t term[1] = {0};
 		xtce_pk_string_spec fill = {
 			true,  32,    32,   false, NULL, 0, 0, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BYTES, true, false};
+			false, XTCE_PK_TAG_BYTES, true, false, false};
 		xtce_pk_string_spec bits = {
 			false, 48,    48,   false, NULL, 0, 8, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BITS, false, false};
+			false, XTCE_PK_TAG_BITS, false, false, false};
 		xtce_pk_string_spec ends = {
 			true,  40,    40,   true,  term, 1, 0, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BYTES, false, true};
+			false, XTCE_PK_TAG_BYTES, false, true, false};
 		char out[8];
 		size_t n;
 		uint8_t o[5];

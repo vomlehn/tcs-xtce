@@ -506,6 +506,11 @@ enum {
 	 * missing-terminator:runtime-error, or a fixed size its terminator
 	 * always follows under string-size-includes:counted-apart). */
 	XTCE_PK_UNTERMINATED = 22,
+	/* When decoding, an include condition compares an argument whose
+	 * entry comes after it in the command, which decoding hasn't read
+	 * yet: such a command can be built but not decoded (--resolve-open
+	 * forward-condition:given-value). */
+	XTCE_PK_UNDECODABLE = 23,
 };
 
 /* An error: what went wrong, and where. */
@@ -514,8 +519,9 @@ typedef struct xtce_pk_error {
 	int code;
 	/* The field or container involved, a string constant. */
 	const char* field;
-	/* The criterion of a Mismatch or why an Excluded's field is left
-	 * out, a string constant. */
+	/* The criterion of a Mismatch, why an Excluded's field is left
+	 * out, or the include condition an Undecodable can't test, a string
+	 * constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -542,8 +548,9 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param e       The error to fill in, or NULL to record nothing.
  * @param code    The XTCE_PK_* error code.
  * @param field   The field or container involved, a string constant.
- * @param detail  The criterion of a Mismatch or why an Excluded's
- *                field is left out, a string constant, or NULL.
+ * @param detail  The criterion of a Mismatch, why an Excluded's field
+ *                is left out, or the include condition an Undecodable
+ *                can't test, a string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		 const char* detail);
@@ -2982,14 +2989,20 @@ typedef struct xtce_pk_string_spec {
 	 * fills a fixed size or a size another value gives: decoding a field
 	 * without one fails with XTCE_PK_UNTERMINATED. */
 	bool always_terminated;
+	/* Whether another value gives the field's size, as
+	 * xtce_pk_string_spec_sized makes it: the bytes after its terminator
+	 * are then bits no entry occupies, which decoding checks are zero
+	 * when xtce_pk_read_set_check_unused asks (undefined 6). */
+	bool sized;
 } xtce_pk_string_spec;
 
 /** Makes the spec of a string whose size another field gives.
  *
  * @param spec   The string's spec.
  * @param bytes  The string's size in bytes.
- * @return       `spec`, with the field exactly `bytes` bytes; a string
- *               with no terminator gets an empty one, not NULL. */
+ * @return       `spec`, with the field exactly `bytes` bytes and sized
+ *               set; a string with no terminator gets an empty one, not
+ *               NULL. */
 xtce_pk_string_spec xtce_pk_string_spec_sized(const xtce_pk_string_spec* spec,
 					      size_t bytes);
 
@@ -3033,8 +3046,10 @@ size_t xtce_pk_find_unit(xtce_bytes_ref b, xtce_bytes_ref term, size_t unit);
  * @param n     Filled in with how many bytes of content there are.
  * @return      0; XTCE_PK_TOO_LONG if the content doesn't fit in `b` or
  *              its size tag exceeds the field; XTCE_PK_TRUNCATED if the
- *              packet ends first; or XTCE_PK_BAD_SIZE for a terminator of
- *              more than 16 bytes. */
+ *              packet ends first; XTCE_PK_BAD_SIZE for a terminator of
+ *              more than 16 bytes; or XTCE_PK_UNUSED if the bits left
+ *              within its size after its content aren't zero when
+ *              xtce_pk_read_set_check_unused asks. */
 int xtce_pk_read_wire(xtce_pk_reader* r, const xtce_pk_string_spec* spec,
 		      const char* f, xtce_bytes_mut b, size_t* n);
 #define xtce_pk_read_wire(r, spec, f, b, cap, n) \
@@ -12490,8 +12505,9 @@ typedef struct xtce_dyn_result {
 	 * (COPIES), the criterion, as the mission numbers names
 	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), the
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
-	 * is left out, as the mission numbers names (PACKET with
-	 * XTCE_PK_EXCLUDED; SIZE_MAX for none, and for the other PACKET
+	 * is left out, or the include condition that can't be tested, as
+	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
+	 * XTCE_PK_UNDECODABLE; SIZE_MAX for none, and for the other PACKET
 	 * errors). */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */

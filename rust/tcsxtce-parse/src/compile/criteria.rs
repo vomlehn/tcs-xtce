@@ -3242,13 +3242,21 @@ impl Compiler<'_> {
     ) -> Result<Found> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
+        let found = match (found, self.later_args.get(&pkey)) {
+            (None, Some(Some(later))) if r.arg => Some(*later),
+            (None, Some(None)) if r.arg => {
+                return self.later_argument(&r.name, where_);
+            }
+            (found, _) => found,
+        };
         let Some(local) = found else {
             // The Green Book says a condition can't refer forward, and
             // gives an example that does (contradictory 79).
             if !r.arg && self.ahead.contains(&pkey) && self.restricting {
                 // Criteria on its own entries, which decode-then-test
-                // reads (contradictory 17).
-                return crate::resolve::rejected(
+                // reads (contradictory 17); given-value reads command
+                // conditions alone.
+                return crate::resolve::rejected_offering(
                     "forward-condition",
                     where_,
                     &format!(
@@ -3262,6 +3270,7 @@ impl Compiler<'_> {
                          'forward'\" (5.8.4; contradictory 17 and 79): \
                          compare a value of the base instead"
                     ),
+                    &["decode-then-test"],
                 );
             }
             if !r.arg && self.ahead.contains(&pkey) {
@@ -3287,6 +3296,54 @@ impl Compiler<'_> {
         )?;
         let pkey = ref_text(&pkey, &members);
         Ok((local, member, vt, pkey))
+    }
+
+    /// Refuses a command entry's IncludeCondition on an argument whose
+    /// entry comes after it in the command (contradictory 79), as
+    /// `--resolve-open forward-condition:reject` does, offering
+    /// `given-value`; or, under `given-value`, where the later entry is
+    /// repeated or holds part of an array, which it doesn't read.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The argument's name, as the reference writes it.
+    /// * `where_` - What the condition is in, for the message.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported.
+    fn later_argument<T>(&self, name: &str, where_: &str) -> Result<T> {
+        let name = repr(name);
+        if self.resolve.is("forward-condition", "given-value") {
+            return unsupported(format!(
+                "{where_}: an IncludeCondition compares argument {name}, \
+                 whose entry comes after it in the command and is repeated \
+                 or holds only part of an array; \u{2}--resolve-open \
+                 forward-condition:given-value compares the value the \
+                 program gives an argument only where its later entry \
+                 holds it whole and once: compare a value encoded before \
+                 the condition, or give {name} such an entry"
+            ));
+        }
+        crate::resolve::rejected_offering(
+            "forward-condition",
+            where_,
+            &format!(
+                "an IncludeCondition compares argument {name}, whose entry \
+                 comes after it in the command; the Green Book (5.8.4) says \
+                 a condition \"cannot refer 'forward'\", though its own \
+                 example there does (contradictory 79). A program building \
+                 the command gives {name} a value, but a command being \
+                 decoded doesn't hold it yet where the condition is read, \
+                 so given-value tests the value given when the command is \
+                 built, and refuses to decode such a command"
+            ),
+            &["given-value"],
+        )
     }
 
     /// Finds the value that a reference names among those decoded before

@@ -2133,7 +2133,8 @@ if bytes are left over</td>
 <tt class="docutils literal">tcsxtce.packet.PacketError</tt> (a Python <tt class="docutils literal">ValueError</tt>). In C and C++
 they are the code a function returns, plus the <tt class="docutils literal">xtce_pk_error</tt> it
 fills in: <tt class="docutils literal">code</tt>, the <tt class="docutils literal">field</tt> involved and, for <tt class="docutils literal">Mismatch</tt>, the
-criterion in <tt class="docutils literal">detail</tt>, or for <tt class="docutils literal">Excluded</tt>, why the field is left out.
+criterion in <tt class="docutils literal">detail</tt>, for <tt class="docutils literal">Excluded</tt>, why the field is left out, or
+for <tt class="docutils literal">Undecodable</tt>, the include condition that can't be tested.
 Each error carries a <em>kind</em> that is the same in every language:
 <tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
@@ -2215,8 +2216,9 @@ value in the store being packed</td>
 </tr>
 <tr><td><tt class="docutils literal">Unused</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:must-be-zero</span></tt>, bits that no entry
-occupies (padding, a gap a location leaves, or the bits after the
-last entry in its byte) aren't zero</td>
+occupies (padding, a gap a location leaves, space left after a string
+within the size another value gives it, or the bits after the last
+entry in its byte) aren't zero</td>
 </tr>
 <tr><td><tt class="docutils literal">NoSpace</tt></td>
 <td>C/C++ only: the output buffer is smaller than the packet</td>
@@ -2249,6 +2251,13 @@ given, where one must end it: a size a <tt class="docutils literal">DynamicValue
 102</a>), or a fixed size its terminator always follows, with
 <tt class="docutils literal"><span class="pre">string-size-includes:counted-apart</span></tt> (<tt class="docutils literal">XTCE_PK_UNTERMINATED</tt>,
 22, in C)</td>
+</tr>
+<tr><td><tt class="docutils literal">Undecodable</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:given-value</span></tt>, decoding
+reaches an include condition that compares an argument whose entry
+comes after it in the command, which it hasn't read yet: such a
+command can be built but not decoded (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>;
+<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
 </tr>
 </tbody>
 </table>
@@ -3221,10 +3230,7 @@ such an integer either (<a class="reference external" href="xtce-issues.html#und
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-partial:right-aligned</span></tt>); a size another
 value gives is in whole bytes. A string held as binary data must be
 whole bytes: one that isn't is refused as unsupported, as its text
-would start with part of a byte. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">string-size-includes:counted-apart</span></tt>, a string whose size another value
-gives must have a size tag of whole bytes, as that size is used in
-whole bytes; one that doesn't is refused as unsupported.</dd>
+would start with part of a byte.</dd>
 <dt>Initial values</dt>
 <dd><p class="first">Fitting an <tt class="docutils literal">initialValue</tt> to a size or count another value gives
 (<a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>, <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>,
@@ -3892,9 +3898,15 @@ one of them back;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
 <li>either of these within a size that another field gives
-(<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>); a terminator must lie
-within it under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">missing-terminator:runtime-error</span></tt>,
-the default (see <a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>).</li>
+(<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt>); a
+terminator must lie within it under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">missing-terminator:runtime-error</span></tt>, the default (see
+<a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>). That size may be more than the characters
+and their terminator or size tag take, and XTCE doesn't say what
+fills the rest: encoding writes zeros, and decoding ignores the rest
+or checks that it is zero, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits</span></tt> says
+(<a class="reference internal" href="#reading-undefined-6">reading-undefined-6</a>), whose default, <tt class="docutils literal">reject</tt>, refuses such a
+string.</li>
 </ul>
 <p>Sizes must be whole code units. A size tag counts bytes under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>, bits under
@@ -4755,7 +4767,9 @@ own <tt class="docutils literal">rangeForm</tt>. A value in no range is at watch
 says such values are &quot;non-normal&quot; without saying at which level
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses
 another. A range at <tt class="docutils literal">normal</tt> covers its values, so they are
-normal.</li>
+normal. Whether the values between the bounds of an outside range
+are normal or in no range is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">multi-range-inside</span></tt> says (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>).</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else
 <tt class="docutils literal">defaultAlarmLevel</tt>. An <tt class="docutils literal">enumerationLabel</tt> that is none of the
 type's labels is an error in the documents, as XTCE asks for that
@@ -6195,18 +6209,23 @@ limitation of tcs-xtce's own (see <a class="reference internal" href="#limitatio
 unsupported.</p>
 </li>
 <li><p id="reading-undefined-6"><strong>The value of bits no entry occupies</strong> (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>): gaps,
-padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a
-packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">unused-bits:must-be-zero</span></tt> checks that they are zero. A bit is unused
-only if no entry of the packet occupies it, whatever the order and
-locations of the entries: a location may skip bits that a later entry,
-placed back over them, occupies, and <tt class="docutils literal"><span class="pre">unused-bits:reject</span></tt> doesn't
-refuse a packet whose entries, at locations that don't depend on the
-data, occupy every bit. Decoding checks the bits skipped over once the
-packet is read; it keeps up to eight such gaps waiting without
-allocating, and checks one skipped over while eight wait at once (see
-<a class="reference internal" href="#limitations">Limitations</a>).</p>
+padding to a container's <tt class="docutils literal">SizeInBits</tt>, the bits that round a
+packet up to whole octets, and the space left after a string within
+the size another value gives it (<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>
+or <tt class="docutils literal">DiscreteLookupList</tt>), beyond its characters and the
+<tt class="docutils literal">TerminationChar</tt> or <tt class="docutils literal">LeadingSize</tt> that ends them. tcs-xtce writes
+zeros, as CCSDS requires and Yamcs does, and doesn't check them when
+decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:must-be-zero</span></tt> checks that they
+are zero. A bit is unused only if no entry of the packet occupies it,
+whatever the order and locations of the entries: a location may skip
+bits that a later entry, placed back over them, occupies, and
+<tt class="docutils literal"><span class="pre">unused-bits:reject</span></tt> doesn't refuse a packet whose entries, at
+locations that don't depend on the data, occupy every bit. A string
+whose size can never be more than its terminator or size tag leaves
+no such space, and is not refused. Decoding checks the bits skipped
+over once the packet is read; it keeps up to eight such gaps waiting
+without allocating, and checks one skipped over while eight wait at
+once (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">unused-bits:unchecked</span></tt>, which <tt class="docutils literal"><span class="pre">unused-bits:tcsxtce-0</span></tt> and
@@ -6312,11 +6331,20 @@ characters, the terminator just after them. A <tt class="docutils literal"><span
 with <tt class="docutils literal"><span class="pre">maxSizeInBits=&quot;32&quot;</span></tt> and a 16-bit tag then holds four
 characters in 48 bits, where under <tt class="docutils literal"><span class="pre">counted-in</span></tt> it holds two in 32.
 A fixed-size string's terminator follows it even where it fills its
-size, and decoding fails with <tt class="docutils literal">Unterminated</tt> where the field holds
-none; a size another value gives has the tag's or the terminator's
-bits added to it, the terminator likewise always following, and is
-refused as unsupported with a tag that isn't whole bytes, a
-limitation of tcs-xtce's own (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
+size, and decoding fails with <tt class="docutils literal">Unterminated</tt> where the field
+holds none.</p>
+<p>A size that a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives a
+<tt class="docutils literal">Variable</tt> string is not a count of its characters but the entry's
+whole allocation in bits, as the XTCE 1.3 schema's
+<tt class="docutils literal">VariableStringType</tt> says (&quot;the container entry list allocation in
+bits&quot;), and the tag or terminator lies within it. <tt class="docutils literal"><span class="pre">counted-apart</span></tt>
+puts them outside the size, so the two conflict: under
+<tt class="docutils literal"><span class="pre">counted-apart</span></tt> such a string, with a <tt class="docutils literal">LeadingSize</tt> or a
+<tt class="docutils literal">TerminationChar</tt>, is refused as unsupported, whatever else is
+chosen, and the message names <tt class="docutils literal"><span class="pre">counted-in</span></tt>, the reading that agrees
+with an allocation. This is a refusal only, because no reasonable
+reading fits both settings. <tt class="docutils literal"><span class="pre">counted-apart</span></tt> keeps its meaning where
+a size isn't an allocation: a fixed size and <tt class="docutils literal">maxSizeInBits</tt>.</p>
 </li>
 <li><p id="reading-undefined-13"><strong>Values that a boolean or enumeration doesn't list</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:runtime-error</span></tt>
@@ -7630,7 +7658,10 @@ tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value is at watch, the lowest
 level that isn't normal, as the schema says it is &quot;non-normal&quot;;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses another level. A range
-without a level is normal.</p>
+without a level is normal. The values between the bounds of a range of
+the outside form are another issue, <a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>: by default a
+document that leaves one in no range is refused naming
+<tt class="docutils literal"><span class="pre">multi-range-inside</span></tt>, not <tt class="docutils literal"><span class="pre">multi-range-outside</span></tt>.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">multi-range-outside:watch</span></tt>, which
@@ -8612,6 +8643,27 @@ names. <tt class="docutils literal"><span class="pre">--resolve-open</span> <spa
 alone, as the external algorithms are for other ground systems.</p>
 </li>
 </ol>
+<ol class="arabic" start="26">
+<li><p id="reading-ambiguous-26"><strong>Whether the middle of an outside</strong> <tt class="docutils literal">AlarmMultiRanges</tt> <strong>range is
+normal</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>). A <tt class="docutils literal">Range</tt> of the outside form puts in
+alarm the values beyond its minimum and maximum; the values between
+them are its middle. By default tcs-xtce refuses as unsupported an
+<tt class="docutils literal">AlarmMultiRanges</tt> with such a range whose middle holds a value the
+type can have -- for an integer, one its encoding holds -- that no
+other range covers (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-inside:reject</span></tt>). A
+range at <tt class="docutils literal">normal</tt> over the middle settles it, and is the change to
+make to the document.</p>
+<p><tt class="docutils literal"><span class="pre">multi-range-inside:normal-inside</span></tt> takes the middle as normal, as the
+schema's note on <tt class="docutils literal">rangeForm</tt> draws the outside form; another range
+over part of it still raises that part to its own level.
+<tt class="docutils literal"><span class="pre">multi-range-inside:unspecified-inside</span></tt> takes the middle as in no
+range, which the schema calls non-normal, at the level
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>), as
+tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">multi-range-inside:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. Under it, <tt class="docutils literal"><span class="pre">multi-range-outside:reject</span></tt>
+refuses the document instead.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="contradictory">
@@ -8730,7 +8782,10 @@ Description's ancillary data changes nothing.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
-<tt class="docutils literal">DynamicValue</tt> bounds a terminated or tagged string; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives a terminated or tagged
+string's whole allocation in bits (&quot;the container entry list allocation
+in bits&quot;, XTCE 1.3 schema, <tt class="docutils literal">VariableStringType</tt>), within which the
+terminator or tag ends its characters; <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">string-sizes:reject</span></tt> refuses either, as the Element Description calls
 them errors.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
@@ -9226,6 +9281,22 @@ planned too, though not yet implemented (see <a class="reference internal" href=
 criteria would be tested before the derived container's entries are
 decoded, against the value each names from the last packet that held
 it, as Yamcs tests them.</p>
+<p>A command's <tt class="docutils literal">IncludeCondition</tt> may compare an argument whose entry
+comes after it in the <tt class="docutils literal">CommandContainer</tt>, as one sending a
+<tt class="docutils literal">Payload</tt> only when a later <tt class="docutils literal">Mode</tt> is 2 does. <tt class="docutils literal">reject</tt>, the
+default, refuses it as unsupported, as <tt class="docutils literal"><span class="pre">decode-then-test</span></tt> does too,
+which reads telemetry's criteria alone. <tt class="docutils literal"><span class="pre">forward-condition:given-value</span></tt>
+reads it for building the command: encoding tests the condition
+against the value the program gives the later argument, as it gives
+every argument before encoding starts. Decoding a received command
+can't, as the later argument isn't read yet where the condition is, so
+decoding such a command fails with <tt class="docutils literal">Undecodable</tt>
+(<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt> in C), in the run-time codec and in the
+generated Rust, C and Python alike: it can be built, not decoded.
+Only an argument whose later entry holds it whole and once is read
+so; one whose entry is repeated or holds part of an array, one the
+command's entries never hold, and one an included container or a
+derived meta-command holds, stay refused under every resolution.</p>
 </li>
 </ol>
 </div>
@@ -11193,12 +11264,14 @@ one it hasn't is an issue (see <a class="reference internal" href="#reading-unde
 <tr><td><tt class="docutils literal"><span class="pre">forward-condition</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A criterion, <tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> on
-a value the telemetry packet decodes after it is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an <tt class="docutils literal">IndirectParameterRefEntry</tt> or a
-lookup's criteria it is the only reading, as the value isn't known
-when the condition is. For an <tt class="docutils literal">IncludeCondition</tt> it is the only one
-implemented: <tt class="docutils literal">history</tt>, the parameter's value from the last packet
-that held it, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</td>
+a value the telemetry packet decodes after it, or a command's
+<tt class="docutils literal">IncludeCondition</tt> on an argument whose entry comes after it, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). For an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> or a lookup's criteria it is the only
+reading, as the value isn't known when the condition is. For a
+telemetry <tt class="docutils literal">IncludeCondition</tt> it is the only one implemented:
+<tt class="docutils literal">history</tt>, the parameter's value from the last packet that held
+it, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">decode-then-test</span></tt></td>
@@ -11206,7 +11279,18 @@ that held it, is planned (see <a class="reference internal" href="#not-implement
 are tested once those are decoded; where they don't hold, the next
 derived container is tried from the same place (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory
 17</a>). Source: the Green Book, 5.8.3 (p. 5-29) and its example in
-4.3.4.9.3 (p. 4-151).</td>
+4.3.4.9.3 (p. 4-151). A command's <tt class="docutils literal">IncludeCondition</tt> on a later
+argument stays refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">given-value</span></tt></td>
+<td>A command's <tt class="docutils literal">IncludeCondition</tt> on an argument whose entry comes
+after it in the command tests, when the command is built, the value
+the program gives that argument; decoding such a command fails with
+<tt class="docutils literal">Undecodable</tt>, as the argument isn't read yet (see
+<a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>). Telemetry's conditions and criteria
+are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
+5.8.4 (p. 5-29), whose condition compares a value that comes later.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -11493,6 +11577,23 @@ is in mathematics.</td>
 <td><tt class="docutils literal">truncated</tt></td>
 <td>The result takes the sign of the dividend, as C's <tt class="docutils literal">fmod</tt> gives
 it. Source: tcs-xtce's own, as a remainder is in C.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">multi-range-inside</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">AlarmMultiRanges</tt> with a range of the outside form whose
+middle, between its minimum and maximum, holds a value its type can
+have that no other range covers is rejected (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">normal-inside</span></tt></td>
+<td>That middle is normal, where no other range raises it. Source: the
+schema's note on <tt class="docutils literal">rangeForm</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">unspecified-inside</span></tt></td>
+<td>That middle is in no range, at the level <tt class="docutils literal"><span class="pre">multi-range-outside</span></tt>
+chooses. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's note on <tt class="docutils literal">AlarmMultiRanges</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">multi-range-outside</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12207,15 +12308,19 @@ them or not (<a class="reference external" href="xtce-issues.html#undefined-12">
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">counted-in</span></tt></td>
 <td>The size tag and the terminator count in the fixed size, in
-<tt class="docutils literal">maxSizeInBits</tt> and in a size another value gives. It was the
-default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+<tt class="docutils literal">maxSizeInBits</tt> and in a size another value gives, which is the
+string's whole allocation. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">counted-apart</span></tt></td>
-<td>Those sizes count the characters alone: the size tag takes bits of
-its own just before them, and the terminator just after them, a
-fixed-size string's terminator following it even where it fills
-its size.</td>
+<td>A fixed size and <tt class="docutils literal">maxSizeInBits</tt> count the characters alone: the
+size tag takes bits of its own just before them, and the terminator
+just after them, a fixed-size string's terminator following it even
+where it fills its size. A terminated or tagged string whose size a
+<tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives is refused, as that
+size is its whole allocation, which leaves nothing outside it; this
+is a refusal only, as no reading fits both (use <tt class="docutils literal"><span class="pre">counted-in</span></tt>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-sizes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12226,9 +12331,9 @@ unsupported, as the Element Description says (<a class="reference external" href
 <td><tt class="docutils literal"><span class="pre">tag-or-terminator</span></tt></td>
 <td>A fixed string with both a <tt class="docutils literal">LeadingSize</tt> and a <tt class="docutils literal">TerminationChar</tt> is
 sized by its tag, and a <tt class="docutils literal">Variable</tt> string with a <tt class="docutils literal">DynamicValue</tt> or
-<tt class="docutils literal">DiscreteLookupList</tt> as well as a tag or terminator is sized by the tag
-or terminator, within that bound, as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory
-7</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<tt class="docutils literal">DiscreteLookupList</tt> as well as a tag or terminator takes the whole
+allocation that value gives, its characters ended by the tag or
+terminator within it, as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">subset-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12394,7 +12499,8 @@ the generators refuse a boolean held in more than one bit.</td>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A packet that may have bits no entry occupies is rejected: padding to a
-size, a gap a location may leave, and bits after the last entry in its
+size, a gap a location may leave, space left after a string within
+the size another value gives it, and bits after the last entry in its
 byte. Where that depends on the data, it is assumed.</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -12406,7 +12512,8 @@ the bits that end a container on an octet boundary too (<a class="reference exte
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">must-be-zero</span></tt></td>
 <td>Decoding fails with <tt class="docutils literal">Unused</tt> unless padding, gaps that locations
-leave and the bits after the last entry in its byte are zero, as
+leave, space left after a string within the size another value gives
+it and the bits after the last entry in its byte are zero, as
 CCSDS's spare bits are. Data a transform algorithm makes is not
 checked.</td>
 </tr>
