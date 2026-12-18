@@ -4451,7 +4451,9 @@ Alarms
      says such values are "non-normal" without saying at which level
      (`undefined 43`_); ``--resolve-open multi-range-outside`` chooses
      another. A range at ``normal`` covers its values, so they are
-     normal.
+     normal. Whether the values between the bounds of an outside range
+     are normal or in no range is read as ``--resolve-open
+     multi-range-inside`` says (`ambiguous 26`_).
    * ``EnumerationAlarmList``: the level of the value's label, else
      ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
      type's labels is an error in the documents, as XTCE asks for that
@@ -7302,7 +7304,10 @@ Alarms, algorithms and names
     (`undefined 43`_). tcs-xtce: such a value is at watch, the lowest
     level that isn't normal, as the schema says it is "non-normal";
     ``--resolve-open multi-range-outside`` chooses another level. A range
-    without a level is normal.
+    without a level is normal. The values between the bounds of a range of
+    the outside form are another issue, `ambiguous 26`_: by default a
+    document that leaves one in no range is refused naming
+    ``multi-range-inside``, not ``multi-range-outside``.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open multi-range-outside:reject``); the reading
@@ -8326,6 +8331,28 @@ Alarms, algorithms and names
     ``algorithmLocation``), and an external algorithm given for two
     names. ``--resolve-open external-algorithms:name`` goes by the name
     alone, as the external algorithms are for other ground systems.
+
+26. .. _reading-ambiguous-26:
+
+    **Whether the middle of an outside** ``AlarmMultiRanges`` **range is
+    normal** (`ambiguous 26`_). A ``Range`` of the outside form puts in
+    alarm the values beyond its minimum and maximum; the values between
+    them are its middle. By default tcs-xtce refuses as unsupported an
+    ``AlarmMultiRanges`` with such a range whose middle holds a value the
+    type can have -- for an integer, one its encoding holds -- that no
+    other range covers (``--resolve-open multi-range-inside:reject``). A
+    range at ``normal`` over the middle settles it, and is the change to
+    make to the document.
+
+    ``multi-range-inside:normal-inside`` takes the middle as normal, as the
+    schema's note on ``rangeForm`` draws the outside form; another range
+    over part of it still raises that part to its own level.
+    ``multi-range-inside:unspecified-inside`` takes the middle as in no
+    range, which the schema calls non-normal, at the level
+    ``--resolve-open multi-range-outside`` chooses (`undefined 43`_), as
+    tcs-xtce 0 read it; ``multi-range-inside:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. Under it, ``multi-range-outside:reject``
+    refuses the document instead.
 
 Contradictory
 -------------
@@ -9703,6 +9730,7 @@ Alarms, algorithms and names
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
+.. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11228,6 +11256,20 @@ The issues, each with its resolutions, the default first:
      - ``truncated``
      - The result takes the sign of the dividend, as C's ``fmod`` gives
        it. Source: tcs-xtce's own, as a remainder is in C.
+   * - ``multi-range-inside``
+     - ``reject``
+     - An ``AlarmMultiRanges`` with a range of the outside form whose
+       middle, between its minimum and maximum, holds a value its type can
+       have that no other range covers is rejected (`ambiguous 26`_).
+   * -
+     - ``normal-inside``
+     - That middle is normal, where no other range raises it. Source: the
+       schema's note on ``rangeForm``.
+   * -
+     - ``unspecified-inside``
+     - That middle is in no range, at the level ``multi-range-outside``
+       chooses. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's note on ``AlarmMultiRanges``.
    * - ``multi-range-outside``
      - ``reject``
      - An ``AlarmMultiRanges`` that leaves a value its type can hold in no range

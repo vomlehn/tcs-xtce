@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 184] = [
+pub const ISSUES: [Issue; 185] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -662,6 +662,17 @@ pub const ISSUES: [Issue; 184] = [
         "modulo-sign",
         &["reject", "floored", "truncated"],
         &["floored"],
+    ),
+    // Whether the values between the bounds of an AlarmMultiRanges range
+    // of the outside form are normal, as the schema draws that form, or in
+    // no range, which it calls non-normal (ambiguous 26): refused where
+    // no other range covers such a value the type can have; normal; or in
+    // no range, at the level multi-range-outside chooses, as tcs-xtce 0
+    // read it.
+    was(
+        "multi-range-inside",
+        &["reject", "normal-inside", "unspecified-inside"],
+        &["unspecified-inside"],
     ),
     was(
         "multi-range-outside",
@@ -2055,7 +2066,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 90] = [
+    const OLD_DEFAULTS: [(&str, &str); 91] = [
         ("absent-compare", "absent-lowest"),
         ("absolute-path", "root-named"),
         ("alarm-bounds", "bound-in-alarm"),
@@ -2115,6 +2126,7 @@ mod tests {
         ("min-conformance", "one"),
         ("mixed-bit-order", "share-octet"),
         ("modulo-sign", "floored"),
+        ("multi-range-inside", "unspecified-inside"),
         ("multi-range-outside", "watch"),
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
