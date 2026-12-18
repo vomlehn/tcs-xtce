@@ -5149,11 +5149,12 @@ Instances
    packet: -1 is the value decoded before the latest under
    ``--resolve-open instance-past:from-latest``, or the value before
    instance 0 under ``from-instance-zero``; by default a negative
-   ``instance`` is refused where the two differ (`undefined 90`_). A
-   packet that doesn't hold the value that many times before the
-   reference, or a
-   positive ``instance`` (a value yet to come), is not supported, since
-   that value would come from another packet. Instance 0 is the last
+   ``instance`` is refused where the two differ (`undefined 90`_). An
+   ``instance`` further back than the packet's layout holds the value
+   before the reference, or a positive ``instance`` (a value yet to
+   come), is not supported, since that value would come from another
+   packet; the document is refused as it is read, as its entries set
+   the most values a packet can hold before the reference. Instance 0 is the last
    value decoded, as the Element Description says (3.4.4: "An instance of
    zero means the last decommutated value"); ``--resolve-open
    instance-zero:first-in-packet`` makes it the first in the packet, as the
@@ -7715,8 +7716,14 @@ Alarms, algorithms and names
       ``instance-zero:reject``, a packet that holds the value more than
       once before the reference is refused, as instance 0 is.
 
-    Under either, a packet that doesn't hold the value that many times
-    before the reference is refused as unsupported.
+    Under either, a reference to an ``instance`` further back than the
+    packet's layout holds the value before it, such as
+    -9223372036854775808, is refused as unsupported when the document is
+    read, not when a packet is encoded or decoded: the document's entries
+    before the reference set the most values of it a packet can hold
+    there, so no packet could hold that many (with
+    ``--skip-unsupported``, the packet is marked unsupported as it is
+    read).
 
     By default (``--resolve-open instance-past:reject``) tcs-xtce refuses
     a negative ``instance`` as unsupported where the two readings pick

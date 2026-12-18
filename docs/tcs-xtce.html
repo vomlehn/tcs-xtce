@@ -5434,11 +5434,12 @@ calibrator) names the value of a parameter decoded last before it, its
 packet: -1 is the value decoded before the latest under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:from-latest</span></tt>, or the value before
 instance 0 under <tt class="docutils literal"><span class="pre">from-instance-zero</span></tt>; by default a negative
-<tt class="docutils literal">instance</tt> is refused where the two differ (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). A
-packet that doesn't hold the value that many times before the
-reference, or a
-positive <tt class="docutils literal">instance</tt> (a value yet to come), is not supported, since
-that value would come from another packet. Instance 0 is the last
+<tt class="docutils literal">instance</tt> is refused where the two differ (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). An
+<tt class="docutils literal">instance</tt> further back than the packet's layout holds the value
+before the reference, or a positive <tt class="docutils literal">instance</tt> (a value yet to
+come), is not supported, since that value would come from another
+packet; the document is refused as it is read, as its entries set
+the most values a packet can hold before the reference. Instance 0 is the last
 value decoded, as the Element Description says (3.4.4: &quot;An instance of
 zero means the last decommutated value&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">instance-zero:first-in-packet</span></tt> makes it the first in the packet, as the
@@ -7864,8 +7865,14 @@ nothing in the packet comes before instance 0; and under
 <tt class="docutils literal"><span class="pre">instance-zero:reject</span></tt>, a packet that holds the value more than
 once before the reference is refused, as instance 0 is.</li>
 </ul>
-<p>Under either, a packet that doesn't hold the value that many times
-before the reference is refused as unsupported.</p>
+<p>Under either, a reference to an <tt class="docutils literal">instance</tt> further back than the
+packet's layout holds the value before it, such as
+-9223372036854775808, is refused as unsupported when the document is
+read, not when a packet is encoded or decoded: the document's entries
+before the reference set the most values of it a packet can hold
+there, so no packet could hold that many (with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, the packet is marked unsupported as it is
+read).</p>
 <p>By default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:reject</span></tt>) tcs-xtce refuses
 a negative <tt class="docutils literal">instance</tt> as unsupported where the two readings pick
 different values: where <tt class="docutils literal"><span class="pre">instance-zero</span></tt> doesn't put instance 0 at
