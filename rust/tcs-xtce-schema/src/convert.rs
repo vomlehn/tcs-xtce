@@ -3339,24 +3339,18 @@ fn rules_up_11_12(
     {
         let what = "XTCE 1.1 doesn't say whether a parameter keeps its \
                     value across a reset, and XTCE 1.2 says it does";
-        match cx
-            .point("v11-persistence", e.id, &here, what, out)
-            .as_deref()
-        {
-            Some("not-persist") => {
-                if child_index(e, "ParameterProperties").is_none() {
-                    let at = e.elements().count();
-                    let pp = sibling(e, "ParameterProperties", 0);
-                    put_child(e, at, Node::Element(pp));
-                }
-                let pp = child_mut(e, "ParameterProperties").expect("put in");
-                put_attr(pp, "persistence", "false");
-                out.push(Record::Changed(format!(
-                    "{here}: persistence false, by \
-                     v11-persistence:not-persist"
-                )));
+        let r = cx.point("v11-persistence", e.id, &here, what, out);
+        if r.as_deref() == Some("not-persist") {
+            if child_index(e, "ParameterProperties").is_none() {
+                let at = e.elements().count();
+                let pp = sibling(e, "ParameterProperties", 0);
+                put_child(e, at, Node::Element(pp));
             }
-            Some(_) | None => {}
+            let pp = child_mut(e, "ParameterProperties").expect("put in");
+            put_attr(pp, "persistence", "false");
+            out.push(Record::Changed(format!(
+                "{here}: persistence false, by v11-persistence:not-persist"
+            )));
         }
         // v11-string-escapes: escapes 1.1 doesn't name.
         let t = e.get("parameterTypeRef").unwrap_or_default();
