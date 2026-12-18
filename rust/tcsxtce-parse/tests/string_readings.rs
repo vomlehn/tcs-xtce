@@ -8,8 +8,12 @@
 
 mod xtce;
 
-use tcsxtce_parse::dynxtce::Datum;
-use xtce::{assert_rejected, decoded, encoded, resolved, runtime, typed};
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{Datum, Mission, RunError};
+use xtce::{
+    assert_rejected, command, decoded, encoded, mission, resolved, runtime,
+    typed,
+};
 
 /// A mission whose parameter X is a US-ASCII string with the encoding's
 /// size given.
@@ -281,4 +285,129 @@ fn strip_nul_ends_at_the_first_zero_code_unit() {
     let packet = b"\x00\x00\x03\xa9\x00\x00\x00\x00";
     assert_eq!(decoded(&m, packet), text("\u{3a9}"));
     assert_eq!(encoded(&m, Datum::Str("\u{3a9}")), Ok(packet.to_vec()));
+}
+
+/// A mission with a meta-command C whose arguments are N, an 8-bit
+/// count of bytes, and S, a US-ASCII string whose size N gives, each in
+/// the command after the other.
+///
+/// # Arguments
+///
+/// * `ends` - The Variable size's LeadingSize or TerminationChar, whole.
+///
+/// # Returns
+///
+/// The document.
+fn sized_argument(ends: &str) -> String {
+    let c = command(
+        "C",
+        r#"<Argument name="N" argumentTypeRef="U8"/>
+           <Argument name="S" argumentTypeRef="S"/>"#,
+        r#"<ArgumentRefEntry argumentRef="N"/>
+           <ArgumentRefEntry argumentRef="S"/>"#,
+    );
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="U8">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+             <StringArgumentType name="S">
+               <StringDataEncoding encoding="US-ASCII">
+               <Variable maxSizeInBits="64"><DynamicValue>
+                 <ArgumentInstanceRef argumentRef="N"/>
+                 <LinearAdjustment slope="8"/></DynamicValue>{ends}
+               </Variable></StringDataEncoding></StringArgumentType>
+             </ArgumentTypeSet><MetaCommandSet>{c}</MetaCommandSet>"#
+        ),
+    )
+}
+
+/// Encodes meta-command C of a mission [`sized_argument`] builds.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `n` - N's value, the bytes S's size gives.
+/// * `s` - S's value.
+///
+/// # Returns
+///
+/// The command's bytes.
+///
+/// # Errors
+///
+/// Why encoding failed, as text.
+fn sent(m: &Mission, n: i128, s: &str) -> Result<Vec<u8>, String> {
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut store = m.store();
+    store
+        .set(m.argument(c, "N").unwrap(), Datum::Int(n))
+        .unwrap();
+    store
+        .set(m.argument(c, "S").unwrap(), Datum::Str(s))
+        .unwrap();
+    let mut out = Buffer::with_capacity(16);
+    m.pack(c, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}
+
+/// Decodes meta-command C of a mission [`sized_argument`] builds.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The command's bytes.
+///
+/// # Returns
+///
+/// S's value as Debug text.
+///
+/// # Errors
+///
+/// The kind of error decoding gives.
+fn received(m: &Mission, data: &[u8]) -> Result<String, &'static str> {
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(c, data, &mut scratch).map_err(|e| match e {
+        RunError::Packet(p) => p.error.kind(),
+        e => panic!("{e}"),
+    })?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    Ok(format!(
+        "{:?}",
+        store.get(m.argument(c, "S").unwrap()).unwrap()
+    ))
+}
+
+#[test]
+fn an_argument_size_another_value_gives_counts_the_end_in_or_apart() {
+    // string-size-includes covers a size an ArgumentInstanceRef gives
+    // as it does a parameter's: the terminator or the size tag inside
+    // N bytes, or beyond them.
+    let ended = sized_argument("<TerminationChar>00</TerminationChar>");
+    assert_rejected(&ended, "string-size-includes:reject");
+    let m = runtime(&ended, "string-size-includes:counted-in");
+    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04AB\0\0".to_vec()));
+    assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04ABCD".to_vec()));
+    assert_eq!(received(&m, b"\x04AB\0\0"), text("AB"));
+    assert_eq!(received(&m, b"\x04ABCD"), text("ABCD"));
+    let m = runtime(&ended, "string-size-includes:counted-apart");
+    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04AB\0\0\0".to_vec()));
+    assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04ABCD\0".to_vec()));
+    assert!(sent(&m, 4, "ABCDE").is_err());
+    assert_eq!(received(&m, b"\x04AB\0\0\0"), text("AB"));
+    assert_eq!(received(&m, b"\x04ABCD\0"), text("ABCD"));
+    let tagged = sized_argument(r#"<LeadingSize sizeInBitsOfSizeTag="8"/>"#);
+    assert_rejected(&tagged, "string-size-includes:reject");
+    let m = runtime(&tagged, "string-size-includes:counted-in");
+    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04\x02AB\0".to_vec()));
+    assert!(sent(&m, 4, "ABCD").is_err());
+    assert_eq!(received(&m, b"\x04\x02AB\0"), text("AB"));
+    let m = runtime(&tagged, "string-size-includes:counted-apart");
+    assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04\x04ABCD".to_vec()));
+    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04\x02AB\0\0".to_vec()));
+    assert_eq!(received(&m, b"\x04\x04ABCD"), text("ABCD"));
 }

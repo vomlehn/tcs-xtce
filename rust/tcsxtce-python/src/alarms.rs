@@ -453,6 +453,9 @@ fn derived_of<'a>(v: &'a Bound<'_, PyAny>) -> PyResult<pk::Derived<'a>> {
             "InvalidValue" => {
                 return Ok(pk::Derived::Failed(pk::OutputError::InvalidValue))
             }
+            "Calibration" => {
+                return Ok(pk::Derived::Failed(pk::OutputError::Calibration))
+            }
             _ => {}
         }
     }
@@ -597,6 +600,53 @@ fn derive_bool<'py>(
     derived_py(name.py(), pk::derive_bool(x), name)
 }
 
+/// Makes the double an algorithm gave its output, as `then` does, after
+/// calibrating it, under `--resolve-open algorithm-output-value:raw`,
+/// which takes it as the output parameter's raw value (undefined 100).
+///
+/// # Arguments
+///
+/// * `x`    - The double, or None when the output has none.
+/// * `cal`  - Calibrates a double, raising `PacketError` when it can't.
+/// * `then` - Makes the calibrated double, or None, the output, as
+///            `derive_float`, `derive_int`, `derive_enum` or `derive_bool`
+///            does.
+/// * `name` - The output's name.
+///
+/// # Returns
+///
+/// What `then` makes of the calibrated value; `then(None)` when `x` is
+/// None; or the `PacketError` `Calibration`, returned, not raised, when
+/// `cal` raises a `PacketError`.
+///
+/// # Errors
+///
+/// What `then` raises, and what `cal` raises that isn't a `PacketError`.
+#[pyfunction]
+fn derive_calibrated<'py>(
+    x: Option<f64>,
+    cal: &Bound<'py, PyAny>,
+    then: &Bound<'py, PyAny>,
+    name: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = name.py();
+    let Some(x) = x else {
+        return then.call1((py.None(),));
+    };
+    match cal.call1((x,)) {
+        Ok(y) => then.call1((y,)),
+        Err(e) => {
+            let class = py.import("tcsxtce.packet")?.getattr("PacketError")?;
+            if e.value(py).is_instance(&class)? {
+                let failed = pk::Derived::Failed(pk::OutputError::Calibration);
+                derived_py(py, failed, name)
+            } else {
+                Err(e)
+            }
+        }
+    }
+}
+
 /// Writes algorithm outputs as every runtime describes them.
 ///
 /// # Arguments
@@ -708,6 +758,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(derive_int, m)?)?;
     m.add_function(wrap_pyfunction!(derive_enum, m)?)?;
     m.add_function(wrap_pyfunction!(derive_bool, m)?)?;
+    m.add_function(wrap_pyfunction!(derive_calibrated, m)?)?;
     m.add_function(wrap_pyfunction!(describe_validity, m)?)?;
     m.add_function(wrap_pyfunction!(find_label, m)?)?;
     m.add_function(wrap_pyfunction!(describe_enum, m)?)?;

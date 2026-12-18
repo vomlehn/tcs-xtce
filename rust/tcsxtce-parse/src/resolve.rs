@@ -165,6 +165,17 @@ pub const ISSUES: [Issue; 181] = [
         &["reject", "double", "typed"],
         &["double"],
     ),
+    // Whether the value an algorithm computes is its output parameter's
+    // raw or engineering value, where the two differ: a calibrated
+    // integer or float, or, under algorithm-output:typed, an enumeration
+    // (undefined 100). Refused; the engineering value, as tcs-xtce 0
+    // gave it, an enumeration then refused, as no number is a label; or
+    // the raw value, its calibrator giving the engineering value.
+    was(
+        "algorithm-output-value",
+        &["reject", "engineering", "raw"],
+        &["engineering"],
+    ),
     issue("algorithm-scope", &["reject", "mission", "space-system"]),
     issue("alias-refs", &["reject", "namespace"]),
     was(
@@ -2011,7 +2022,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 86] = [
+    const OLD_DEFAULTS: [(&str, &str); 87] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2022,6 +2033,7 @@ mod tests {
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
+        ("algorithm-output-value", "engineering"),
         ("argument-calibrated", "as-parameter"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
