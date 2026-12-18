@@ -7684,6 +7684,27 @@ such as <tt class="docutils literal">/T</tt>. tcs-xtce 0 left such a reference u
 in the document, which <tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
 give too; that isn't a reading of its own, as it differs from
 <tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
+<p>The same holds for a relative path's first step. A path is taken
+from the SpaceSystem it is written in, and under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">path-scope:upward</span></tt> from each one enclosing it too, up to the top of
+the tree; a step names an item of the SpaceSystem it is taken from.
+Under <tt class="docutils literal"><span class="pre">includes-self</span></tt> the SpaceSystem the path is written in counts
+itself, after its own items, so inside the root <tt class="docutils literal">T</tt> the path
+<tt class="docutils literal">T/P</tt> names <tt class="docutils literal">/T/P</tt>, and inside <tt class="docutils literal">/T/S</tt> the path <tt class="docutils literal">S/P</tt> names
+<tt class="docutils literal">/T/S/P</tt>, under every <tt class="docutils literal"><span class="pre">path-scope</span></tt> reading. A SpaceSystem
+enclosing it needs no such counting: from the one above it, the same
+path names the same item, which is why <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> finds
+those paths under either reading of this point, and why, from inside
+<tt class="docutils literal">/T/S</tt>, <tt class="docutils literal">T/P</tt> names nothing under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt>, which
+takes the path from <tt class="docutils literal">/T/S</tt> alone. Under <tt class="docutils literal">reject</tt> such a path is
+refused as unsupported where the readings differ, under
+<tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> or <tt class="docutils literal">reject</tt>, naming the absolute path to write
+instead; under <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is taken.
+<tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> leave the first step
+unread so, as tcs-xtce 0
+did: unresolved under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt>, refused as
+<tt class="docutils literal"><span class="pre">path-scope:reject</span></tt> says, and found from the top of the tree under
+<tt class="docutils literal"><span class="pre">path-scope:upward</span></tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="89">
@@ -11542,13 +11563,18 @@ goes in the segments as any segmented value does (see
 <td><tt class="docutils literal">reject</tt></td>
 <td>An unqualified SpaceSystem reference that only the name of a
 SpaceSystem the search looks in matches, such as <tt class="docutils literal">T</tt> inside the
-root <tt class="docutils literal">T</tt>, is rejected (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> refuses it
-as unresolved, an issue in the document, as tcs-xtce 0 did.</td>
+root <tt class="docutils literal">T</tt>, is rejected (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>), and so is a relative
+path whose first step only the SpaceSystem it is written in
+matches, such as <tt class="docutils literal">T/P</tt> inside <tt class="docutils literal">T</tt>, where the readings differ.
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> refuses either as tcs-xtce 0 did: the reference as
+unresolved, an issue in the document, and the path as
+<tt class="docutils literal"><span class="pre">path-scope</span></tt> says.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">includes-self</span></tt></td>
 <td>Each SpaceSystem searched counts itself as a node of the tree, so
-the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
+the reference names it, and a path's first step may name it.
+Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

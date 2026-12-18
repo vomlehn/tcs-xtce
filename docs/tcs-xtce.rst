@@ -7532,6 +7532,28 @@ Alarms, algorithms and names
     give too; that isn't a reading of its own, as it differs from
     ``reject`` only in the kind of refusal.
 
+    The same holds for a relative path's first step. A path is taken
+    from the SpaceSystem it is written in, and under ``--resolve-open
+    path-scope:upward`` from each one enclosing it too, up to the top of
+    the tree; a step names an item of the SpaceSystem it is taken from.
+    Under ``includes-self`` the SpaceSystem the path is written in counts
+    itself, after its own items, so inside the root ``T`` the path
+    ``T/P`` names ``/T/P``, and inside ``/T/S`` the path ``S/P`` names
+    ``/T/S/P``, under every ``path-scope`` reading. A SpaceSystem
+    enclosing it needs no such counting: from the one above it, the same
+    path names the same item, which is why ``path-scope:upward`` finds
+    those paths under either reading of this point, and why, from inside
+    ``/T/S``, ``T/P`` names nothing under ``path-scope:exact``, which
+    takes the path from ``/T/S`` alone. Under ``reject`` such a path is
+    refused as unsupported where the readings differ, under
+    ``path-scope:exact`` or ``reject``, naming the absolute path to write
+    instead; under ``path-scope:upward`` it is taken.
+    ``self-name:tcsxtce-0`` and ``all:tcsxtce-0`` leave the first step
+    unread so, as tcs-xtce 0
+    did: unresolved under ``path-scope:exact``, refused as
+    ``path-scope:reject`` says, and found from the top of the tree under
+    ``path-scope:upward``.
+
 89. .. _reading-undefined-89:
 
     **A context's run of alarm samples while another context applies**
@@ -11441,12 +11463,17 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An unqualified SpaceSystem reference that only the name of a
        SpaceSystem the search looks in matches, such as ``T`` inside the
-       root ``T``, is rejected (`undefined 86`_). ``tcsxtce-0`` refuses it
-       as unresolved, an issue in the document, as tcs-xtce 0 did.
+       root ``T``, is rejected (`undefined 86`_), and so is a relative
+       path whose first step only the SpaceSystem it is written in
+       matches, such as ``T/P`` inside ``T``, where the readings differ.
+       ``tcsxtce-0`` refuses either as tcs-xtce 0 did: the reference as
+       unresolved, an issue in the document, and the path as
+       ``path-scope`` says.
    * -
      - ``includes-self``
      - Each SpaceSystem searched counts itself as a node of the tree, so
-       the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).
+       the reference names it, and a path's first step may name it.
+       Source: the Green Book, 3.3.1 a) (p. 3-2).
    * - ``sending-inheritance``
      - ``reject``
      - A meta-command whose base gives a ``TransmissionConstraintList``,
