@@ -7841,7 +7841,11 @@ Bit layout
 
    **What** ``bitOrder`` **means** (`ambiguous 1`_). tcs-xtce follows the
    Element Description, which says which bit "is the first bit in the
-   stream", for each group of 8 bits of the value.
+   stream". Whether that order runs within each byte of the value or
+   across the whole value is a further point, which ``--resolve-open
+   bit-order-scope`` settles (`reading-ambiguous-2`_): ``per-byte`` reads
+   it for each group of 8 bits, ``whole-value`` for the whole value, and
+   the default, ``reject``, refuses a value where the two differ.
 2. .. _reading-ambiguous-2:
 
    ``bitOrder`` **and** ``byteOrder`` **together** (`ambiguous 2`_).

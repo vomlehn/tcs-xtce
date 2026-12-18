@@ -7978,7 +7978,11 @@ differs from <tt class="docutils literal">reject</tt> only in the kind of refusa
 <ol class="arabic">
 <li><p id="reading-ambiguous-1"><strong>What</strong> <tt class="docutils literal">bitOrder</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a>). tcs-xtce follows the
 Element Description, which says which bit &quot;is the first bit in the
-stream&quot;, for each group of 8 bits of the value.</p>
+stream&quot;. Whether that order runs within each byte of the value or
+across the whole value is a further point, which <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">bit-order-scope</span></tt> settles (<a class="reference internal" href="#reading-ambiguous-2">reading-ambiguous-2</a>): <tt class="docutils literal"><span class="pre">per-byte</span></tt> reads
+it for each group of 8 bits, <tt class="docutils literal"><span class="pre">whole-value</span></tt> for the whole value, and
+the default, <tt class="docutils literal">reject</tt>, refuses a value where the two differ.</p>
 </li>
 <li><p id="reading-ambiguous-2"><tt class="docutils literal">bitOrder</tt> <strong>and</strong> <tt class="docutils literal">byteOrder</tt> <strong>together</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).
 The readings differ only for a <tt class="docutils literal">leastSignificantBitFirst</tt> value of
