@@ -7493,6 +7493,11 @@ Locations:
 tcs-xtce's reading: `contradictory 51 in the manual
 <tcs-xtce.html#reading-contradictory-51>`__.
 
+Why no option: the XTCE 1.2 and 1.3 schemas give the time types a ``baseType``
+on purpose, with an annotation saying what it is for (XTCE 1.3 schema,
+``BaseTimeDataType``, line 3337), so tcs-xtce accepts one in an XTCE 1.3
+document; XTCE 1.1's rule belongs to the reading of XTCE 1.1 and 1.2 documents.
+
 .. _contradictory 52:
 
 Contradictory 52: Calibrators as named and aliased items
