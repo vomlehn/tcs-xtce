@@ -3024,7 +3024,38 @@ impl<'m> CEmitter<'m> {
         } else {
             self.read_bytes(vt, dst, f, depth, r);
         }
+        if vt.single {
+            self.single(dst, "r->err", f, depth);
+        }
         self.refuse(vt, dst, "r->err", f, false, depth);
+    }
+
+    /// Writes the statements holding a float value at single precision, as
+    /// `--resolve-open float-type-size:type-size` reads a written
+    /// sizeInBits of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE
+    /// 754 value, ties to even, and refused with OutOfRange if it is finite
+    /// and beyond that format's range (see `common::single`).
+    ///
+    /// # Arguments
+    ///
+    /// * `x`     - The value, a double lvalue, rounded in place.
+    /// * `err`   - The expression for where the error goes.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn single(&mut self, x: &str, err: &str, f: &str, depth: usize) {
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_float_fit({x}, 32, {f}, {err}, &{x}));"
+            ),
+            depth,
+        );
+        self.line(
+            &format!(
+                "{x} = xtce_pk_float_from_raw(xtce_pk_float_to_raw({x}, 32), \
+                 32);"
+            ),
+            depth,
+        );
     }
 
     /// Writes the statement refusing a value its type doesn't allow, as
@@ -4121,6 +4152,41 @@ impl<'m> CEmitter<'m> {
     ///             count.
     /// * `fixed` - The value when `x` is its literal, else `None`.
     fn write_value(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+        fixed: Option<&Lit>,
+    ) {
+        if vt.single {
+            // Rounded to single precision first, and checked and written
+            // so.
+            self.line("{", depth);
+            self.line(&format!("double single = {x};"), depth + 1);
+            self.single("single", "w->err", f, depth + 1);
+            self.write_held(vt, "single", f, depth + 1, r, fixed);
+            self.line("}", depth);
+            return;
+        }
+        self.write_held(vt, x, f, depth, r, fixed);
+    }
+
+    /// Writes `write_value`'s statements, for a value already held as its
+    /// type holds it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value: a field access, a local,
+    ///             or the literal of `fixed`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    /// * `fixed` - The value when `x` is its literal, else `None`.
+    fn write_held(
         &mut self,
         vt: &VType,
         x: &str,

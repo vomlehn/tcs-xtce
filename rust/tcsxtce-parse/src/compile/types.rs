@@ -1360,6 +1360,86 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Reads a float type's written sizeInBits (ambiguous 25), which the
+    /// schema calls a hint and the Element Description says should be at
+    /// least the encoding's size. One the document doesn't write never
+    /// counts, as its default of 32 is a hint. Under `--resolve-open
+    /// float-type-size:reject`, the default, a written size is refused
+    /// where the readings differ: narrower than a float encoding; narrower
+    /// than an uncalibrated integer encoding's bits, more than the float
+    /// holds exactly (24 for 32 bits, 53 for 64); or below 64 with a
+    /// calibrator, which can give a value beyond any narrower float. Under
+    /// `type-size` a written 32 holds the value at single precision;
+    /// under `encoding-size`, tcs-xtce 0's reading, the size is ignored.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type, a float.
+    /// * `vt`     - The compiled type, with its encoding and calibrator;
+    ///              it gets [`VType::single`].
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `float-type-size:reject`, where the readings
+    /// differ, naming the readings that read it.
+    fn float_type_size(
+        &self,
+        t: &XType,
+        vt: &mut VType,
+        where_: &str,
+    ) -> Result<()> {
+        let Some(size) = t.float_size() else {
+            return Ok(());
+        };
+        match self.resolve.get("float-type-size") {
+            "reject" => {}
+            "type-size" => {
+                vt.single = size == 32;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        }
+        // The bits of an integer a float of the size holds exactly: its
+        // significand's.
+        let exact = match size {
+            32 => 24,
+            64 => 53,
+            _ => i64::MAX,
+        };
+        let what = match (&vt.enc, vt.calibrator.is_some()) {
+            (_, true) if size < 64 => format!(
+                "a float type with sizeInBits=\"{size}\" and a calibrator, \
+                 which can give a value beyond a {size}-bit float's range \
+                 or precision"
+            ),
+            (Encoding::Float(e), _) if e.bits > size => format!(
+                "a float type with sizeInBits=\"{size}\" and a {}-bit \
+                 float encoding, whose values a {size}-bit float can't \
+                 all hold",
+                e.bits
+            ),
+            (Encoding::Int(e), false) if e.bits > exact => format!(
+                "a float type with sizeInBits=\"{size}\" and a {}-bit \
+                 integer encoding, whose values a {size}-bit float can't \
+                 all hold exactly (it holds integers of up to {exact} bits)",
+                e.bits
+            ),
+            _ => return Ok(()),
+        };
+        rejected(
+            "float-type-size",
+            where_,
+            &format!(
+                "{what}. The XTCE schema calls a float type's sizeInBits a \
+                 hint, so that the encoding decides, and the Element \
+                 Description says it should be at least the encoding's \
+                 size (ambiguous 25): give the type a sizeInBits large \
+                 enough, or leave it out"
+            ),
+        )
+    }
+
     /// Lists an enumeration's labels, each with the values it names: under
     /// `--resolve-open enum-overlap:first` each keeps only what no earlier
     /// label has (undefined 20).
@@ -1734,6 +1814,7 @@ impl Compiler<'_> {
                     return unconverted("float", enc_name, &where_);
                 }
                 vt.kind = "float".into();
+                self.float_type_size(&t, &mut vt, &where_)?;
                 vt.valid = valid_bands(&t, &vt, calibrated);
                 self.valid_domain(&t, &mut vt, &where_)?;
             }

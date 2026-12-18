@@ -2268,6 +2268,272 @@ print(attempt(lambda: sat.P(f=float("inf")).to_bytes().hex()))
     assert!(rust::emit(&gen, "test.xtce", true).contains("pk::float_fit("));
 }
 
+/// A container P of F, of float type FT, which may write a sizeInBits.
+///
+/// # Arguments
+///
+/// * `size` - FT's sizeInBits attribute, as ` sizeInBits="32"`; "" for
+///            none.
+/// * `enc`  - FT's data encoding.
+///
+/// # Returns
+///
+/// The document.
+fn float_type_doc(size: &str, enc: &str) -> String {
+    container(
+        &format!(
+            r#"<FloatParameterType name="FT"{size}>{enc}</FloatParameterType>"#
+        ),
+        r#"<Parameter name="F" parameterTypeRef="FT"/>"#,
+        r#"<ParameterRefEntry parameterRef="F"/>"#,
+        "",
+    )
+}
+
+/// A document with one meta-command, C, of one argument A, of float type
+/// AT, of 32 bits, held in a 64-bit float encoding.
+///
+/// # Returns
+///
+/// The document.
+fn float_type_command() -> String {
+    mission(
+        "",
+        r#"<ArgumentTypeSet><FloatArgumentType name="AT" sizeInBits="32">
+            <FloatDataEncoding sizeInBits="64"/></FloatArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">
+            <ArgumentList><Argument name="A" argumentTypeRef="AT"/>
+            </ArgumentList><CommandContainer name="CC"><EntryList>
+            <ArgumentRefEntry argumentRef="A"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#,
+    )
+}
+
+/// An integer encoding of some bits, optionally with a calibrator that
+/// multiplies the raw value by 1e38.
+///
+/// # Arguments
+///
+/// * `bits` - Its size in bits.
+/// * `cal`  - Whether it has the calibrator.
+///
+/// # Returns
+///
+/// The encoding's XML.
+fn int_enc(bits: u32, cal: bool) -> String {
+    let cal = if cal {
+        r#"<DefaultCalibrator><PolynomialCalibrator><Term
+            coefficient="1e38" exponent="1"/></PolynomialCalibrator>
+            </DefaultCalibrator>"#
+    } else {
+        ""
+    };
+    format!(
+        r#"<IntegerDataEncoding sizeInBits="{bits}">{cal}
+            </IntegerDataEncoding>"#
+    )
+}
+
+/// A float encoding of some bits.
+///
+/// # Arguments
+///
+/// * `bits` - Its size in bits.
+///
+/// # Returns
+///
+/// The encoding's XML.
+fn float_enc(bits: u32) -> String {
+    format!(r#"<FloatDataEncoding sizeInBits="{bits}"/>"#)
+}
+
+#[test]
+fn float_type_size_refuses_only_where_the_readings_differ() {
+    // Ambiguous 25: reject refuses a written sizeInBits narrower than a
+    // float encoding, than an uncalibrated integer encoding's bits beyond
+    // what the float holds exactly, or below 64 with a calibrator.
+    let size = |n: u32| format!(r#" sizeInBits="{n}""#);
+    let cases = [
+        // An unwritten size never counts: its default, 32, is a hint.
+        ("", float_enc(64), None),
+        ("", int_enc(64, false), None),
+        ("", int_enc(8, true), None),
+        (&*size(32), float_enc(32), None),
+        (&*size(64), float_enc(64), None),
+        (&*size(32), float_enc(64), Some("a 64-bit float encoding")),
+        (&*size(64), float_enc(80), Some("a 80-bit float encoding")),
+        (&*size(32), int_enc(24, false), None),
+        (
+            &*size(32),
+            int_enc(25, false),
+            Some("a 25-bit integer encoding"),
+        ),
+        (&*size(64), int_enc(53, false), None),
+        (
+            &*size(64),
+            int_enc(54, false),
+            Some("a 54-bit integer encoding"),
+        ),
+        (&*size(32), int_enc(8, true), Some("and a calibrator")),
+        (&*size(64), int_enc(8, true), None),
+        (&*size(128), int_enc(8, true), None),
+    ];
+    for (size, enc, why) in cases {
+        let doc = float_type_doc(size, &enc);
+        let Some(why) = why else {
+            generated(&doc, "float-type-size:reject");
+            continue;
+        };
+        let got = refused(&doc, "float-type-size:reject");
+        assert!(got.contains(why), "{size} {enc}: {got}");
+        assert!(got.contains("(ambiguous 25)"), "{got}");
+        assert!(got.contains("encoding-size, type-size"), "{got}");
+        assert_default_rejects(&doc, "float-type-size");
+        // The other readings read it.
+        generated(&doc, "float-type-size:encoding-size");
+        generated(&doc, "float-type-size:type-size");
+    }
+    // A calibrated float encoding too, and an argument's type.
+    let doc = float_type_doc(
+        &size(32),
+        r#"<FloatDataEncoding sizeInBits="32"><DefaultCalibrator>
+            <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator></DefaultCalibrator></FloatDataEncoding>"#,
+    );
+    let got = refused(&doc, "float-type-size:reject");
+    assert!(got.contains("and a calibrator"), "{got}");
+    let got = refused(&float_type_command(), "float-type-size:reject");
+    assert!(got.contains("a 64-bit float encoding"), "{got}");
+    assert_default_rejects(&float_type_command(), "float-type-size");
+}
+
+#[test]
+fn float_type_size_readings_in_the_run_time_codec() {
+    // Ambiguous 25: a 32-bit type in a 64-bit encoding. Under
+    // encoding-size, tcs-xtce 0's reading, 1e300 and 0.1 are kept; under
+    // type-size, 0.1 is rounded to a 32-bit float's, and 1e300, beyond
+    // its range, is refused, decoding and encoding.
+    let doc = float_type_doc(r#" sizeInBits="32""#, &float_enc(64));
+    let f = ["/Sat/F".to_string()];
+    for (flags, big, tenth) in [
+        ("float-type-size:encoding-size", Some(1e300), 0.1),
+        ("float-type-size:type-size", None, 0.10000000149011612),
+    ] {
+        let m = runtime(&doc, flags);
+        let got = unpacked(&m, "/Sat/P", &unhex("7e37e43c8800759c"), &f, debug);
+        match big {
+            Some(x) => assert_eq!(got.unwrap(), [debug(&Datum::Float(x))]),
+            None => {
+                let e = got.unwrap_err();
+                assert!(e.contains("outside its valid range"), "{e}")
+            }
+        }
+        let got = unpacked(&m, "/Sat/P", &unhex("3fb999999999999a"), &f, debug);
+        assert_eq!(got.unwrap(), [debug(&Datum::Float(tenth))], "{flags}");
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let slot = m.parameter(m.top(), "/Sat/F").unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        let mut store = m.store();
+        store.set(slot, Datum::Float(1e300)).unwrap();
+        let got = m.pack(p, &store, &mut out).map(|b| b.to_vec());
+        match big {
+            Some(_) => assert_eq!(got.unwrap(), unhex("7e37e43c8800759c")),
+            None => {
+                let e = m.describe(&got.unwrap_err());
+                assert!(e.contains("outside its valid range"), "{e}");
+            }
+        }
+        store.set(slot, Datum::Float(0.1)).unwrap();
+        let want = if big.is_some() {
+            "3fb999999999999a"
+        } else {
+            "3fb99999a0000000"
+        };
+        assert_eq!(m.pack(p, &store, &mut out).unwrap(), unhex(want));
+        // An argument's type too.
+        let m = runtime(&float_type_command(), flags);
+        let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+        let mut store = m.store();
+        store
+            .set(m.argument(c, "A").unwrap(), Datum::Float(0.1))
+            .unwrap();
+        assert_eq!(m.pack(c, &store, &mut out).unwrap(), unhex(want));
+    }
+    // An integer encoding a 32-bit float can't hold exactly, and a
+    // calibrator that gives a value beyond its range.
+    let doc = float_type_doc(r#" sizeInBits="32""#, &int_enc(32, false));
+    for (flags, want) in [
+        ("float-type-size:encoding-size", 16777217.0),
+        ("float-type-size:type-size", 16777216.0),
+    ] {
+        let m = runtime(&doc, flags);
+        let got = unpacked(&m, "/Sat/P", &unhex("01000001"), &f, debug);
+        assert_eq!(got.unwrap(), [debug(&Datum::Float(want))], "{flags}");
+    }
+    let doc = float_type_doc(r#" sizeInBits="32""#, &int_enc(8, true));
+    let m = runtime(&doc, "float-type-size:encoding-size");
+    let got = unpacked(&m, "/Sat/P", &unhex("0a"), &f, debug);
+    assert_eq!(got.unwrap(), [debug(&Datum::Float(1e39))]);
+    let m = runtime(&doc, "float-type-size:type-size");
+    let got = unpacked(&m, "/Sat/P", &unhex("01"), &f, debug);
+    assert_eq!(got.unwrap(), [debug(&Datum::Float(1e38f32 as f64))]);
+    let e = unpacked(&m, "/Sat/P", &unhex("0a"), &f, debug).unwrap_err();
+    assert!(e.contains("outside its valid range"), "{e}");
+}
+
+#[test]
+fn float_type_size_readings_in_generated_code() {
+    // Ambiguous 25, as the run-time codec reads it.
+    let doc = float_type_doc(r#" sizeInBits="32""#, &float_enc(64));
+    let script = r#"def f(h):
+    return sat.P.decode(bytes.fromhex(h)).f
+print(attempt(lambda: f("7e37e43c8800759c")))
+print(f("3fb999999999999a"))
+print(attempt(lambda: sat.P(f=1e300).to_bytes().hex()))
+print(sat.P(f=0.1).to_bytes().hex())
+"#;
+    for (flags, want) in [
+        (
+            "float-type-size:encoding-size",
+            ["1e+300", "0.1", "7e37e43c8800759c", "3fb999999999999a"],
+        ),
+        (
+            "float-type-size:type-size",
+            [
+                "error OutOfRange",
+                "0.10000000149011612",
+                "error OutOfRange",
+                "3fb99999a0000000",
+            ],
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let single = flags.ends_with("type-size");
+        let gen = generated(&doc, flags);
+        let rs = rust::emit(&gen, "test.xtce", true);
+        assert_eq!(rs.contains("pk::float_fit("), single, "{rs}");
+        let cs = c::emit(&gen, "test.xtce", None).unwrap();
+        assert_eq!(cs.contains("xtce_pk_float_fit("), single, "{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    let doc = float_type_command();
+    let script = "print(sat.C(a=0.1).to_bytes().hex())\n";
+    if let Some(got) = in_python(&doc, "float-type-size:type-size", script) {
+        assert_eq!(got, ["3fb99999a0000000"]);
+    }
+    let gen = generated(&doc, "float-type-size:type-size");
+    assert!(rust::emit(&gen, "test.xtce", true).contains("pk::float_fit("));
+    let cs = c::emit(&gen, "test.xtce", None).unwrap();
+    assert!(cs.contains("xtce_pk_float_fit("), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+}
+
 /// A mission whose container Main includes abstract Abs, which holds X,
 /// then T. CA, holding A, derives from Abs where X is 1; CB, holding B,
 /// where X is at least 1, so that both match a packet whose X is 1

@@ -469,7 +469,7 @@
       <FloatParameterType name="Half">
         <FloatDataEncoding sizeInBits="16" encoding="IEEE754"/>
       </FloatParameterType>
-      <FloatParameterType name="Extended" sizeInBits="64">
+      <FloatParameterType name="Extended" sizeInBits="128">
         <FloatDataEncoding sizeInBits="80"/>
       </FloatParameterType>
       <FloatParameterType name="Quad" sizeInBits="128">
