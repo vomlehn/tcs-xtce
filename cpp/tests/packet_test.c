@@ -1469,9 +1469,10 @@ int main(void) {
 		w = xtce_pk_writer_init(o, sizeof o, &err);
 		CHECK(xtce_pk_write_string(&w, &ends, "ABCDE", 5, "f") ==
 		      XTCE_PK_TOO_LONG);
+		/* No terminator where one must follow. */
 		r = xtce_pk_reader_init((const uint8_t *)"ABCDE", 5, &err);
 		CHECK(xtce_pk_read_string(&r, &ends, "f", out, sizeof out,
-					  &n) == XTCE_PK_TOO_LONG);
+					  &n) == XTCE_PK_UNTERMINATED);
 	}
 
 	{
