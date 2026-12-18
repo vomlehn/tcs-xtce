@@ -251,6 +251,76 @@ pub fn input_name(ch: &InputRef<'_>) -> String {
     }
 }
 
+/// Describes an input of a custom algorithm for a message: its element
+/// and what it reads, with its inputName if it has one, or the value of
+/// a Constant.
+///
+/// # Arguments
+///
+/// * `ch` - The input.
+///
+/// # Returns
+///
+/// The description, such as `InputParameterInstanceRef A/Temp`.
+fn input_text(ch: &InputRef<'_>) -> String {
+    match ch {
+        InputRef::Param(v) => match &v.input_name {
+            Some(n) => format!(
+                "InputParameterInstanceRef {} (inputName {n})",
+                v.parameter_ref
+            ),
+            None => format!("InputParameterInstanceRef {}", v.parameter_ref),
+        },
+        InputRef::Arg(a) => {
+            format!("InputArgumentInstanceRef {}", a.argument_ref)
+        }
+        InputRef::Const(c) => {
+            format!("Constant {} (value {})", c.constant_name, c.value)
+        }
+    }
+}
+
+/// Refuses an InputSet two of whose inputs have one name, as
+/// [`input_name`] gives it: an application is given the inputs by name,
+/// and could not tell them apart. No reading of XTCE is reasonable here,
+/// so this is not an issue `--resolve-open` settles.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs, in the InputSet's order.
+/// * `what`   - What has them, such as `custom algorithm Check`.
+/// * `where_` - Where it is, for the message.
+///
+/// # Errors
+///
+/// Invalid, naming the first two inputs found with one name.
+pub fn distinct_input_names(
+    inputs: &[InputRef<'_>],
+    what: &str,
+    where_: &str,
+) -> Result<()> {
+    let names: Vec<String> = inputs.iter().map(input_name).collect();
+    for (j, name) in names.iter().enumerate() {
+        let Some(i) = names[..j].iter().position(|n| n == name) else {
+            continue;
+        };
+        return invalid(format!(
+            "{where_}: {what} has two inputs named {name}: input {} of its \
+             InputSet, {}, and input {}, {}. An input without an inputName \
+             is named by the last part of what it reads, and an \
+             application is given the inputs by name, so it could not \
+             tell these apart. Give one of them a name of its own: an \
+             inputName on an InputParameterInstanceRef, or another \
+             constantName on a Constant",
+            i + 1,
+            input_text(&inputs[i]),
+            j + 1,
+            input_text(&inputs[j]),
+        ));
+    }
+    Ok(())
+}
+
 /// Lists the inputs of a custom algorithm of telemetry.
 ///
 /// # Arguments
@@ -4181,7 +4251,8 @@ impl Compiler<'_> {
     /// function, its raw value is one tcs-xtce doesn't keep, or the
     /// inputs differ from those of the algorithm's first use, or a value
     /// isn't decoded before, is an array or aggregate passed other than
-    /// whole, or is a raw value tcs-xtce doesn't keep.
+    /// whole, or is a raw value tcs-xtce doesn't keep; Invalid, if two
+    /// inputs have one name ([`distinct_input_names`]).
     #[allow(clippy::too_many_arguments)] // the inputs and their context
     pub fn hook_inputs(
         &mut self,
@@ -4193,6 +4264,8 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         own: Option<&Shared<Local>>,
     ) -> Result<Vec<Input>> {
+        let what = format!("custom algorithm {}", hook.get(&self.recs).name);
+        distinct_input_names(inputs, &what, where_)?;
         let mut out = Vec::new();
         let mut shape = Vec::new();
         for ch in inputs {

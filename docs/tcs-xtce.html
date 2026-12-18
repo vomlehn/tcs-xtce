@@ -1120,6 +1120,21 @@ judged. These issues are</p>
 <li>a reference that names nothing, in an entry, a criterion, a size, a
 trigger or anywhere else; two items of one name where XTCE says names
 must be unique; and a name the schema's <tt class="docutils literal">NameType</tt> doesn't allow;</li>
+<li>two inputs of one <tt class="docutils literal">InputSet</tt> with one name, in any algorithm: a
+criterion's, a <tt class="docutils literal">CustomAlgorithm</tt>'s, a <tt class="docutils literal">CustomAlarm</tt>'s, a
+checksum's, a transform's, a stream's, or a verifier's, context's or
+transmission constraint's. An input is named by its <tt class="docutils literal">inputName</tt>,
+else by the last part of what it reads, and a <tt class="docutils literal">Constant</tt> by its
+<tt class="docutils literal">constantName</tt>, so <tt class="docutils literal">A/Temp</tt> and <tt class="docutils literal">B/Temp</tt> without an
+<tt class="docutils literal">inputName</tt>, or a parameter and an argument both called <tt class="docutils literal">Temp</tt>,
+have one name. XTCE doesn't say that inputs' names must differ, but
+an application is given the inputs by name (a hook's inputs, the C
+bridge's <tt class="docutils literal">xtce_dyn_verifier_condition_input</tt>, Python's
+<tt class="docutils literal">verifiers</tt>) and could not tell the two apart. No reading of such an
+<tt class="docutils literal">InputSet</tt> is reasonable, so this is refused with no
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> choice to relax it; the message names both inputs:
+give one of them an <tt class="docutils literal">inputName</tt> of its own, or a <tt class="docutils literal">Constant</tt>
+another <tt class="docutils literal">constantName</tt>;</li>
 <li>a type that doesn't fit what uses it: a <tt class="docutils literal">baseType</tt> of another kind,
 a <tt class="docutils literal">DimensionList</tt> on a value that isn't an array or with the wrong
 number of dimensions, an index or member that the type doesn't
@@ -4515,7 +4530,8 @@ inputs, here and in a context's or a transmission constraint's
 condition, are those of its <tt class="docutils literal">InputSet</tt>, in order: a parameter it
 reads (an <tt class="docutils literal">InputParameterInstanceRef</tt>, named by its <tt class="docutils literal">inputName</tt>,
 else by the parameter's name) or a <tt class="docutils literal">Constant</tt> (named by its
-<tt class="docutils literal">constantName</tt>, its value as written). Such an algorithm's
+<tt class="docutils literal">constantName</tt>, its value as written); two inputs of one name are
+refused (see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>). Such an algorithm's
 <tt class="docutils literal">ExternalAlgorithmSet</tt> must agree with any other algorithm's of the
 same name, as an <tt class="docutils literal">AlgorithmSet</tt>'s must (see
 <a class="reference internal" href="#reading-ambiguous-17">reading-ambiguous-17</a>). The C bridge (<tt class="docutils literal">xtce_dyn_verifier</tt>,
@@ -5153,7 +5169,8 @@ places define them (see <a class="reference external" href="xtce-issues.html#amb
 contradictory</a>).</p>
 <p>A criterion's, a <tt class="docutils literal">CustomAlgorithm</tt>'s and a <tt class="docutils literal">CustomAlarm</tt>'s hook is
 given its inputs as the packet holds them, each named in snake case
-from its <tt class="docutils literal">inputName</tt> (or its parameter's name): an integer, a
+from its <tt class="docutils literal">inputName</tt> (or its parameter's name; two inputs of one
+name are refused, see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>): an integer, a
 float, an enumeration's value, a boolean, a string, binary data, an
 array's elements or an aggregate, the raw value where the input asks
 for it, and each <tt class="docutils literal">Constant</tt> as its text. An input that may be

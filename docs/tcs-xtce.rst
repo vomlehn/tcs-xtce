@@ -697,6 +697,21 @@ judged. These issues are
 * a reference that names nothing, in an entry, a criterion, a size, a
   trigger or anywhere else; two items of one name where XTCE says names
   must be unique; and a name the schema's ``NameType`` doesn't allow;
+* two inputs of one ``InputSet`` with one name, in any algorithm: a
+  criterion's, a ``CustomAlgorithm``'s, a ``CustomAlarm``'s, a
+  checksum's, a transform's, a stream's, or a verifier's, context's or
+  transmission constraint's. An input is named by its ``inputName``,
+  else by the last part of what it reads, and a ``Constant`` by its
+  ``constantName``, so ``A/Temp`` and ``B/Temp`` without an
+  ``inputName``, or a parameter and an argument both called ``Temp``,
+  have one name. XTCE doesn't say that inputs' names must differ, but
+  an application is given the inputs by name (a hook's inputs, the C
+  bridge's ``xtce_dyn_verifier_condition_input``, Python's
+  ``verifiers``) and could not tell the two apart. No reading of such an
+  ``InputSet`` is reasonable, so this is refused with no
+  ``--resolve-open`` choice to relax it; the message names both inputs:
+  give one of them an ``inputName`` of its own, or a ``Constant``
+  another ``constantName``;
 * a type that doesn't fit what uses it: a ``baseType`` of another kind,
   a ``DimensionList`` on a value that isn't an array or with the wrong
   number of dimensions, an index or member that the type doesn't
@@ -4223,7 +4238,8 @@ Verifiers and significance
    condition, are those of its ``InputSet``, in order: a parameter it
    reads (an ``InputParameterInstanceRef``, named by its ``inputName``,
    else by the parameter's name) or a ``Constant`` (named by its
-   ``constantName``, its value as written). Such an algorithm's
+   ``constantName``, its value as written); two inputs of one name are
+   refused (see `Issues in the documents`_). Such an algorithm's
    ``ExternalAlgorithmSet`` must agree with any other algorithm's of the
    same name, as an ``AlgorithmSet``'s must (see
    `reading-ambiguous-17`_). The C bridge (``xtce_dyn_verifier``,
@@ -4873,7 +4889,8 @@ Custom algorithms
 
    A criterion's, a ``CustomAlgorithm``'s and a ``CustomAlarm``'s hook is
    given its inputs as the packet holds them, each named in snake case
-   from its ``inputName`` (or its parameter's name): an integer, a
+   from its ``inputName`` (or its parameter's name; two inputs of one
+   name are refused, see `Issues in the documents`_): an integer, a
    float, an enumeration's value, a boolean, a string, binary data, an
    array's elements or an aggregate, the raw value where the input asks
    for it, and each ``Constant`` as its text. An input that may be

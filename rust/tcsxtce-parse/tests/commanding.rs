@@ -1250,3 +1250,40 @@ fn verifier_algorithm_inputs_are_checked() {
     .unwrap();
     assert!(e.contains("a value yet to come"), "{e}");
 }
+
+#[test]
+fn verifier_algorithm_inputs_have_names_of_their_own() {
+    // Parameter T, and a Constant named T.
+    let same = r#"<InputSet><InputParameterInstanceRef parameterRef="/Sat/T"/>
+        <Constant constantName="T" value="1"/></InputSet>"#;
+    let named = r#"<InputSet><InputParameterInstanceRef parameterRef="/Sat/T"
+        inputName="t"/><Constant constantName="T" value="1"/></InputSet>"#;
+    let said = "has two inputs named T: input 1 of its InputSet, \
+                InputParameterInstanceRef /Sat/T, and input 2, Constant T \
+                (value 1)";
+    let condition = |inputs: &str| {
+        set(&format!(
+            r#"<AcceptedVerifier><CustomAlgorithm name="C">{inputs}
+              </CustomAlgorithm>
+              <CheckWindow timeToStopChecking="PT1S"/></AcceptedVerifier>"#
+        ))
+    };
+    let window = |inputs: &str| {
+        set(&format!(
+            r#"<CompleteVerifier><Comparison parameterRef="/Sat/T"
+              value="1"/><CheckWindowAlgorithms>
+              <StartCheck name="When">{inputs}</StartCheck>
+              <StopTime name="Until"/></CheckWindowAlgorithms>
+              </CompleteVerifier>"#
+        ))
+    };
+    for (build, what) in [
+        (&condition as &dyn Fn(&str) -> String, "CustomAlgorithm C"),
+        (&window, "CustomAlgorithm When"),
+    ] {
+        let e = read(&doc("", &build(same)), &[]).err().unwrap();
+        assert!(e.contains(&format!("{what} {said}")), "{e}");
+        assert!(e.contains("Give one of them a name of its own"), "{e}");
+        read(&doc("", &build(named)), &[]).unwrap();
+    }
+}
