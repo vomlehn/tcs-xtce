@@ -23,11 +23,12 @@ tc 112cc00100010900  # unknown opcode
 tc 112dc00100040200000000  # patch apid with reboot opcode
 tm 08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a  # samples
 tm 00fac02a0010030001fffe7fff8a0ad0d200000005bd5a  # samples without the optional grid
-tm 08fac02a0006001234568a0000  # samples, all empty
-tm 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a  # samples, label fills its size
+tm 08fac02a0007001234568a010000  # samples, all empty, the label its terminator alone
+tm 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a  # samples, label fills its size, no terminator within it: refused
+tm 08fac02a0006001234568a0000  # samples, a label size of 0, with no room for a terminator: refused
 tm 08fac02a001b0700010001000100010001000100011234568a0ad0d200000005bd5a  # samples, count beyond its ValidRange
 tm 08fac02a001a030001fffe7fff1234568a0ad0d200000012000000000000000000  # samples, payload size beyond its ValidRange
-tm 08fac02a0011030001fffe7fff1234568a06d1fed205bd5a  # samples, label not UTF-8
+tm 08fac02a0011030001fffe7fff1234568a06d1fe0005bd5a  # samples, label not UTF-8, its terminator within its size
 tm 08fac02a000d030001fffe7fff1234568a0ad0d2  # samples truncated in the label
 tc 112ec005000e04021234abcd000a00190403616263  # upload
 tc 112ec005000a0400000a00190403616263  # upload, no words: a RepeatEntry count of 0
@@ -139,9 +140,9 @@ tm 099ac02a002a0012d68700030200324282309ce5400000323032362d31302d32355431323a303
 tm 099ac02a002a00000000ffffff03e8bff00000000000000000000000000000000000000000000000000000000000000000  # times, the largest days and months, and a negative time
 tm 099ac02a002a0000000000000003e900000000000000007800000000000000000000000000000000000000000000000000  # times, beyond the calibrated time's spline
 tm 099ac02a002a0000000000000000000000000000000000e900000000000000000000000000000000000000000000000000  # times, text that is not US-ASCII
-tm 09a4c02a000e12345623789157804c200c4c600000  # nested: rows, two extra rows 3 bits apart, words of 2 bytes
+tm 09a4c02a000e12345623789157804c200c40000000  # nested: rows, two extra rows 3 bits apart, words of 2 bytes, each with its terminator
 tm 09a4c02a0004000fff0000  # nested: no extra rows, empty words
-tm 09a4c02a00191112223f33300006660000ccc1185898d91e0000001e5e800000  # nested: three extra rows 15 bits apart, words of 4 bytes
+tm 09a4c02a00191112223f33300006660000ccc1185898c01e0000001e5e800000  # nested: three extra rows 15 bits apart, words of 4 bytes, each with its terminator
 tm 09a4c02a00131112220005000000000000000000000000000000  # nested, a word size beyond its ValidRange
 tm 09aec02a000e25ab68690000000010110022000033  # framed: section 2, note "hi" in 48 bits, a 16-bit bag, a tray
 tm 09aec02a000d200000000000000008ff000000ff  # framed: an empty note, an 8-bit bag

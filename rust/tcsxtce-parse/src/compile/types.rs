@@ -4139,7 +4139,16 @@ impl Compiler<'_> {
         }
         let t = term(term_char, &cs, where_)?;
         if !apart {
-            return Ok(new(None, mx, Some(t), None, dyn_));
+            // Under missing-terminator:runtime-error the terminator must
+            // lie within a size a DynamicValue or DiscreteLookupList
+            // gives, so the string never fills it (undefined 101); with
+            // maxSizeInBits alone, reading stops at the bound anyway.
+            let within = dyn_.is_some()
+                && self.resolve.is("missing-terminator", "runtime-error");
+            return Ok(StringEnc {
+                always_terminated: within,
+                ..new(None, mx, Some(t), None, dyn_)
+            });
         }
         let bits = 8 * t.len() as i64;
         let dyn_ = apart_size(dyn_, bits, where_)?;

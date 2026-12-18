@@ -637,6 +637,11 @@ int main(void) {
 	/* Arrays, repeated entries and sizes from other fields. */
 	{
 		demo_Samples s, s2;
+		static const uint8_t hello[] = {
+			0x08, 0xfa, 0xc0, 0x2a, 0x00, 0x13, 0x03, 0x00, 0x01,
+			0xff, 0xfe, 0x7f, 0xff, 0x12, 0x34, 0x56, 0x8a, 0x0a,
+			0xd0, 0xca, 0xd8, 0xd8, 0xde, 0x05, 0xbd, 0x5a,
+		};
 		size_t i;
 		char msg[128];
 		demo_Samples_init(&s);
@@ -690,10 +695,19 @@ int main(void) {
 		s.label_size = 4;
 		SET_STR(s.label_, "abcde");
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* A label that fills its size leaves no room for its
+		 * terminator, which must lie within it, under --resolve-open
+		 * missing-terminator:runtime-error, the default; and a packet
+		 * whose label holds none within its size is refused. */
 		SET_STR(s.label_, "abcd");
-		CHECK(strcmp(ENCODE(demo_Samples, &s), "Ok") == 0);
-		CHECK(demo_Samples_decode(&s2, buf, len, &err) == 0 &&
-		      strcmp(s2.label_.data, "abcd") == 0);
+		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* Its label is "hello" in a size of 5 bytes. */
+		CHECK(demo_Samples_decode(&s2, hello, sizeof hello, &err) ==
+		      XTCE_PK_UNTERMINATED);
+		CHECK(strcmp(err.field, "Label") == 0);
+		xtce_pk_error_message(&err, msg, sizeof msg);
+		CHECK(strstr(msg, "termination character") != NULL);
+		SET_STR(s.label_, "abc");
 		s.has_grid = false;
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "Missing") == 0);
 	}

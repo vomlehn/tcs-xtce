@@ -1149,7 +1149,7 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
             [
                 "0020414243445758595a00",
                 "['ABCD', 'WXYZ']",
-                "error TooLong"
+                "error Unterminated"
             ]
         );
     }
@@ -1163,6 +1163,111 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
+}
+
+/// A document whose P holds N, an 8-bit size in bytes, then S, a
+/// US-ASCII string ended by a NUL within the N bytes a DynamicValue
+/// gives it, then C, an 8-bit value.
+///
+/// # Returns
+///
+/// The document.
+fn terminated_in_allocation() -> String {
+    container(
+        &format!(
+            r#"{}<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><Variable maxSizeInBits="64">
+            <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            <LinearAdjustment slope="8"/></DynamicValue>
+            <TerminationChar>00</TerminationChar></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="S" parameterTypeRef="T"/>
+          <Parameter name="C" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="C"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn missing_terminator() {
+    // A string whose size N gives holds no terminator within it: refused
+    // by default, decoding and encoding, or the string taken to the end
+    // of its size, in the generated Python run, the Rust and C emitted
+    // and the run-time codec (undefined 101).
+    let doc = terminated_in_allocation();
+    let script = r#"for h in ("03414200cc", "03414243cc"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))))
+for s in ("AB", "ABC"):
+    print(attempt(lambda: sat.P(n=3, s=s, c=0xcc).to_bytes().hex()))
+"#;
+    let s = ["/Sat/S".to_string(), "/Sat/C".to_string()];
+    // These tests start from tcs-xtce 0's defaults, so runtime-error, the
+    // default now, is asked for; tests/packets.rs and the C and Python
+    // tests of the demo mission check the default itself.
+    let r = "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+             missing-terminator:runtime-error";
+    if let Some(got) = in_python(&doc, r, script) {
+        let want = [
+            "[3, 'AB', 204]",
+            "error Unterminated",
+            "03414200cc",
+            "error TooLong",
+        ];
+        assert_eq!(got, want);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("always_terminated: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("false, 0, false, true};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // The run-time codec, read with tcs-xtce 0's defaults, which give
+    // fill-allocation unless runtime-error is asked for.
+    let m = runtime(&doc, "missing-terminator:runtime-error");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let got = got.unwrap_err();
+    assert!(got.contains("must end with its termination"), "{got}");
+    assert!(got.contains("missing-terminator:fill-allocation"), "{got}");
+    // tcs-xtce 0's reading, fill-allocation, asked for or pinned.
+    for r in [
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+         missing-terminator:fill-allocation",
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in",
+    ] {
+        if let Some(got) = in_python(&doc, r, script) {
+            let want = [
+                "[3, 'AB', 204]",
+                "[3, 'ABC', 204]",
+                "03414200cc",
+                "03414243cc",
+            ];
+            assert_eq!(got, want, "{r}");
+        }
+        let g = generated(&doc, r);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(!rs.contains("always_terminated: true"), "{rs}");
+    }
+    let m = runtime(&doc, "");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let want = [
+        format!("{:?}", Datum::Str("ABC")),
+        format!("{:?}", Datum::Int(0xcc)),
+    ];
+    assert_eq!(got.unwrap(), want);
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["missing-terminator:reject"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are runtime-error, fill-allocation"),
+        "{got}"
+    );
 }
 
 #[test]

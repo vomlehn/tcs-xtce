@@ -1795,6 +1795,14 @@ formats the message.
        packet, as its include condition doesn't hold or another
        alternative was chosen, so that the value would be lost
        (`undefined 97`_; ``XTCE_PK_EXCLUDED``, 21, in C)
+   * - ``Unterminated``
+     - When decoding, a string holds no terminator within the bytes it is
+       given, where one must end it: a size a ``DynamicValue`` or
+       ``DiscreteLookupList`` gives, with ``--resolve-open
+       missing-terminator:runtime-error``, the default (`undefined
+       101`_), or a fixed size its terminator always follows, with
+       ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
+       22, in C)
 
 
 Canonical text
@@ -3536,7 +3544,9 @@ Strings
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
    * either of these within a size that another field gives
-     (``Variable`` with a ``DynamicValue``).
+     (``Variable`` with a ``DynamicValue``); a terminator must lie
+     within it under ``--resolve-open missing-terminator:runtime-error``,
+     the default (see `reading-undefined-101`_).
 
    Sizes must be whole code units. A size tag counts bytes under
    ``--resolve-open size-tag-unit:bytes``, bits under
@@ -6000,10 +6010,11 @@ Types and encodings
     with ``maxSizeInBits="32"`` and a 16-bit tag then holds four
     characters in 48 bits, where under ``counted-in`` it holds two in 32.
     A fixed-size string's terminator follows it even where it fills its
-    size, and decoding fails with ``TooLong`` where the field holds
+    size, and decoding fails with ``Unterminated`` where the field holds
     none; a size another value gives has the tag's or the terminator's
-    bits added to it, and is refused as unsupported with a tag that isn't
-    whole bytes, a limitation of tcs-xtce's own (see `Limitations`_).
+    bits added to it, the terminator likewise always following, and is
+    refused as unsupported with a tag that isn't whole bytes, a
+    limitation of tcs-xtce's own (see `Limitations`_).
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
@@ -6419,6 +6430,43 @@ Types and encodings
     number does. A number held as text in a packet is
     `reading-undefined-19`_, which refuses one too large with
     ``OutOfRange``.
+
+101. .. _reading-undefined-101:
+
+     **A terminated string with no terminator within its size**
+     (`undefined 101`_). A ``Variable`` string whose size a
+     ``DynamicValue`` or ``DiscreteLookupList`` gives, ended by a
+     ``TerminationChar``, is read under ``--resolve-open
+     string-sizes:tag-or-terminator`` and, as the terminator counts in that
+     size, ``string-size-includes:counted-in``. Under ``--resolve-open
+     missing-terminator:runtime-error``, the default, the terminator must
+     lie within that size: decoding fails with ``Unterminated``
+     (``XTCE_PK_UNTERMINATED``, 22, in C), naming the field, where the
+     bytes the size gives hold none, and encoding fails with ``TooLong``
+     for a value that leaves no room for it. Under
+     ``missing-terminator:fill-allocation`` the string runs to the end of
+     those bytes, and a value that fills them is written without a
+     terminator, as tcs-xtce 0 read it; ``missing-terminator:tcsxtce-0``
+     and ``all:tcsxtce-0`` give it too. With a size of 3 bytes, the bytes
+     ``41 42 43`` are refused under one and ``ABC`` under the other; ``41 42
+     00`` is ``AB`` under both. Both readings are tcs-xtce's own, applied
+     alike in the generated Rust, C and Python and in the run-time codec.
+
+     A string bounded by its ``maxSizeInBits`` alone is read until its
+     terminator, and decoding fails with ``TooLong`` where it passes that
+     bound first, under either reading. A ``Fixed`` size with a
+     ``TerminationChar`` is not this issue: the string may fill it, as the
+     Element Description says it "may be shorter" than its size
+     (660.1-G-2, 4.3.2.2.5.5.5, p. 4-29). Under
+     ``string-size-includes:counted-apart`` the terminator always follows
+     the size the string is given, and decoding fails with
+     ``Unterminated`` where it isn't there, under either reading.
+
+     Refusing the document isn't offered, so ``missing-terminator`` has no
+     ``reject``, an exception the user approved to the rule that the most
+     restrictive reading is the default: only a packet or a value without
+     the terminator relies on the point, which the default refuses when it
+     comes.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -9548,6 +9596,7 @@ Alarms, algorithms and names
 .. _undefined 98: xtce-issues.html#undefined-98
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _undefined 100: xtce-issues.html#undefined-100
+.. _undefined 101: xtce-issues.html#undefined-101
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9698,8 +9747,8 @@ option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.
 
-Every issue but ``excluded-value`` and ``spline-outside`` has the
-resolution ``reject``, which
+Every issue but ``excluded-value``, ``missing-terminator`` and
+``spline-outside`` has the resolution ``reject``, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -9707,10 +9756,11 @@ depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
-``excluded-value`` and ``spline-outside`` have no ``reject``, and their
-default is ``runtime-error``, an exception the user approved for each:
-only a value a packet holds or a program gives relies on them, never the
-document (see `reading-undefined-97`_ and `reading-undefined-96`_).
+``excluded-value``, ``missing-terminator`` and ``spline-outside`` have no
+``reject``, and their default is ``runtime-error``, an exception the user
+approved for each: only a value a packet holds or a program gives relies
+on them, never the document (see `reading-undefined-97`_,
+`reading-undefined-101`_ and `reading-undefined-96`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -11050,6 +11100,20 @@ The issues, each with its resolutions, the default first:
      - It leaves it after as many as its ``minViolations``, as the
        schema's annotation says, and as XTCE 1.2, which has no default,
        has it.
+   * - ``missing-terminator``
+     - ``runtime-error``
+     - Decoding fails with ``Unterminated`` where a ``Variable`` string
+       whose size a ``DynamicValue`` or ``DiscreteLookupList`` gives holds
+       no terminator within that size, and encoding fails with
+       ``TooLong`` for a value that leaves no room for one (`undefined
+       101`_). There is no ``reject``, as only such a packet or value
+       relies on the point (see `reading-undefined-101`_). Source:
+       tcs-xtce's own.
+   * -
+     - ``fill-allocation``
+     - The string runs to the end of its size, and a value that fills it
+       is written without a terminator. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``mixed-bit-order``
      - ``reject``
      - A packet in which fields of different ``bitOrder`` may share an

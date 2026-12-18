@@ -1115,8 +1115,10 @@ pub struct StringEnc {
     /// (`--resolve-open string-fixed-padding:keep-padding`).
     pub must_fill: bool,
     /// Whether a terminator always follows the characters, even where
-    /// they fill the size given, which counts them alone
-    /// (`--resolve-open string-size-includes:counted-apart`).
+    /// they fill the size given: one that counts them alone
+    /// (`--resolve-open string-size-includes:counted-apart`), or one a
+    /// DynamicValue or DiscreteLookupList gives, which must hold the
+    /// terminator (`--resolve-open missing-terminator:runtime-error`).
     pub always_terminated: bool,
 }
 value_record!(

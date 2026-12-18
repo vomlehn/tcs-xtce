@@ -501,6 +501,11 @@ enum {
 	 * alternative was chosen, and the value would be lost
 	 * (--resolve-open excluded-value:runtime-error). */
 	XTCE_PK_EXCLUDED = 21,
+	/* When decoding, a string holds no terminator within the bytes it
+	 * is given, where one must end it (--resolve-open
+	 * missing-terminator:runtime-error, or a fixed size its terminator
+	 * always follows under string-size-includes:counted-apart). */
+	XTCE_PK_UNTERMINATED = 22,
 };
 
 /* An error: what went wrong, and where. */
@@ -2953,7 +2958,8 @@ typedef struct xtce_pk_string_spec {
 	 * be filled: encoding refuses a shorter string. */
 	bool must_fill;
 	/* Whether a terminator always follows the string, even one that
-	 * fills a fixed size. */
+	 * fills a fixed size or a size another value gives: decoding a field
+	 * without one fails with XTCE_PK_UNTERMINATED. */
 	bool always_terminated;
 } xtce_pk_string_spec;
 
