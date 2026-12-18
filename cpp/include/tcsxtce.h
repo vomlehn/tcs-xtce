@@ -593,8 +593,9 @@ typedef struct xtce_pk_reader {
 	/* Gaps that moves skipped over, waiting to be checked once the
 	 * packet is read (a later entry may fill them), as pairs of their
 	 * first bit and the bit after their last; the first ngaps pairs are
-	 * used. */
-	size_t gaps[2 * XTCE_PK_MAX_GAPS];
+	 * used. 16 is 2 * XTCE_PK_MAX_GAPS, written out so that
+	 * tcsxtce-h-check can compare it with the library's. */
+	size_t gaps[16];
 	/* How many pairs of gaps are used. */
 	size_t ngaps;
 } xtce_pk_reader;
