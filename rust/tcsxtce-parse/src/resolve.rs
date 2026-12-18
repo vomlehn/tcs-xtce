@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 183] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -739,6 +739,15 @@ pub const ISSUES: [Issue; 182] = [
         "repeat-count",
         &["reject", "count-all", "count-extra"],
         &["count-all"],
+    ),
+    // Whether encoding the copies of an entry with a RepeatEntry takes a
+    // value for each copy or one value for them all (ambiguous 25):
+    // refused where the count can be above 1; a value for each copy, as
+    // tcs-xtce 0 read it; or one value, written into every copy.
+    was(
+        "repeat-encode",
+        &["reject", "each-copy", "same-value"],
+        &["each-copy"],
     ),
     // A repeated parameter's or argument's initialValue (undefined 64):
     // refused, or every copy starting with it.
@@ -2022,7 +2031,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 87] = [
+    const OLD_DEFAULTS: [(&str, &str); 88] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2089,6 +2098,7 @@ mod tests {
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
+        ("repeat-encode", "each-copy"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),

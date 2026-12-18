@@ -539,10 +539,14 @@ fn derived_sizes(
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
                     // Transformed data's length on the wire isn't known
-                    // until it is transformed: its size stays a field.
+                    // until it is transformed: its size stays a field. So
+                    // does the count of copies that encoding writes one
+                    // value into (repeat-encode:same-value), whose length
+                    // is 1.
                     let top = Arc::ptr_eq(&t, &vt)
                         && (t.kind == "array" || t.kind == "binary")
-                        && !matches!(t.enc, Encoding::Xform(_));
+                        && !matches!(t.enc, Encoding::Xform(_))
+                        && !matches!(&t.enc, Encoding::Array(a) if a.same);
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then_some(*lc);

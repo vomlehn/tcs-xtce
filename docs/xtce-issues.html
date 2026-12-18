@@ -1272,6 +1272,11 @@ parameter</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-24">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-25">25</a></td>
+<td>Values for the copies of a repeated entry</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -6023,6 +6028,48 @@ when its base isn't abstract.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-24">ambiguous 24 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-25-values-for-the-copies-of-a-repeated-entry">
+<span id="ambiguous-25"></span><h3>Ambiguous 25: Values for the copies of a repeated entry</h3>
+<p>An entry with a <tt class="docutils literal">RepeatEntry</tt> appears in the packet as many times as
+its <tt class="docutils literal">Count</tt> says, whether that is fixed or another value gives it, in
+telemetry and in commands alike. Whoever encodes such a packet has to
+give the copies their values, and the documents can be read two ways:
+the copies are values of their own, one for each copy, or they are one
+value repeated, the same in every copy. The schema says the same entry
+is &quot;reported more than once&quot; and that the <tt class="docutils literal">RepeatType</tt> describes how
+an entry is &quot;identically repeated&quot;, which reads as one value written
+again as readily as one layout used again; it also says the copies are
+not to be taken as an array. The Green Book calls them super-sampled
+values, samples taken over time, which suggests a value for each copy,
+but it is not normative. Decoding gives each copy the bits it holds
+under either reading; only encoding differs.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">RepeatEntry</tt> (lines 682 and
+684): &quot;the same entry is reported more than once in the container and
+has the same physical meaning. This should not be construed to be
+equivalent to arrays&quot;; <tt class="docutils literal">ArgumentSequenceEntryType</tt>'s (lines 719 and
+721), the same; <tt class="docutils literal">RepeatType</tt> (lines 5549 and 5551): &quot;how an Entry is
+identically repeated&quot;; <tt class="docutils literal">ArgumentRepeatType</tt> (line 5566).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same <tt class="docutils literal">RepeatEntry</tt> annotations (lines 645 and
+647, 682 and 684); <tt class="docutils literal">RepeatType</tt> (lines 5194 and 5196), which gives
+only a count of repeated structures.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">RepeatEntry</tt> (lines 385 and
+387), which says only that the entry repeats itself; <tt class="docutils literal">RepeatType</tt>
+(lines 2913 and 2915).</li>
+<li>660.1-G-2: 4.3.4.8.10, &quot;EntryList&quot;, p. 4-140, and 4.3.4.8.10.3.1,
+&quot;General&quot; (of &quot;RepeatEntry&quot;), p. 4-148, describe a repeated entry as a
+super-sampled or super-commutated parameter, its copies &quot;samples of
+the same memory location over time&quot;; 5.3.3, &quot;RepeatEntry&quot;, p. 5-7,
+says the same of a parameter or container. None says what an encoder
+is given for the copies.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">ambiguous 25 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">

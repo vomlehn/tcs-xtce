@@ -2593,6 +2593,7 @@ impl Compiler<'_> {
             sizes: all_sizes,
             irregular,
             column_major,
+            same: false,
         })
     }
 

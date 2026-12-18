@@ -7119,10 +7119,10 @@ fn write_plain(
         (Encoding::Array(e), Val::Arr(all, used)) => {
             let es = &all[..*used];
             let n = count_of(&e.count, vals, inner)?;
-            if es.len() != n as usize {
+            if es.len() != given_len(e, n) {
                 return Err(bad);
             }
-            for (i, x) in es.iter().enumerate() {
+            for (i, x) in es.iter().cycle().take(n as usize).enumerate() {
                 if i > 0 && !matches!(e.gap, Count::Int(0)) {
                     w.skip(count_of(&e.gap, vals, inner)?, F)?;
                 }
@@ -8138,11 +8138,12 @@ impl Enc<'_, '_> {
                 return Err(fail(unset(l)));
             };
             let n = count_of(&e.count, &self.ws.vals, OUTER).map_err(&fail)?;
-            if *used != n as usize {
+            if *used != given_len(e, n) {
                 return Err(fail(PacketError::BadSize { field: F }));
             }
             let where_ = e.elem.key.as_str();
-            for (i, c) in all[..*used].iter().enumerate() {
+            let each = all[..*used].iter().cycle().take(n as usize);
+            for (i, c) in each.enumerate() {
                 if i > 0 && !matches!(e.gap, Count::Int(0)) {
                     let gap = count_of(&e.gap, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, where_))?;
@@ -8398,6 +8399,26 @@ pub fn encode<'b>(
         check_criteria(plan, n, &e.ws.vals)?;
     }
     Ok(out.as_bytes())
+}
+
+/// Gives how many elements an array to be encoded must hold: one, for
+/// copies that encoding writes one value into, under `--resolve-open
+/// repeat-encode:same-value`; else as many as its count.
+///
+/// # Arguments
+///
+/// * `e` - The array's encoding.
+/// * `n` - Its count.
+///
+/// # Returns
+///
+/// The number of elements.
+fn given_len(e: &ArrayEnc, n: i64) -> usize {
+    if e.same {
+        1
+    } else {
+        n as usize
+    }
 }
 
 /// Puts a literal of the document into a value's storage.
