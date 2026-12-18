@@ -23,6 +23,7 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::{Derived, PacketError};
+use crate::setting::Spelling;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
@@ -508,12 +509,21 @@ impl Mission {
                     // Why the value is left out is a name of its own.
                     (PacketError::Excluded { .. }, _) => {
                         let why = self.plan.name(c.detail);
-                        crate::packet::write_error_message(
-                            "Excluded", name, why, f,
+                        crate::packet::write_error_message_as(
+                            "Excluded",
+                            name,
+                            why,
+                            Spelling::Library,
+                            f,
                         )
                         .unwrap_or(Ok(()))
                     }
-                    _ => write!(f, "{name}: {}", c.error),
+                    // A codec read at run time names the library's
+                    // settings, not the tcs-xtce program's options.
+                    _ => {
+                        write!(f, "{name}: ")?;
+                        c.error.write_as(Spelling::Library, f)
+                    }
                 }
             }
             RunError::Requires {
@@ -568,10 +578,7 @@ impl Mission {
                     self.plan.name(*input),
                     // A run-time message names settings in the library's
                     // terms, whichever front end reads it.
-                    crate::setting::render(
-                        hint,
-                        crate::setting::Spelling::Library,
-                    )
+                    crate::setting::render(hint, Spelling::Library,)
                 )
             }
             RunError::Copies { fault, slot, other }

@@ -15,6 +15,9 @@
 //! gives the settings it names. `tcsxtce_parse::setting` gives them as
 //! typed values.
 
+use core::fmt;
+
+#[cfg(feature = "alloc")]
 use alloc::string::String;
 
 /// The mark before a setting that would relax a refusal: the text offers
@@ -205,15 +208,54 @@ pub fn marks(text: &str) -> impl Iterator<Item = Mark<'_>> {
 /// # Returns
 ///
 /// The text, with no marks left in it.
+#[cfg(feature = "alloc")]
 pub fn render(text: &str, spelling: Spelling) -> String {
     let mut out = String::with_capacity(text.len() + 32);
+    // Writing to a String can't fail.
+    let _ = write(text, spelling, &mut out);
+    out
+}
+
+/// Writes a text as [`render`] makes it, without allocating: for code
+/// that runs with no allocator, such as generated code's messages.
+///
+/// # Arguments
+///
+/// * `text`     - The text, with its marks.
+/// * `spelling` - The front end's terms.
+/// * `out`      - Where the text goes.
+///
+/// # Errors
+///
+/// Whatever `out` gives.
+pub fn write<W: fmt::Write + ?Sized>(
+    text: &str,
+    spelling: Spelling,
+    out: &mut W,
+) -> fmt::Result {
     for p in (Pieces { rest: text }) {
         match p {
-            Piece::Words(w) => out.push_str(w),
-            Piece::Named(m) => m.write(spelling, &mut out),
+            Piece::Words(w) => out.write_str(w)?,
+            Piece::Named(m) => m.write(spelling, out)?,
         }
     }
-    out
+    Ok(())
+}
+
+/// A writer that passes text on as [`write`] makes it: each piece written
+/// to it must hold a mark and the words that follow it whole, as a
+/// literal in `write!` does.
+pub struct Rendering<'w, W: fmt::Write + ?Sized> {
+    /// Where the text goes.
+    pub out: &'w mut W,
+    /// The front end's terms.
+    pub spelling: Spelling,
+}
+
+impl<W: fmt::Write + ?Sized> fmt::Write for Rendering<'_, W> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        write(s, self.spelling, self.out)
+    }
 }
 
 impl Mark<'_> {
@@ -227,9 +269,11 @@ impl Mark<'_> {
     ///
     /// The name, such as `--resolve-open xinclude:xml` or
     /// `Resolutions::parse(["xinclude:xml"])`.
+    #[cfg(feature = "alloc")]
     pub fn spell(&self, spelling: Spelling) -> String {
         let mut out = String::new();
-        self.write(spelling, &mut out);
+        // Writing to a String can't fail.
+        let _ = self.write(spelling, &mut out);
         out
     }
 
@@ -239,8 +283,16 @@ impl Mark<'_> {
     /// # Arguments
     ///
     /// * `spelling` - The front end's terms.
-    /// * `out`      - Where the name goes, after what it holds.
-    fn write(&self, spelling: Spelling, out: &mut String) {
+    /// * `out`      - Where the name goes.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `out` gives.
+    fn write<W: fmt::Write + ?Sized>(
+        &self,
+        spelling: Spelling,
+        out: &mut W,
+    ) -> fmt::Result {
         use Spelling as S;
         let (lead, open, close) = match (self.name, spelling) {
             (Name::AllowBehaviour, S::CommandLine) => {
@@ -278,16 +330,17 @@ impl Mark<'_> {
             (Name::ResolveOpen, S::Python) => ("resolve_open", "=[\"", "\"]"),
             (Name::ResolveOpen, _) => ("Resolutions::parse", "([\"", "\"])"),
         };
-        out.push_str(lead);
+        out.write_str(lead)?;
         if let Some(v) = self.value {
-            out.push_str(open);
-            out.push_str(v);
-            out.push_str(close);
+            out.write_str(open)?;
+            out.write_str(v)?;
+            out.write_str(close)?;
         }
+        Ok(())
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::*;
     use alloc::format;

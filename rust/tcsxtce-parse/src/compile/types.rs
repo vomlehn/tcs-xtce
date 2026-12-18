@@ -1647,11 +1647,11 @@ impl Compiler<'_> {
                 ),
             ),
             "engineering" if is_enum => unsupported(format!(
-                "{where_}: {out}; --resolve-open \
+                "{where_}: {out}; \u{2}--resolve-open \
                  algorithm-output-value:engineering takes the value an \
                  algorithm computes as the engineering value, and no number \
                  is a label: take it as the raw value, which a label lists, \
-                 with algorithm-output-value:raw"
+                 with \u{1}--resolve-open algorithm-output-value:raw"
             )),
             "raw" if !is_enum => {
                 let vt = self.vtype(tkey, TypeTable::Param)?;
