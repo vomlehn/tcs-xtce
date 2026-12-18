@@ -64,6 +64,7 @@ __pycache__/
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/type_width.h
+/cpp/tests/mission/float_type_size.h
 /cpp/tests/mission/algorithm_output_value_*.h
 /cpp/tests/mission/change_unjudged_*.h
 /python/tests/mission/demo*.py

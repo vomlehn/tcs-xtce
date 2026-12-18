@@ -2278,6 +2278,13 @@ pub struct VType {
     /// value is that integer, decoded and encoded unchanged. Not in the
     /// dump: the mission's resolutions say so.
     pub bool_raw: bool,
+    /// Whether it is a float whose value is held at single precision, as
+    /// `--resolve-open float-type-size:type-size` reads a written
+    /// sizeInBits of 32 (ambiguous 25): a value decoded or encoded is
+    /// rounded to the nearest 32-bit IEEE 754 value, and a finite one
+    /// beyond that format's range is refused as out of range. Not in the
+    /// dump: the mission's resolutions say so.
+    pub single: bool,
 }
 value_record!(
     VType,
@@ -2343,6 +2350,7 @@ impl VType {
             relative_time: false,
             bool_text: false,
             bool_raw: false,
+            single: false,
         }
     }
 

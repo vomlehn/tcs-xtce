@@ -3173,7 +3173,13 @@ string against it, quick and bounded in memory.</dd>
 precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
 64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
 nearest double, and encoding rounds to the nearest value of the
-format.</dd>
+format. A finite 80-bit or 128-bit IEEE value beyond a double's range
+(about 1.8E308), which a double would hold as an infinity, is refused
+with <tt class="docutils literal">OutOfRange</tt> when it is decoded, in the run-time codec and the
+generated code; an infinity or a NaN in the packet is decoded as it
+is. A type whose written <tt class="docutils literal">sizeInBits</tt> is 32 holds its values at
+single precision under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt>
+(see <a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a>), still in a double.</dd>
 <dt>Times</dt>
 <dd>A time written in a document, an <tt class="docutils literal">xs:duration</tt> for a relative time
 or an <tt class="docutils literal">xs:dateTime</tt> for an absolute one, is counted in seconds whose
@@ -5811,11 +5817,15 @@ container's <tt class="docutils literal">idlePattern</tt> is ignored too, as una
 zero (see <a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>); so are an <tt class="docutils literal">OutputParameterRef</tt>'s
 <tt class="docutils literal">outputName</tt>, as an algorithm's outputs are named by their
 parameters, and a <tt class="docutils literal">PCMStream</tt>'s <tt class="docutils literal">bitRateInBPS</tt>, as streams only
-find frames. A float type's <tt class="docutils literal">sizeInBits</tt> and a string type's
-<tt class="docutils literal">characterWidth</tt> are ignored too: the schema calls each a hint about
-the size of the value to use internally, and the encoding gives the
-sizes in the packet (see Floats under Limitations: engineering values
-are 64-bit doubles).</p>
+find frames. A string type's <tt class="docutils literal">characterWidth</tt> is ignored too: the
+schema calls it a hint about the size of the value to use internally,
+and the encoding gives the sizes in the packet. A float type's
+<tt class="docutils literal">sizeInBits</tt>, which the schema calls a hint too, is read as
+<a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a> says: by default a written one narrower than
+what the type may have to hold is refused, and otherwise it changes
+nothing unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt> is given
+(see Floats under Limitations: engineering values are 64-bit
+doubles).</p>
 <p>So is what names, groups or describes items without changing a bit
 of a packet:</p>
 <ul class="last simple">
@@ -8213,6 +8223,34 @@ can be read, is a reasonable reading too, but isn't offered: it would
 need the calibrated value kept from one packet to the next, and costs
 too much. With <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> the operand names the
 raw value, the value being calibrated, and this point doesn't arise.</p>
+</li>
+</ol>
+<ol class="arabic" start="25">
+<li><p id="reading-ambiguous-25"><strong>What a float type's</strong> <tt class="docutils literal">sizeInBits</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>).
+By default tcs-xtce refuses as unsupported a float parameter or
+argument type whose written <tt class="docutils literal">sizeInBits</tt> is narrower than what the
+type may have to hold, where the readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">float-type-size:reject</span></tt>): narrower than a float encoding, such as 32
+with a 64-bit encoding; with an integer encoding, and no calibrator,
+whose largest magnitude is beyond the integers the float holds
+exactly, 2 to the 24th for 32 bits and the 53rd for 64, so that a
+25-bit two's complement or 28-bit packed BCD encoding passes for 32;
+or below 64 with a calibrator, or for a number held as text, either
+of which can give a value beyond any narrower float. A type that
+doesn't write the size is never refused, as its default, 32, is a
+hint.</p>
+<p><tt class="docutils literal"><span class="pre">float-type-size:encoding-size</span></tt> takes the size as the schema's
+hint: the encoding or the calibration decides, and the value is a
+double, as tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">float-type-size:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">float-type-size:type-size</span></tt> takes a
+written size as real, as the Element Description does: with 32, a
+value decoded or encoded is rounded to the nearest 32-bit IEEE 754
+value, ties to even, and a finite one beyond that format's range is
+refused with <tt class="docutils literal">OutOfRange</tt>, decoding and encoding, in the generated
+Rust, C and Python and in the run-time codec. Its valid ranges are
+checked on the rounded value, and a raw value set as it is isn't
+rounded. With 64 or 128 the value is a double, as tcs-xtce holds
+every float.</p>
 </li>
 </ol>
 </div>
@@ -11050,6 +11088,28 @@ Element Description lists every size for every format
 <td><tt class="docutils literal"><span class="pre">any-listed-size</span></tt></td>
 <td>Such a size is taken, as the Element Description lists it, and laid
 out as tcs-xtce lays out its format at that size.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-type-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A float type whose written <tt class="docutils literal">sizeInBits</tt> is narrower than what it
+may have to hold -- than a float encoding, than an integer
+encoding without a calibrator whose values it can't all hold
+exactly, or below 64 with a calibrator or held as text -- is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>). A size left unwritten
+never is.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">encoding-size</span></tt></td>
+<td>The size is a hint, and the encoding or calibration decides. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the
+XTCE schema.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">type-size</span></tt></td>
+<td>The written size is real: a 32-bit type's value is rounded to a
+32-bit float's precision, and one beyond its range is refused with
+<tt class="docutils literal">OutOfRange</tt> when it is decoded or encoded. Source: the Element
+Description.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">foreign-command-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
