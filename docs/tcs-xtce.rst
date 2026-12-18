@@ -2771,6 +2771,14 @@ Message size
    buffer of that size always holds it. What bounds a packet whose size
    varies is the maximum field size.
 
+Gaps waiting to be checked
+   Under ``--resolve-open unused-bits:must-be-zero`` a reader keeps up to
+   eight gaps that locations skipped over, waiting to be checked once the
+   packet is read, as a later entry may yet occupy them
+   (`reading-undefined-6`_). A gap skipped over while eight wait is
+   checked at once, so a packet with more such gaps, some filled only by
+   entries placed later, may fail with ``Unused``.
+
 Maximum field size
    A value whose size, count or location another value gives takes at
    most 64 KiB (65536 bytes) on the wire. A ``ValidRange`` on the size or
@@ -5905,7 +5913,15 @@ Bit layout
    padding to a container's ``SizeInBits``, and the bits that round a
    packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
    Yamcs does, and doesn't check them when decoding; ``--resolve-open
-   unused-bits:must-be-zero`` checks that they are zero.
+   unused-bits:must-be-zero`` checks that they are zero. A bit is unused
+   only if no entry of the packet occupies it, whatever the order and
+   locations of the entries: a location may skip bits that a later entry,
+   placed back over them, occupies, and ``unused-bits:reject`` doesn't
+   refuse a packet whose entries, at locations that don't depend on the
+   data, occupy every bit. Decoding checks the bits skipped over once the
+   packet is read; it keeps up to eight such gaps waiting without
+   allocating, and checks one skipped over while eight wait at once (see
+   `Limitations`_).
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open unused-bits:reject``); the reading above is
