@@ -2549,6 +2549,9 @@ impl Mission {
             store
                 .set(slot, d)
                 .expect("an initialValue the parser checked");
+            // A value the program didn't give: one an include condition
+            // leaves out isn't lost (undefined 97).
+            store.program_set[index] = false;
         }
         // Under argument-no-value:zero, an argument with no initialValue
         // starts with its storage's zero, or empty, as the generated code

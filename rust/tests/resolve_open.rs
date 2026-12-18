@@ -892,6 +892,111 @@ fn excluded_value() {
     );
 }
 
+/// A command Base of one argument, Op, with an initialValue of 5; Set,
+/// which extends it, assigning Op 5; and Maybe, of an argument Go, whose
+/// container includes Set's where Go is 1.
+const MAYBE_SET: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xtce:SpaceSystem xmlns:xtce="http://www.omg.org/spec/XTCE/20250214"
+    name="Sat">
+ <xtce:CommandMetaData>
+  <xtce:ArgumentTypeSet>
+   <xtce:IntegerArgumentType name="U8" signed="false" sizeInBits="8">
+    <xtce:IntegerDataEncoding sizeInBits="8"/>
+   </xtce:IntegerArgumentType>
+  </xtce:ArgumentTypeSet>
+  <xtce:MetaCommandSet>
+   <xtce:MetaCommand name="Base">
+    <xtce:ArgumentList>
+     <xtce:Argument name="Op" argumentTypeRef="U8" initialValue="5"/>
+    </xtce:ArgumentList>
+    <xtce:CommandContainer name="BasePacket">
+     <xtce:EntryList>
+      <xtce:ArgumentRefEntry argumentRef="Op"/>
+     </xtce:EntryList>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+   <xtce:MetaCommand name="Set">
+    <xtce:BaseMetaCommand metaCommandRef="Base">
+     <xtce:ArgumentAssignmentList>
+      <xtce:ArgumentAssignment argumentName="Op" argumentValue="5"/>
+     </xtce:ArgumentAssignmentList>
+    </xtce:BaseMetaCommand>
+    <xtce:CommandContainer name="SetPacket">
+     <xtce:EntryList/>
+     <xtce:BaseContainer containerRef="BasePacket"/>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+   <xtce:MetaCommand name="Maybe">
+    <xtce:ArgumentList>
+     <xtce:Argument name="Go" argumentTypeRef="U8" initialValue="0"/>
+    </xtce:ArgumentList>
+    <xtce:CommandContainer name="MaybePacket">
+     <xtce:EntryList>
+      <xtce:ArgumentRefEntry argumentRef="Go"/>
+      <xtce:ContainerRefEntry containerRef="SetPacket">
+       <xtce:IncludeCondition>
+        <xtce:Comparison value="1">
+         <xtce:ArgumentInstanceRef argumentRef="Go"/>
+        </xtce:Comparison>
+       </xtce:IncludeCondition>
+      </xtce:ContainerRefEntry>
+     </xtce:EntryList>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+  </xtce:MetaCommandSet>
+ </xtce:CommandMetaData>
+</xtce:SpaceSystem>
+"#;
+
+#[test]
+fn excluded_value_counts_no_initial_value() {
+    // Where Go is 0, Set's copy is left out, Op with it. Op's
+    // initialValue is no value the program gave, and isn't refused as one
+    // left out (undefined 97): in the run-time codec, the generated
+    // Python run and the generated C run.
+    let r = "included-assignment:checked,excluded-value:runtime-error";
+    let m = runtime(MAYBE_SET, r);
+    let maybe = m.meta_command(m.top(), "/Sat/Maybe").unwrap();
+    let go = m.argument_slots(maybe, "Go").unwrap().get(0).unwrap();
+    let mut store = m.store();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    let got = m.pack(maybe, &store, &mut out).map_err(|e| m.describe(&e));
+    assert_eq!(got.map(<[u8]>::to_vec), Ok(vec![0]));
+    store.set(go, Datum::Int(1)).unwrap();
+    let got = m.pack(maybe, &store, &mut out).map_err(|e| m.describe(&e));
+    assert_eq!(got.map(<[u8]>::to_vec), Ok(vec![1, 5]));
+    let script = r#"for p in (sat.Maybe(), sat.Maybe(go=1, op=5),
+          sat.Maybe(go=0, op=5)):
+    print(attempt(lambda: p.to_bytes().hex()))
+"#;
+    if let Some(got) = in_python(MAYBE_SET, r, script) {
+        assert_eq!(got, ["00", "0105", "error Excluded"]);
+    }
+    let g = generated(MAYBE_SET, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("} else if self.op.is_some() {"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let main = r#"int main(void)
+{
+	uint8_t out[sat_Maybe_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	sat_Maybe p;
+	sat_Maybe_init(&p);
+	int rc = sat_Maybe_encode(&p, out, sizeof out, &len, &err);
+	printf("%d %zu %02x\n", rc, len, out[0]);
+	p.has_op = true;
+	p.op = 5;
+	rc = sat_Maybe_encode(&p, out, sizeof out, &len, &err);
+	printf("%d\n", rc == XTCE_PK_EXCLUDED);
+	return 0;
+}
+"#;
+    if let Some(got) = run_c(&cs, main) {
+        assert_eq!(got, "0 1 00\n1\n");
+    }
+}
+
 /// A document whose 8-bit enumeration Sel, labels A (1) and S (2),
 /// chooses the parameter of an IndirectParameterRefEntry in P, between
 /// Sel and C; and whose U includes abstract container Base, holding N,
