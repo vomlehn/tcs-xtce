@@ -63,6 +63,7 @@ __pycache__/
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/type_width.h
+/cpp/tests/mission/algorithm_output_value_*.h
 /python/tests/mission/demo*.py
 /examples/simple-string/rust/src/simple_string.rs
 /examples/simple-string/c/simple_string.h

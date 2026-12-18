@@ -7939,6 +7939,11 @@ pub enum OutputError {
     OutOfRange,
     /// Rounded, the value is one that no label of the enumeration lists.
     InvalidValue,
+    /// The output parameter type's calibrator, which the double goes
+    /// through under `--resolve-open algorithm-output-value:raw`, gives no
+    /// value: it is outside a spline's points, or no context calibrator's
+    /// criteria hold.
+    Calibration,
 }
 
 impl OutputError {
@@ -7946,11 +7951,12 @@ impl OutputError {
     ///
     /// # Returns
     ///
-    /// `OutOfRange` or `InvalidValue`.
+    /// `OutOfRange`, `InvalidValue` or `Calibration`.
     pub fn kind(self) -> &'static str {
         match self {
             Self::OutOfRange => "OutOfRange",
             Self::InvalidValue => "InvalidValue",
+            Self::Calibration => "Calibration",
         }
     }
 }
@@ -8015,7 +8021,8 @@ impl fmt::Display for Derived<'_> {
 /// Writes an algorithm's output as every runtime describes it: `none`
 /// when it is absent, a double as [`describe_f64`] writes it, an integer
 /// in decimal, an enumeration's label, `true` or `false`, and
-/// `error(OutOfRange)` or `error(InvalidValue)` when it failed.
+/// `error(OutOfRange)`, `error(InvalidValue)` or `error(Calibration)` when
+/// it failed.
 ///
 /// # Arguments
 ///
@@ -8040,6 +8047,35 @@ pub fn write_derived<W: fmt::Write + ?Sized>(
         Derived::Enum(_, label) => f.write_str(label),
         Derived::Bool(b) => f.write_str(if b { "true" } else { "false" }),
         Derived::Failed(e) => write!(f, "error({})", e.kind()),
+    }
+}
+
+/// Makes the double an algorithm gave its output, as `then` does, after
+/// calibrating it, under `--resolve-open algorithm-output-value:raw`,
+/// which takes it as the output parameter's raw value: its type's
+/// calibrator gives the engineering value `then` takes.
+///
+/// # Arguments
+///
+/// * `x`    - The double, or `None` when the output has no value.
+/// * `cal`  - The calibrator, from the raw value to the engineering value.
+/// * `then` - Makes the engineering value the output, as
+///            [`Derived::float`], [`derive_int`], [`derive_enum`] or
+///            [`derive_bool`] does.
+///
+/// # Returns
+///
+/// What `then` makes of the calibrated value; `then(None)` when `x` is
+/// `None`; or `Failed(Calibration)` when the calibrator fails.
+pub fn derive_calibrated<'a>(
+    x: Option<f64>,
+    cal: impl FnOnce(f64) -> Result<f64>,
+    then: impl FnOnce(Option<f64>) -> Derived<'a>,
+) -> Derived<'a> {
+    match x.map(cal) {
+        None => then(None),
+        Some(Ok(y)) => then(Some(y)),
+        Some(Err(_)) => Derived::Failed(OutputError::Calibration),
     }
 }
 
@@ -8555,6 +8591,24 @@ mod tests {
         o.push("b", Derived::Bool(false));
         o.push("c", none);
         assert_eq!(o.to_string(), "a=7, b=false, c=error(InvalidValue)");
+    }
+
+    #[test]
+    fn calibrated_outputs() {
+        // Undefined 100, under algorithm-output-value:raw.
+        let twice = |x: f64| -> Result<f64> { Ok(2.0 * x) };
+        let refuse = |_: f64| -> Result<f64> {
+            Err(PacketError::Calibration { field: "o" })
+        };
+        let int = |y| derive_int(y, 0.0, 255.0, Rounding::Trunc);
+        assert_eq!(derive_calibrated(Some(2.75), twice, int), Derived::Int(5));
+        assert_eq!(derive_calibrated(None, twice, int), Derived::Absent);
+        assert_eq!(
+            derive_calibrated(Some(2.0), refuse, Derived::float),
+            Derived::Failed(OutputError::Calibration)
+        );
+        let o = Derived::Failed(OutputError::Calibration);
+        assert_eq!(o.to_string(), "error(Calibration)");
     }
 
     #[test]
