@@ -6169,9 +6169,13 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal">overlap:overwrite</tt>, which <tt class="docutils literal"><span class="pre">overlap:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too.</p>
 </li>
-<li><p id="reading-undefined-9"><strong>A value outside any container</strong> (<a class="reference external" href="xtce-issues.html#undefined-9">undefined 9</a>). The run-time codec
-encodes one as a container holding only it, from bit 0, padded with
+<li><p id="reading-undefined-9"><strong>A value outside any container</strong> (<a class="reference external" href="xtce-issues.html#undefined-9">undefined 9</a>). No reading of
+XTCE, but tcs-xtce's own API convention: the run-time codec encodes
+such a value as a container holding only it, from bit 0, padded with
 zeros to whole octets.</p>
+<p>Why no option: how a value is encoded alone is tcs-xtce's API contract, not a
+reading of XTCE, which has no notion of encoding a value on its own, so no
+document can rely on it.</p>
 </li>
 <li><p id="reading-undefined-10"><strong>How a</strong> <tt class="docutils literal">FixedValueEntry</tt> <strong>is ordered, and whether it is
 checked</strong> (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>). tcs-xtce writes it big endian, most

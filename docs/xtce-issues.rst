@@ -1454,6 +1454,10 @@ Locations:
 tcs-xtce's reading: `undefined 9 in the manual
 <tcs-xtce.html#reading-undefined-9>`__.
 
+Why no option: how a value is encoded alone is tcs-xtce's API contract, not a
+reading of XTCE, which has no notion of encoding a value on its own, so no
+document can rely on it.
+
 .. _undefined 10:
 
 Undefined 10: How a ``FixedValueEntry`` is ordered
