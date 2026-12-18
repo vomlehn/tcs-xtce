@@ -3470,12 +3470,20 @@ Rounding to an integer
    value through a calibrator, decoded into an integer type or encoded
    through the inverse calibrator into an integer encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
-   -2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-   as Yamcs's ``NumericCalibratorProc`` does; a time's units, ``scale``
-   and ``offset`` count as a calibrator here. A float, or a time in
-   seconds, encoded in an integer encoding without a calibrator is
-   truncated towards zero (2.7
-   is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
+   -2, -0.5 is 0); a time's units, ``scale`` and ``offset`` count as a
+   calibrator here. A calibrated value decoded into an unsigned integer
+   type that rounds below 0 becomes 0, as Yamcs's ``NumericCalibratorProc``
+   does. A raw value that the inverse calibrator gives and that rounds
+   below 0 is not written as 0, though: encoding it in an unsigned integer
+   encoding fails with ``OutOfRange``, as under every other reading, since
+   0 would be another value than the one given. With a 16-bit unsigned
+   encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
+   and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
+   is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+   refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+   float, or a time in seconds, encoded in an integer encoding without a
+   calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
+   Yamcs's ``ArgumentTypeProcessor`` does.
    ``--resolve-open calibrated-rounding:half-away`` rounds every one half away
    from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
    for an unsigned integer out of range; ``calibrated-rounding:half-even``
@@ -6078,18 +6086,20 @@ Types and encodings
 
 14. .. _reading-undefined-14:
 
-    **Rounding to an integer** (`undefined 14`_). tcs-xtce (see
-    "Rounding to an integer" under `Supported XTCE`_): through a
-    calibrator, half up, with a negative value 0 for an unsigned integer,
-    as Java's ``Math.round``; without one, truncated, as a Java cast to
-    ``long``. ``--resolve-open calibrated-rounding:half-away`` rounds every
-    one half away from zero; ``calibrated-rounding:half-even`` half to
-    even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
-    4.3.3); and ``calibrated-rounding:toward-zero`` towards zero, as C
-    converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-    for every value that isn't whole: 2.5 is 3 under ``half-away``, and
-    under ``half-up`` through a calibrator, and 2 under ``half-even`` and
-    ``toward-zero``, and under ``half-up`` without a calibrator.
+    **Rounding to an integer** (`undefined 14`_). tcs-xtce (see "Rounding to
+    an integer" under `Supported XTCE`_): through a calibrator, half up, as
+    Java's ``Math.round``, with a decoded value that rounds below 0 made 0
+    for an unsigned integer type (an encoded raw value that rounds below 0
+    is out of range for an unsigned encoding, as under the other readings);
+    without one, truncated, as a Java cast to ``long``. ``--resolve-open
+    calibrated-rounding:half-away`` rounds every one half away from zero;
+    ``calibrated-rounding:half-even`` half to even, IEEE 754's default
+    rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
+    ``calibrated-rounding:toward-zero`` towards zero, as C converts a float
+    to an integer (ISO C, 6.3.1.4). The readings differ for every value that
+    isn't whole: 2.5 is 3 under ``half-away``, and under ``half-up`` through
+    a calibrator, and 2 under ``half-even`` and ``toward-zero``, and under
+    ``half-up`` without a calibrator.
 
     By default tcs-xtce refuses as unsupported every type that may have to
     make a value that isn't whole into an integer (``--resolve-open
@@ -10344,10 +10354,13 @@ The issues, each with its resolutions, the default first:
        ``--resolve-open algorithm-output:typed``.
    * -
      - ``half-up``
-     - A value through a calibrator is rounded half up, with negatives 0 for an
-       unsigned integer, and a float without one truncated, as Yamcs does
-       (`undefined 14`_; see "Rounding to an integer" under `Supported XTCE`_).
-       It was the default before 1.0; ``tcsxtce-0`` takes it.
+     - A value through a calibrator is rounded half up, with a decoded value
+       below 0 made 0 for an unsigned integer type, and a float without one
+       truncated, as Yamcs does (`undefined 14`_; see "Rounding to an
+       integer" under `Supported XTCE`_). A raw value encoded that rounds
+       below 0 is out of range for an unsigned encoding, as under the other
+       readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.

@@ -3793,12 +3793,20 @@ integer (<a class="reference external" href="xtce-issues.html#undefined-14">unde
 value through a calibrator, decoded into an integer type or encoded
 through the inverse calibrator into an integer encoding, is rounded
 half up, towards +infinity (Java's <tt class="docutils literal">Math.round</tt>: 2.5 is 3, -2.5 is
--2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt> does; a time's units, <tt class="docutils literal">scale</tt>
-and <tt class="docutils literal">offset</tt> count as a calibrator here. A float, or a time in
-seconds, encoded in an integer encoding without a calibrator is
-truncated towards zero (2.7
-is 2, -2.7 is -2), as Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
+-2, -0.5 is 0); a time's units, <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt> count as a
+calibrator here. A calibrated value decoded into an unsigned integer
+type that rounds below 0 becomes 0, as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt>
+does. A raw value that the inverse calibrator gives and that rounds
+below 0 is not written as 0, though: encoding it in an unsigned integer
+encoding fails with <tt class="docutils literal">OutOfRange</tt>, as under every other reading, since
+0 would be another value than the one given. With a 16-bit unsigned
+encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
+and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
+is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+float, or a time in seconds, encoded in an integer encoding without a
+calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
+Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away
 from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
 for an unsigned integer out of range; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt>
@@ -6326,18 +6334,20 @@ nothing, is near it.</p>
 </li>
 </ol>
 <ol class="arabic" start="14">
-<li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see
-&quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a
-calibrator, half up, with a negative value 0 for an unsigned integer,
-as Java's <tt class="docutils literal">Math.round</tt>; without one, truncated, as a Java cast to
-<tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every
-one half away from zero; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to
-even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
-4.3.3); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C
-converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-for every value that isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-away</span></tt>, and
-under <tt class="docutils literal"><span class="pre">half-up</span></tt> through a calibrator, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and
-<tt class="docutils literal"><span class="pre">toward-zero</span></tt>, and under <tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator.</p>
+<li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see &quot;Rounding to
+an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a calibrator, half up, as
+Java's <tt class="docutils literal">Math.round</tt>, with a decoded value that rounds below 0 made 0
+for an unsigned integer type (an encoded raw value that rounds below 0
+is out of range for an unsigned encoding, as under the other readings);
+without one, truncated, as a Java cast to <tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away from zero;
+<tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to even, IEEE 754's default
+rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
+<tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C converts a float
+to an integer (ISO C, 6.3.1.4). The readings differ for every value that
+isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-away</span></tt>, and under <tt class="docutils literal"><span class="pre">half-up</span></tt> through
+a calibrator, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and <tt class="docutils literal"><span class="pre">toward-zero</span></tt>, and under
+<tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator.</p>
 <p>By default tcs-xtce refuses as unsupported every type that may have to
 make a value that isn't whole into an integer (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">calibrated-rounding:reject</span></tt>): an integer type with a calibrator,
@@ -10217,10 +10227,13 @@ are an algorithm's integer and enumerated outputs under
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-up</span></tt></td>
-<td>A value through a calibrator is rounded half up, with negatives 0 for an
-unsigned integer, and a float without one truncated, as Yamcs does
-(<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
-It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>A value through a calibrator is rounded half up, with a decoded value
+below 0 made 0 for an unsigned integer type, and a float without one
+truncated, as Yamcs does (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an
+integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A raw value encoded that rounds
+below 0 is out of range for an unsigned encoding, as under the other
+readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
