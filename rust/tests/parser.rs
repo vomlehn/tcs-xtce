@@ -242,6 +242,9 @@ fn several_documents() {
     let d = tempfile::tempdir().unwrap();
     let names = split_mission(d.path());
     let mut args: Vec<&str> = names.iter().map(String::as_str).collect();
+    // Its documents name each other's items by absolute paths starting
+    // with a root's name (undefined 101).
+    args.extend(["--resolve-open", "absolute-path:root-named"]);
     args.extend(["-", "--lang", "rust"]);
     let (status, out, err) = tcs_xtce(&args);
     assert_eq!((status, err.as_str()), (0, ""));
@@ -459,6 +462,7 @@ fn fatal_warnings_without_warnings() {
     let d = tempfile::tempdir().unwrap();
     let names = split_mission(d.path());
     let mut args: Vec<&str> = names.iter().map(String::as_str).collect();
+    args.extend(["--resolve-open", "absolute-path:root-named"]);
     args.extend(["-", "--lang", "rust", "--fatal-warnings"]);
     let (status, out, err) = tcs_xtce(&args);
     assert_eq!((status, err.as_str()), (0, ""));

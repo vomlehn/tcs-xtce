@@ -1075,6 +1075,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-100">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-101">101</a></td>
+<td>The first name of an absolute path</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-101">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1271,6 +1276,11 @@ parameter</td>
 <td>Which container a packet is when its base isn't abstract</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-24">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-25">25</a></td>
+<td>What a float type's <tt class="docutils literal">sizeInBits</tt> means</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -3332,7 +3342,9 @@ sequence at all.&quot;</li>
 <li>XTCE 1.1 schema: the same, <tt class="docutils literal">IncludeCondition</tt> (lines 390 and 392).</li>
 <li>660.1-G-2: not addressed; 4.3.4.8.10.4, &quot;IncludeCondition Element&quot;,
 p. 4-149, and 5.3.4, &quot;IncludeCondition&quot;, p. 5-8, say only that the entry
-is included when the condition holds.</li>
+is included when the condition holds; 4.3.4.8.8, on the
+<tt class="docutils literal">IndirectParameterRefEntry</tt>, and 5.5, p. 5-15, on including an
+abstract container, say only what is included.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-34">undefined 34 in the manual</a>.</p>
@@ -3820,6 +3832,13 @@ of the packet, &quot;as if the entry does not exist&quot;, and so the value give
 for it is not written anywhere. Nothing says whether an encoder refuses
 such a value or drops it without a word. Only a value a program gives
 relies on the point, never the document.</p>
+<p>Two other constructs leave out a value given in the same way. An
+<tt class="docutils literal">IndirectParameterRefEntry</tt> holds the one parameter its selecting value
+names, and a value given for another parameter it could hold is not
+written. A <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container holds the
+containers derived from it whose restriction criteria hold (see
+<a class="reference internal" href="#contradictory-22">contradictory 22</a>), and a value given for an entry of one that isn't
+chosen is not written. Neither says what becomes of such a value.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -3836,7 +3855,9 @@ in the sequence.</li>
 <li>XTCE 1.1 schema: <tt class="docutils literal">IncludeCondition</tt> (lines 390 and 392).</li>
 <li>660.1-G-2: not addressed; 4.3.4.8.10.4, &quot;IncludeCondition Element&quot;,
 p. 4-149, and 5.3.4, &quot;IncludeCondition&quot;, p. 5-8, say only that the entry
-is included when the condition holds.</li>
+is included when the condition holds; 4.3.4.8.8, on the
+<tt class="docutils literal">IndirectParameterRefEntry</tt>, and 5.5, p. 5-15, on including an
+abstract container, say only what is included.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-97">undefined 97 in the manual</a>.</p>
@@ -4470,8 +4491,14 @@ including SpaceSystem then finds the parameter as though it were
 declared there, and under which name; whether it is the same parameter
 or a copy with values of its own; whether the name may be one a
 parameter declared there has; and whether a <tt class="docutils literal">ParameterRef</tt> may name
-another. A document that relies on one reading may find another
-parameter of the same name, in an enclosing SpaceSystem, under another.</p>
+another. It may also have no effect on names at all, the parameter
+being reachable only by its own path. A document that relies on one
+reading may find another parameter of the same name, in an enclosing
+SpaceSystem, or none, under another. The Element Description answers
+the like question for a <tt class="docutils literal">MetaCommandRef</tt>: the SpaceSystem that holds
+one &quot;acts as if&quot; the meta-command were in its <tt class="docutils literal">MetaCommandSet</tt>; it says
+nothing of the kind for a <tt class="docutils literal">ParameterRef</tt>, and the answer for one
+element is no more than an analogy for the other.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.2, &quot;ParameterSet&quot;, p. 9: &quot;The
@@ -4486,7 +4513,10 @@ in this sub-system.&quot;</li>
 <li>XTCE 1.1 schema: the same, lines 2864 and 2866.</li>
 <li>660.1-G-2: 4.3.3.1, &quot;General&quot;, p. 4-121: &quot;A ParameterSet may also
 define a ParameterRef, which is used to import a Parameter defined in
-another SpaceSystem into this SpaceSystem ParameterSet.&quot;</li>
+another SpaceSystem into this SpaceSystem ParameterSet.&quot;; by analogy
+only, 4.4.5.4.2, &quot;MetaCommandRef Element&quot;, p. 4-180: &quot;The SpaceSystem
+containing the MetaCommandRef acts as if the MetaCommand being
+referenced is in the MetaCommandSet.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-69">undefined 69 in the manual</a>.</p>
@@ -5075,6 +5105,46 @@ parameter whose type has no encoding, and so no calibrator.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-100">undefined 100 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-101-the-first-name-of-an-absolute-path">
+<span id="undefined-101"></span><h3>Undefined 101: The first name of an absolute path</h3>
+<p>A reference may be an absolute path, one that starts with <tt class="docutils literal">/</tt>, such
+as <tt class="docutils literal">/Sat/Bus/Voltage</tt>, and XTCE says paths work &quot;Unix-like&quot;, but
+nothing says where an absolute path starts. Its first name may be the
+name of the root SpaceSystem, the document's top element, so that
+<tt class="docutils literal">/Sat/Bus/Voltage</tt> is <tt class="docutils literal">Voltage</tt> in <tt class="docutils literal">Bus</tt> within the root <tt class="docutils literal">Sat</tt>;
+or <tt class="docutils literal">/</tt> may itself stand for the root, as <tt class="docutils literal">/</tt> is the top directory in
+a Unix file system, so that the first name is that of a SpaceSystem
+within the root, and the same path is <tt class="docutils literal">Voltage</tt> in <tt class="docutils literal">Bus</tt> within
+<tt class="docutils literal">Sat</tt> within the root. Every absolute path that names something under
+one reading names something else, or nothing, under the other. The
+examples in the schema's annotations are relative paths, and the
+Element Description has none that starts with <tt class="docutils literal">/</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1, &quot;The Root Object - The
+SpaceSystem&quot;, p. 5: the '/' &quot;is used as the SpaceSystem separator
+(Unix and HTTP style)&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NameReferenceWithPathType</tt> (line 5358), its
+annotation (line 5360): paths have &quot;similar meaning&quot; to file system
+paths, with &quot;three overall forms for name references:  absolute path,
+relative path and just the name&quot;; nothing on where an absolute path
+starts.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">NameReferenceType</tt> (line 5011), its
+annotation (line 5013).</li>
+<li>XTCE 1.1 specification: not addressed; 7.1, p. 5, as in 1.3.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">NameReferenceType</tt> (line 2759), its annotation
+(line 2761): &quot;a Unix 'like' name referencing mechanism across the
+SpaceSystem Tree (e.g., SimpleSat/Bus/EPDS/BatteryOne/Voltage)&quot;; no
+absolute path.</li>
+<li>660.1-G-2: 3.3.1, &quot;General&quot;, p. 3-2: &quot;The path form may be relative or
+absolute.&quot;; 3.3.3.1, &quot;General&quot;, p. 3-3: &quot;'/', '.', and '..' are used to
+navigate through the hierarchy&quot;; nothing on where an absolute path
+starts.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-101">undefined 101 in the manual</a>.</p>
 </div>
 </div>
 </div>
@@ -5786,6 +5856,57 @@ zero as &quot;the last decommutated value of the named Parameter&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-23">ambiguous 23 in the manual</a>.</p>
 </div>
+<div class="section" id="ambiguous-25-what-a-float-type-s-sizeinbits-means">
+<span id="ambiguous-25"></span><h3>Ambiguous 25: What a float type's <tt class="docutils literal">sizeInBits</tt> means</h3>
+<p>A <tt class="docutils literal">FloatParameterType</tt> or <tt class="docutils literal">FloatArgumentType</tt> has a <tt class="docutils literal">sizeInBits</tt>
+of its own, 32, 64 or 128, and 32 where the document leaves it out,
+apart from its encoding's size. The schema calls it a hint about the
+size of the engineering value an implementation holds, and asks a
+tolerant one to hold every value the type can have: read so, the
+encoding, or the calibrator, decides, and the size can be passed over.
+The Element Description calls it the size the value is held in, which
+should be at least what the encoding needs: read so, the size is real.
+The readings differ wherever a written size is narrower than what the
+type may have to hold. A 32-bit type with a 64-bit float encoding keeps
+1e300 under the first, and can't hold it under the second; with a
+32-bit integer encoding it keeps every integer under the first, and
+under the second only those a 32-bit float holds exactly, up to 2 to
+the 24th; a calibrator can give a value beyond any float narrower than
+a double. The Element Description's own table gives the default 32 to
+an integer encoding of any size.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.1, &quot;ParameterTypeSet&quot;, p. 8: a type's
+attributes, <tt class="docutils literal">sizeInBits</tt> among them, &quot;provide hints on the
+precision required to store the data&quot;, and a ground system may hold
+values in larger formats of its own; nothing on a size narrower than
+the encoding.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">FloatDataType</tt> (line 3550), its <tt class="docutils literal">sizeInBits</tt>
+(line 3584), 32 by default, annotated as an &quot;Optional hint&quot; about
+&quot;the engineering/calibrated data type to use internally&quot;, and as large
+as every value needs in &quot;A tolerant implementation&quot;;
+<tt class="docutils literal">ArgumentFloatDataType</tt> (line 3524), its <tt class="docutils literal">sizeInBits</tt> (line 3542),
+the same; <tt class="docutils literal">FloatSizeInBitsType</tt> (line 4132), 32, 64 or 128.</li>
+<li>XTCE 1.2 specification: 6.1.2.1, p. 8, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">FloatDataType</tt> (line 3397) and its
+<tt class="docutils literal">sizeInBits</tt> (line 3431); <tt class="docutils literal">ArgumentFloatDataType</tt> (line 3371) and
+its <tt class="docutils literal">sizeInBits</tt> (line 3389); <tt class="docutils literal">FloatSizeInBitsType</tt> (line 3896).</li>
+<li>XTCE 1.1 specification: not addressed; Figure 7.3, &quot;ParameterTypeSet&quot;,
+p. 8, shows the attribute and its default, 32.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">FloatDataType</tt> (line 2035), its <tt class="docutils literal">sizeInBits</tt>
+(line 2053), 32, 64 or 128, 32 by default, without an annotation.</li>
+<li>660.1-G-2: 4.3.2.4.6.3, &quot;sizeInBits Attribute&quot;, p. 4-95: the size is
+the precision of a calibrator's output, and the destination &quot;should
+match or exceed the precision needed by the encoding&quot;, so that with a
+32-bit encoding the type's size &quot;should be at least 32 bits&quot;; Table
+4-17, &quot;Settings for Calibrated FloatParameterType&quot;, p. 4-119, pairs
+each float encoding with a size at least its precision; Table 4-18,
+&quot;Settings for Calibrated FloatParameterType from Integer&quot;, p. 4-120,
+gives the default 32 to an integer encoding of any size.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">ambiguous 25 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams-2">
 <h2><a class="toc-backref" href="#toc-entry-21">Containers and streams</a></h2>
@@ -5910,7 +6031,10 @@ schema's annotation assumes &quot;the first part of a container is first&quot;,
 which says in what order segments come, not which bits of the container
 a segment of a given <tt class="docutils literal">order</tt> holds.</p>
 <p>The two differ only in putting a container back together from its
-segments.</p>
+segments, and there only when the segments add up to more than the
+container, so that one of them holds fewer bits than its <tt class="docutils literal">sizeInBits</tt>:
+the last by the first reading, the first by the second. Where they add
+up to exactly its size, both give each segment the same bits.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -7267,6 +7391,10 @@ signedMagnitude&quot;; 4.3.2.5.3, Calibrated ParameterTypes, p. 4-117, Table
 <li>660.0-B-2: as XTCE 1.2, p. 17 (6.1.2.1, ParameterTypeSet), and through
 Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Refusal is the only choice for the spellings no schema has,
+<tt class="docutils literal">signedMagnitude</tt> and <tt class="docutils literal">signed</tt>, and for XTCE 1.1's in a document of
+a later version: no reading is reasonable, as taking one as a schema's
+name would accept a document every schema of its version refuses.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-47">contradictory 47 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-49-who-maps-an-enumeration-s-values-to-labels">

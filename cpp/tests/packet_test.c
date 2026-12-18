@@ -572,6 +572,37 @@ int main(void) {
 	CHECK(demo_ModeArgType_label(set.mode) == NULL);
 	CHECK(strcmp(ENCODE(demo_SetMode, &set), "InvalidValue") == 0);
 
+	/* An IndirectParameterRefEntry: DwellSel chooses DwellTemp, which
+	 * is written; a value given for DwellVolt, which it didn't choose,
+	 * would be lost, which --resolve-open excluded-value:runtime-error,
+	 * the default, refuses (undefined 97). */
+	{
+		demo_Dwell d, d2;
+		demo_Dwell_init(&d);
+		d.dwell_sel = demo_DwellSelType_DWELL_TEMP;
+		d.has_dwell_temp = true;
+		d.dwell_temp = -5;
+		d.dwell_alias_sel = demo_DwellAliasSelType_V1;
+		d.has_dwell_volt2 = true;
+		d.dwell_volt2 = 3;
+		d.dwell_end = 9;
+		CHECK(strcmp(ENCODE(demo_Dwell, &d), "Ok") == 0);
+		CHECK(demo_Dwell_decode(&d2, buf, len, &err) == 0 &&
+		      d2.has_dwell_temp && d2.dwell_temp == -5 &&
+		      !d2.has_dwell_volt);
+		d.has_dwell_volt = true;
+		d.dwell_volt = 7;
+		CHECK(strcmp(ENCODE(demo_Dwell, &d), "Excluded") == 0);
+		CHECK(err.field && strcmp(err.field, "DwellVolt") == 0);
+		CHECK(err.detail &&
+		      strstr(err.detail, "chose parameter /Demo/DwellTemp")
+		      != NULL);
+		d.has_dwell_volt = false;
+		d.has_dwell_temp2 = true;
+		CHECK(strcmp(ENCODE(demo_Dwell, &d), "Excluded") == 0);
+		CHECK(err.field && strcmp(err.field, "DwellTemp") == 0);
+	}
+
 	/* Include conditions. */
 	demo_Event_init(&timed);
 	timed.sec_hdr_flag = true;
@@ -591,7 +622,8 @@ int main(void) {
 	CHECK(err.code == XTCE_PK_EXCLUDED);
 	CHECK(err.field && strcmp(err.field, "CoarseTime") == 0);
 	CHECK(err.detail &&
-	      strcmp(err.detail, "/Demo/SecHdrFlag == true") == 0);
+	      strcmp(err.detail, "its include condition "
+		     "/Demo/SecHdrFlag == true doesn't hold") == 0);
 	{
 		char msg[512];
 		xtce_pk_error_message(&err, msg, sizeof msg);

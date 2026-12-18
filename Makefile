@@ -247,6 +247,12 @@ SPAN_TOOL := $(TCS_XTCE) $(SPAN) --source-name $(SPAN)
 SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
              rust/tests/mission/check_span_to_field.rs \
              cpp/tests/mission/check_span.h $(SPAN_TO)
+# Float types held as their written sizeInBits asks, under --resolve-open
+# float-type-size:type-size (ambiguous 25), and a float field wider than a
+# double, for cpp/tests/float_type_size_test.c; rust/tests/resolve_open.rs
+# tests the reading in the Rust and Python.
+FTS      := tests/mission/float-type-size.xtce
+FTS_GEN  := cpp/tests/mission/float_type_size.h
 # Calibrated integer types narrower than their fields, for decoding's check
 # that a calibrated value fits its type's own sizeInBits and signed. Its
 # Rust and C are generated with calibrated-rounding:half-away and
@@ -292,7 +298,7 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN) $(NR_GEN)
+          $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -449,9 +455,13 @@ $(NR_GEN) &: $(NR) $(TCS_XTCE)
 		--lang c --resolve-open $(NR_RES)
 	@touch $(NR_GEN)
 
+$(FTS_GEN): $(FTS) $(TCS_XTCE)
+	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
+		--resolve-open float-type-size:type-size
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
@@ -461,7 +471,8 @@ rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(AOV_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
+     $(FTS_GEN) $(AOV_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python

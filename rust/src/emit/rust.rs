@@ -38,12 +38,12 @@ use super::common::{
     num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
     pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
     refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
-    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    rounding, scaled_time, seek_call, single, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
+    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -1644,6 +1644,9 @@ impl<'m> Cx<'m> {
                 "{{ r.set_lsb(true); let v = {x}; r.set_lsb(false); v }}"
             );
         }
+        if vt.single {
+            x = single(Lang::Rust, &x, f);
+        }
         let check = self.value_check(vt, "v", f, false);
         if check.is_empty() {
             return x;
@@ -2246,6 +2249,14 @@ impl<'m> Cx<'m> {
     /// The statement; a value outside its type's valid ranges fails with
     /// OutOfRange.
     fn write_stmt(&self, vt: &VType, x: &str, f: &str, r: Ref<'_>) -> String {
+        if vt.single {
+            // Rounded to single precision first, and checked and written
+            // so.
+            let x = single(Lang::Rust, x, f);
+            let check = self.value_check(vt, "single", f, true);
+            let stmt = self.write_value_stmt(vt, "single", f, r);
+            return format!("{{ let single = {x}; {check} {stmt} }}");
+        }
         let stmt = self.write_value_stmt(vt, x, f, r);
         let check = self.value_check(vt, x, f, true);
         if check.is_empty() {
@@ -6904,9 +6915,24 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
             .collect();
+        let arm = c.choice.as_ref().filter(|a| a.checked);
+        let arm = arm.filter(|_| refuses_excluded(cx.m));
+        if let Some(a) = arm.filter(|a| a.index == 0) {
+            // The alternatives taken, for the check after the last.
+            self.e.line(
+                &format!("let mut {} = [false; {}];", a.taken(), a.count),
+                at.depth,
+            );
+        }
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
+        }
+        if let Some(a) = arm {
+            self.e.line(
+                &format!("{}[{}] = true;", a.taken(), a.index),
+                at.depth + 1,
+            );
         }
         if let Some(o) = o {
             self.e.line(
@@ -6953,6 +6979,46 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         if let Some(o) = o.filter(|o| o.last) {
             self.e
                 .line(&format!("w.seek({}, 0, {w})?;", o.far), at.depth);
+        }
+        let check =
+            c.choice.as_ref().and_then(|a| Some((a, a.check.as_ref()?)));
+        if let Some((a, k)) = check.filter(|_| refuses_excluded(cx.m)) {
+            // A value given that the group leaves out (undefined 97).
+            let (taken, why) = (a.taken(), a.why());
+            self.e.line(
+                &format!(
+                    "let {why} = {taken}.iter().position(|&t| t)\
+                     .unwrap_or({});",
+                    a.count
+                ),
+                at.depth,
+            );
+            self.e.line(&format!("let {why} = ["), at.depth);
+            for r in &k.reasons {
+                self.e.line(&format!("{},", rstr(r)), at.depth + 1);
+            }
+            self.e.line(&format!("][{why}];"), at.depth);
+            for (lc, holding) in &k.values {
+                let x = written_place(cx, n, lc, names, &self.copied);
+                let t: Vec<String> =
+                    holding.iter().map(|h| format!("{taken}[{h}]")).collect();
+                let t = if t.len() == 1 {
+                    format!("!{}", t[0])
+                } else {
+                    format!("!({})", t.join(" || "))
+                };
+                self.e
+                    .line(&format!("if {x}.is_some() && {t} {{"), at.depth);
+                self.e.line(
+                    &format!(
+                        "return Err(PacketError::Excluded {{ field: {}, \
+                         condition: {why} }});",
+                        rstr(&cx.local(lc).name)
+                    ),
+                    at.depth + 1,
+                );
+                self.e.line("}", at.depth);
+            }
         }
     }
 

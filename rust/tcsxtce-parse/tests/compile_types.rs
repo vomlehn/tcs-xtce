@@ -2416,3 +2416,40 @@ fn calendar_units_rejects_days_months_and_years() {
         "{got}"
     );
 }
+
+/// The integer encodings' other spellings, which the Green Book or the
+/// XTCE specification's text give and the XTCE 1.3 schema refuses, are
+/// refused, saying where each comes from and what the schema calls it
+/// (contradictory 47): refusal is the only choice, as reading one would
+/// accept a document every XTCE schema refuses.
+#[test]
+fn integer_encoding_spellings_the_schema_refuses_say_where_from() {
+    for (spelling, from, schema) in [
+        (
+            "signedMagnitude",
+            "Tables 4-6 and 4-15",
+            "\"signMagnitude\"",
+        ),
+        ("signed", "Table 4-18", "\"twosComplement\""),
+        ("twosCompliment", "XTCE 1.1 schema", "\"twosComplement\""),
+        ("onesCompliment", "XTCE 1.1 schema", "\"onesComplement\""),
+    ] {
+        let text = xtce::typed(
+            &format!(
+                r#"<IntegerParameterType name="I" signed="true">
+                <IntegerDataEncoding sizeInBits="8" encoding="{spelling}"/>
+                </IntegerParameterType>"#
+            ),
+            "I",
+        );
+        let resolve = Options::default().resolutions();
+        let got = match Document::read_at(text.as_bytes(), None, &resolve) {
+            Ok(_) => panic!("{spelling}: read, but the schema refuses it"),
+            Err(e) => e.to_string(),
+        };
+        assert!(got.contains(&format!("\"{spelling}\" is not one")), "{got}");
+        assert!(got.contains(from), "{got}");
+        assert!(got.contains(schema), "{got}");
+        assert!(got.contains("(contradictory 47 in xtce-issues)"), "{got}");
+    }
+}

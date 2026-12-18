@@ -120,6 +120,45 @@ fn the_generated_rust_lays_the_matches_over_one_another() {
 }
 
 #[test]
+fn the_generated_rust_refuses_a_value_left_out() {
+    // Id 5: Time1 alone is chosen, and its Seconds and Millis written. A
+    // value given for Time2's Seconds, a field of its own, or for Coarse,
+    // neither of them chosen, would be lost, which --resolve-open
+    // excluded-value:runtime-error, the default, refuses (undefined 97).
+    let data = unhex("00010500000010000209");
+    let (h, _) = Housekeeping::decode_prefix(&data).unwrap();
+    assert_eq!(h.to_bytes().unwrap(), data);
+    let bad = Housekeeping {
+        seconds2: Some(16),
+        ..h.clone()
+    };
+    let got = bad.to_bytes().unwrap_err();
+    assert_eq!(got.kind(), "Excluded");
+    assert_eq!(
+        got.names(),
+        (
+            "Seconds",
+            "container /Overlay/Time1, derived from abstract container \
+             /Overlay/SecondaryHeader, was chosen instead of the one \
+             holding it, as its restriction criteria /Overlay/Id < 100 \
+             hold"
+        )
+    );
+    let bad = Housekeeping {
+        coarse_seconds: Some(16),
+        ..h.clone()
+    };
+    assert_eq!(bad.to_bytes().unwrap_err().names().0, "CoarseSeconds");
+    // With no secondary header, none is chosen: the include condition
+    // around them refuses it first.
+    let bad = Housekeeping {
+        sec_hdr_flag: 0,
+        ..h
+    };
+    assert_eq!(bad.to_bytes().unwrap_err().kind(), "Excluded");
+}
+
+#[test]
 fn the_time_stamps_are_not_packets() {
     // Time1, Time2 and Coarse are reached only as candidates of
     // SecondaryHeader, so the generators and the run-time codec read the
@@ -219,6 +258,14 @@ try:
     p.to_bytes()
 except pk.PacketError as e:
     print("error", e.kind)
+# Id 60: Time2 isn't chosen, and a value given for its Seconds would be
+# lost (undefined 97).
+p.coarse_seconds = 16
+p.seconds2 = 16
+try:
+    p.to_bytes()
+except pk.PacketError as e:
+    print("error", e.kind, e.what[0], "Time1, derived" in str(e))
 "#
     );
     let code = python::emit(&generated(FLAGS), "dynamic-overlay.xtce");
@@ -228,7 +275,12 @@ except pk.PacketError as e:
     let got: Vec<&str> = out.lines().collect();
     assert_eq!(
         got,
-        ["Middle 10 16 2 16 7 None", MIDDLE, "error BadOverlay"]
+        [
+            "Middle 10 16 2 16 7 None",
+            MIDDLE,
+            "error BadOverlay",
+            "error Excluded Seconds True"
+        ]
     );
 }
 
@@ -237,6 +289,8 @@ fn the_generated_c_compiles() {
     let code = c::emit(&generated(FLAGS), "dynamic-overlay.xtce", None);
     let code = code.unwrap();
     assert!(code.contains("xtce_pk_write_overlay_open"));
+    // A value given for a container not chosen is refused (undefined 97).
+    assert!(code.contains("XTCE_PK_EXCLUDED, \"Seconds\""), "{code}");
     if have_cc() {
         assert_compiles(&code, &["c", "c++"]);
     }

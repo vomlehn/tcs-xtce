@@ -858,6 +858,41 @@ pub fn refuses_overflow(mission: &Mission, e: &FloatEnc) -> bool {
         && !resolved(mission, "float-overflow:ieee-overflow")
 }
 
+/// Gives the expression holding a float value at single precision, as
+/// `--resolve-open float-type-size:type-size` reads a written sizeInBits
+/// of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE 754 value, ties
+/// to even, through the runtime, and refused with OutOfRange if it is
+/// finite and beyond that format's range. The C runtime's functions give
+/// a status, so C writes statements instead (see `c.rs`).
+///
+/// # Arguments
+///
+/// * `lang` - Rust or Python.
+/// * `x`    - The expression for the value, a double.
+/// * `f`    - The field's name, as a string literal, for errors.
+///
+/// # Returns
+///
+/// The expression, the rounded value; in Rust it returns the error from
+/// the function it is in.
+///
+/// # Panics
+///
+/// For C.
+pub fn single(lang: Lang, x: &str, f: &str) -> String {
+    match lang {
+        Lang::Rust => format!(
+            "pk::float_from_raw(pk::float_to_raw(pk::float_fit({x}, 32, \
+             {f})?, 32), 32)"
+        ),
+        Lang::Python => format!(
+            "pk.float_from_raw(pk.float_to_raw(pk.float_fit({x}, 32, {f}), \
+             32), 32)"
+        ),
+        Lang::C => unreachable!("C rounds a value with statements"),
+    }
+}
+
 /// Says whether `--resolve-open` chose a resolution of an issue other
 /// than its default, for the mission.
 ///

@@ -984,7 +984,9 @@ pub fn xtce_pk_ti_encode(
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_INVALID_VALUE` for a DEC reserved operand.
+/// 0, `XTCE_PK_INVALID_VALUE` for a DEC reserved operand, or
+/// `XTCE_PK_OUT_OF_RANGE` for a finite 80- or 128-bit IEEE value beyond a
+/// double's range.
 #[ffi_export]
 pub fn xtce_pk_float_decode(
     fmt: c_int,

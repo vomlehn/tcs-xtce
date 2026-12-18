@@ -1099,8 +1099,12 @@ fn resolved(ix: &Index) -> Vec<(Loc, Option<String>, Loc)> {
 }
 
 /// The reference written again to name a definition from where it is: by
-/// its name alone if that finds it, or else by its path from the root, an
-/// absolute reference staying absolute; any member part is kept.
+/// its name alone if that finds it, an absolute reference staying
+/// absolute; or else by an absolute path, as `absolute-path:root-named`
+/// and then as `root-implied` write it, whichever the readings find it
+/// by; or else by a path relative to the reference's SpaceSystem, which
+/// every reading of where an absolute path starts finds alike
+/// (undefined 101); any member part is kept.
 ///
 /// # Arguments
 ///
@@ -1115,16 +1119,42 @@ fn rewrite(ix: &Index, r: &Ref, def: usize) -> Option<String> {
     let base = base_of(&r.text, r.kind);
     let rest = &r.text[base.len()..];
     let key = &ix.defs[def].key;
-    let abs = format!("/{}", key.join("/"));
     let mut tries = Vec::new();
     if !r.text.trim_start().starts_with('/') {
         tries.push(key.last()?.clone());
     }
-    tries.push(abs);
+    tries.push(format!("/{}", key.join("/")));
+    if r.space.first() == key.first() {
+        tries.push(format!("/{}", key[1..].join("/")));
+    }
+    tries.push(relative(&r.space, key));
     tries
         .into_iter()
         .map(|t| format!("{t}{rest}"))
         .find(|t| ix.resolve(t, &r.space, r.kind) == Some(def))
+}
+
+/// Writes the path from a SpaceSystem to an item: `..` for each step up
+/// to the SpaceSystem the two share, then the names down from it, with
+/// `./` first where there is no step up.
+///
+/// # Arguments
+///
+/// * `from` - The key of the SpaceSystem the path is written in.
+/// * `to`   - The key of the item.
+///
+/// # Returns
+///
+/// The path.
+fn relative(from: &[String], to: &[String]) -> String {
+    let parent = &to[..to.len().saturating_sub(1)];
+    let shared = from.iter().zip(parent).take_while(|(a, b)| a == b).count();
+    let mut steps: Vec<&str> = vec![".."; from.len() - shared];
+    if steps.is_empty() {
+        steps.push(".");
+    }
+    steps.extend(to[shared..].iter().map(String::as_str));
+    steps.join("/")
 }
 
 /// Makes the change that moves rows to a place in the same document or
@@ -1340,6 +1370,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut s = Session::new();
         s.state_dir = Some(dir.path().join("state"));
+        // Their absolute paths start with a root's name (undefined 101).
+        s.set_resolutions(
+            tcsxtce_parse::resolve::Resolutions::parse([
+                "absolute-path:root-named",
+            ])
+            .unwrap(),
+        );
         for f in files {
             let from = format!("{}/../{f}", env!("CARGO_MANIFEST_DIR"));
             let to = dir
@@ -1581,6 +1618,18 @@ mod tests {
         assert!(s.docs[0].doc.write().contains("name=\"uint16\""));
     }
 
+    /// A path from a SpaceSystem climbs to the one it shares with the
+    /// item, then goes down.
+    #[test]
+    fn a_relative_path_climbs_to_the_shared_space_system() {
+        let k = |names: &[&str]| -> Vec<String> {
+            names.iter().map(|n| n.to_string()).collect()
+        };
+        assert_eq!(relative(&k(&["S", "In"]), &k(&["S", "d"])), "../d");
+        assert_eq!(relative(&k(&["S"]), &k(&["S", "In", "c"])), "./In/c");
+        assert_eq!(relative(&k(&["P"]), &k(&["R", "u"])), "../R/u");
+    }
+
     #[test]
     fn a_move_into_a_nested_space_system_keeps_references_whole() {
         let text = "<?xml version=\"1.0\"?>\n\
@@ -1609,10 +1658,13 @@ mod tests {
         assert_eq!((m.rewritten, m.unkept), (1, 0));
         s.apply(m.changes, "move").unwrap();
         assert!(s.problems(0).is_empty(), "{:?}", s.problems(0));
+        // Under the default readings an absolute path is refused, so the
+        // reference is written as a path relative to its SpaceSystem,
+        // which every reading finds alike (undefined 101).
         assert!(s.docs[0]
             .doc
             .write()
-            .contains("parameterTypeRef=\"/S/In/b\""));
+            .contains("parameterTypeRef=\"./In/b\""));
         // Not into itself.
         let doc = &s.docs[0].doc;
         let space = find(doc, "SpaceSystem", Some("In"));
@@ -1647,8 +1699,10 @@ mod tests {
         // r names d in the SpaceSystem enclosing its own, which only
         // name-scope:upward reads (contradictory 29).
         s.set_resolutions(
-            tcsxtce_parse::resolve::Resolutions::parse(["name-scope:upward"])
-                .unwrap(),
+            tcsxtce_parse::resolve::Resolutions::parse([
+                "name-scope:upward,absolute-path:root-named",
+            ])
+            .unwrap(),
         );
         for (name, text) in [("a.xtce", &a), ("b.xtce", &b)] {
             let path = dir.path().join(name);

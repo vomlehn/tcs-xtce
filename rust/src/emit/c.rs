@@ -3039,7 +3039,38 @@ impl<'m> CEmitter<'m> {
         } else {
             self.read_bytes(vt, dst, f, depth, r);
         }
+        if vt.single {
+            self.single(dst, "r->err", f, depth);
+        }
         self.refuse(vt, dst, "r->err", f, false, depth);
+    }
+
+    /// Writes the statements holding a float value at single precision, as
+    /// `--resolve-open float-type-size:type-size` reads a written
+    /// sizeInBits of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE
+    /// 754 value, ties to even, and refused with OutOfRange if it is finite
+    /// and beyond that format's range (see `common::single`).
+    ///
+    /// # Arguments
+    ///
+    /// * `x`     - The value, a double lvalue, rounded in place.
+    /// * `err`   - The expression for where the error goes.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn single(&mut self, x: &str, err: &str, f: &str, depth: usize) {
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_float_fit({x}, 32, {f}, {err}, &{x}));"
+            ),
+            depth,
+        );
+        self.line(
+            &format!(
+                "{x} = xtce_pk_float_from_raw(xtce_pk_float_to_raw({x}, 32), \
+                 32);"
+            ),
+            depth,
+        );
     }
 
     /// Writes the statement refusing a value its type doesn't allow, as
@@ -4136,6 +4167,41 @@ impl<'m> CEmitter<'m> {
     ///             count.
     /// * `fixed` - The value when `x` is its literal, else `None`.
     fn write_value(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+        fixed: Option<&Lit>,
+    ) {
+        if vt.single {
+            // Rounded to single precision first, and checked and written
+            // so.
+            self.line("{", depth);
+            self.line(&format!("double single = {x};"), depth + 1);
+            self.single("single", "w->err", f, depth + 1);
+            self.write_held(vt, "single", f, depth + 1, r, fixed);
+            self.line("}", depth);
+            return;
+        }
+        self.write_held(vt, x, f, depth, r, fixed);
+    }
+
+    /// Writes `write_value`'s statements, for a value already held as its
+    /// type holds it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value: a field access, a local,
+    ///             or the literal of `fixed`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    /// * `fixed` - The value when `x` is its literal, else `None`.
+    fn write_held(
         &mut self,
         vt: &VType,
         x: &str,
@@ -9987,9 +10053,24 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 .line(&format!("uint8_t {}[{}];", o.saved, o.bytes), at.depth);
         }
         let cond = alternative_cond(a, cx.terms(c.criteria, &place));
+        let arm = c.choice.as_ref().filter(|a| a.checked);
+        let arm = arm.filter(|_| refuses_excluded(cx.m));
+        if let Some(a) = arm.filter(|a| a.index == 0) {
+            // The alternatives taken, for the check after the last.
+            self.e.line(
+                &format!("bool {}[{}] = {{false}};", a.taken(), a.count),
+                at.depth,
+            );
+        }
         self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
+        }
+        if let Some(a) = arm {
+            self.e.line(
+                &format!("{}[{}] = true;", a.taken(), a.index),
+                at.depth + 1,
+            );
         }
         if let Some(o) = o {
             let w = cs(at.where_);
@@ -10045,6 +10126,45 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 ),
                 at.depth,
             );
+        }
+        let check =
+            c.choice.as_ref().and_then(|a| Some((a, a.check.as_ref()?)));
+        if let Some((a, k)) = check.filter(|_| refuses_excluded(cx.m)) {
+            // A value given that the group leaves out (undefined 97): why,
+            // by the first alternative taken, the last for none.
+            let (taken, why, d) = (a.taken(), a.why(), at.depth);
+            self.e.line(
+                &format!("static const char *const {why}_text[] = {{"),
+                d,
+            );
+            for r in &k.reasons {
+                self.e.line(&format!("{},", cs(r)), d + 1);
+            }
+            self.e.line("};", d);
+            let n = a.count;
+            self.e
+                .line(&format!("const char *{why} = {why}_text[{n}];"), d);
+            self.e.line(
+                &format!("for (size_t {why}_k = {n}; {why}_k-- > 0;)"),
+                d,
+            );
+            self.e.line(&format!("if ({taken}[{why}_k])"), d + 1);
+            self.e.line(&format!("{why} = {why}_text[{why}_k];"), d + 2);
+            for (lc, holding) in &k.values {
+                let acc = cx.place(self.n, lc, &self.names);
+                let p = acc.present.as_ref().expect("an optional field's flag");
+                let t: Vec<String> =
+                    holding.iter().map(|h| format!("!{taken}[{h}]")).collect();
+                self.e.line(&format!("if ({p} && {})", t.join(" && ")), d);
+                self.e.line(
+                    &format!(
+                        "return xtce_pk_fail(w->err, XTCE_PK_EXCLUDED, {}, \
+                         {why});",
+                        cs(&cx.local(lc).name)
+                    ),
+                    d + 1,
+                );
+            }
         }
     }
 
