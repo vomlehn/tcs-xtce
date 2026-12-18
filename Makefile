@@ -263,6 +263,7 @@ TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 # test generates its Python itself.
 SB       := tests/mission/segment-bits.xtce
 SB_TOOL  := $(TCS_XTCE) $(SB) --source-name $(SB)
+SB_RES   := container-segment-bits
 SB_GEN   := rust/tests/mission/segment_bits_first.rs \
             rust/tests/mission/segment_bits_last.rs \
             cpp/tests/mission/segment_bits_first.h \
@@ -444,10 +445,10 @@ $(TW_GEN) &: $(TW) $(TCS_XTCE)
 
 $(SB_GEN) &: $(SB) $(TCS_XTCE)
 	for end in first last; do \
-		$(SB_TOOL) rust/tests/mission/segment_bits_$$end.rs --lang rust \
-			--resolve-open container-segment-bits:$$end-bits && \
+		$(SB_TOOL) rust/tests/mission/segment_bits_$$end.rs \
+			--lang rust --resolve-open $(SB_RES):$$end-bits && \
 		$(SB_TOOL) cpp/tests/mission/segment_bits_$$end.h --lang c \
-			--resolve-open container-segment-bits:$$end-bits || \
+			--resolve-open $(SB_RES):$$end-bits || \
 		exit 1; \
 	done
 	@touch $(SB_GEN)

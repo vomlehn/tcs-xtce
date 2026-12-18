@@ -166,12 +166,12 @@ fn the_run_time_codec_lays_out_the_short_segment() {
 #[test]
 fn reject_refuses_segments_with_more_bits_than_the_container() {
     let r = Resolutions::parse(["container-segment-bits:reject"]).unwrap();
-    let got = dynxtce::Mission::read_from_with(
+    let got = match dynxtce::Mission::read_from_with(
         [("segment-bits.xtce", doc().as_bytes())],
         &r,
-    )
-    .err()
-    .expect("refused")
-    .to_string();
+    ) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("read, but container-segment-bits:reject refuses it"),
+    };
     assert!(got.contains("container-segment-bits:reject"), "{got}");
 }
