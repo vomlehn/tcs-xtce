@@ -638,6 +638,22 @@ fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
 }
 
 #[test]
+fn a_check_narrower_than_its_field_needs_zeros_above_it() {
+    // check-size:low-bits: PadSum's low byte is the sum8 of PadA and
+    // PadB, 0xF0 + 0x20 = 0x110, its high byte zero, which decoding needs.
+    let p = Padded {
+        pad_a: 0xf0,
+        pad_b: 0x20,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0xf0, 0x20, 0, 0x10]);
+    assert_eq!(Padded::decode(&[0xf0, 0x20, 0, 0x10]).unwrap(), p);
+    assert!(matches!(
+        Padded::decode(&[0xf0, 0x20, 1, 0x10]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
 fn a_base_size_is_shared_with_derived_packets() {
     // inherited-size:shared: Hdr's 32 bits size its own packet and Kid's.
     let hdr = Hdr { hdr_i: 2 };

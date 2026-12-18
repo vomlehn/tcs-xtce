@@ -746,6 +746,25 @@ static void cut_check(void) {
 	      == XTCE_PK_BAD_CHECKSUM);
 }
 
+/** Checks a checksum field wider than its check, which
+ * check-size:low-bits holds the sum8 of PadA and PadB in, 0xF0 + 0x20 is
+ * 0x110, with zeros above, which decoding needs. */
+static void padded_check(void) {
+	static uint8_t buf[asg_Padded_MAX_BYTES];
+	const uint8_t want[] = {0xf0, 0x20, 0, 0x10};
+	const uint8_t bad[] = {0xf0, 0x20, 1, 0x10};
+	asg_Padded p = {.pad_a = 0xf0, .pad_b = 0x20}, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	CHECK(asg_Padded_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_Padded_decode(&back, want, sizeof want, &err) == XTCE_PK_OK);
+	CHECK(back.pad_a == 0xf0 && back.pad_b == 0x20);
+	CHECK(asg_Padded_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
 /** Checks an indirect entry chosen by a boolean, whose strings name
  * PickTemp and PickVolt, as indirect-boolean:string reads them. */
 static void boolean_pick(void) {
@@ -1547,6 +1566,7 @@ int main(void) {
 	yamcs_group();
 	raw_check();
 	cut_check();
+	padded_check();
 	boolean_pick();
 	absent_compare();
 	whole_compare();

@@ -6767,7 +6767,13 @@ or smaller than its value as unsupported (<tt class="docutils literal"><span cla
 bits in the field: a smaller value with zeros above it, and a larger
 one cut to the field's size, as CRC tools hold a truncated CRC, and
 a decoded field is checked against those bits of the value computed.
-It is tcs-xtce's own reading. <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
+It is tcs-xtce's own reading. Decoding a field larger than its value
+needs the field's bits above the value to be zero, as encoding writes
+them (<tt class="docutils literal"><span class="pre">zero-above</span></tt> behaviour): a field with any of them set fails
+with <tt class="docutils literal">BadChecksum</tt>, as one whose low bits differ from the value
+does. Checking the low bits alone, leaving those above free, isn't
+offered, as no document needs it: a protocol that packs other data
+above a check would give that data a field of its own. <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give tcs-xtce 0's behaviour exactly: <tt class="docutils literal"><span class="pre">low-bits</span></tt>
 for a smaller value, and a refusal, as unsupported, of a larger one,
 as tcs-xtce 0 refused it; <tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt> takes it.</p>
@@ -10287,8 +10293,8 @@ refused as unsupported (<a class="reference external" href="xtce-issues.html#und
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
 <td>The field holds the value's low bits: a smaller value with zeros
-above it, a larger one cut to the field's size, as CRC tools hold
-a truncated CRC. It was the default before 1.0, for a smaller
+above it, which decoding needs to be zero, a larger one cut to the
+field's size, as CRC tools hold a truncated CRC. It was the default before 1.0, for a smaller
 value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it for a smaller value, and refuses a
 larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.</td>
 </tr>

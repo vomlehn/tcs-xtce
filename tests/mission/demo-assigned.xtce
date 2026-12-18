@@ -68,7 +68,10 @@
      Makefile) takes in its raw bits. Cut's checksum field CutSum is a
      byte holding the low 8 bits of the sum16 of CutA and CutB, as the
      resolution check-size:low-bits (also in the Makefile) cuts a check
-     wider than its field. Picked's IndirectParameterRefEntry
+     wider than its field. Padded's checksum field PadSum is 16 bits
+     holding the sum8 of PadA and PadB in its low 8 bits, zeros above,
+     which check-size:low-bits needs to be zero on decoding. Picked's
+     IndirectParameterRefEntry
      is chosen by the boolean PickSel, whose oneStringValue and
      zeroStringValue name PickTemp and PickVolt, as the resolution
      indirect-boolean:string reads them. Absent includes AbsLow when
@@ -268,6 +271,9 @@
       <Parameter name="CutA" parameterTypeRef="U8"/>
       <Parameter name="CutB" parameterTypeRef="U8"/>
       <Parameter name="CutSum" parameterTypeRef="U8"/>
+      <Parameter name="PadA" parameterTypeRef="U8"/>
+      <Parameter name="PadB" parameterTypeRef="U8"/>
+      <Parameter name="PadSum" parameterTypeRef="U16"/>
       <Parameter name="PickSel" parameterTypeRef="Pick"/>
       <Parameter name="PickTemp" parameterTypeRef="U8"/>
       <Parameter name="PickVolt" parameterTypeRef="U16"/>
@@ -364,6 +370,18 @@
           <ParameterRefEntry parameterRef="CutA"/>
           <ParameterRefEntry parameterRef="CutB"/>
           <ParameterRefEntry parameterRef="CutSum"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Padded">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="PadSum"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PadA"/>
+          <ParameterRefEntry parameterRef="PadB"/>
+          <ParameterRefEntry parameterRef="PadSum"/>
         </EntryList>
       </SequenceContainer>
       <SequenceContainer name="Picked">

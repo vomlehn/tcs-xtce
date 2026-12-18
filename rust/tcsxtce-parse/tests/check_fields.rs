@@ -383,6 +383,33 @@ fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
     assert!(got.contains("check-size:tcsxtce-0 rejects it"), "{got}");
 }
 
+#[test]
+fn a_check_narrower_than_its_field_needs_zeros_above_it() {
+    // Undefined 26: check-size:low-bits holds a sum8 in the low 8 bits of
+    // a 16-bit field, zeros above, and decoding needs those bits zero
+    // (zero-above): only the low bits compared would take 01 10 too.
+    let text = wide_sum().replace(
+        r#"<Checksum name="sum16" parameterRef="K"/>"#,
+        r#"<Checksum name="sum8" parameterRef="K"/>"#,
+    );
+    let text = text.replace(
+        r#"<Parameter name="K" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="K" parameterTypeRef="U16"/>"#,
+    );
+    let text = text.replace(
+        "</ParameterTypeSet>",
+        r#"<IntegerParameterType name="U16" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+        </ParameterTypeSet>"#,
+    );
+    let m = run_time(&text, &[xtce::TCSXTCE_0, "check-size:low-bits"]);
+    // 0xF0 + 0x20 is 0x110: its low 8 bits, 0x10, with zeros above.
+    let p = [0xF0, 0x20, 0x00, 0x10];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x01, 0x10])));
+    assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x00, 0x11])));
+}
+
 /// A mission whose packet P holds A, a checksum field S and B, in the
 /// order given, with a sum8 over P.
 ///
