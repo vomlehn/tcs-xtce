@@ -354,7 +354,13 @@ pub(crate) fn decode<'s>(
         &space.vals,
         &mut space.bufs,
     )
-    .map_err(|error| RunError::Packet(interp::CodecError { error, field }))?;
+    .map_err(|error| {
+        RunError::Packet(interp::CodecError {
+            error,
+            field,
+            detail: interp::NO_DETAIL,
+        })
+    })?;
     let used = r.position().div_ceil(8);
     let mut i = 0;
     walk(vt, &space.val, &mut |t, x| {
@@ -383,6 +389,7 @@ pub(crate) fn wrong_count(field: u32) -> RunError {
     RunError::Packet(interp::CodecError {
         error: PacketError::BadSize { field: "" },
         field,
+        detail: interp::NO_DETAIL,
     })
 }
 

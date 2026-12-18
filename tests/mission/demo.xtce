@@ -469,7 +469,7 @@
       <FloatParameterType name="Half">
         <FloatDataEncoding sizeInBits="16" encoding="IEEE754"/>
       </FloatParameterType>
-      <FloatParameterType name="Extended" sizeInBits="64">
+      <FloatParameterType name="Extended" sizeInBits="128">
         <FloatDataEncoding sizeInBits="80"/>
       </FloatParameterType>
       <FloatParameterType name="Quad" sizeInBits="128">
@@ -2087,6 +2087,10 @@
       <Parameter name="OrdWord" parameterTypeRef="U16"/>
       <Parameter name="OrdCount" parameterTypeRef="RepCountType"/>
       <Parameter name="OrdRaw" parameterTypeRef="U16"/>
+      <Parameter name="HalfA" parameterTypeRef="U8"/>
+      <Parameter name="HalfW" parameterTypeRef="U16"/>
+      <Parameter name="HalfB" parameterTypeRef="U8"/>
+      <Parameter name="HalfMid" parameterTypeRef="U8"/>
       <Parameter name="LsbHead" parameterTypeRef="LsbNibType"/>
       <Parameter name="LsbName" parameterTypeRef="LsbNameType"/>
       <Parameter name="LsbTagged" parameterTypeRef="LsbTaggedType"/>
@@ -3235,8 +3239,9 @@
         </BaseContainer>
       </SequenceContainer>
       <!-- Repeated segments: four 8-bit ones in a row are RepWord's 32
-           bits, assembled; a count from RepCount, or an Offset between
-           repeats, leaves the segments raw. -->
+           bits, assembled; a count from RepCount leaves the segments
+           raw; two 8-bit ones with 4 bits between them make up the
+           16-bit Section, put back together. -->
       <SequenceContainer name="Repeated">
         <EntryList>
           <ParameterRefEntry parameterRef="RepCount"/>
@@ -3945,6 +3950,33 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="665"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A container of 32 bits, which Reassembled holds in two
+           segments. -->
+      <SequenceContainer name="Halves">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HalfA"/>
+          <ParameterRefEntry parameterRef="HalfW"/>
+          <ParameterRefEntry parameterRef="HalfB"/>
+        </EntryList>
+      </SequenceContainer>
+      <!-- Halves put back together: the segment with order 1 holds its
+           first 20 bits, HalfA and the top 12 bits of HalfW, and comes
+           after the one with order 2, which holds HalfW's low 4 bits and
+           HalfB, and after HalfMid. -->
+      <SequenceContainer name="Reassembled">
+        <EntryList>
+          <ContainerSegmentRefEntry containerRef="Halves" sizeInBits="12"
+                                    order="2"/>
+          <ParameterRefEntry parameterRef="HalfMid"/>
+          <ContainerSegmentRefEntry containerRef="Halves" sizeInBits="20"
+                                    order="1"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="672"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

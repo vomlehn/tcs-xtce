@@ -100,10 +100,12 @@ pub enum PacketError {
     /// run-time codec decodes, in the values of a parameter they both
     /// hold.
     BadOverlay { container: &'static str },
-    /// When encoding, `field` has a value, but an include condition,
-    /// `condition`, doesn't hold, so the entry holding it is left out of
-    /// the packet and its value would be lost, under `--resolve-open
-    /// excluded-value:runtime-error` (undefined 97).
+    /// When encoding, `field` has a value, but it is left out of the
+    /// packet, and its value would be lost, under `--resolve-open
+    /// excluded-value:runtime-error`: `condition` says why, as an
+    /// include condition that doesn't hold, the choice an
+    /// IndirectParameterRefEntry made, or the container derived from an
+    /// included abstract one that was chosen instead (undefined 97).
     Excluded {
         field: &'static str,
         condition: &'static str,
@@ -176,8 +178,8 @@ impl PacketError {
     ///
     /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
     /// * `first`  - The field, container or algorithm it is about.
-    /// * `second` - The criterion of a `Mismatch`, or the condition of an
-    ///              `Excluded`; ignored by the others.
+    /// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
+    ///              field is left out; ignored by the others.
     ///
     /// # Returns
     ///
@@ -228,8 +230,8 @@ impl PacketError {
     /// # Returns
     ///
     /// The field, container or algorithm the error is about, and the
-    /// criterion of a `Mismatch` or the condition of an `Excluded` (empty
-    /// for every other error).
+    /// criterion of a `Mismatch` or why an `Excluded`'s field is left out
+    /// (empty for every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
@@ -268,8 +270,8 @@ impl PacketError {
 ///
 /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`  - The field, container or algorithm it is about.
-/// * `second` - The criterion of a `Mismatch`, or the condition of an
-///              `Excluded`; ignored by the others.
+/// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
+///              field is left out; ignored by the others.
 /// * `f`      - Where the message is written.
 ///
 /// # Returns
@@ -304,11 +306,10 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "Mismatch" => write!(f, "{n} requires {second}"),
         "Excluded" => write!(
             f,
-            "{n} has a value, but its entry is left out of the packet, as \
-             its include condition {second} doesn't hold, so the value \
-             would be lost: give it no value, or make the condition hold; \
-             --resolve-open excluded-value:ignore drops such a value \
-             instead"
+            "{n} has a value, but it is left out of the packet, as \
+             {second}, so the value would be lost: give it no value, or see \
+             that it is included; --resolve-open excluded-value:ignore \
+             drops such a value instead"
         ),
         "OutOfRange" => write!(
             f,
@@ -4259,7 +4260,11 @@ pub fn ti_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
 ///
 /// # Errors
 ///
-/// `InvalidValue` for a DEC reserved operand.
+/// `InvalidValue` for a DEC reserved operand; `OutOfRange` for a finite
+/// value of an IEEE format wider than a double (80 or 128 bits) beyond a
+/// double's range, which a double would hold as an infinity: tcs-xtce
+/// holds every float in a double, a limitation of its own. An infinity
+/// or NaN in the field is decoded as it is.
 pub fn float_decode(
     fmt: FloatFormat,
     bits: u32,
@@ -4267,7 +4272,16 @@ pub fn float_decode(
     field: &'static str,
 ) -> Result<f64> {
     Ok(match fmt {
-        FloatFormat::Ieee => ieee_decode(raw, bits),
+        FloatFormat::Ieee => {
+            let x = ieee_decode(raw, bits);
+            let (ebits, fbits, _) = ieee_params(bits);
+            let special =
+                (raw >> fbits) & ((1 << ebits) - 1) == (1 << ebits) - 1;
+            if x.is_infinite() && !special {
+                return Err(PacketError::OutOfRange { field });
+            }
+            x
+        }
         FloatFormat::Mil1750a => mil1750a_decode(raw, bits),
         FloatFormat::Dec => return dec_decode(raw, bits, field),
         FloatFormat::Ibm => ibm_decode(raw, bits),
@@ -8882,6 +8896,29 @@ mod tests {
                 let raw = float_encode(Ieee, bits, x, "f").unwrap();
                 assert_eq!(float_decode(Ieee, bits, raw, "f"), Ok(x));
             }
+        }
+        // A finite value beyond a double's range, 2 to the 1024th, is
+        // refused rather than held as an infinity; an infinity or NaN in
+        // the field is decoded as it is.
+        let big80 = (0x3fffu128 + 1024) << 64 | 1 << 63;
+        let big128 = (0x3fffu128 + 1024) << 112;
+        for (bits, raw) in [(80, big80), (128, big128)] {
+            assert_eq!(
+                float_decode(Ieee, bits, raw, "f"),
+                Err(PacketError::OutOfRange { field: "f" })
+            );
+            let neg = raw | 1 << (bits - 1);
+            assert_eq!(
+                float_decode(Ieee, bits, neg, "f"),
+                Err(PacketError::OutOfRange { field: "f" })
+            );
+        }
+        let inf80 = 0x7fffu128 << 64 | 1 << 63;
+        let inf128 = 0x7fffu128 << 112;
+        for (bits, raw) in [(80, inf80), (128, inf128)] {
+            assert_eq!(float_decode(Ieee, bits, raw, "f"), Ok(f64::INFINITY));
+            let nan = float_decode(Ieee, bits, raw | 1, "f").unwrap();
+            assert!(nan.is_nan(), "{bits}");
         }
     }
 
