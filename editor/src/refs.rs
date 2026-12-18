@@ -386,6 +386,7 @@ impl Index {
             space,
             self.resolve.get("name-scope"),
             self.resolve.get("path-scope"),
+            self.resolve.get("absolute-path"),
             |key| self.by_key.get(&(kind, key.clone())).copied(),
         )
     }
@@ -560,12 +561,15 @@ mod tests {
     ///
     /// # Returns
     ///
-    /// The documents and their index.
+    /// The documents and their index, under the default readings but for
+    /// absolute paths, which start with a root's name, as
+    /// `absolute-path:root-named` reads them (undefined 101).
     fn index(texts: &[&str]) -> (Vec<Document>, Index) {
         let docs: Vec<Document> =
             texts.iter().map(|t| Document::parse(t).unwrap()).collect();
         let refs: Vec<&Document> = docs.iter().collect();
-        let ix = Index::of(&refs, &Resolutions::default());
+        let resolve = Resolutions::parse(["absolute-path:root-named"]).unwrap();
+        let ix = Index::of(&refs, &resolve);
         (docs, ix)
     }
 
@@ -629,6 +633,9 @@ mod tests {
     fn resolves_every_reference_the_parser_does() {
         // The parser builds these, so every reference in them names
         // something; the order is the one the example's Makefile gives.
+        // Their absolute paths start with a root's name, as the parser
+        // reads them under absolute-path:root-named (undefined 101).
+        let resolve = Resolutions::parse(["absolute-path:root-named"]).unwrap();
         for set in [
             &[
                 "examples/split-mission/dt.xtce",
@@ -647,7 +654,7 @@ mod tests {
                 })
                 .collect();
             let refs: Vec<&Document> = docs.iter().collect();
-            let ix = Index::of(&refs, &Resolutions::default());
+            let ix = Index::of(&refs, &resolve);
             assert!(!ix.refs.is_empty());
             for (d, name) in set.iter().enumerate() {
                 let p = ix.problems(d);
@@ -752,6 +759,39 @@ mod tests {
         assert_eq!(p.len(), 2, "{p:?}");
         assert!(p.iter().all(|p| p.severity == Severity::Warning), "{p:?}");
         assert!(p[0].message.contains("names no"), "{}", p[0].message);
+    }
+
+    /// An absolute path names what the parser finds under each reading of
+    /// absolute-path, and under reject, the default, is an error naming
+    /// the flag (undefined 101).
+    #[test]
+    fn absolute_paths_follow_absolute_path() {
+        let doc = Document::parse(
+            "<SpaceSystem name=\"S\"><TelemetryMetaData><ParameterTypeSet>\
+             <IntegerParameterType name=\"d\"/></ParameterTypeSet>\
+             <ParameterSet><Parameter name=\"a\" parameterTypeRef=\"/S/d\"/>\
+             </ParameterSet></TelemetryMetaData></SpaceSystem>",
+        )
+        .unwrap();
+        let index = |readings: &[&str]| {
+            let r = Resolutions::parse(readings.iter().copied()).unwrap();
+            Index::of(&[&doc], &r)
+        };
+        let ix = index(&["absolute-path:root-named"]);
+        assert_eq!(targets(&ix), [Some("S/d".to_string())]);
+        assert!(ix.problems(0).is_empty(), "{:?}", ix.problems(0));
+        let ix = index(&["absolute-path:root-implied"]);
+        assert_eq!(targets(&ix), [None]);
+        let ix = index(&[]);
+        assert_eq!(targets(&ix), [None]);
+        let p = ix.problems(0);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(p[0].severity, Severity::Error, "{p:?}");
+        assert!(
+            p[0].message.contains("--resolve-open absolute-path:reject"),
+            "{}",
+            p[0].message
+        );
     }
 
     /// The readings are kept apart: an issue's reading changes only the

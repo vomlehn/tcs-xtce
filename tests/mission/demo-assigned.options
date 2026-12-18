@@ -35,7 +35,7 @@
 --resolve-open command-calibrator:direct
 --resolve-open alarm-bounds:bound-in-alarm
 --resolve-open algorithm-names:share
---resolve-open argument-calibrated:as-parameter
+--resolve-open argument-calibrated:as-telemetry
 --resolve-open string-fixed-padding:keep-padding
 --resolve-open range-form:outside
 --resolve-open repeat-count:count-all

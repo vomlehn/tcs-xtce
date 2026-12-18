@@ -4084,6 +4084,10 @@ mod tests {
     use super::*;
     use slint::Model;
 
+    /// The reading the shipped missions' absolute paths need: their first
+    /// name is a root's (undefined 101).
+    const ROOT_NAMED: &str = "absolute-path:root-named";
+
     /// Copies shipped documents into a directory of their own and opens
     /// the editor on them, its windows drawn by Slint's testing backend.
     ///
@@ -4095,6 +4099,25 @@ mod tests {
     ///
     /// The editor, and the directory, which is removed when it is dropped.
     fn editor(files: &[&str]) -> (Shared, tempfile::TempDir) {
+        editor_reading(files, None)
+    }
+
+    /// Starts the editor on copies of documents, as [`editor`] does,
+    /// with `--resolve-open` values.
+    ///
+    /// # Arguments
+    ///
+    /// * `files`    - The documents' paths from the top of the repository.
+    /// * `readings` - The `--resolve-open` values, or `None` for none.
+    ///
+    /// # Returns
+    ///
+    /// The editor, and the directory, which is removed when it is
+    /// dropped.
+    fn editor_reading(
+        files: &[&str],
+        readings: Option<&str>,
+    ) -> (Shared, tempfile::TempDir) {
         i_slint_backend_testing::init_no_event_loop();
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Vec::new();
@@ -4110,6 +4133,7 @@ mod tests {
         // the person's.
         let opening = crate::cli::Opening {
             files: paths,
+            resolve_open: readings.map(|r| vec![r.to_string()]),
             ..Default::default()
         };
         let app = start(&opening, Some(dir.path().join("settings"))).unwrap();
@@ -4489,11 +4513,16 @@ mod tests {
 
     #[test]
     fn a_move_to_another_document_keeps_references_whole() {
-        let (app, _dir) = editor(&[
-            "examples/split-mission/dt.xtce",
-            "examples/split-mission/pus.xtce",
-            "examples/split-mission/rover.xtce",
-        ]);
+        // The mission's absolute paths start with a root's name
+        // (undefined 101).
+        let (app, _dir) = editor_reading(
+            &[
+                "examples/split-mission/dt.xtce",
+                "examples/split-mission/pus.xtce",
+                "examples/split-mission/rover.xtce",
+            ],
+            Some(ROOT_NAMED),
+        );
         let (dt, pus, rover) = (win(&app, 0), win(&app, 1), win(&app, 2));
         open_all(&app, 0);
         open_all(&app, 2);
@@ -4631,11 +4660,16 @@ mod tests {
 
     #[test]
     fn a_pasted_copy_keeps_its_references_naming_what_they_named() {
-        let (app, _dir) = editor(&[
-            "examples/split-mission/dt.xtce",
-            "examples/split-mission/pus.xtce",
-            "examples/split-mission/rover.xtce",
-        ]);
+        // The mission's absolute paths start with a root's name
+        // (undefined 101).
+        let (app, _dir) = editor_reading(
+            &[
+                "examples/split-mission/dt.xtce",
+                "examples/split-mission/pus.xtce",
+                "examples/split-mission/rover.xtce",
+            ],
+            Some(ROOT_NAMED),
+        );
         let (pus, rover) = (win(&app, 1), win(&app, 2));
         open_all(&app, 1);
         open_all(&app, 2);

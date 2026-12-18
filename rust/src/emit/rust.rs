@@ -38,12 +38,12 @@ use super::common::{
     num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
     pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
     refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
-    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    rounding, scaled_time, seek_call, single, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
+    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -1644,6 +1644,9 @@ impl<'m> Cx<'m> {
                 "{{ r.set_lsb(true); let v = {x}; r.set_lsb(false); v }}"
             );
         }
+        if vt.single {
+            x = single(Lang::Rust, &x, f);
+        }
         let check = self.value_check(vt, "v", f, false);
         if check.is_empty() {
             return x;
@@ -2246,6 +2249,14 @@ impl<'m> Cx<'m> {
     /// The statement; a value outside its type's valid ranges fails with
     /// OutOfRange.
     fn write_stmt(&self, vt: &VType, x: &str, f: &str, r: Ref<'_>) -> String {
+        if vt.single {
+            // Rounded to single precision first, and checked and written
+            // so.
+            let x = single(Lang::Rust, x, f);
+            let check = self.value_check(vt, "single", f, true);
+            let stmt = self.write_value_stmt(vt, "single", f, r);
+            return format!("{{ let single = {x}; {check} {stmt} }}");
+        }
         let stmt = self.write_value_stmt(vt, x, f, r);
         let check = self.value_check(vt, x, f, true);
         if check.is_empty() {
