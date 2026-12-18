@@ -84,13 +84,15 @@ class PacketError(ValueError):
     ``InvalidString``, ``TooLong``, ``Calibration``, ``NotInvertible``,
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
-    ``Ambiguous``, ``BadOverlay`` or ``Excluded``.  The messages are the
-    Rust runtime's, with ``{0}`` and ``{1}`` for the names in ``what``.
+    ``Ambiguous``, ``BadOverlay``, ``Excluded`` or ``Undecodable``.  The
+    messages are the Rust runtime's, with ``{0}`` and ``{1}`` for the names
+    in ``what``.
 
     Attributes:
         kind: The error's name.
         what: The names its message holds: a field, a container and a
-              criterion, or a field and why it is left out.
+              criterion, a field and why it is left out, or a container and
+              the include condition that can't be tested.
     """
 
     MESSAGES = _packet_messages()

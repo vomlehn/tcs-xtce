@@ -1178,6 +1178,14 @@ pub struct Compiler<'a> {
     /// forward-condition:reject` refuses it, which `decode-then-test`
     /// reads.
     pub restricting: bool,
+    /// While a command entry's IncludeCondition is compiled, the keys of
+    /// the arguments whose entries come after it in the same entry list,
+    /// each with, under `--resolve-open forward-condition:given-value`,
+    /// the Local its first such entry encodes, made ahead so that the
+    /// condition compares the value the program gives (contradictory
+    /// 79); `None` under the other readings, or for an entry that is
+    /// repeated or holds part of an array. Empty at any other time.
+    pub later_args: HashMap<String, Option<Shared<crate::model::Local>>>,
     /// The values an `IndirectParameterRefEntry` may choose, by their
     /// locals' places, which may not be checksum fields (undefined 76).
     pub chosen: HashSet<usize>,
@@ -1338,6 +1346,7 @@ impl<'a> Compiler<'a> {
             ahead: HashSet::new(),
             tc_family: false,
             restricting: false,
+            later_args: HashMap::new(),
             chosen: HashSet::new(),
             claims: HashMap::new(),
             derived: None,

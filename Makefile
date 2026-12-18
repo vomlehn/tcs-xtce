@@ -272,6 +272,16 @@ NR       := tests/mission/negative-raw.xtce
 NR_RES   := calibrated-rounding:half-up
 NR_GEN   := rust/tests/mission/negative_raw.rs \
             cpp/tests/mission/negative_raw.h
+# Commands whose argument entries have include conditions, one comparing
+# an argument whose entry comes after it (contradictory 79). Its Rust and
+# C are generated with --resolve-open forward-condition:given-value and
+# argument-no-value:zero, for
+# rust/tests/forward_given.rs and cpp/tests/forward_given_test.c; the Rust
+# test generates its Python itself.
+FG       := tests/mission/forward-given.xtce
+FG_RES   := forward-condition:given-value,argument-no-value:zero
+FG_GEN   := rust/tests/mission/forward_given.rs \
+            cpp/tests/mission/forward_given.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -298,7 +308,7 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
+          $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -455,24 +465,35 @@ $(NR_GEN) &: $(NR) $(TCS_XTCE)
 		--lang c --resolve-open $(NR_RES)
 	@touch $(NR_GEN)
 
+$(FG_GEN) &: $(FG) $(TCS_XTCE)
+	$(TCS_XTCE) $(FG) --source-name $(FG) \
+		rust/tests/mission/forward_given.rs --lang rust \
+		--resolve-open $(FG_RES)
+	$(TCS_XTCE) $(FG) --source-name $(FG) \
+		cpp/tests/mission/forward_given.h --lang c \
+		--resolve-open $(FG_RES)
+	@touch $(FG_GEN)
+
 $(FTS_GEN): $(FTS) $(TCS_XTCE)
 	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
 		--resolve-open float-type-size:type-size
 
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FG_GEN) \
+         $(FTS_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
+      $(FG_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FTS_GEN) $(AOV_GEN)
+     $(FG_GEN) $(FTS_GEN) $(AOV_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -904,7 +925,7 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) $(NR_GEN) pyalign
+           $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FG_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

@@ -9689,6 +9689,23 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
             self.line(&format!("size_t p{} = 0;", l.id), depth);
             self.line(&format!("(void)p{};", l.id), depth);
         }
+        if let Some(text) = &c.undecodable {
+            // A condition on an argument decoding hasn't read yet
+            // (contradictory 79), whose value isn't declared yet: an
+            // error, and the entry, never reached, still written for the
+            // values it declares.
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_fail(r->err, XTCE_PK_UNDECODABLE, \
+                     {}, {}));",
+                    cs(at.where_),
+                    cs(text)
+                ),
+                depth,
+            );
+            self.line("if (0) {", depth);
+            return;
+        }
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.element_guards(&refs, &read_acc, "r->err", depth);

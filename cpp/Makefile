@@ -205,6 +205,17 @@ $(BUILD)/negative_raw_test: tests/negative_raw_test.c $(NR_DEPS) | $(BUILD)
 $(BUILD)/negative_raw_test_cxx: tests/negative_raw_test.c $(NR_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
+
+# The codecs generated with --resolve-open forward-condition:given-value.
+FG_DEPS := tests/mission/forward_given.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/forward_given_test: tests/forward_given_test.c $(FG_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/forward_given_test_cxx: tests/forward_given_test.c $(FG_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
 # The codecs generated with --resolve-open float-type-size:type-size.
 FTS_DEPS := tests/mission/float_type_size.h include/tcsxtce.h $(TCSXTCE_LIB)
 
@@ -295,6 +306,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
       $(BUILD)/negative_raw_test $(BUILD)/negative_raw_test_cxx \
+      $(BUILD)/forward_given_test $(BUILD)/forward_given_test_cxx \
       $(BUILD)/float_type_size_test $(BUILD)/float_type_size_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
@@ -316,6 +328,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/type_width_test_cxx
 	$(BUILD)/negative_raw_test
 	$(BUILD)/negative_raw_test_cxx
+	$(BUILD)/forward_given_test
+	$(BUILD)/forward_given_test_cxx
 	$(BUILD)/float_type_size_test
 	$(BUILD)/float_type_size_test_cxx
 	$(BUILD)/int128_test

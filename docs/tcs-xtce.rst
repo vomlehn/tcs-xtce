@@ -1713,7 +1713,8 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 ``tcsxtce.packet.PacketError`` (a Python ``ValueError``). In C and C++
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
-criterion in ``detail``, or for ``Excluded``, why the field is left out.
+criterion in ``detail``, for ``Excluded``, why the field is left out, or
+for ``Undecodable``, the include condition that can't be tested.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -1799,6 +1800,12 @@ formats the message.
        packet, as its include condition doesn't hold or another
        alternative was chosen, so that the value would be lost
        (`undefined 97`_; ``XTCE_PK_EXCLUDED``, 21, in C)
+   * - ``Undecodable``
+     - With ``--resolve-open forward-condition:given-value``, decoding
+       reaches an include condition that compares an argument whose entry
+       comes after it in the command, which it hasn't read yet: such a
+       command can be built but not decoded (`contradictory 79`_;
+       ``XTCE_PK_UNDECODABLE``, 22, in C)
 
 
 Canonical text
@@ -9003,6 +9010,23 @@ Containers and streams
     decoded, against the value each names from the last packet that held
     it, as Yamcs tests them.
 
+    A command's ``IncludeCondition`` may compare an argument whose entry
+    comes after it in the ``CommandContainer``, as one sending a
+    ``Payload`` only when a later ``Mode`` is 2 does. ``reject``, the
+    default, refuses it as unsupported, as ``decode-then-test`` does too,
+    which reads telemetry's criteria alone. ``forward-condition:given-value``
+    reads it for building the command: encoding tests the condition
+    against the value the program gives the later argument, as it gives
+    every argument before encoding starts. Decoding a received command
+    can't, as the later argument isn't read yet where the condition is, so
+    decoding such a command fails with ``Undecodable``
+    (``XTCE_PK_UNDECODABLE`` in C), in the run-time codec and in the
+    generated Rust, C and Python alike: it can be built, not decoded.
+    Only an argument whose later entry holds it whole and once is read
+    so; one whose entry is repeated or holds part of an array, one the
+    command's entries never hold, and one an included container or a
+    derived meta-command holds, stay refused under every resolution.
+
 Commands
 ~~~~~~~~
 
@@ -10995,19 +11019,31 @@ The issues, each with its resolutions, the default first:
    * - ``forward-condition``
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
-       a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). For an ``IndirectParameterRefEntry`` or a
-       lookup's criteria it is the only reading, as the value isn't known
-       when the condition is. For an ``IncludeCondition`` it is the only one
-       implemented: ``history``, the parameter's value from the last packet
-       that held it, is planned (see `Not implemented`_).
+       a value the telemetry packet decodes after it, or a command's
+       ``IncludeCondition`` on an argument whose entry comes after it, is
+       refused as unsupported (`contradictory 79`_). For an
+       ``IndirectParameterRefEntry`` or a lookup's criteria it is the only
+       reading, as the value isn't known when the condition is. For a
+       telemetry ``IncludeCondition`` it is the only one implemented:
+       ``history``, the parameter's value from the last packet that held
+       it, is planned (see `Not implemented`_).
    * -
      - ``decode-then-test``
      - A derived container's ``RestrictionCriteria`` on its own entries
        are tested once those are decoded; where they don't hold, the next
        derived container is tried from the same place (`contradictory
        17`_). Source: the Green Book, 5.8.3 (p. 5-29) and its example in
-       4.3.4.9.3 (p. 4-151).
+       4.3.4.9.3 (p. 4-151). A command's ``IncludeCondition`` on a later
+       argument stays refused.
+   * -
+     - ``given-value``
+     - A command's ``IncludeCondition`` on an argument whose entry comes
+       after it in the command tests, when the command is built, the value
+       the program gives that argument; decoding such a command fails with
+       ``Undecodable``, as the argument isn't read yet (see
+       `reading-contradictory-79`_). Telemetry's conditions and criteria
+       are read as under ``reject``. Source: the Green Book's example in
+       5.8.4 (p. 5-29), whose condition compares a value that comes later.
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet

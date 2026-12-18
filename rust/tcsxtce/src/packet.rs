@@ -111,12 +111,21 @@ pub enum PacketError {
         field: &'static str,
         condition: &'static str,
     },
+    /// When decoding, an include condition in `container`, `condition`,
+    /// compares an argument whose entry comes after it in the command,
+    /// which decoding hasn't read yet: under `--resolve-open
+    /// forward-condition:given-value` such a command can be built, from
+    /// the values a program gives, but not decoded (contradictory 79).
+    Undecodable {
+        container: &'static str,
+        condition: &'static str,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 21] = [
+    pub const KINDS: [&'static str; 22] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -138,6 +147,7 @@ impl PacketError {
         "Ambiguous",
         "BadOverlay",
         "Excluded",
+        "Undecodable",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -169,6 +179,7 @@ impl PacketError {
             Self::Ambiguous { .. } => "Ambiguous",
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
+            Self::Undecodable { .. } => "Undecodable",
         }
     }
 
@@ -179,8 +190,9 @@ impl PacketError {
     ///
     /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
     /// * `first`  - The field, container or algorithm it is about.
-    /// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
-    ///              field is left out; ignored by the others.
+    /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
+    ///              field is left out, or the include condition an
+    ///              `Undecodable` can't test; ignored by the others.
     ///
     /// # Returns
     ///
@@ -219,6 +231,10 @@ impl PacketError {
                 field,
                 condition: second,
             },
+            "Undecodable" => Self::Undecodable {
+                container: field,
+                condition: second,
+            },
             _ => return None,
         })
     }
@@ -231,8 +247,9 @@ impl PacketError {
     /// # Returns
     ///
     /// The field, container or algorithm the error is about, and the
-    /// criterion of a `Mismatch` or why an `Excluded`'s field is left out
-    /// (empty for every other error).
+    /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
+    /// or the include condition an `Undecodable` can't test (empty for
+    /// every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
@@ -240,6 +257,10 @@ impl PacketError {
                 criterion,
             } => (container, criterion),
             Self::Excluded { field, condition } => (field, condition),
+            Self::Undecodable {
+                container,
+                condition,
+            } => (container, condition),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
@@ -273,8 +294,9 @@ impl PacketError {
 ///
 /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`  - The field, container or algorithm it is about.
-/// * `second` - The criterion of a `Mismatch`, or why an `Excluded`'s
-///              field is left out; ignored by the others.
+/// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
+///              field is left out, or the include condition an
+///              `Undecodable` can't test; ignored by the others.
 /// * `f`      - Where the message is written.
 ///
 /// # Returns
@@ -297,8 +319,9 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 ///
 /// * `kind`     - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`    - The field, container or algorithm it is about.
-/// * `second`   - The criterion of a `Mismatch`, or why an `Excluded`'s
-///                field is left out; ignored by the others.
+/// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
+///                field is left out, or the include condition an
+///                `Undecodable` can't test; ignored by the others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -342,6 +365,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              {second}, so the value would be lost: give it no value, or see \
              that it is included; \u{1}--resolve-open \
              excluded-value:ignore drops such a value instead"
+        ),
+        "Undecodable" => write!(
+            f,
+            "{n} can't be decoded: its include condition {second} compares \
+             an argument whose entry comes after the condition in the \
+             command, which decoding hasn't read yet; \u{2}--resolve-open \
+             forward-condition:given-value tests the value a program gives \
+             when it builds such a command, and can't decode one"
         ),
         "OutOfRange" => write!(
             f,

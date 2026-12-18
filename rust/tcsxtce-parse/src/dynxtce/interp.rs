@@ -16,11 +16,11 @@ use crate::buffer::Buffer;
 use crate::compile::layout::most_overlay_bytes;
 use crate::dump::Shared;
 use crate::model::{
-    copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator, Check,
-    Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick, DynSize,
-    Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission,
-    Node, Num, Order, PathStep, RawInput, Records, Require, Spec, Term,
-    Transform, TrialError, VType, TRIAL_ERROR,
+    and_text, copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator,
+    Check, Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick,
+    DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member,
+    Mission, Node, Num, Order, PathStep, RawInput, Records, Require, Spec,
+    Term, Transform, TrialError, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -3903,6 +3903,10 @@ pub struct Plan {
     /// the value's Local and the condition's first criterion (see
     /// [`term_key`]).
     excluded_ids: HashMap<(i64, (u8, usize)), u32>,
+    /// The number of the text of each include condition that compares an
+    /// argument whose entry comes after it, for an Undecodable: by the
+    /// condition's first criterion (see [`term_key`]).
+    forward_ids: HashMap<(u8, usize), u32>,
     /// The numbers of the texts saying why a value of a group of
     /// alternatives, of an IndirectParameterRefEntry or of the containers
     /// derived from an included abstract one, is left out, for an
@@ -4103,6 +4107,7 @@ impl Plan {
             mismatch_ids: HashMap::new(),
             criteria_ids: HashMap::new(),
             excluded_ids: HashMap::new(),
+            forward_ids: HashMap::new(),
             group_ids: HashMap::new(),
             input_ids: HashMap::new(),
             check_unused: false,
@@ -4360,6 +4365,10 @@ impl Plan {
         for (i, it) in items.iter().enumerate() {
             match it {
                 Item::Cond(c) => {
+                    if let (true, Some(t)) = (c.forward, c.criteria.first()) {
+                        let id = self.register(&and_text(&c.criteria, recs));
+                        self.forward_ids.insert(term_key(t), id);
+                    }
                     if let (0, Some(t)) = (c.group, c.criteria.first()) {
                         let id = self.register(&c.chosen_reason(recs));
                         let key = term_key(t);
@@ -4411,6 +4420,23 @@ impl Plan {
     pub fn excluded_id(&self, l: &Local, cond: &[Term]) -> u32 {
         cond.first()
             .and_then(|t| self.excluded_ids.get(&(l.id, term_key(t))))
+            .copied()
+            .unwrap_or(NO_DETAIL)
+    }
+
+    /// Finds the number of the text of an include condition that compares
+    /// an argument whose entry comes after it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `cond` - The include condition's criteria.
+    ///
+    /// # Returns
+    ///
+    /// The number, or [`NO_DETAIL`] if there is none.
+    pub fn forward_id(&self, cond: &[Term]) -> u32 {
+        cond.first()
+            .and_then(|t| self.forward_ids.get(&term_key(t)))
             .copied()
             .unwrap_or(NO_DETAIL)
     }
@@ -5461,6 +5487,19 @@ impl Dec<'_, '_, '_> {
                 // Only the first alternative of an ordered group whose
                 // criteria hold is there.
                 Item::Cond(c) if alts.skipped(c) => {}
+                // A condition on an argument decoding hasn't read yet,
+                // which only building the command knows (contradictory
+                // 79).
+                Item::Cond(c) if c.forward => {
+                    return Err(CodecError {
+                        error: PacketError::Undecodable {
+                            container: F,
+                            condition: F,
+                        },
+                        field: self.plan.name_id(where_),
+                        detail: self.plan.forward_id(&c.criteria),
+                    });
+                }
                 Item::Cond(c) => {
                     let ok = cond_holds(c, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;

@@ -3674,6 +3674,13 @@ pub struct Cond {
     pub choice: Choice,
     /// What it stands for, for an error about a value it leaves out.
     pub alt: Alt,
+    /// Whether its criteria compare an argument whose entry comes after
+    /// it in the command, as `--resolve-open
+    /// forward-condition:given-value` reads them (contradictory 79):
+    /// encoding tests the value the program gives, and decoding, which
+    /// hasn't read that value yet, fails with Undecodable. Not part of
+    /// the canonical text.
+    pub forward: bool,
 }
 value_record!(Cond, "Cond", [criteria, items, group, choice, alt]);
 

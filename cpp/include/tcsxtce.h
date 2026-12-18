@@ -501,6 +501,11 @@ enum {
 	 * alternative was chosen, and the value would be lost
 	 * (--resolve-open excluded-value:runtime-error). */
 	XTCE_PK_EXCLUDED = 21,
+	/* When decoding, an include condition compares an argument whose
+	 * entry comes after it in the command, which decoding hasn't read
+	 * yet: such a command can be built but not decoded (--resolve-open
+	 * forward-condition:given-value). */
+	XTCE_PK_UNDECODABLE = 22,
 };
 
 /* An error: what went wrong, and where. */
@@ -509,8 +514,9 @@ typedef struct xtce_pk_error {
 	int code;
 	/* The field or container involved, a string constant. */
 	const char* field;
-	/* The criterion of a Mismatch or why an Excluded's field is left
-	 * out, a string constant. */
+	/* The criterion of a Mismatch, why an Excluded's field is left
+	 * out, or the include condition an Undecodable can't test, a string
+	 * constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -537,8 +543,9 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param e       The error to fill in, or NULL to record nothing.
  * @param code    The XTCE_PK_* error code.
  * @param field   The field or container involved, a string constant.
- * @param detail  The criterion of a Mismatch or why an Excluded's
- *                field is left out, a string constant, or NULL.
+ * @param detail  The criterion of a Mismatch, why an Excluded's field
+ *                is left out, or the include condition an Undecodable
+ *                can't test, a string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		 const char* detail);
@@ -12470,8 +12477,9 @@ typedef struct xtce_dyn_result {
 	 * (COPIES), the criterion, as the mission numbers names
 	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), the
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
-	 * is left out, as the mission numbers names (PACKET with
-	 * XTCE_PK_EXCLUDED; SIZE_MAX for none, and for the other PACKET
+	 * is left out, or the include condition that can't be tested, as
+	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
+	 * XTCE_PK_UNDECODABLE; SIZE_MAX for none, and for the other PACKET
 	 * errors). */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */

@@ -563,10 +563,16 @@ pub const ISSUES: [Issue; 184] = [
     // A criterion or IncludeCondition on a value the packet decodes after
     // it (contradictory 79): refused; or, for a derived container's
     // criteria on its own entries (contradictory 17) only, those entries
-    // decoded first and the criteria tested then. An IncludeCondition,
+    // decoded first and the criteria tested then; or, for a command
+    // argument's IncludeCondition on an argument whose entry comes later
+    // only, the value the program gives tested when the command is built,
+    // and decoding such a command refused. A telemetry IncludeCondition,
     // an IndirectParameterRefEntry and a lookup's criteria are refused
-    // under both.
-    issue("forward-condition", &["reject", "decode-then-test"]),
+    // under all three.
+    issue(
+        "forward-condition",
+        &["reject", "decode-then-test", "given-value"],
+    ),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm, or a MathOperationCalibrator's operand, decoded after the
     // algorithm or calibrator runs (undefined 85): refused, the only
@@ -1203,11 +1209,19 @@ pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
 ///
 /// If the issue is unknown.
 fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
-    worded(tag, where_, what, pinned, true)
+    let is = &ISSUES[Resolutions::index(tag)];
+    let others: Vec<&str> = is
+        .resolutions
+        .iter()
+        .copied()
+        .filter(|r| *r != "reject")
+        .collect();
+    worded(tag, where_, what, pinned, &others)
 }
 
 /// Words the refusal of an issue's `reject` resolution, as
-/// [`rejection_as`] does, offering its other resolutions or not.
+/// [`rejection_as`] does, offering the resolutions that read the
+/// construct.
 ///
 /// # Arguments
 ///
@@ -1215,8 +1229,10 @@ fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
 /// * `where_` - What has the construct, for the message.
 /// * `what`   - The construct, and why the readings differ on it.
 /// * `pinned` - Whether the issue's pin refuses it, rather than `reject`.
-/// * `offer`  - Whether its other resolutions read the construct, and so
-///              are offered; without, it is said to have no reading.
+/// * `others` - The resolutions other than `reject` that read the
+///              construct, and so are offered: all of them, or some, each
+///              then named as `tag:resolution`; with none, it is said to
+///              have no reading.
 ///
 /// # Returns
 ///
@@ -1230,22 +1246,26 @@ fn worded(
     where_: &str,
     what: &str,
     pinned: bool,
-    offer: bool,
+    others: &[&str],
 ) -> String {
     let is = &ISSUES[Resolutions::index(tag)];
-    let others: Vec<&str> = is
-        .resolutions
-        .iter()
-        .copied()
-        .filter(|r| offer && *r != "reject")
-        .collect();
+    let all = is.resolutions.len() == others.len() + 1;
     let mut instead = match others.len() {
         0 => String::new(),
-        1 => format!(", or give {tag} its other resolution, {}", others[0]),
-        _ => format!(
+        1 if all => {
+            format!(", or give {tag} its other resolution, {}", others[0])
+        }
+        _ if all => format!(
             ", or give {tag} one of its other resolutions, {}",
             others.join(", ")
         ),
+        _ => {
+            let named: Vec<String> = others
+                .iter()
+                .map(|r| format!("\x01--resolve-open {tag}:{r}"))
+                .collect();
+            format!(", or give {}", named.join(" or "))
+        }
     };
     let old = is.versions.first().filter(|v| **v != "reject" && !pinned);
     if let Some(old) = old {
@@ -1350,7 +1370,39 @@ pub fn rejected_only<T>(
     where_: &str,
     what: &str,
 ) -> Result<T, Error> {
-    crate::model::unsupported(worded(tag, where_, what, false, false))
+    crate::model::unsupported(worded(tag, where_, what, false, &[]))
+}
+
+/// Refuses a construct as unsupported, as [`rejected`] does, where only
+/// some of the issue's other resolutions read it: those are offered, each
+/// named as `tag:resolution`, and the rest, which read other constructs,
+/// aren't.
+///
+/// # Arguments
+///
+/// * `tag`     - The issue's tag, one of [`ISSUES`].
+/// * `where_`  - What has the construct, for the message.
+/// * `what`    - The construct, and why the readings differ on it.
+/// * `offered` - The resolutions that read it.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue and the resolutions offered.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejected_offering<T>(
+    tag: &str,
+    where_: &str,
+    what: &str,
+    offered: &[&str],
+) -> Result<T, Error> {
+    crate::model::unsupported(worded(tag, where_, what, false, offered))
 }
 
 /// Refuses a construct as unsupported, as [`rejected`] does, or as the

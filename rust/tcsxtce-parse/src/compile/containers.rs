@@ -822,6 +822,7 @@ impl<'a> Compiler<'a> {
                         group: 0,
                         choice: Choice::Exclusive,
                         alt: Alt::Entry,
+                        forward: false,
                     }));
                 }
             }
@@ -1158,6 +1159,7 @@ impl<'a> Compiler<'a> {
                     base: qname(base),
                     container: qname(&k),
                 },
+                forward: false,
             }));
         }
         Ok(out)
@@ -2049,6 +2051,7 @@ impl<'a> Compiler<'a> {
                             selector: pkey.clone(),
                             parameter: qname(key),
                         },
+                        forward: false,
                     }));
                     continue;
                 }
@@ -2068,6 +2071,7 @@ impl<'a> Compiler<'a> {
                     selector: pkey.clone(),
                     parameter: qname(key),
                 },
+                forward: false,
             }));
             chosen.push(lc);
         }
