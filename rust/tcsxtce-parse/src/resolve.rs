@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 183] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -952,6 +952,24 @@ pub const ISSUES: [Issue; 182] = [
         "unlisted-enum",
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
+    ),
+    // The alarm level of an enumeration's raw value that no label lists,
+    // which unlisted-enum:accept keeps (undefined 46): refused where the
+    // type's encoding can hold one, or the alarm's defaultAlarmLevel, as
+    // tcs-xtce 0 read it, or a level of its own, one reading per level
+    // above normal, as the schema makes it an alarm case.
+    was(
+        "unlisted-enum-alarm",
+        &[
+            "reject",
+            "default-level",
+            "watch",
+            "warning",
+            "distress",
+            "critical",
+            "severe",
+        ],
+        &["default-level"],
     ),
     was(
         "unused-bits",
@@ -2022,7 +2040,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 87] = [
+    const OLD_DEFAULTS: [(&str, &str); 88] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2105,6 +2123,7 @@ mod tests {
         ("sync-check", "consecutive"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),
+        ("unlisted-enum-alarm", "default-level"),
         ("unused-bits", "unchecked"),
         ("utf-byte-order", "follow-byte-order"),
         ("valid-range", "runtime-error"),

@@ -7480,9 +7480,24 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">alarm-nesting:most-severe</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-nesting:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-undefined-46"><strong>Raw values no label lists, in an alarm</strong> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined 46</a>).
-tcs-xtce gives them the <tt class="docutils literal">defaultAlarmLevel</tt>, normal unless the
-document says otherwise.</p>
+<li><p id="reading-undefined-46"><strong>Raw values no label lists, in an alarm</strong> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined 46</a>). Only
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt> lets a packet hold such a
+value; the other readings of <a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a> refuse it first. Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum-alarm:default-level</span></tt> tcs-xtce gives it
+the alarm's <tt class="docutils literal">defaultAlarmLevel</tt>, normal unless the document says
+otherwise, as for a label that no <tt class="docutils literal">EnumerationAlarm</tt> names. Under
+<tt class="docutils literal"><span class="pre">unlisted-enum-alarm:watch</span></tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>
+or <tt class="docutils literal">severe</tt> it is at that level, as the schema calls such a value an
+alarm case, while labels that no <tt class="docutils literal">EnumerationAlarm</tt> names keep the
+<tt class="docutils literal">defaultAlarmLevel</tt>. Normal isn't offered as a level of its own, as
+the schema makes such a value an alarm case. The run-time codec and the
+generated Python, Rust, C and C++ give the same levels.</p>
+<p>By default tcs-xtce refuses, under <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt>, an alarm on
+an enumerated type whose integer encoding can hold a raw value no label
+lists as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum-alarm:reject</span></tt>);
+the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:default-level</span></tt>,
+which <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too.</p>
 </li>
 <li><p id="reading-undefined-47"><strong>Undefined operations</strong> (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). tcs-xtce gives IEEE 754's
 results (an infinity for <tt class="docutils literal">/</tt> by 0, NaN for the rest) rather than
@@ -11995,6 +12010,26 @@ code keeps the raw value, and the run-time codec's Python <tt class="docutils li
 gives its number. The run-time codec keeps a boolean's raw value
 other than 0 and 1 as that integer, and encodes it back unchanged;
 the generators refuse a boolean held in more than one bit.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">unlisted-enum-alarm</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt>, an alarm on an enumerated type whose
+integer encoding can hold a raw value that no label lists is
+rejected.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">default-level</span></tt></td>
+<td>Such a value is at the alarm's <tt class="docutils literal">defaultAlarmLevel</tt> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined
+46</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own, as the schema's <tt class="docutils literal">defaultAlarmLevel</tt> is
+for values no alarm matches.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">watch</tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
+<td>It is at that level; labels no <tt class="docutils literal">EnumerationAlarm</tt> names keep the
+<tt class="docutils literal">defaultAlarmLevel</tt>. Normal isn't offered, as the schema makes
+such a value an alarm case. Source: the schema's
+<tt class="docutils literal">EnumerationAlarmType</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

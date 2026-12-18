@@ -866,7 +866,12 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	size_t n = unhex(hex, data, sizeof data);
 	int i;
 
-	snprintf(accept, sizeof accept, "%s,unlisted-enum:accept", readings);
+	/* The mission's alarms on enumerations whose encodings hold values
+	 * no label lists take defaultAlarmLevel, as tcs-xtce 0 read them
+	 * (undefined 46). */
+	snprintf(accept, sizeof accept,
+		"%s,unlisted-enum:accept,unlisted-enum-alarm:default-level",
+		readings);
 	flags[0] = readings;
 	flags[1] = accept;
 

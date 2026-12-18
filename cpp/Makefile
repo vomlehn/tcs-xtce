@@ -196,6 +196,32 @@ $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/unlisted-alarm.xtce, generated two ways
+# (undefined 46): UA_DEFAULT_LEVEL and UA_WARNING choose the header.
+UA_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UA_SRC  := tests/unlisted_alarm_test.c
+UA_H    := tests/mission/unlisted_alarm
+
+$(BUILD)/ua_default_level_test: $(UA_SRC) $(UA_H)_default_level.h \
+		$(UA_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_DEFAULT_LEVEL \
+		$< $(RT_LIBS) -o $@
+
+$(BUILD)/ua_default_level_test_cxx: $(UA_SRC) $(UA_H)_default_level.h \
+		$(UA_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
+		-DUA_DEFAULT_LEVEL -x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/ua_warning_test: $(UA_SRC) $(UA_H)_warning.h $(UA_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_WARNING $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_warning_test_cxx: $(UA_SRC) $(UA_H)_warning.h $(UA_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_WARNING \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 # The codecs of tests/mission/algorithm-output-value.xtce, generated three
 # ways (undefined 100): AOV_TYPED_RAW, AOV_DOUBLE_RAW and AOV_DOUBLE_ENG
 # choose the header.
@@ -272,6 +298,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
+      $(BUILD)/ua_default_level_test $(BUILD)/ua_default_level_test_cxx \
+      $(BUILD)/ua_warning_test $(BUILD)/ua_warning_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
@@ -290,6 +318,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/check_span_test_cxx
 	$(BUILD)/type_width_test
 	$(BUILD)/type_width_test_cxx
+	$(BUILD)/ua_default_level_test
+	$(BUILD)/ua_default_level_test_cxx
+	$(BUILD)/ua_warning_test
+	$(BUILD)/ua_warning_test_cxx
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
 	$(BUILD)/aov_typed_raw_test
