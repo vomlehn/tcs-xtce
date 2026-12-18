@@ -1044,6 +1044,24 @@ impl<'a> Compiler<'a> {
                 node.get_mut(&mut self.recs).base = None;
             }
         }
+        // A check in the container its CommandContainer extends, its
+        // BaseMetaCommand's or a base of that, may or may not cover its own
+        // entries (undefined 81).
+        let extended = match (&mc.command_container, &base) {
+            (Some(_), Some(b)) => b.chain(&self.recs),
+            _ => Vec::new(),
+        };
+        for n in extended {
+            let edc = self.node_edc.get(&n.index()).cloned().flatten();
+            if !edc_items(edc.and_then(|e| e.0)).is_empty() {
+                let key = n.get(&self.recs).key.clone();
+                return base_check_transform(
+                    &where_,
+                    &format!("the CommandContainer of {key}"),
+                    "ErrorDetectCorrect",
+                );
+            }
+        }
         self.included_checks = Vec::new();
         self.tc_conditional = false;
         if let Some(cc) = &mc.command_container {

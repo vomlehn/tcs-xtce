@@ -7005,8 +7005,10 @@ as docs/runtime-codec-design.rst describes. With
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:fixed</span></tt>, every copy's are
 written by the codec and checked when decoding, and are no fields:
 a conditional copy's when its condition holds, each repeated copy's
-in every copy. Both cover argument assignments and <tt class="docutils literal">==</tt> restriction
-criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value whose size
+in every copy. A repeated copy that holds nothing but what it is
+fixed at has nothing to set, and the run-time codec writes as many
+copies as its count says. Both cover argument assignments and <tt class="docutils literal">==</tt>
+restriction criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value whose size
 or count a fixed value gives has the size that value gives, the same
 in every copy: an array a fixed count, a string or binary value a
 fixed size. A fixed value that gives no size the value allows -- not
@@ -7034,13 +7036,17 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <ol class="arabic simple" start="55">
 <li><p id="reading-undefined-55"><tt class="docutils literal">nextEntry</tt> <strong>before an entry whose size varies</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>). tcs-xtce follows the Element Description's &quot;known
-fixed size or range&quot;: an entry whose size values decoded before it
-give goes back that size from the next entry, an included container
-or segment as well as a value. One whose size only
-decoding it tells is refused; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,
-and it must end by the place the location gives (see Locations under
-<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+fixed size or range&quot;: where the next entry is placed from its
+container's start or end, an entry whose size values decoded before
+it give goes back that size from it, an included container or
+segment as well as a value. One whose size only decoding it tells is
+refused; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-self-sized:after-previous</span></tt> reads it
+after the entry before it, and it must end by the place the location
+gives (see Locations under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Where the next entry
+is placed from the entry before it, nothing goes back: the distance
+is the gap between them, and the entry is read after the one before
+it whatever its size, so both readings read it alike and none is
+refused.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="64">
@@ -7339,8 +7345,9 @@ Under <tt class="docutils literal"><span class="pre">block-step-override:step</s
 step's value takes the assignment's place: it is reported among the
 step's values, checked against the argument's type, and the step
 sends it. The run-time codec's <tt class="docutils literal">pack</tt> still writes what the
-assignment fixes, so an application that sends such a step must
-encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
+assignment fixes, and fails with <tt class="docutils literal">Requires</tt> if the step's value is
+set for the argument instead, so an application that sends such a
+step must encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
 step gives every argument its value, those an assignment fixes too,
 so a step of a meta-command with assignments is read only under
 <tt class="docutils literal"><span class="pre">block-step-override:step</span></tt>.</p>
@@ -7407,9 +7414,10 @@ same way.</p>
 (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). tcs-xtce rejects an <tt class="docutils literal">ErrorDetectCorrect</tt> check
 in a base container of a container that a command includes, repeats
 or extends, in the container a meta-command's <tt class="docutils literal">CommandContainer</tt>
-extends, and in a <tt class="docutils literal">BaseMetaCommand</tt>'s container that an included
-meta-command's extends; and transform algorithms in a base container
-of a container that a command includes or repeats
+extends (its <tt class="docutils literal">BaseMetaCommand</tt>'s, a base of that, or another
+meta-command's), and in a <tt class="docutils literal">BaseMetaCommand</tt>'s container that an
+included meta-command's extends; and transform algorithms in a base
+container of a container that a command includes or repeats
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-check-transform:reject</span></tt>, its only
 resolution). A reading would cost too much: each place would need
 its own scope for the check or transform, the base's entries, the
@@ -10451,7 +10459,8 @@ own.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check or transform algorithms in a base
 container of a container a command includes, repeats or extends
-is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). It is the only
+is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>), a check in a
+<tt class="docutils literal">BaseMetaCommand</tt>'s container that a meta-command's extends too. It is the only
 resolution, as a reading would cost too much (see
 <a class="reference internal" href="#reading-undefined-81">reading-undefined-81</a>).</td>
 </tr>
@@ -11320,8 +11329,11 @@ the rest, and its decoding algorithm says how much it takes.</td>
 <tr><td><tt class="docutils literal"><span class="pre">next-self-sized</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An entry located from the next entry whose size only decoding it
-tells, such as a terminated string, is refused, as its start
-can't be found from its end (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>).</td>
+tells, such as a terminated string, is refused where that next
+entry is placed from its container's start or end, as its start
+can't be found from its end (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>). Before an entry
+placed from the one before it, the distance is the gap between
+them under either reading.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">after-previous</span></tt></td>
