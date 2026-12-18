@@ -761,7 +761,7 @@ number leads to the issue itself.</p>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-36">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-37">37</a></td>
-<td>What an argument with no value is sent as</td>
+<td>What an initialValue gives</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-37">reading</a></td>
 </tr>
@@ -3467,11 +3467,25 @@ operator '=='&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-36">undefined 36 in the manual</a>.</p>
 </div>
-<div class="section" id="undefined-37-what-an-argument-with-no-value-is-sent-as">
-<span id="undefined-37"></span><h3>Undefined 37: What an argument with no value is sent as</h3>
-<p>An argument's <tt class="docutils literal">initialValue</tt> takes precedence over its type's, but XTCE
-never says that it is sent when the operator gives none, nor that a command
-can't be sent without one.</p>
+<div class="section" id="undefined-37-what-an-initialvalue-gives">
+<span id="undefined-37"></span><h3>Undefined 37: What an initialValue gives</h3>
+<p>An argument's or parameter's <tt class="docutils literal">initialValue</tt> takes precedence over its
+type's, and is the value it starts with, but XTCE says no more of what it
+gives:</p>
+<ul class="simple">
+<li>XTCE never says that an argument's is sent when the operator gives none,
+nor that a command can't be sent without one, nor what an argument with
+none is sent as.</li>
+<li>It doesn't say what a packet gives a parameter with one that the packet
+leaves out, such as an entry whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold: no
+value, the <tt class="docutils literal">initialValue</tt>, or the value the last packet that held it
+gave.</li>
+<li>It doesn't say which a derived meta-command sends where its
+<tt class="docutils literal">ArgumentAssignment</tt> gives an argument of its base another value than
+the argument's <tt class="docutils literal">initialValue</tt>: the assigned value, the
+<tt class="docutils literal">initialValue</tt> being only where the argument starts, or neither, the
+two disagreeing.</li>
+</ul>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.3.2.2, &quot;ArgumentList&quot;,

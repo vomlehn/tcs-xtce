@@ -315,7 +315,7 @@ number leads to the issue itself.
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-36>`__
    * - `37 <undefined 37_>`__
-     - What an argument with no value is sent as
+     - What an initialValue gives
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-37>`__
    * - `38 <undefined 38_>`__
@@ -3091,12 +3091,25 @@ tcs-xtce's reading: `undefined 36 in the manual
 
 .. _undefined 37:
 
-Undefined 37: What an argument with no value is sent as
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Undefined 37: What an initialValue gives
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-An argument's ``initialValue`` takes precedence over its type's, but XTCE
-never says that it is sent when the operator gives none, nor that a command
-can't be sent without one.
+An argument's or parameter's ``initialValue`` takes precedence over its
+type's, and is the value it starts with, but XTCE says no more of what it
+gives:
+
+* XTCE never says that an argument's is sent when the operator gives none,
+  nor that a command can't be sent without one, nor what an argument with
+  none is sent as.
+* It doesn't say what a packet gives a parameter with one that the packet
+  leaves out, such as an entry whose ``IncludeCondition`` doesn't hold: no
+  value, the ``initialValue``, or the value the last packet that held it
+  gave.
+* It doesn't say which a derived meta-command sends where its
+  ``ArgumentAssignment`` gives an argument of its base another value than
+  the argument's ``initialValue``: the assigned value, the
+  ``initialValue`` being only where the argument starts, or neither, the
+  two disagreeing.
 
 Locations:
 

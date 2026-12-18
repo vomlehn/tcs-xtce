@@ -419,6 +419,92 @@ fn unvalued(vt: &VType, initial: Option<&Lit>) -> bool {
     }
 }
 
+/// Gives the value a part of a parameter or argument starts with: its
+/// initialValue, else its type's, followed down a path of members and
+/// elements.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `initial` - The value it starts with, if any.
+/// * `path`    - The members and elements to follow.
+///
+/// # Returns
+///
+/// The value there, or `None` where it starts with none, or where an
+/// element's place another value gives.
+fn start_at(
+    vt: &VType,
+    initial: Option<&Lit>,
+    path: &[PathStep],
+) -> Option<Lit> {
+    let here = initial.cloned().or_else(|| super::fit::starting(vt))?;
+    let Some((step, rest)) = path.split_first() else {
+        return Some(here);
+    };
+    match (step, &vt.enc, &here) {
+        (PathStep::Field(f), Encoding::Aggregate(e), Lit::Aggregate(v)) => {
+            let i = e
+                .members
+                .iter()
+                .position(|m| m.ident == *f || m.name == *f)?;
+            let m = &e.members[i];
+            let mi = v.get(i).cloned().flatten().or_else(|| m.initial.clone());
+            start_at(&m.vtype, mi.as_ref(), rest)
+        }
+        (PathStep::Index(x), Encoding::Array(e), Lit::Array(v))
+            if x.stride == 0 =>
+        {
+            let at = usize::try_from(x.i).ok()?;
+            start_at(&e.elem, v.get(at), rest)
+        }
+        _ => None,
+    }
+}
+
+/// Says whether two literals are the same value, an integer and a float
+/// being compared as numbers.
+///
+/// # Arguments
+///
+/// * `a` - One.
+/// * `b` - The other.
+///
+/// # Returns
+///
+/// Whether they are.
+fn same_lit(a: &Lit, b: &Lit) -> bool {
+    use num_traits::ToPrimitive;
+    match (a, b) {
+        (Lit::Int(i), Lit::Float(f)) | (Lit::Float(f), Lit::Int(i)) => {
+            i.to_f64() == Some(*f)
+        }
+        _ => a == b,
+    }
+}
+
+/// Writes a literal briefly, for an error message.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// A number, boolean or string as XTCE writes it, or a word saying what
+/// it is for a value of several parts.
+fn brief_lit(v: &Lit) -> String {
+    match v {
+        Lit::Int(i) => i.to_string(),
+        Lit::Float(f) => f.to_string(),
+        Lit::Bool(b) => b.to_string(),
+        Lit::Str(s) => format!("\"{s}\""),
+        Lit::Bytes(b) => b.iter().map(|x| format!("{x:02x}")).collect(),
+        Lit::Array(_) => "an array".into(),
+        Lit::Aggregate(_) => "an aggregate".into(),
+    }
+}
+
 /// Finds the values of a packet that encoding computes: each one, with
 /// the value whose size or count it gives and that DynSize.
 ///
@@ -901,6 +987,16 @@ impl<'a> Compiler<'a> {
                 self.reject_unvalued(&n);
             }
         }
+        if self.resolve.is("assignment-initial", "reject") {
+            for n in self.order.clone() {
+                self.reject_assignment_initial(&n);
+            }
+        }
+        if self.resolve.is("absent-initial", "reject") {
+            for n in self.order.clone() {
+                self.reject_absent_initial(&n);
+            }
+        }
         if self.resolve.is("included-assignment", "reject") {
             for n in self.order.clone() {
                 self.reject_included_assignment(&n);
@@ -1263,6 +1359,23 @@ impl<'a> Compiler<'a> {
         })
     }
 
+    /// Says whether a value's key names an argument: one of the form
+    /// `owner#name` whose owner is a meta-command of the mission, rather
+    /// than a parameter.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The value's key.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is an argument.
+    fn is_argument(&self, key: &str) -> bool {
+        key.rsplit_once('#').is_some_and(|(owner, _)| {
+            self.mcs.keys().iter().any(|k| qname(k) == owner)
+        })
+    }
+
     /// Rejects, as `--resolve-open argument-no-value:reject` asks, a
     /// concrete meta-command that sends an argument the application may
     /// leave unset with no value the document gives: no initialValue, its
@@ -1285,9 +1398,7 @@ impl<'a> Compiler<'a> {
         n.get_mut(&mut self.recs).derived = derived;
         let unset = set_values(n, &self.recs).into_iter().find(|lc| {
             let l = lc.get(&self.recs);
-            let argument = l.key.rsplit_once('#').is_some_and(|(owner, _)| {
-                self.mcs.keys().iter().any(|k| qname(k) == owner)
-            });
+            let argument = self.is_argument(&l.key);
             argument && unvalued(l.vt(), l.initial.as_ref())
         });
         let Some(lc) = unset else {
@@ -1309,6 +1420,113 @@ impl<'a> Compiler<'a> {
             return;
         };
         self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Rejects, as `--resolve-open assignment-initial:reject` asks, a
+    /// meta-command whose BaseMetaCommand's ArgumentAssignment gives an
+    /// argument a value other than the one the argument starts with, its
+    /// own initialValue or its type's (undefined 37): the readings differ
+    /// there, the codec refusing to send the initialValue against the
+    /// assignment, or the assignment fixing the value. The meta-command
+    /// fails, and so does each one derived from it; one whose
+    /// assignment agrees with the initialValue is left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node; one that isn't a meta-command, has no
+    ///         assignments or is already refused is left alone.
+    fn reject_assignment_initial(&mut self, n: &Shared<Node>) {
+        let nb = n.get(&self.recs);
+        if nb.kind != "tc" || nb.error.is_some() {
+            return;
+        }
+        let Some(a) = self.node_assign.get(&n.index()) else {
+            return;
+        };
+        // Each assignment once, by the criterion it makes.
+        let found = a.assigned.iter().find_map(|(akey, _, _)| {
+            let t = a.gate.get(akey).or_else(|| a.own.get(akey))?;
+            let Term::Criterion(c) = t else {
+                return None;
+            };
+            let c = c.get(&self.recs);
+            let want = c.value.as_ref()?;
+            let l = c.local.get(&self.recs);
+            let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
+            (!same_lit(&start, want))
+                .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
+        });
+        let Some((akey, start, text)) = found else {
+            return;
+        };
+        let key = nb.key.clone();
+        let Err(e) = crate::resolve::rejected::<()>(
+            "assignment-initial",
+            &format!("meta-command {key}"),
+            &format!(
+                "argument {akey} starts with its initialValue, {start}, \
+                 but meta-command {key}'s ArgumentAssignment gives it \
+                 another value ({text}), and XTCE doesn't say whether the \
+                 assignment fixes the value, the initialValue being only \
+                 where it starts, or the two disagree (undefined 37)"
+            ),
+        ) else {
+            return;
+        };
+        self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Rejects, as `--resolve-open absent-initial:reject` asks, a
+    /// packet that holds a parameter with a starting value -- its own
+    /// initialValue, its type's, or its members' or elements' -- in an
+    /// entry the packet may leave out: one with an IncludeCondition, in a
+    /// container included under one, or an alternative an indirect entry
+    /// may not choose. The readings of undefined 37 differ there: the
+    /// packet gives such a parameter no value, or its initialValue. The
+    /// packet fails, and so does each one derived from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet; one already refused is left alone.
+    fn reject_absent_initial(&mut self, n: &Shared<Node>) {
+        if n.get(&self.recs).error.is_some() {
+            return;
+        }
+        let items = walk(&n.packet_items(&self.recs), true, &self.recs);
+        let found = items.into_iter().find_map(|it| {
+            let Item::Value(v) = it else {
+                return None;
+            };
+            let l = v.local.get(&self.recs);
+            let argument = self.is_argument(&l.key);
+            let starts =
+                l.initial.is_some() || super::fit::starting(l.vt()).is_some();
+            (l.optional && !argument && starts).then(|| l.key.clone())
+        });
+        let Some(key) = found else {
+            return;
+        };
+        let nb = n.get(&self.recs);
+        let what = if nb.kind == "tm" {
+            "container"
+        } else {
+            "meta-command"
+        };
+        let node = nb.key.clone();
+        let Err(e) = crate::resolve::rejected::<()>(
+            "absent-initial",
+            &format!("{what} {node}"),
+            &format!(
+                "it holds parameter {key}, which has an initialValue, in \
+                 an entry a packet may leave out, such as one whose \
+                 IncludeCondition doesn't hold, and XTCE doesn't say \
+                 whether a packet that leaves it out gives it no value or \
+                 its initialValue (undefined 37)"
+            ),
+        ) else {
+            return;
+        };
+        self.refuse_node(n, &e, &format!("base {what} {node}"));
     }
 
     /// Refuses a packet whose value an argument assignment fixes in a
