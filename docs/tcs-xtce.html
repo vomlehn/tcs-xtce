@@ -8288,12 +8288,38 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">alarm-bounds:bound-in-alarm</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-bounds:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). tcs-xtce: a
-disabled context alarm disables the parameter's alarm only when it is
-the one chosen, as an empty definition; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">alarm-disabled:reached</span></tt> disables it whenever it is reached.</p>
+<li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). The XTCE 1.3
+schema's annotation of <tt class="docutils literal">disabled</tt> (on <tt class="docutils literal">AlarmType</tt>, the only
+source that speaks of it) has a disabled alarm definition leave the
+parameter's alarm empty and cut short the context matches after it
+and the default, so that no alarm is active. So, under every reading
+of <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>, a disabled <tt class="docutils literal">ContextAlarm</tt> whose
+<tt class="docutils literal">ContextMatch</tt> holds and that the search reaches ends the search
+with no alarm: under <tt class="docutils literal"><span class="pre">context-alarms:most-severe</span></tt> that holds even
+when other contexts whose matches hold raise levels, and under
+<tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt> neither the contexts after it nor the
+default are tried. What the annotation leaves open is whether a
+disabled context whose own <tt class="docutils literal">ContextMatch</tt> doesn't hold cuts short
+the rest too. tcs-xtce: it disables the parameter's alarm only when
+it is chosen, the first context in list order whose <tt class="docutils literal">ContextMatch</tt>
+holds, or, under <tt class="docutils literal"><span class="pre">most-severe</span></tt> and <tt class="docutils literal"><span class="pre">fall-through</span></tt>, any context
+whose <tt class="docutils literal">ContextMatch</tt> holds and that the search reaches;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-disabled:reached</span></tt> disables it whenever the
+search reaches the disabled context, whether or not its match holds.
+A context is reached when it is evaluated, in list order, before the
+search ends: under <tt class="docutils literal"><span class="pre">first-active</span></tt> when no context before it holds,
+under <tt class="docutils literal"><span class="pre">fall-through</span></tt> when none before it that holds raises a level,
+and under <tt class="docutils literal"><span class="pre">most-severe</span></tt> always, as that search evaluates every
+context; so under <tt class="docutils literal"><span class="pre">most-severe</span></tt> and <tt class="docutils literal">reached</tt>, a disabled
+context anywhere in the list disables the parameter's alarm.
+Disabled, no alarm is active, so the definition's <tt class="docutils literal">minViolations</tt>
+and <tt class="docutils literal">minConformance</tt> count as 1, and a level raised before clears
+at once.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-disabled:reject</span></tt>); the reading above is
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-disabled:reject</span></tt>): a disabled
+context followed by another context or a default, or, under
+<tt class="docutils literal"><span class="pre">most-severe</span></tt>, in a list with another context or a default. The
+reading above is
 <tt class="docutils literal"><span class="pre">alarm-disabled:chosen</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-disabled:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
@@ -9428,13 +9454,24 @@ of them are active or in the alarm state, the default alarm should be
 considered next&quot;. A monitored parameter's <tt class="docutils literal">minViolations</tt> and
 <tt class="docutils literal">minConformance</tt> are those of the definition whose level is given:
 under <tt class="docutils literal"><span class="pre">most-severe</span></tt>, the first of those giving the most severe
-level; under <tt class="docutils literal"><span class="pre">fall-through</span></tt>, the last one tried.</p>
+level; under <tt class="docutils literal"><span class="pre">fall-through</span></tt>, the last one tried. Under every
+reading, a disabled <tt class="docutils literal">ContextAlarm</tt> (<tt class="docutils literal"><span class="pre">disabled=&quot;true&quot;</span></tt>) whose
+<tt class="docutils literal">ContextMatch</tt> holds, and that the search reaches, ends the search
+with no alarm, as the XTCE 1.3 schema's annotation of <tt class="docutils literal">disabled</tt>
+has it cut short the remaining contexts and the default: so under
+<tt class="docutils literal"><span class="pre">most-severe</span></tt> it gives no alarm even when other contexts whose
+matches hold raise levels, and under <tt class="docutils literal"><span class="pre">fall-through</span></tt> neither the
+contexts after it nor the default are tried. Whether one whose match
+doesn't hold does too is <a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>.</p>
 <p>By default tcs-xtce refuses as unsupported an alarm the readings may
 give different levels (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:reject</span></tt>): one
-with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, as
+with an enabled <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, as
 <tt class="docutils literal"><span class="pre">fall-through</span></tt> alone goes on to the default when the context raises
 nothing, and one with two <tt class="docutils literal">ContextAlarm</tt> elements whose
-<tt class="docutils literal">ContextMatch</tt> may hold at once. Two can't hold at once, and are
+<tt class="docutils literal">ContextMatch</tt> may hold at once, the first of them enabled. A
+disabled context whose match holds gives no alarm under every
+reading, so it is accepted with a default, and before another
+context. Two can't hold at once, and are
 accepted, when each compares the same parameter with a constant of
 the same kind, by <tt class="docutils literal">==</tt> with different constants or by <tt class="docutils literal">==</tt> and
 <tt class="docutils literal">!=</tt> with the same one, as contexts chosen by a mode do; tcs-xtce
