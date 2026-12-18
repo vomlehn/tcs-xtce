@@ -2779,6 +2779,14 @@ Message size
    buffer of that size always holds it. What bounds a packet whose size
    varies is the maximum field size.
 
+Gaps waiting to be checked
+   Under ``--resolve-open unused-bits:must-be-zero`` a reader keeps up to
+   eight gaps that locations skipped over, waiting to be checked once the
+   packet is read, as a later entry may yet occupy them
+   (`reading-undefined-6`_). A gap skipped over while eight wait is
+   checked at once, so a packet with more such gaps, some filled only by
+   entries placed later, may fail with ``Unused``.
+
 Maximum field size
    A value whose size, count or location another value gives takes at
    most 64 KiB (65536 bytes) on the wire. A ``ValidRange`` on the size or
@@ -3478,12 +3486,20 @@ Rounding to an integer
    value through a calibrator, decoded into an integer type or encoded
    through the inverse calibrator into an integer encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
-   -2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-   as Yamcs's ``NumericCalibratorProc`` does; a time's units, ``scale``
-   and ``offset`` count as a calibrator here. A float, or a time in
-   seconds, encoded in an integer encoding without a calibrator is
-   truncated towards zero (2.7
-   is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
+   -2, -0.5 is 0); a time's units, ``scale`` and ``offset`` count as a
+   calibrator here. A calibrated value decoded into an unsigned integer
+   type that rounds below 0 becomes 0, as Yamcs's ``NumericCalibratorProc``
+   does. A raw value that the inverse calibrator gives and that rounds
+   below 0 is not written as 0, though: encoding it in an unsigned integer
+   encoding fails with ``OutOfRange``, as under every other reading, since
+   0 would be another value than the one given. With a 16-bit unsigned
+   encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
+   and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
+   is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+   refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+   float, or a time in seconds, encoded in an integer encoding without a
+   calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
+   Yamcs's ``ArgumentTypeProcessor`` does.
    ``--resolve-open calibrated-rounding:half-away`` rounds every one half away
    from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
    for an unsigned integer out of range; ``calibrated-rounding:half-even``
@@ -3699,10 +3715,13 @@ Error detection
    sequence container, whether a packet, a base container or an included
    one, or of a command container): every ``CRC``, ``Checksum``, ``XOR``
    and ``Parity`` whose ``parameterRef`` names the field that holds its
-   value. (One without a ``parameterRef`` only documents the container,
-   and is ignored.) That field is not a field of the generated struct:
-   encoding computes it once the packet is written, and decoding
-   computes it and fails with
+   value. One without a ``parameterRef`` is refused as unsupported: no
+   XTCE document says which field then holds its value, so tcs-xtce could
+   neither make nor check it, and it would otherwise be skipped unnoticed
+   (tcs-xtce 0.8.1 and earlier ignored it). A document converted from
+   XTCE 1.1 or 1.2, which had no ``parameterRef``, needs one added. The
+   field is not a field of the generated struct: encoding computes it once
+   the packet is written, and decoding computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, or, with
    ``--resolve-open check-field:raw-bits``, any value on an
@@ -5907,7 +5926,15 @@ Bit layout
    padding to a container's ``SizeInBits``, and the bits that round a
    packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
    Yamcs does, and doesn't check them when decoding; ``--resolve-open
-   unused-bits:must-be-zero`` checks that they are zero.
+   unused-bits:must-be-zero`` checks that they are zero. A bit is unused
+   only if no entry of the packet occupies it, whatever the order and
+   locations of the entries: a location may skip bits that a later entry,
+   placed back over them, occupies, and ``unused-bits:reject`` doesn't
+   refuse a packet whose entries, at locations that don't depend on the
+   data, occupy every bit. Decoding checks the bits skipped over once the
+   packet is read; it keeps up to eight such gaps waiting without
+   allocating, and checks one skipped over while eight wait at once (see
+   `Limitations`_).
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open unused-bits:reject``); the reading above is
@@ -6089,18 +6116,20 @@ Types and encodings
 
 14. .. _reading-undefined-14:
 
-    **Rounding to an integer** (`undefined 14`_). tcs-xtce (see
-    "Rounding to an integer" under `Supported XTCE`_): through a
-    calibrator, half up, with a negative value 0 for an unsigned integer,
-    as Java's ``Math.round``; without one, truncated, as a Java cast to
-    ``long``. ``--resolve-open calibrated-rounding:half-away`` rounds every
-    one half away from zero; ``calibrated-rounding:half-even`` half to
-    even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
-    4.3.3); and ``calibrated-rounding:toward-zero`` towards zero, as C
-    converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-    for every value that isn't whole: 2.5 is 3 under ``half-away``, and
-    under ``half-up`` through a calibrator, and 2 under ``half-even`` and
-    ``toward-zero``, and under ``half-up`` without a calibrator.
+    **Rounding to an integer** (`undefined 14`_). tcs-xtce (see "Rounding to
+    an integer" under `Supported XTCE`_): through a calibrator, half up, as
+    Java's ``Math.round``, with a decoded value that rounds below 0 made 0
+    for an unsigned integer type (an encoded raw value that rounds below 0
+    is out of range for an unsigned encoding, as under the other readings);
+    without one, truncated, as a Java cast to ``long``. ``--resolve-open
+    calibrated-rounding:half-away`` rounds every one half away from zero;
+    ``calibrated-rounding:half-even`` half to even, IEEE 754's default
+    rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
+    ``calibrated-rounding:toward-zero`` towards zero, as C converts a float
+    to an integer (ISO C, 6.3.1.4). The readings differ for every value that
+    isn't whole: 2.5 is 3 under ``half-away``, and under ``half-up`` through
+    a calibrator, and 2 under ``half-even`` and ``toward-zero``, and under
+    ``half-up`` without a calibrator.
 
     By default tcs-xtce refuses as unsupported every type that may have to
     make a value that isn't whole into an integer (``--resolve-open
@@ -6839,8 +6868,10 @@ Containers and streams
     ``--resolve-open included-assignment:fixed``, every copy's are
     written by the codec and checked when decoding, and are no fields:
     a conditional copy's when its condition holds, each repeated copy's
-    in every copy. Both cover argument assignments and ``==`` restriction
-    criteria with a constant alike. Under ``fixed``, a value whose size
+    in every copy. A repeated copy that holds nothing but what it is
+    fixed at has nothing to set, and the run-time codec writes as many
+    copies as its count says. Both cover argument assignments and ``==``
+    restriction criteria with a constant alike. Under ``fixed``, a value whose size
     or count a fixed value gives has the size that value gives, the same
     in every copy: an array a fixed count, a string or binary value a
     fixed size. A fixed value that gives no size the value allows -- not
@@ -6870,13 +6901,17 @@ Containers and streams
 
     ``nextEntry`` **before an entry whose size varies**
     (`undefined 55`_). tcs-xtce follows the Element Description's "known
-    fixed size or range": an entry whose size values decoded before it
-    give goes back that size from the next entry, an included container
-    or segment as well as a value. One whose size only
-    decoding it tells is refused; ``--resolve-open
-    next-self-sized:after-previous`` reads it after the entry before it,
-    and it must end by the place the location gives (see Locations under
-    `Supported XTCE`_).
+    fixed size or range": where the next entry is placed from its
+    container's start or end, an entry whose size values decoded before
+    it give goes back that size from it, an included container or
+    segment as well as a value. One whose size only decoding it tells is
+    refused; ``--resolve-open next-self-sized:after-previous`` reads it
+    after the entry before it, and it must end by the place the location
+    gives (see Locations under `Supported XTCE`_). Where the next entry
+    is placed from the entry before it, nothing goes back: the distance
+    is the gap between them, and the entry is read after the one before
+    it whatever its size, so both readings read it alike and none is
+    refused.
 
 64. .. _reading-undefined-64:
 
@@ -7194,8 +7229,9 @@ Commands
     step's value takes the assignment's place: it is reported among the
     step's values, checked against the argument's type, and the step
     sends it. The run-time codec's ``pack`` still writes what the
-    assignment fixes, so an application that sends such a step must
-    encode that value itself. Under ``block-step-values:step-only``, a
+    assignment fixes, and fails with ``Requires`` if the step's value is
+    set for the argument instead, so an application that sends such a
+    step must encode that value itself. Under ``block-step-values:step-only``, a
     step gives every argument its value, those an assignment fixes too,
     so a step of a meta-command with assignments is read only under
     ``block-step-override:step``.
@@ -7267,9 +7303,10 @@ Commands
     (`undefined 81`_). tcs-xtce rejects an ``ErrorDetectCorrect`` check
     in a base container of a container that a command includes, repeats
     or extends, in the container a meta-command's ``CommandContainer``
-    extends, and in a ``BaseMetaCommand``'s container that an included
-    meta-command's extends; and transform algorithms in a base container
-    of a container that a command includes or repeats
+    extends (its ``BaseMetaCommand``'s, a base of that, or another
+    meta-command's), and in a ``BaseMetaCommand``'s container that an
+    included meta-command's extends; and transform algorithms in a base
+    container of a container that a command includes or repeats
     (``--resolve-open command-base-check-transform:reject``, its only
     resolution). A reading would cost too much: each place would need
     its own scope for the check or transform, the base's entries, the
@@ -10394,10 +10431,13 @@ The issues, each with its resolutions, the default first:
        ``--resolve-open algorithm-output:typed``.
    * -
      - ``half-up``
-     - A value through a calibrator is rounded half up, with negatives 0 for an
-       unsigned integer, and a float without one truncated, as Yamcs does
-       (`undefined 14`_; see "Rounding to an integer" under `Supported XTCE`_).
-       It was the default before 1.0; ``tcsxtce-0`` takes it.
+     - A value through a calibrator is rounded half up, with a decoded value
+       below 0 made 0 for an unsigned integer type, and a float without one
+       truncated, as Yamcs does (`undefined 14`_; see "Rounding to an
+       integer" under `Supported XTCE`_). A raw value encoded that rounds
+       below 0 is out of range for an unsigned encoding, as under the other
+       readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
@@ -10581,7 +10621,8 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An ``ErrorDetectCorrect`` check or transform algorithms in a base
        container of a container a command includes, repeats or extends
-       is refused as unsupported (`undefined 81`_). It is the only
+       is refused as unsupported (`undefined 81`_), a check in a
+       ``BaseMetaCommand``'s container that a meta-command's extends too. It is the only
        resolution, as a reading would cost too much (see
        `reading-undefined-81`_).
    * - ``command-base-other``
@@ -11327,8 +11368,11 @@ The issues, each with its resolutions, the default first:
    * - ``next-self-sized``
      - ``reject``
      - An entry located from the next entry whose size only decoding it
-       tells, such as a terminated string, is refused, as its start
-       can't be found from its end (`undefined 55`_).
+       tells, such as a terminated string, is refused where that next
+       entry is placed from its container's start or end, as its start
+       can't be found from its end (`undefined 55`_). Before an entry
+       placed from the one before it, the distance is the gap between
+       them under either reading.
    * -
      - ``after-previous``
      - It is read after the entry before it, and must end the location's
@@ -12369,6 +12413,22 @@ allowed. A build with the ``behaviour`` feature evaluates every kind,
 whatever it says. The run-time codec takes the same choice, in Rust as
 ``Options::allow_behaviour``, which ``Allowed::parse`` reads from the
 option's values.
+
+A refusal names the setting that relaxes it in the terms of the caller:
+the command line's option, such as ``--allow-behaviour alarms``; in
+Rust, the library's setting, such as ``Options::allow_behaviour =
+Allowed::parse(["alarms"])``; in C, the argument, such as the
+``resolve`` argument's ``"xinclude:xml"``; in Python, ``Mission``'s
+argument, such as ``resolve_open=["xinclude:xml"]``. The same holds for
+``--resolve-open``, ``--match-implementation`` and ``--leap-seconds``.
+A Rust program also gets the setting as a value, without reading the
+text: each ``Issue``'s ``settings()`` gives a ``Setting`` (such as
+``Setting::AllowBehaviour``, with its kind) and whether it relaxes the
+refusal or is the reading that led to it; ``Issue::render``, and each
+error's ``render``, give the text in any front end's terms. In Python,
+each ``Issue`` has ``settings``, a list of tuples. A message about a
+packet decoded or encoded while a program runs names settings in the
+Rust library's terms, whichever front end reads it.
 
 Documents written for other implementations
 -------------------------------------------

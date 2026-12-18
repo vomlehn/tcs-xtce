@@ -313,7 +313,12 @@ fn include_condition() {
         }
     );
     let msg = got.to_string();
-    assert!(msg.contains("excluded-value:ignore"), "{msg}");
+    // Generated code names the tcs-xtce option it was made with.
+    assert!(
+        msg.contains("--resolve-open excluded-value:ignore"),
+        "{msg}"
+    );
+    assert!(!msg.contains(['\u{1}', '\u{2}']), "{msg:?}");
     ev.coarse_time = None;
     let got = ev.to_bytes().unwrap_err();
     assert_eq!(

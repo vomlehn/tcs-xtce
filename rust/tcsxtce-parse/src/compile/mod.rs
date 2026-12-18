@@ -456,7 +456,9 @@ pub fn scoped<T>(
 ///
 /// # Returns
 ///
-/// The message, naming the flag that relaxes it.
+/// The message, naming the setting that relaxes it, marked as
+/// [`crate::setting`] describes: [`crate::setting::render`] names it in a
+/// front end's terms.
 ///
 /// # Panics
 ///
@@ -1471,7 +1473,10 @@ impl<'a> Compiler<'a> {
             .enumerate()
             .filter_map(|(i, s)| {
                 let f = s.foreign.as_ref()?;
-                Some(Issue::at(Some(s.location(i, f.offset)), f.message()))
+                Some(Issue::at(
+                    Some(s.location(i, f.offset)),
+                    f.marked_message(),
+                ))
             })
             .collect();
         if found.is_empty() {
@@ -1568,7 +1573,7 @@ impl<'a> Compiler<'a> {
         match e {
             Error::Invalid(m) => {
                 let place = self.node_place(node);
-                let text = m.as_str().to_string();
+                let text = m.marked();
                 self.invalid.extend(
                     m.into_issues()
                         .into_iter()
@@ -1576,7 +1581,7 @@ impl<'a> Compiler<'a> {
                 );
                 Ok(text)
             }
-            e => self.caught(e).map(|r| r.as_str().to_string()),
+            e => self.caught(e).map(|r| r.marked()),
         }
     }
 
@@ -2108,7 +2113,7 @@ impl<'a> Compiler<'a> {
             if !self.skip_unsupported {
                 return Err(Error::Unsupported(m.into()));
             }
-            self.warn(format!("{m}; it is left out"));
+            self.warn(format!("{}; it is left out", m.marked()));
         }
         Ok(())
     }
@@ -2490,7 +2495,7 @@ impl<'a> Compiler<'a> {
         self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;
         let hint = if r.contains(':') && !aliased {
             "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
-             through an alias's namespace: give --resolve-open \
+             through an alias's namespace: give \x01--resolve-open \
              alias-refs:namespace to read it as namespace:alias"
         } else {
             ""
@@ -3155,7 +3160,9 @@ pub const ISSUES_HEADING: &str = "issues in the XTCE documents:";
 pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 
 /// Makes the error that refuses issues in the documents, listing each
-/// once, in the order found.
+/// once, in the order found. An issue met at several places, such as a
+/// type's met again where each value of that type is, is listed at the
+/// first, with the others after it.
 ///
 /// # Arguments
 ///
@@ -3165,11 +3172,33 @@ pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 ///
 /// The error.
 pub fn issues_found(errors: &[Issue]) -> Error {
-    let mut seen = HashSet::new();
-    let errors: Vec<Issue> = errors
-        .iter()
-        .filter(|e| seen.insert(e.to_string()))
-        .cloned()
+    // Each message, with where it was met, in the order first met.
+    let mut order: Vec<(&str, Vec<&Option<Location>>)> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for e in errors {
+        let i = *index.entry(&e.message).or_insert_with(|| {
+            order.push((&e.message, Vec::new()));
+            order.len() - 1
+        });
+        let places = &mut order[i].1;
+        if !places.contains(&&e.location) {
+            places.push(&e.location);
+        }
+    }
+    let errors: Vec<Issue> = order
+        .into_iter()
+        .map(|(message, places)| {
+            let others: Vec<String> = places[1..]
+                .iter()
+                .filter_map(|l| l.as_ref().map(Location::to_string))
+                .collect();
+            let message = if others.is_empty() {
+                message.to_string()
+            } else {
+                format!("{message} (also at {})", others.join(", "))
+            };
+            Issue::at(places[0].clone(), message)
+        })
         .collect();
     Error::Invalid(Reason::list(ISSUES_HEADING, errors))
 }

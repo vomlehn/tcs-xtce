@@ -22,8 +22,8 @@ use crate::model::{
 use std::sync::Arc;
 
 /// Lists the ErrorDetectCorrect items of a container's BinaryEncoding
-/// that name the parameter holding their value; the others only document
-/// the container.
+/// that name the parameter holding their value; [`refuse_unplaced_checks`]
+/// refuses the others.
 ///
 /// # Arguments
 ///
@@ -51,6 +51,51 @@ pub fn edc_items(
             pref.as_ref().map(|_| (name, ch))
         })
         .collect()
+}
+
+/// Refuses an ErrorDetectCorrect item of a container's BinaryEncoding that
+/// names no parameter to hold its value. No XTCE document says where such
+/// a check's value is, so it can be neither made nor verified; tcs-xtce
+/// once ignored it without a word, and refuses it until a reading is
+/// chosen.
+///
+/// # Arguments
+///
+/// * `be`     - The container's BinaryEncoding, or `None`.
+/// * `where_` - What the container is, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, naming the first such item.
+pub fn refuse_unplaced_checks(be: Bin<'_>, where_: &str) -> Result<()> {
+    let Some(edc) = be.and_then(|b| b.error_detect_correct.as_ref()) else {
+        return Ok(());
+    };
+    use x::ErrorDetectCorrectChoice as E;
+    let unplaced = edc.items.iter().find_map(|ch| match ch {
+        E::Checksum(c) if c.parameter_ref.is_none() => {
+            Some(format!("Checksum {}", c.name))
+        }
+        E::CRC(c) if c.parameter_ref.is_none() => {
+            Some(format!("{}-bit CRC", c.width))
+        }
+        E::XOR(c) if c.parameter_ref.is_none() => Some("XOR".to_string()),
+        E::Parity(c) if c.parameter_ref.is_none() => Some("Parity".to_string()),
+        _ => None,
+    });
+    match unplaced {
+        Some(what) => unsupported(format!(
+            "{where_}: the ErrorDetectCorrect of its BinaryEncoding has a \
+             {what} with no parameterRef, so nothing says which field \
+             holds the value it computes, and tcs-xtce can neither make \
+             nor check it; it doesn't support such a check, rather than \
+             skip it unnoticed (see Error detection in the manual): add a \
+             parameterRef naming the field that holds the value, or remove \
+             the {what} (XTCE 1.1 and 1.2 had no parameterRef, so a \
+             document converted from them needs one added)"
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Refuses a check from outside a transformed container, on a field
@@ -589,7 +634,7 @@ impl<'a> Compiler<'a> {
         let Encoding::Int(e) = &vt.enc else {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has no IntegerDataEncoding, \
-                 so it has no raw bits in a byte order for --resolve-open \
+                 so it has no raw bits in a byte order for \x02--resolve-open \
                  check-field:raw-bits to hold the check in"
             ));
         };
@@ -603,7 +648,7 @@ impl<'a> Compiler<'a> {
         if vt.alarm.is_some() {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has alarms, which \
-                 --resolve-open check-field:raw-bits would apply to its \
+                 \x02--resolve-open check-field:raw-bits would apply to its \
                  raw bits"
             ));
         }
@@ -1036,11 +1081,11 @@ impl<'a> Compiler<'a> {
         if self.resolve.is("check-span", "to-field") {
             return match self.covers_own_field(node, c) {
                 Some(what) => unsupported(format!(
-                    "{where_}: under --resolve-open check-span:to-field, \
+                    "{where_}: under \x02--resolve-open check-span:to-field, \
                      {what}; encoding computes the check with the field \
                      still zero and decoding with its value in place, so \
                      tcs-xtce could not read the packets it writes: use \
-                     --resolve-open check-span:exclude-field, which leaves \
+                     \x01--resolve-open check-span:exclude-field, which leaves \
                      the field out, or put the field last in the container \
                      it checks, with reference=\"end\" bitsFromReference \
                      its size"

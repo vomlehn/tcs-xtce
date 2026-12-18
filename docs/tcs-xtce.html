@@ -3144,6 +3144,13 @@ packet type gives the most bytes it can take, <tt class="docutils literal">MAX_B
 the type's <tt class="docutils literal">_MAX_BYTES</tt>), worked out from its encodings, and a
 buffer of that size always holds it. What bounds a packet whose size
 varies is the maximum field size.</dd>
+<dt>Gaps waiting to be checked</dt>
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:must-be-zero</span></tt> a reader keeps up to
+eight gaps that locations skipped over, waiting to be checked once the
+packet is read, as a later entry may yet occupy them
+(<a class="reference internal" href="#reading-undefined-6">reading-undefined-6</a>). A gap skipped over while eight wait is
+checked at once, so a packet with more such gaps, some filled only by
+entries placed later, may fail with <tt class="docutils literal">Unused</tt>.</dd>
 <dt>Maximum field size</dt>
 <dd>A value whose size, count or location another value gives takes at
 most 64 KiB (65536 bytes) on the wire. A <tt class="docutils literal">ValidRange</tt> on the size or
@@ -3802,12 +3809,20 @@ integer (<a class="reference external" href="xtce-issues.html#undefined-14">unde
 value through a calibrator, decoded into an integer type or encoded
 through the inverse calibrator into an integer encoding, is rounded
 half up, towards +infinity (Java's <tt class="docutils literal">Math.round</tt>: 2.5 is 3, -2.5 is
--2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt> does; a time's units, <tt class="docutils literal">scale</tt>
-and <tt class="docutils literal">offset</tt> count as a calibrator here. A float, or a time in
-seconds, encoded in an integer encoding without a calibrator is
-truncated towards zero (2.7
-is 2, -2.7 is -2), as Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
+-2, -0.5 is 0); a time's units, <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt> count as a
+calibrator here. A calibrated value decoded into an unsigned integer
+type that rounds below 0 becomes 0, as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt>
+does. A raw value that the inverse calibrator gives and that rounds
+below 0 is not written as 0, though: encoding it in an unsigned integer
+encoding fails with <tt class="docutils literal">OutOfRange</tt>, as under every other reading, since
+0 would be another value than the one given. With a 16-bit unsigned
+encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
+and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
+is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+float, or a time in seconds, encoded in an integer encoding without a
+calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
+Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away
 from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
 for an unsigned integer out of range; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt>
@@ -4014,10 +4029,13 @@ entries must fit it too.</p>
 sequence container, whether a packet, a base container or an included
 one, or of a command container): every <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt>
 and <tt class="docutils literal">Parity</tt> whose <tt class="docutils literal">parameterRef</tt> names the field that holds its
-value. (One without a <tt class="docutils literal">parameterRef</tt> only documents the container,
-and is ignored.) That field is not a field of the generated struct:
-encoding computes it once the packet is written, and decoding
-computes it and fails with
+value. One without a <tt class="docutils literal">parameterRef</tt> is refused as unsupported: no
+XTCE document says which field then holds its value, so tcs-xtce could
+neither make nor check it, and it would otherwise be skipped unnoticed
+(tcs-xtce 0.8.1 and earlier ignored it). A document converted from
+XTCE 1.1 or 1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added. The
+field is not a field of the generated struct: encoding computes it once
+the packet is written, and decoding computes it and fails with
 <tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
 unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, any value on an
@@ -6170,7 +6188,15 @@ unsupported.</p>
 padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a
 packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
 Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">unused-bits:must-be-zero</span></tt> checks that they are zero.</p>
+<span class="pre">unused-bits:must-be-zero</span></tt> checks that they are zero. A bit is unused
+only if no entry of the packet occupies it, whatever the order and
+locations of the entries: a location may skip bits that a later entry,
+placed back over them, occupies, and <tt class="docutils literal"><span class="pre">unused-bits:reject</span></tt> doesn't
+refuse a packet whose entries, at locations that don't depend on the
+data, occupy every bit. Decoding checks the bits skipped over once the
+packet is read; it keeps up to eight such gaps waiting without
+allocating, and checks one skipped over while eight wait at once (see
+<a class="reference internal" href="#limitations">Limitations</a>).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">unused-bits:unchecked</span></tt>, which <tt class="docutils literal"><span class="pre">unused-bits:tcsxtce-0</span></tt> and
@@ -6338,18 +6364,20 @@ nothing, is near it.</p>
 </li>
 </ol>
 <ol class="arabic" start="14">
-<li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see
-&quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a
-calibrator, half up, with a negative value 0 for an unsigned integer,
-as Java's <tt class="docutils literal">Math.round</tt>; without one, truncated, as a Java cast to
-<tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every
-one half away from zero; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to
-even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
-4.3.3); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C
-converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-for every value that isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-away</span></tt>, and
-under <tt class="docutils literal"><span class="pre">half-up</span></tt> through a calibrator, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and
-<tt class="docutils literal"><span class="pre">toward-zero</span></tt>, and under <tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator.</p>
+<li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see &quot;Rounding to
+an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a calibrator, half up, as
+Java's <tt class="docutils literal">Math.round</tt>, with a decoded value that rounds below 0 made 0
+for an unsigned integer type (an encoded raw value that rounds below 0
+is out of range for an unsigned encoding, as under the other readings);
+without one, truncated, as a Java cast to <tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away from zero;
+<tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to even, IEEE 754's default
+rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
+<tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C converts a float
+to an integer (ISO C, 6.3.1.4). The readings differ for every value that
+isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-away</span></tt>, and under <tt class="docutils literal"><span class="pre">half-up</span></tt> through
+a calibrator, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and <tt class="docutils literal"><span class="pre">toward-zero</span></tt>, and under
+<tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator.</p>
 <p>By default tcs-xtce refuses as unsupported every type that may have to
 make a value that isn't whole into an integer (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">calibrated-rounding:reject</span></tt>): an integer type with a calibrator,
@@ -7042,8 +7070,10 @@ as docs/runtime-codec-design.rst describes. With
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:fixed</span></tt>, every copy's are
 written by the codec and checked when decoding, and are no fields:
 a conditional copy's when its condition holds, each repeated copy's
-in every copy. Both cover argument assignments and <tt class="docutils literal">==</tt> restriction
-criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value whose size
+in every copy. A repeated copy that holds nothing but what it is
+fixed at has nothing to set, and the run-time codec writes as many
+copies as its count says. Both cover argument assignments and <tt class="docutils literal">==</tt>
+restriction criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value whose size
 or count a fixed value gives has the size that value gives, the same
 in every copy: an array a fixed count, a string or binary value a
 fixed size. A fixed value that gives no size the value allows -- not
@@ -7071,13 +7101,17 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <ol class="arabic simple" start="55">
 <li><p id="reading-undefined-55"><tt class="docutils literal">nextEntry</tt> <strong>before an entry whose size varies</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>). tcs-xtce follows the Element Description's &quot;known
-fixed size or range&quot;: an entry whose size values decoded before it
-give goes back that size from the next entry, an included container
-or segment as well as a value. One whose size only
-decoding it tells is refused; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,
-and it must end by the place the location gives (see Locations under
-<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+fixed size or range&quot;: where the next entry is placed from its
+container's start or end, an entry whose size values decoded before
+it give goes back that size from it, an included container or
+segment as well as a value. One whose size only decoding it tells is
+refused; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-self-sized:after-previous</span></tt> reads it
+after the entry before it, and it must end by the place the location
+gives (see Locations under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Where the next entry
+is placed from the entry before it, nothing goes back: the distance
+is the gap between them, and the entry is read after the one before
+it whatever its size, so both readings read it alike and none is
+refused.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="64">
@@ -7376,8 +7410,9 @@ Under <tt class="docutils literal"><span class="pre">block-step-override:step</s
 step's value takes the assignment's place: it is reported among the
 step's values, checked against the argument's type, and the step
 sends it. The run-time codec's <tt class="docutils literal">pack</tt> still writes what the
-assignment fixes, so an application that sends such a step must
-encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
+assignment fixes, and fails with <tt class="docutils literal">Requires</tt> if the step's value is
+set for the argument instead, so an application that sends such a
+step must encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
 step gives every argument its value, those an assignment fixes too,
 so a step of a meta-command with assignments is read only under
 <tt class="docutils literal"><span class="pre">block-step-override:step</span></tt>.</p>
@@ -7444,9 +7479,10 @@ same way.</p>
 (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). tcs-xtce rejects an <tt class="docutils literal">ErrorDetectCorrect</tt> check
 in a base container of a container that a command includes, repeats
 or extends, in the container a meta-command's <tt class="docutils literal">CommandContainer</tt>
-extends, and in a <tt class="docutils literal">BaseMetaCommand</tt>'s container that an included
-meta-command's extends; and transform algorithms in a base container
-of a container that a command includes or repeats
+extends (its <tt class="docutils literal">BaseMetaCommand</tt>'s, a base of that, or another
+meta-command's), and in a <tt class="docutils literal">BaseMetaCommand</tt>'s container that an
+included meta-command's extends; and transform algorithms in a base
+container of a container that a command includes or repeats
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-check-transform:reject</span></tt>, its only
 resolution). A reading would cost too much: each place would need
 its own scope for the check or transform, the base's entries, the
@@ -10265,10 +10301,13 @@ are an algorithm's integer and enumerated outputs under
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-up</span></tt></td>
-<td>A value through a calibrator is rounded half up, with negatives 0 for an
-unsigned integer, and a float without one truncated, as Yamcs does
-(<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
-It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>A value through a calibrator is rounded half up, with a decoded value
+below 0 made 0 for an unsigned integer type, and a float without one
+truncated, as Yamcs does (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an
+integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A raw value encoded that rounds
+below 0 is out of range for an unsigned encoding, as under the other
+readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
@@ -10486,7 +10525,8 @@ own.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check or transform algorithms in a base
 container of a container a command includes, repeats or extends
-is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). It is the only
+is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>), a check in a
+<tt class="docutils literal">BaseMetaCommand</tt>'s container that a meta-command's extends too. It is the only
 resolution, as a reading would cost too much (see
 <a class="reference internal" href="#reading-undefined-81">reading-undefined-81</a>).</td>
 </tr>
@@ -11371,8 +11411,11 @@ the rest, and its decoding algorithm says how much it takes.</td>
 <tr><td><tt class="docutils literal"><span class="pre">next-self-sized</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An entry located from the next entry whose size only decoding it
-tells, such as a terminated string, is refused, as its start
-can't be found from its end (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>).</td>
+tells, such as a terminated string, is refused where that next
+entry is placed from its container's start or end, as its start
+can't be found from its end (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>). Before an entry
+placed from the one before it, the distance is the gap between
+them under either reading.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">after-previous</span></tt></td>
@@ -12594,6 +12637,21 @@ allowed. A build with the <tt class="docutils literal">behaviour</tt> feature ev
 whatever it says. The run-time codec takes the same choice, in Rust as
 <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span></tt>, which <tt class="docutils literal"><span class="pre">Allowed::parse</span></tt> reads from the
 option's values.</p>
+<p>A refusal names the setting that relaxes it in the terms of the caller:
+the command line's option, such as <tt class="docutils literal"><span class="pre">--allow-behaviour</span> alarms</tt>; in
+Rust, the library's setting, such as <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span> =
+<span class="pre">Allowed::parse([&quot;alarms&quot;])</span></tt>; in C, the argument, such as the
+<tt class="docutils literal">resolve</tt> argument's <tt class="docutils literal">&quot;xinclude:xml&quot;</tt>; in Python, <tt class="docutils literal">Mission</tt>'s
+argument, such as <tt class="docutils literal"><span class="pre">resolve_open=[&quot;xinclude:xml&quot;]</span></tt>. The same holds for
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, <tt class="docutils literal"><span class="pre">--match-implementation</span></tt> and <tt class="docutils literal"><span class="pre">--leap-seconds</span></tt>.
+A Rust program also gets the setting as a value, without reading the
+text: each <tt class="docutils literal">Issue</tt>'s <tt class="docutils literal">settings()</tt> gives a <tt class="docutils literal">Setting</tt> (such as
+<tt class="docutils literal"><span class="pre">Setting::AllowBehaviour</span></tt>, with its kind) and whether it relaxes the
+refusal or is the reading that led to it; <tt class="docutils literal"><span class="pre">Issue::render</span></tt>, and each
+error's <tt class="docutils literal">render</tt>, give the text in any front end's terms. In Python,
+each <tt class="docutils literal">Issue</tt> has <tt class="docutils literal">settings</tt>, a list of tuples. A message about a
+packet decoded or encoded while a program runs names settings in the
+Rust library's terms, whichever front end reads it.</p>
 </div>
 <div class="section" id="documents-written-for-other-implementations">
 <h2><a class="toc-backref" href="#toc-entry-53">Documents written for other implementations</a></h2>

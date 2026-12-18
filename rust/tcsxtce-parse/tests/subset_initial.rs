@@ -9,6 +9,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{Encoding, Int, Lit, Mission};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{command, mission, try_compile_with, Options};
 
 /// Builds a packet P of a count N, starting at 2, and the elements from
@@ -103,7 +104,8 @@ fn compiled(text: &str, resolve: &'static str) -> Result<Mission, String> {
         resolve: resolve.split(',').filter(|r| !r.is_empty()).collect(),
         ..Options::default()
     };
-    try_compile_with(&[text], &opts).map_err(|e| e.to_string())
+    try_compile_with(&[text], &opts)
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Gives the error a document draws.

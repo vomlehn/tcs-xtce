@@ -9,6 +9,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{Error, Mission};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{node, try_compile_with, Options, NS};
 
 /// The reading that includes the parameter under its own name.
@@ -132,7 +133,9 @@ fn assert_rejected(got: &str) {
 #[test]
 fn reject_refuses_a_name_found_only_through_a_parameter_ref() {
     let text = doc(&refs(&["/Sat/B/X"]), "X", "", "");
-    let got = read(&text, &[REJECT]).expect_err("refused").to_string();
+    let got = read(&text, &[REJECT])
+        .expect_err("refused")
+        .render(Spelling::CommandLine);
     assert!(got.contains("parameter reference 'X' in /Sat/A"), "{got}");
     assert!(got.contains("finds /Sat/B/X only by way"), "{got}");
     assert_rejected(&got);
@@ -140,7 +143,7 @@ fn reject_refuses_a_name_found_only_through_a_parameter_ref() {
     let opts = Options::current("absolute-path:root-named");
     let got = try_compile_with(&[text.as_str()], &opts)
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert_rejected(&got);
 }
 
@@ -164,7 +167,7 @@ fn reject_refuses_a_name_a_declared_parameter_has() {
         </ParameterSet>"#;
     let got = read(&doc(ps, "/Sat/X", "", ""), &[REJECT])
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(
         got.contains("a parameter of that name is declared"),
         "{got}"
@@ -183,7 +186,7 @@ fn reject_refuses_a_parameter_ref_found_through_another() {
         </ParameterSet></TelemetryMetaData></SpaceSystem>"#;
     let got = read(&doc(&refs(&["/Sat/C/X"]), "/Sat/X", "", c), &[REJECT])
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(got.contains("ParameterRef '/Sat/C/X'"), "{got}");
     assert!(got.contains("in SpaceSystem /Sat/C"), "{got}");
     assert_rejected(&got);
@@ -198,7 +201,7 @@ fn ignore_gives_a_parameter_ref_no_effect_on_names() {
     // A path through A finds nothing.
     let got = read(&doc(&refs(&["/Sat/B/X"]), "/Sat/A/X", "", ""), &[IGNORE])
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(got.contains("unresolved parameter reference"), "{got}");
 }
 
@@ -206,7 +209,7 @@ fn ignore_gives_a_parameter_ref_no_effect_on_names() {
 fn ignore_refuses_a_reference_that_names_nothing() {
     let got = read(&doc(&refs(&["/Sat/B/Y"]), "/Sat/X", "", ""), &[IGNORE])
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(
         got.contains("unresolved parameter reference '/Sat/B/Y'"),
         "{got}"
@@ -284,7 +287,7 @@ fn also_here_follows_the_rules_of_a_declared_parameter_from_a_nested_one() {
         &[ALIAS, "name-scope:local"],
     )
     .expect_err("refused")
-    .to_string();
+    .render(Spelling::CommandLine);
     assert!(got.contains("unresolved parameter reference 'X'"), "{got}");
 }
 
@@ -299,7 +302,7 @@ fn also_here_refuses_a_name_a_declared_parameter_has() {
         </ParameterSet>"#;
     match read(&doc(ps, "X", "", ""), &[ALIAS]) {
         Err(Error::Invalid(m)) => {
-            let m = m.to_string();
+            let m = m.render(Spelling::CommandLine);
             assert!(m.contains("ParameterRef '/Sat/B/X'"), "{m}");
             assert!(m.contains("a parameter of that name is declared"), "{m}");
         }
@@ -315,7 +318,7 @@ fn also_here_refuses_a_name_another_parameter_ref_gives() {
     for two in [["/Sat/B/X", "/Sat/C/X"], ["/Sat/B/X", "/Sat/B/X"]] {
         match read(&doc(&refs(&two), "X", "", c), &[ALIAS]) {
             Err(Error::Invalid(m)) => {
-                let m = m.to_string();
+                let m = m.render(Spelling::CommandLine);
                 assert!(m.contains("another ParameterRef includes"), "{m}");
             }
             other => panic!("{two:?} not refused as invalid: {other:?}"),
@@ -347,7 +350,7 @@ fn also_here_follows_a_chain_and_refuses_a_loop() {
 fn also_here_refuses_a_reference_that_names_nothing() {
     let got = read(&doc(&refs(&["/Sat/B/Y"]), "X", "", ""), &[ALIAS])
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(
         got.contains("unresolved parameter reference '/Sat/B/Y'"),
         "{got}"
@@ -367,7 +370,9 @@ fn also_here_includes_from_command_meta_data_too() {
         </CommandMetaData>"#;
     let text = doc("", "/Sat/X", tc, "");
     assert!(text.contains("name=\"Go\""), "{text}");
-    let got = read(&text, &[REJECT]).expect_err("refused").to_string();
+    let got = read(&text, &[REJECT])
+        .expect_err("refused")
+        .render(Spelling::CommandLine);
     assert!(got.contains("parameter-set-ref:reject rejects it"), "{got}");
     let m = read(&text, &[ALIAS]).unwrap();
     assert_eq!(field_key(&m, "Go"), "/Sat/B/X");

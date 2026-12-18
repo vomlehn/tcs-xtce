@@ -73,6 +73,7 @@ members = [
 	"tcsxtce-parse",
 	"tcs-xtce-format",
 	"tcs-xtce-binding",
+	"tcs-xtce-schema",
 	"tcsxtce-parse-c",
 ]
 

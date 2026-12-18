@@ -1320,7 +1320,7 @@ impl Compiler<'_> {
                     return unsupported(format!(
                         "{where_}: its ValidRange (or ValidRangeSet) has \
                          validRangeAppliesToCalibrated=\"false\", so it \
-                         applies to the raw value, but --resolve-open \
+                         applies to the raw value, but \x02--resolve-open \
                          valid-range-domain:calibrated checks ranges only \
                          against the calibrated value and would never \
                          check this one; give valid-range-domain:raw, \
@@ -1498,7 +1498,7 @@ impl Compiler<'_> {
                 if pieces.is_empty() {
                     return invalid(format!(
                         "{where_}: every value of label {}, {} to {}, is \
-                         an earlier label's, so with --resolve-open \
+                         an earlier label's, so with \x02--resolve-open \
                          enum-overlap:first it has none; remove it or \
                          change its range",
                         repr(&ev.label),
@@ -1619,12 +1619,12 @@ impl Compiler<'_> {
             "IntegerParameterType" | "EnumeratedParameterType" => {}
             _ => {
                 return unsupported(format!(
-                    "{where_}: {out}; --resolve-open algorithm-output:typed \
-                     makes the double an algorithm computes a value of a \
-                     float, integer, enumerated or boolean type only, as \
-                     nothing makes a number a value of this one: give the \
-                     parameter one of those types, or take the double as \
-                     it is with algorithm-output:double"
+                    "{where_}: {out}; \x02--resolve-open \
+                     algorithm-output:typed makes the double an algorithm \
+                     computes a value of a float, integer, enumerated or \
+                     boolean type only, as nothing makes a number a value of \
+                     this one: give the parameter one of those types, or \
+                     take the double as it is with algorithm-output:double"
                 ))
             }
         }
@@ -1641,10 +1641,10 @@ impl Compiler<'_> {
                 "calibrated-rounding",
                 where_,
                 &format!(
-                    "{out}, so --resolve-open algorithm-output:typed rounds \
-                     the double the algorithm computes, which the readings \
-                     round apart: 2.5 is 2 towards zero or half to even, \
-                     and 3 half away from zero (undefined 14)"
+                    "{out}, so \x02--resolve-open algorithm-output:typed \
+                     rounds the double the algorithm computes, which the \
+                     readings round apart: 2.5 is 2 towards zero or half to \
+                     even, and 3 half away from zero (undefined 14)"
                 ),
             );
         }
@@ -1666,7 +1666,7 @@ impl Compiler<'_> {
                  algorithm's integer output, a limitation of its own: give \
                  the type a range of its own (a ValidRange) inside -2^127 \
                  to 2^127 - 1, or take the double as it is with \
-                 --resolve-open algorithm-output:double"
+                 \x01--resolve-open algorithm-output:double"
             ));
         }
         Ok((
@@ -1740,11 +1740,11 @@ impl Compiler<'_> {
                 ),
             ),
             "engineering" if is_enum => unsupported(format!(
-                "{where_}: {out}; --resolve-open \
+                "{where_}: {out}; \u{2}--resolve-open \
                  algorithm-output-value:engineering takes the value an \
                  algorithm computes as the engineering value, and no number \
                  is a label: take it as the raw value, which a label lists, \
-                 with algorithm-output-value:raw"
+                 with \u{1}--resolve-open algorithm-output-value:raw"
             )),
             "raw" if !is_enum => {
                 let vt = self.vtype(tkey, TypeTable::Param)?;
@@ -2062,7 +2062,7 @@ impl Compiler<'_> {
                         // with zeros above its bits, a start no text has.
                         return unsupported(format!(
                             "{where_}: a string held as binary data of {} \
-                             bits, not whole bytes; --resolve-open \
+                             bits, not whole bytes; \x02--resolve-open \
                              binary-partial:right-aligned holds such data \
                              in whole bytes, the first with zeros above \
                              its bits, but tcs-xtce reads a string only \
@@ -2265,10 +2265,10 @@ impl Compiler<'_> {
                         return invalid(format!(
                             "{where_}: none of its ValidRangeSet's ranges \
                              overlaps any of its baseType {}'s, so under \
-                             --resolve-open valid-range-inheritance:intersect, \
-                             which bounds its ranges by its base type's, no \
-                             value would be valid; widen a range so that the \
-                             two overlap",
+                             \x02--resolve-open \
+                             valid-range-inheritance:intersect, which bounds \
+                             its ranges by its base type's, no value would be \
+                             valid; widen a range so that the two overlap",
                             qname(&bkey)
                         ));
                     }
@@ -2337,7 +2337,7 @@ impl Compiler<'_> {
                 return invalid(format!(
                     "{where_}: a time type without an Encoding, which the \
                      schema's annotation says a time type must have even \
-                     when it \"is not telemetered\", as --resolve-open \
+                     when it \"is not telemetered\", as \x02--resolve-open \
                      time-no-encoding:invalid reads it (contradictory \
                      12): give the type an Encoding, or give \
                      time-no-encoding:reject to take it where no packet \
@@ -3013,8 +3013,8 @@ impl Compiler<'_> {
                         "member {} is of array type {}, which the schema \
                          allows but MemberType's documentation says is \
                          \"not supported\" (contradictory 77): make the \
-                         member not an array, or give --resolve-open \
-                         aggregate-array:allow or --match-implementation \
+                         member not an array, or give \x01--resolve-open \
+                         aggregate-array:allow or \x01--match-implementation \
                          aggregate-array:yamcs to lay it out packed, as \
                          Yamcs does",
                         m.name,
@@ -3367,7 +3367,7 @@ impl Compiler<'_> {
                                 "{where_}: a {tag}-bit size tag with \
                                  bitOrder leastSignificantBitFirst, not \
                                  whole bytes or read as one value \
-                                 (--resolve-open bit-order-scope:\
+                                 (\x02--resolve-open bit-order-scope:\
                                  whole-value); tcs-xtce reads such a tag in \
                                  at most 128 bits, a limitation of its own \
                                  (see Limitations in the manual): make it \
@@ -3443,7 +3443,7 @@ impl Compiler<'_> {
             "most-significant-first" => Ok(false),
             "as-declared" if tag > 128 => unsupported(format!(
                 "{where_}: a {tag}-bit size tag laid out least significant \
-                 byte first, under --resolve-open \
+                 byte first, under \x02--resolve-open \
                  size-tag-byte-order:as-declared; tcs-xtce reads such a \
                  tag in at most 128 bits, a limitation of its own (see \
                  Limitations in the manual): make it 128 bits or fewer"
@@ -3451,7 +3451,7 @@ impl Compiler<'_> {
             "as-declared" if !lsb && tag % 8 != 0 => unsupported(format!(
                 "{where_}: a {tag}-bit size tag, more than a byte but not \
                  whole bytes, laid out least significant byte first, under \
-                 --resolve-open size-tag-byte-order:as-declared; tcs-xtce \
+                 \x02--resolve-open size-tag-byte-order:as-declared; tcs-xtce \
                  doesn't yet lay out such a tag, which XTCE gives no layout \
                  for as an integer either (undefined 3), a limitation of its \
                  own (see Limitations in the manual): make the tag whole \
@@ -3653,7 +3653,7 @@ impl Compiler<'_> {
                                  4-bit groups, so XTCE gives no digit a \
                                  place in {} of its bits (undefined 11); \
                                  make it a multiple of 8 bits, or of 4 with \
-                                 --resolve-open bcd-size:nibbles",
+                                 \x01--resolve-open bcd-size:nibbles",
                                 bits % 4
                             ),
                         );
@@ -3704,10 +3704,10 @@ impl Compiler<'_> {
                     && !one_bit
                 {
                     let how = if kind == "twosComplement" {
-                        "give --resolve-open signed-one-bit:twos or \
+                        "give \x01--resolve-open signed-one-bit:twos or \
                          signed-one-bit:arithmetic to hold 0 and -1"
                     } else {
-                        "give --resolve-open signed-one-bit:arithmetic to \
+                        "give \x01--resolve-open signed-one-bit:arithmetic to \
                          hold 0, as both of its bit patterns are (+0 and -0)"
                     };
                     let what = format!(
@@ -4432,7 +4432,7 @@ impl Compiler<'_> {
                 "negative-size",
                 where_,
                 "a binary SizeInBits of -1, which XTCE gives no meaning \
-                 (undefined 52): give it a size, or give --resolve-open \
+                 (undefined 52): give it a size, or give \x01--resolve-open \
                  negative-size:rest-of-packet to read it as Yamcs does, as \
                  the rest of the packet, or what a decoding algorithm takes \
                  of it",
@@ -4607,7 +4607,7 @@ impl Compiler<'_> {
         if time {
             return unsupported(format!(
                 "{where_}: a command's time type with a calibrator, under \
-                 --resolve-open command-calibrator:direct: tcs-xtce can't \
+                 \x02--resolve-open command-calibrator:direct: tcs-xtce can't \
                  yet apply a time's units, scale and offset to a calibrator \
                  read from the engineering value to the raw value; give \
                  command-calibrator:invert, or remove the calibrator"
@@ -5352,7 +5352,7 @@ fn apart_size(
     if bits % 8 != 0 {
         return unsupported(format!(
             "{where_}: a string whose size another value gives, with a \
-             {bits}-bit size tag, under --resolve-open \
+             {bits}-bit size tag, under \x02--resolve-open \
              string-size-includes:counted-apart; tcs-xtce lays out such a \
              string only with a tag of whole bytes, a limitation of its own \
              (see Limitations in the manual): make the tag whole bytes"
@@ -5467,7 +5467,7 @@ fn lsb_first_fill(
     if msb {
         return unsupported(format!(
             "{where_}: a {bits}-bit little-endian value with bitOrder \
-             mostSignificantBitFirst under --resolve-open \
+             mostSignificantBitFirst under \x02--resolve-open \
              partial-byte-order:lsb-first-fill, which numbers the bits of \
              each octet from its least significant end, as C bit fields \
              are on a little-endian machine; an explicit \
@@ -5484,7 +5484,7 @@ fn lsb_first_fill(
         // the least significant end.
         return unsupported(format!(
             "{where_}: a {bits}-bit little-endian value with bitOrder \
-             leastSignificantBitFirst, which both --resolve-open \
+             leastSignificantBitFirst, which both \x02--resolve-open \
              partial-byte-order:lsb-first-fill and partial-bit-order:{other} \
              read, and lay out differently: lsb-first-fill numbers the bits \
              of each octet from its least significant end, while \
@@ -5495,9 +5495,9 @@ fn lsb_first_fill(
     }
     if bits > 64 {
         return unsupported(format!(
-            "{where_}: a {bits}-bit little-endian value under --resolve-open \
-             partial-byte-order:lsb-first-fill, which takes at most 64 \
-             bits: make the value 64 bits or fewer, or give \
+            "{where_}: a {bits}-bit little-endian value under \
+             \x02--resolve-open partial-byte-order:lsb-first-fill, which takes \
+             at most 64 bits: make the value 64 bits or fewer, or give \
              partial-byte-order another of its readings, reject or \
              padded-bytes-reversed"
         ));
@@ -5555,7 +5555,7 @@ pub fn byte_order(
         if bits > 64 {
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with \
-                 --match-implementation partial-byte-order:yamcs, which \
+                 \x02--match-implementation partial-byte-order:yamcs, which \
                  takes at most 64 bits"
             ));
         }
@@ -5576,10 +5576,10 @@ pub fn byte_order(
         if lsb {
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with bitOrder \
-                 leastSignificantBitFirst under --resolve-open \
+                 leastSignificantBitFirst under \x02--resolve-open \
                  partial-byte-order:padded-bytes-reversed, whose layout is \
                  space_packet_parser's, which ignores bitOrder: give \
-                 --match-implementation bit-order:spp too to ignore it \
+                 \x01--match-implementation bit-order:spp too to ignore it \
                  as space_packet_parser does, or make the value whole \
                  bytes"
             ));

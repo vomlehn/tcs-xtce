@@ -1149,6 +1149,9 @@ Locations:
 tcs-xtce's reading: `undefined 1 in the manual
 <tcs-xtce.html#reading-undefined-1>`__.
 
+Differences between XTCE versions that bear on it: `1112-406
+<xtce-version-differences.html#v1112-406>`__.
+
 .. _undefined 2:
 
 Undefined 2: Fields of different bit order in one octet
@@ -1497,6 +1500,9 @@ Locations:
 tcs-xtce's reading: `undefined 10 in the manual
 <tcs-xtce.html#reading-undefined-10>`__.
 
+Differences between XTCE versions that bear on it: `1112-495
+<xtce-version-differences.html#v1112-495>`__.
+
 Types and encodings
 -------------------
 
@@ -1644,6 +1650,9 @@ Locations:
 tcs-xtce's reading: `undefined 13 in the manual
 <tcs-xtce.html#reading-undefined-13>`__.
 
+Differences between XTCE versions that bear on it: `1112-669
+<xtce-version-differences.html#v1112-669>`__.
+
 .. _undefined 94:
 
 Undefined 94: No context and no default calibrator
@@ -1687,6 +1696,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 94 in the manual
 <tcs-xtce.html#reading-undefined-94>`__.
+
+Differences between XTCE versions that bear on it: `1112-190
+<xtce-version-differences.html#v1112-190>`__.
 
 .. _undefined 14:
 
@@ -1802,6 +1814,9 @@ Locations:
 tcs-xtce's reading: `undefined 16 in the manual
 <tcs-xtce.html#reading-undefined-16>`__.
 
+Differences between XTCE versions that bear on it: `1112-312
+<xtce-version-differences.html#v1112-312>`__.
+
 .. _undefined 17:
 
 Undefined 17: What a time written in a document means
@@ -1836,6 +1851,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 17 in the manual
 <tcs-xtce.html#reading-undefined-17>`__.
+
+Differences between XTCE versions that bear on it: `1112-469
+<xtce-version-differences.html#v1112-469>`__, `1112-529
+<xtce-version-differences.html#v1112-529>`__.
 
 .. _undefined 18:
 
@@ -2050,6 +2069,9 @@ Locations:
 tcs-xtce's reading: `undefined 23 in the manual
 <tcs-xtce.html#reading-undefined-23>`__.
 
+Differences between XTCE versions that bear on it: `1112-585
+<xtce-version-differences.html#v1112-585>`__.
+
 .. _undefined 52:
 
 Undefined 52: A negative binary size
@@ -2157,6 +2179,9 @@ Locations:
 tcs-xtce's reading: `undefined 53 in the manual
 <tcs-xtce.html#reading-undefined-53>`__.
 
+Differences between XTCE versions that bear on it: `1213-093
+<xtce-version-differences.html#v1213-093>`__.
+
 .. _undefined 62:
 
 Undefined 62: An array ``initialValue`` whose count another value gives
@@ -2237,6 +2262,14 @@ Locations:
 
 tcs-xtce's reading: `undefined 63 in the manual
 <tcs-xtce.html#reading-undefined-63>`__.
+
+Differences between XTCE versions that bear on it: `1112-097
+<xtce-version-differences.html#v1112-097>`__, `1112-098
+<xtce-version-differences.html#v1112-098>`__, `1112-100
+<xtce-version-differences.html#v1112-100>`__, `1112-101
+<xtce-version-differences.html#v1112-101>`__, `1213-018
+<xtce-version-differences.html#v1213-018>`__, `1213-021
+<xtce-version-differences.html#v1213-021>`__.
 
 .. _undefined 65:
 
@@ -2649,6 +2682,9 @@ Locations:
 tcs-xtce's reading: `undefined 25 in the manual
 <tcs-xtce.html#reading-undefined-25>`__.
 
+Differences between XTCE versions that bear on it: `1213-022
+<xtce-version-differences.html#v1213-022>`__.
+
 .. _undefined 26:
 
 Undefined 26: A check value of another size than its field
@@ -2763,6 +2799,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 28 in the manual
 <tcs-xtce.html#reading-undefined-28>`__.
+
+Differences between XTCE versions that bear on it: `1112-408
+<xtce-version-differences.html#v1112-408>`__, `1112-481
+<xtce-version-differences.html#v1112-481>`__.
 
 .. _undefined 29:
 
@@ -3200,6 +3240,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 51 in the manual
 <tcs-xtce.html#reading-undefined-51>`__.
+
+Differences between XTCE versions that bear on it: `1213-024
+<xtce-version-differences.html#v1213-024>`__.
 
 .. _undefined 55:
 
@@ -3683,6 +3726,9 @@ Locations:
 tcs-xtce's reading: `undefined 58 in the manual
 <tcs-xtce.html#reading-undefined-58>`__.
 
+Differences between XTCE versions that bear on it: `1112-517
+<xtce-version-differences.html#v1112-517>`__.
+
 .. _undefined 60:
 
 Undefined 60: What a block's step may name, and the values it needs
@@ -3719,6 +3765,12 @@ Locations:
 
 tcs-xtce's reading: `undefined 60 in the manual
 <tcs-xtce.html#reading-undefined-60>`__.
+
+Differences between XTCE versions that bear on it: `1112-440
+<xtce-version-differences.html#v1112-440>`__, `1112-442
+<xtce-version-differences.html#v1112-442>`__, `1112-444
+<xtce-version-differences.html#v1112-444>`__, `1213-091
+<xtce-version-differences.html#v1213-091>`__.
 
 .. _undefined 61:
 
@@ -3782,6 +3834,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 68 in the manual
 <tcs-xtce.html#reading-undefined-68>`__.
+
+Differences between XTCE versions that bear on it: `1112-397
+<xtce-version-differences.html#v1112-397>`__.
 
 .. _undefined 73:
 
@@ -3921,6 +3976,9 @@ Locations:
 tcs-xtce's reading: `undefined 40 in the manual
 <tcs-xtce.html#reading-undefined-40>`__.
 
+Differences between XTCE versions that bear on it: `1112-721
+<xtce-version-differences.html#v1112-721>`__.
+
 .. _undefined 41:
 
 Undefined 41: How kinds of alarm combine
@@ -3958,6 +4016,9 @@ Locations:
 tcs-xtce's reading: `undefined 41 in the manual
 <tcs-xtce.html#reading-undefined-41>`__.
 
+Differences between XTCE versions that bear on it: `1112-720
+<xtce-version-differences.html#v1112-720>`__.
+
 .. _undefined 42:
 
 Undefined 42: Which level a ``CustomAlarm`` raises
@@ -3984,6 +4045,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 42 in the manual
 <tcs-xtce.html#reading-undefined-42>`__.
+
+Differences between XTCE versions that bear on it: `1112-633
+<xtce-version-differences.html#v1112-633>`__.
 
 .. _undefined 43:
 
@@ -4045,6 +4109,9 @@ Locations:
 tcs-xtce's reading: `undefined 44 in the manual
 <tcs-xtce.html#reading-undefined-44>`__.
 
+Differences between XTCE versions that bear on it: `1112-622
+<xtce-version-differences.html#v1112-622>`__.
+
 .. _undefined 45:
 
 Undefined 45: Static alarm ranges that don't nest
@@ -4073,6 +4140,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 45 in the manual
 <tcs-xtce.html#reading-undefined-45>`__.
+
+Differences between XTCE versions that bear on it: `1112-695
+<xtce-version-differences.html#v1112-695>`__.
 
 .. _undefined 46:
 
@@ -4107,6 +4177,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 46 in the manual
 <tcs-xtce.html#reading-undefined-46>`__.
+
+Differences between XTCE versions that bear on it: `1112-669
+<xtce-version-differences.html#v1112-669>`__.
 
 .. _undefined 47:
 
@@ -5252,6 +5325,9 @@ Locations:
 tcs-xtce's reading: `incomplete 4 in the manual
 <tcs-xtce.html#reading-incomplete-4>`__.
 
+Differences between XTCE versions that bear on it: `1213-084
+<xtce-version-differences.html#v1213-084>`__.
+
 .. _incomplete 8:
 
 Incomplete 8: Extrapolating a spline
@@ -5288,6 +5364,9 @@ Locations:
 
 tcs-xtce's reading: `incomplete 8 in the manual
 <tcs-xtce.html#reading-incomplete-8>`__.
+
+Differences between XTCE versions that bear on it: `1112-179
+<xtce-version-differences.html#v1112-179>`__.
 
 Containers and streams
 ----------------------
@@ -5512,6 +5591,10 @@ Locations:
 tcs-xtce's reading: `ambiguous 3 in the manual
 <tcs-xtce.html#reading-ambiguous-3>`__.
 
+Differences between XTCE versions that bear on it: `1112-495
+<xtce-version-differences.html#v1112-495>`__, `1112-497
+<xtce-version-differences.html#v1112-497>`__.
+
 .. _ambiguous 4:
 
 Ambiguous 4: Array and aggregate layout
@@ -5606,6 +5689,11 @@ Locations:
 tcs-xtce's reading: `ambiguous 5 in the manual
 <tcs-xtce.html#reading-ambiguous-5>`__.
 
+Differences between XTCE versions that bear on it: `1112-071
+<xtce-version-differences.html#v1112-071>`__, `1112-072
+<xtce-version-differences.html#v1112-072>`__, `1213-105
+<xtce-version-differences.html#v1213-105>`__.
+
 .. _ambiguous 6:
 
 Ambiguous 6: Spline orders above 1
@@ -5645,6 +5733,11 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 6 in the manual
 <tcs-xtce.html#reading-ambiguous-6>`__.
+
+Differences between XTCE versions that bear on it: `1112-180
+<xtce-version-differences.html#v1112-180>`__, `1112-181
+<xtce-version-differences.html#v1112-181>`__, `1112-187
+<xtce-version-differences.html#v1112-187>`__.
 
 .. _ambiguous 7:
 
@@ -5733,6 +5826,10 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 8 in the manual
 <tcs-xtce.html#reading-ambiguous-8>`__.
+
+Differences between XTCE versions that bear on it: `1112-469
+<xtce-version-differences.html#v1112-469>`__, `1112-529
+<xtce-version-differences.html#v1112-529>`__.
 
 .. _ambiguous 22:
 
@@ -6032,6 +6129,10 @@ Locations:
 tcs-xtce's reading: `ambiguous 11 in the manual
 <tcs-xtce.html#reading-ambiguous-11>`__.
 
+Differences between XTCE versions that bear on it: `1213-027
+<xtce-version-differences.html#v1213-027>`__, `1213-028
+<xtce-version-differences.html#v1213-028>`__.
+
 .. _ambiguous 20:
 
 Ambiguous 20: Which bits of a container a segment holds
@@ -6120,6 +6221,10 @@ readings differ), ``direct-register`` (the direct algorithm, the one
 tcs-xtce uses now) and ``augmented-register`` (the augmented
 algorithm). See `Not implemented in the manual
 <tcs-xtce.html#not-implemented>`__.
+
+Differences between XTCE versions that bear on it: `1112-102
+<xtce-version-differences.html#v1112-102>`__, `1213-032
+<xtce-version-differences.html#v1213-032>`__.
 
 .. _ambiguous 24:
 
@@ -6254,6 +6359,9 @@ Locations:
 tcs-xtce's reading: `ambiguous 19 in the manual
 <tcs-xtce.html#reading-ambiguous-19>`__.
 
+Differences between XTCE versions that bear on it: `1112-438
+<xtce-version-differences.html#v1112-438>`__.
+
 Alarms, algorithms and names
 ----------------------------
 
@@ -6303,6 +6411,11 @@ Locations:
 tcs-xtce's reading: `ambiguous 13 in the manual
 <tcs-xtce.html#reading-ambiguous-13>`__.
 
+Differences between XTCE versions that bear on it: `1213-159
+<xtce-version-differences.html#v1213-159>`__, `1213-160
+<xtce-version-differences.html#v1213-160>`__, `1213-161
+<xtce-version-differences.html#v1213-161>`__.
+
 .. _ambiguous 14:
 
 Ambiguous 14: What ``disabled`` cuts short
@@ -6330,6 +6443,9 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 14 in the manual
 <tcs-xtce.html#reading-ambiguous-14>`__.
+
+Differences between XTCE versions that bear on it: `1213-142
+<xtce-version-differences.html#v1213-142>`__.
 
 .. _ambiguous 15:
 
@@ -6520,6 +6636,9 @@ Locations:
 tcs-xtce's reading: `contradictory 1 in the manual
 <tcs-xtce.html#reading-contradictory-1>`__.
 
+Differences between XTCE versions that bear on it: `1112-200
+<xtce-version-differences.html#v1112-200>`__.
+
 .. _contradictory 2:
 
 Contradictory 2: A container's ``BinaryEncoding``
@@ -6561,6 +6680,10 @@ Locations:
 tcs-xtce's reading: `contradictory 2 in the manual
 <tcs-xtce.html#reading-contradictory-2>`__.
 
+Differences between XTCE versions that bear on it: `1213-073
+<xtce-version-differences.html#v1213-073>`__, `1213-074
+<xtce-version-differences.html#v1213-074>`__.
+
 .. _contradictory 3:
 
 Contradictory 3: The form of a byte order list
@@ -6601,6 +6724,16 @@ Locations:
 
 tcs-xtce's reading: `contradictory 3 in the manual
 <tcs-xtce.html#reading-contradictory-3>`__.
+
+Differences between XTCE versions that bear on it: `1112-089
+<xtce-version-differences.html#v1112-089>`__, `1112-090
+<xtce-version-differences.html#v1112-090>`__, `1112-091
+<xtce-version-differences.html#v1112-091>`__, `1112-151
+<xtce-version-differences.html#v1112-151>`__, `1112-152
+<xtce-version-differences.html#v1112-152>`__, `1112-197
+<xtce-version-differences.html#v1112-197>`__, `1112-203
+<xtce-version-differences.html#v1112-203>`__, `1112-204
+<xtce-version-differences.html#v1112-204>`__.
 
 .. _contradictory 4:
 
@@ -6780,6 +6913,10 @@ Locations:
 tcs-xtce's reading: `contradictory 6 in the manual
 <tcs-xtce.html#reading-contradictory-6>`__.
 
+Differences between XTCE versions that bear on it: `1112-148
+<xtce-version-differences.html#v1112-148>`__, `1112-150
+<xtce-version-differences.html#v1112-150>`__.
+
 .. _contradictory 7:
 
 Contradictory 7: More than one size on a string
@@ -6833,6 +6970,9 @@ Locations:
 tcs-xtce's reading: `contradictory 7 in the manual
 <tcs-xtce.html#reading-contradictory-7>`__.
 
+Differences between XTCE versions that bear on it: `1213-053
+<xtce-version-differences.html#v1213-053>`__.
+
 .. _contradictory 73:
 
 Contradictory 73: A fixed string with neither a terminator nor a size tag
@@ -6871,6 +7011,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 73 in the manual
 <tcs-xtce.html#reading-contradictory-73>`__.
+
+Differences between XTCE versions that bear on it: `1112-206
+<xtce-version-differences.html#v1112-206>`__, `1213-053
+<xtce-version-differences.html#v1213-053>`__.
 
 .. _contradictory 8:
 
@@ -6913,6 +7057,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 8 in the manual
 <tcs-xtce.html#reading-contradictory-8>`__.
+
+Differences between XTCE versions that bear on it: `1112-725
+<xtce-version-differences.html#v1112-725>`__.
 
 .. _contradictory 9:
 
@@ -7020,6 +7167,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 10 in the manual
 <tcs-xtce.html#reading-contradictory-10>`__.
+
+Differences between XTCE versions that bear on it: `1112-469
+<xtce-version-differences.html#v1112-469>`__, `1112-529
+<xtce-version-differences.html#v1112-529>`__.
 
 .. _contradictory 11:
 
@@ -7138,6 +7289,9 @@ context matches.
 tcs-xtce's reading: `contradictory 13 in the manual
 <tcs-xtce.html#reading-contradictory-13>`__.
 
+Differences between XTCE versions that bear on it: `1213-052
+<xtce-version-differences.html#v1213-052>`__.
+
 .. _contradictory 14:
 
 Contradictory 14: ``ErrorDetectCorrect`` in a data encoding
@@ -7183,6 +7337,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 14 in the manual
 <tcs-xtce.html#reading-contradictory-14>`__.
+
+Differences between XTCE versions that bear on it: `1213-041
+<xtce-version-differences.html#v1213-041>`__.
 
 .. _contradictory 36:
 
@@ -7302,6 +7459,10 @@ Locations:
 tcs-xtce's reading: `contradictory 39 in the manual
 <tcs-xtce.html#reading-contradictory-39>`__.
 
+Differences between XTCE versions that bear on it: `1112-301
+<xtce-version-differences.html#v1112-301>`__, `1112-302
+<xtce-version-differences.html#v1112-302>`__.
+
 .. _contradictory 40:
 
 Contradictory 40: What an ``Epoch`` may be
@@ -7341,6 +7502,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 40 in the manual
 <tcs-xtce.html#reading-contradictory-40>`__.
+
+Differences between XTCE versions that bear on it: `1112-221
+<xtce-version-differences.html#v1112-221>`__.
 
 .. _contradictory 41:
 
@@ -7578,6 +7742,9 @@ name would accept a document every schema of its version refuses.
 tcs-xtce's reading: `contradictory 47 in the manual
 <tcs-xtce.html#reading-contradictory-47>`__.
 
+Differences between XTCE versions that bear on it: `1112-193
+<xtce-version-differences.html#v1112-193>`__.
+
 .. _contradictory 49:
 
 Contradictory 49: Who maps an enumeration's values to labels
@@ -7687,6 +7854,11 @@ Locations:
 tcs-xtce's reading: `contradictory 52 in the manual
 <tcs-xtce.html#reading-contradictory-52>`__.
 
+Differences between XTCE versions that bear on it: `1112-160
+<xtce-version-differences.html#v1112-160>`__, `1112-161
+<xtce-version-differences.html#v1112-161>`__, `1112-163
+<xtce-version-differences.html#v1112-163>`__.
+
 .. _contradictory 53:
 
 Contradictory 53: ``changeThreshold`` called a flag
@@ -7714,6 +7886,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 53 in the manual
 <tcs-xtce.html#reading-contradictory-53>`__.
+
+Differences between XTCE versions that bear on it: `1112-192
+<xtce-version-differences.html#v1112-192>`__.
 
 .. _contradictory 54:
 
@@ -7907,6 +8082,9 @@ Locations:
 tcs-xtce's reading: `contradictory 77 in the manual
 <tcs-xtce.html#reading-contradictory-77>`__.
 
+Differences between XTCE versions that bear on it: `1112-226
+<xtce-version-differences.html#v1112-226>`__.
+
 .. _contradictory 81:
 
 Contradictory 81: How an argument type's ``ValidRangeSet`` inherits
@@ -7966,6 +8144,11 @@ Locations:
 tcs-xtce's reading: `contradictory 81 in the manual
 <tcs-xtce.html#reading-contradictory-81>`__.
 
+Differences between XTCE versions that bear on it: `1112-319
+<xtce-version-differences.html#v1112-319>`__, `1112-353
+<xtce-version-differences.html#v1112-353>`__, `1112-367
+<xtce-version-differences.html#v1112-367>`__.
+
 .. _contradictory 82:
 
 Contradictory 82: Which of an alarm's contexts gives its level
@@ -8021,6 +8204,15 @@ Locations:
 
 tcs-xtce's reading: `contradictory 82 in the manual
 <tcs-xtce.html#reading-contradictory-82>`__.
+
+Differences between XTCE versions that bear on it: `1112-618
+<xtce-version-differences.html#v1112-618>`__, `1112-655
+<xtce-version-differences.html#v1112-655>`__, `1112-675
+<xtce-version-differences.html#v1112-675>`__, `1112-717
+<xtce-version-differences.html#v1112-717>`__, `1213-141
+<xtce-version-differences.html#v1213-141>`__, `1213-148
+<xtce-version-differences.html#v1213-148>`__, `1213-157
+<xtce-version-differences.html#v1213-157>`__.
 
 .. _contradictory 83:
 
@@ -8115,6 +8307,10 @@ Locations:
 tcs-xtce's reading: `contradictory 15 in the manual
 <tcs-xtce.html#reading-contradictory-15>`__.
 
+Differences between XTCE versions that bear on it: `1213-080
+<xtce-version-differences.html#v1213-080>`__, `1213-081
+<xtce-version-differences.html#v1213-081>`__.
+
 .. _contradictory 16:
 
 Contradictory 16: ``RepeatEntry`` ``Offset``
@@ -8148,6 +8344,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 16 in the manual
 <tcs-xtce.html#reading-contradictory-16>`__.
+
+Differences between XTCE versions that bear on it: `1112-410
+<xtce-version-differences.html#v1112-410>`__, `1112-412
+<xtce-version-differences.html#v1112-412>`__, `1213-082
+<xtce-version-differences.html#v1213-082>`__.
 
 .. _contradictory 17:
 
@@ -8240,6 +8441,10 @@ Locations:
 tcs-xtce's reading: `contradictory 18 in the manual
 <tcs-xtce.html#reading-contradictory-18>`__.
 
+Differences between XTCE versions that bear on it: `1112-387
+<xtce-version-differences.html#v1112-387>`__, `1112-389
+<xtce-version-differences.html#v1112-389>`__.
+
 .. _contradictory 19:
 
 Contradictory 19: ``IndirectParameterRefEntry``
@@ -8279,6 +8484,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 19 in the manual
 <tcs-xtce.html#reading-contradictory-19>`__.
+
+Differences between XTCE versions that bear on it: `1112-422
+<xtce-version-differences.html#v1112-422>`__, `1112-501
+<xtce-version-differences.html#v1112-501>`__.
 
 .. _contradictory 20:
 
@@ -8321,6 +8530,13 @@ Locations:
 tcs-xtce's reading: `contradictory 20 in the manual
 <tcs-xtce.html#reading-contradictory-20>`__.
 
+Differences between XTCE versions that bear on it: `1112-418
+<xtce-version-differences.html#v1112-418>`__, `1112-429
+<xtce-version-differences.html#v1112-429>`__, `1112-492
+<xtce-version-differences.html#v1112-492>`__, `1112-504
+<xtce-version-differences.html#v1112-504>`__, `1112-505
+<xtce-version-differences.html#v1112-505>`__.
+
 .. _contradictory 21:
 
 Contradictory 21: ``idlePattern``
@@ -8351,6 +8567,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 21 in the manual
 <tcs-xtce.html#reading-contradictory-21>`__.
+
+Differences between XTCE versions that bear on it: `1112-382
+<xtce-version-differences.html#v1112-382>`__, `1213-071
+<xtce-version-differences.html#v1213-071>`__.
 
 .. _contradictory 22:
 
@@ -8394,6 +8614,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 22 in the manual
 <tcs-xtce.html#reading-contradictory-22>`__.
+
+Differences between XTCE versions that bear on it: `1112-379
+<xtce-version-differences.html#v1112-379>`__, `1112-381
+<xtce-version-differences.html#v1112-381>`__.
 
 .. _contradictory 43:
 
@@ -8527,6 +8751,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 45 in the manual
 <tcs-xtce.html#reading-contradictory-45>`__.
+
+Differences between XTCE versions that bear on it: `1112-405
+<xtce-version-differences.html#v1112-405>`__.
 
 .. _contradictory 48:
 
@@ -8685,6 +8912,16 @@ Locations:
 tcs-xtce's reading: `contradictory 58 in the manual
 <tcs-xtce.html#reading-contradictory-58>`__.
 
+Differences between XTCE versions that bear on it: `1112-239
+<xtce-version-differences.html#v1112-239>`__, `1112-240
+<xtce-version-differences.html#v1112-240>`__, `1112-241
+<xtce-version-differences.html#v1112-241>`__, `1112-395
+<xtce-version-differences.html#v1112-395>`__, `1112-399
+<xtce-version-differences.html#v1112-399>`__, `1112-401
+<xtce-version-differences.html#v1112-401>`__, `1112-487
+<xtce-version-differences.html#v1112-487>`__, `1112-613
+<xtce-version-differences.html#v1112-613>`__.
+
 .. _contradictory 59:
 
 Contradictory 59: The form of a CRC's polynomial
@@ -8719,6 +8956,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 59 in the manual
 <tcs-xtce.html#reading-contradictory-59>`__.
+
+Differences between XTCE versions that bear on it: `1112-094
+<xtce-version-differences.html#v1112-094>`__, `1112-099
+<xtce-version-differences.html#v1112-099>`__, `1112-103
+<xtce-version-differences.html#v1112-103>`__, `1213-029
+<xtce-version-differences.html#v1213-029>`__, `1213-033
+<xtce-version-differences.html#v1213-033>`__.
 
 .. _contradictory 60:
 
@@ -8882,6 +9126,9 @@ Locations:
 tcs-xtce's reading: `contradictory 23 in the manual
 <tcs-xtce.html#reading-contradictory-23>`__.
 
+Differences between XTCE versions that bear on it: `1112-453
+<xtce-version-differences.html#v1112-453>`__.
+
 .. _contradictory 24:
 
 Contradictory 24: Whether ``ArgumentAssignmentList`` is required
@@ -8916,6 +9163,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 24 in the manual
 <tcs-xtce.html#reading-contradictory-24>`__.
+
+Differences between XTCE versions that bear on it: `1112-461
+<xtce-version-differences.html#v1112-461>`__, `1213-089
+<xtce-version-differences.html#v1213-089>`__.
 
 .. _contradictory 25:
 
@@ -8994,6 +9245,9 @@ Locations:
 tcs-xtce's reading: `contradictory 62 in the manual
 <tcs-xtce.html#reading-contradictory-62>`__.
 
+Differences between XTCE versions that bear on it: `1112-534
+<xtce-version-differences.html#v1112-534>`__.
+
 .. _contradictory 63:
 
 Contradictory 63: The significance levels, and what they mean
@@ -9039,6 +9293,14 @@ Locations:
 tcs-xtce's reading: `contradictory 63 in the manual
 <tcs-xtce.html#reading-contradictory-63>`__.
 
+Differences between XTCE versions that bear on it: `1112-512
+<xtce-version-differences.html#v1112-512>`__, `1112-513
+<xtce-version-differences.html#v1112-513>`__, `1112-514
+<xtce-version-differences.html#v1112-514>`__, `1112-515
+<xtce-version-differences.html#v1112-515>`__, `1213-149
+<xtce-version-differences.html#v1213-149>`__, `1213-150
+<xtce-version-differences.html#v1213-150>`__.
+
 .. _contradictory 64:
 
 Contradictory 64: Which way a transmission constraint works
@@ -9080,6 +9342,9 @@ condition is true, as the Element Description says, and as Yamcs does).
 tcs-xtce never acts on a constraint; the name would let it report which
 reading an application should apply. See `Not implemented in the manual
 <tcs-xtce.html#not-implemented>`__.
+
+Differences between XTCE versions that bear on it: `1112-535
+<xtce-version-differences.html#v1112-535>`__.
 
 .. _contradictory 65:
 
@@ -9149,6 +9414,9 @@ Locations:
 tcs-xtce's reading: `contradictory 66 in the manual
 <tcs-xtce.html#reading-contradictory-66>`__.
 
+Differences between XTCE versions that bear on it: `1112-539
+<xtce-version-differences.html#v1112-539>`__.
+
 .. _contradictory 67:
 
 Contradictory 67: ``verificationProgressPercentage`` at other stages
@@ -9177,6 +9445,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 67 in the manual
 <tcs-xtce.html#reading-contradictory-67>`__.
+
+Differences between XTCE versions that bear on it: `1112-519
+<xtce-version-differences.html#v1112-519>`__.
 
 .. _contradictory 68:
 
@@ -9209,6 +9480,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 68 in the manual
 <tcs-xtce.html#reading-contradictory-68>`__.
+
+Differences between XTCE versions that bear on it: `1112-552
+<xtce-version-differences.html#v1112-552>`__.
 
 
 .. _contradictory 74:
@@ -9303,6 +9577,14 @@ Locations:
 tcs-xtce's reading: `contradictory 76 in the manual
 <tcs-xtce.html#reading-contradictory-76>`__.
 
+Differences between XTCE versions that bear on it: `1112-447
+<xtce-version-differences.html#v1112-447>`__, `1112-448
+<xtce-version-differences.html#v1112-448>`__, `1112-449
+<xtce-version-differences.html#v1112-449>`__, `1112-450
+<xtce-version-differences.html#v1112-450>`__, `1112-451
+<xtce-version-differences.html#v1112-451>`__, `1112-452
+<xtce-version-differences.html#v1112-452>`__.
+
 .. _contradictory 80:
 
 Contradictory 80: A ``CommandContainer`` extending another than its ``BaseMetaCommand``'s
@@ -9362,6 +9644,9 @@ Locations:
 tcs-xtce's reading: `contradictory 80 in the manual
 <tcs-xtce.html#reading-contradictory-80>`__.
 
+Differences between XTCE versions that bear on it: `1112-472
+<xtce-version-differences.html#v1112-472>`__.
+
 Alarms, algorithms and names
 ----------------------------
 
@@ -9394,6 +9679,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 26 in the manual
 <tcs-xtce.html#reading-contradictory-26>`__.
+
+Differences between XTCE versions that bear on it: `1112-620
+<xtce-version-differences.html#v1112-620>`__, `1213-143
+<xtce-version-differences.html#v1213-143>`__.
 
 .. _contradictory 27:
 
@@ -9431,6 +9720,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 27 in the manual
 <tcs-xtce.html#reading-contradictory-27>`__.
+
+Differences between XTCE versions that bear on it: `1112-681
+<xtce-version-differences.html#v1112-681>`__.
 
 .. _contradictory 28:
 
@@ -9550,6 +9842,9 @@ Locations:
 tcs-xtce's reading: `contradictory 30 in the manual
 <tcs-xtce.html#reading-contradictory-30>`__.
 
+Differences between XTCE versions that bear on it: `1112-069
+<xtce-version-differences.html#v1112-069>`__.
+
 .. _contradictory 31:
 
 Contradictory 31: What a math algorithm is
@@ -9620,6 +9915,9 @@ Locations:
 tcs-xtce's reading: `contradictory 32 in the manual
 <tcs-xtce.html#reading-contradictory-32>`__.
 
+Differences between XTCE versions that bear on it: `1213-001
+<xtce-version-differences.html#v1213-001>`__.
+
 .. _contradictory 33:
 
 Contradictory 33: The default ``rangeForm``
@@ -9655,6 +9953,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 33 in the manual
 <tcs-xtce.html#reading-contradictory-33>`__.
+
+Differences between XTCE versions that bear on it: `1112-683
+<xtce-version-differences.html#v1112-683>`__, `1112-695
+<xtce-version-differences.html#v1112-695>`__.
 
 .. _contradictory 34:
 
@@ -9712,6 +10014,11 @@ Locations:
 tcs-xtce's reading: `contradictory 34 in the manual
 <tcs-xtce.html#reading-contradictory-34>`__.
 
+Differences between XTCE versions that bear on it: `1112-701
+<xtce-version-differences.html#v1112-701>`__, `1213-163
+<xtce-version-differences.html#v1213-163>`__, `1213-164
+<xtce-version-differences.html#v1213-164>`__.
+
 .. _contradictory 35:
 
 Contradictory 35: Whether ``ValidRange`` applies to raw or calibrated values
@@ -9758,6 +10065,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 35 in the manual
 <tcs-xtce.html#reading-contradictory-35>`__.
+
+Differences between XTCE versions that bear on it: `1112-127
+<xtce-version-differences.html#v1112-127>`__, `1112-318
+<xtce-version-differences.html#v1112-318>`__, `1112-701
+<xtce-version-differences.html#v1112-701>`__, `1112-703
+<xtce-version-differences.html#v1112-703>`__, `1112-707
+<xtce-version-differences.html#v1112-707>`__.
 
 .. _contradictory 38:
 
@@ -9872,6 +10186,15 @@ Locations:
 tcs-xtce's reading: `contradictory 46 in the manual
 <tcs-xtce.html#reading-contradictory-46>`__.
 
+Differences between XTCE versions that bear on it: `1112-268
+<xtce-version-differences.html#v1112-268>`__, `1112-272
+<xtce-version-differences.html#v1112-272>`__, `1112-278
+<xtce-version-differences.html#v1112-278>`__, `1112-585
+<xtce-version-differences.html#v1112-585>`__, `1213-048
+<xtce-version-differences.html#v1213-048>`__, `1213-055
+<xtce-version-differences.html#v1213-055>`__, `1213-067
+<xtce-version-differences.html#v1213-067>`__.
+
 .. _contradictory 69:
 
 Contradictory 69: The Header's ``validationStatus``
@@ -9936,6 +10259,20 @@ Locations:
 
 tcs-xtce's reading: `contradictory 70 in the manual
 <tcs-xtce.html#reading-contradictory-70>`__.
+
+Differences between XTCE versions that bear on it: `1112-433
+<xtce-version-differences.html#v1112-433>`__, `1112-446
+<xtce-version-differences.html#v1112-446>`__, `1112-467
+<xtce-version-differences.html#v1112-467>`__, `1112-476
+<xtce-version-differences.html#v1112-476>`__, `1112-516
+<xtce-version-differences.html#v1112-516>`__, `1112-518
+<xtce-version-differences.html#v1112-518>`__, `1112-581
+<xtce-version-differences.html#v1112-581>`__, `1112-586
+<xtce-version-differences.html#v1112-586>`__, `1112-727
+<xtce-version-differences.html#v1112-727>`__, `1112-728
+<xtce-version-differences.html#v1112-728>`__, `1112-730
+<xtce-version-differences.html#v1112-730>`__, `1112-762
+<xtce-version-differences.html#v1112-762>`__.
 
 .. _contradictory 71:
 

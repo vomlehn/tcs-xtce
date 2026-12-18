@@ -1147,7 +1147,7 @@ const AGREEING: [(&str, &str, &str); 1] =
 ///
 /// The error.
 fn invalid_match(text: String) -> Error {
-    Error::Invalid(format!("--match-implementation: {text}").into())
+    Error::Invalid(format!("\x02--match-implementation: {text}").into())
 }
 
 /// The major version of this tcs-xtce, the newest a pin may name.
@@ -1171,7 +1171,7 @@ fn running_major() -> u32 {
 ///
 /// The error.
 fn invalid(text: String) -> Error {
-    Error::Invalid(format!("--resolve-open: {text}").into())
+    Error::Invalid(format!("\x02--resolve-open: {text}").into())
 }
 
 /// Words the refusal of an issue's `reject` resolution.
@@ -1280,7 +1280,7 @@ fn worded(
     };
     format!(
         "{where_}: {what}. XTCE leaves how to read this open;{none} \
-         --resolve-open {tag}:{by}: change the document{instead}"
+         \x02--resolve-open {tag}:{by}: change the document{instead}"
     )
 }
 
@@ -1434,10 +1434,11 @@ pub fn round_all(reading: &str) -> Option<crate::packet::Rounding> {
 ///
 /// # Returns
 ///
-/// The rounding: `all`, or else half up through a calibrator, negatives
-/// made 0 for an unsigned integer, as Yamcs's `NumericCalibratorProc`
-/// does, and towards zero without one, as its `ArgumentTypeProcessor`
-/// does.
+/// The rounding: `all`, or else half up through a calibrator, a decoded
+/// value that rounds below 0 made 0 for an unsigned integer type, as
+/// Yamcs's `NumericCalibratorProc` does (a raw value encoded that rounds
+/// below 0 is out of range for an unsigned encoding), and towards zero
+/// without one, as its `ArgumentTypeProcessor` does.
 pub fn rounding(
     all: Option<crate::packet::Rounding>,
     calibrated: bool,
@@ -1619,7 +1620,7 @@ impl Resolutions {
             if !ISSUES.iter().any(|is| is.tag == issue) {
                 return Err(invalid(format!(
                     "{issue} is a departure from XTCE ({}), not something \
-                     XTCE leaves open: give it to --match-implementation",
+                     XTCE leaves open: give it to \x01--match-implementation",
                     d.statement
                 )));
             }
@@ -1717,7 +1718,7 @@ impl Resolutions {
             let all: Vec<&str> = DEPARTURES.iter().map(|d| d.tag).collect();
             let hint = if ISSUES.iter().any(|is| is.tag == tag) {
                 ": it is something XTCE leaves open, which \
-                 --resolve-open resolves"
+                 \x02--resolve-open resolves"
             } else {
                 ""
             };
@@ -1745,7 +1746,7 @@ impl Resolutions {
                 AGREEING.iter().any(|a| *a == (tag, self.chosen[j], *name));
             if self.given[j] && !agrees {
                 return Err(invalid_match(format!(
-                    "{tag} is given to --resolve-open too: give it to one \
+                    "{tag} is given to \x02--resolve-open too: give it to one \
                      of them"
                 )));
             }
@@ -1932,10 +1933,12 @@ mod tests {
     ///
     /// # Returns
     ///
-    /// The error's text.
+    /// The error's text, naming settings as the command line's options.
     fn refused(bad: &str) -> String {
         match Resolutions::parse([bad]) {
-            Err(Error::Invalid(m)) => m.to_string(),
+            Err(Error::Invalid(m)) => {
+                m.render(crate::setting::Spelling::CommandLine)
+            }
             other => panic!("{bad}: {other:?}"),
         }
     }
@@ -2223,11 +2226,13 @@ mod tests {
     ///
     /// # Returns
     ///
-    /// The error's text.
+    /// The error's text, naming settings as the command line's options.
     fn unmatched(resolve: &str, bad: &str) -> String {
         let mut r = Resolutions::parse([resolve]).unwrap();
         match r.match_implementations([bad]) {
-            Err(Error::Invalid(m)) => m.to_string(),
+            Err(Error::Invalid(m)) => {
+                m.render(crate::setting::Spelling::CommandLine)
+            }
             other => panic!("{bad}: {other:?}"),
         }
     }
@@ -2285,5 +2290,20 @@ mod tests {
     fn departures_given_to_resolve_open_point_to_match_implementation() {
         let m = refused("bit-order:yamcs");
         assert!(m.contains("give it to --match-implementation"), "{m}");
+    }
+
+    #[test]
+    fn a_library_caller_is_told_of_the_library_functions() {
+        let e = Resolutions::parse(["bit-order:yamcs"]).unwrap_err();
+        let m = e.to_string();
+        assert!(m.starts_with("Resolutions::parse: "), "{m}");
+        assert!(
+            m.contains("give it to Resolutions::match_implementations"),
+            "{m}"
+        );
+        let mut r = Resolutions::default();
+        let e = r.match_implementations(["nothing:yamcs"]).unwrap_err();
+        let m = e.to_string();
+        assert!(m.starts_with("Resolutions::match_implementations: "), "{m}");
     }
 }

@@ -18,6 +18,7 @@ use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::{Error, Mission};
 use tcsxtce_parse::resolve::DEPARTURES;
+use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Document;
 use xtce::{
     assert_default_rejects, compile_with, mission, round_trip,
@@ -103,7 +104,7 @@ fn generated(text: &str, flags: &'static str) -> Mission {
 /// If it compiles, or fails with a loop.
 fn refused(text: &str, flags: &'static str) -> String {
     match try_compile_with(&[text], &options(flags)) {
-        Err(Error::Unsupported(m)) => m.into(),
+        Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{flags}: {}, not Unsupported: {e}", e.class()),
         Ok(_) => panic!("{flags}: compiled, but should be unsupported"),
     }
@@ -126,7 +127,7 @@ fn refused(text: &str, flags: &'static str) -> String {
 /// If the document compiles, or fails other than as invalid.
 fn invalid_under(text: &str, flags: &'static str) -> String {
     match try_compile_with(&[text], &options(flags)) {
-        Err(Error::Invalid(m)) => m.into(),
+        Err(Error::Invalid(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{flags}: {}, not Invalid: {e}", e.class()),
         Ok(_) => panic!("{flags}: compiled, but should be invalid"),
     }
@@ -283,6 +284,7 @@ fn parse_errors_say_what_is_wrong() {
     ] {
         match Resolutions::parse([bad]) {
             Err(Error::Invalid(m)) => {
+                let m = m.render(Spelling::CommandLine);
                 assert!(m.contains(says), "{bad}: {m}")
             }
             other => panic!("{bad}: {other:?}"),
@@ -589,11 +591,11 @@ print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
     // together.
     let o = options("partial-byte-order:lsb-first-fill");
     let mut r = Resolutions::parse(o.resolve).unwrap();
-    let got = r.match_implementations(["partial-byte-order:yamcs"]);
-    assert!(
-        format!("{got:?}").contains("given to --resolve-open too"),
-        "{got:?}"
-    );
+    let got = r
+        .match_implementations(["partial-byte-order:yamcs"])
+        .unwrap_err()
+        .render(Spelling::CommandLine);
+    assert!(got.contains("given to --resolve-open too"), "{got}");
 }
 
 /// A little-endian unsigned integer parameter type, `L` and its size.
@@ -2239,7 +2241,9 @@ fn repeat_count() {
     // a single X.
     let zero = doc("<FixedValue>0</FixedValue>");
     match try_compile_with(&[&zero], &Options::skipping()) {
-        Err(Error::Invalid(m)) => assert!(m.contains("is not positive"), "{m}"),
+        Err(Error::Invalid(m)) => {
+            assert!(m.contains("is not positive"), "{m}")
+        }
         r => panic!("a Count of 0: {r:?}"),
     }
     let script = "print(sat.P.decode(bytes([1, 2])).x)\n";
@@ -2396,7 +2400,9 @@ fn abstract_packet() {
         let e = m.describe(&m.pack(p1, &m.store(), &mut out).unwrap_err());
         assert!(
             e.contains("/Sat/MyPacket1 is abstract")
-                && e.contains("--resolve-open abstract-packet:pack")
+                && e.contains(
+                    r#"Resolutions::parse(["abstract-packet:pack"])"#
+                )
                 && e.contains("(contradictory 61"),
             "{e}"
         );
@@ -4021,7 +4027,10 @@ fn subset_initial() {
     let o = options("");
     let r = Resolutions::parse(o.resolve).unwrap();
     match dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r) {
-        Err(e) => assert!(e.to_string().contains("undefined 66"), "{e}"),
+        Err(e) => assert!(
+            e.render(Spelling::CommandLine).contains("undefined 66"),
+            "{e}"
+        ),
         Ok(_) => panic!("the run-time codec read it"),
     }
     // With indices, the part starts with elements 1 and 2, [2, 3], in
@@ -4877,7 +4886,7 @@ fn aggregate_array() {
     let both = |flag: &str| {
         let mut r = Resolutions::parse([flag]).unwrap();
         r.match_implementations(["aggregate-array:yamcs"])
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     let got = both("aggregate-array:reject").unwrap_err();
     assert!(got.contains("given to --resolve-open too"), "{got}");
@@ -6106,7 +6115,7 @@ fn runtime_refused(text: &str, flags: &'static str) -> String {
     let r = Resolutions::parse(given).unwrap();
     match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(_) => panic!("{flags}: read, but should be refused"),
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
     }
 }
 
@@ -6137,7 +6146,7 @@ fn double_overflow_in_an_attribute() {
         let e = Document::read_at(doc.as_bytes(), None, &Default::default())
             .map(|_| ())
             .unwrap_err()
-            .to_string();
+            .render(Spelling::CommandLine);
         says_overflow(&e, text);
         assert!(e.contains("attribute coefficient on <Term>"), "{e}");
         let got = runtime_refused(&doc, "double-overflow:reject");
@@ -6187,4 +6196,113 @@ fn double_overflow_in_a_comparison() {
             generated(&doc, flags);
         }
     }
+}
+
+/// A container P of three 8-bit entries, A, B and C, listed in that
+/// order, each placed from the container's start: A at bit `a`, B at bit
+/// `b` and C at bit `c`.
+///
+/// # Arguments
+///
+/// * `a` - A's location in bits.
+/// * `b` - B's.
+/// * `c` - C's.
+///
+/// # Returns
+///
+/// The document.
+fn placed(a: u32, b: u32, c: u32) -> String {
+    let entry = |n: &str, at: u32| {
+        format!(
+            r#"<ParameterRefEntry parameterRef="{n}">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>{at}</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry>"#
+        )
+    };
+    container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/>
+           <Parameter name="B" parameterTypeRef="U8"/>
+           <Parameter name="C" parameterTypeRef="U8"/>"#,
+        &(entry("A", a) + &entry("B", b) + &entry("C", c)),
+        "",
+    )
+}
+
+#[test]
+fn unused_bits_lets_a_later_entry_fill_a_gap() {
+    // A at 0, B at 16 and C back at 8, then B at 8, A at 0 and C at 16:
+    // every bit belongs to an entry, whatever their order, so neither
+    // reject nor must-be-zero finds unused bits.
+    for doc in [placed(0, 16, 8), placed(8, 0, 16)] {
+        let reject = "overlap:overwrite,unused-bits:reject";
+        generated(&doc, reject);
+        let zero = "overlap:overwrite,unused-bits:must-be-zero";
+        let m = runtime(&doc, zero);
+        let none: [String; 0] = [];
+        unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+        let script = r#"print(vals(sat.P.decode(bytes.fromhex("112233"))))
+"#;
+        if let Some(got) = in_python(&doc, zero, script) {
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert!(!got[0].contains("error"), "{got:?}");
+        }
+    }
+    // A gap no entry fills is still found: A at 0, B at 16, C at 24.
+    let gap = placed(0, 16, 24);
+    let got = refused(&gap, "overlap:overwrite,unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
+    let zero = "overlap:overwrite,unused-bits:must-be-zero";
+    let m = runtime(&gap, zero);
+    let none: [String; 0] = [];
+    let e = unpacked(&m, "/Sat/P", &[1, 0x22, 2, 3], &none, debug);
+    assert!(e.unwrap_err().contains("aren't zero"));
+    unpacked(&m, "/Sat/P", &[1, 0, 2, 3], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_lets_an_included_container_fill_a_gap() {
+    // Inner, X and Y, brought in at bit 0 by a ContainerRefEntry listed
+    // after H, which is placed at bit 16: no bit is left over.
+    let doc = mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
+            <Parameter name="Y" parameterTypeRef="U8"/>
+            <Parameter name="H" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Inner"><EntryList>
+            <ParameterRefEntry parameterRef="X"/>
+            <ParameterRefEntry parameterRef="Y"/></EntryList>
+            </SequenceContainer><SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="H">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>16</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry><ContainerRefEntry containerRef="Inner">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>0</FixedValue></LocationInContainerInBits>
+            </ContainerRefEntry></EntryList></SequenceContainer>
+            </ContainerSet>"#,
+            u(8)
+        ),
+        "",
+    );
+    generated(&doc, "overlap:overwrite,unused-bits:reject");
+    let m = runtime(&doc, "overlap:overwrite,unused-bits:must-be-zero");
+    let none: [String; 0] = [];
+    unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_takes_whole_byte_repeats_as_aligned() {
+    // N, then A5 repeated N times with no offset: every entry is whole
+    // bytes, however many repeats there are, so no bits follow the last
+    // in its byte.
+    let doc = repeated_fixed()
+        .replace("<Offset><FixedValue>4</FixedValue></Offset>", "");
+    assert!(!doc.contains("<Offset>"));
+    generated(&doc, "unused-bits:reject");
+    // With repeats 4 bits apart, bits may follow the last in its byte.
+    let got = refused(&repeated_fixed(), "unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
 }
