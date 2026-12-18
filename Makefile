@@ -256,6 +256,18 @@ SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
 TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
+# Strings whose size another value gives, with space left after their
+# content (undefined 6). Its Rust and C are generated with
+# --resolve-open unused-bits:unchecked and unused-bits:must-be-zero, for
+# rust/tests/string_leftover.rs and cpp/tests/string_leftover_test.c;
+# the Rust test generates its Python itself.
+SL       := tests/mission/string-leftover.xtce
+SL_SIZES := string-size-includes:counted-in,size-tag-unit:bytes
+SL_RES   := string-sizes:tag-or-terminator,$(SL_SIZES)
+SL_GEN   := rust/tests/mission/string_leftover_unchecked.rs \
+            rust/tests/mission/string_leftover_zero.rs \
+            cpp/tests/mission/string_leftover_unchecked.h \
+            cpp/tests/mission/string_leftover_zero.h
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -282,7 +294,7 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN)
+          $(SPAN_GEN) $(TW_GEN) $(SL_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -431,19 +443,38 @@ $(TW_GEN) &: $(TW) $(TCS_XTCE)
 		--lang c --resolve-open $(TW_RES)
 	@touch $(TW_GEN)
 
+$(SL_GEN) &: $(SL) $(TCS_XTCE)
+	for lang in rust c; do \
+		if [ $$lang = rust ]; then \
+			dir=rust/tests/mission ext=rs; \
+		else \
+			dir=cpp/tests/mission ext=h; \
+		fi; \
+		$(TCS_XTCE) $(SL) --source-name $(SL) \
+			$$dir/string_leftover_unchecked.$$ext --lang $$lang \
+			--resolve-open $(SL_RES),unused-bits:unchecked && \
+		$(TCS_XTCE) $(SL) --source-name $(SL) \
+			$$dir/string_leftover_zero.$$ext --lang $$lang \
+			--resolve-open $(SL_RES),unused-bits:must-be-zero || \
+		exit 1; \
+	done
+	@touch $(SL_GEN)
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
+      fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(AOV_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(AOV_GEN) \
+     $(SL_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -874,7 +905,7 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) pyalign
+           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

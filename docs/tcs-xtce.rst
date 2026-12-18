@@ -1774,8 +1774,9 @@ formats the message.
        value in the store being packed
    * - ``Unused``
      - With ``--resolve-open unused-bits:must-be-zero``, bits that no entry
-       occupies (padding, a gap a location leaves, or the bits after the
-       last entry in its byte) aren't zero
+       occupies (padding, a gap a location leaves, space left after a string
+       within the size another value gives it, or the bits after the last
+       entry in its byte) aren't zero
    * - ``NoSpace``
      - C/C++ only: the output buffer is smaller than the packet
    * - ``Ambiguous``
@@ -3536,7 +3537,12 @@ Strings
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
    * either of these within a size that another field gives
-     (``Variable`` with a ``DynamicValue``).
+     (``Variable`` with a ``DynamicValue`` or ``DiscreteLookupList``).
+     That size may be more than the characters and their terminator or
+     size tag take, and XTCE doesn't say what fills the rest: encoding
+     writes zeros, and decoding ignores the rest or checks that it is
+     zero, as ``--resolve-open unused-bits`` says (`reading-undefined-6`_),
+     whose default, ``reject``, refuses such a string.
 
    Sizes must be whole code units. A size tag counts bytes under
    ``--resolve-open size-tag-unit:bytes``, bits under
@@ -5880,10 +5886,15 @@ Bit layout
 6. .. _reading-undefined-6:
 
    **The value of bits no entry occupies** (`undefined 6`_): gaps,
-   padding to a container's ``SizeInBits``, and the bits that round a
-   packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-   Yamcs does, and doesn't check them when decoding; ``--resolve-open
-   unused-bits:must-be-zero`` checks that they are zero.
+   padding to a container's ``SizeInBits``, the bits that round a
+   packet up to whole octets, and the space left after a string within
+   the size another value gives it (``Variable`` with a ``DynamicValue``
+   or ``DiscreteLookupList``), beyond its characters and the
+   ``TerminationChar`` or ``LeadingSize`` that ends them. tcs-xtce writes
+   zeros, as CCSDS requires and Yamcs does, and doesn't check them when
+   decoding; ``--resolve-open unused-bits:must-be-zero`` checks that they
+   are zero. A string whose size can never be more than its terminator or
+   size tag leaves no such space, and is not refused.
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open unused-bits:reject``); the reading above is
@@ -11823,7 +11834,8 @@ The issues, each with its resolutions, the default first:
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a
-       size, a gap a location may leave, and bits after the last entry in its
+       size, a gap a location may leave, space left after a string within
+       the size another value gives it, and bits after the last entry in its
        byte. Where that depends on the data, it is assumed.
    * -
      - ``unchecked``
@@ -11833,7 +11845,8 @@ The issues, each with its resolutions, the default first:
    * -
      - ``must-be-zero``
      - Decoding fails with ``Unused`` unless padding, gaps that locations
-       leave and the bits after the last entry in its byte are zero, as
+       leave, space left after a string within the size another value gives
+       it and the bits after the last entry in its byte are zero, as
        CCSDS's spare bits are. Data a transform algorithm makes is not
        checked.
    * - ``utf-byte-order``

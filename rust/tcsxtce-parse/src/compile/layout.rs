@@ -818,12 +818,43 @@ fn padded(vt: &VType) -> bool {
     }
 }
 
+/// Says whether a type holds a string whose size another value gives
+/// (a `Variable` size with a `DynamicValue` or `DiscreteLookupList`) and
+/// whose content a terminator or size tag ends within it, where that
+/// size may be more than the content and its terminator or tag take:
+/// space no entry occupies (undefined 6). A size that can't exceed the
+/// terminator or tag alone leaves none.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it does.
+fn leftover(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::String(e) if e.dyn_.is_some() => {
+            let ends = match (&e.terminator, e.size_tag_bits) {
+                (Some(t), _) => 8 * t.len() as i64,
+                (None, Some(tag)) => tag,
+                (None, None) => return false,
+            };
+            e.max_bits > ends
+        }
+        Encoding::Array(e) => leftover(&e.elem),
+        Encoding::Aggregate(e) => e.members.iter().any(|m| leftover(&m.vtype)),
+        _ => false,
+    }
+}
+
 /// Finds bits in a packet that may belong to no entry, which decoding
 /// ignores under one reading of undefined 6 and checks are zero under
 /// another: padding, the padding after binary data that isn't whole
-/// bytes under `binary-span:whole-bytes`, gaps a location may leave, and
-/// the bits after the last entry in its byte. Data a transform algorithm
-/// makes is outside it.
+/// bytes under `binary-span:whole-bytes`, gaps a location may leave, the
+/// space left after a string within the size another value gives it
+/// (see [`leftover`]), and the bits after the last entry in its byte.
+/// Data a transform algorithm makes is outside it.
 ///
 /// # Arguments
 ///
@@ -858,6 +889,18 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
                         .is_some_and(padded) =>
                 {
                     Some("padding after binary data that isn't whole bytes")
+                }
+                Item::Value(v)
+                    if v.local
+                        .get(recs)
+                        .vtype
+                        .as_deref()
+                        .is_some_and(leftover) =>
+                {
+                    Some(
+                        "space left after a string within the size another \
+                         value gives it",
+                    )
                 }
                 // Only a move back from the previous entry's end, or
                 // none, leaves no gap.

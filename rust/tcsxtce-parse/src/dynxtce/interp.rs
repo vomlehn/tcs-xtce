@@ -1237,6 +1237,7 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
         tag_unit: e.tag_unit,
         must_fill: e.must_fill,
         always_terminated: e.always_terminated,
+        sized: false,
     }
 }
 

@@ -2211,8 +2211,9 @@ value in the store being packed</td>
 </tr>
 <tr><td><tt class="docutils literal">Unused</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:must-be-zero</span></tt>, bits that no entry
-occupies (padding, a gap a location leaves, or the bits after the
-last entry in its byte) aren't zero</td>
+occupies (padding, a gap a location leaves, space left after a string
+within the size another value gives it, or the bits after the last
+entry in its byte) aren't zero</td>
 </tr>
 <tr><td><tt class="docutils literal">NoSpace</tt></td>
 <td>C/C++ only: the output buffer is smaller than the packet</td>
@@ -3858,7 +3859,12 @@ one of them back;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
 <li>either of these within a size that another field gives
-(<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>).</li>
+(<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt>).
+That size may be more than the characters and their terminator or
+size tag take, and XTCE doesn't say what fills the rest: encoding
+writes zeros, and decoding ignores the rest or checks that it is
+zero, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits</span></tt> says (<a class="reference internal" href="#reading-undefined-6">reading-undefined-6</a>),
+whose default, <tt class="docutils literal">reject</tt>, refuses such a string.</li>
 </ul>
 <p>Sizes must be whole code units. A size tag counts bytes under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-unit:bytes</span></tt>, bits under
@@ -6142,10 +6148,15 @@ limitation of tcs-xtce's own (see <a class="reference internal" href="#limitatio
 unsupported.</p>
 </li>
 <li><p id="reading-undefined-6"><strong>The value of bits no entry occupies</strong> (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>): gaps,
-padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a
-packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">unused-bits:must-be-zero</span></tt> checks that they are zero.</p>
+padding to a container's <tt class="docutils literal">SizeInBits</tt>, the bits that round a
+packet up to whole octets, and the space left after a string within
+the size another value gives it (<tt class="docutils literal">Variable</tt> with a <tt class="docutils literal">DynamicValue</tt>
+or <tt class="docutils literal">DiscreteLookupList</tt>), beyond its characters and the
+<tt class="docutils literal">TerminationChar</tt> or <tt class="docutils literal">LeadingSize</tt> that ends them. tcs-xtce writes
+zeros, as CCSDS requires and Yamcs does, and doesn't check them when
+decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:must-be-zero</span></tt> checks that they
+are zero. A string whose size can never be more than its terminator or
+size tag leaves no such space, and is not refused.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">unused-bits:unchecked</span></tt>, which <tt class="docutils literal"><span class="pre">unused-bits:tcsxtce-0</span></tt> and
@@ -11999,7 +12010,8 @@ the generators refuse a boolean held in more than one bit.</td>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A packet that may have bits no entry occupies is rejected: padding to a
-size, a gap a location may leave, and bits after the last entry in its
+size, a gap a location may leave, space left after a string within
+the size another value gives it, and bits after the last entry in its
 byte. Where that depends on the data, it is assumed.</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -12011,7 +12023,8 @@ the bits that end a container on an octet boundary too (<a class="reference exte
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">must-be-zero</span></tt></td>
 <td>Decoding fails with <tt class="docutils literal">Unused</tt> unless padding, gaps that locations
-leave and the bits after the last entry in its byte are zero, as
+leave, space left after a string within the size another value gives
+it and the bits after the last entry in its byte are zero, as
 CCSDS's spare bits are. Data a transform algorithm makes is not
 checked.</td>
 </tr>

@@ -1934,9 +1934,11 @@ schema.</li>
 <div class="section" id="undefined-6-the-value-of-bits-no-entry-occupies">
 <span id="undefined-6"></span><h3>Undefined 6: The value of bits no entry occupies</h3>
 <p>Entries may leave gaps, a container's <tt class="docutils literal">SizeInBits</tt> may be larger than
-its entries, and a packet is sent in whole octets, but XTCE never says
-what the bits no entry occupies hold when encoding, nor whether they are
-checked when decoding.</p>
+its entries, a string's size that another value gives may be larger than
+its characters and the terminator or size tag that ends them, and a
+packet is sent in whole octets, but XTCE never says what the bits no
+entry occupies hold when encoding, nor whether they are checked when
+decoding.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -1946,7 +1948,12 @@ means it is offset 1-bit from the previous entry&quot;, and <tt class="docutils 
 <tt class="docutils literal">Offset</tt> (line 5549 and following), &quot;an optional offset in bits
 between repeats&quot;, and a container's size from <tt class="docutils literal">ContainerType</tt>'s
 <tt class="docutils literal">BinaryEncoding</tt> (lines 472 and 474), &quot;provide the size (when it can't
-be derived)&quot;; none gives the value of the bits left over.</li>
+be derived)&quot;; and a string's from <tt class="docutils literal">VariableStringType</tt> (line 4292 and
+following), whose <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives &quot;the
+container entry list allocation in bits&quot; (line 4299), and whose
+<tt class="docutils literal">LeadingSize</tt> or <tt class="docutils literal">TerminationChar</tt> says how &quot;the string content is
+encoded or decoded within&quot; it (line 4314); none gives the value of the
+bits left over.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: not addressed; the same annotations,
 <tt class="docutils literal">LocationInContainerInBitsType</tt> (lines 548 and 550) and

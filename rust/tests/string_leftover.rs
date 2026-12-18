@@ -1,0 +1,205 @@
+//! Tests of the space left after a string within the size another value
+//! gives it (undefined 6), on `tests/mission/string-leftover.xtce`:
+//! `--resolve-open unused-bits:reject` refuses the mission; under
+//! `unused-bits:unchecked` decoding ignores the space, and under
+//! `unused-bits:must-be-zero` it fails with `Unused` unless the space is
+//! zero, in the generated Rust and Python and the run-time codec; and
+//! encoding writes zeros there. cpp/tests/string_leftover_test.c runs the
+//! generated C. The Makefile generates the Rust; the Python is generated
+//! here.
+
+#[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
+mod xtce;
+
+mod support;
+
+/// The mission's Rust, generated with `unused-bits:unchecked`.
+#[path = "mission/string_leftover_unchecked.rs"]
+mod unchecked;
+
+/// The mission's Rust, generated with `unused-bits:must-be-zero`.
+#[path = "mission/string_leftover_zero.rs"]
+mod zero;
+
+use support::top;
+use tcs_xtce::emit::python;
+use tcsxtce::packet::Packet;
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{self, Resolutions};
+use tcsxtce_parse::model::Error;
+use xtce::{compile_with, try_compile_with, Options};
+
+/// The readings the mission needs besides `unused-bits`.
+const SIZES: &str = "string-sizes:tag-or-terminator,\
+                     string-size-includes:counted-in,size-tag-unit:bytes";
+
+/// The readings with `unused-bits:unchecked`.
+const UNCHECKED: &str = "string-sizes:tag-or-terminator,\
+                         string-size-includes:counted-in,\
+                         size-tag-unit:bytes,unused-bits:unchecked";
+
+/// The readings with `unused-bits:must-be-zero`.
+const ZERO: &str = "string-sizes:tag-or-terminator,\
+                    string-size-includes:counted-in,size-tag-unit:bytes,\
+                    unused-bits:must-be-zero";
+
+/// P with N and M 4, S "ab" and T "cd", and Z 127: one zero byte left
+/// after S's terminator, and one after T's characters.
+const GOOD: [u8; 11] = [4, b'a', b'b', 0, 0, 4, 2, b'c', b'd', 0, 127];
+
+/// GOOD with a byte left after S's terminator, then one after T's
+/// characters, not zero.
+fn bad() -> [[u8; 11]; 2] {
+    let mut s = GOOD;
+    s[4] = 1;
+    let mut t = GOOD;
+    t[9] = 1;
+    [s, t]
+}
+
+/// Reads the mission.
+///
+/// # Returns
+///
+/// The document's text.
+fn doc() -> String {
+    std::fs::read_to_string(top().join("tests/mission/string-leftover.xtce"))
+        .unwrap()
+}
+
+#[test]
+fn reject_refuses_space_left_after_a_string() {
+    let flags = format!("{SIZES},unused-bits:reject").leak();
+    match try_compile_with(&[&doc()], &Options::current(flags)) {
+        Err(Error::Unsupported(m)) => {
+            let m: String = m.into();
+            assert!(m.contains("unused-bits"), "{m}");
+            assert!(m.contains("space left after a string"), "{m}");
+        }
+        Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
+        Ok(_) => panic!("compiled, but should be refused"),
+    }
+}
+
+#[test]
+fn reject_leaves_a_size_that_leaves_no_space_alone() {
+    // A size of at most one byte holds the terminator, or one character
+    // that fills it, with nothing left over.
+    let one = doc()
+        .replace(
+            r#"<Variable maxSizeInBits="64">
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>"#,
+            r#"<Variable maxSizeInBits="8">
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>"#,
+        )
+        .replace(
+            r#"<ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="T"/>"#,
+            "",
+        );
+    assert!(one.contains(r#"maxSizeInBits="8""#));
+    let flags = format!("{SIZES},unused-bits:reject").leak();
+    try_compile_with(&[&one], &Options::current(flags))
+        .unwrap_or_else(|e| panic!("{}: {e}", e.class()));
+}
+
+/// Checks the Rust generated under one reading: GOOD decodes and encodes
+/// back, and each of [`bad`] decodes, or fails with `Unused` when the
+/// reading checks the space.
+///
+/// # Arguments
+///
+/// * `$m`      - The module of the generated Rust.
+/// * `$checks` - Whether the reading checks the space.
+macro_rules! check_rust {
+    ($m:ident, $checks:expr) => {
+        let p = $m::P::decode(&GOOD).unwrap();
+        assert_eq!((p.s.as_str(), p.t.as_str(), p.z), ("ab", "cd", 127));
+        assert_eq!(p.to_bytes().unwrap(), GOOD);
+        for b in bad() {
+            match $m::P::decode(&b) {
+                Ok(_) => assert!(!$checks, "{b:?}"),
+                Err(e) => {
+                    assert!($checks, "{b:?}: {e}");
+                    assert_eq!(e.kind(), "Unused", "{b:?}");
+                }
+            }
+        }
+    };
+}
+
+#[test]
+fn the_generated_rust_checks_the_space_as_asked() {
+    check_rust!(unchecked, false);
+    check_rust!(zero, true);
+}
+
+#[test]
+fn the_generated_python_checks_the_space_as_asked() {
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect();
+    let packets: Vec<String> = std::iter::once(GOOD)
+        .chain(bad())
+        .map(|b| hex(&b))
+        .collect();
+    let mut script = String::from("import sat\npk = sat.pk\n");
+    for h in &packets {
+        script.push_str(&format!(
+            r#"try:
+    p = sat.P.decode(bytes.fromhex("{h}"))
+    print(p.s, p.t, p.z, p.to_bytes().hex())
+except pk.PacketError as e:
+    print(e.kind)
+"#
+        ));
+    }
+    for (flags, checks) in [(UNCHECKED, false), (ZERO, true)] {
+        let m = compile_with(&[&doc()], &Options::current(flags));
+        let code = python::emit(&m, "string-leftover.xtce").unwrap();
+        let Some(out) = support::run_python(&code, &script) else {
+            return;
+        };
+        let ok = format!("ab cd 127 {}", packets[0]);
+        let bad = if checks { "Unused" } else { ok.as_str() };
+        assert_eq!(out.lines().collect::<Vec<_>>(), [&ok, bad, bad], "{flags}");
+    }
+}
+
+#[test]
+fn the_run_time_codec_checks_the_space_as_asked() {
+    for (flags, checks) in [(UNCHECKED, false), (ZERO, true)] {
+        let r = Resolutions::parse(flags.split(',')).unwrap();
+        let m = dynxtce::Mission::read_from_with(
+            [("string-leftover.xtce", doc().as_bytes())],
+            &r,
+        )
+        .unwrap();
+        let p = m.container(m.top(), "/Left/P").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(p, &GOOD, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = ["/Left/S", "/Left/T"]
+            .iter()
+            .map(|n| {
+                let slot = m.parameter(m.top(), n).unwrap();
+                format!("{:?}", store.get(slot).unwrap())
+            })
+            .collect();
+        assert_eq!(got, [r#"Str("ab")"#, r#"Str("cd")"#], "{flags}");
+        let mut out = Buffer::with_capacity(16);
+        assert_eq!(m.pack(p, &store, &mut out).unwrap(), GOOD, "{flags}");
+        for b in bad() {
+            let mut scratch = m.scratch();
+            match m.unpack(p, &b, &mut scratch) {
+                Ok(_) => assert!(!checks, "{flags}: {b:?}"),
+                Err(dynxtce::RunError::Packet(e)) => {
+                    assert!(checks, "{flags}: {b:?}: {e:?}");
+                    assert_eq!(e.error.kind(), "Unused", "{b:?}");
+                }
+                Err(e) => panic!("{flags}: {b:?}: {e:?}"),
+            }
+        }
+    }
+}

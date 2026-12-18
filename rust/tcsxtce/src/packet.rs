@@ -5490,6 +5490,13 @@ pub struct StringSpec<'a> {
     /// (`--resolve-open string-size-includes:counted-apart`). Decoding
     /// a field with no terminator fails with [`PacketError::TooLong`].
     pub always_terminated: bool,
+    /// Whether another value gives the field's size, as
+    /// [`StringSpec::sized`] makes it: the bytes after its terminator are
+    /// then space left within that size, bits no entry occupies, which
+    /// decoding checks are zero when [`BitReader::set_check_unused`] asks
+    /// (`--resolve-open unused-bits:must-be-zero`, undefined 6).  Those
+    /// after a size tag's content are checked so for any fixed size.
+    pub sized: bool,
 }
 
 impl<'a> StringSpec<'a> {
@@ -5501,11 +5508,13 @@ impl<'a> StringSpec<'a> {
     ///
     /// # Returns
     ///
-    /// This spec, but occupying exactly `bytes` bytes.
+    /// This spec, but occupying exactly `bytes` bytes, and marked as
+    /// sized by another value ([`StringSpec::sized`]).
     pub fn sized(&self, bytes: usize) -> StringSpec<'a> {
         StringSpec {
             fixed_bits: Some(bytes * 8),
             max_bits: bytes * 8,
+            sized: true,
             ..*self
         }
     }
@@ -5557,8 +5566,11 @@ pub fn find_unit(b: &[u8], term: &[u8], unit: usize) -> Option<usize> {
 ///
 /// `Truncated` if the packet ends first, `TooLong` if the string is
 /// longer than its encoding allows, `InvalidString` if its bytes are
-/// not valid in its character set or not valid UTF-8, and `BadSize` for
-/// a variable-size string's terminator longer than [`MAX_TERMINATOR`].
+/// not valid in its character set or not valid UTF-8, `BadSize` for
+/// a variable-size string's terminator longer than [`MAX_TERMINATOR`],
+/// and `Unused` if bits left within its size after its content aren't
+/// zero when [`BitReader::set_check_unused`] asks (see
+/// [`StringSpec::sized`]).
 pub fn read_string(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5704,8 +5716,8 @@ pub fn read_string_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `BadSize` if the terminator of a variable-size string
+/// is longer than [`MAX_TERMINATOR`]; and `Unused` as [`read_string`]'s.
 pub fn read_wire_to(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5736,8 +5748,10 @@ pub fn read_wire_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `BadSize` if the terminator of a variable-size string
+/// is longer than [`MAX_TERMINATOR`]; and `Unused` if bits left within
+/// its size after its content aren't zero when
+/// [`BitReader::set_check_unused`] asks.
 fn read_wire<S: ByteSink>(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5751,7 +5765,15 @@ fn read_wire<S: ByteSink>(
         (Some(bits), Some(term)) => {
             r.bytes_into(bits / 8, b, field)?;
             match find_unit(b.bytes(), term, unit) {
-                Some(i) => b.truncate(i),
+                Some(i) => {
+                    if spec.sized {
+                        // The space left after the terminator, within the
+                        // size another value gives (undefined 6).
+                        let end = start + (i + term.len()) * 8;
+                        r.unused(end, start + bits, field)?;
+                    }
+                    b.truncate(i)
+                }
                 None if spec.always_terminated => {
                     return Err(PacketError::TooLong { field });
                 }
@@ -8776,6 +8798,7 @@ mod tests {
             tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: Charset::Utf8,
         };
         let mut r = BitReader::new(&data);
@@ -8801,6 +8824,7 @@ mod tests {
             tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: Charset::Utf8,
         };
         assert_eq!(

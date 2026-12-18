@@ -60,9 +60,11 @@ __pycache__/
 /rust/tests/mission/check_span_*.rs
 /rust/tests/mission/check-span-to-field.xtce
 /rust/tests/mission/type_width.rs
+/rust/tests/mission/string_leftover_*.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/type_width.h
+/cpp/tests/mission/string_leftover_*.h
 /cpp/tests/mission/algorithm_output_value_*.h
 /python/tests/mission/demo*.py
 /examples/simple-string/rust/src/simple_string.rs
