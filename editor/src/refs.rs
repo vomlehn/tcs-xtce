@@ -28,6 +28,7 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::compile::{scope_refusal, scoped, Scoped};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::{render, Spelling};
 
 use crate::tree::{Document, Element, Id};
 use crate::validate::{Problem, Severity};
@@ -216,7 +217,9 @@ impl Index {
                         &tried,
                         &ix.defs[value].key,
                     );
-                    (None, Some(why))
+                    // The editor's options name the setting, as the
+                    // tcs-xtce program's do.
+                    (None, Some(render(&why, Spelling::CommandLine)))
                 }
                 Scoped::Missing(_) => (None, None),
             };
@@ -721,6 +724,11 @@ mod tests {
             p[1].message
         );
         assert!(p[1].message.contains("/S/X/t"), "{}", p[1].message);
+        // The parser's marks for the setting are turned into the option.
+        assert!(
+            p.iter().all(|p| !p.message.contains(['\u{1}', '\u{2}'])),
+            "{p:?}"
+        );
     }
 
     /// Under upward, each is found in the enclosing SpaceSystem.

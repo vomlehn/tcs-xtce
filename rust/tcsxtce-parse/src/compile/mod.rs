@@ -406,7 +406,9 @@ pub fn scoped<T>(
 ///
 /// # Returns
 ///
-/// The message, naming the flag that relaxes it.
+/// The message, naming the setting that relaxes it, marked as
+/// [`crate::setting`] describes: [`crate::setting::render`] names it in a
+/// front end's terms.
 ///
 /// # Panics
 ///
