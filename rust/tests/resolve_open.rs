@@ -18,6 +18,7 @@ use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::{Error, Mission};
 use tcsxtce_parse::resolve::DEPARTURES;
+use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Document;
 use xtce::{
     assert_default_rejects, compile_with, mission, round_trip,
@@ -103,7 +104,7 @@ fn generated(text: &str, flags: &'static str) -> Mission {
 /// If it compiles, or fails with a loop.
 fn refused(text: &str, flags: &'static str) -> String {
     match try_compile_with(&[text], &options(flags)) {
-        Err(Error::Unsupported(m)) => m.into(),
+        Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{flags}: {}, not Unsupported: {e}", e.class()),
         Ok(_) => panic!("{flags}: compiled, but should be unsupported"),
     }
@@ -126,7 +127,7 @@ fn refused(text: &str, flags: &'static str) -> String {
 /// If the document compiles, or fails other than as invalid.
 fn invalid_under(text: &str, flags: &'static str) -> String {
     match try_compile_with(&[text], &options(flags)) {
-        Err(Error::Invalid(m)) => m.into(),
+        Err(Error::Invalid(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{flags}: {}, not Invalid: {e}", e.class()),
         Ok(_) => panic!("{flags}: compiled, but should be invalid"),
     }
@@ -283,6 +284,7 @@ fn parse_errors_say_what_is_wrong() {
     ] {
         match Resolutions::parse([bad]) {
             Err(Error::Invalid(m)) => {
+                let m = m.render(Spelling::CommandLine);
                 assert!(m.contains(says), "{bad}: {m}")
             }
             other => panic!("{bad}: {other:?}"),
@@ -589,11 +591,11 @@ print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
     // together.
     let o = options("partial-byte-order:lsb-first-fill");
     let mut r = Resolutions::parse(o.resolve).unwrap();
-    let got = r.match_implementations(["partial-byte-order:yamcs"]);
-    assert!(
-        format!("{got:?}").contains("given to --resolve-open too"),
-        "{got:?}"
-    );
+    let got = r
+        .match_implementations(["partial-byte-order:yamcs"])
+        .unwrap_err()
+        .render(Spelling::CommandLine);
+    assert!(got.contains("given to --resolve-open too"), "{got}");
 }
 
 /// A little-endian unsigned integer parameter type, `L` and its size.
@@ -2134,7 +2136,9 @@ fn repeat_count() {
     // a single X.
     let zero = doc("<FixedValue>0</FixedValue>");
     match try_compile_with(&[&zero], &Options::skipping()) {
-        Err(Error::Invalid(m)) => assert!(m.contains("is not positive"), "{m}"),
+        Err(Error::Invalid(m)) => {
+            assert!(m.contains("is not positive"), "{m}")
+        }
         r => panic!("a Count of 0: {r:?}"),
     }
     let script = "print(sat.P.decode(bytes([1, 2])).x)\n";
@@ -2291,7 +2295,9 @@ fn abstract_packet() {
         let e = m.describe(&m.pack(p1, &m.store(), &mut out).unwrap_err());
         assert!(
             e.contains("/Sat/MyPacket1 is abstract")
-                && e.contains("--resolve-open abstract-packet:pack")
+                && e.contains(
+                    r#"Resolutions::parse(["abstract-packet:pack"])"#
+                )
                 && e.contains("(contradictory 61"),
             "{e}"
         );
@@ -3916,7 +3922,10 @@ fn subset_initial() {
     let o = options("");
     let r = Resolutions::parse(o.resolve).unwrap();
     match dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r) {
-        Err(e) => assert!(e.to_string().contains("undefined 66"), "{e}"),
+        Err(e) => assert!(
+            e.render(Spelling::CommandLine).contains("undefined 66"),
+            "{e}"
+        ),
         Ok(_) => panic!("the run-time codec read it"),
     }
     // With indices, the part starts with elements 1 and 2, [2, 3], in
@@ -4772,7 +4781,7 @@ fn aggregate_array() {
     let both = |flag: &str| {
         let mut r = Resolutions::parse([flag]).unwrap();
         r.match_implementations(["aggregate-array:yamcs"])
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     let got = both("aggregate-array:reject").unwrap_err();
     assert!(got.contains("given to --resolve-open too"), "{got}");
@@ -6001,7 +6010,7 @@ fn runtime_refused(text: &str, flags: &'static str) -> String {
     let r = Resolutions::parse(given).unwrap();
     match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(_) => panic!("{flags}: read, but should be refused"),
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
     }
 }
 
@@ -6032,7 +6041,7 @@ fn double_overflow_in_an_attribute() {
         let e = Document::read_at(doc.as_bytes(), None, &Default::default())
             .map(|_| ())
             .unwrap_err()
-            .to_string();
+            .render(Spelling::CommandLine);
         says_overflow(&e, text);
         assert!(e.contains("attribute coefficient on <Term>"), "{e}");
         let got = runtime_refused(&doc, "double-overflow:reject");

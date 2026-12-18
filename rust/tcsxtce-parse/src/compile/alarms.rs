@@ -595,11 +595,11 @@ impl Compiler<'_> {
             // A loop is an error in the documents, not a gap.
             Err(Error::Cycle(m)) => {
                 self.invalid.extend(m.issues().iter().cloned());
-                m.into()
+                m.marked()
             }
             Err(Error::Invalid(m)) => {
                 let place = self.place(path, t.at());
-                let text = m.as_str().to_string();
+                let text = m.marked();
                 self.invalid.extend(
                     m.into_issues()
                         .into_iter()
@@ -607,7 +607,7 @@ impl Compiler<'_> {
                 );
                 text
             }
-            Err(Error::Unsupported(m)) => m.into(),
+            Err(Error::Unsupported(m)) => m.marked(),
         };
         Some(Alarm {
             path: path.clone(),
@@ -1235,7 +1235,7 @@ fn change_sign(
                 return unsupported(format!(
                     "{where_}: a ChangeAlarmRanges range has a negative bound \
                      and isn't symmetric about zero, and under \
-                     --resolve-open change-sign:absolute nothing says what \
+                     \x02--resolve-open change-sign:absolute nothing says what \
                      the absolute value of such a range is (contradictory \
                      27): give the range bounds of 0 or more, or make it \
                      symmetric about zero, or give change-sign:signed"

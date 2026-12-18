@@ -26,6 +26,7 @@ use crate::flat::swap_bytes;
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
 };
+use crate::setting::{Rendering, Spelling};
 use crate::value::write_double;
 #[cfg(feature = "alloc")]
 pub use crate::writer::BitWriter;
@@ -264,7 +265,9 @@ impl PacketError {
 
 /// Writes the message of an error of a kind, about names known only at
 /// run time: [`PacketError`]'s own message, for runtimes, such as
-/// Python's, whose names aren't `'static`.
+/// Python's, whose names aren't `'static`. A setting the message names is
+/// named as the `tcs-xtce` program's option, the one the generated code
+/// was made with.
 ///
 /// # Arguments
 ///
@@ -283,7 +286,35 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
     second: &str,
     f: &mut W,
 ) -> Option<fmt::Result> {
+    write_error_message_as(kind, first, second, Spelling::CommandLine, f)
+}
+
+/// Writes the message of an error of a kind, as [`write_error_message`]
+/// does, naming any setting in a front end's terms: the Rust library's
+/// for a codec read at run time, which no `tcs-xtce` option made.
+///
+/// # Arguments
+///
+/// * `kind`     - The error's name, as [`PacketError::kind`] gives it.
+/// * `first`    - The field, container or algorithm it is about.
+/// * `second`   - The criterion of a `Mismatch`, or why an `Excluded`'s
+///                field is left out; ignored by the others.
+/// * `spelling` - The front end's terms.
+/// * `f`        - Where the message is written.
+///
+/// # Returns
+///
+/// `None` if no error has that name, else whether writing succeeded.
+pub fn write_error_message_as<W: fmt::Write + ?Sized>(
+    kind: &str,
+    first: &str,
+    second: &str,
+    spelling: Spelling,
+    f: &mut W,
+) -> Option<fmt::Result> {
+    use core::fmt::Write as _;
     let n = first;
+    let f = &mut Rendering { out: f, spelling };
     Some(match kind {
         "Truncated" => write!(f, "packet too short for {n}"),
         "BadPosition" => write!(f, "{n} is placed before the packet start"),
@@ -291,13 +322,14 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "Ambiguous" => write!(
             f,
             "the criteria of more than one container derived from {n} \
-             hold, which --resolve-open derived-match:runtime-error \
-             refuses; --resolve-open derived-match:first takes the first"
+             hold, which \u{2}--resolve-open derived-match:runtime-error \
+             refuses; \u{1}--resolve-open derived-match:first takes the \
+             first"
         ),
         "BadOverlay" => write!(
             f,
             "in {n}, the containers derived from an abstract one it \
-             includes whose criteria hold, which --resolve-open \
+             includes whose criteria hold, which \u{2}--resolve-open \
              dynamic-match:overlay lays over one another, disagree, in the \
              bits they give where they overlap or in the values of a \
              parameter they both hold: give their fields values on which \
@@ -308,8 +340,8 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
             f,
             "{n} has a value, but it is left out of the packet, as \
              {second}, so the value would be lost: give it no value, or see \
-             that it is included; --resolve-open excluded-value:ignore \
-             drops such a value instead"
+             that it is included; \u{1}--resolve-open \
+             excluded-value:ignore drops such a value instead"
         ),
         "OutOfRange" => write!(
             f,
@@ -346,10 +378,34 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
     })
 }
 
-impl fmt::Display for PacketError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl PacketError {
+    /// Writes the error's message, as its `Display` does, naming any
+    /// setting in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    /// * `f`        - Where the message is written.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `f` gives.
+    pub fn write_as<W: fmt::Write + ?Sized>(
+        &self,
+        spelling: Spelling,
+        f: &mut W,
+    ) -> fmt::Result {
         let (first, second) = self.names();
-        write_error_message(self.kind(), first, second, f).unwrap_or(Ok(()))
+        write_error_message_as(self.kind(), first, second, spelling, f)
+            .unwrap_or(Ok(()))
+    }
+}
+
+impl fmt::Display for PacketError {
+    /// Writes the message, naming any setting as the `tcs-xtce` program's
+    /// option, which generated code was made with.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_as(Spelling::CommandLine, f)
     }
 }
 

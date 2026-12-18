@@ -8,6 +8,7 @@ use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, RunError, SetError};
 use tcsxtce_parse::packet::PacketError;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{mission, typed};
 
 /// The readings these tests start from: those tcs-xtce 0 took by
@@ -219,7 +220,7 @@ fn a_fixed_string_without_a_terminator_is_its_whole_field() {
 fn refusal(text: &str) -> String {
     match Mission::read_from_with(numbered([text.as_bytes()]), &old()) {
         Ok(m) => m.unsupported().join("\n"),
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
     }
 }
 
@@ -719,7 +720,7 @@ fn a_check_wider_than_its_field_is_refused_on_request() {
     let msg =
         match Mission::read_from_with(numbered([text.as_bytes()]), &reject) {
             Ok(m) => m.unsupported().join("\n"),
-            Err(e) => e.to_string(),
+            Err(e) => e.render(Spelling::CommandLine),
         };
     assert!(
         msg.contains(
@@ -1232,6 +1233,6 @@ fn overlapping_labels_take_the_first_on_request() {
         OVERLAPPING.replace(r#"value="5" maxValue="20""#, r#"value="0""#);
     let why = Mission::read_from_with(numbered([twice.as_bytes()]), &resolve)
         .map(|m| m.unsupported().join("\n"))
-        .unwrap_or_else(|e| e.to_string());
+        .unwrap_or_else(|e| e.render(Spelling::CommandLine));
     assert!(why.contains("cannot be duplicated"), "{why}");
 }

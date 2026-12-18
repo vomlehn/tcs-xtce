@@ -8,6 +8,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{Error, Mission};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{node, try_compile_with, Options, NS};
 
 /// The reading that takes the first name as a root's.
@@ -139,7 +140,7 @@ fn reject_refuses_an_absolute_path_that_names_something() {
     // Each names something under one reading only, or under both.
     for entry in ["/Sat/Bus/V", "/Bus/V", "/Sat/Sat/Bus/V"] {
         let got = match read(&[&sat(entry)], &[REJECT]) {
-            Err(Error::Unsupported(m)) => m.to_string(),
+            Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
             other => panic!("{entry} not refused as unsupported: {other:?}"),
         };
         assert!(
@@ -156,7 +157,7 @@ fn reject_refuses_an_absolute_path_that_names_something() {
     let text = sat("/Sat/Bus/V");
     let got = try_compile_with(&[text.as_str()], &Options::current(""))
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(got.contains("absolute-path:reject rejects it"), "{got}");
 }
 
@@ -164,7 +165,7 @@ fn reject_refuses_an_absolute_path_that_names_something() {
 fn reject_leaves_a_path_that_names_nothing_unresolved() {
     match read(&[&sat("/Sat/Nope/V")], &[REJECT]) {
         Err(Error::Invalid(m)) => {
-            let m = m.to_string();
+            let m = m.render(Spelling::CommandLine);
             assert!(m.contains("unresolved parameter reference"), "{m}");
         }
         other => panic!("not refused as invalid: {other:?}"),
@@ -189,7 +190,7 @@ fn another_document_is_named_by_root_named_or_a_relative_path() {
     // Under root-implied /Sat is a SpaceSystem within Other.
     let got = read(&[&one, &two], &[IMPLIED]).expect_err("refused");
     assert!(
-        got.to_string()
+        got.render(Spelling::CommandLine)
             .contains("unresolved parameter reference '/Sat/Bus/V'"),
         "{got}"
     );

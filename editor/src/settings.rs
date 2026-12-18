@@ -18,6 +18,7 @@
 use std::path::{Path, PathBuf};
 
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 
 /// How many files File > Open Recent offers.
 pub const RECENT_MAX: usize = 10;
@@ -121,15 +122,16 @@ impl Readings {
     ///
     /// # Errors
     ///
-    /// The parser's message, if it would refuse them.
+    /// The parser's message, if it would refuse them, naming the
+    /// editor's options, `--resolve-open` and `--match-implementation`.
     pub fn resolutions(&self) -> Result<Resolutions, String> {
         let mut r =
             Resolutions::parse(self.resolve_open.iter().map(String::as_str))
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.render(Spelling::CommandLine))?;
         r.match_implementations(
             self.match_implementation.iter().map(String::as_str),
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.render(Spelling::CommandLine))?;
         Ok(r)
     }
 

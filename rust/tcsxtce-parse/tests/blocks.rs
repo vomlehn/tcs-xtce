@@ -6,6 +6,7 @@ mod xtce;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Mission, Options};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{assert_reject_only, assert_rejects, resolved, TCSXTCE_0};
 
 /// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
@@ -150,7 +151,7 @@ fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
         ..Options::default()
     };
     Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Reads a document that must be refused.
@@ -303,7 +304,7 @@ fn a_loop_of_meta_command_refs_across_documents_names_its_place() {
         &Resolutions::parse(["absolute-path:root-named"]).unwrap(),
     )
     .expect_err("the loop is refused")
-    .to_string();
+    .render(Spelling::CommandLine);
     assert!(e.contains("MetaCommandRef loop"), "{e}");
     assert!(e.contains("document 2: 3:"), "{e}");
 }

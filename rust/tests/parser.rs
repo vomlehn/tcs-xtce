@@ -324,6 +324,43 @@ fn allow_behaviour() {
 }
 
 #[test]
+fn refusals_name_the_option_that_relaxes_them() {
+    // The library names its own settings; the command line names its
+    // options instead, for a refusal of the documents and of a value
+    // given to an option.
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("none.xtce");
+    std::fs::write(
+        &path,
+        "<SpaceSystem name=\"S\"><TelemetryMetaData/></SpaceSystem>",
+    )
+    .unwrap();
+    let doc = path.to_string_lossy().into_owned();
+    let (status, _, err) = tcs_xtce(&[&doc, "-", "--lang", "rust"]);
+    assert_eq!(status, 1, "{err}");
+    assert!(
+        err.contains("or give --match-implementation element-namespace:yamcs"),
+        "{err}"
+    );
+    assert!(!err.contains("Resolutions::"), "{err}");
+    let demo = demo();
+    let bad = [
+        ("--allow-behaviour=alarm", "--allow-behaviour: 'alarm'"),
+        ("--resolve-open=nothing:x", "--resolve-open: "),
+        (
+            "--match-implementation=nothing:x",
+            "--match-implementation: ",
+        ),
+    ];
+    for (arg, want) in bad {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", arg]);
+        assert_eq!(status, 2, "{arg}: {err}");
+        assert!(err.contains(want), "{arg}: {err}");
+        assert!(!err.contains("::"), "{arg}: {err}");
+    }
+}
+
+#[test]
 fn output_is_not_a_document() {
     // Forgetting OUTPUT must not overwrite the last document.
     let demo = demo();

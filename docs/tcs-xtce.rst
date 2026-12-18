@@ -12319,6 +12319,22 @@ whatever it says. The run-time codec takes the same choice, in Rust as
 ``Options::allow_behaviour``, which ``Allowed::parse`` reads from the
 option's values.
 
+A refusal names the setting that relaxes it in the terms of the caller:
+the command line's option, such as ``--allow-behaviour alarms``; in
+Rust, the library's setting, such as ``Options::allow_behaviour =
+Allowed::parse(["alarms"])``; in C, the argument, such as the
+``resolve`` argument's ``"xinclude:xml"``; in Python, ``Mission``'s
+argument, such as ``resolve_open=["xinclude:xml"]``. The same holds for
+``--resolve-open``, ``--match-implementation`` and ``--leap-seconds``.
+A Rust program also gets the setting as a value, without reading the
+text: each ``Issue``'s ``settings()`` gives a ``Setting`` (such as
+``Setting::AllowBehaviour``, with its kind) and whether it relaxes the
+refusal or is the reading that led to it; ``Issue::render``, and each
+error's ``render``, give the text in any front end's terms. In Python,
+each ``Issue`` has ``settings``, a list of tuples. A message about a
+packet decoded or encoded while a program runs names settings in the
+Rust library's terms, whichever front end reads it.
+
 Documents written for other implementations
 -------------------------------------------
 
