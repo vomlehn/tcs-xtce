@@ -438,9 +438,11 @@ mod tests {
                     (b"e", Derived::Enum(1, "ON")),
                     (b"b", Derived::Bool(true)),
                     (b"f", Derived::Failed(OutputError::OutOfRange)),
+                    (b"c", Derived::Failed(OutputError::Calibration)),
                 ]
             )),
-            "x=2.0, y=none, i=-3, e=ON, b=true, f=error(OutOfRange)"
+            "x=2.0, y=none, i=-3, e=ON, b=true, f=error(OutOfRange), \
+             c=error(Calibration)"
         );
     }
 
