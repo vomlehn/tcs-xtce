@@ -29,7 +29,9 @@ alone.
 Few of the documents are in XTCE 1.3's namespace, which the parser
 requires by default; each is parsed with ``--match-implementation
 element-namespace:yamcs``, which reads elements by their names alone, so
-that the rest of the parser is checked on it.
+that the rest of the parser is checked on it.  The binding reads XTCE 1.3
+alone and refuses an earlier namespace, so it is given each document with
+an earlier XTCE namespace replaced by 1.3's, as the schema check is.
 It also compiles the missions in tests/external/missions.txt, each split
 across several of the documents, together as one, and checks 3 to 5 for
 each (5 for the set's one digest).
@@ -107,6 +109,23 @@ def missions() -> list[tuple[str, list[str]]]:
         else:
             out.append((line.strip().removesuffix(":"), []))
     return out
+
+
+def binding_load(path: Path) -> "tcsxtce_parse.Document":
+    """Loads a document with the binding, an earlier XTCE namespace read
+    as XTCE 1.3's, since the binding reads 1.3 alone.
+
+    Args:
+        path: The document.
+
+    Returns:
+        The document the binding read.
+
+    Raises:
+        tcsxtce_parse.XtceError: The binding rejects the document.
+    """
+    return tcsxtce_parse.Document.from_bytes(
+        OLD_NS.sub(NS13, path.read_bytes()))
 
 
 def schema_verdict(path: Path) -> str:
@@ -369,8 +388,7 @@ def bases(name: str) -> list[str]:
         if name not in docs:
             continue
         before = docs[:docs.index(name)]
-        roots = {b: tcsxtce_parse.Document.from_file(str(files / b)).root.name
-                 for b in before}
+        roots = {b: binding_load(files / b).root.name for b in before}
         need = [name]
         grew = True
         while grew:
@@ -470,7 +488,7 @@ def check_mission(tcs_xtce_bin: str, paths: list[Path], stem: str,
     """
     for p in paths:
         try:
-            tcsxtce_parse.Document.from_file(str(p))
+            binding_load(p)
         except tcsxtce_parse.XtceError:
             return [f"not compiled: the binding rejects {p.name}"]
     return compiled(tcs_xtce_bin, paths, stem, out)
@@ -494,7 +512,7 @@ def check(tcs_xtce_bin: str, path: Path, name: str, out: Path) -> list[str]:
     schema = {"valid": "schema valid", "invalid": "schema invalid",
               "facets": "schema invalid (facets only)"}[verdict]
     try:
-        doc = tcsxtce_parse.Document.from_file(str(path))
+        doc = binding_load(path)
     except tcsxtce_parse.XtceError:
         return ([f"{schema}; rejected by the binding"]
                 + (["DISAGREE: the schema accepts it"] if verdict == "valid"
