@@ -212,30 +212,34 @@ static int run_orders(void) {
 
 /** Checks the runtime's four ways of rounding a value to an integer,
  * which --resolve-open calibrated-rounding chooses among: half away from zero;
- * half up, with a decoded value below 0 made 0 for an unsigned integer, as
- * Yamcs's calibrators do, and an encoded one out of range; towards zero, as
- * a Java or C cast does; and half to even, IEEE 754's default. */
+ * half up; towards zero, as a Java or C cast does; and half to even, IEEE
+ * 754's default. Under each, a value that rounds below 0 is out of range for
+ * an unsigned integer, decoded or encoded, and one that rounds to 0 is 0. */
 static void test_rounding(void) {
 	double v = 0;
 	uint64_t raw = 0;
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_AWAY, false) == 3);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_AWAY, false) == -3);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_AWAY, false) == -1);
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_UP, false) == 3);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_UP, false) == -2);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_UP, false) == 0);
-	CHECK(xtce_pk_rounded(0.5, XTCE_PK_ROUND_HALF_UP, false) == 1);
-	CHECK(xtce_pk_rounded(-3.7, XTCE_PK_ROUND_HALF_UP, true) == 0);
-	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC, false) == 2);
-	CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC, false) == -2);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC, false) == 0);
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_EVEN, false) == 2);
-	CHECK(xtce_pk_rounded(3.5, XTCE_PK_ROUND_HALF_EVEN, false) == 4);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_EVEN, false) == -2);
-	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_HALF_EVEN, false) == 3);
-	/* A negative calibrated value of an unsigned type: 0 as Yamcs
-	 * makes it, or out of range. */
-	CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_AWAY) == 3);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_AWAY) == -3);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_AWAY) == -1);
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_UP) == 3);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_UP) == -2);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_UP) == 0);
+	CHECK(xtce_pk_rounded(0.5, XTCE_PK_ROUND_HALF_UP) == 1);
+	CHECK(xtce_pk_rounded(-3.7, XTCE_PK_ROUND_HALF_UP) == -4);
+	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC) == 2);
+	CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC) == -2);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC) == 0);
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_EVEN) == 2);
+	CHECK(xtce_pk_rounded(3.5, XTCE_PK_ROUND_HALF_EVEN) == 4);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_EVEN) == -2);
+	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_HALF_EVEN) == 3);
+	/* A calibrated value of an unsigned type that rounds below 0: out
+	 * of range half up too, never 0; 0 where it rounds to 0. */
+	CHECK(xtce_pk_round_to_int(-3.5, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+				   &err, &v) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_round_to_int(-0.6, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+				   &err, &v) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_round_to_int(-0.3, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
 				   &err, &v) == 0 &&
 	      v == 0);
 	CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_AWAY,

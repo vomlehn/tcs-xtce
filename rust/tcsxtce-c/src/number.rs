@@ -392,19 +392,16 @@ pub fn xtce_pk_int_to_double(raw: u64, bits: c_uint, enc: c_int) -> f64 {
 ///
 /// # Arguments
 ///
-/// * `x`         - The value.
-/// * `mode`      - How: an `XTCE_PK_ROUND_*` mode.
-/// * `unsigned_` - Whether the integer is unsigned, which makes a negative
-///                 value 0 with `XTCE_PK_ROUND_HALF_UP`: true only where a
-///                 decoded value is rounded, never where a raw value is
-///                 encoded.
+/// * `x`    - The value.
+/// * `mode` - How: an `XTCE_PK_ROUND_*` mode.
 ///
 /// # Returns
 ///
-/// The integer, as a double; an infinity or NaN stays one.
+/// The integer, as a double; an infinity or NaN stays one. A value that
+/// rounds below 0 stays below 0.
 #[ffi_export]
-pub fn xtce_pk_rounded(x: f64, mode: c_int, unsigned_: bool) -> f64 {
-    packet::rounded(x, rounding(mode), unsigned_)
+pub fn xtce_pk_rounded(x: f64, mode: c_int) -> f64 {
+    packet::rounded(x, rounding(mode))
 }
 
 /// Rounds an engineering value to a raw integer field.
@@ -495,7 +492,7 @@ pub fn xtce_pk_bcd_encode(
 /// # Arguments
 ///
 /// * `y`    - The calibrated value.
-/// * `lo`   - The smallest integer allowed; 0 or more is unsigned.
+/// * `lo`   - The smallest integer allowed.
 /// * `lim`  - The integer just above the largest allowed.
 /// * `mode` - How it is rounded.
 /// * `f`    - The field, for the error.

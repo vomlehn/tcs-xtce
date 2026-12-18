@@ -258,7 +258,8 @@ TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 # Float types held in unsigned integer encodings through a calibrator, for
 # encoding's check that a raw value which rounds below 0 is out of range
-# under calibrated-rounding:half-up as under the others. Its Rust and C are
+# under calibrated-rounding:half-up as under the others, and an unsigned
+# integer type with a calibrator, for decoding's. Its Rust and C are
 # generated with calibrated-rounding:half-up, for rust/tests/negative_raw.rs
 # and cpp/tests/negative_raw_test.c; the Rust test generates its Python
 # itself.
