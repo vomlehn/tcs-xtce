@@ -1582,13 +1582,32 @@ fn rules_up_12_13(
             out.push(Record::Lost(format!("{here}: AncillaryDataSet")));
         }
     }
-    // FrameStreamType/ServiceRef: no text in 1.3.
+    // FrameStreamType/ServiceRef: no text in 1.3 (v12-service-ref).  An
+    // empty text, or one naming the attribute's service, says nothing
+    // more; one naming another leaves open which service is meant.
     if e.local() == "ServiceRef" && e.has_text() {
         let t = e.text();
-        e.children.clear();
-        e.empty = true;
-        if Some(t.trim()) != e.get("serviceRef").as_deref() {
-            out.push(Record::Lost(format!("{here}: its text {t:?}")));
+        let attr = e.get("serviceRef").unwrap_or_default();
+        let differs = !t.trim().is_empty() && t.trim() != attr.trim();
+        let what = format!(
+            "the ServiceRef's text names the service {:?} and its \
+             serviceRef attribute names {attr:?}, and XTCE 1.2 doesn't \
+             say which is meant",
+            t.trim()
+        );
+        if !differs
+            || cx
+                .point("v12-service-ref", e.id, &here, &what, out)
+                .is_some()
+        {
+            e.children.clear();
+            e.empty = true;
+            if differs {
+                out.push(Record::Lost(format!(
+                    "{here}: its text {t:?}, by \
+                     v12-service-ref:attribute-wins"
+                )));
+            }
         }
     }
     // v12-linear-slope: 1.2 gives an absent slope no default, and 1.3
@@ -1605,12 +1624,24 @@ fn rules_up_12_13(
             )));
         }
     }
-    // 12-discretelookup-default: required in 1.3.
+    // v12-lookup-default: 1.3 requires a defaultValue, the value when no
+    // lookup matches, and 1.2 doesn't say what happens then.  The reading
+    // that fails the decoding or encoding then can't be written in 1.3,
+    // so it isn't available yet.  An answer the editor was given is the
+    // document's own value, not a reading.
     if e.local() == "DiscreteLookupList" && e.get("defaultValue").is_none() {
         let key = format!("{here}@defaultValue");
-        match cx.answers.get(&key) {
-            Some(v) => put_attr(e, "defaultValue", v),
-            None => out.push(Record::Need(
+        match (
+            cx.answers.get(&key),
+            cx.readings.reading("v12-lookup-default"),
+        ) {
+            (Some(v), _) => {
+                put_attr(e, "defaultValue", v);
+                out.push(Record::Changed(format!(
+                    "{here}: defaultValue {v}, as given"
+                )));
+            }
+            (None, Reading::Ask) => out.push(Record::Need(
                 key,
                 format!(
                     "{here}: XTCE 1.3 needs a defaultValue, the \
@@ -1619,6 +1650,18 @@ fn rules_up_12_13(
                 ),
                 None,
             )),
+            (None, _) => {
+                cx.point(
+                    "v12-lookup-default",
+                    e.id,
+                    &here,
+                    "the DiscreteLookupList has no defaultValue, and XTCE \
+                     1.2 doesn't say what happens when no lookup matches; \
+                     the reading that fails the decoding or encoding then \
+                     isn't available yet, as XTCE 1.3 can't say it",
+                    out,
+                );
+            }
         }
     }
     // CRC/@width: required in 1.3, and 1.2 gives no rule for an absent
@@ -1685,7 +1728,11 @@ fn rules_up_12_13(
             "{here}: minConformance {v}, as 1.2 read it"
         )));
     }
-    // 12-variable-string.
+    // 12-variable-string: 1.3 needs exactly one of LeadingSize and
+    // TerminationChar.  With both, 1.2 says the terminator has no
+    // function, so it goes; with neither, 1.2 doesn't say whether the
+    // string ends at a 00 terminator or fills its size
+    // (v12-variable-string).
     if e.local() == "Variable" {
         let has_lead = child_index(e, "LeadingSize").is_some();
         let has_term = child_index(e, "TerminationChar").is_some();
@@ -1696,30 +1743,48 @@ fn rules_up_12_13(
                  has no meaning beside a LeadingSize"
             )));
         } else if !has_lead && !has_term {
-            let mut t = sibling(e, "TerminationChar", 0);
-            t.empty = false;
-            t.children.push(Node::Text("00".to_string()));
-            let n = e.elements().count();
-            put_child(e, n, Node::Element(t));
-            out.push(Record::Changed(format!(
-                "{here}: TerminationChar 00, 1.2's default, which \
-                 1.3 needs written"
-            )));
+            let what = "the variable-size string has neither a \
+                        LeadingSize nor a TerminationChar, and XTCE 1.2 \
+                        doesn't say whether it ends at a 00 terminator or \
+                        fills its size";
+            if cx
+                .point("v12-variable-string", e.id, &here, what, out)
+                .is_some()
+            {
+                let mut t = sibling(e, "TerminationChar", 0);
+                t.empty = false;
+                t.children.push(Node::Text("00".to_string()));
+                let n = e.elements().count();
+                put_child(e, n, Node::Element(t));
+                out.push(Record::Changed(format!(
+                    "{here}: TerminationChar 00, by \
+                     v12-variable-string:terminator-00"
+                )));
+            }
         }
     }
-    // 12-argref-nopath: argument references may not be paths.
-    if e.local() == "ArgumentAssignment" {
-        if let Some(n) = e.get("argumentName") {
-            if n.contains('/') {
-                out.push(Record::Refused(
-                    e.id,
-                    format!(
-                        "{here}: the argument reference {n} has a path, \
-                     which XTCE 1.3 does not allow; name the \
-                     argument alone"
-                    ),
-                ));
-            }
+    // v12-argument-path: 1.2 lets an argument reference be a path, and
+    // arguments are no SpaceSystem's members, so it never says what one
+    // names; 1.3 allows the argument's name alone.
+    let argref = match e.local() {
+        "ArgumentAssignment" => Some("argumentName"),
+        "ArgumentRefEntry" | "ArrayArgumentRefEntry" => Some("argumentRef"),
+        _ => None,
+    };
+    if let Some(a) = argref {
+        if let Some(n) = e.get(a).filter(|n| n.contains('/')) {
+            cx.refuse_only(
+                "v12-argument-path",
+                e.id,
+                &here,
+                &format!(
+                    "the argument reference {a}={n:?} is a path, and \
+                     XTCE 1.2 never says what a path to an argument \
+                     names, as arguments aren't a SpaceSystem's members; \
+                     name the argument alone"
+                ),
+                out,
+            );
         }
     }
 }
@@ -2658,6 +2723,62 @@ mod tests {
         let text = o.doc.as_ref().unwrap().write();
         assert!(text.contains("<CRC"), "{text}");
         assert!(!text.contains("direction"), "{text}");
+    }
+
+    /// Applies the 1.2 to 1.3 rules to a ServiceRef alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `text`    - Its text.
+    /// * `reading` - The reading of v12-service-ref, if one is given.
+    ///
+    /// # Returns
+    ///
+    /// The ServiceRef as converted, and what the rules found.
+    fn service_ref(
+        text: &str,
+        reading: Option<&str>,
+    ) -> (Element, Vec<Record>) {
+        let d = Document::parse(&format!(
+            "<ServiceRef serviceRef=\"a\">{text}</ServiceRef>"
+        ))
+        .unwrap();
+        let mut e = match &d.top[0] {
+            Node::Element(e) => e.clone(),
+            _ => unreachable!("the document is one element"),
+        };
+        let mut answers = Answers::new();
+        if let Some(r) = reading {
+            answers.insert(reading_key("v12-service-ref"), r.to_string());
+        }
+        let cx = Ctx {
+            answers: &answers,
+            readings: &answers,
+        };
+        let mut out = Vec::new();
+        rules_up_12_13(&mut e, &["ServiceRef".to_string()], &cx, &mut out);
+        (e, out)
+    }
+
+    #[test]
+    fn reads_a_12_service_ref_whose_text_agrees() {
+        for text in ["", " a "] {
+            let (e, out) = service_ref(text, Some("reject"));
+            assert!(e.text().is_empty());
+            assert!(out.is_empty(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_12_service_ref_whose_text_differs() {
+        let (e, out) = service_ref("b", Some("reject"));
+        assert_eq!(e.text(), "b");
+        assert!(matches!(&out[..], [Record::Refused(_, m)]
+                if m.contains("v12-service-ref:reject")
+                    && m.contains("attribute-wins")),);
+        let (e, out) = service_ref("b", Some("attribute-wins"));
+        assert!(e.text().is_empty());
+        assert!(matches!(&out[..], [Record::Lost(m)] if m.contains("\"b\"")));
     }
 
     #[test]

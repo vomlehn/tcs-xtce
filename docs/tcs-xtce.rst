@@ -11687,6 +11687,13 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * - ``v12-argument-path``
+     - ``reject``
+     - An XTCE 1.2 argument reference that is a path, in an
+       ``ArgumentAssignment``'s ``argumentName`` or an ``ArgumentRefEntry``'s
+       or ``ArrayArgumentRefEntry``'s ``argumentRef``, is refused as
+       unsupported: arguments aren't a ``SpaceSystem``'s members, XTCE 1.2
+       never says what such a path names, and tcs-xtce has no reading of it.
    * - ``v12-constant-name``
      - ``reject``
      - An XTCE 1.2 algorithm's ``Constant`` with no ``constantName`` is refused
@@ -11716,6 +11723,30 @@ The issues, each with its resolutions, the default first:
    * -
      - ``slope-1``
      - Its slope is 1, XTCE 1.3's default.
+   * - ``v12-lookup-default``
+     - ``reject``
+     - An XTCE 1.2 ``DiscreteLookupList`` with no ``defaultValue`` is refused
+       as unsupported, as XTCE 1.2 doesn't say what happens when no lookup
+       matches. A reading that fails the decoding or encoding then isn't
+       available yet.
+   * - ``v12-service-ref``
+     - ``reject``
+     - An XTCE 1.2 ``ServiceRef`` whose text names another service than its
+       ``serviceRef`` attribute is refused as unsupported, as XTCE 1.2 doesn't
+       say which is meant. An empty text, or one naming the attribute's
+       service, is read.
+   * -
+     - ``attribute-wins``
+     - The ``serviceRef`` attribute names the service; the text is dropped, and
+       the conversion reports it lost.
+   * - ``v12-variable-string``
+     - ``reject``
+     - An XTCE 1.2 ``Variable`` string with neither a ``LeadingSize`` nor a
+       ``TerminationChar`` is refused as unsupported, as XTCE 1.2 doesn't say
+       whether it ends at a 00 terminator or fills its size.
+   * -
+     - ``terminator-00``
+     - It ends at a 00 terminator, ``TerminationChar``'s default.
    * - ``valid-range``
      - ``reject``
      - A type whose encoding can hold a value outside its ``ValidRange`` is

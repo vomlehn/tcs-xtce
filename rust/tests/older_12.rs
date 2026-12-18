@@ -250,3 +250,172 @@ fn a_1_2_polynomial_of_an_odd_number_of_digits_is_invalid() {
     assert_eq!(status, 1, "{err}");
     assert!(err.contains("isn't valid against the XTCE 1.2"), "{err}");
 }
+
+/// A packet with a variable-size string whose size a count gives.
+///
+/// # Arguments
+///
+/// * `size` - The Variable's size source.
+/// * `ends` - What ends it: a LeadingSize, a TerminationChar, both or
+///            neither.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn string(size: &str, ends: &str) -> String {
+    format!(
+        r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+   <StringParameterType name="S">
+    <StringDataEncoding>
+     <Variable maxSizeInBits="64">
+      {size}
+      {ends}
+     </Variable>
+    </StringDataEncoding>
+   </StringParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="n" parameterTypeRef="U8"/>
+   <Parameter name="s" parameterTypeRef="S"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="n"/>
+     <ParameterRefEntry parameterRef="s"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+    )
+}
+
+/// A size source that the count gives.
+const BY_COUNT: &str =
+    r#"<DynamicValue><ParameterInstanceRef parameterRef="n"/></DynamicValue>"#;
+
+/// A size source that a lookup on the count gives, as 1.2 writes one:
+/// with no defaultValue, which 1.2 doesn't have.
+const BY_LOOKUP: &str = r#"<DiscreteLookupList>
+       <DiscreteLookup value="16">
+        <Comparison parameterRef="n" value="1"/>
+       </DiscreteLookup>
+      </DiscreteLookupList>"#;
+
+/// A leading size, to end a string by.
+const LEADING: &str = r#"<LeadingSize sizeInBitsOfSizeTag="8"/>"#;
+
+/// A terminator, to end a string by.
+const TERMINATOR: &str = "<TerminationChar>00</TerminationChar>";
+
+#[test]
+fn a_1_2_lookup_without_a_default_is_refused() {
+    let text = doc(NS12, &string(BY_LOOKUP, LEADING));
+    refused(&text, &["--dump-containers"], "v12-lookup-default", &[]);
+    let (_, _, err) = cli(&text, &["--dump-containers"]);
+    assert!(err.contains("isn't available yet"), "{err}");
+    // The editor's question for a value isn't what tcs-xtce asks.
+    assert!(!err.contains("Give a whole number"), "{err}");
+}
+
+#[test]
+fn a_1_2_string_with_no_end_is_refused_by_default() {
+    let text = doc(NS12, &string(BY_COUNT, ""));
+    refused(
+        &text,
+        &["--dump-containers"],
+        "v12-variable-string",
+        &["terminator-00"],
+    );
+}
+
+#[test]
+fn a_1_2_string_with_no_end_ends_at_00_under_terminator_00() {
+    same(
+        &doc(NS12, &string(BY_COUNT, "")),
+        &doc(NS13, &string(BY_COUNT, TERMINATOR)),
+        &[
+            "--dump-containers",
+            "--resolve-open",
+            "v12-variable-string:terminator-00",
+        ],
+    );
+}
+
+#[test]
+fn a_1_2_string_with_both_ends_reads_by_its_leading_size() {
+    // 1.2 says the terminator has no function beside a size tag, so
+    // reject reads it.
+    same(
+        &doc(
+            NS12,
+            &string(BY_COUNT, &format!("{LEADING}\n      {TERMINATOR}")),
+        ),
+        &doc(NS13, &string(BY_COUNT, LEADING)),
+        &["--dump-containers"],
+    );
+}
+
+/// A command whose container has an argument, and a command based on it
+/// that assigns the argument.
+///
+/// # Arguments
+///
+/// * `entry`  - The ArgumentRefEntry's or ArrayArgumentRefEntry's
+///              reference.
+/// * `assign` - The ArgumentAssignment's argumentName.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn command(entry: &str, assign: &str) -> String {
+    format!(
+        r#" <CommandMetaData>
+  <ArgumentTypeSet>
+   <IntegerArgumentType name="A8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+   <MetaCommand name="Cmd" abstract="true">
+    <ArgumentList>
+     <Argument name="x" argumentTypeRef="A8"/>
+    </ArgumentList>
+    <CommandContainer name="CmdC">
+     <EntryList>
+      <ArgumentRefEntry argumentRef="{entry}"/>
+     </EntryList>
+    </CommandContainer>
+   </MetaCommand>
+   <MetaCommand name="Sub">
+    <BaseMetaCommand metaCommandRef="Cmd">
+     <ArgumentAssignmentList>
+      <ArgumentAssignment argumentName="{assign}" argumentValue="1"/>
+     </ArgumentAssignmentList>
+    </BaseMetaCommand>
+   </MetaCommand>
+  </MetaCommandSet>
+ </CommandMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_argument_reference_by_path_is_refused() {
+    for (entry, assign) in [("Cmd/x", "x"), ("x", "Cmd/x")] {
+        let text = doc(NS12, &command(entry, assign));
+        refused(&text, &["--dump-commands"], "v12-argument-path", &[]);
+    }
+}
+
+#[test]
+fn a_1_2_argument_reference_by_name_reads_as_1_3() {
+    same(
+        &doc(NS12, &command("x", "x")),
+        &doc(NS13, &command("x", "x")),
+        &["--dump-commands"],
+    );
+}

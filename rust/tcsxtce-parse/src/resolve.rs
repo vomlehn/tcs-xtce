@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 184] = [
+pub const ISSUES: [Issue; 188] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -947,6 +947,12 @@ pub const ISSUES: [Issue; 184] = [
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
     ),
+    // An XTCE 1.2 argument reference that is a path, in an
+    // ArgumentAssignment's argumentName or an ArgumentRefEntry's or
+    // ArrayArgumentRefEntry's argumentRef, which 1.2 allows without saying
+    // what a path to an argument names (see docs/xtce-version-
+    // differences.rst, 1213-091 and 1213-094): refused, the only reading.
+    issue("v12-argument-path", &["reject"]),
     // An XTCE 1.2 algorithm's Constant with no constantName, which 1.3
     // requires and 1.2 never says how an unnamed constant reaches the
     // algorithm (see docs/xtce-version-differences.rst, 1213-006): refused,
@@ -965,6 +971,22 @@ pub const ISSUES: [Issue; 184] = [
     // default (see docs/xtce-version-differences.rst, 1213-049): refused,
     // or read as slope 1, 1.3's default.
     issue("v12-linear-slope", &["reject", "slope-1"]),
+    // An XTCE 1.2 DiscreteLookupList with no defaultValue, which 1.3
+    // requires, and 1.2 doesn't say what happens when no lookup matches (see
+    // docs/xtce-version-differences.rst, 1213-047): refused; the reading
+    // that fails the decoding or encoding then can't be written in 1.3 and
+    // isn't available yet.
+    issue("v12-lookup-default", &["reject"]),
+    // An XTCE 1.2 ServiceRef whose text names another service than its
+    // serviceRef attribute, which 1.3 keeps alone (see docs/xtce-version-
+    // differences.rst, 1213-175): refused, or the attribute's service, the
+    // text dropped. An empty or matching text is read under both.
+    issue("v12-service-ref", &["reject", "attribute-wins"]),
+    // An XTCE 1.2 variable-size string with neither a LeadingSize nor a
+    // TerminationChar, which 1.2 doesn't say how to end (see docs/xtce-
+    // version-differences.rst, 1213-053): refused, or ended at a 00
+    // terminator.
+    issue("v12-variable-string", &["reject", "terminator-00"]),
     was(
         "valid-range",
         &["reject", "runtime-error", "accept"],

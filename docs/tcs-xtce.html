@@ -11873,6 +11873,14 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-argument-path</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 argument reference that is a path, in an
+<tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> or an <tt class="docutils literal">ArgumentRefEntry</tt>'s
+or <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">argumentRef</tt>, is refused as
+unsupported: arguments aren't a <tt class="docutils literal">SpaceSystem</tt>'s members, XTCE 1.2
+never says what such a path names, and tcs-xtce has no reading of it.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">v12-constant-name</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.2 algorithm's <tt class="docutils literal">Constant</tt> with no <tt class="docutils literal">constantName</tt> is refused
@@ -11908,6 +11916,35 @@ unsupported, as XTCE 1.2 gives the slope no default.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">slope-1</span></tt></td>
 <td>Its slope is 1, XTCE 1.3's default.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-lookup-default</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">DiscreteLookupList</tt> with no <tt class="docutils literal">defaultValue</tt> is refused
+as unsupported, as XTCE 1.2 doesn't say what happens when no lookup
+matches. A reading that fails the decoding or encoding then isn't
+available yet.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-service-ref</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">ServiceRef</tt> whose text names another service than its
+<tt class="docutils literal">serviceRef</tt> attribute is refused as unsupported, as XTCE 1.2 doesn't
+say which is meant. An empty text, or one naming the attribute's
+service, is read.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">attribute-wins</span></tt></td>
+<td>The <tt class="docutils literal">serviceRef</tt> attribute names the service; the text is dropped, and
+the conversion reports it lost.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-variable-string</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">Variable</tt> string with neither a <tt class="docutils literal">LeadingSize</tt> nor a
+<tt class="docutils literal">TerminationChar</tt> is refused as unsupported, as XTCE 1.2 doesn't say
+whether it ends at a 00 terminator or fills its size.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">terminator-00</span></tt></td>
+<td>It ends at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
