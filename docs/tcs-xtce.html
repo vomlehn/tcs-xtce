@@ -11972,6 +11972,272 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-algorithm-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>XTCE 1.1 <tt class="docutils literal">CustomAlgorithm</tt>s whose <tt class="docutils literal">priority</tt> values differ are
+refused as unsupported, as XTCE 1.1 doesn't say whether a smaller or a
+larger number runs first. A document with one algorithm, or whose
+algorithms all give the same priority, is read.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">lowest-number-first</span></tt></td>
+<td>Algorithms triggered together run in increasing <tt class="docutils literal">priority</tt>, as XTCE
+1.2 and 1.3 are commonly read.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-algorithm-priority</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">CustomAlgorithm</tt> whose <tt class="docutils literal">priority</tt> doesn't fit in 32
+signed bits is refused as unsupported: XTCE 1.2 and 1.3 can't hold it,
+and tcs-xtce has no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-argument-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignment</tt> is refused as
+unsupported, as XTCE 1.1 doesn't say whether its <tt class="docutils literal">argumentValue</tt> is
+a raw or a calibrated value. Reading it as raw isn't available yet.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">engineering</tt></td>
+<td>It is the calibrated value, as XTCE 1.2 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-array-sizes</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">ArrayParameterType</tt>, which gives only its
+<tt class="docutils literal">numberOfDimensions</tt>, the sizes being at each container entry, is
+refused as unsupported, as one type sized differently in different
+containers has no XTCE 1.3 form.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">sizes-from-entries</span></tt></td>
+<td>Its dimensions are those the <tt class="docutils literal">ArrayParameterRefEntry</tt>s of its
+parameters give, where every entry gives them, fixed and the same; it
+is refused otherwise.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-base-location</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 derived container's entry placed from <tt class="docutils literal">containerStart</tt>
+is refused as unsupported, as XTCE 1.1 doesn't say whether that counts
+from the start of its base's entries or of its own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">from-base-start</span></tt></td>
+<td>It counts from the start of its base's entries, as XTCE 1.2 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-consequence-level</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">consequenceLevel</tt> is refused as unsupported, as XTCE 1.2
+replaced the levels and XTCE 1.1 gives them no meaning. Keeping the six
+XTCE 1.1 levels isn't available yet.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">map-names</span></tt></td>
+<td><tt class="docutils literal">none</tt> is read as <tt class="docutils literal">normal</tt> and <tt class="docutils literal">critical</tt> as <tt class="docutils literal">critical</tt>; the
+other XTCE 1.1 levels are still refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-context-significance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">ContextSignificanceList</tt> of more than one
+<tt class="docutils literal">ContextSignificance</tt>, or of one beside a <tt class="docutils literal">DefaultSignificance</tt>, is
+refused as unsupported, as XTCE 1.1 doesn't say which applies.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-match</span></tt></td>
+<td>The first <tt class="docutils literal">ContextSignificance</tt> whose context holds applies, ahead of
+<tt class="docutils literal">DefaultSignificance</tt>, as XTCE 1.2 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-crc</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">CRC</tt> is refused as unsupported, as XTCE 1.1 gives only
+its polynomial, not its initial remainder, final XOR or reflections.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">plain-crc</span></tt></td>
+<td>Its initial remainder is 0, it has no final XOR, and neither its data
+nor its remainder is reflected. Common protocols, CCSDS's among them,
+use other initial values; <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert</tt> can give the real ones.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-empty-name</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">name</tt> or <tt class="docutils literal">triggerContainer</tt> that is empty, which XTCE
+1.1's pattern allows, is refused as unsupported: nothing can refer to
+it, and tcs-xtce has no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-enum-alarm</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">EnumerationAlarm</tt>'s <tt class="docutils literal">enumerationValue</tt> is refused as
+unsupported, as XTCE 1.1 doesn't say whether it is a label or a raw
+value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">label</tt></td>
+<td>It is the label, XTCE 1.2's <tt class="docutils literal">enumerationLabel</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">raw-value</span></tt></td>
+<td>It is a raw value, read as the label the type's <tt class="docutils literal">EnumerationList</tt>
+gives that value; one the list doesn't give is refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-enum-duplicate</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">EnumerationList</tt> giving one <tt class="docutils literal">value</tt> twice is refused as
+unsupported: XTCE 1.1 doesn't say which label it decodes to, and
+tcs-xtce has no reading of it. Decoding it to the first label isn't
+available yet.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-fixed-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">FixedValueEntry</tt> with no <tt class="docutils literal">sizeInBits</tt> is refused as
+unsupported, as XTCE 1.1 gives it no size.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">hex-digits</span></tt></td>
+<td>Its size is 4 bits for each hexadecimal digit of its <tt class="docutils literal">binaryValue</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-fixed-size-range</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">FixedValueEntry</tt> whose <tt class="docutils literal">sizeInBits</tt> is 0 or less is
+refused as unsupported: XTCE 1.1 gives such a size no meaning, and
+tcs-xtce has no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-float-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">MILSTD_1750A</tt> float of 64 or 128 bits is refused as
+unsupported: neither size has a layout, and tcs-xtce has no reading of
+it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-last-array-entry</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">ArrayParameterRefEntry</tt> with
+<tt class="docutils literal">lastEntryForThisArrayInstance</tt> true is refused as unsupported: XTCE
+1.1 doesn't say what it does, and tcs-xtce has no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-linear-slope</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> is refused as
+unsupported: XTCE 1.1 gives the slope a default of 0, which makes the
+value the intercept alone, and was likely not meant.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">literal-zero</span></tt></td>
+<td>Its slope is 0, XTCE 1.1's default.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">identity</tt></td>
+<td>Its slope is 1, XTCE 1.3's default.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-math-operator</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">MathOperation</tt>'s <tt class="docutils literal">^</tt>, <tt class="docutils literal">y^x</tt> or <tt class="docutils literal">%</tt> is refused as
+unsupported, as XTCE 1.1 doesn't give the operand order of the first
+two or say what <tt class="docutils literal">%</tt> does.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">as-1.2</span></tt></td>
+<td>They are read as XTCE 1.2 gives them.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-offset-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">RepeatEntry</tt>'s <tt class="docutils literal">Offset</tt> with an <tt class="docutils literal">offsetSizeInBits</tt>
+other than 1, its default, is refused as unsupported: XTCE 1.1 never
+says what it measures, and tcs-xtce has no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-percent-complete</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">PercentComplete</tt>'s <tt class="docutils literal">FixedValue</tt> outside 0 to 100 is
+refused as unsupported: XTCE 1.1 doesn't say what it means, and
+tcs-xtce has no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-persistence</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">Parameter</tt> is refused as unsupported, as XTCE 1.1
+doesn't say whether it keeps its value across a reset.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">persist</tt></td>
+<td>It keeps its value, as XTCE 1.3's default says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-persist</span></tt></td>
+<td>It doesn't: <tt class="docutils literal">persistence</tt> is false.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-read-only</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">Parameter</tt> whose <tt class="docutils literal">readOnly</tt> is true is refused as
+unsupported, as XTCE 1.1 calls it constant and XTCE 1.2 lets its data
+source change it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-settable</span></tt></td>
+<td>Its data source may change it, but a command or algorithm may not, as
+XTCE 1.2 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-string-alarm-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">StringAlarmList</tt> of more than one <tt class="docutils literal">StringAlarm</tt> is
+refused as unsupported, as XTCE 1.1 doesn't say which applies when
+several match.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-match</span></tt></td>
+<td>The first that matches applies, as XTCE 1.2 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-string-escapes</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 string <tt class="docutils literal">Parameter</tt>'s <tt class="docutils literal">initialValue</tt> with an escape
+other than the four XTCE 1.1 names, <tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt> and <tt class="docutils literal">\\</tt>,
+is refused as unsupported: XTCE 1.1's list ends in &quot;etc.&quot;, and
+tcs-xtce has no reading of the others. The four are read.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-this-operand</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">ThisParameterOperand</tt> with content is refused as
+unsupported: XTCE 1.1 gives the content no meaning, and tcs-xtce has
+no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-time-offset</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">TimeAssociation</tt>'s <tt class="docutils literal">offset</tt>, a date where XTCE 1.2
+has a number of seconds, is refused as unsupported: a date can't be a
+relative offset, and tcs-xtce has no reading of it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-trigger-rate</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">TriggerSet</tt>'s <tt class="docutils literal">triggerRate</tt> other than 1 is refused as
+unsupported, as XTCE 1.1's &quot;a 1/rate basis&quot; can be read as a rate or
+a period.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">max-per-second</span></tt></td>
+<td>At most <tt class="docutils literal">triggerRate</tt> evaluations a second, 0 meaning no limit, as
+XTCE 1.2 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-update-trigger</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">OnParameterUpdateTrigger</tt> is refused as unsupported, as
+XTCE 1.1 fires it when its parameter changes, which may mean only when
+the value differs.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">on-every-update</span></tt></td>
+<td>It fires on every value received, as XTCE 1.2 and 1.3 say.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-utf16</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>XTCE 1.1 <tt class="docutils literal"><span class="pre">UTF-16</span></tt> string data is refused as unsupported, as XTCE 1.1
+doesn't say whether it starts with a byte order mark. A mark, or big
+endian without one, isn't available yet.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">mark-required</span></tt></td>
+<td>It starts with a byte order mark, as XTCE 1.2 requires.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v11-verifier-inheritance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.1 <tt class="docutils literal">MetaCommand</tt> that gives <tt class="docutils literal">ExecutionVerifier</tt>s or
+<tt class="docutils literal">CompleteVerifier</tt>s, as its base meta-command does too, is refused
+as unsupported: XTCE 1.1 combines them otherwise than XTCE 1.2, and
+tcs-xtce has no reading of it yet.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">v12-argument-initial-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.2 <tt class="docutils literal">Argument</tt> with an <tt class="docutils literal">initialValue</tt> is refused as

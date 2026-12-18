@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 191] = [
+pub const ISSUES: [Issue; 220] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -967,6 +967,131 @@ pub const ISSUES: [Issue; 191] = [
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
     ),
+    // XTCE 1.1 CustomAlgorithms whose priorities differ, where 1.1 doesn't
+    // say whether a smaller or a larger number runs first (see docs/xtce-
+    // version-differences.rst, 1112-026): refused, or the lowest number
+    // first, as 1.2 and 1.3 are commonly read.
+    issue("v11-algorithm-order", &["reject", "lowest-number-first"]),
+    // An XTCE 1.1 CustomAlgorithm's priority outside 32 signed bits, which
+    // 1.2 and 1.3 can't hold (see docs/xtce-version-differences.rst,
+    // 1112-025): refused, the only reading.
+    issue("v11-algorithm-priority", &["reject"]),
+    // An XTCE 1.1 MetaCommand's ArgumentAssignment, which 1.1 doesn't say
+    // is a raw or a calibrated value (see docs/xtce-version-differences.rst,
+    // 1112-465): refused, or the calibrated value, as 1.2 says; the raw
+    // reading can't be written in 1.3 and isn't available yet.
+    issue("v11-argument-value", &["reject", "engineering"]),
+    // An XTCE 1.1 ArrayParameterType, which gives only its number of
+    // dimensions, the sizes being at each entry (see docs/xtce-version-
+    // differences.rst, 1112-613): refused, or the sizes the container
+    // entries give where every entry agrees.
+    issue("v11-array-sizes", &["reject", "sizes-from-entries"]),
+    // An XTCE 1.1 derived container's entry placed from containerStart,
+    // which 1.1 doesn't say counts from the start of the base's entries
+    // (see docs/xtce-version-differences.rst, 1112-406): refused, or
+    // counted from the start of the base's entries, as 1.2 says.
+    issue("v11-base-location", &["reject", "from-base-start"]),
+    // An XTCE 1.1 Significance's consequenceLevel, whose levels 1.2
+    // replaced (see docs/xtce-version-differences.rst, 1112-513): refused,
+    // or none read as normal and critical as critical, the others refused;
+    // keeping 1.1's levels isn't available yet.
+    issue("v11-consequence-level", &["reject", "map-names"]),
+    // An XTCE 1.1 MetaCommand's ContextSignificanceList, which 1.1 gives no
+    // order (see docs/xtce-version-differences.rst, 1112-506): refused, or
+    // the first context that holds, ahead of DefaultSignificance.
+    issue("v11-context-significance", &["reject", "first-match"]),
+    // An XTCE 1.1 CRC, which gives only a polynomial (see docs/xtce-
+    // version-differences.rst, 1112-094 to 1112-102): refused, or an
+    // initial remainder of 0, no final XOR and no reflection.
+    issue("v11-crc", &["reject", "plain-crc"]),
+    // An XTCE 1.1 name that is empty, which 1.1's pattern allows and gives
+    // no meaning (see docs/xtce-version-differences.rst, 1112-002):
+    // refused, the only reading.
+    issue("v11-empty-name", &["reject"]),
+    // An XTCE 1.1 EnumerationAlarm's enumerationValue, which may be a label
+    // or a raw value (see docs/xtce-version-differences.rst, 1112-667 and
+    // 1112-668): refused, or read as either.
+    issue("v11-enum-alarm", &["reject", "label", "raw-value"]),
+    // An XTCE 1.1 EnumerationList giving one value twice, which 1.1 doesn't
+    // forbid or say which label decodes (see docs/xtce-version-
+    // differences.rst, 1112-307): refused; the first label's reading can't
+    // be written in 1.3 and isn't available yet.
+    issue("v11-enum-duplicate", &["reject"]),
+    // An XTCE 1.1 FixedValueEntry with no sizeInBits, which 1.1 gives no
+    // size (see docs/xtce-version-differences.rst, 1112-497): refused, or 4
+    // bits for each hexadecimal digit of its binaryValue.
+    issue("v11-fixed-size", &["reject", "hex-digits"]),
+    // An XTCE 1.1 FixedValueEntry whose sizeInBits is 0 or less, which 1.1
+    // gives no meaning (see docs/xtce-version-differences.rst, 1112-498):
+    // refused, the only reading.
+    issue("v11-fixed-size-range", &["reject"]),
+    // An XTCE 1.1 MILSTD_1750A float of 64 or 128 bits, which has no layout
+    // (see docs/xtce-version-differences.rst, 1112-148 and 1112-150):
+    // refused, the only reading.
+    issue("v11-float-size", &["reject"]),
+    // An XTCE 1.1 ArrayParameterRefEntry with lastEntryForThisArrayInstance
+    // true, which 1.1 gives no meaning (see docs/xtce-version-
+    // differences.rst, 1112-397): refused, the only reading.
+    issue("v11-last-array-entry", &["reject"]),
+    // An XTCE 1.1 LinearAdjustment with no slope, which 1.1 says is 0 (see
+    // docs/xtce-version-differences.rst, 1112-137): refused, or 0 as 1.1
+    // writes, or 1.
+    issue("v11-linear-slope", &["reject", "literal-zero", "identity"]),
+    // An XTCE 1.1 MathOperation's ^, y^x or %, whose operand order or
+    // meaning 1.1 doesn't give (see docs/xtce-version-differences.rst,
+    // 1112-069): refused, or as 1.2 gives them.
+    issue("v11-math-operator", &["reject", "as-1.2"]),
+    // An XTCE 1.1 RepeatEntry Offset's offsetSizeInBits other than 1, which
+    // 1.1 never explains (see docs/xtce-version-differences.rst, 1112-412):
+    // refused, the only reading.
+    issue("v11-offset-size", &["reject"]),
+    // An XTCE 1.1 PercentComplete FixedValue outside 0 to 100, which 1.1
+    // gives no meaning (see docs/xtce-version-differences.rst, 1112-567
+    // and 1112-568): refused, the only reading.
+    issue("v11-percent-complete", &["reject"]),
+    // An XTCE 1.1 Parameter, of which 1.1 doesn't say whether it keeps its
+    // value across a reset (see docs/xtce-version-differences.rst,
+    // 1112-592): refused, or it keeps it, or it doesn't.
+    issue("v11-persistence", &["reject", "persist", "not-persist"]),
+    // An XTCE 1.1 read-only Parameter, which 1.1 calls constant (see
+    // docs/xtce-version-differences.rst, 1112-593): refused, or its data
+    // source may still change it, as 1.2 says.
+    issue("v11-read-only", &["reject", "not-settable"]),
+    // An XTCE 1.1 StringAlarmList of more than one StringAlarm, which 1.1
+    // gives no order (see docs/xtce-version-differences.rst, 1112-720):
+    // refused, or the first that matches.
+    issue("v11-string-alarm-order", &["reject", "first-match"]),
+    // An XTCE 1.1 string Parameter's initialValue with an escape 1.1 doesn't
+    // name, its list ending in "etc." (see docs/xtce-version-
+    // differences.rst, 1112-585): refused, the only reading.
+    issue("v11-string-escapes", &["reject"]),
+    // An XTCE 1.1 ThisParameterOperand with content, which 1.1 gives no
+    // meaning (see docs/xtce-version-differences.rst, 1112-072): refused,
+    // the only reading.
+    issue("v11-this-operand", &["reject"]),
+    // An XTCE 1.1 TimeAssociation's offset, a date where 1.2 has a number
+    // of seconds (see docs/xtce-version-differences.rst, 1112-603):
+    // refused, the only reading.
+    issue("v11-time-offset", &["reject"]),
+    // An XTCE 1.1 TriggerSet's triggerRate other than 1, which 1.1 says
+    // limits firing "to a 1/rate basis" (see docs/xtce-version-
+    // differences.rst, 1112-046 and 1112-049): refused, or at most that
+    // many a second, 0 meaning no limit, as 1.2 says.
+    issue("v11-trigger-rate", &["reject", "max-per-second"]),
+    // An XTCE 1.1 OnParameterUpdateTrigger, which 1.1 fires when the
+    // parameter changes (see docs/xtce-version-differences.rst, 1112-054):
+    // refused, or on every update, as 1.2 says.
+    issue("v11-update-trigger", &["reject", "on-every-update"]),
+    // XTCE 1.1 UTF-16 string data, which 1.1 doesn't say starts with a byte
+    // order mark (see docs/xtce-version-differences.rst, 1112-200 and
+    // 1112-202): refused, or a mark required, as 1.2 says; a mark or big
+    // endian can't be written in 1.3 and isn't available yet.
+    issue("v11-utf16", &["reject", "mark-required"]),
+    // An XTCE 1.1 MetaCommand giving Execution or Complete verifiers its
+    // base does too, which 1.1 combines otherwise than 1.2 (see docs/xtce-
+    // version-differences.rst, 1112-539): refused; 1.1's own way isn't
+    // available yet.
+    issue("v11-verifier-inheritance", &["reject"]),
     // An XTCE 1.2 Argument's initialValue where its type is or may be an
     // array or aggregate type, for which 1.2 lists no form (see docs/xtce-
     // version-differences.rst, 1213-093): refused, or read as 1.3's JSON.

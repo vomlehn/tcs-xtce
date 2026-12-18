@@ -11784,6 +11784,223 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * - ``v11-algorithm-order``
+     - ``reject``
+     - XTCE 1.1 ``CustomAlgorithm``\ s whose ``priority`` values differ are
+       refused as unsupported, as XTCE 1.1 doesn't say whether a smaller or a
+       larger number runs first. A document with one algorithm, or whose
+       algorithms all give the same priority, is read.
+   * -
+     - ``lowest-number-first``
+     - Algorithms triggered together run in increasing ``priority``, as XTCE
+       1.2 and 1.3 are commonly read.
+   * - ``v11-algorithm-priority``
+     - ``reject``
+     - An XTCE 1.1 ``CustomAlgorithm`` whose ``priority`` doesn't fit in 32
+       signed bits is refused as unsupported: XTCE 1.2 and 1.3 can't hold it,
+       and tcs-xtce has no reading of it.
+   * - ``v11-argument-value``
+     - ``reject``
+     - An XTCE 1.1 ``MetaCommand``'s ``ArgumentAssignment`` is refused as
+       unsupported, as XTCE 1.1 doesn't say whether its ``argumentValue`` is
+       a raw or a calibrated value. Reading it as raw isn't available yet.
+   * -
+     - ``engineering``
+     - It is the calibrated value, as XTCE 1.2 says.
+   * - ``v11-array-sizes``
+     - ``reject``
+     - An XTCE 1.1 ``ArrayParameterType``, which gives only its
+       ``numberOfDimensions``, the sizes being at each container entry, is
+       refused as unsupported, as one type sized differently in different
+       containers has no XTCE 1.3 form.
+   * -
+     - ``sizes-from-entries``
+     - Its dimensions are those the ``ArrayParameterRefEntry``\ s of its
+       parameters give, where every entry gives them, fixed and the same; it
+       is refused otherwise.
+   * - ``v11-base-location``
+     - ``reject``
+     - An XTCE 1.1 derived container's entry placed from ``containerStart``
+       is refused as unsupported, as XTCE 1.1 doesn't say whether that counts
+       from the start of its base's entries or of its own.
+   * -
+     - ``from-base-start``
+     - It counts from the start of its base's entries, as XTCE 1.2 says.
+   * - ``v11-consequence-level``
+     - ``reject``
+     - An XTCE 1.1 ``consequenceLevel`` is refused as unsupported, as XTCE 1.2
+       replaced the levels and XTCE 1.1 gives them no meaning. Keeping the six
+       XTCE 1.1 levels isn't available yet.
+   * -
+     - ``map-names``
+     - ``none`` is read as ``normal`` and ``critical`` as ``critical``; the
+       other XTCE 1.1 levels are still refused.
+   * - ``v11-context-significance``
+     - ``reject``
+     - An XTCE 1.1 ``ContextSignificanceList`` of more than one
+       ``ContextSignificance``, or of one beside a ``DefaultSignificance``, is
+       refused as unsupported, as XTCE 1.1 doesn't say which applies.
+   * -
+     - ``first-match``
+     - The first ``ContextSignificance`` whose context holds applies, ahead of
+       ``DefaultSignificance``, as XTCE 1.2 says.
+   * - ``v11-crc``
+     - ``reject``
+     - An XTCE 1.1 ``CRC`` is refused as unsupported, as XTCE 1.1 gives only
+       its polynomial, not its initial remainder, final XOR or reflections.
+   * -
+     - ``plain-crc``
+     - Its initial remainder is 0, it has no final XOR, and neither its data
+       nor its remainder is reflected. Common protocols, CCSDS's among them,
+       use other initial values; ``tcs-xtcee convert`` can give the real ones.
+   * - ``v11-empty-name``
+     - ``reject``
+     - An XTCE 1.1 ``name`` or ``triggerContainer`` that is empty, which XTCE
+       1.1's pattern allows, is refused as unsupported: nothing can refer to
+       it, and tcs-xtce has no reading of it.
+   * - ``v11-enum-alarm``
+     - ``reject``
+     - An XTCE 1.1 ``EnumerationAlarm``'s ``enumerationValue`` is refused as
+       unsupported, as XTCE 1.1 doesn't say whether it is a label or a raw
+       value.
+   * -
+     - ``label``
+     - It is the label, XTCE 1.2's ``enumerationLabel``.
+   * -
+     - ``raw-value``
+     - It is a raw value, read as the label the type's ``EnumerationList``
+       gives that value; one the list doesn't give is refused.
+   * - ``v11-enum-duplicate``
+     - ``reject``
+     - An XTCE 1.1 ``EnumerationList`` giving one ``value`` twice is refused as
+       unsupported: XTCE 1.1 doesn't say which label it decodes to, and
+       tcs-xtce has no reading of it. Decoding it to the first label isn't
+       available yet.
+   * - ``v11-fixed-size``
+     - ``reject``
+     - An XTCE 1.1 ``FixedValueEntry`` with no ``sizeInBits`` is refused as
+       unsupported, as XTCE 1.1 gives it no size.
+   * -
+     - ``hex-digits``
+     - Its size is 4 bits for each hexadecimal digit of its ``binaryValue``.
+   * - ``v11-fixed-size-range``
+     - ``reject``
+     - An XTCE 1.1 ``FixedValueEntry`` whose ``sizeInBits`` is 0 or less is
+       refused as unsupported: XTCE 1.1 gives such a size no meaning, and
+       tcs-xtce has no reading of it.
+   * - ``v11-float-size``
+     - ``reject``
+     - An XTCE 1.1 ``MILSTD_1750A`` float of 64 or 128 bits is refused as
+       unsupported: neither size has a layout, and tcs-xtce has no reading of
+       it.
+   * - ``v11-last-array-entry``
+     - ``reject``
+     - An XTCE 1.1 ``ArrayParameterRefEntry`` with
+       ``lastEntryForThisArrayInstance`` true is refused as unsupported: XTCE
+       1.1 doesn't say what it does, and tcs-xtce has no reading of it.
+   * - ``v11-linear-slope``
+     - ``reject``
+     - An XTCE 1.1 ``LinearAdjustment`` with no ``slope`` is refused as
+       unsupported: XTCE 1.1 gives the slope a default of 0, which makes the
+       value the intercept alone, and was likely not meant.
+   * -
+     - ``literal-zero``
+     - Its slope is 0, XTCE 1.1's default.
+   * -
+     - ``identity``
+     - Its slope is 1, XTCE 1.3's default.
+   * - ``v11-math-operator``
+     - ``reject``
+     - An XTCE 1.1 ``MathOperation``'s ``^``, ``y^x`` or ``%`` is refused as
+       unsupported, as XTCE 1.1 doesn't give the operand order of the first
+       two or say what ``%`` does.
+   * -
+     - ``as-1.2``
+     - They are read as XTCE 1.2 gives them.
+   * - ``v11-offset-size``
+     - ``reject``
+     - An XTCE 1.1 ``RepeatEntry``'s ``Offset`` with an ``offsetSizeInBits``
+       other than 1, its default, is refused as unsupported: XTCE 1.1 never
+       says what it measures, and tcs-xtce has no reading of it.
+   * - ``v11-percent-complete``
+     - ``reject``
+     - An XTCE 1.1 ``PercentComplete``'s ``FixedValue`` outside 0 to 100 is
+       refused as unsupported: XTCE 1.1 doesn't say what it means, and
+       tcs-xtce has no reading of it.
+   * - ``v11-persistence``
+     - ``reject``
+     - An XTCE 1.1 ``Parameter`` is refused as unsupported, as XTCE 1.1
+       doesn't say whether it keeps its value across a reset.
+   * -
+     - ``persist``
+     - It keeps its value, as XTCE 1.3's default says.
+   * -
+     - ``not-persist``
+     - It doesn't: ``persistence`` is false.
+   * - ``v11-read-only``
+     - ``reject``
+     - An XTCE 1.1 ``Parameter`` whose ``readOnly`` is true is refused as
+       unsupported, as XTCE 1.1 calls it constant and XTCE 1.2 lets its data
+       source change it.
+   * -
+     - ``not-settable``
+     - Its data source may change it, but a command or algorithm may not, as
+       XTCE 1.2 says.
+   * - ``v11-string-alarm-order``
+     - ``reject``
+     - An XTCE 1.1 ``StringAlarmList`` of more than one ``StringAlarm`` is
+       refused as unsupported, as XTCE 1.1 doesn't say which applies when
+       several match.
+   * -
+     - ``first-match``
+     - The first that matches applies, as XTCE 1.2 says.
+   * - ``v11-string-escapes``
+     - ``reject``
+     - An XTCE 1.1 string ``Parameter``'s ``initialValue`` with an escape
+       other than the four XTCE 1.1 names, ``\n``, ``\t``, ``\"`` and ``\\``,
+       is refused as unsupported: XTCE 1.1's list ends in "etc.", and
+       tcs-xtce has no reading of the others. The four are read.
+   * - ``v11-this-operand``
+     - ``reject``
+     - An XTCE 1.1 ``ThisParameterOperand`` with content is refused as
+       unsupported: XTCE 1.1 gives the content no meaning, and tcs-xtce has
+       no reading of it.
+   * - ``v11-time-offset``
+     - ``reject``
+     - An XTCE 1.1 ``TimeAssociation``'s ``offset``, a date where XTCE 1.2
+       has a number of seconds, is refused as unsupported: a date can't be a
+       relative offset, and tcs-xtce has no reading of it.
+   * - ``v11-trigger-rate``
+     - ``reject``
+     - An XTCE 1.1 ``TriggerSet``'s ``triggerRate`` other than 1 is refused as
+       unsupported, as XTCE 1.1's "a 1/rate basis" can be read as a rate or
+       a period.
+   * -
+     - ``max-per-second``
+     - At most ``triggerRate`` evaluations a second, 0 meaning no limit, as
+       XTCE 1.2 says.
+   * - ``v11-update-trigger``
+     - ``reject``
+     - An XTCE 1.1 ``OnParameterUpdateTrigger`` is refused as unsupported, as
+       XTCE 1.1 fires it when its parameter changes, which may mean only when
+       the value differs.
+   * -
+     - ``on-every-update``
+     - It fires on every value received, as XTCE 1.2 and 1.3 say.
+   * - ``v11-utf16``
+     - ``reject``
+     - XTCE 1.1 ``UTF-16`` string data is refused as unsupported, as XTCE 1.1
+       doesn't say whether it starts with a byte order mark. A mark, or big
+       endian without one, isn't available yet.
+   * -
+     - ``mark-required``
+     - It starts with a byte order mark, as XTCE 1.2 requires.
+   * - ``v11-verifier-inheritance``
+     - ``reject``
+     - An XTCE 1.1 ``MetaCommand`` that gives ``ExecutionVerifier``\ s or
+       ``CompleteVerifier``\ s, as its base meta-command does too, is refused
+       as unsupported: XTCE 1.1 combines them otherwise than XTCE 1.2, and
+       tcs-xtce has no reading of it yet.
    * - ``v12-argument-initial-value``
      - ``reject``
      - An XTCE 1.2 ``Argument`` with an ``initialValue`` is refused as
