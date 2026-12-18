@@ -88,7 +88,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 186] = [
+pub const ISSUES: [Issue; 187] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -2093,7 +2093,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 92] = [
+    const OLD_DEFAULTS: [(&str, &str); 93] = [
         ("absent-compare", "absent-lowest"),
         ("absolute-path", "root-named"),
         ("alarm-bounds", "bound-in-alarm"),
