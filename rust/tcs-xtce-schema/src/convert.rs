@@ -1495,6 +1495,82 @@ fn strip_space(e: &mut Element) {
     }
 }
 
+/// The seconds in a Julian year, exactly 365.25 days.
+const JULIAN_YEAR: u32 = 31_557_600;
+
+/// Multiplies a number written in XML Schema's form for a double by a
+/// whole number exactly, in decimal, so that no rounding is added.
+///
+/// # Arguments
+///
+/// * `v`  - The number as written: a sign, digits with an optional
+///          decimal point and an optional exponent; or INF, -INF or NaN.
+/// * `by` - The whole number to multiply it by, more than 0.
+///
+/// # Returns
+///
+/// The product in decimal, an infinity or NaN as written, or `None` if
+/// `v` isn't a number in that form or its exponent is out of range.
+fn times(v: &str, by: u32) -> Option<String> {
+    let t = v.trim();
+    if matches!(t, "INF" | "+INF" | "-INF" | "NaN") {
+        return Some(t.to_string());
+    }
+    let (sign, t) = match t.as_bytes().first() {
+        Some(b'-') => ("-", &t[1..]),
+        Some(b'+') => ("", &t[1..]),
+        _ => ("", t),
+    };
+    let (mantissa, exp) = match t.find(['e', 'E']) {
+        Some(i) => (&t[..i], t[i + 1..].parse::<i32>().ok()?),
+        None => (t, 0),
+    };
+    let (whole, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if (whole.is_empty() && frac.is_empty()) || !digits(whole) || !digits(frac)
+    {
+        return None;
+    }
+    // The product's digits, least significant first; the value is they
+    // times ten to the power of `point`.
+    let mut out: Vec<u8> = Vec::new();
+    let mut carry = 0u64;
+    for b in whole.bytes().chain(frac.bytes()).rev() {
+        let x = u64::from(b - b'0') * u64::from(by) + carry;
+        out.push((x % 10) as u8);
+        carry = x / 10;
+    }
+    while carry > 0 {
+        out.push((carry % 10) as u8);
+        carry /= 10;
+    }
+    let mut point = exp.checked_sub(i32::try_from(frac.len()).ok()?)?;
+    while point < 0 && out.first() == Some(&0) {
+        out.remove(0);
+        point += 1;
+    }
+    while out.len() > 1 && out.last() == Some(&0) {
+        out.pop();
+    }
+    if out == [0] {
+        return Some("0".to_string());
+    }
+    let text: String = out.iter().rev().map(|d| char::from(b'0' + d)).collect();
+    // Written plainly where that is short, and with an exponent where it
+    // would be mostly zeros.
+    let n = i32::try_from(text.len()).ok()?;
+    Some(if (0..=20).contains(&point) {
+        format!("{sign}{text}{}", "0".repeat(point as usize))
+    } else if point < 0 && -point < n {
+        let (i, f) = text.split_at((n + point) as usize);
+        format!("{sign}{i}.{f}")
+    } else if point < 0 && -point - n <= 20 {
+        format!("{sign}0.{}{text}", "0".repeat((-point - n) as usize))
+    } else {
+        format!("{sign}{text}E{point}")
+    })
+}
+
 /// The names of a document's array and aggregate argument types.
 ///
 /// # Arguments
@@ -1600,14 +1676,16 @@ fn rules_up_12_13(
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
-    // 12-timeassoc-unit: the units are spelt as TimeUnitsType's.
+    // 12-timeassoc-unit: the units are spelt as TimeUnitsType's, and a
+    // Julian year, exactly 365.25 days, becomes seconds, as 1.3's years
+    // have no stated length.
     if e.local() == "TimeAssociation" {
         if let Some(u) = e.get("unit") {
             let new = match u.as_str() {
                 "si_nanosecond" => Some("nanoseconds"),
                 "si_microsecond" => Some("microseconds"),
                 "si_millsecond" => Some("milliseconds"),
-                "si_second" => Some("seconds"),
+                "si_second" | "julianYear" => Some("seconds"),
                 "minute" => Some("minutes"),
                 "day" => Some("days"),
                 _ => None,
@@ -1628,16 +1706,60 @@ fn rules_up_12_13(
                     ),
                 )),
             }
+            let offset = e.get("offset");
+            if let (true, Some(o)) = (u == "julianYear", offset) {
+                match times(&o, JULIAN_YEAR) {
+                    Some(t) => {
+                        put_attr(e, "offset", &t);
+                        out.push(Record::Changed(format!(
+                            "{here}: offset {o} Julian years -> {t} \
+                             seconds"
+                        )));
+                    }
+                    None => out.push(Record::Refused(
+                        e.id,
+                        format!(
+                            "{here}: the offset {o:?} isn't a number this \
+                             conversion can multiply by the {JULIAN_YEAR} \
+                             seconds of a Julian year; write it in \
+                             decimal digits"
+                        ),
+                    )),
+                }
+            }
         }
     }
-    // 12-timeunits-picoseconds.
-    if e.local() == "Encoding"
-        && e.get("units").as_deref() == Some("picoSeconds")
-    {
-        put_attr(e, "units", "picoseconds");
-        out.push(Record::Changed(format!(
-            "{here}: picoSeconds -> picoseconds"
-        )));
+    // 12-timeunits-picoseconds: 1.2's TimeUnitsType spells picoseconds
+    // with a capital S, in a time encoding's units and in a
+    // ChangePerSecondAlarmRanges's timeUnits.
+    for (el, a) in [
+        ("Encoding", "units"),
+        ("ChangePerSecondAlarmRanges", "timeUnits"),
+    ] {
+        if e.local() == el && e.get(a).as_deref() == Some("picoSeconds") {
+            put_attr(e, a, "picoseconds");
+            out.push(Record::Changed(format!(
+                "{here}: @{a} picoSeconds -> picoseconds"
+            )));
+        }
+    }
+    // 12-fixedinteger-decimal: 1.2 lets a whole number of
+    // FixedIntegerValueType be written with a 0x, 0o or 0b prefix, and
+    // 1.3 says such numbers are base 10 (contradictory 46), so they are
+    // written in decimal.
+    for (el, a) in [
+        ("IntegerArgumentType", "initialValue"),
+        ("SequenceContainer", "idlePattern"),
+    ] {
+        if e.local() != el {
+            continue;
+        }
+        if let Some(v) = e.get(a) {
+            if let Some(d) = to_decimal(&v) {
+                put_attr(e, a, &d);
+                out.push(Record::Changed(format!("{here}: @{a} {v} -> {d}")));
+            }
+        }
     }
     // 12-container-binaryencoding: a container's BinaryEncoding
     // has no bit or byte order in 1.3.  1.2's ContainerType, which
@@ -1652,12 +1774,20 @@ fn rules_up_12_13(
             ("bitOrder", "mostSignificantBitFirst"),
             ("byteOrder", "mostSignificantByteFirst"),
         ] {
+            // Another order changes the values decoded, so it is refused,
+            // by tcs-xtcee convert as well, never reported lost.
             if let Some(v) = take_attr(e, a) {
-                if v != default {
-                    out.push(Record::Lost(format!(
-                        "{here}: @{a}=\"{v}\", which a container's \
-                         encoding cannot have in XTCE 1.3"
-                    )));
+                if v.trim() != default {
+                    out.push(Record::Refused(
+                        e.id,
+                        format!(
+                            "{here}: @{a}=\"{v}\": tcs-xtce can't yet read \
+                             a container's own bit or byte order \
+                             (contradictory 2), and XTCE 1.3 has no place \
+                             for one; give the order in the encodings of \
+                             the container's entries instead"
+                        ),
+                    ));
                 }
             }
         }
@@ -2807,10 +2937,11 @@ mod tests {
     }
 
     #[test]
-    fn drops_a_command_containers_bit_and_byte_order() {
+    fn refuses_a_command_containers_own_bit_order() {
         // Both kinds of CommandContainer: a MetaCommand's, whose
         // BinaryEncoding needs a SizeInBits in 1.2, and a
-        // CommandContainerSet's.
+        // CommandContainerSet's.  The default order is only dropped;
+        // another changes the values decoded, so it is refused.
         let enc = |bit: &str| {
             format!(
                 "<BinaryEncoding bitOrder=\"{bit}\" \
@@ -2831,15 +2962,23 @@ mod tests {
                 enc(bit),
                 enc(bit)
             );
-            let o = up_from_12(&inside);
-            let text = o.doc.as_ref().unwrap().write();
-            assert!(!text.contains("bitOrder"), "{text}");
-            assert!(!text.contains("byteOrder"), "{text}");
-            let lost = o.lost.iter().filter(|l| l.contains("@bitOrder"));
             if bit == "mostSignificantBitFirst" {
-                assert_eq!(lost.count(), 0, "{:?}", o.lost);
+                let o = up_from_12(&inside);
+                let text = o.doc.as_ref().unwrap().write();
+                assert!(!text.contains("bitOrder"), "{text}");
+                assert!(!text.contains("byteOrder"), "{text}");
+                assert!(o.lost.is_empty(), "{:?}", o.lost);
             } else {
-                assert_eq!(lost.count(), 2, "{:?}", o.lost);
+                let d = doc(Version::V1_2, &inside);
+                let o = convert(&d, Version::V1_3, &Answers::new());
+                assert!(!o.done());
+                assert!(o.lost.is_empty(), "{:?}", o.lost);
+                let refused = o
+                    .refused
+                    .iter()
+                    .filter(|r| r.contains("contradictory 2"))
+                    .count();
+                assert_eq!(refused, 2, "{:?}", o.refused);
             }
         }
     }
@@ -2917,6 +3056,20 @@ mod tests {
         let (e, out) = service_ref("b", Some("attribute-wins"));
         assert!(e.text().is_empty());
         assert!(matches!(&out[..], [Record::Lost(m)] if m.contains("\"b\"")));
+    }
+
+    #[test]
+    fn multiplies_decimal_text_exactly() {
+        let j = JULIAN_YEAR;
+        assert_eq!(times("1", j).as_deref(), Some("31557600"));
+        assert_eq!(times("0.1", j).as_deref(), Some("3155760"));
+        assert_eq!(times("-1.5", j).as_deref(), Some("-47336400"));
+        assert_eq!(times("1e-9", j).as_deref(), Some("0.0315576"));
+        assert_eq!(times("2E3", j).as_deref(), Some("63115200000"));
+        assert_eq!(times("0.0", j).as_deref(), Some("0"));
+        assert_eq!(times("1e-40", j).as_deref(), Some("315576E-38"));
+        assert_eq!(times("-INF", j).as_deref(), Some("-INF"));
+        assert_eq!(times("1x", j), None);
     }
 
     #[test]

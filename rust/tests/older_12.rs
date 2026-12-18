@@ -606,3 +606,162 @@ fn a_1_2_empty_context_alarm_without_a_default_reads_by_default() {
     let text = alarmed("", "", "");
     same(&doc(NS12, &text), &doc(NS13, &text), &["--dump-model"]);
 }
+
+#[test]
+fn a_1_2_julian_year_offset_reads_as_seconds() {
+    let assoc = |ns: &str, attrs: &str| {
+        doc(
+            ns,
+            &format!(
+                r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="t" parameterTypeRef="U8"/>
+   <Parameter name="n" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="t"/>
+     <ParameterRefEntry parameterRef="n">
+      <TimeAssociation parameterRef="t"{attrs}/>
+     </ParameterRefEntry>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+            ),
+        )
+    };
+    same(
+        &assoc(NS12, r#" offset="0.5" unit="julianYear""#),
+        &assoc(NS13, r#" offset="15778800" unit="seconds""#),
+        &["--dump-model"],
+    );
+}
+
+#[test]
+fn a_1_2_picoseconds_change_rate_reads_as_1_3() {
+    let time = |ns: &str, units: &str| {
+        doc(
+            ns,
+            &format!(
+                r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <RelativeTimeParameterType name="D">
+    <Encoding>
+     <FloatDataEncoding sizeInBits="32"/>
+    </Encoding>
+    <DefaultAlarm>
+     <ChangePerSecondAlarmRanges timeUnits="{units}" rangeForm="outside">
+      <WarningRange minInclusive="0" maxInclusive="1"/>
+     </ChangePerSecondAlarmRanges>
+    </DefaultAlarm>
+   </RelativeTimeParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="d" parameterTypeRef="D"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="d"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+            ),
+        )
+    };
+    same(
+        &time(NS12, "picoSeconds"),
+        &time(NS13, "picoseconds"),
+        &[
+            "--dump-model",
+            "--resolve-open",
+            "alarm-bounds:bound-in-alarm",
+        ],
+    );
+}
+
+#[test]
+fn a_1_2_prefixed_integer_reads_as_its_value() {
+    // An integer argument type's initial value, which 1.2 lets be written
+    // with a prefix, is written in decimal by the conversion.
+    let text = |ns: &str, init: &str| {
+        doc(
+            ns,
+            &format!(
+                r#" <CommandMetaData>
+  <ArgumentTypeSet>
+   <IntegerArgumentType name="A8" signed="false" initialValue="{init}">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+   <MetaCommand name="Cmd">
+    <ArgumentList>
+     <Argument name="x" argumentTypeRef="A8"/>
+    </ArgumentList>
+    <CommandContainer name="CmdC">
+     <EntryList>
+      <ArgumentRefEntry argumentRef="x"/>
+     </EntryList>
+    </CommandContainer>
+   </MetaCommand>
+  </MetaCommandSet>
+ </CommandMetaData>"#
+            ),
+        )
+    };
+    for (older, newer) in [("0x1F", "31"), ("0o17", "15"), ("0b101", "5")] {
+        same(&text(NS12, older), &text(NS13, newer), &["--dump-commands"]);
+    }
+}
+
+#[test]
+fn a_1_2_containers_own_bit_order_is_refused() {
+    let text = |ns: &str, order: &str| {
+        doc(
+            ns,
+            &format!(
+                r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="n" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <BinaryEncoding{order}>
+     <SizeInBits><FixedValue>8</FixedValue></SizeInBits>
+    </BinaryEncoding>
+    <EntryList>
+     <ParameterRefEntry parameterRef="n"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+            ),
+        )
+    };
+    let (status, _, err) = cli(
+        &text(NS12, r#" bitOrder="leastSignificantBitFirst""#),
+        &["--dump-containers"],
+    );
+    assert_eq!(status, 1, "{err}");
+    assert!(err.contains("contradictory 2"), "{err}");
+    // The default order says nothing 1.3 doesn't.
+    same(
+        &text(NS12, r#" byteOrder="mostSignificantByteFirst""#),
+        &text(NS13, ""),
+        &["--dump-containers"],
+    );
+}
