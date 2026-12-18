@@ -23,7 +23,7 @@ tc 112cc00100010900  # unknown opcode
 tc 112dc00100040200000000  # patch apid with reboot opcode
 tm 08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a  # samples
 tm 00fac02a0010030001fffe7fff8a0ad0d200000005bd5a  # samples without the optional grid
-tm 08fac02a0007001234568a010000  # samples, all empty, the label its terminator alone
+tm 08fac02a0007001234568a020000  # samples, all empty, the label its terminator alone
 tm 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a  # samples, label fills its size, no terminator within it: refused
 tm 08fac02a0006001234568a0000  # samples, a label size of 0, with no room for a terminator: refused
 tm 08fac02a001b0700010001000100010001000100011234568a0ad0d200000005bd5a  # samples, count beyond its ValidRange
@@ -284,9 +284,9 @@ tm 0a96c02a000311112222  # tailed zip: ZipLast would start before ZipA's end, wh
 tm 0a97c02a0005041199994477  # boxed end: a 4-byte box with BoxLast in its last byte, after a gap, then BoxAfter
 tm 0a97c02a000302114477  # boxed end: a 2-byte box, BoxLast right after BoxFirst
 tm 0a97c02a0002011177  # boxed end: a 1-byte box, where BoxLast would overlap BoxFirst, which fails
-tm 0a98c02a001202ab000000000001020401cd00007702686900  # vary end: two 4-bit segments 4 bits apart end VaryBlock, a byte ends the 4-byte VaryBox, and "hi" ends a byte before the end
+tm 0a98c02a001202ab000000000001020401cd00007702680000  # vary end: two 4-bit segments 4 bits apart end VaryBlock, a byte ends the 4-byte VaryBox, and "h" and its terminator end a byte before the end
 tm 0a98c02a000d00ab000000000000000100cd0000  # vary end: no segments, no bytes and no text
-tm 0a98c02a001204ab000000123456780401cd00007702686900  # vary end: four segments, the most VaryBlock's 64 bits hold after VaryHead
+tm 0a98c02a001204ab000000123456780401cd00007702680000  # vary end: four segments, the most VaryBlock's 64 bits hold after VaryHead
 tm 0a98c02a000f02ab000000000001020101cd02686900  # vary end: a 1-byte VaryBox, where VaryBytes would overlap VaryBoxHead, which fails
 tm 0a98c02a000f02ab000000000001020100cd03686900  # vary end: a 3-byte VaryText in a packet too short for it, which fails
 tm 0a99c02a0004123402abcd  # ordered: OrdWord's parts 3 and 4, then part 1, its high byte; two raw OrdRaw segments
@@ -368,7 +368,7 @@ tm 0ab2c02a001008403fc00000646e646e01040202030405  # raw compared: raw RawGain 1
 tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, not 0 or 1, refused
 tm 0a52c02a000902346162000a510007e0  # placed: two copies, PlBoth overlapping PlLen and PlGap, PlText "ab", PlTail after PlGap bits; the second copy starts mid-byte
 tm 0a52c02a000000  # placed: a PlCount of 0, which a count can't be
-tm 0a52c02a000301080055  # placed: an empty PlText, PlTail a byte after it
+tm 0a52c02a000301080055  # placed: a PlText of 0 bytes, with no room for its terminator: refused
 tm 0a52c02a0002013f61  # placed: PlText longer than the packet
 tm 0a53c02a000701211100abcd4242  # placed more: PmBox of 2 bytes, PmWord 0xAC in halves around PmMid, PmZip of 1 byte doubled on the wire
 tm 0a53c02a000e02211100abcd424211225a3c0707  # placed more: two copies, the second with a PmBox of 1 byte

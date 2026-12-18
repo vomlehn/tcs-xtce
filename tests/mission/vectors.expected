@@ -23,7 +23,7 @@ error:NoMatch | -
 error:NoMatch | -
 Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=19, readings=[1, -2, 32767], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=5, label_="hi", payload=0xdead} | 08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a
 Samples{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, packet_length=16, readings=[1, -2, 32767], grid=none, valid=[true, false, true, true], label_size=5, label_="hi", payload=0xdead} | 00fac02a0010030001fffe7fff8a0ad0d200000005bd5a
-Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, readings=[], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=1, label_="", payload=0x} | 08fac02a0007001234568a010000
+Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, readings=[], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=1, label_="", payload=0x} | 08fac02a0007001234568a020000
 error:Unterminated | -
 error:Unterminated | -
 error:OutOfRange | -
@@ -284,9 +284,9 @@ error:BadPosition | -
 BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, box_len=4, box_first=17, box_last=68, box_after=119} | 0a97c02a0005041100004477
 BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, box_len=2, box_first=17, box_last=68, box_after=119} | 0a97c02a000302114477
 error:BadPosition | -
-VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[1, 2], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="hi"} | 0a98c02a001202ab000000000001020401cd00007702686900
+VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[1, 2], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="h"} | 0a98c02a001202ab000000000001020401cd00007702680000
 error:BadSize | -
-VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[2, 4, 6, 8], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="hi"} | 0a98c02a001204ab000000020406080401cd00007702686900
+VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[2, 4, 6, 8], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="h"} | 0a98c02a001204ab000000020406080401cd00007702680000
 error:BadPosition | -
 error:BadPosition | -
 Ordered{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=4, ord_word=13330, ord_raw_segment2=[171, 205]} | 0a99c02a0004123402abcd
@@ -368,7 +368,7 @@ RawCompared{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented,
 error:InvalidValue | -
 Placed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, placed_entry=[{pl_len=3, pl_gap=4, pl_both=52, pl_text="ab", pl_tail=165}, {pl_len=1, pl_gap=0, pl_both=16, pl_text="", pl_tail=126}]} | 0a52c02a000902346162000a510007e0
 error:BadSize | -
-Placed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, placed_entry=[{pl_len=0, pl_gap=8, pl_both=8, pl_text="", pl_tail=85}]} | 0a52c02a000301080055
+error:Unterminated | -
 error:Truncated | -
 PlacedMore{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, placed_more_entry=[{pm_size=2, pm_zip_len=1, pm_box_val=17, pm_mid=11, pm_word=172, pm_low=13, pm_zip={pm_zip_val=66}}]} | 0a53c02a000701211100abcd4242
 PlacedMore{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=14, placed_more_entry=[{pm_size=2, pm_zip_len=1, pm_box_val=17, pm_mid=11, pm_word=172, pm_low=13, pm_zip={pm_zip_val=66}}, {pm_size=1, pm_zip_len=1, pm_box_val=34, pm_mid=10, pm_word=83, pm_low=12, pm_zip={pm_zip_val=7}}]} | 0a53c02a000e02211100abcd424211225a3c0707
