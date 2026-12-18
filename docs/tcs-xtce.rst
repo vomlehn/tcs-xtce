@@ -2813,7 +2813,11 @@ Floats
    precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
    64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
    nearest double, and encoding rounds to the nearest value of the
-   format. A type whose written ``sizeInBits`` is 32 holds its values at
+   format. A finite 80-bit or 128-bit IEEE value beyond a double's range
+   (about 1.8E308), which a double would hold as an infinity, is refused
+   with ``OutOfRange`` when it is decoded, in the run-time codec and the
+   generated code; an infinity or a NaN in the packet is decoded as it
+   is. A type whose written ``sizeInBits`` is 32 holds its values at
    single precision under ``--resolve-open float-type-size:type-size``
    (see `reading-ambiguous-25`_), still in a double.
 
@@ -7983,10 +7987,13 @@ Types and encodings
     type may have to hold, where the readings differ (``--resolve-open
     float-type-size:reject``): narrower than a float encoding, such as 32
     with a 64-bit encoding; with an integer encoding, and no calibrator,
-    of more bits than the float holds exactly, 24 for 32 bits and 53 for
-    64; or below 64 with a calibrator, which can give
-    a value beyond any narrower float. A type that doesn't write the size
-    is never refused, as its default, 32, is a hint.
+    whose largest magnitude is beyond the integers the float holds
+    exactly, 2 to the 24th for 32 bits and the 53rd for 64, so that a
+    25-bit two's complement or 28-bit packed BCD encoding passes for 32;
+    or below 64 with a calibrator, or for a number held as text, either
+    of which can give a value beyond any narrower float. A type that
+    doesn't write the size is never refused, as its default, 32, is a
+    hint.
 
     ``float-type-size:encoding-size`` takes the size as the schema's
     hint: the encoding or the calibration decides, and the value is a
@@ -10788,9 +10795,10 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A float type whose written ``sizeInBits`` is narrower than what it
        may have to hold -- than a float encoding, than an integer
-       encoding without a calibrator whose bits it can't all hold
-       exactly, or below 64 with a calibrator -- is refused as
-       unsupported (`ambiguous 25`_). A size left unwritten never is.
+       encoding without a calibrator whose values it can't all hold
+       exactly, or below 64 with a calibrator or held as text -- is
+       refused as unsupported (`ambiguous 25`_). A size left unwritten
+       never is.
    * -
      - ``encoding-size``
      - The size is a hint, and the encoding or calibration decides. It

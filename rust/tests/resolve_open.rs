@@ -2350,48 +2350,82 @@ fn float_enc(bits: u32) -> String {
 #[test]
 fn float_type_size_refuses_only_where_the_readings_differ() {
     // Ambiguous 25: reject refuses a written sizeInBits narrower than a
-    // float encoding, than an uncalibrated integer encoding's bits beyond
-    // what the float holds exactly, or below 64 with a calibrator.
+    // float encoding, than an uncalibrated integer encoding's values
+    // beyond what the float holds exactly, or below 64 with a calibrator
+    // or for a number held as text.
     let size = |n: u32| format!(r#" sizeInBits="{n}""#);
+    let coded = |bits: u32, enc: &str| {
+        format!(
+            r#"<IntegerDataEncoding sizeInBits="{bits}" encoding="{enc}"/>"#
+        )
+    };
+    let text = r#"<StringDataEncoding><Variable maxSizeInBits="128">
+        <TerminationChar>00</TerminationChar></Variable>
+        </StringDataEncoding>"#;
+    let (s32, s64) = (size(32), size(64));
     let cases = [
         // An unwritten size never counts: its default, 32, is a hint.
         ("", float_enc(64), None),
         ("", int_enc(64, false), None),
         ("", int_enc(8, true), None),
-        (&*size(32), float_enc(32), None),
-        (&*size(64), float_enc(64), None),
-        (&*size(32), float_enc(64), Some("a 64-bit float encoding")),
-        (&*size(64), float_enc(80), Some("a 80-bit float encoding")),
-        (&*size(32), int_enc(24, false), None),
+        ("", text.to_string(), None),
+        (&*s32, float_enc(32), None),
+        (&*s64, float_enc(64), None),
+        (&*s32, float_enc(64), Some("a 64-bit float encoding")),
+        (&*s64, float_enc(80), Some("a 80-bit float encoding")),
+        // An integer encoding's largest magnitude against 2 to the 24th
+        // or 53rd, up to which the float holds every integer exactly.
+        (&*s32, int_enc(24, false), None),
+        (&*s32, coded(25, "twosComplement"), None),
+        (&*s32, coded(28, "packedBCD"), None),
+        (&*s32, coded(32, "BCD"), None),
+        (&*s32, int_enc(25, false), Some("a 25-bit unsigned integer")),
         (
-            &*size(32),
-            int_enc(25, false),
-            Some("a 25-bit integer encoding"),
+            &*s32,
+            coded(26, "twosComplement"),
+            Some("26-bit twosComplement"),
         ),
-        (&*size(64), int_enc(53, false), None),
-        (
-            &*size(64),
-            int_enc(54, false),
-            Some("a 54-bit integer encoding"),
-        ),
-        (&*size(32), int_enc(8, true), Some("and a calibrator")),
-        (&*size(64), int_enc(8, true), None),
+        (&*s32, coded(32, "packedBCD"), Some("a 32-bit packedBCD")),
+        (&*s64, int_enc(53, false), None),
+        (&*s64, coded(54, "signMagnitude"), None),
+        (&*s64, int_enc(54, false), Some("a 54-bit unsigned integer")),
+        // A calibrator or a number held as text, below 64.
+        (&*s32, int_enc(8, true), Some("and a calibrator")),
+        (&*s64, int_enc(8, true), None),
         (&*size(128), int_enc(8, true), None),
+        (&*s32, text.to_string(), Some("held as text")),
+        (&*s64, text.to_string(), None),
     ];
+    // A number held as text needs number-text:decimal-text, and 28-bit
+    // packed BCD bcd-size:nibbles, given with each.
+    const REJECT: &str = concat!(
+        "float-type-size:reject,",
+        "number-text:decimal-text,bcd-size:nibbles"
+    );
+    const ENCODING: &str = concat!(
+        "float-type-size:encoding-size,",
+        "number-text:decimal-text,bcd-size:nibbles"
+    );
+    const TYPE: &str = concat!(
+        "float-type-size:type-size,",
+        "number-text:decimal-text,bcd-size:nibbles"
+    );
     for (size, enc, why) in cases {
         let doc = float_type_doc(size, &enc);
         let Some(why) = why else {
-            generated(&doc, "float-type-size:reject");
+            generated(&doc, REJECT);
             continue;
         };
-        let got = refused(&doc, "float-type-size:reject");
+        let got = refused(&doc, REJECT);
         assert!(got.contains(why), "{size} {enc}: {got}");
         assert!(got.contains("(ambiguous 25)"), "{got}");
         assert!(got.contains("encoding-size, type-size"), "{got}");
-        assert_default_rejects(&doc, "float-type-size");
+        if !enc.contains("String") && !enc.contains("BCD") {
+            assert_default_rejects(&doc, "float-type-size");
+        }
         // The other readings read it.
-        generated(&doc, "float-type-size:encoding-size");
-        generated(&doc, "float-type-size:type-size");
+        generated(&doc, ENCODING);
+        generated(&doc, TYPE);
     }
     // A calibrated float encoding too, and an argument's type.
     let doc = float_type_doc(
@@ -2479,6 +2513,30 @@ fn float_type_size_readings_in_the_run_time_codec() {
     assert_eq!(got.unwrap(), [debug(&Datum::Float(1e38f32 as f64))]);
     let e = unpacked(&m, "/Sat/P", &unhex("0a"), &f, debug).unwrap_err();
     assert!(e.contains("outside its valid range"), "{e}");
+}
+
+#[test]
+fn a_wide_float_beyond_a_double_is_refused() {
+    // A finite 128-bit IEEE value of 2 to the 1024th, beyond a double's
+    // range, was decoded as an infinity; it is refused as out of range,
+    // a limitation of holding doubles. An infinity in the packet is kept.
+    let doc = float_type_doc("", &float_enc(128));
+    let zeros = "0".repeat(28);
+    let (big, inf) = (format!("43ff{zeros}"), format!("7fff{zeros}"));
+    let f = ["/Sat/F".to_string()];
+    let m = runtime(&doc, "");
+    let e = unpacked(&m, "/Sat/P", &unhex(&big), &f, debug).unwrap_err();
+    assert!(e.contains("outside its valid range"), "{e}");
+    let got = unpacked(&m, "/Sat/P", &unhex(&inf), &f, debug);
+    assert_eq!(got.unwrap(), [debug(&Datum::Float(f64::INFINITY))]);
+    let script = format!(
+        "print(attempt(lambda: sat.P.decode(bytes.fromhex(\"{big}\")).f))
+print(sat.P.decode(bytes.fromhex(\"{inf}\")).f)
+"
+    );
+    if let Some(got) = in_python(&doc, "", &script) {
+        assert_eq!(got, ["error OutOfRange", "inf"]);
+    }
 }
 
 #[test]

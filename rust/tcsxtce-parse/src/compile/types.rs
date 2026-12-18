@@ -1365,10 +1365,11 @@ impl Compiler<'_> {
     /// least the encoding's size. One the document doesn't write never
     /// counts, as its default of 32 is a hint. Under `--resolve-open
     /// float-type-size:reject`, the default, a written size is refused
-    /// where the readings differ: narrower than a float encoding; narrower
-    /// than an uncalibrated integer encoding's bits, more than the float
-    /// holds exactly (24 for 32 bits, 53 for 64); or below 64 with a
-    /// calibrator, which can give a value beyond any narrower float. Under
+    /// where the readings differ: narrower than a float encoding; with an
+    /// uncalibrated integer encoding whose largest magnitude is beyond the
+    /// integers the float holds exactly (2 to the 24th for 32 bits, the
+    /// 53rd for 64); or below 64 with a calibrator or held as text, which
+    /// can give a value beyond any narrower float. Under
     /// `type-size` a written 32 holds the value at single precision;
     /// under `encoding-size`, tcs-xtce 0's reading, the size is ignored.
     ///
@@ -1400,16 +1401,27 @@ impl Compiler<'_> {
             }
             _ => return Ok(()),
         }
-        // The bits of an integer a float of the size holds exactly: its
-        // significand's.
-        let exact = match size {
+        // The significand's bits of a float of the size, which holds every
+        // integer of up to 2 to that power exactly.
+        let exact: u32 = match size {
             32 => 24,
             64 => 53,
-            _ => i64::MAX,
+            _ => u32::MAX,
+        };
+        // Whether an integer encoding holds a value of larger magnitude.
+        let inexact = |e: &IntEnc| {
+            let (lo, hi) = int_range(e);
+            let most = lo.magnitude().max(hi.magnitude()).clone();
+            exact != u32::MAX && most > num_bigint::BigUint::from(1u8) << exact
         };
         let what = match (&vt.enc, vt.calibrator.is_some()) {
             (_, true) if size < 64 => format!(
                 "a float type with sizeInBits=\"{size}\" and a calibrator, \
+                 which can give a value beyond a {size}-bit float's range \
+                 or precision"
+            ),
+            (Encoding::String(_), _) if size < 64 => format!(
+                "a float type with sizeInBits=\"{size}\" held as text, \
                  which can give a value beyond a {size}-bit float's range \
                  or precision"
             ),
@@ -1419,11 +1431,12 @@ impl Compiler<'_> {
                  all hold",
                 e.bits
             ),
-            (Encoding::Int(e), false) if e.bits > exact => format!(
-                "a float type with sizeInBits=\"{size}\" and a {}-bit \
+            (Encoding::Int(e), false) if inexact(e) => format!(
+                "a float type with sizeInBits=\"{size}\" and a {}-bit {} \
                  integer encoding, whose values a {size}-bit float can't \
-                 all hold exactly (it holds integers of up to {exact} bits)",
-                e.bits
+                 all hold exactly (it holds every integer up to 2 to the \
+                 {exact}th)",
+                e.bits, e.encoding
             ),
             _ => return Ok(()),
         };

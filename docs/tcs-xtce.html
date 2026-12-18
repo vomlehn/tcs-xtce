@@ -3172,7 +3172,11 @@ string against it, quick and bounded in memory.</dd>
 precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
 64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
 nearest double, and encoding rounds to the nearest value of the
-format. A type whose written <tt class="docutils literal">sizeInBits</tt> is 32 holds its values at
+format. A finite 80-bit or 128-bit IEEE value beyond a double's range
+(about 1.8E308), which a double would hold as an infinity, is refused
+with <tt class="docutils literal">OutOfRange</tt> when it is decoded, in the run-time codec and the
+generated code; an infinity or a NaN in the packet is decoded as it
+is. A type whose written <tt class="docutils literal">sizeInBits</tt> is 32 holds its values at
 single precision under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt>
 (see <a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a>), still in a double.</dd>
 <dt>Times</dt>
@@ -8111,10 +8115,13 @@ argument type whose written <tt class="docutils literal">sizeInBits</tt> is narr
 type may have to hold, where the readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">float-type-size:reject</span></tt>): narrower than a float encoding, such as 32
 with a 64-bit encoding; with an integer encoding, and no calibrator,
-of more bits than the float holds exactly, 24 for 32 bits and 53 for
-64; or below 64 with a calibrator, which can give
-a value beyond any narrower float. A type that doesn't write the size
-is never refused, as its default, 32, is a hint.</p>
+whose largest magnitude is beyond the integers the float holds
+exactly, 2 to the 24th for 32 bits and the 53rd for 64, so that a
+25-bit two's complement or 28-bit packed BCD encoding passes for 32;
+or below 64 with a calibrator, or for a number held as text, either
+of which can give a value beyond any narrower float. A type that
+doesn't write the size is never refused, as its default, 32, is a
+hint.</p>
 <p><tt class="docutils literal"><span class="pre">float-type-size:encoding-size</span></tt> takes the size as the schema's
 hint: the encoding or the calibration decides, and the value is a
 double, as tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">float-type-size:tcsxtce-0</span></tt> and
@@ -10777,9 +10784,10 @@ out as tcs-xtce lays out its format at that size.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A float type whose written <tt class="docutils literal">sizeInBits</tt> is narrower than what it
 may have to hold -- than a float encoding, than an integer
-encoding without a calibrator whose bits it can't all hold
-exactly, or below 64 with a calibrator -- is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>). A size left unwritten never is.</td>
+encoding without a calibrator whose values it can't all hold
+exactly, or below 64 with a calibrator or held as text -- is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>). A size left unwritten
+never is.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">encoding-size</span></tt></td>
