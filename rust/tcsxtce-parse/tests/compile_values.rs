@@ -633,10 +633,14 @@ fn a_derived_types_validity_domain_follows_base_type_merge() {
 }
 
 #[test]
-fn intersect_refuses_ranges_on_another_kind_of_value() {
-    // Contradictory 81: bounding D's ranges on calibrated values by B's on
-    // raw ones means nothing, so valid-range-inheritance:intersect refuses
-    // it under either base-type-merge reading, naming another resolution.
+fn prepend_and_intersect_refuse_ranges_on_another_kind_of_value() {
+    // Contradictory 81 with 9: putting D's ranges on calibrated values
+    // before B's on raw ones, in one set that applies to one kind of value,
+    // or bounding the one by the other, means nothing, so
+    // valid-range-inheritance:prepend and intersect refuse it under either
+    // base-type-merge reading, naming another resolution. Under prepend it
+    // was a silent wrong answer: one set's ranges were checked against the
+    // other kind of value.
     let written = raw_based_ranges(
         r#"<ValidRangeSet validRangeAppliesToCalibrated="true">
              <ValidRange minInclusive="10" maxInclusive="20"/>
@@ -648,33 +652,48 @@ fn intersect_refuses_ranges_on_another_kind_of_value() {
         r#"<ValidRangeSet><ValidRange minInclusive="2"
              maxInclusive="20"/></ValidRangeSet>"#,
     );
-    let table = "base-type-merge:table-rules,valid-range-inheritance:intersect";
-    let schema =
-        "base-type-merge:replace-or-merge,valid-range-inheritance:intersect";
-    for (text, flags, refused) in [
-        (&written, table, true),
-        (&written, schema, true),
-        (&left_out, table, false),
-        (&left_out, schema, true),
+    for (reading, table, schema) in [
+        (
+            "prepend",
+            "base-type-merge:table-rules,valid-range-inheritance:prepend",
+            "base-type-merge:replace-or-merge,\
+             valid-range-inheritance:prepend",
+        ),
+        (
+            "intersect",
+            "base-type-merge:table-rules,valid-range-inheritance:intersect",
+            "base-type-merge:replace-or-merge,\
+             valid-range-inheritance:intersect",
+        ),
     ] {
-        let got = try_compile_with(&[text], &Options::resolving(flags));
-        if !refused {
-            // B's 1..3 bounds D's 2..20, both raw.
-            if let Err(e) = got {
-                panic!("{flags}: {e}");
+        for (text, flags, refused) in [
+            (&written, table, true),
+            (&written, schema, true),
+            (&left_out, table, false),
+            (&left_out, schema, true),
+        ] {
+            let got = try_compile_with(&[text], &Options::resolving(flags));
+            if !refused {
+                // B's 1..3 and D's 2..20, both raw.
+                if let Err(e) = got {
+                    panic!("{flags}: {e}");
+                }
+                continue;
             }
-            continue;
+            let got = got.map(|_| ()).unwrap_err();
+            let msg = got.to_string();
+            assert!(matches!(got, Error::Unsupported(_)), "{flags}: {msg}");
+            assert!(
+                msg.contains(
+                    "its ValidRangeSet applies to calibrated values and its \
+                     baseType /Sat/B's to raw values"
+                ) && msg
+                    .contains(&format!("valid-range-inheritance:{reading}"))
+                    && msg
+                        .contains("valid-range-inheritance another resolution"),
+                "{flags}: {msg}"
+            );
         }
-        let got = got.map(|_| ()).unwrap_err();
-        let msg = got.to_string();
-        assert!(matches!(got, Error::Unsupported(_)), "{flags}: {msg}");
-        assert!(
-            msg.contains(
-                "its ValidRangeSet applies to calibrated values and its \
-                 baseType /Sat/B's to raw values"
-            ) && msg.contains("valid-range-inheritance another resolution"),
-            "{flags}: {msg}"
-        );
     }
 }
 
