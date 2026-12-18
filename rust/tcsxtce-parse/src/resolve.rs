@@ -87,8 +87,10 @@ const fn was(
 }
 
 /// Each issue, alphabetically by tag, as the manual's table of
-/// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 188] = [
+/// `--resolve-open` lists them. A slice, not an array, so that adding an
+/// issue needs no count: two branches that each add one used to merge
+/// their counts cleanly and wrongly.
+pub const ISSUES: &[Issue] = &[
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -2156,7 +2158,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 94] = [
+    const OLD_DEFAULTS: &[(&str, &str)] = &[
         ("absent-compare", "absent-lowest"),
         ("absent-initial", "absent"),
         ("absolute-path", "root-named"),
