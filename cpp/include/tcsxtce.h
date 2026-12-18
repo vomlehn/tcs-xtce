@@ -501,6 +501,11 @@ enum {
 	 * alternative was chosen, and the value would be lost
 	 * (--resolve-open excluded-value:runtime-error). */
 	XTCE_PK_EXCLUDED = 21,
+	/* When decoding, a string holds no terminator within the bytes it
+	 * is given, where one must end it (--resolve-open
+	 * missing-terminator:runtime-error, or a fixed size its terminator
+	 * always follows under string-size-includes:counted-apart). */
+	XTCE_PK_UNTERMINATED = 22,
 };
 
 /* An error: what went wrong, and where. */
@@ -2974,16 +2979,23 @@ typedef struct xtce_pk_string_spec {
 	 * be filled: encoding refuses a shorter string. */
 	bool must_fill;
 	/* Whether a terminator always follows the string, even one that
-	 * fills a fixed size. */
+	 * fills a fixed size or a size another value gives: decoding a field
+	 * without one fails with XTCE_PK_UNTERMINATED. */
 	bool always_terminated;
+	/* Whether another value gives the field's size, as
+	 * xtce_pk_string_spec_sized makes it: the bytes after its terminator
+	 * are then bits no entry occupies, which decoding checks are zero
+	 * when xtce_pk_read_set_check_unused asks (undefined 6). */
+	bool sized;
 } xtce_pk_string_spec;
 
 /** Makes the spec of a string whose size another field gives.
  *
  * @param spec   The string's spec.
  * @param bytes  The string's size in bytes.
- * @return       `spec`, with the field exactly `bytes` bytes; a string
- *               with no terminator gets an empty one, not NULL. */
+ * @return       `spec`, with the field exactly `bytes` bytes and sized
+ *               set; a string with no terminator gets an empty one, not
+ *               NULL. */
 xtce_pk_string_spec xtce_pk_string_spec_sized(const xtce_pk_string_spec* spec,
 					      size_t bytes);
 
@@ -3027,8 +3039,10 @@ size_t xtce_pk_find_unit(xtce_bytes_ref b, xtce_bytes_ref term, size_t unit);
  * @param n     Filled in with how many bytes of content there are.
  * @return      0; XTCE_PK_TOO_LONG if the content doesn't fit in `b` or
  *              its size tag exceeds the field; XTCE_PK_TRUNCATED if the
- *              packet ends first; or XTCE_PK_BAD_SIZE for a terminator of
- *              more than 16 bytes. */
+ *              packet ends first; XTCE_PK_BAD_SIZE for a terminator of
+ *              more than 16 bytes; or XTCE_PK_UNUSED if the bits left
+ *              within its size after its content aren't zero when
+ *              xtce_pk_read_set_check_unused asks. */
 int xtce_pk_read_wire(xtce_pk_reader* r, const xtce_pk_string_spec* spec,
 		      const char* f, xtce_bytes_mut b, size_t* n);
 #define xtce_pk_read_wire(r, spec, f, b, cap, n) \

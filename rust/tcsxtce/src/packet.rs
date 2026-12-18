@@ -111,12 +111,18 @@ pub enum PacketError {
         field: &'static str,
         condition: &'static str,
     },
+    /// When decoding, the string `field` holds no terminator within the
+    /// bytes it is given, where one must end it: a size another value
+    /// gives, under `--resolve-open missing-terminator:runtime-error`
+    /// (undefined 102), or a fixed size its terminator always follows,
+    /// under `string-size-includes:counted-apart`.
+    Unterminated { field: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 21] = [
+    pub const KINDS: [&'static str; 22] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -138,6 +144,7 @@ impl PacketError {
         "Ambiguous",
         "BadOverlay",
         "Excluded",
+        "Unterminated",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -169,6 +176,7 @@ impl PacketError {
             Self::Ambiguous { .. } => "Ambiguous",
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
+            Self::Unterminated { .. } => "Unterminated",
         }
     }
 
@@ -219,6 +227,7 @@ impl PacketError {
                 field,
                 condition: second,
             },
+            "Unterminated" => Self::Unterminated { field },
             _ => return None,
         })
     }
@@ -249,6 +258,7 @@ impl PacketError {
             | Self::OutOfRange { field: n }
             | Self::InvalidString { field: n }
             | Self::TooLong { field: n }
+            | Self::Unterminated { field: n }
             | Self::Calibration { field: n }
             | Self::NotInvertible { field: n }
             | Self::Missing { field: n }
@@ -350,6 +360,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
+        "Unterminated" => write!(
+            f,
+            "{n} is a string that must end with its termination character \
+             within the bytes it is given, but none is there: check the \
+             packet; where another value gives its size, --resolve-open \
+             missing-terminator:fill-allocation takes the string to the end \
+             of that size instead"
+        ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
         "NotInvertible" => {
             write!(f, "the calibrator of {n} cannot be inverted for encoding")
@@ -5693,12 +5711,23 @@ pub struct StringSpec<'a> {
     /// [`PacketError::OutOfRange`] rather than following it with zeros
     /// (`--resolve-open string-fixed-padding:keep-padding`).
     pub must_fill: bool,
-    /// Whether the terminator of a fixed-size string always follows it,
-    /// so that the string never fills the field: its size counts the
-    /// characters alone, the terminator taking bits of its own
-    /// (`--resolve-open string-size-includes:counted-apart`). Decoding
-    /// a field with no terminator fails with [`PacketError::TooLong`].
+    /// Whether the terminator of a fixed-size string, or of one whose
+    /// size another value gives, always follows it, so that the string
+    /// never fills the field: its size counts the characters alone, the
+    /// terminator taking bits of its own (`--resolve-open
+    /// string-size-includes:counted-apart`), or the size given must hold
+    /// the terminator (`missing-terminator:runtime-error`). Decoding a
+    /// field with no terminator fails with [`PacketError::Unterminated`],
+    /// and encoding a string that leaves no room for one with
+    /// [`PacketError::TooLong`].
     pub always_terminated: bool,
+    /// Whether another value gives the field's size, as
+    /// [`StringSpec::sized`] makes it: the bytes after its terminator are
+    /// then space left within that size, bits no entry occupies, which
+    /// decoding checks are zero when [`BitReader::set_check_unused`] asks
+    /// (`--resolve-open unused-bits:must-be-zero`, undefined 6).  Those
+    /// after a size tag's content are checked so for any fixed size.
+    pub sized: bool,
 }
 
 impl<'a> StringSpec<'a> {
@@ -5710,11 +5739,13 @@ impl<'a> StringSpec<'a> {
     ///
     /// # Returns
     ///
-    /// This spec, but occupying exactly `bytes` bytes.
+    /// This spec, but occupying exactly `bytes` bytes, and marked as
+    /// sized by another value ([`StringSpec::sized`]).
     pub fn sized(&self, bytes: usize) -> StringSpec<'a> {
         StringSpec {
             fixed_bits: Some(bytes * 8),
             max_bits: bytes * 8,
+            sized: true,
             ..*self
         }
     }
@@ -5766,8 +5797,11 @@ pub fn find_unit(b: &[u8], term: &[u8], unit: usize) -> Option<usize> {
 ///
 /// `Truncated` if the packet ends first, `TooLong` if the string is
 /// longer than its encoding allows, `InvalidString` if its bytes are
-/// not valid in its character set or not valid UTF-8, and `BadSize` for
-/// a variable-size string's terminator longer than [`MAX_TERMINATOR`].
+/// not valid in its character set or not valid UTF-8, `BadSize` for
+/// a variable-size string's terminator longer than [`MAX_TERMINATOR`],
+/// and `Unused` if bits left within its size after its content aren't
+/// zero when [`BitReader::set_check_unused`] asks (see
+/// [`StringSpec::sized`]).
 pub fn read_string(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5913,8 +5947,10 @@ pub fn read_string_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`]; and `Unused` as [`read_string`]'s.
 pub fn read_wire_to(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5945,8 +5981,12 @@ pub fn read_wire_to(
 ///
 /// `Truncated` if the packet ends first; `TooLong` if the size tag or
 /// the bytes before the terminator pass the field's size or `b`'s
-/// capacity; and `BadSize` if the terminator of a variable-size string
-/// is longer than [`MAX_TERMINATOR`].
+/// capacity; `Unterminated` if a field that
+/// [`StringSpec::always_terminated`] says must hold a terminator holds
+/// none; `BadSize` if the terminator of a variable-size string is
+/// longer than [`MAX_TERMINATOR`]; and `Unused` if bits left within
+/// its size after its content aren't zero when
+/// [`BitReader::set_check_unused`] asks.
 fn read_wire<S: ByteSink>(
     r: &mut BitReader<'_>,
     spec: &StringSpec,
@@ -5960,9 +6000,17 @@ fn read_wire<S: ByteSink>(
         (Some(bits), Some(term)) => {
             r.bytes_into(bits / 8, b, field)?;
             match find_unit(b.bytes(), term, unit) {
-                Some(i) => b.truncate(i),
+                Some(i) => {
+                    if spec.sized {
+                        // The space left after the terminator, within the
+                        // size another value gives (undefined 6).
+                        let end = start + (i + term.len()) * 8;
+                        r.unused(end, start + bits, field)?;
+                    }
+                    b.truncate(i)
+                }
                 None if spec.always_terminated => {
-                    return Err(PacketError::TooLong { field });
+                    return Err(PacketError::Unterminated { field });
                 }
                 None => {}
             }
@@ -9018,6 +9066,7 @@ mod tests {
             tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: Charset::Utf8,
         };
         let mut r = BitReader::new(&data);
@@ -9043,6 +9092,7 @@ mod tests {
             tag_unit: TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: Charset::Utf8,
         };
         assert_eq!(

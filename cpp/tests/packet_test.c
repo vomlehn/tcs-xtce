@@ -686,6 +686,11 @@ int main(void) {
 	/* Arrays, repeated entries and sizes from other fields. */
 	{
 		demo_Samples s, s2;
+		static const uint8_t hello[] = {
+			0x08, 0xfa, 0xc0, 0x2a, 0x00, 0x13, 0x03, 0x00, 0x01,
+			0xff, 0xfe, 0x7f, 0xff, 0x12, 0x34, 0x56, 0x8a, 0x0a,
+			0xd0, 0xca, 0xd8, 0xd8, 0xde, 0x05, 0xbd, 0x5a,
+		};
 		size_t i;
 		char msg[128];
 		demo_Samples_init(&s);
@@ -739,10 +744,19 @@ int main(void) {
 		s.label_size = 4;
 		SET_STR(s.label_, "abcde");
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* A label that fills its size leaves no room for its
+		 * terminator, which must lie within it, under --resolve-open
+		 * missing-terminator:runtime-error, the default; and a packet
+		 * whose label holds none within its size is refused. */
 		SET_STR(s.label_, "abcd");
-		CHECK(strcmp(ENCODE(demo_Samples, &s), "Ok") == 0);
-		CHECK(demo_Samples_decode(&s2, buf, len, &err) == 0 &&
-		      strcmp(s2.label_.data, "abcd") == 0);
+		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* Its label is "hello" in a size of 5 bytes. */
+		CHECK(demo_Samples_decode(&s2, hello, sizeof hello, &err) ==
+		      XTCE_PK_UNTERMINATED);
+		CHECK(strcmp(err.field, "Label") == 0);
+		xtce_pk_error_message(&err, msg, sizeof msg);
+		CHECK(strstr(msg, "termination character") != NULL);
+		SET_STR(s.label_, "abc");
 		s.has_grid = false;
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "Missing") == 0);
 	}
@@ -1448,7 +1462,8 @@ int main(void) {
 		static const uint8_t data[4] = {0x41, 0x42, 0x00, 0x43};
 		xtce_pk_string_spec spec = {true, 32, 32, false,
 					    NULL, 0,  0,  XTCE_PK_UTF8, false,
-					    XTCE_PK_TAG_BYTES, false, false};
+					    XTCE_PK_TAG_BYTES, false, false,
+					    false};
 		char out[8];
 		size_t n;
 		uint8_t o[4];
@@ -1474,13 +1489,13 @@ int main(void) {
 		static const uint8_t term[1] = {0};
 		xtce_pk_string_spec fill = {
 			true,  32,    32,   false, NULL, 0, 0, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BYTES, true, false};
+			false, XTCE_PK_TAG_BYTES, true, false, false};
 		xtce_pk_string_spec bits = {
 			false, 48,    48,   false, NULL, 0, 8, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BITS, false, false};
+			false, XTCE_PK_TAG_BITS, false, false, false};
 		xtce_pk_string_spec ends = {
 			true,  40,    40,   true,  term, 1, 0, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BYTES, false, true};
+			false, XTCE_PK_TAG_BYTES, false, true, false};
 		char out[8];
 		size_t n;
 		uint8_t o[5];
@@ -1504,9 +1519,10 @@ int main(void) {
 		w = xtce_pk_writer_init(o, sizeof o, &err);
 		CHECK(xtce_pk_write_string(&w, &ends, "ABCDE", 5, "f") ==
 		      XTCE_PK_TOO_LONG);
+		/* No terminator where one must follow. */
 		r = xtce_pk_reader_init((const uint8_t *)"ABCDE", 5, &err);
 		CHECK(xtce_pk_read_string(&r, &ends, "f", out, sizeof out,
-					  &n) == XTCE_PK_TOO_LONG);
+					  &n) == XTCE_PK_UNTERMINATED);
 	}
 
 	{

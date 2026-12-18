@@ -23,8 +23,9 @@ error:NoMatch | -
 error:NoMatch | -
 Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=19, readings=[1, -2, 32767], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=5, label_="hi", payload=0xdead} | 08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a
 Samples{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, packet_length=16, readings=[1, -2, 32767], grid=none, valid=[true, false, true, true], label_size=5, label_="hi", payload=0xdead} | 00fac02a0010030001fffe7fff8a0ad0d200000005bd5a
-Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=6, readings=[], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=0, label_="", payload=0x} | 08fac02a0006001234568a0000
-Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=19, readings=[1, -2, 32767], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=5, label_="hello", payload=0xdead} | 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a
+Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, readings=[], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=1, label_="", payload=0x} | 08fac02a0007001234568a020000
+error:Unterminated | -
+error:Unterminated | -
 error:OutOfRange | -
 error:OutOfRange | -
 error:InvalidString | -
@@ -139,9 +140,9 @@ Times{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_c
 Times{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=42, milli_time=0.0, days=5662224000.0, months=670585230.0, cal_time=12060.0, pico=-1e-12, iso_time="", raw_time=0x000000000000} | 099ac02a002a00000000ffffff03e8bff00000000000000000000000000000000000000000000000000000000000000000
 error:Calibration | -
 error:InvalidString | -
-Nested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=14, rows=[[1, 2, 3], [4, 5, 6]], row_gap=3, extra=[[7, 8, 9], [10, 11, 12]], word_size=2, words=["a", "bc", ""]} | 09a4c02a000e12345623789157804c200c4c600000
+Nested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=14, rows=[[1, 2, 3], [4, 5, 6]], row_gap=3, extra=[[7, 8, 9], [10, 11, 12]], word_size=2, words=["a", "b", ""]} | 09a4c02a000e12345623789157804c200c40000000
 error:BadSize | -
-Nested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=25, rows=[[1, 1, 1], [2, 2, 2]], row_gap=15, extra=[[3, 3, 3], [3, 3, 3], [3, 3, 3]], word_size=4, words=["abcd", "x", "yz"]} | 09a4c02a00191112223f33300006660000ccc1185898d91e0000001e5e800000
+Nested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=25, rows=[[1, 1, 1], [2, 2, 2]], row_gap=15, extra=[[3, 3, 3], [3, 3, 3], [3, 3, 3]], word_size=4, words=["abc", "x", "yz"]} | 09a4c02a00191112223f33300006660000ccc1185898c01e0000001e5e800000
 error:BadSize | -
 Framed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=14, section_kind=2, section_value=5, section_extra=171, carton_note="hi", bag_bits=16, bag_item=17, tray_first=34, tray_last=51} | 09aec02a000e25ab68690000000010110022000033
 Framed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=13, section_kind=2, section_value=0, section_extra=0, carton_note="", bag_bits=8, bag_item=255, tray_first=0, tray_last=255} | 09aec02a000d200000000000000008ff000000ff
@@ -283,9 +284,9 @@ error:BadPosition | -
 BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, box_len=4, box_first=17, box_last=68, box_after=119} | 0a97c02a0005041100004477
 BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, box_len=2, box_first=17, box_last=68, box_after=119} | 0a97c02a000302114477
 error:BadPosition | -
-VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[1, 2], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="hi"} | 0a98c02a001202ab000000000001020401cd00007702686900
+VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[1, 2], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="h"} | 0a98c02a001202ab000000000001020401cd00007702680000
 error:BadSize | -
-VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[2, 4, 6, 8], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="hi"} | 0a98c02a001204ab000000020406080401cd00007702686900
+VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[2, 4, 6, 8], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="h"} | 0a98c02a001204ab000000020406080401cd00007702680000
 error:BadPosition | -
 error:BadPosition | -
 Ordered{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=4, ord_word=13330, ord_raw_segment2=[171, 205]} | 0a99c02a0004123402abcd
@@ -367,7 +368,7 @@ RawCompared{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented,
 error:InvalidValue | -
 Placed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, placed_entry=[{pl_len=3, pl_gap=4, pl_both=52, pl_text="ab", pl_tail=165}, {pl_len=1, pl_gap=0, pl_both=16, pl_text="", pl_tail=126}]} | 0a52c02a000902346162000a510007e0
 error:BadSize | -
-Placed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, placed_entry=[{pl_len=0, pl_gap=8, pl_both=8, pl_text="", pl_tail=85}]} | 0a52c02a000301080055
+error:Unterminated | -
 error:Truncated | -
 PlacedMore{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, placed_more_entry=[{pm_size=2, pm_zip_len=1, pm_box_val=17, pm_mid=11, pm_word=172, pm_low=13, pm_zip={pm_zip_val=66}}]} | 0a53c02a000701211100abcd4242
 PlacedMore{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=14, placed_more_entry=[{pm_size=2, pm_zip_len=1, pm_box_val=17, pm_mid=11, pm_word=172, pm_low=13, pm_zip={pm_zip_val=66}}, {pm_size=1, pm_zip_len=1, pm_box_val=34, pm_mid=10, pm_word=83, pm_low=12, pm_zip={pm_zip_val=7}}]} | 0a53c02a000e02211100abcd424211225a3c0707

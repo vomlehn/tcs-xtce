@@ -11,7 +11,7 @@
 mod xtce;
 
 mod support;
-use support::{assert_compiles, have_cc, unhex};
+use support::{assert_compiles, have_cc, run_c, unhex};
 use tcsxtce_parse::dynxtce::numbered;
 
 use tcs_xtce::emit::{c, python, rust};
@@ -1103,7 +1103,10 @@ print(sat.P(s="ABCD").to_bytes())
     let rs = rust::emit(&g, "test.xtce", true);
     assert!(rs.contains("must_fill: true"), "{rs}");
     let cs = c::emit(&g, "test.xtce", None).unwrap();
-    assert!(cs.contains("false, 0, true, false};"), "{cs}");
+    // The spec's last fields: tag_unit, must_fill, always_terminated and
+    // sized, however the line is wrapped.
+    let flat = cs.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("false, 0, true, false, false};"), "{cs}");
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
@@ -1151,7 +1154,7 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
             [
                 "0020414243445758595a00",
                 "['ABCD', 'WXYZ']",
-                "error TooLong"
+                "error Unterminated"
             ]
         );
     }
@@ -1160,11 +1163,119 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
     assert!(rs.contains("tag_unit: pk::TagUnit::Bits"), "{rs}");
     assert!(rs.contains("always_terminated: true"), "{rs}");
     let cs = c::emit(&g, "test.xtce", None).unwrap();
-    assert!(cs.contains("false, 1, false, false};"), "{cs}");
-    assert!(cs.contains("false, 0, false, true};"), "{cs}");
+    let flat = cs.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("false, 1, false, false, false};"), "{cs}");
+    assert!(flat.contains("false, 0, false, true, false};"), "{cs}");
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
+}
+
+/// A document whose P holds N, an 8-bit size in bytes, then S, a
+/// US-ASCII string ended by a NUL within the N bytes a DynamicValue
+/// gives it, then C, an 8-bit value.
+///
+/// # Returns
+///
+/// The document.
+fn terminated_in_allocation() -> String {
+    container(
+        &format!(
+            r#"{}<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><Variable maxSizeInBits="64">
+            <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            <LinearAdjustment slope="8"/></DynamicValue>
+            <TerminationChar>00</TerminationChar></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="S" parameterTypeRef="T"/>
+          <Parameter name="C" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="C"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn missing_terminator() {
+    // A string whose size N gives holds no terminator within it: refused
+    // by default, decoding and encoding, or the string taken to the end
+    // of its size, in the generated Python run, the Rust and C emitted
+    // and the run-time codec (undefined 102).
+    let doc = terminated_in_allocation();
+    let script = r#"for h in ("03414200cc", "03414243cc"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))))
+for s in ("AB", "ABC"):
+    print(attempt(lambda: sat.P(n=3, s=s, c=0xcc).to_bytes().hex()))
+"#;
+    let s = ["/Sat/S".to_string(), "/Sat/C".to_string()];
+    // These tests start from tcs-xtce 0's defaults, so runtime-error, the
+    // default now, is asked for; tests/packets.rs and the C and Python
+    // tests of the demo mission check the default itself.
+    let r = "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+             missing-terminator:runtime-error";
+    if let Some(got) = in_python(&doc, r, script) {
+        let want = [
+            "[3, 'AB', 204]",
+            "error Unterminated",
+            "03414200cc",
+            "error TooLong",
+        ];
+        assert_eq!(got, want);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("always_terminated: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    // always_terminated, then sized, which only
+    // xtce_pk_string_spec_sized sets.
+    assert!(cs.contains("false, 0, false, true, false};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // The run-time codec, read with tcs-xtce 0's defaults, which give
+    // fill-allocation unless runtime-error is asked for.
+    let m = runtime(&doc, "missing-terminator:runtime-error");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let got = got.unwrap_err();
+    assert!(got.contains("must end with its termination"), "{got}");
+    assert!(got.contains("missing-terminator:fill-allocation"), "{got}");
+    // tcs-xtce 0's reading, fill-allocation, asked for or pinned.
+    for r in [
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+         missing-terminator:fill-allocation",
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in",
+    ] {
+        if let Some(got) = in_python(&doc, r, script) {
+            let want = [
+                "[3, 'AB', 204]",
+                "[3, 'ABC', 204]",
+                "03414200cc",
+                "03414243cc",
+            ];
+            assert_eq!(got, want, "{r}");
+        }
+        let g = generated(&doc, r);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(!rs.contains("always_terminated: true"), "{rs}");
+    }
+    let m = runtime(&doc, "");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let want = [
+        format!("{:?}", Datum::Str("ABC")),
+        format!("{:?}", Datum::Int(0xcc)),
+    ];
+    assert_eq!(got.unwrap(), want);
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["missing-terminator:reject"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are runtime-error, fill-allocation"),
+        "{got}"
+    );
 }
 
 #[test]
@@ -2203,6 +2314,129 @@ fn instance_zero() {
     }
 }
 
+/// A document whose packet P holds 8-bit M three times, then U, a 32-bit
+/// float times 10 where instance -1 of M is 2, and times 1 otherwise.
+///
+/// # Returns
+///
+/// The document.
+fn past_calibrated() -> String {
+    container(
+        &(u(8)
+            + r#"<FloatParameterType name="Scaled" sizeInBits="64">
+                <FloatDataEncoding sizeInBits="32"><DefaultCalibrator>
+                <PolynomialCalibrator><Term coefficient="1" exponent="1"/>
+                </PolynomialCalibrator></DefaultCalibrator>
+                <ContextCalibratorList><ContextCalibrator><ContextMatch>
+                <Comparison parameterRef="M" instance="-1" value="2"/>
+                </ContextMatch><Calibrator><PolynomialCalibrator>
+                <Term coefficient="10" exponent="1"/></PolynomialCalibrator>
+                </Calibrator></ContextCalibrator></ContextCalibratorList>
+                </FloatDataEncoding></FloatParameterType>"#),
+        r#"<Parameter name="M" parameterTypeRef="U8"/>
+           <Parameter name="U" parameterTypeRef="Scaled"/>"#,
+        r#"<ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="U"/>"#,
+        "",
+    )
+}
+
+/// What the Rust emitted for [`past_calibrated`] tests when U is encoded:
+/// the second M, instance -1 counted back from the third.
+const RUST_M1: &str = "if (self.m2 as i128) == 2 {";
+
+/// What the C emitted for [`past_calibrated`] tests when U is encoded.
+const C_M1: &str = "xtce_pk_cmp_u(p->m2, UINT64_C(2))";
+
+/// A C program that decodes [`past_calibrated`]'s two packets with the
+/// generated C and prints U of each.
+const C_MAIN: &str = r#"int main(void) {
+	static const uint8_t a[] = {1, 2, 3, 0x3f, 0xc0, 0, 0};
+	static const uint8_t b[] = {2, 1, 3, 0x3f, 0xc0, 0, 0};
+	const uint8_t* ps[] = {a, b};
+	for (int i = 0; i < 2; ++i) {
+		sat_P p;
+		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
+			return 1;
+		printf("%.1f\n", p.u);
+	}
+	return 0;
+}
+"#;
+
+#[test]
+fn instance_past() {
+    // Undefined 90: M is 1, 2, 3, then U 1.5, so instance -1 of M is 2
+    // and U 15.0; with M 2, 1, 3, it is 1 and U 1.5. That is so counting
+    // back from the latest M (from-latest), and from instance 0 where
+    // instance-zero:last puts it there (from-instance-zero), so reject,
+    // which refuses only where the two differ, reads it too; in the
+    // run-time codec, the generated Python run, and the Rust and C
+    // emitted.
+    let doc = past_calibrated();
+    let packets = ["0102033fc00000", "0201033fc00000"];
+    let script = format!(
+        "for h in {packets:?}:\n    print(sat.P.decode(bytes.fromhex(h)).u)\n"
+    );
+    let agree = [
+        "instance-past:from-latest",
+        "instance-past:from-latest,instance-zero:first-in-packet",
+        "instance-past:from-latest,instance-zero:reject",
+        "instance-past:reject",
+        "instance-past:from-instance-zero",
+    ];
+    for flags in agree {
+        let m = runtime(&doc, flags);
+        let u = ["/Sat/U".to_string()];
+        for (h, want) in packets.iter().zip(["Float(15.0)", "Float(1.5)"]) {
+            let got = unpacked(&m, "/Sat/P", &unhex(h), &u, debug);
+            assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+        }
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, ["15.0", "1.5"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains(RUST_M1), "{flags}: {rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains(C_M1), "{flags}: {cs}");
+        if let Some(got) = run_c(&cs, C_MAIN) {
+            assert_eq!(got, "15.0\n1.5\n", "{flags}");
+            assert_compiles(&cs, &["c++"]);
+        }
+    }
+    // Where instance-zero puts instance 0 at the first M, or refuses it,
+    // the readings differ: reject refuses, and from-instance-zero finds
+    // nothing before instance 0.
+    for zero in ["first-in-packet", "reject"] {
+        let flags: &'static str = Box::leak(
+            format!("instance-past:reject,instance-zero:{zero}").into(),
+        );
+        let got = refused(&doc, flags);
+        assert!(got.contains("instance-past:reject rejects it"), "{got}");
+    }
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+    );
+    assert!(got.contains("none comes 1 before it"), "{got}");
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:reject",
+    );
+    assert!(got.contains("instance-zero:reject rejects it"), "{got}");
+    // This version's defaults, instance-zero:reject among them, refuse it.
+    match try_compile_with(&[&doc], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
+            assert!(m.contains("instance-past:reject rejects it"), "{m}")
+        }
+        other => panic!("by default {:?}", other.err()),
+    }
+}
+
 #[test]
 fn dynamic_container_matching_is_refused() {
     // Main includes abstract Abs, from which CA derives: the Element
@@ -3027,6 +3261,270 @@ fn derived_matches_that_exclude_each_other_are_taken() {
     assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
     let got = refused(&derived_doc(false), "derived-match:reject");
     assert!(got.contains("container /Sat/CB"), "{got}");
+}
+
+/// A mission whose abstract container Base holds X, an 8-bit value, and
+/// CA and CB, holding A and B, derive from it with the criteria given.
+///
+/// # Arguments
+///
+/// * `ca` - The XML inside CA's RestrictionCriteria.
+/// * `cb` - The XML inside CB's.
+///
+/// # Returns
+///
+/// The document.
+fn two_derived_doc(ca: &str, cb: &str) -> String {
+    let derived = |name: &str, p: &str, crit: &str| {
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>
+            <ParameterRefEntry parameterRef="{p}"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+            {crit}</RestrictionCriteria></BaseContainer>
+            </SequenceContainer>"#
+        )
+    };
+    let params: String = ["X", "A", "B"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="Base"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList></SequenceContainer>
+            {}{}</ContainerSet>"#,
+            u(8),
+            derived("CA", "A", ca),
+            derived("CB", "B", cb),
+        ),
+        "",
+    )
+}
+
+/// A Comparison of X with a value, for [`two_derived_doc`].
+///
+/// # Arguments
+///
+/// * `op`    - The operator, escaped for XML.
+/// * `value` - The value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_is(op: &str, value: &str) -> String {
+    format!(
+        r#"<Comparison parameterRef="X" comparisonOperator="{op}"
+        value="{value}"/>"#
+    )
+}
+
+/// A ComparisonList of comparisons of X, all of which must hold.
+///
+/// # Arguments
+///
+/// * `cs` - Each comparison's operator, escaped for XML, and value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_all(cs: &[(&str, &str)]) -> String {
+    let all: String = cs.iter().map(|(o, v)| x_is(o, v)).collect();
+    format!("<ComparisonList>{all}</ComparisonList>")
+}
+
+/// A BooleanExpression of conditions on X, one of which must hold.
+///
+/// # Arguments
+///
+/// * `cs` - Each condition's operator, escaped for XML, and value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_any(cs: &[(&str, &str)]) -> String {
+    let any: String = cs
+        .iter()
+        .map(|(o, v)| {
+            format!(
+                r#"<Condition><ParameterInstanceRef parameterRef="X"/>
+                <ComparisonOperator>{o}</ComparisonOperator>
+                <Value>{v}</Value></Condition>"#
+            )
+        })
+        .collect();
+    format!(
+        "<BooleanExpression><ORedConditions>{any}</ORedConditions>\
+         </BooleanExpression>"
+    )
+}
+
+#[test]
+fn derived_matches_no_value_meets_together_are_taken() {
+    // Undefined 24: criteria that leave X nothing it can be in both are
+    // read under the default, comparisons other than == too.
+    for (ca, cb) in [
+        (x_is("&gt;", "10"), x_is("&lt;=", "10")),
+        (x_is("==", "5"), x_is("&gt;", "10")),
+        (x_is("&lt;", "3"), x_is("&gt;=", "3")),
+        (x_is("!=", "4"), x_is("==", "4")),
+        (
+            x_all(&[("&gt;=", "1"), ("&lt;=", "5")]),
+            x_all(&[("&gt;=", "6"), ("&lt;=", "9")]),
+        ),
+        // Together they leave X only 5, which != takes away.
+        (x_all(&[("&gt;=", "5"), ("!=", "5")]), x_is("&lt;=", "5")),
+        (x_any(&[("==", "1"), ("==", "2")]), x_is("&gt;=", "3")),
+        (
+            x_any(&[("&lt;", "2"), ("&gt;", "8")]),
+            x_all(&[("&gt;=", "2"), ("&lt;=", "8")]),
+        ),
+    ] {
+        let doc = two_derived_doc(&ca, &cb);
+        let m = generated(&doc, "derived-match:reject");
+        assert!(
+            m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()),
+            "{ca} {cb}"
+        );
+    }
+}
+
+#[test]
+fn derived_matches_some_value_meets_together_are_refused() {
+    // Each leaves X a value that meets both, or one tcs-xtce can't rule
+    // out: X is 1.5 for > 1 and < 2, as far as the test knows.
+    for (ca, cb) in [
+        (x_is("&gt;=", "5"), x_is("&lt;=", "5")),
+        (
+            x_all(&[("&gt;=", "1"), ("&lt;=", "5")]),
+            x_all(&[("&gt;=", "5"), ("&lt;=", "9")]),
+        ),
+        (x_is("&gt;", "1"), x_is("&lt;", "2")),
+        (x_is("!=", "1"), x_is("!=", "2")),
+        (x_any(&[("==", "1"), ("==", "3")]), x_is("&gt;=", "3")),
+    ] {
+        let doc = two_derived_doc(&ca, &cb);
+        let got = refused(&doc, "derived-match:reject");
+        assert!(got.contains("container /Sat/CB"), "{ca} {cb}: {got}");
+        assert!(got.contains("X > 10 and X <= 10"), "{got}");
+    }
+}
+
+/// A mission whose abstract container Base holds H, an 8-bit value, and
+/// CA and CB derive from it, each where an ID is 1 and 2: the ID Base
+/// holds after H, or, with `own`, an ID each holds first itself, as
+/// `--resolve-open forward-condition:decode-then-test` reads criteria on
+/// a container's own entries (contradictory 17).
+///
+/// # Arguments
+///
+/// * `own`    - Whether each holds its own ID.
+/// * `before` - What CB holds before its ID: nothing, or an entry.
+/// * `cb_id`  - The parameter CB holds as its ID: `ID`, or `Wide`, a
+///              16-bit value.
+///
+/// # Returns
+///
+/// The document.
+fn id_doc(own: bool, before: &str, cb_id: &str) -> String {
+    let derived = |name: &str, id: &str, pre: &str, value: &str| {
+        let entry = if own {
+            format!(r#"{pre}<ParameterRefEntry parameterRef="{id}"/>"#)
+        } else {
+            String::new()
+        };
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>{entry}
+            <ParameterRefEntry parameterRef="{name}V"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+            <Comparison parameterRef="{id}" value="{value}"/>
+            </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        )
+    };
+    let params: String = ["H", "ID", "CAV", "CBV"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    let base_id = if own {
+        ""
+    } else {
+        r#"<ParameterRefEntry parameterRef="ID"/>"#
+    };
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}{}</ParameterTypeSet>
+            <ParameterSet>{params}<Parameter name="Wide"
+            parameterTypeRef="U16"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Base"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="H"/>{base_id}</EntryList></SequenceContainer>
+            {}{}</ContainerSet>"#,
+            u(8),
+            u(16),
+            derived("CA", "ID", "", "1"),
+            derived("CB", cb_id, before, "2"),
+        ),
+        "",
+    )
+}
+
+#[test]
+fn derived_ids_read_from_one_place_exclude_each_other() {
+    // ID == 1 and ID == 2 of the ID Base holds, under each
+    // forward-condition reading.
+    let doc = id_doc(false, "", "ID");
+    for flags in [
+        "derived-match:reject",
+        "derived-match:reject,forward-condition:decode-then-test",
+    ] {
+        let m = generated(&doc, flags);
+        assert!(
+            m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()),
+            "{flags}"
+        );
+    }
+    // Each holding its own ID, at the same place, of the same type: the
+    // two read the same bits the same way.
+    let flags = "derived-match:reject,forward-condition:decode-then-test";
+    let doc = id_doc(true, "", "ID");
+    let m = generated(&doc, flags);
+    assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
+    let show = |d: &Datum| match d {
+        Datum::Int(v) => v.to_string(),
+        _ => format!("{d:?}"),
+    };
+    let m = runtime(&doc, flags);
+    for (data, want) in [("000107", "7 -"), ("000209", "- 9")] {
+        let node = m.container(m.top(), "/Sat/Base").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(node, &unhex(data), &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = ["/Sat/CAV", "/Sat/CBV"]
+            .iter()
+            .map(|p| {
+                let slot = m.parameter(m.top(), p).unwrap();
+                store.get(slot).map_or("-".into(), |d| show(&d))
+            })
+            .collect();
+        assert_eq!(got.join(" "), want, "{data}");
+    }
+    // Under forward-condition:reject criteria on their own entries are
+    // refused for that, before derived-match.
+    let got = refused(&doc, "derived-match:reject");
+    assert!(got.contains("forward-condition"), "{got}");
+    // An ID at another place, or of another type, may hold 1 where the
+    // other holds 2.
+    for doc in [
+        id_doc(true, r#"<ParameterRefEntry parameterRef="H"/>"#, "ID"),
+        id_doc(true, "", "Wide"),
+    ] {
+        let got = refused(&doc, flags);
+        assert!(got.contains("container /Sat/CB"), "{got}");
+        assert!(got.contains("same place with the same type"), "{got}");
+    }
 }
 
 #[test]

@@ -903,8 +903,9 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
     assert_eq!(pack(&m, p, &store).unwrap(), data);
 }
 
-/// The Samples vector, whose label fills its size.
-const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a";
+/// The Samples vector, whose label "hi" is followed by its terminator
+/// within its size.
+const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a";
 
 #[test]
 fn a_size_the_program_sets_must_agree_with_the_packet() {
