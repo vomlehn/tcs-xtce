@@ -242,7 +242,7 @@ pub fn write<W: fmt::Write + ?Sized>(
     Ok(())
 }
 
-/// A writer that passes text on as [`write`] makes it: each piece written
+/// A writer that passes text on as [`write()`] makes it: each piece written
 /// to it must hold a mark and the words that follow it whole, as a
 /// literal in `write!` does.
 pub struct Rendering<'w, W: fmt::Write + ?Sized> {
