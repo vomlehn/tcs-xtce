@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 182] = [
+pub const ISSUES: [Issue; 183] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -242,6 +242,15 @@ pub const ISSUES: [Issue; 182] = [
         "bit-order-scope",
         &["reject", "per-byte", "whole-value"],
         &["per-byte"],
+    ),
+    // A bitwise operator, which the XTCE schema says to use only on
+    // unsigned operands, with an operand that may be negative (undefined
+    // 47): refused, or the operands taken as 64-bit two's complement
+    // integers, as tcs-xtce 0 took them.
+    was(
+        "bitwise-signed",
+        &["reject", "twos-complement"],
+        &["twos-complement"],
     ),
     // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
     // (ambiguous 19): refused, or the names kept apart, a reference then
@@ -2022,7 +2031,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 87] = [
+    const OLD_DEFAULTS: [(&str, &str); 88] = [
         ("absent-compare", "absent-lowest"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2043,6 +2052,7 @@ mod tests {
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
+        ("bitwise-signed", "twos-complement"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
         ("boolean-value", "boolean"),

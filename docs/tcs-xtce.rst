@@ -7321,8 +7321,32 @@ Alarms, algorithms and names
 
     **Undefined operations** (`undefined 47`_). tcs-xtce gives IEEE 754's
     results (an infinity for ``/`` by 0, NaN for the rest) rather than
-    failing, and takes bitwise operands as 64-bit two's complement
-    integers.
+    failing.
+
+    The bitwise operators, ``<<``, ``>>``, ``&``, ``|``, ``xor`` and
+    ``~``, are read two ways where an operand may be negative, which the
+    schema says they are not to be used on ("Use bitwise operators only
+    on unsigned operands", XTCE 1.3 schema, ``MathOperatorsType``, lines
+    5133 and 5136). Under ``--resolve-open
+    bitwise-signed:twos-complement``, tcs-xtce 0's reading, tcs-xtce's
+    own, each operand, truncated to an integer, is taken as a 64-bit
+    two's complement integer: ``-1 & 255`` is 255, and ``-8 >> 1`` is
+    -4. A shift by a count below 0 or above 63, or an operand a 64-bit
+    integer can't hold, gives NaN.
+
+    By default tcs-xtce refuses as unsupported a bitwise operator an
+    operand of which may be negative (``--resolve-open
+    bitwise-signed:reject``). As for ``modulo-sign`` (see
+    `reading-contradictory-30`_), it knows an operand is at least zero
+    before any packet is read only for a constant, a raw value whose
+    encoding is unsigned, and what operators such as ``abs``, ``&``,
+    ``|``, ``xor`` and ``>>`` keep of their operands' signs: a
+    parameter's value, or a signed or float raw value, may be of either
+    sign, so a bitwise operator on one is refused. One in a
+    ``ParameterToSet``'s ``Derivation``, which tcs-xtce reports and
+    doesn't compute, isn't. The reading of tcs-xtce 0 is
+    ``bitwise-signed:twos-complement``, which
+    ``bitwise-signed:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 48. .. _reading-undefined-48:
 
     **A computed value for an integer or enumeration** (`undefined 48`_).
@@ -10107,6 +10131,19 @@ The issues, each with its resolutions, the default first:
        ``partial-bit-order:whole-value`` does for a value that isn't whole
        bytes. Source: the Element Description, 4.3.2.2.5.4, p. 4-26, "The
        bit ordering applies to the entire construction".
+   * - ``bitwise-signed``
+     - ``reject``
+     - A bitwise operator (``<<``, ``>>``, ``&``, ``|``, ``xor`` or
+       ``~``) with an operand that may be negative is refused as
+       unsupported, as the schema says to use them only on unsigned
+       operands (`undefined 47`_). Only a constant, a raw value whose
+       encoding is unsigned, and what operators keep of their operands'
+       signs are known before a packet is read.
+   * -
+     - ``twos-complement``
+     - The operands, truncated to integers, are taken as 64-bit two's
+       complement integers. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
    * - ``block-names``
      - ``reject``
      - A ``BlockMetaCommand`` with the name of a meta-command in its

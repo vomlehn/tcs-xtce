@@ -7486,8 +7486,30 @@ document says otherwise.</p>
 </li>
 <li><p id="reading-undefined-47"><strong>Undefined operations</strong> (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). tcs-xtce gives IEEE 754's
 results (an infinity for <tt class="docutils literal">/</tt> by 0, NaN for the rest) rather than
-failing, and takes bitwise operands as 64-bit two's complement
-integers.</p>
+failing.</p>
+<p>The bitwise operators, <tt class="docutils literal">&lt;&lt;</tt>, <tt class="docutils literal">&gt;&gt;</tt>, <tt class="docutils literal">&amp;</tt>, <tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt> and
+<tt class="docutils literal">~</tt>, are read two ways where an operand may be negative, which the
+schema says they are not to be used on (&quot;Use bitwise operators only
+on unsigned operands&quot;, XTCE 1.3 schema, <tt class="docutils literal">MathOperatorsType</tt>, lines
+5133 and 5136). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">bitwise-signed:twos-complement</span></tt>, tcs-xtce 0's reading, tcs-xtce's
+own, each operand, truncated to an integer, is taken as a 64-bit
+two's complement integer: <tt class="docutils literal"><span class="pre">-1</span> &amp; 255</tt> is 255, and <tt class="docutils literal"><span class="pre">-8</span> &gt;&gt; 1</tt> is
+-4. A shift by a count below 0 or above 63, or an operand a 64-bit
+integer can't hold, gives NaN.</p>
+<p>By default tcs-xtce refuses as unsupported a bitwise operator an
+operand of which may be negative (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">bitwise-signed:reject</span></tt>). As for <tt class="docutils literal"><span class="pre">modulo-sign</span></tt> (see
+<a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>), it knows an operand is at least zero
+before any packet is read only for a constant, a raw value whose
+encoding is unsigned, and what operators such as <tt class="docutils literal">abs</tt>, <tt class="docutils literal">&amp;</tt>,
+<tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt> and <tt class="docutils literal">&gt;&gt;</tt> keep of their operands' signs: a
+parameter's value, or a signed or float raw value, may be of either
+sign, so a bitwise operator on one is refused. One in a
+<tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>, which tcs-xtce reports and
+doesn't compute, isn't. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">bitwise-signed:twos-complement</span></tt>, which
+<tt class="docutils literal"><span class="pre">bitwise-signed:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-48"><strong>A computed value for an integer or enumeration</strong> (<a class="reference external" href="xtce-issues.html#undefined-48">undefined 48</a>).
 An algorithm computes a double. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -9961,6 +9983,21 @@ sent first, as one string, whatever <tt class="docutils literal">byteOrder</tt> 
 <tt class="docutils literal"><span class="pre">partial-bit-order:whole-value</span></tt> does for a value that isn't whole
 bytes. Source: the Element Description, 4.3.2.2.5.4, p. 4-26, &quot;The
 bit ordering applies to the entire construction&quot;.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">bitwise-signed</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A bitwise operator (<tt class="docutils literal">&lt;&lt;</tt>, <tt class="docutils literal">&gt;&gt;</tt>, <tt class="docutils literal">&amp;</tt>, <tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt> or
+<tt class="docutils literal">~</tt>) with an operand that may be negative is refused as
+unsupported, as the schema says to use them only on unsigned
+operands (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). Only a constant, a raw value whose
+encoding is unsigned, and what operators keep of their operands'
+signs are known before a packet is read.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">twos-complement</span></tt></td>
+<td>The operands, truncated to integers, are taken as 64-bit two's
+complement integers. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">block-names</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
