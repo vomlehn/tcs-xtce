@@ -3260,8 +3260,14 @@ as unsupported when it has <tt class="docutils literal"><span class="pre">refere
 <tt class="docutils literal">IncludeCondition</tt>, in an included container that is repeated,
 transformed or included under a condition; or when the check
 covers transformed data. tcs-xtce computes such a check over the
-bits before the first segment, from the container's start. XTCE sets
-no such limit.</dd>
+bits before the first segment, from the container's start. Its other
+segments, and any bits between them, follow that first segment among
+the bits the check would cover, which <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-span</span></tt> reads differently (<a class="reference internal" href="#reading-undefined-25">reading-undefined-25</a>): so
+<tt class="docutils literal"><span class="pre">check-span:reject</span></tt>, the default, refuses the check, naming the
+issue; <tt class="docutils literal"><span class="pre">check-span:exclude-field</span></tt> refuses it as unsupported, as
+below; and <tt class="docutils literal"><span class="pre">check-span:to-field</span></tt> takes it as above (see
+<a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>). XTCE sets no such limit.</dd>
 <dt>Checks that leave out their field</dt>
 <dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:exclude-field</span></tt>, a check whose bits
 lie on both sides of its field is refused as unsupported when it is a

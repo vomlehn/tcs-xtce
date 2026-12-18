@@ -2907,8 +2907,14 @@ Checksum fields in segments
    ``IncludeCondition``, in an included container that is repeated,
    transformed or included under a condition; or when the check
    covers transformed data. tcs-xtce computes such a check over the
-   bits before the first segment, from the container's start. XTCE sets
-   no such limit.
+   bits before the first segment, from the container's start. Its other
+   segments, and any bits between them, follow that first segment among
+   the bits the check would cover, which ``--resolve-open
+   check-span`` reads differently (`reading-undefined-25`_): so
+   ``check-span:reject``, the default, refuses the check, naming the
+   issue; ``check-span:exclude-field`` refuses it as unsupported, as
+   below; and ``check-span:to-field`` takes it as above (see
+   `reading-undefined-83`_). XTCE sets no such limit.
 
 Checks that leave out their field
    Under ``--resolve-open check-span:exclude-field``, a check whose bits
