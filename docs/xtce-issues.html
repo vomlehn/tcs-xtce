@@ -1080,6 +1080,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-101">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-102">102</a></td>
+<td>A terminated string with no terminator within its size</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-102">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2986,6 +2991,51 @@ takes a literal too large in magnitude to the infinity of its sign.</li>
 large in magnitude is the infinity of its sign.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-99">undefined 99 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-102-a-terminated-string-with-no-terminator-within-its-size">
+<span id="undefined-102"></span><h3>Undefined 102: A terminated string with no terminator within its size</h3>
+<p>A <tt class="docutils literal">Variable</tt> string may take its size in the container from a
+<tt class="docutils literal">DynamicValue</tt> or a <tt class="docutils literal">DiscreteLookupList</tt>, and have a
+<tt class="docutils literal">TerminationChar</tt> that ends its contents within that size. Nothing
+says what a decoder does when the bytes the size gives hold no
+terminator: whether the packet is in error, or the string's contents run
+to the end of its size, as those of a fixed-size string that fills its
+field do. Nor does anything say whether an encoder may write a value that
+fills the size without a terminator. Only a packet or a value without the
+terminator relies on the point, not the document. Where the terminator
+is counted apart from the size (<a class="reference internal" href="#undefined-12">undefined 12</a>), it always follows that
+size, and the point doesn't arise.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7, says only that a variable size is &quot;determined by either a
+termination character, or a leading size parameter&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">VariableStringType</tt> (line 4292): an optional
+choice of <tt class="docutils literal">DynamicValue</tt> (line 4301) or <tt class="docutils literal">DiscreteLookupList</tt> (line
+4306), whose annotation (line 4299) calls the size they give the
+container's &quot;allocation in bits&quot;; then a choice (line 4312) whose
+annotation (line 4314) says the contents are encoded or decoded within
+that allocation, of <tt class="docutils literal">LeadingSize</tt> or <tt class="docutils literal">TerminationChar</tt> (line 4321),
+whose annotation (line 4323) says it marks the end of the contents,
+nothing on an allocation without one. <tt class="docutils literal">ArgumentVariableStringType</tt>
+(line 4250) is the same (lines 4257, 4272 and 4279).</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.1, p. 7, as in 1.3.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">VariableStringType</tt> (line 4031): a required choice
+(line 4036) of <tt class="docutils literal">DynamicValue</tt> (line 4037) or <tt class="docutils literal">DiscreteLookupList</tt>
+(line 4042), then an optional <tt class="docutils literal">TerminationChar</tt> (line 4053), nothing
+on an allocation without one.</li>
+<li>XTCE 1.1 specification: not addressed; a string has no <tt class="docutils literal">Variable</tt>
+size.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">StringDataEncodingType</tt>'s
+<tt class="docutils literal">SizeInBits</tt> (line 2249) has no <tt class="docutils literal">Variable</tt> size.</li>
+<li>660.1-G-2: 4.3.2.2.5.5.5, &quot;SizeInBits/TerminationChar Element&quot;,
+p. 4-29: a fixed-size string &quot;may be shorter due to the presence of
+the terminatingChar&quot;, so may fill its field; 4.3.2.2.5.5.7,
+&quot;Variable&quot;, pp. 4-29 to 4-31, lists the ways a variable string's length
+is given, nothing on an allocation without a terminator.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-102">undefined 102 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">
