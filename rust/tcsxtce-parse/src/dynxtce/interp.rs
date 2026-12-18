@@ -7308,32 +7308,49 @@ impl Enc<'_, '_> {
     /// doesn't hold, which is left out of the packet with every entry
     /// inside it (undefined 97).
     ///
+    /// A field that another entry of the packet writes isn't lost, and
+    /// isn't refused.
+    ///
     /// # Arguments
     ///
-    /// * `c` - The entry's condition, which doesn't hold.
+    /// * `item` - The entry: its condition, as an item.
+    /// * `c`    - The entry's condition, which doesn't hold.
     ///
     /// # Errors
     ///
-    /// Excluded, naming the first value given and the condition.
-    fn excluded(&self, c: &Cond) -> CodecResult<()> {
+    /// Excluded, naming the first value given and the condition; as
+    /// `cond_holds` for a criterion that can't be evaluated.
+    fn excluded(&self, item: &Item, c: &Cond) -> CodecResult<()> {
         if c.group != 0 || !self.plan.check_excluded {
             return Ok(());
         }
         let recs = self.plan.recs();
         let mut found = None;
+        let mut err = Ok(());
+        // The entry itself, as an item, to look outside of.
+        let me = std::slice::from_ref(item);
         each_value(
             &c.items,
             &mut |l| {
                 let l = l.get(recs);
-                if found.is_none() && self.given(l) {
-                    found = Some((
-                        self.plan.name_id(&l.name),
-                        self.plan.excluded_id(l, &c.criteria),
-                    ));
+                if found.is_some() || err.is_err() || !self.given(l) {
+                    return;
+                }
+                // A field another entry writes isn't lost.
+                match self.written_by_other(l, me) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        found = Some((
+                            self.plan.name_id(&l.name),
+                            self.plan.excluded_id(l, &c.criteria),
+                        ))
+                    }
+                    Err(e) => err = Err(e),
                 }
             },
             recs,
         );
+        err?;
         match found {
             Some((field, detail)) => Err(CodecError {
                 error: PacketError::Excluded {
@@ -7386,25 +7403,93 @@ impl Enc<'_, '_> {
         n
     }
 
-    /// Counts the entries of the packet, through its bases, that are one
-    /// field with a value.
+    /// Says whether an entry outside some items that is one field with a
+    /// value is written: one of the packet, through its bases, whose
+    /// include conditions hold, and, among alternatives, inside one that
+    /// is taken.
     ///
     /// # Arguments
     ///
-    /// * `l` - The value.
+    /// * `l`    - The value.
+    /// * `skip` - The items not to look in: the entry or group of
+    ///            alternatives that leaves the value out.
     ///
     /// # Returns
     ///
-    /// How many there are.
-    fn count_in_packet(&self, l: &Local) -> usize {
+    /// Whether one is.
+    ///
+    /// # Errors
+    ///
+    /// As `cond_holds` for a criterion that can't be evaluated.
+    fn written_by_other(&self, l: &Local, skip: &[Item]) -> CodecResult<bool> {
         let recs = self.plan.recs();
-        let mut n = self.count_field(&self.node.own_items, l);
+        if self.written_in(&self.node.own_items, l, skip)? {
+            return Ok(true);
+        }
         let mut at = Some(self.node);
         while let Some(m) = at {
-            n += self.count_field(&m.items, l);
+            if self.written_in(&m.items, l, skip)? {
+                return Ok(true);
+            }
             at = m.base.as_ref().map(|b| b.get(recs));
         }
-        n
+        Ok(false)
+    }
+
+    /// Says whether an entry among some items, other than those skipped,
+    /// that is one field with a value is written, as
+    /// [`Enc::written_by_other`] does for the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `l`     - The value.
+    /// * `skip`  - The items not to look in.
+    ///
+    /// # Returns
+    ///
+    /// Whether one is.
+    ///
+    /// # Errors
+    ///
+    /// As `cond_holds` for a criterion that can't be evaluated.
+    fn written_in(
+        &self,
+        items: &[Item],
+        l: &Local,
+        skip: &[Item],
+    ) -> CodecResult<bool> {
+        let recs = self.plan.recs();
+        let skipped = skip.as_ptr_range();
+        // The group of alternatives tried in order one of which was taken.
+        let mut first_taken = 0;
+        for it in items {
+            if skipped.contains(&(it as *const Item)) {
+                continue;
+            }
+            let found = match it {
+                Item::Value(v) => self.same_field(v.local.get(recs), l),
+                Item::Cond(c) => {
+                    if c.choice == Choice::First && c.group == first_taken {
+                        continue;
+                    }
+                    let holds = cond_holds(c, &self.ws.vals)
+                        .map_err(at(self.plan, &self.node.key))?;
+                    if holds && c.choice == Choice::First {
+                        first_taken = c.group;
+                    }
+                    holds && self.written_in(&c.items, l, skip)?
+                }
+                Item::Transform(t) => {
+                    self.written_in(&t.get(recs).items, l, skip)?
+                }
+                _ => false,
+            };
+            if found {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Checks, under `--resolve-open excluded-value:runtime-error`, that
@@ -7477,11 +7562,8 @@ impl Enc<'_, '_> {
                     }
                     // Written where an alternative taken holds it.
                     let mut written = false;
-                    let mut inside = 0;
                     for (k, a) in arms.iter().filter_map(cond).enumerate() {
-                        let n = self.count_field(&a.items, l);
-                        inside += n;
-                        if n > 0 && !written {
+                        if !written && self.count_field(&a.items, l) > 0 {
                             match taken(a, k) {
                                 Ok(t) => written = t,
                                 Err(e) => err = Err(e),
@@ -7489,8 +7571,14 @@ impl Enc<'_, '_> {
                         }
                     }
                     // Or outside the group.
-                    if !written && self.count_in_packet(l) <= inside {
-                        found = Some(self.plan.name_id(&l.name));
+                    if !written {
+                        match self.written_by_other(l, arms) {
+                            Ok(true) => {}
+                            Ok(false) => {
+                                found = Some(self.plan.name_id(&l.name))
+                            }
+                            Err(e) => err = Err(e),
+                        }
                     }
                 },
                 recs,
@@ -7891,7 +7979,7 @@ impl Enc<'_, '_> {
                         alts.take(c);
                         self.alternative(c, start, &mut alts, where_)?;
                     } else {
-                        self.excluded(c)?;
+                        self.excluded(it, c)?;
                     }
                 }
                 Item::Verify(v) => {

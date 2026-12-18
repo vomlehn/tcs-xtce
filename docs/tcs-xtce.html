@@ -7128,7 +7128,10 @@ generated C, one whose <tt class="docutils literal">has_</tt> flag is set; in th
 slot the program set, not one unpacking filled. Under
 <tt class="docutils literal"><span class="pre">excluded-value:ignore</span></tt> the value is dropped, and the packet is
 written without it. A size or count the packet works out, a value
-the packet fixes, and a checksum field are never a value given. With
+the packet fixes, and a checksum field are never a value given. Only
+a value that ends up nowhere in the packet is refused: a field that
+another entry of the packet writes, one whose own include conditions
+hold, isn't. With
 <tt class="docutils literal">flag</tt> 0 and <tt class="docutils literal">extra</tt> included only where <tt class="docutils literal">flag</tt> is 1, <tt class="docutils literal">extra</tt>
 given 0xAA makes encoding fail under one, and gives <tt class="docutils literal">flag</tt> and what
 follows it under the other. Both readings are tcs-xtce's own, applied
@@ -7141,12 +7144,15 @@ derived from an abstract one that a container includes but that
 weren't chosen, as <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> or <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>
 chooses them. <tt class="docutils literal">Excluded</tt> then says which selecting value chose
 which parameter, or which container was chosen instead, or that none
-was. Only a value that ends up nowhere in the packet is refused: the
-entries of the abstract container itself are always written, and a
-value that is also written where an alternative taken holds it, or
-outside the group, isn't refused. In the generated code each entry is
-a field of its own, so this happens only in the run-time codec, where
-the entries of one parameter in containers laid over one another
+was. Here too only a value that ends up nowhere in the packet is
+refused: the entries of the abstract container itself are always
+written, and a value that is also written where an alternative taken
+holds it, or by another entry outside the group, isn't refused.</p>
+<p>For all three, in the generated code each entry is a field of its
+own, so a field is never written by another entry, and a value given
+for one left out is always refused. A field is written by two
+entries only in the run-time codec, where the entries of one
+parameter in containers laid over one another
 (<tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>) share its slots; there, another entry of
 one parameter in the packet has no slots of its own, and so is a
 field of its own as well.</p>

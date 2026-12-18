@@ -866,3 +866,56 @@ fn a_value_for_a_derived_container_not_chosen_is_refused_or_dropped() {
         assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![3, 7]));
     }
 }
+
+/// A mission whose U includes abstract container Base, holding N and W,
+/// then C; X, derived from Base where N is 1, holds A and S, and Y, where N
+/// is at least 1, holds A and, only where W is 1, S. Laid over one another
+/// (`dynamic-match:overlay`), X's and Y's A and S are one field each.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn written_elsewhere() -> String {
+    telemetry(
+        "",
+        r#"<SequenceContainer name="Base" abstract="true"><EntryList>
+             <ParameterRefEntry parameterRef="N"/>
+             <ParameterRefEntry parameterRef="W"/></EntryList>
+           </SequenceContainer>
+           <SequenceContainer name="X"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="S"/></EntryList>
+             <BaseContainer containerRef="Base"><RestrictionCriteria>
+               <Comparison parameterRef="N" value="1"/>
+             </RestrictionCriteria></BaseContainer>
+           </SequenceContainer>
+           <SequenceContainer name="Y"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="S"><IncludeCondition>
+               <Comparison parameterRef="W" value="1"/>
+             </IncludeCondition></ParameterRefEntry></EntryList>
+             <BaseContainer containerRef="Base"><RestrictionCriteria>
+               <Comparison parameterRef="N" value="1"
+                           comparisonOperator="&gt;="/>
+             </RestrictionCriteria></BaseContainer>
+           </SequenceContainer>
+           <SequenceContainer name="U"><EntryList>
+             <ContainerRefEntry containerRef="Base"/>
+             <ParameterRefEntry parameterRef="C"/>
+           </EntryList></SequenceContainer>"#,
+    )
+}
+
+#[test]
+fn a_value_another_entry_writes_is_not_refused() {
+    // Undefined 97: Y's S is left out, as W isn't 1, but X, laid over Y,
+    // writes S, so its value isn't lost and isn't refused. With N 2, X
+    // isn't chosen, nothing writes S, and it is refused.
+    let m = runtime(&written_elsewhere(), "dynamic-match:overlay");
+    let set = [("N", 1), ("W", 0), ("A", 9), ("S", 5), ("C", 7)];
+    assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![1, 0, 0, 9, 5, 7]));
+    let set = [("N", 2), ("W", 0), ("A", 9), ("S", 5), ("C", 7)];
+    let got = pack_not_chosen(&m, "U", &set).unwrap_err();
+    assert!(got.starts_with("S has a value"), "{got}");
+    assert!(got.contains("include condition /Sat/W == 1"), "{got}");
+}

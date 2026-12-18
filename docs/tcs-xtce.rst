@@ -6933,7 +6933,10 @@ Containers and streams
     slot the program set, not one unpacking filled. Under
     ``excluded-value:ignore`` the value is dropped, and the packet is
     written without it. A size or count the packet works out, a value
-    the packet fixes, and a checksum field are never a value given. With
+    the packet fixes, and a checksum field are never a value given. Only
+    a value that ends up nowhere in the packet is refused: a field that
+    another entry of the packet writes, one whose own include conditions
+    hold, isn't. With
     ``flag`` 0 and ``extra`` included only where ``flag`` is 1, ``extra``
     given 0xAA makes encoding fail under one, and gives ``flag`` and what
     follows it under the other. Both readings are tcs-xtce's own, applied
@@ -6947,12 +6950,16 @@ Containers and streams
     weren't chosen, as ``dynamic-match:first`` or ``dynamic-match:overlay``
     chooses them. ``Excluded`` then says which selecting value chose
     which parameter, or which container was chosen instead, or that none
-    was. Only a value that ends up nowhere in the packet is refused: the
-    entries of the abstract container itself are always written, and a
-    value that is also written where an alternative taken holds it, or
-    outside the group, isn't refused. In the generated code each entry is
-    a field of its own, so this happens only in the run-time codec, where
-    the entries of one parameter in containers laid over one another
+    was. Here too only a value that ends up nowhere in the packet is
+    refused: the entries of the abstract container itself are always
+    written, and a value that is also written where an alternative taken
+    holds it, or by another entry outside the group, isn't refused.
+
+    For all three, in the generated code each entry is a field of its
+    own, so a field is never written by another entry, and a value given
+    for one left out is always refused. A field is written by two
+    entries only in the run-time codec, where the entries of one
+    parameter in containers laid over one another
     (``dynamic-match:overlay``) share its slots; there, another entry of
     one parameter in the packet has no slots of its own, and so is a
     field of its own as well.
