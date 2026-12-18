@@ -203,15 +203,12 @@ fn a_decoded_value_past_the_type_size_is_refused() {
     // An unsigned 4-bit type holds 0 to 15.
     let text = shifted(r#"sizeInBits="4" signed="false""#);
     for (r, m) in roundings(&text) {
-        assert_eq!(decoded(&m, &[26]), Err("OutOfRange"), "{r}");
-        // half-up makes a negative value of an unsigned integer 0, as
-        // Java's Math.round does (see undefined 14 in the manual).
-        let below = if r.ends_with("half-up") {
-            Ok("Int(0)".into())
-        } else {
-            Err("OutOfRange")
-        };
-        assert_eq!(decoded(&m, &[9]), below, "{r}");
+        // Below 0 is refused under every rounding, half-up too, where
+        // Java's Math.round would make it 0 (see undefined 14 in the
+        // manual).
+        for raw in [9u8, 26] {
+            assert_eq!(decoded(&m, &[raw]), Err("OutOfRange"), "{r} {raw}");
+        }
         assert_eq!(decoded(&m, &[25]), Ok("Int(15)".into()), "{r}");
     }
 }

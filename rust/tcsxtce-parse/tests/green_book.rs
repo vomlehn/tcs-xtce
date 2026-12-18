@@ -914,13 +914,16 @@ fn rounding() {
     assert_eq!(encoded(&away, 3, 2.5), "[06, 03]");
     assert_eq!(encoded(&yamcs, 3, -2.5), "[06, fe]");
     assert_eq!(encoded(&away, 3, -2.5), "[06, fd]");
-    // A negative calibrated value of an unsigned type is 0, as Yamcs
-    // makes it, or out of range: raw -7 is -3.5.
+    // A calibrated value of an unsigned type that rounds below 0 is out
+    // of range under either rounding, where Yamcs makes it 0: raw -7 is
+    // -3.5.  One that rounds to 0, raw -1, -0.5 under half up, is 0.
     let yamcs = read(&rounded_doc("false"), "");
     let away = read(&rounded_doc("false"), "calibrated-rounding:half-away");
-    assert_eq!(decoded_c(&yamcs, 0xf9), int(0));
-    let got = decoded_c(&away, 0xf9);
-    assert!(got.contains("outside its valid range"), "{got}");
+    for m in [&yamcs, &away] {
+        let got = decoded_c(m, 0xf9);
+        assert!(got.contains("outside its valid range"), "{got}");
+    }
+    assert_eq!(decoded_c(&yamcs, 0xff), int(0));
 }
 
 #[test]
