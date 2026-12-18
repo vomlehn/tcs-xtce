@@ -419,3 +419,190 @@ fn a_1_2_argument_reference_by_name_reads_as_1_3() {
         &["--dump-commands"],
     );
 }
+
+/// A command with an argument that has an initial value.
+///
+/// # Arguments
+///
+/// * `type_` - The argument's type: `A8`, an integer, or `Pair`, an
+///             array of two of them.
+/// * `value` - Its initialValue.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn initial(type_: &str, value: &str) -> String {
+    format!(
+        r#" <CommandMetaData>
+  <ArgumentTypeSet>
+   <IntegerArgumentType name="A8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerArgumentType>
+   <ArrayArgumentType name="Pair" arrayTypeRef="A8">
+    <DimensionList>
+     <Dimension>
+      <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+      <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
+     </Dimension>
+    </DimensionList>
+   </ArrayArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+   <MetaCommand name="Cmd">
+    <ArgumentList>
+     <Argument name="x" argumentTypeRef="{type_}" initialValue="{value}"/>
+    </ArgumentList>
+    <CommandContainer name="CmdC">
+     <EntryList>
+      <ArgumentRefEntry argumentRef="x"/>
+     </EntryList>
+    </CommandContainer>
+   </MetaCommand>
+  </MetaCommandSet>
+ </CommandMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_array_argument_initial_value_is_refused_by_default() {
+    let text = doc(NS12, &initial("Pair", "[1, 2]"));
+    refused(
+        &text,
+        &["--dump-commands"],
+        "v12-argument-initial-value",
+        &["json"],
+    );
+}
+
+#[test]
+fn a_1_2_array_argument_initial_value_reads_as_json_under_json() {
+    same(
+        &doc(NS12, &initial("Pair", "[1, 2]")),
+        &doc(NS13, &initial("Pair", "[1, 2]")),
+        &[
+            "--dump-commands",
+            "--resolve-open",
+            "v12-argument-initial-value:json",
+        ],
+    );
+}
+
+#[test]
+fn a_1_2_scalar_argument_initial_value_reads_by_default() {
+    same(
+        &doc(NS12, &initial("A8", "7")),
+        &doc(NS13, &initial("A8", "7")),
+        &["--dump-commands"],
+    );
+}
+
+/// A parameter whose alarm has a context that defines no alarm.
+///
+/// # Arguments
+///
+/// * `default` - The DefaultAlarm, or "" for none.
+/// * `attrs`   - The ContextAlarm's attributes, written out.
+/// * `context` - What the ContextAlarm has before its ContextMatch.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn alarmed(default: &str, attrs: &str, context: &str) -> String {
+    format!(
+        r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+   <IntegerParameterType name="T" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+    {default}
+    <ContextAlarmList>
+     <ContextAlarm{attrs}>
+      {context}
+      <ContextMatch>
+       <Comparison parameterRef="m" value="1"/>
+      </ContextMatch>
+     </ContextAlarm>
+    </ContextAlarmList>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="m" parameterTypeRef="U8"/>
+   <Parameter name="t" parameterTypeRef="T"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="m"/>
+     <ParameterRefEntry parameterRef="t"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+    )
+}
+
+/// Alarm conditions: a warning above 10.
+const RANGES: &str = r#"<StaticAlarmRanges rangeForm="outside">
+       <WarningRange minInclusive="0" maxInclusive="10"/>
+      </StaticAlarmRanges>"#;
+
+/// A DefaultAlarm with those conditions, raised after two violations and
+/// cleared after two conforming samples.
+///
+/// # Returns
+///
+/// The DefaultAlarm.
+fn default_alarm() -> String {
+    format!(
+        r#"<DefaultAlarm minViolations="2" minConformance="2">
+      {RANGES}
+    </DefaultAlarm>"#
+    )
+}
+
+#[test]
+fn a_1_2_empty_context_alarm_is_refused_by_default() {
+    let text = doc(NS12, &alarmed(&default_alarm(), "", ""));
+    refused(
+        &text,
+        &["--dump-model"],
+        "empty-context-alarm",
+        &["no-alarm", "default-alarm"],
+    );
+}
+
+/// The readings of the open points the alarm tests meet besides
+/// empty-context-alarm.
+const ALARM_READINGS: &str =
+    "alarm-bounds:bound-in-alarm,alarm-context-count:one-count,\
+     context-alarms:first-active";
+
+#[test]
+fn a_1_2_empty_context_alarm_is_no_alarm_under_no_alarm() {
+    let r = format!("empty-context-alarm:no-alarm,{ALARM_READINGS}");
+    let text = alarmed(&default_alarm(), "", "");
+    same(
+        &doc(NS12, &text),
+        &doc(NS13, &text),
+        &["--dump-model", "--resolve-open", &r],
+    );
+}
+
+#[test]
+fn a_1_2_empty_context_alarm_is_the_default_under_default_alarm() {
+    let r = format!("empty-context-alarm:default-alarm,{ALARM_READINGS}");
+    let both = r#" minViolations="2" minConformance="2""#;
+    same(
+        &doc(NS12, &alarmed(&default_alarm(), "", "")),
+        &doc(NS13, &alarmed(&default_alarm(), both, RANGES)),
+        &["--dump-model", "--resolve-open", &r],
+    );
+}
+
+#[test]
+fn a_1_2_empty_context_alarm_without_a_default_reads_by_default() {
+    let text = alarmed("", "", "");
+    same(&doc(NS12, &text), &doc(NS13, &text), &["--dump-model"]);
+}

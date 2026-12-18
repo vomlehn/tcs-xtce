@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 188] = [
+pub const ISSUES: [Issue; 190] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -450,6 +450,15 @@ pub const ISSUES: [Issue; 188] = [
     // hold, or every derived container whose criteria hold, laid over one
     // another; the abstract container alone where none does.
     issue("dynamic-match", &["reject", "first", "overlay"]),
+    // An XTCE 1.2 ContextAlarm that defines no alarm, in a type whose
+    // DefaultAlarm defines one, which 1.3 reads as no alarm where its
+    // context matches and 1.2 doesn't say of (see docs/xtce-version-
+    // differences.rst, 1213-141, 1213-148 and 1213-157): refused, no alarm,
+    // or the DefaultAlarm's.
+    issue(
+        "empty-context-alarm",
+        &["reject", "no-alarm", "default-alarm"],
+    ),
     // A CRC, checksum or XOR ErrorDetectCorrect in a data encoding
     // (undefined 63): refused, the only reading.
     issue("encoding-check", &["reject"]),
@@ -947,6 +956,10 @@ pub const ISSUES: [Issue; 188] = [
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
     ),
+    // An XTCE 1.2 Argument's initialValue where its type is or may be an
+    // array or aggregate type, for which 1.2 lists no form (see docs/xtce-
+    // version-differences.rst, 1213-093): refused, or read as 1.3's JSON.
+    issue("v12-argument-initial-value", &["reject", "json"]),
     // An XTCE 1.2 argument reference that is a path, in an
     // ArgumentAssignment's argumentName or an ArgumentRefEntry's or
     // ArrayArgumentRefEntry's argumentRef, which 1.2 allows without saying

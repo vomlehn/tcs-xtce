@@ -24,7 +24,7 @@
 //! other structures, so a comment stays beside what it was written beside.
 //! A comment inside an element that is taken out goes with it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::content::Automaton;
 use crate::schema::Version;
@@ -1391,8 +1391,9 @@ impl Step<'_> {
             answers: self.answers,
             readings: self.readings,
         };
-        let records =
-            self.each(|e, path, out| rules_up_12_13(e, path, &cx, out));
+        let compound = compound_argument_types(self.doc);
+        let records = self
+            .each(|e, path, out| rules_up_12_13(e, path, &cx, &compound, out));
         self.renumber_new();
         self.record(records);
     }
@@ -1494,18 +1495,108 @@ fn strip_space(e: &mut Element) {
     }
 }
 
+/// The names of a document's array and aggregate argument types.
+///
+/// # Arguments
+///
+/// * `doc` - The document.
+///
+/// # Returns
+///
+/// The names, without their SpaceSystems' paths.
+fn compound_argument_types(doc: &mut Document) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let mut f = |e: &mut Element, _: &[String]| {
+        if matches!(e.local(), "ArrayArgumentType" | "AggregateArgumentType") {
+            names.extend(e.get("name"));
+        }
+    };
+    visit(root_mut(doc), &mut Vec::new(), &mut f);
+    names
+}
+
+/// The attributes of an alarm that say when it is raised or cleared,
+/// which a ContextAlarm given its type's DefaultAlarm's conditions takes
+/// with them.
+const ALARM_ATTRS: [&str; 3] =
+    ["defaultAlarmLevel", "minConformance", "minViolations"];
+
+/// Whether an alarm, a DefaultAlarm or a ContextAlarm, defines any alarm
+/// condition: any content but its ContextMatch and its ancillary data,
+/// or a default level other than normal.
+///
+/// # Arguments
+///
+/// * `e` - The alarm.
+///
+/// # Returns
+///
+/// True if it defines one.
+fn defines_alarm(e: &Element) -> bool {
+    e.elements()
+        .any(|c| !matches!(c.local(), "ContextMatch" | "AncillaryDataSet"))
+        || e.get("defaultAlarmLevel")
+            .is_some_and(|l| l.trim() != "normal")
+}
+
+/// A copy of an element and everything in it, each element of it given
+/// id 0, for the step to number as new.
+///
+/// # Arguments
+///
+/// * `e` - The element.
+///
+/// # Returns
+///
+/// The copy.
+fn fresh_copy(e: &Element) -> Element {
+    let mut c = e.clone();
+    let mut f = |k: &mut Element, _: &[String]| k.id = 0;
+    visit(&mut c, &mut Vec::new(), &mut f);
+    c
+}
+
+/// Gives a ContextAlarm that defines no alarm its type's DefaultAlarm's
+/// conditions, in place of any it had, so that it gives what the
+/// DefaultAlarm gives and later contexts are not consulted.
+///
+/// # Arguments
+///
+/// * `ca`      - The ContextAlarm.
+/// * `default` - The type's DefaultAlarm.
+fn give_default_alarm(ca: &mut Element, default: &Element) {
+    for a in ALARM_ATTRS {
+        take_attr(ca, a);
+        if let Some(v) = default.get(a) {
+            put_attr(ca, a, &v);
+        }
+    }
+    // The DefaultAlarm's content comes in the order a ContextAlarm has
+    // it, before the ContextMatch, which ends a ContextAlarm in 1.2.
+    let mut at = child_index(ca, "ContextMatch").unwrap_or(0);
+    for c in default.elements() {
+        if c.local() != "AncillaryDataSet" {
+            put_child(ca, at, Node::Element(fresh_copy(c)));
+            at += 1;
+        }
+    }
+}
+
 /// The rules of the step from XTCE 1.2 to 1.3, applied to one element.
 ///
 /// # Arguments
 ///
-/// * `e`       - The element.
-/// * `path`    - The places of it and its ancestors, outermost first.
-/// * `cx`      - The answers to needs and the readings of open points.
-/// * `out`     - What the rules find, added to.
+/// * `e`        - The element.
+/// * `path`     - The places of it and its ancestors, outermost first.
+/// * `cx`       - The answers to needs and the readings of open points.
+/// * `compound` - The names of the document's array and aggregate
+///                argument types.
+/// * `out`      - What the rules find, added to.
 fn rules_up_12_13(
     e: &mut Element,
     path: &[String],
     cx: &Ctx<'_>,
+    compound: &BTreeSet<String>,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
@@ -1759,6 +1850,52 @@ fn rules_up_12_13(
                 out.push(Record::Changed(format!(
                     "{here}: TerminationChar 00, by \
                      v12-variable-string:terminator-00"
+                )));
+            }
+        }
+    }
+    // v12-argument-initial-value: 1.2 lists the forms of an argument's
+    // initialValue for scalar types alone; 1.3 adds JSON for arrays and
+    // aggregates.
+    if e.local() == "Argument" && e.get("initialValue").is_some() {
+        let t = e.get("argumentTypeRef").unwrap_or_default();
+        let name = t.rsplit('/').next().unwrap_or_default();
+        if compound.contains(name) {
+            let what = format!(
+                "the argument has an initialValue and its type, {t:?}, \
+                 is or may be an array or aggregate type (one of that \
+                 name is), and XTCE 1.2 lists no form for such a value"
+            );
+            cx.point("v12-argument-initial-value", e.id, &here, &what, out);
+        }
+    }
+    // empty-context-alarm: 1.3 says a matching ContextAlarm that
+    // defines no alarm means no alarm; 1.2 says nothing of one, and may
+    // mean the DefaultAlarm.  Where the type has no DefaultAlarm that
+    // defines one, the two agree.
+    let default = e
+        .elements()
+        .find(|c| c.local() == "DefaultAlarm")
+        .filter(|d| defines_alarm(d))
+        .cloned();
+    if let (Some(default), Some(list)) =
+        (default, child_mut(e, "ContextAlarmList"))
+    {
+        for c in &mut list.children {
+            let Node::Element(ca) = c else { continue };
+            if ca.local() != "ContextAlarm" || defines_alarm(ca) {
+                continue;
+            }
+            let at = format!("{here}/ContextAlarmList/{}", label(ca));
+            let what = "the ContextAlarm defines no alarm, and XTCE 1.2 \
+                        doesn't say whether, when its context matches, \
+                        that means no alarm or the DefaultAlarm's";
+            let r = cx.point("empty-context-alarm", ca.id, &at, what, out);
+            if r.as_deref() == Some("default-alarm") {
+                give_default_alarm(ca, &default);
+                out.push(Record::Changed(format!(
+                    "{at}: given the DefaultAlarm's conditions, by \
+                     empty-context-alarm:default-alarm"
                 )));
             }
         }
@@ -2756,7 +2893,8 @@ mod tests {
             readings: &answers,
         };
         let mut out = Vec::new();
-        rules_up_12_13(&mut e, &["ServiceRef".to_string()], &cx, &mut out);
+        let path = ["ServiceRef".to_string()];
+        rules_up_12_13(&mut e, &path, &cx, &BTreeSet::new(), &mut out);
         (e, out)
     }
 

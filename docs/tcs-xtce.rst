@@ -10488,6 +10488,20 @@ The issues, each with its resolutions, the default first:
        their bits differ. Source: the Green Book, 4.3.4.8.5.2 c) (p.
        4-143) and 5.5 (pp. 5-15 and 5-16); refusing bits that differ is
        tcs-xtce's own.
+   * - ``empty-context-alarm``
+     - ``reject``
+     - An XTCE 1.2 ``ContextAlarm`` that defines no alarm is refused as
+       unsupported where its type's ``DefaultAlarm`` defines one, as XTCE 1.2
+       doesn't say what it gives when its context matches.
+   * -
+     - ``no-alarm``
+     - Where its context matches, the value is in no alarm, as XTCE 1.3 says,
+       and later contexts aren't consulted.
+   * -
+     - ``default-alarm``
+     - Where its context matches, it gives what the ``DefaultAlarm`` gives: the
+       conversion copies the ``DefaultAlarm``'s conditions into it, and later
+       contexts aren't consulted.
    * - ``encoding-check``
      - ``reject``
      - A CRC, checksum or XOR ``ErrorDetectCorrect`` in a data encoding is
@@ -11687,6 +11701,15 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * - ``v12-argument-initial-value``
+     - ``reject``
+     - An XTCE 1.2 ``Argument`` with an ``initialValue`` is refused as
+       unsupported where its type is, or may be, an array or aggregate type
+       (one of that name is in the document), as XTCE 1.2 lists no form for
+       such a value.
+   * -
+     - ``json``
+     - It is written in JSON, as XTCE 1.3's are.
    * - ``v12-argument-path``
      - ``reject``
      - An XTCE 1.2 argument reference that is a path, in an
