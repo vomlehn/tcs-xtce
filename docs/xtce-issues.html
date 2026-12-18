@@ -1733,6 +1733,9 @@ schema.&quot;</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-59">undefined 59 in the manual</a>.</p>
+<p>Why no option: nothing tcs-xtce encodes, decodes or refuses depends on what
+interpreting means, as it acts on no element that tells a ground system what to
+do; an option would select nothing it does.</p>
 </div>
 </div>
 <div class="section" id="bit-layout">
@@ -6432,6 +6435,10 @@ attribute.&quot;, then the example <tt class="docutils literal">&lt;xtce:ByteOrd
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-3">contradictory 3 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema has only the <tt class="docutils literal">byteOrder</tt> attribute (line 3992), into
+which the Element Description itself says the element was reworked (4.3.2.2.5.4,
+p. 4-25); XTCE 1.1's <tt class="docutils literal">ByteOrderList</tt> matters only for XTCE 1.1 documents.</p>
 </div>
 <div class="section" id="contradictory-4-the-character-sets">
 <span id="contradictory-4"></span><h3>Contradictory 4: The character sets</h3>
@@ -6461,6 +6468,10 @@ to &quot;UTF-32BE.&quot;</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-4">contradictory 4 in the manual</a>.</p>
+<p>Why no option: the XTCE 1.3 schema's enumeration (lines 4391 to 4420) is the
+list of values a document may hold, and the Element Description lists the same
+ten (4.3.2.2.5.5.2, p. 4-28); the text's &quot;(UTF-8 or UTF-16)&quot; (6.1.2.1, p. 7) is
+unchanged from XTCE 1.1, whose schema had only those two.</p>
 </div>
 <div class="section" id="contradictory-5-a-location-example">
 <span id="contradictory-5"></span><h3>Contradictory 5: A location example</h3>
@@ -6492,6 +6503,8 @@ P2's address is 50&quot;; Table 5-1, &quot;PrevEntry Example&quot;: &quot;50 = 4
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-5">contradictory 5 in the manual</a>.</p>
+<p>Why no option: the example's own words and the schemas' <tt class="docutils literal">previousEntry</tt> give
+60; its 50 is a slip in the sum, as 44 plus 16 is 60.</p>
 </div>
 <div class="section" id="contradictory-50-the-order-of-an-array-s-elements">
 <span id="contradictory-50"></span><h3>Contradictory 50: The order of an array's elements</h3>
@@ -6988,6 +7001,9 @@ IntegerParameterTypes&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-36">contradictory 36 in the manual</a>.</p>
+<p>Why no option: the schema's default <tt class="docutils literal">encoding</tt>, <tt class="docutils literal">unsigned</tt> (XTCE 1.3 schema,
+line 4157), decides the example, which gives none; the table's title is a copy
+of Table 4-5's.</p>
 </div>
 <div class="section" id="contradictory-37-table-4-1-s-initialvalue-row">
 <span id="contradictory-37"></span><h3>Contradictory 37: Table 4-1's <tt class="docutils literal">&#64;initialValue</tt> row</h3>
@@ -7022,6 +7038,10 @@ present.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-37">contradictory 37 in the manual</a>.</p>
+<p>Why no option: the row's rule is a copy of the row above it; read as being about
+<tt class="docutils literal">initialValue</tt>, it agrees with the schema, under which a derived type inherits
+every attribute of its base type and may redefine any of them (XTCE 1.3 schema,
+line 3241).</p>
 </div>
 <div class="section" id="contradictory-39-the-default-onestringvalue-and-zerostringvalue">
 <span id="contradictory-39"></span><h3>Contradictory 39: The default <tt class="docutils literal">oneStringValue</tt> and <tt class="docutils literal">zeroStringValue</tt></h3>
@@ -7085,6 +7105,9 @@ XTCE 1.2's changes: &quot;Epoch time/date data type updated.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-40">contradictory 40 in the manual</a>.</p>
+<p>Why no option: the XTCE 1.3 schema's union (line 4044) decides for an XTCE 1.3
+document; the Element Description describes XTCE 1.1's <tt class="docutils literal">EpochType</tt>, and its
+own list of XTCE 1.2's changes says the type was updated (2.3.2, p. 2-2).</p>
 </div>
 <div class="section" id="contradictory-41-escapes-in-a-string-initialvalue">
 <span id="contradictory-41"></span><h3>Contradictory 41: Escapes in a string <tt class="docutils literal">initialValue</tt></h3>
@@ -7258,6 +7281,9 @@ Table 4-12, pp. 4-114 and 4-115; Table 4-18, p. 4-120; 4.3.2.5.4.1, pp.
 the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-42">contradictory 42 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+so an example the schema refuses is invalid, with nothing to read; those valid
+in XTCE 1.1 matter only for XTCE 1.1 documents.</p>
 </div>
 <div class="section" id="contradictory-47-the-names-of-the-integer-encodings">
 <span id="contradictory-47"></span><h3>Contradictory 47: The names of the integer encodings</h3>
@@ -7302,6 +7328,11 @@ signedMagnitude&quot;; 4.3.2.5.3, Calibrated ParameterTypes, p. 4-117, Table
 Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-47">contradictory 47 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's enumeration (line 4175) has the names tcs-xtce reads;
+the text's <tt class="docutils literal">twosCompliment</tt> and the Element Description's <tt class="docutils literal">signedMagnitude</tt>
+would make a document invalid, and XTCE 1.1's spellings matter only for XTCE 1.1
+documents.</p>
 </div>
 <div class="section" id="contradictory-49-who-maps-an-enumeration-s-values-to-labels">
 <span id="contradictory-49"></span><h3>Contradictory 49: Who maps an enumeration's values to labels</h3>
@@ -7340,6 +7371,10 @@ MaxValue Attribute, and 4.3.2.4.3.9, Label Attribute, p. 4-79.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-49">contradictory 49 in the manual</a>.</p>
+<p>Why no option: the <tt class="docutils literal">EnumerationList</tt> is the only mapping a document can give
+(XTCE 1.3 schema, <tt class="docutils literal">ValueEnumerationType</tt>, lines 5679 to 5693; Element
+Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, pp. 4-78 and 4-79), and the sentence in
+4.3.2.4.3.3 (p. 4-77) names no other.</p>
 </div>
 <div class="section" id="contradictory-51-which-types-may-have-a-basetype">
 <span id="contradictory-51"></span><h3>Contradictory 51: Which types may have a <tt class="docutils literal">baseType</tt></h3>
@@ -7400,6 +7435,10 @@ extends <tt class="docutils literal">OptionalNameDescriptionType</tt> (line 2819
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-52">contradictory 52 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's <tt class="docutils literal">BaseCalibratorType</tt> (line 2791) has no
+<tt class="docutils literal">AliasSet</tt>; the Element Description describes XTCE 1.1's <tt class="docutils literal">CalibratorType</tt>,
+which matters only for XTCE 1.1 documents.</p>
 </div>
 <div class="section" id="contradictory-53-changethreshold-called-a-flag">
 <span id="contradictory-53"></span><h3>Contradictory 53: <tt class="docutils literal">changeThreshold</tt> called a flag</h3>
@@ -7423,6 +7462,9 @@ integer encoding and a <tt class="docutils literal">double</tt> on a float one; 
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-53">contradictory 53 in the manual</a>.</p>
+<p>Why no option: tcs-xtce computes nothing from <tt class="docutils literal">changeThreshold</tt>, so none of
+its output depends on the reading; the schema's types (XTCE 1.3 schema,
+lines 4075 and 4167) decide only what a document may hold.</p>
 </div>
 <div class="section" id="contradictory-54-what-signed-means-and-its-values">
 <span id="contradictory-54"></span><h3>Contradictory 54: What <tt class="docutils literal">signed</tt> means, and its values</h3>
@@ -7503,6 +7545,9 @@ rule on a mark.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-55">contradictory 55 in the manual</a>.</p>
+<p>Why no option: the schema (XTCE 1.3 schema, line 4397) and the Element
+Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part of
+the string's size; only the example miscounts.</p>
 </div>
 <div class="section" id="contradictory-56-a-parameter-without-a-datasource">
 <span id="contradictory-56"></span><h3>Contradictory 56: A parameter without a <tt class="docutils literal">dataSource</tt></h3>
@@ -7535,6 +7580,9 @@ Attribute&quot;, p. 4-127, as quoted.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-56">contradictory 56 in the manual</a>.</p>
+<p>Why no option: tcs-xtce ignores <tt class="docutils literal">dataSource</tt>, and a parameter in a packet
+needs an encoding whatever its source, so none of its output depends on the
+reading.</p>
 </div>
 <div class="section" id="contradictory-57-which-way-a-command-s-calibrator-runs">
 <span id="contradictory-57"></span><h3>Contradictory 57: Which way a command's calibrator runs</h3>
@@ -7805,6 +7853,10 @@ optional offsetSizeInBits specifies the offset between repeats
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-16">contradictory 16 in the manual</a>.</p>
+<p>Why no option: an XTCE 1.3 document's <tt class="docutils literal">Offset</tt> has the default its schema
+states, 0, with no space reserved after the last repeat (lines 5551 and 5561);
+the <tt class="docutils literal">offsetSizeInBits</tt> with a default of 1 that the Element Description
+describes is XTCE 1.1's, and matters only for XTCE 1.1 documents.</p>
 </div>
 <div class="section" id="contradictory-17-criteria-on-a-derived-container-s-own-entries">
 <span id="contradictory-17"></span><h3>Contradictory 17: Criteria on a derived container's own entries</h3>
@@ -8056,6 +8108,8 @@ and <tt class="docutils literal">&lt;xtce:FixedFrameStream <span class="pre">nam
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-43">contradictory 43 in the manual</a>.</p>
+<p>Why no option: the schema's rule (XTCE 1.3 schema, line 3107) is explicit, and
+only the example's length disagrees with it.</p>
 </div>
 <div class="section" id="contradictory-44-an-includecondition-the-5-5-example-doesn-t-have">
 <span id="contradictory-44"></span><h3>Contradictory 44: An <tt class="docutils literal">IncludeCondition</tt> the 5.5 example doesn't have</h3>
@@ -8255,6 +8309,11 @@ each dimension is defined at the 'point of use' in a container.&quot;;</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-48">contradictory 48 in the manual</a>.</p>
+<p>Why no option: the slips are editorial but one. Where a <tt class="docutils literal">Parity</tt> with
+<tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> sits matters only for a <tt class="docutils literal">Parity</tt> in a data encoding, which
+<a class="reference internal" href="#contradictory-14">contradictory 14</a>'s refusal covers (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">encoding-parity:reject</span></tt>); a container's <tt class="docutils literal">Parity</tt> is held in the field its
+<tt class="docutils literal">parameterRef</tt> names.</p>
 </div>
 <div class="section" id="contradictory-58-where-an-array-s-dimensions-are-sized">
 <span id="contradictory-58"></span><h3>Contradictory 58: Where an array's dimensions are sized</h3>
@@ -8291,6 +8350,10 @@ and their sizes are specified directly in the ArrayParameterType.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-58">contradictory 58 in the manual</a>.</p>
+<p>Why no option: the XTCE 1.3 schema requires the type's <tt class="docutils literal">DimensionList</tt>
+(line 890) and lets an entry's only take a subset of it (lines 414 and 416), and
+the Element Description's own 2.3.2 (p. 2-2) lists the change; its description
+is XTCE 1.1's, which matters only for XTCE 1.1 documents.</p>
 </div>
 <div class="section" id="contradictory-59-the-form-of-a-crc-s-polynomial">
 <span id="contradictory-59"></span><h3>Contradictory 59: The form of a CRC's polynomial</h3>
@@ -8321,6 +8384,10 @@ quoted.</li>
 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-59">contradictory 59 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's CRC <tt class="docutils literal">Polynomial</tt> is <tt class="docutils literal">hexBinary</tt> (line 3924); the
+Element Description describes XTCE 1.1's form, which matters only for XTCE 1.1
+documents.</p>
 </div>
 <div class="section" id="contradictory-60-a-message-s-container-and-its-basecontainer">
 <span id="contradictory-60"></span><h3>Contradictory 60: A message's container and its <tt class="docutils literal">BaseContainer</tt></h3>
@@ -8560,6 +8627,10 @@ argument with a <tt class="docutils literal">SystemName</tt> is invalid.</p>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-62">contradictory 62 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+which gives <tt class="docutils literal">SystemName</tt> only to <tt class="docutils literal">ParameterProperties</tt> and <tt class="docutils literal">MetaCommand</tt>
+(XTCE 1.3 schema, lines 1049 and 2049), so an argument with one is invalid, with
+nothing to read.</p>
 </div>
 <div class="section" id="contradictory-63-the-significance-levels-and-what-they-mean">
 <span id="contradictory-63"></span><h3>Contradictory 63: The significance levels, and what they mean</h3>
@@ -8830,6 +8901,10 @@ element is <tt class="docutils literal">ArgumentAssignmentList</tt>.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-76">contradictory 76 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+which has only the <tt class="docutils literal">ArgumentAssignmentList</tt> (XTCE 1.3 schema,
+<tt class="docutils literal">MetaCommandStepType</tt>, line 2033), so the example's form is invalid, with
+nothing to read; tcs-xtce's refusal already says what to write.</p>
 </div>
 <div class="section" id="contradictory-80-a-commandcontainer-extending-another-than-its-basemetacommand-s">
 <span id="contradictory-80"></span><h3>Contradictory 80: A <tt class="docutils literal">CommandContainer</tt> extending another than its <tt class="docutils literal">BaseMetaCommand</tt>'s</h3>
@@ -9363,6 +9438,10 @@ reprints the values.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-69">contradictory 69 in the manual</a>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+whose enumeration decides the values (XTCE 1.3 schema, <tt class="docutils literal">ValidationStatusType</tt>,
+line 5668), and tcs-xtce computes nothing from the <tt class="docutils literal">Header</tt>, so none of its
+output depends on the meaning.</p>
 </div>
 <div class="section" id="contradictory-70-aliases-in-references">
 <span id="contradictory-70"></span><h3>Contradictory 70: Aliases in references</h3>

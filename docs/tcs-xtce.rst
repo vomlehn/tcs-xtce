@@ -5737,6 +5737,10 @@ Conformance
     transmission constraint or an interlock, is reported as data, and
     acting on it is the commanding system's work.
 
+    Why no option: nothing tcs-xtce encodes, decodes or refuses depends on what
+    interpreting means, as it acts on no element that tells a ground system what
+    to do; an option would select nothing it does.
+
 Bit layout
 ~~~~~~~~~~
 
@@ -8316,14 +8320,28 @@ Bit layout
 
    **The form of a byte order list** (`contradictory 3`_). tcs-xtce reads
    the ``byteOrder`` attribute, as XTCE 1.3 has it.
+
+   Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+   p. 16), and the XTCE 1.3 schema has only the ``byteOrder`` attribute
+   (line 3992), into which the Element Description itself says the element was
+   reworked (4.3.2.2.5.4, p. 4-25); XTCE 1.1's ``ByteOrderList`` matters only
+   for XTCE 1.1 documents.
 4. .. _reading-contradictory-4:
 
    **The character sets** (`contradictory 4`_). tcs-xtce supports the
    schema's ten.
+
+   Why no option: the XTCE 1.3 schema's enumeration (lines 4391 to 4420) is the
+   list of values a document may hold, and the Element Description lists the
+   same ten (4.3.2.2.5.5.2, p. 4-28); the text's "(UTF-8 or UTF-16)" (6.1.2.1,
+   p. 7) is unchanged from XTCE 1.1, whose schema had only those two.
 5. .. _reading-contradictory-5:
 
    **A location example** (`contradictory 5`_). tcs-xtce does the
    arithmetic: 60.
+
+   Why no option: the example's own words and the schemas' ``previousEntry``
+   give 60; its 50 is a slip in the sum, as 44 plus 16 is 60.
 
 50. .. _reading-contradictory-50:
 
@@ -8480,12 +8498,21 @@ Types and encodings
     **Table 4-6's signedness** (`contradictory 36`_). tcs-xtce reads its
     example's ``IntegerDataEncoding``, which gives no ``encoding``, as
     unsigned.
+
+    Why no option: the schema's default ``encoding``, ``unsigned`` (XTCE 1.3
+    schema, line 4157), decides the example, which gives none; the table's title
+    is a copy of Table 4-5's.
 37. .. _reading-contradictory-37:
 
     **Table 4-1's** ``@initialValue`` **row** (`contradictory 37`_). No
     reading needed: tcs-xtce takes the row to be about ``initialValue``,
     which a type inherits as it inherits any attribute (see Parameter and
     argument types under `Supported XTCE`_, and `contradictory 9`_).
+
+    Why no option: the row's rule is a copy of the row above it; read as being
+    about ``initialValue``, it agrees with the schema, under which a derived
+    type inherits every attribute of its base type and may redefine any of them
+    (XTCE 1.3 schema, line 3241).
 
 39. .. _reading-contradictory-39:
 
@@ -8505,6 +8532,11 @@ Types and encodings
     follows the schema: an ``Epoch`` is ``TAI``, ``J2000``, ``UNIX``,
     ``GPS``, a date or a date and time (see Times under `Supported
     XTCE`_).
+
+    Why no option: the XTCE 1.3 schema's union (line 4044) decides for an XTCE
+    1.3 document; the Element Description describes XTCE 1.1's ``EpochType``,
+    and its own list of XTCE 1.2's changes says the type was updated (2.3.2,
+    p. 2-2).
 41. .. _reading-contradictory-41:
 
     **Escapes in a string** ``initialValue`` (`contradictory 41`_).
@@ -8519,6 +8551,10 @@ Types and encodings
     (`contradictory 42`_). tcs-xtce follows the schema: its reader checks
     a document against the XTCE 1.3 schema, and refuses these examples.
 
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), so an example the schema refuses is invalid, with nothing to read;
+    those valid in XTCE 1.1 matter only for XTCE 1.1 documents.
+
 47. .. _reading-contradictory-47:
 
     **The names of the integer encodings** (`contradictory 47`_).
@@ -8532,12 +8568,23 @@ Types and encodings
     <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
     manual).
 
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), and the XTCE 1.3 schema's enumeration (line 4175) has the names
+    tcs-xtce reads; the text's ``twosCompliment`` and the Element Description's
+    ``signedMagnitude`` would make a document invalid, and XTCE 1.1's spellings
+    matter only for XTCE 1.1 documents.
+
 49. .. _reading-contradictory-49:
 
     **Who maps an enumeration's values to labels**
     (`contradictory 49`_). tcs-xtce maps labels to values as the
     ``EnumerationList`` gives them (see Parameter and argument types under
     `Supported XTCE`_).
+
+    Why no option: the ``EnumerationList`` is the only mapping a document can
+    give (XTCE 1.3 schema, ``ValueEnumerationType``, lines 5679 to 5693; Element
+    Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, pp. 4-78 and 4-79), and the
+    sentence in 4.3.2.4.3.3 (p. 4-77) names no other.
 
 51. .. _reading-contradictory-51:
 
@@ -8553,11 +8600,20 @@ Types and encodings
 
     **Calibrators as named and aliased items** (`contradictory 52`_). tcs-xtce
     follows the schema, whose reader refuses an ``AliasSet`` on a calibrator.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), and the XTCE 1.3 schema's ``BaseCalibratorType`` (line 2791) has no
+    ``AliasSet``; the Element Description describes XTCE 1.1's
+    ``CalibratorType``, which matters only for XTCE 1.1 documents.
 53. .. _reading-contradictory-53:
 
     ``changeThreshold`` **called a flag** (`contradictory 53`_). tcs-xtce
     follows the schema, whose reader takes a number, and otherwise ignores
     ``changeThreshold``, which changes no bits.
+
+    Why no option: tcs-xtce computes nothing from ``changeThreshold``, so none
+    of its output depends on the reading; the schema's types (XTCE 1.3 schema,
+    lines 4075 and 4167) decide only what a document may hold.
 54. .. _reading-contradictory-54:
 
     **What** ``signed`` **means, and its values** (`contradictory 54`_).
@@ -8574,12 +8630,20 @@ Types and encodings
     **A** ``UTF-16`` **example without room for its mark** (`contradictory
     55`_). tcs-xtce follows the schema: the mark is inside the size, so the
     example's 176 bits hold 10 characters.
+
+    Why no option: the schema (XTCE 1.3 schema, line 4397) and the Element
+    Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part
+    of the string's size; only the example miscounts.
 56. .. _reading-contradictory-56:
 
     **A parameter without a** ``dataSource`` (`contradictory 56`_). No reading
     needed: tcs-xtce ignores ``dataSource`` (see `Not implemented`_), and a
     parameter in a packet must have an encoding, whatever its data source
     (`incomplete 3`_).
+
+    Why no option: tcs-xtce ignores ``dataSource``, and a parameter in a packet
+    needs an encoding whatever its source, so none of its output depends on the
+    reading.
 57. .. _reading-contradictory-57:
 
     **Which way a command's calibrator runs** (`contradictory 57`_).
@@ -8685,6 +8749,12 @@ Containers and streams
 
     ``RepeatEntry`` ``Offset`` (`contradictory 16`_). tcs-xtce: 0, as the
     schema says, with no gap after the last repeat.
+
+    Why no option: an XTCE 1.3 document's ``Offset`` has the default its schema
+    states, 0, with no space reserved after the last repeat (lines 5551 and
+    5561); the ``offsetSizeInBits`` with a default of 1 that the Element
+    Description describes is XTCE 1.1's, and matters only for XTCE 1.1
+    documents.
 17. .. _reading-contradictory-17:
 
     **Criteria on a derived container's own entries**
@@ -8809,6 +8879,9 @@ Containers and streams
     truncates the pattern from the left, as the schema says, so the
     example's pattern is ``1D``, surely not what was meant (see Streams
     under `Supported XTCE`_).
+
+    Why no option: the schema's rule (XTCE 1.3 schema, line 3107) is explicit,
+    and only the example's length disagrees with it.
 44. .. _reading-contradictory-44:
 
     **An** ``IncludeCondition`` **the 5.5 example doesn't have**
@@ -8836,15 +8909,31 @@ Containers and streams
     the Element Description's list of integer encodings leaves out, as
     the schemas define it.
 
+    Why no option: the slips are editorial but one. Where a ``Parity`` with
+    ``reference="end"`` sits matters only for a ``Parity`` in a data encoding,
+    which `contradictory 14`_'s refusal covers (``--resolve-open
+    encoding-parity:reject``); a container's ``Parity`` is held in the field its
+    ``parameterRef`` names.
+
 58. .. _reading-contradictory-58:
 
     **Where an array's dimensions are sized** (`contradictory 58`_). tcs-xtce
     follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
     sizes, and an entry's ``DimensionList`` takes a subset of them.
+
+    Why no option: the XTCE 1.3 schema requires the type's ``DimensionList``
+    (line 890) and lets an entry's only take a subset of it (lines 414 and 416),
+    and the Element Description's own 2.3.2 (p. 2-2) lists the change; its
+    description is XTCE 1.1's, which matters only for XTCE 1.1 documents.
 59. .. _reading-contradictory-59:
 
     **The form of a CRC's polynomial** (`contradictory 59`_). tcs-xtce follows
     the schema: the polynomial is ``hexBinary``.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), and the XTCE 1.3 schema's CRC ``Polynomial`` is ``hexBinary``
+    (line 3924); the Element Description describes XTCE 1.1's form, which
+    matters only for XTCE 1.1 documents.
 60. .. _reading-contradictory-60:
 
     **A message's container and its** ``BaseContainer`` (`contradictory 60`_).
@@ -9000,6 +9089,11 @@ Commands
 
     ``SystemName`` **on an argument** (`contradictory 62`_). tcs-xtce follows
     the schema, whose reader refuses a ``SystemName`` on an argument.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), which gives ``SystemName`` only to ``ParameterProperties`` and
+    ``MetaCommand`` (XTCE 1.3 schema, lines 1049 and 2049), so an argument with
+    one is invalid, with nothing to read.
 63. .. _reading-contradictory-63:
 
     **The significance levels, and what they mean** (`contradictory 63`_).
@@ -9130,6 +9224,11 @@ Commands
     ``ArgumentAssignmentList``. A step with the Element Description's
     ``ArgumentList`` is refused, with a message that says it is that
     example's form and what to write instead.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), which has only the ``ArgumentAssignmentList`` (XTCE 1.3 schema,
+    ``MetaCommandStepType``, line 2033), so the example's form is invalid, with
+    nothing to read; tcs-xtce's refusal already says what to write.
 
 80. .. _reading-contradictory-80:
 
@@ -9388,6 +9487,11 @@ Alarms, algorithms and names
     **The Header's** ``validationStatus`` (`contradictory 69`_). tcs-xtce
     follows the schema, whose reader takes only its values, and otherwise
     ignores the ``Header``.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), whose enumeration decides the values (XTCE 1.3 schema,
+    ``ValidationStatusType``, line 5668), and tcs-xtce computes nothing from the
+    ``Header``, so none of its output depends on the meaning.
 70. .. _reading-contradictory-70:
 
     **Aliases in references** (`contradictory 70`_). tcs-xtce follows the
