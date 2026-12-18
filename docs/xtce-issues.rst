@@ -315,7 +315,7 @@ number leads to the issue itself.
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-36>`__
    * - `37 <undefined 37_>`__
-     - What an argument with no value is sent as
+     - What an initialValue gives
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-37>`__
    * - `38 <undefined 38_>`__
@@ -574,6 +574,10 @@ number leads to the issue itself.
      - A terminated string with no terminator within its size
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-102>`__
+   * - `103 <undefined 103_>`__
+     - Two inputs of one ``InputSet`` with one name
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-103>`__
    * - `104 <undefined 104_>`__
      - An error check that names no field for its value
      - Containers and streams
@@ -3095,12 +3099,25 @@ tcs-xtce's reading: `undefined 36 in the manual
 
 .. _undefined 37:
 
-Undefined 37: What an argument with no value is sent as
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Undefined 37: What an initialValue gives
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-An argument's ``initialValue`` takes precedence over its type's, but XTCE
-never says that it is sent when the operator gives none, nor that a command
-can't be sent without one.
+An argument's or parameter's ``initialValue`` takes precedence over its
+type's, and is the value it starts with, but XTCE says no more of what it
+gives:
+
+* XTCE never says that an argument's is sent when the operator gives none,
+  nor that a command can't be sent without one, nor what an argument with
+  none is sent as.
+* It doesn't say what a packet gives a parameter with one that the packet
+  leaves out, such as an entry whose ``IncludeCondition`` doesn't hold: no
+  value, the ``initialValue``, or the value the last packet that held it
+  gave.
+* It doesn't say which a derived meta-command sends where its
+  ``ArgumentAssignment`` gives an argument of its base another value than
+  the argument's ``initialValue``: the assigned value, the
+  ``initialValue`` being only where the argument starts, or neither, the
+  two disagreeing.
 
 Locations:
 
@@ -5190,6 +5207,56 @@ Locations:
 
 tcs-xtce's reading: `undefined 101 in the manual
 <tcs-xtce.html#reading-undefined-101>`__.
+
+.. _undefined 103:
+
+Undefined 103: Two inputs of one ``InputSet`` with one name
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An algorithm's ``InputSet`` lists what the algorithm is given:
+parameters, each by an ``InputParameterInstanceRef`` with an optional
+``inputName``; in a command, arguments, each by an
+``InputArgumentInstanceRef``, which has no name of its own; and
+``Constant``\ s, each with a ``constantName``. Nothing says that the
+names of one ``InputSet``'s inputs must differ, nor what an input
+without an ``inputName`` is called. An implementation that hands an
+algorithm its inputs by name must call such an input something, and the
+name of what it reads, the last part of its reference, is the natural
+choice; then ``A/Temp`` and ``B/Temp``, or a parameter and an argument
+both called ``Temp``, have one name, as may a ``Constant`` and either.
+The schema has no constraint that would refuse two inputs of one name,
+and an algorithm given two can't tell which is which.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.6.3, "InputAlgorithm",
+  p. 11, says only that the inputs "may be named Parameter Instances or
+  constants".
+* XTCE 1.3 schema: ``InputSetType`` (line 2647) and
+  ``ArgumentInputSetType`` (line 1525), lists of inputs with no
+  constraint on their names; ``InputParameterInstanceRefType`` (line
+  2637), whose annotation calls ``inputName`` an optional "friendly"
+  name; ``ConstantType`` (line 2547), whose ``constantName`` is the name
+  the algorithm reads the value by; and ``ArgumentInstanceRefType``
+  (line 1547), with no name attribute besides ``argumentRef``.
+* XTCE 1.2 specification: the same, 6.1.2.6.3, "InputAlgorithm", p. 11.
+* XTCE 1.2 schema: the same: ``InputSetType`` (line 2512),
+  ``ArgumentInputSetType`` (line 1483),
+  ``InputParameterInstanceRefType`` (line 2502), ``ConstantType`` (line
+  2420) and ``ArgumentInstanceRefType`` (line 1500).
+* XTCE 1.1 specification: not addressed; 7.1.2.6.3, "InputAlgorithm",
+  p. 13, as in 1.3.
+* XTCE 1.1 schema: ``InputAlgorithmType``'s ``InputSet`` (line 1491),
+  whose ``ParameterInstanceRef`` has an optional ``inputName`` (line
+  1501) and whose ``Constant`` has a ``constantName`` (line 1511); there
+  are no argument inputs.
+* 660.1-G-2: not addressed; 3.4.3.5, "CustomAlgorithm Element", p.
+  3-14, says only that the element "includes a list of parameters and
+  constants".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 103 in the manual
+<tcs-xtce.html#reading-undefined-103>`__.
 
 Incomplete
 ==========
@@ -9164,13 +9231,27 @@ A ``MathOperationCalibrator``'s ``ParameterInstanceRefOperand`` naming a
 value that comes later is not a condition but an input with no value yet
 when the calibrator runs: see `undefined 85`_.
 
+A command argument's entry has an ``IncludeCondition`` too, of
+``ArgumentMatchCriteriaType``, which may compare an argument whose entry
+comes after it in the ``CommandContainer``: a ``Payload`` sent only when a
+later ``Mode`` is 2, say. The schema doesn't forbid it, and the Element
+Description's rule against referring forward speaks of parameter
+instances, with a telemetry container as its example, and says nothing
+of arguments. A program building the command gives every argument's value
+before encoding starts, so it could test the condition against the value
+given; a ground system decoding a received command, to show or check what
+was sent, hasn't read the later argument where the condition is, and
+nothing says how it would.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
 * XTCE 1.3 schema: ``ParameterInstanceRefType`` (lines 1033 and 1035): "a 0
   value for count means use the current value of the parameter or the first
   value in a container"; ``SequenceEntryType``'s ``IncludeCondition`` (line
-  687).
+  687); ``ArgumentSequenceEntryType``'s ``IncludeCondition`` (line 724), of
+  ``ArgumentMatchCriteriaType`` (line 1639), whose comparisons may name an
+  argument through ``ArgumentInstanceRefType`` (line 1547).
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same, ``ParameterInstanceRefType`` (lines 996 and
   998) and ``IncludeCondition`` (line 650).
