@@ -6477,7 +6477,7 @@ fn write_raw(
 /// encoding, whose raw value is that integer, which a float can't give
 /// exactly past 2^53. A boolean's or enumeration's raw value is its
 /// engineering value's integer, or a boolean's string, which
-/// [`raw_view`] gives without it.
+/// `raw_view` gives without it.
 ///
 /// # Arguments
 ///
