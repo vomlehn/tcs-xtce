@@ -9567,6 +9567,22 @@ Source: tcs-xtce's own.</td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">absent-initial</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container or meta-command holding a parameter with a starting
+value, its own <tt class="docutils literal">initialValue</tt>, its type's, or its members' or
+elements', in an entry the packet may leave out, such as one whose
+<tt class="docutils literal">IncludeCondition</tt> doesn't hold, is refused as unsupported, with
+those derived from it (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">absent</tt></td>
+<td>A packet that leaves such a parameter out gives it no value, and no
+alarm level; the run-time codec's <tt class="docutils literal">Store</tt> keeps the value it had.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+tcs-xtce's own. <tt class="docutils literal"><span class="pre">initial-value</span></tt> and <tt class="docutils literal"><span class="pre">last-value</span></tt> readings are
+planned (see <a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">abstract-packet</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An abstract container or meta-command is no packet: the generated

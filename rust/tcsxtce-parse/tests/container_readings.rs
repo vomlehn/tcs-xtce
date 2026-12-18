@@ -919,3 +919,79 @@ fn a_value_another_entry_writes_is_not_refused() {
     assert!(got.starts_with("S has a value"), "{got}");
     assert!(got.contains("include condition /Sat/W == 1"), "{got}");
 }
+
+/// A mission whose packet P holds N, then A only where N is 1, then a
+/// container Q only where N is 2, holding S; A and S of types that may
+/// have initialValues.
+///
+/// # Arguments
+///
+/// * `a` - A's attributes after its type.
+/// * `s` - The attributes of S's type, after its name.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn left_out(a: &str, s: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              <IntegerParameterType name="S8" signed="false" {s}>
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              </ParameterTypeSet>
+            <ParameterSet><Parameter name="N" parameterTypeRef="U8"/>
+              <Parameter name="A" parameterTypeRef="U8" {a}/>
+              <Parameter name="S" parameterTypeRef="S8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Q"><EntryList>
+              <ParameterRefEntry parameterRef="S"/></EntryList>
+              </SequenceContainer>
+            <SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="A"><IncludeCondition>
+                <Comparison parameterRef="N" value="1"/>
+              </IncludeCondition></ParameterRefEntry>
+              <ContainerRefEntry containerRef="Q"><IncludeCondition>
+                <Comparison parameterRef="N" value="2"/>
+              </IncludeCondition></ContainerRefEntry>
+            </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn an_initial_value_left_out_follows_absent_initial() {
+    // Undefined 37: nothing says whether a packet that leaves A out gives
+    // it no value or its initialValue.
+    let own = left_out(r#"initialValue="5""#, "");
+    assert_rejects(&own, &left_out("", ""), "absent-initial:reject");
+    let got = resolved(&own, "absent-initial:reject").unwrap_err();
+    assert!(got.contains("container /Sat/P"), "{got}");
+    assert!(
+        got.contains("parameter /Sat/A, which has an initialValue"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 37)"), "{got}");
+    // So is the type's initialValue of one in a container a condition
+    // includes.
+    let typed = left_out("", r#"initialValue="6""#);
+    assert_rejected(&typed, "absent-initial:reject");
+    // absent: a packet that leaves A out gives it no value; the store of
+    // current values keeps the one it had, A's initialValue until a packet
+    // gives one.
+    let m = runtime(&own, "absent-initial:absent");
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let a = m.parameter(m.top(), "/Sat/A").unwrap();
+    let mut store = m.store();
+    let mut scratch = m.scratch();
+    m.unpack(p, &[0], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(a), Some(Datum::Int(5)));
+    m.unpack(p, &[1, 9], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    m.unpack(p, &[0], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(a), Some(Datum::Int(9)));
+}

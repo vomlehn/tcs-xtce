@@ -901,6 +901,11 @@ impl<'a> Compiler<'a> {
                 self.reject_unvalued(&n);
             }
         }
+        if self.resolve.is("absent-initial", "reject") {
+            for n in self.order.clone() {
+                self.reject_absent_initial(&n);
+            }
+        }
         if self.resolve.is("included-assignment", "reject") {
             for n in self.order.clone() {
                 self.reject_included_assignment(&n);
@@ -1309,6 +1314,61 @@ impl<'a> Compiler<'a> {
             return;
         };
         self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Rejects, as `--resolve-open absent-initial:reject` asks, a
+    /// packet that holds a parameter with a starting value -- its own
+    /// initialValue, its type's, or its members' or elements' -- in an
+    /// entry the packet may leave out: one with an IncludeCondition, in a
+    /// container included under one, or an alternative an indirect entry
+    /// may not choose. The readings of undefined 37 differ there: the
+    /// packet gives such a parameter no value, or its initialValue. The
+    /// packet fails, and so does each one derived from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet; one already refused is left alone.
+    fn reject_absent_initial(&mut self, n: &Shared<Node>) {
+        if n.get(&self.recs).error.is_some() {
+            return;
+        }
+        let items = walk(&n.packet_items(&self.recs), true, &self.recs);
+        let found = items.into_iter().find_map(|it| {
+            let Item::Value(v) = it else {
+                return None;
+            };
+            let l = v.local.get(&self.recs);
+            let argument = l.key.rsplit_once('#').is_some_and(|(owner, _)| {
+                self.mcs.keys().iter().any(|k| qname(k) == owner)
+            });
+            let starts =
+                l.initial.is_some() || super::fit::starting(l.vt()).is_some();
+            (l.optional && !argument && starts).then(|| l.key.clone())
+        });
+        let Some(key) = found else {
+            return;
+        };
+        let nb = n.get(&self.recs);
+        let what = if nb.kind == "tm" {
+            "container"
+        } else {
+            "meta-command"
+        };
+        let node = nb.key.clone();
+        let Err(e) = crate::resolve::rejected::<()>(
+            "absent-initial",
+            &format!("{what} {node}"),
+            &format!(
+                "it holds parameter {key}, which has an initialValue, in \
+                 an entry a packet may leave out, such as one whose \
+                 IncludeCondition doesn't hold, and XTCE doesn't say \
+                 whether a packet that leaves it out gives it no value or \
+                 its initialValue (undefined 37)"
+            ),
+        ) else {
+            return;
+        };
+        self.refuse_node(n, &e, &format!("base {what} {node}"));
     }
 
     /// Refuses a packet whose value an argument assignment fixes in a
