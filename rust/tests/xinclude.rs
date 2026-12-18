@@ -8,6 +8,11 @@ mod includes;
 use includes::{at, inc, part, refusals, top, Files, FIRST, PART_FIRST};
 use tcs_xtce::cli::run;
 
+/// The readings the tests read their files under: XInclude read, and
+/// absolute paths, such as the parts' /Top/U8, starting with a root's
+/// name (undefined 101).
+const XML: &str = "xinclude:xml,absolute-path:root-named";
+
 /// Runs the command line on a file, dumping its containers.
 ///
 /// # Arguments
@@ -44,7 +49,7 @@ fn tcs_xtce(f: &Files, name: &str, items: &str) -> (i32, String, String) {
 ///
 /// What it says on standard error.
 fn refused(f: &Files, name: &str) -> String {
-    let (status, _, err) = tcs_xtce(f, name, "xinclude:xml");
+    let (status, _, err) = tcs_xtce(f, name, XML);
     assert_eq!(status, 1, "{err}");
     err
 }
@@ -61,7 +66,7 @@ fn refused(f: &Files, name: &str) -> String {
 ///
 /// What it writes.
 fn read(f: &Files, name: &str) -> String {
-    let (status, out, err) = tcs_xtce(f, name, "xinclude:xml");
+    let (status, out, err) = tcs_xtce(f, name, XML);
     assert_eq!(status, 0, "{err}");
     out
 }
@@ -81,7 +86,7 @@ fn python(f: &Files, name: &str) -> (i32, String, String) {
     let d = tempfile::tempdir().unwrap();
     let py = d.path().join("out.py").display().to_string();
     let argv: Vec<String> = [
-        "--resolve-open=xinclude:xml",
+        &format!("--resolve-open={XML}"),
         "--lang",
         "python",
         &f.name(name),
