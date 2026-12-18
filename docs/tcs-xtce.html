@@ -7390,9 +7390,10 @@ same way.</p>
 (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). tcs-xtce rejects an <tt class="docutils literal">ErrorDetectCorrect</tt> check
 in a base container of a container that a command includes, repeats
 or extends, in the container a meta-command's <tt class="docutils literal">CommandContainer</tt>
-extends, and in a <tt class="docutils literal">BaseMetaCommand</tt>'s container that an included
-meta-command's extends; and transform algorithms in a base container
-of a container that a command includes or repeats
+extends (its <tt class="docutils literal">BaseMetaCommand</tt>'s, a base of that, or another
+meta-command's), and in a <tt class="docutils literal">BaseMetaCommand</tt>'s container that an
+included meta-command's extends; and transform algorithms in a base
+container of a container that a command includes or repeats
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-check-transform:reject</span></tt>, its only
 resolution). A reading would cost too much: each place would need
 its own scope for the check or transform, the base's entries, the
@@ -10329,7 +10330,8 @@ own.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check or transform algorithms in a base
 container of a container a command includes, repeats or extends
-is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). It is the only
+is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>), a check in a
+<tt class="docutils literal">BaseMetaCommand</tt>'s container that a meta-command's extends too. It is the only
 resolution, as a reading would cost too much (see
 <a class="reference internal" href="#reading-undefined-81">reading-undefined-81</a>).</td>
 </tr>

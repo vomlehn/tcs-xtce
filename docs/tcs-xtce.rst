@@ -7212,9 +7212,10 @@ Commands
     (`undefined 81`_). tcs-xtce rejects an ``ErrorDetectCorrect`` check
     in a base container of a container that a command includes, repeats
     or extends, in the container a meta-command's ``CommandContainer``
-    extends, and in a ``BaseMetaCommand``'s container that an included
-    meta-command's extends; and transform algorithms in a base container
-    of a container that a command includes or repeats
+    extends (its ``BaseMetaCommand``'s, a base of that, or another
+    meta-command's), and in a ``BaseMetaCommand``'s container that an
+    included meta-command's extends; and transform algorithms in a base
+    container of a container that a command includes or repeats
     (``--resolve-open command-base-check-transform:reject``, its only
     resolution). A reading would cost too much: each place would need
     its own scope for the check or transform, the base's entries, the
@@ -10419,7 +10420,8 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An ``ErrorDetectCorrect`` check or transform algorithms in a base
        container of a container a command includes, repeats or extends
-       is refused as unsupported (`undefined 81`_). It is the only
+       is refused as unsupported (`undefined 81`_), a check in a
+       ``BaseMetaCommand``'s container that a meta-command's extends too. It is the only
        resolution, as a reading would cost too much (see
        `reading-undefined-81`_).
    * - ``command-base-other``
