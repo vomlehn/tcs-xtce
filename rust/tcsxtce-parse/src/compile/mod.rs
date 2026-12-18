@@ -13,6 +13,7 @@ mod blocks;
 pub mod checks;
 pub mod commanding;
 pub mod commands;
+pub mod container_segments;
 pub mod containers;
 pub mod criteria;
 pub mod fit;

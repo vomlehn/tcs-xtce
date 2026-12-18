@@ -1384,8 +1384,23 @@ byte boundary at or before the position, the value is encoded there, and
 <tt class="docutils literal">unstash</tt> reads its bits back and restores what it overwrote, without
 allocating. Either way the value is encoded at a byte boundary, as
 decoding reads it. Segments the entry list doesn't complete, and
-container and stream segments, are replaced by <tt class="docutils literal">Value</tt>s of raw
-fields, since the rest is in other packets.</p>
+stream segments, are replaced by <tt class="docutils literal">Value</tt>s of raw fields, since the
+rest is in other packets.</p>
+<p><tt class="docutils literal">ContainerSegmentRefEntry</tt> segments that add up to exactly their
+container, of fixed size, need no item of their own
+(<tt class="docutils literal">compile/container_segments.rs</tt>). Before an entry list's entries are
+compiled, each such container is compiled once, as a <tt class="docutils literal">ContainerRefEntry</tt>
+would include it, and its items are laid out from its start. Each
+segment, ranked by its <tt class="docutils literal">order</tt> or else by its place in the packet,
+holds the next of the container's bits, and the items of the fields
+within those bits take the segment's place: a parameter wholly inside it
+as a <tt class="docutils literal">Value</tt>, padding as a <tt class="docutils literal">Pad</tt>, and a parameter split between
+segments as one <tt class="docutils literal">Segment</tt> in each, with its <tt class="docutils literal">shift</tt> and the first in
+packet order marked, and an <tt class="docutils literal">assembled</tt> <tt class="docutils literal">Value</tt> after the last, just
+as for a parameter's own segments. The <tt class="docutils literal">Require</tt> items of the
+container's <tt class="docutils literal">RestrictionCriteria</tt> follow the last segment. So the
+generators and the run-time codec need nothing new. Segments of a
+container that the entry list holds only part of stay raw fields.</p>
 <p><tt class="docutils literal">check_aligned</tt> walks a packet's items tracking the position modulo 8
 (unknown after a size or location that another value gives, or after a
 conditional block whose size isn't a whole number of bytes). Transformed

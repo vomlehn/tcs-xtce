@@ -1052,8 +1052,24 @@ byte boundary at or before the position, the value is encoded there, and
 ``unstash`` reads its bits back and restores what it overwrote, without
 allocating. Either way the value is encoded at a byte boundary, as
 decoding reads it. Segments the entry list doesn't complete, and
-container and stream segments, are replaced by ``Value``\ s of raw
-fields, since the rest is in other packets.
+stream segments, are replaced by ``Value``\ s of raw fields, since the
+rest is in other packets.
+
+``ContainerSegmentRefEntry`` segments that add up to exactly their
+container, of fixed size, need no item of their own
+(``compile/container_segments.rs``). Before an entry list's entries are
+compiled, each such container is compiled once, as a ``ContainerRefEntry``
+would include it, and its items are laid out from its start. Each
+segment, ranked by its ``order`` or else by its place in the packet,
+holds the next of the container's bits, and the items of the fields
+within those bits take the segment's place: a parameter wholly inside it
+as a ``Value``, padding as a ``Pad``, and a parameter split between
+segments as one ``Segment`` in each, with its ``shift`` and the first in
+packet order marked, and an ``assembled`` ``Value`` after the last, just
+as for a parameter's own segments. The ``Require`` items of the
+container's ``RestrictionCriteria`` follow the last segment. So the
+generators and the run-time codec need nothing new. Segments of a
+container that the entry list holds only part of stay raw fields.
 
 ``check_aligned`` walks a packet's items tracking the position modulo 8
 (unknown after a size or location that another value gives, or after a

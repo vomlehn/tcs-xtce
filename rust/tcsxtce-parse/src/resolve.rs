@@ -417,6 +417,11 @@ pub const ISSUES: [Issue; 182] = [
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // Which bits of a container its ContainerSegmentRefEntry segments
+    // hold when they add up to more than the container (ambiguous 20):
+    // refused, the only resolution until it is decided how many bits of
+    // the packet the segment left short takes.
+    issue("container-segment-bits", &["reject"]),
     // Which of an alarm's contexts gives its level (contradictory 82):
     // refused where the readings may differ; the first whose criteria
     // hold, as tcs-xtce 0 read it; the most severe of all that hold; or

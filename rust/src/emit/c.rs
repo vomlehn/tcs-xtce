@@ -10053,9 +10053,24 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 .line(&format!("uint8_t {}[{}];", o.saved, o.bytes), at.depth);
         }
         let cond = alternative_cond(a, cx.terms(c.criteria, &place));
+        let arm = c.choice.as_ref().filter(|a| a.checked);
+        let arm = arm.filter(|_| refuses_excluded(cx.m));
+        if let Some(a) = arm.filter(|a| a.index == 0) {
+            // The alternatives taken, for the check after the last.
+            self.e.line(
+                &format!("bool {}[{}] = {{false}};", a.taken(), a.count),
+                at.depth,
+            );
+        }
         self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
+        }
+        if let Some(a) = arm {
+            self.e.line(
+                &format!("{}[{}] = true;", a.taken(), a.index),
+                at.depth + 1,
+            );
         }
         if let Some(o) = o {
             let w = cs(at.where_);
@@ -10111,6 +10126,45 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 ),
                 at.depth,
             );
+        }
+        let check =
+            c.choice.as_ref().and_then(|a| Some((a, a.check.as_ref()?)));
+        if let Some((a, k)) = check.filter(|_| refuses_excluded(cx.m)) {
+            // A value given that the group leaves out (undefined 97): why,
+            // by the first alternative taken, the last for none.
+            let (taken, why, d) = (a.taken(), a.why(), at.depth);
+            self.e.line(
+                &format!("static const char *const {why}_text[] = {{"),
+                d,
+            );
+            for r in &k.reasons {
+                self.e.line(&format!("{},", cs(r)), d + 1);
+            }
+            self.e.line("};", d);
+            let n = a.count;
+            self.e
+                .line(&format!("const char *{why} = {why}_text[{n}];"), d);
+            self.e.line(
+                &format!("for (size_t {why}_k = {n}; {why}_k-- > 0;)"),
+                d,
+            );
+            self.e.line(&format!("if ({taken}[{why}_k])"), d + 1);
+            self.e.line(&format!("{why} = {why}_text[{why}_k];"), d + 2);
+            for (lc, holding) in &k.values {
+                let acc = cx.place(self.n, lc, &self.names);
+                let p = acc.present.as_ref().expect("an optional field's flag");
+                let t: Vec<String> =
+                    holding.iter().map(|h| format!("!{taken}[{h}]")).collect();
+                self.e.line(&format!("if ({p} && {})", t.join(" && ")), d);
+                self.e.line(
+                    &format!(
+                        "return xtce_pk_fail(w->err, XTCE_PK_EXCLUDED, {}, \
+                         {why});",
+                        cs(&cx.local(lc).name)
+                    ),
+                    d + 1,
+                );
+            }
         }
     }
 
