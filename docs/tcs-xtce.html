@@ -1132,7 +1132,8 @@ an application is given the inputs by name (a hook's inputs, the C
 bridge's <tt class="docutils literal">xtce_dyn_verifier_condition_input</tt>, Python's
 <tt class="docutils literal">verifiers</tt>) and could not tell the two apart. No reading of such an
 <tt class="docutils literal">InputSet</tt> is reasonable, so this is refused with no
-<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> choice to relax it; the message names both inputs:
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> choice to relax it (<a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>); the
+message names both inputs:
 give one of them an <tt class="docutils literal">inputName</tt> of its own, or a <tt class="docutils literal">Constant</tt>
 another <tt class="docutils literal">constantName</tt>;</li>
 <li>a type that doesn't fit what uses it: a <tt class="docutils literal">baseType</tt> of another kind,
@@ -7875,6 +7876,17 @@ absolute path as tcs-xtce writes a qualified name, the root's name
 first, under every reading: it is the interface's own form, not a
 reference in a document. The editor, tcs-xtcee, finds references by
 the reading it is given, as the parser does.</p>
+</li>
+<li><p id="reading-undefined-102"><strong>Two inputs of one InputSet with one name</strong> (<a class="reference external" href="xtce-issues.html#undefined-102">undefined 102</a>).
+tcs-xtce names an input by its <tt class="docutils literal">inputName</tt>, else by the last part
+of what it reads, and a <tt class="docutils literal">Constant</tt> by its <tt class="docutils literal">constantName</tt>, and
+refuses as invalid an <tt class="docutils literal">InputSet</tt> two of whose inputs have one name
+(see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>), naming both. There is no
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> choice: an application is given an algorithm's
+inputs by name, so a name must tell them apart, and no reading of
+two inputs of one name is reasonable. Give one of them an
+<tt class="docutils literal">inputName</tt> of its own, or a <tt class="docutils literal">Constant</tt> another
+<tt class="docutils literal">constantName</tt>.</p>
 </li>
 </ol>
 </div>

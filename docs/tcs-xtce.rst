@@ -709,7 +709,8 @@ judged. These issues are
   bridge's ``xtce_dyn_verifier_condition_input``, Python's
   ``verifiers``) and could not tell the two apart. No reading of such an
   ``InputSet`` is reasonable, so this is refused with no
-  ``--resolve-open`` choice to relax it; the message names both inputs:
+  ``--resolve-open`` choice to relax it (`reading-undefined-102`_); the
+  message names both inputs:
   give one of them an ``inputName`` of its own, or a ``Constant``
   another ``constantName``;
 * a type that doesn't fit what uses it: a ``baseType`` of another kind,
@@ -7732,6 +7733,19 @@ Alarms, algorithms and names
      reference in a document. The editor, tcs-xtcee, finds references by
      the reading it is given, as the parser does.
 
+102. .. _reading-undefined-102:
+
+     **Two inputs of one InputSet with one name** (`undefined 102`_).
+     tcs-xtce names an input by its ``inputName``, else by the last part
+     of what it reads, and a ``Constant`` by its ``constantName``, and
+     refuses as invalid an ``InputSet`` two of whose inputs have one name
+     (see `Issues in the documents`_), naming both. There is no
+     ``--resolve-open`` choice: an application is given an algorithm's
+     inputs by name, so a name must tell them apart, and no reading of
+     two inputs of one name is reasonable. Give one of them an
+     ``inputName`` of its own, or a ``Constant`` another
+     ``constantName``.
+
 Incomplete
 ----------
 
@@ -9676,6 +9690,7 @@ Alarms, algorithms and names
 .. _undefined 99: xtce-issues.html#undefined-99
 .. _undefined 100: xtce-issues.html#undefined-100
 .. _undefined 101: xtce-issues.html#undefined-101
+.. _undefined 102: xtce-issues.html#undefined-102
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
