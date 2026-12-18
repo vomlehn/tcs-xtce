@@ -47,8 +47,12 @@ const ZERO: &str = "string-sizes:tag-or-terminator,\
 /// after S's terminator, and one after T's characters.
 const GOOD: [u8; 11] = [4, b'a', b'b', 0, 0, 4, 2, b'c', b'd', 0, 127];
 
-/// GOOD with a byte left after S's terminator, then one after T's
+/// Gives GOOD with a byte left after S's terminator, then one after T's
 /// characters, not zero.
+///
+/// # Returns
+///
+/// The two packets.
 fn bad() -> [[u8; 11]; 2] {
     let mut s = GOOD;
     s[4] = 1;
