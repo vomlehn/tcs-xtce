@@ -417,8 +417,7 @@ class DynamicTest(unittest.TestCase):
         # A document in no namespace is refused unless Yamcs's reading is
         # copied: the message names Mission's argument, not the tcs-xtce
         # program's option, and gives the setting as a value too.
-        doc = (b'<SpaceSystem name="S"><TelemetryMetaData/>'
-               b"</SpaceSystem>")
+        doc = b'<SpaceSystem name="S"><TelemetryMetaData/></SpaceSystem>'
         with self.assertRaises(ValueError) as caught:
             Mission([doc])
         e = caught.exception
