@@ -31,8 +31,9 @@ Command Exchange) data into managed, preallocated buffers, in two layers:
   typed telemetry and command structs, with binary encoders and decoders
   for the packets it describes.
 
-XTCE defines the data structures once, and the code generated for each
-language exchanges them: what one language writes, any other reads, byte for
+XTCE defines the layout of the data once, and the code generated for each
+language holds it in that language's own data structures, encoding to and
+decoding from the layout: what one language writes, any other reads, byte for
 byte. The packets are bit-packed, so a field takes only the bits its encoding
 gives, with none of the padding a language's own structures have; the
 housekeeping example's status packet is 7 bytes, where the C structure is 40.
@@ -40,8 +41,8 @@ Packets carry no field names or tags. Instead, programs check that they were
 built from the same definition by comparing digests, which every language
 (Rust, C/C++ and Python) computes the same way, as does `xtce-digest`: the
 sender sends its digest first, and the receiver checks it, which guarantees
-that they agree on every field's type and order. That avoids the per-message cost
-of self-describing formats: the same packet is 77 bytes as JSON and 29 as
+that they agree on every field's type and order. That avoids the per-message
+cost of self-describing formats: the same packet is 77 bytes as JSON and 29 as
 Protocol Buffers.
 
 What the generated code runs on, the packet runtime, and the digest

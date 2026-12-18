@@ -1,6 +1,6 @@
-//! Serializes and deserializes the `SimpleString` structure described by
-//! `simple_string.xtce`, using the code `tcs-xtce` generated into
-//! `simple_string.rs`.
+//! Serializes and deserializes the `SimpleString` structure, which
+//! `tcs-xtce` generated into `simple_string.rs` for the layout
+//! `simple_string.xtce` describes.
 //!
 //! The C/C++ and Python versions of this program print identical output.
 

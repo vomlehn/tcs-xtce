@@ -187,6 +187,9 @@ pub(crate) fn lit_datum<'l>(
 ) -> Option<Datum<'l>> {
     Some(match lit {
         Lit::Int(b) if vt.kind == "enum" => Datum::Enum(b.to_i128()?),
+        // Never reached from a mission: a float type's literals are
+        // Lit::Float wherever tcs-xtce makes them. to_f64 never fails;
+        // it gives the nearest double, as a float holds any number.
         Lit::Int(b) if vt.kind == "float" => Datum::Float(b.to_f64()?),
         Lit::Int(b) => match b.to_i128() {
             Some(v) if vt.width() <= 128 => Datum::Int(v),

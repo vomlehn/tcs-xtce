@@ -303,10 +303,11 @@ mission’s XTCE document, or the several documents it is split across, as
 Yamcs loads them, into typed telemetry and command structs, with binary
 encoders and decoders for the packets it describes.</li>
 </ul>
-<p>XTCE defines the data structures once, and the code generated for
-each language exchanges them: what one language writes, any other reads,
-byte for byte. The packets are bit-packed, so a field takes only the
-bits its encoding gives, with none of the padding a language’s own
+<p>XTCE defines the layout of the data once, and the code generated for
+each language holds it in that language’s own data structures, encoding
+to and decoding from the layout: what one language writes, any other
+reads, byte for byte. The packets are bit-packed, so a field takes only
+the bits its encoding gives, with none of the padding a language’s own
 structures have; the housekeeping example’s status packet is 7 bytes,
 where the C structure is 40. Packets carry no field names or tags.
 Instead, programs check that they were built from the same definition by

@@ -299,11 +299,29 @@ fn include_condition() {
     let back = Event::decode(&ev.to_bytes().unwrap()).unwrap();
     assert_eq!(back.fine_time, Some(0.5));
 
-    // Without the secondary header flag the time stamp is not encoded.
+    // Without the secondary header flag the time stamp is not encoded,
+    // and a time given for it would be lost, which --resolve-open
+    // excluded-value:runtime-error, the default, refuses (undefined 97).
     ev.sec_hdr_flag = false;
+    let got = ev.to_bytes().unwrap_err();
+    assert_eq!(
+        got,
+        PacketError::Excluded {
+            field: "CoarseTime",
+            condition: "/Demo/SecHdrFlag == true"
+        }
+    );
+    let msg = got.to_string();
+    assert!(msg.contains("excluded-value:ignore"), "{msg}");
+    ev.coarse_time = None;
+    let got = ev.to_bytes().unwrap_err();
+    assert_eq!(got.names(), ("FineTime", "/Demo/SecHdrFlag == true"));
+    ev.fine_time = None;
     let short = ev.to_bytes().unwrap();
     assert_eq!(short.len() + 6, back.to_bytes().unwrap().len());
     assert_eq!(Event::decode(&short).unwrap().coarse_time, None);
+    ev.coarse_time = Some(1_600_000_000.0);
+    ev.fine_time = Some(0.5);
 
     ev.sec_hdr_flag = true;
     ev.fine_time = None;
@@ -647,9 +665,12 @@ fn boolean_expressions() {
     g.gate_lo = 0;
     g.gate_hi = 0;
     assert_eq!(Gate::decode(&g.to_bytes().unwrap()).unwrap(), g);
+    // Neither: GateSpan is left out, and a value given for it refused
+    // (undefined 97).
     g.gate_lo = 3;
-    assert_eq!(g.to_bytes().unwrap().len(), 8);
+    assert_eq!(g.to_bytes().unwrap_err().kind(), "Excluded");
     g.gate_span = None;
+    assert_eq!(g.to_bytes().unwrap().len(), 8);
     assert_eq!(Gate::decode(&g.to_bytes().unwrap()).unwrap(), g);
 
     // Data is 2 bytes when Lo < Hi.

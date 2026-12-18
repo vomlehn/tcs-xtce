@@ -500,8 +500,9 @@ document it generates data structures for every packet, along with
 methods that encode them to the bytes that go on the wire and decode
 them from those bytes. It presently generates code for C/C++, Rust and
 Python 3.</p>
-<p>The key use of XTCE here is to define data structures that programs
-written in different languages can exchange. The code generated for
+<p>The key use of XTCE here is to define the layout of data that programs
+written in different languages exchange; tcs-xtce defines the data
+structures that hold it in each language. The code generated for
 each language writes exactly the same bytes, and reads the bytes any of
 the others wrote. The packets are bit-packed: each field takes the bits
 its encoding gives, and nothing more, so they are much smaller than the
@@ -544,7 +545,7 @@ owns them goes away.</p>
 byte-identical output. The test suite checks this on every build.</p>
 <div class="section" id="exchanging-data-between-programs">
 <h2><a class="toc-backref" href="#toc-entry-3">Exchanging data between programs</a></h2>
-<p>An XTCE document defines data structures once, for every language. The
+<p>An XTCE document defines a data layout once, for every language. The
 packet codecs generated from it are interchangeable: a packet that the
 Rust code encodes, the C, C++ or Python code decodes to the same values,
 and encoding those values again gives the same bytes. The <tt class="docutils literal"><span class="pre">to-from</span></tt>
@@ -2128,8 +2129,9 @@ if bytes are left over</td>
 <tt class="docutils literal">tcsxtce.packet.PacketError</tt> (a Python <tt class="docutils literal">ValueError</tt>). In C and C++
 they are the code a function returns, plus the <tt class="docutils literal">xtce_pk_error</tt> it
 fills in: <tt class="docutils literal">code</tt>, the <tt class="docutils literal">field</tt> involved and, for <tt class="docutils literal">Mismatch</tt>, the
-criterion in <tt class="docutils literal">detail</tt>. Each error carries a <em>kind</em> that is the same in
-every language: <tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
+criterion in <tt class="docutils literal">detail</tt>, or for <tt class="docutils literal">Excluded</tt>, the include condition.
+Each error carries a <em>kind</em> that is the same in every language:
+<tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
 formats the message.</p>
 <table border="1" class="docutils">
@@ -2227,6 +2229,12 @@ derived from an included abstract one whose criteria hold, laid
 over one another, disagree: when encoding, in the bits they give
 where they overlap; when the run-time codec decodes, in the values
 of a parameter they both hold (<tt class="docutils literal">XTCE_PK_BAD_OVERLAY</tt>, 20, in C)</td>
+</tr>
+<tr><td><tt class="docutils literal">Excluded</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">excluded-value:runtime-error</span></tt>, the default,
+encoding is given a value for a field whose include condition
+doesn't hold, so its entry is left out of the packet and the value
+would be lost (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>; <tt class="docutils literal">XTCE_PK_EXCLUDED</tt>, 21, in C)</td>
 </tr>
 </tbody>
 </table>
@@ -3165,6 +3173,13 @@ precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
 64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
 nearest double, and encoding rounds to the nearest value of the
 format.</dd>
+<dt>Times</dt>
+<dd>A time written in a document, an <tt class="docutils literal">xs:duration</tt> for a relative time
+or an <tt class="docutils literal">xs:dateTime</tt> for an absolute one, is counted in seconds whose
+whole part is below 2<sup>63</sup> (about 292 billion years), from zero
+or from the time's epoch; a longer duration, or a date and time
+further from its epoch, is refused as unsupported, &quot;too large&quot;, naming
+the limit. XTCE sets no such limit.</dd>
 <dt>Strings and binary</dt>
 <dd>A string's size tag may be any size that fits in the string, but its
 value is at most 64 bits: in a larger tag, the bits above those 64
@@ -7100,6 +7115,35 @@ codec, as there is no value to give it before the packet is written.
 It is tcs-xtce's own reading.</p>
 </li>
 </ol>
+<ol class="arabic" start="97">
+<li><p id="reading-undefined-97"><strong>A value given for an entry left out</strong> (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>). When a
+packet or command is encoded, an entry whose <tt class="docutils literal">IncludeCondition</tt>
+doesn't hold is left out, and so is every entry inside it, such as
+those of a container it includes. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">excluded-value:runtime-error</span></tt>, the default, encoding fails with
+<tt class="docutils literal">Excluded</tt> (<tt class="docutils literal">XTCE_PK_EXCLUDED</tt> in C), naming the field and the
+condition, if a value is given for a field of such an entry: in the
+generated Rust and Python, a field that isn't <tt class="docutils literal">None</tt>; in the
+generated C, one whose <tt class="docutils literal">has_</tt> flag is set; in the run-time codec, a
+slot the program set, not one unpacking filled. Under
+<tt class="docutils literal"><span class="pre">excluded-value:ignore</span></tt> the value is dropped, and the packet is
+written without it. A size or count the packet works out, a value
+the packet fixes, and a checksum field are never a value given. With
+<tt class="docutils literal">flag</tt> 0 and <tt class="docutils literal">extra</tt> included only where <tt class="docutils literal">flag</tt> is 1, <tt class="docutils literal">extra</tt>
+given 0xAA makes encoding fail under one, and gives <tt class="docutils literal">flag</tt> and what
+follows it under the other. Both readings are tcs-xtce's own, applied
+alike in the generated Rust, C and Python and in the run-time codec.
+The choices of an <tt class="docutils literal">IndirectParameterRefEntry</tt> and the containers
+derived from an abstract one that a container includes aren't
+<tt class="docutils literal">IncludeCondition</tt> entries, and this doesn't apply to them.</p>
+<p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">excluded-value</span></tt> has no
+<tt class="docutils literal">reject</tt>, an exception the user approved to the rule that the most
+restrictive reading is the default: only a value a program gives
+relies on the point, never the document, and refusing it there would
+refuse every <tt class="docutils literal">IncludeCondition</tt>. The default refuses the value when
+it comes.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -9315,7 +9359,8 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.</p>
-<p>Every issue but <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has the resolution <tt class="docutils literal">reject</tt>, which
+<p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt> and <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has the
+resolution <tt class="docutils literal">reject</tt>, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -9323,10 +9368,10 @@ depends on data seen only at run time, <tt class="docutils literal">reject</tt> 
 that could make them differ. The table below gives what each issue's
 <tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
 and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.
-<tt class="docutils literal"><span class="pre">spline-outside</span></tt> has no <tt class="docutils literal">reject</tt>, and its default is
-<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved: only a value a packet
-holds or a program gives relies on it, never the document (see
-<a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
+<tt class="docutils literal"><span class="pre">excluded-value</span></tt> and <tt class="docutils literal"><span class="pre">spline-outside</span></tt> have no <tt class="docutils literal">reject</tt>, and their
+default is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved for each:
+only a value a packet holds or a program gives relies on them, never the
+document (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a> and <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -10511,6 +10556,19 @@ range keeps only the values no earlier one has, so a label's value,
 which encoding it writes, is its lowest value of its own. A
 <tt class="docutils literal">value</tt> given twice is still refused, and so is a label left
 with no values.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">excluded-value</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Encoding fails with <tt class="docutils literal">Excluded</tt> if a value is given for a field of
+an entry whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold, which is left out
+of the packet (<a class="reference external" href="xtce-issues.html#undefined-97">undefined 97</a>). There is no <tt class="docutils literal">reject</tt>, as only
+such a value relies on the point (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>).
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>Such a value is dropped, and the packet is written without it.
+Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">external-algorithms</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

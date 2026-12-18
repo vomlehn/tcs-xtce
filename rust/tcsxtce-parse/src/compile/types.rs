@@ -759,6 +759,10 @@ pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
     };
     let (elo, elim) = eng_limits(vt);
     let top = &elim - 1;
+    // The encoding's ends are at most 128 bits, far inside a double's
+    // range; to_f64 never fails, and an end that came out infinite would
+    // only fall back to the type's own range below, which holds every
+    // value.
     let ends: Vec<f64> = match cal {
         Calibrator::Poly(p) if p.invertible() => [&lo, &hi]
             .iter()
@@ -825,6 +829,9 @@ pub fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
 /// The largest `(slope * x + intercept) / unit` for x in `rng`, at least
 /// 0 and at most `cap`.
 pub fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
+    // The range's ends are of an integer of at most 128 bits, far inside a
+    // double's range, and to_f64 never fails; were one infinite, the
+    // answer would be `cap`, the most it may be, which is safe.
     let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
     let top = (b.slope * f(&rng.0)).max(b.slope * f(&rng.1)) + b.intercept
         - b.minus.as_ref().map_or(0.0, |m| m.low);
@@ -5970,6 +5977,10 @@ fn uncovered(range: (i64, i64), taken: &[(i64, i64)]) -> Vec<(i64, i64)> {
 ///
 /// The double.
 fn f64_at_least(v: &BigInt) -> f64 {
+    // Right for any integer: one past a double's range gives an infinity
+    // of its sign, which every finite double compares with as it does
+    // with the integer. to_f64 never fails. (Its one caller gives
+    // integers of 128 bits.)
     let f = v.to_f64().unwrap_or(f64::INFINITY);
     match BigInt::from_f64(f) {
         Some(b) if &b < v => f.next_up(),
@@ -5988,6 +5999,7 @@ fn f64_at_least(v: &BigInt) -> f64 {
 ///
 /// The double.
 fn f64_at_most(v: &BigInt) -> f64 {
+    // Right for any integer, as in f64_at_least.
     let f = v.to_f64().unwrap_or(f64::NEG_INFINITY);
     match BigInt::from_f64(f) {
         Some(b) if &b > v => f.next_down(),

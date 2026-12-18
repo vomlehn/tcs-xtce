@@ -578,6 +578,22 @@ int main(void) {
 	      back.has_fine_time && back.fine_time == 0.5);
 	untimed = timed;
 	untimed.sec_hdr_flag = false;
+	/* The time stamp given would be lost: refused, as --resolve-open
+	 * excluded-value:runtime-error, the default, asks (undefined 97). */
+	CHECK(strcmp(ENCODE(demo_Event, &untimed), "Excluded") == 0);
+	CHECK(err.code == XTCE_PK_EXCLUDED);
+	CHECK(err.field && strcmp(err.field, "CoarseTime") == 0);
+	CHECK(err.detail &&
+	      strcmp(err.detail, "/Demo/SecHdrFlag == true") == 0);
+	{
+		char msg[512];
+		xtce_pk_error_message(&err, msg, sizeof msg);
+		CHECK(strstr(msg, "excluded-value:ignore") != NULL);
+	}
+	untimed.has_coarse_time = false;
+	CHECK(strcmp(ENCODE(demo_Event, &untimed), "Excluded") == 0);
+	CHECK(err.field && strcmp(err.field, "FineTime") == 0);
+	untimed.has_fine_time = false;
 	CHECK(strcmp(ENCODE(demo_Event, &untimed), "Ok") == 0);
 	CHECK(len + 6 == full_len);
 	CHECK(demo_Event_decode(&back, buf, len, &err) == 0 &&
@@ -937,7 +953,11 @@ int main(void) {
 		g.gate_lo = 0;
 		g.gate_hi = 0;
 		CHECK(strcmp(ENCODE(demo_Gate, &g), "Ok") == 0 && len == 10);
+		/* Neither: GateSpan is left out, and a value given for it
+		 * refused (undefined 97). */
 		g.gate_lo = 3;
+		CHECK(strcmp(ENCODE(demo_Gate, &g), "Excluded") == 0);
+		g.has_gate_span = false;
 		CHECK(strcmp(ENCODE(demo_Gate, &g), "Ok") == 0 && len == 8);
 		CHECK(demo_Gate_decode(&g2, buf, len, &err) == 0 &&
 		      !g2.has_gate_span);

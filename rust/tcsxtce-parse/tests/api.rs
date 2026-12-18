@@ -1336,6 +1336,64 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     assert_eq!(back.get_raw(u), Some(Datum::Big(&raw)));
 }
 
+/// The XML of a mission whose packet P holds F, a float calibrated by
+/// halving on an 8-bit unsigned encoding, and then B, an 8-bit integer
+/// included only where F's raw value is 6.
+const RAW_COMPARED: &str = r#"
+    <ParameterTypeSet>
+      <FloatParameterType name="FT" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+          <PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>
+          </PolynomialCalibrator></DefaultCalibrator>
+        </IntegerDataEncoding></FloatParameterType>
+      <IntegerParameterType name="BT" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="F" parameterTypeRef="FT"/>
+      <Parameter name="B" parameterTypeRef="BT"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P">
+      <EntryList>
+        <ParameterRefEntry parameterRef="F"/>
+        <ParameterRefEntry parameterRef="B"><IncludeCondition>
+          <Comparison parameterRef="F" value="6"
+            useCalibratedValue="false"/>
+        </IncludeCondition></ParameterRefEntry>
+      </EntryList></SequenceContainer></ContainerSet>"#;
+
+#[test]
+fn a_raw_value_set_raw_is_compared_as_its_raw_value() {
+    // A comparison of F's raw value reads the raw value the program set,
+    // as it does the one encoding F's value gives.
+    let text = xtce::mission(RAW_COMPARED, "");
+    let r = Resolutions::parse(["calibrated-rounding:half-up"]).unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let f = m.entry(p, "F").unwrap();
+    let b = m.entry(p, "B").unwrap();
+    let mut store = m.store();
+    store.set(b, Datum::Int(9)).unwrap();
+    store.set_raw(f, Datum::Int(6)).unwrap();
+    assert_eq!(pack(&m, p, &store).unwrap(), [6, 9]);
+    // B, given, would be lost where it is left out: refused, as
+    // --resolve-open excluded-value:runtime-error asks (undefined 97).
+    store.set_raw(f, Datum::Int(5)).unwrap();
+    let e = pack(&m, p, &store).unwrap_err();
+    assert!(m.describe(&e).contains("excluded-value:ignore"), "{e:?}");
+    store.clear(b);
+    assert_eq!(pack(&m, p, &store).unwrap(), [5]);
+    store.set(b, Datum::Int(9)).unwrap();
+    store.set(f, Datum::Float(3.0)).unwrap();
+    assert_eq!(pack(&m, p, &store).unwrap(), [6, 9]);
+    // Unpacked, the raw value is compared too.
+    let mut scratch = m.scratch();
+    m.unpack(p, &[6, 9], &mut scratch).unwrap();
+    let mut back = m.store();
+    back.commit(&scratch).unwrap();
+    assert_eq!(back.get(b), Some(Datum::Int(9)));
+}
+
 /// The XML of a mission whose packet P holds U, an 8-bit unsigned
 /// integer calibrated by ten times its 8-bit raw value, and S, an 8-bit
 /// checksum that custom algorithm Peek works out, given U as its input
@@ -2030,6 +2088,13 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     store
         .set(m.entry(sl, "PacketLength").unwrap(), Datum::Int(6))
         .unwrap();
+    // The copy's values, set, would be lost: refused, as --resolve-open
+    // excluded-value:runtime-error, the default, asks (undefined 97).
+    let e = pack(&m, sl, &store).unwrap_err();
+    assert!(m.describe(&e).contains("excluded-value:ignore"), "{e:?}");
+    for n in ["LimitsContainer[1].Lo", "LimitsContainer[1].Hi"] {
+        store.clear(m.entry(sl, n).unwrap());
+    }
     assert_eq!(
         pack(&m, sl, &store).unwrap(),
         bytes("112ec003000612000700010002")
