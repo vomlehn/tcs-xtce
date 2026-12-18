@@ -798,6 +798,7 @@ class DynamicTest(unittest.TestCase):
         doc = (MISSION / "algorithm-output.xtce").read_bytes()
         m = Mission([doc],
                     resolve_open=["algorithm-output:typed",
+                                  "algorithm-output-value:raw",
                                   "calibrated-rounding:half-away",
                                   "valid-range:runtime-error"])
         p = m.container(m.top, "/Sat/P")
@@ -827,6 +828,7 @@ class DynamicTest(unittest.TestCase):
                                ("toward-zero", (47, 50))]:
             m = Mission([doc],
                         resolve_open=["algorithm-output:typed",
+                                      "algorithm-output-value:raw",
                                       "calibrated-rounding:" + rounding,
                                       "valid-range:runtime-error"])
             p = m.container(m.top, "/Sat/P")

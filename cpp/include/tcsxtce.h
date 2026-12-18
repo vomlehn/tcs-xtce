@@ -3726,7 +3726,9 @@ typedef struct xtce_pk_output {
 	const char* label;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it. */
+	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * when the calibrator it goes through under --resolve-open
+	 * algorithm-output-value:raw gives no value. */
 	int error;
 } xtce_pk_output;
 
@@ -3793,6 +3795,14 @@ void xtce_pk_output_enum(xtce_pk_output* o, int mode,
  *
  * @param o  The output. */
 void xtce_pk_output_bool(xtce_pk_output* o);
+
+/** Makes an output whose double the calibrator it goes through under
+ * --resolve-open algorithm-output-value:raw (undefined 100) gave no value
+ * for one that failed: `error` XTCE_PK_CALIBRATION and `present` false.
+ *
+ * @param o     The output.
+ * @param form  What it would have been, an XTCE_PK_OUTPUT_*. */
+void xtce_pk_output_uncalibrated(xtce_pk_output* o, int form);
 
 /* Outputs the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -15734,7 +15744,9 @@ typedef struct xtce_dyn_output {
 	size_t label_len;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it. */
+	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * when the calibrator it goes through under --resolve-open
+	 * algorithm-output-value:raw gives no value. */
 	int error;
 } xtce_dyn_output;
 

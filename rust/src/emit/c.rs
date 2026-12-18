@@ -2179,8 +2179,13 @@ impl<'m> CEmitter<'m> {
     fn declare_consts(&mut self) {
         let p = self.cx.p;
         let mut strings: Vec<(String, Arc<VType>)> = Vec::new();
-        let mut cals: Vec<(String, &Calibrator, Arc<VType>)> = Vec::new();
+        // Each table's name, calibrator, and the type or value it is of.
+        let mut cals: Vec<(String, &Calibrator, String)> = Vec::new();
         let vts = self.vtypes.clone();
+        // Each calibrator, and the type or value it is of: the types', and
+        // those algorithms' outputs go through under --resolve-open
+        // algorithm-output-value:raw (undefined 100).
+        let mut found: Vec<(&Calibrator, String)> = Vec::new();
         for vt in &vts {
             if let Encoding::String(_) = &vt.enc {
                 let name =
@@ -2189,25 +2194,35 @@ impl<'m> CEmitter<'m> {
                 strings.push((name, vt.clone()));
             }
             for cal in leaf_calibrators(vt.calibrator.as_ref()) {
-                if self.tables.iter().any(|t| t.addr == addr(cal)) {
-                    continue;
-                }
-                let name =
-                    format!("{p}k{}", self.strings.len() + self.tables.len());
-                self.tables.push(Table {
-                    addr: addr(cal),
-                    name: name.clone(),
-                    count: 0,
-                    orders: None,
-                });
-                cals.push((name, cal, vt.clone()));
+                found.push((cal, vt.key.clone()));
             }
+        }
+        let recs = self.cx.recs;
+        let nodes = self.cx.m.nodes.iter().map(|n| n.get(recs));
+        for alg in nodes.flat_map(|n| n.algorithms.iter()) {
+            for cal in leaf_calibrators(alg.cal.as_ref()) {
+                found.push((cal, alg.key.clone()));
+            }
+        }
+        for (cal, key) in found {
+            if self.tables.iter().any(|t| t.addr == addr(cal)) {
+                continue;
+            }
+            let name =
+                format!("{p}k{}", self.strings.len() + self.tables.len());
+            self.tables.push(Table {
+                addr: addr(cal),
+                name: name.clone(),
+                count: 0,
+                orders: None,
+            });
+            cals.push((name, cal, key));
         }
         if strings.is_empty() && cals.is_empty() {
             return;
         }
         self.blank();
-        for (name, cal, vt) in &cals {
+        for (name, cal, key) in &cals {
             let k = self
                 .tables
                 .iter()
@@ -2227,7 +2242,7 @@ impl<'m> CEmitter<'m> {
                              /* {} */",
                             poly.terms.len(),
                             terms.join(", "),
-                            vt.key
+                            key
                         ),
                         0,
                     );
@@ -2245,7 +2260,7 @@ impl<'m> CEmitter<'m> {
                              /* {} */",
                             s.points.len(),
                             pts.join(", "),
-                            vt.key
+                            key
                         ),
                         0,
                     );
@@ -6854,15 +6869,16 @@ impl<'m> CEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `alg` - The algorithm's output.
-    /// * `i`   - Its place in `out`.
-    fn derive(&mut self, alg: &Algorithm, i: usize) {
+    /// * `alg`   - The algorithm's output.
+    /// * `i`     - Its place in `out`.
+    /// * `depth` - The indentation level.
+    fn derive(&mut self, alg: &Algorithm, i: usize, depth: usize) {
         let mode = |r: &tcsxtce_parse::packet::Rounding| {
             rounding_name(Rounding::of(*r))
         };
         match &alg.form {
             OutForm::Double => {
-                self.line(&format!("xtce_pk_output_float(&out[{i}]);"), 1)
+                self.line(&format!("xtce_pk_output_float(&out[{i}]);"), depth)
             }
             OutForm::Int { lo, hi, rounding } => self.line(
                 &format!(
@@ -6871,11 +6887,11 @@ impl<'m> CEmitter<'m> {
                     flt(*hi),
                     mode(rounding)
                 ),
-                1,
+                depth,
             ),
             OutForm::Enum { labels, rounding } => {
-                self.line("{", 1);
-                self.line("static const xtce_pk_label labels[] = {", 2);
+                self.line("{", depth);
+                self.line("static const xtce_pk_label labels[] = {", depth + 1);
                 for l in labels {
                     self.line(
                         &format!(
@@ -6884,28 +6900,105 @@ impl<'m> CEmitter<'m> {
                             islit(l.max_value),
                             cs(&l.label)
                         ),
-                        3,
+                        depth + 2,
                     );
                 }
                 if labels.is_empty() {
                     // C has no empty array: a label that holds no value.
-                    self.line("{1, 0, NULL},", 3);
+                    self.line("{1, 0, NULL},", depth + 2);
                 }
-                self.line("};", 2);
+                self.line("};", depth + 1);
                 self.line(
                     &format!(
                         "xtce_pk_output_enum(&out[{i}], {}, labels, {});",
                         mode(rounding),
                         labels.len().max(1)
                     ),
-                    2,
+                    depth + 1,
                 );
-                self.line("}", 1);
+                self.line("}", depth);
             }
             OutForm::Bool => {
-                self.line(&format!("xtce_pk_output_bool(&out[{i}]);"), 1)
+                self.line(&format!("xtce_pk_output_bool(&out[{i}]);"), depth)
             }
         }
+    }
+
+    /// Writes the function calibrating the double an algorithm gave,
+    /// under `--resolve-open algorithm-output-value:raw` (undefined 100),
+    /// which takes it as its output parameter's raw value: `<t>_output<i>`,
+    /// which sets `*y` to the engineering value of `x`, and returns 0, or
+    /// the XTCE_PK_* code of why the calibrator gives none.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`     - The packet's C type.
+    /// * `i`     - The output's place in `out`.
+    /// * `alg`   - The algorithm's output.
+    /// * `cal`   - Its output parameter type's calibrator, bound.
+    /// * `place` - Gives the Acc of a Local the calibrator uses.
+    fn output_cal(
+        &mut self,
+        t: &str,
+        i: usize,
+        alg: &Algorithm,
+        cal: &Calibrator,
+        place: Place<'_>,
+    ) {
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_output{i}(const {t}* p, double x, \
+                 double* y) {{"
+            ),
+            0,
+        );
+        self.line("xtce_pk_error e_ = XTCE_PK_ZERO;", 1);
+        self.line("xtce_pk_error* err = &e_;", 1);
+        self.line("(void)p;", 1);
+        self.line("(void)err;", 1);
+        let f = cs(&alg.name);
+        self.apply_cal(Some(cal), "x", "*y", &f, 1, place, "err");
+        self.line("return 0;", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the statements that make the double an algorithm gave, in
+    /// an output whose `present` and `value` are set, what the output
+    /// becomes: through `<t>_output<i>` first where it is calibrated
+    /// under `--resolve-open algorithm-output-value:raw`, and then as
+    /// [`CEmitter::derive`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`   - The packet's C type.
+    /// * `alg` - The algorithm's output.
+    /// * `i`   - Its place in `out`.
+    fn derive_output(&mut self, t: &str, alg: &Algorithm, i: usize) {
+        if alg.cal.is_none() {
+            self.derive(alg, i, 1);
+            return;
+        }
+        self.line(&format!("if (out[{i}].present &&"), 1);
+        self.line(
+            &format!(
+                "{t}_output{i}(p, out[{i}].value, &out[{i}].value) != 0) {{"
+            ),
+            3,
+        );
+        let form = match alg.form {
+            OutForm::Double => "XTCE_PK_OUTPUT_FLOAT",
+            OutForm::Int { .. } => "XTCE_PK_OUTPUT_INT",
+            OutForm::Enum { .. } => "XTCE_PK_OUTPUT_ENUM",
+            OutForm::Bool => "XTCE_PK_OUTPUT_BOOL",
+        };
+        self.line(
+            &format!("xtce_pk_output_uncalibrated(&out[{i}], {form});"),
+            2,
+        );
+        self.line("} else {", 1);
+        self.derive(alg, i, 2);
+        self.line("}", 1);
     }
 
     /// Writes the definitions of a packet's _algorithms, _alarms and
@@ -6920,6 +7013,11 @@ impl<'m> CEmitter<'m> {
         let recs = cx.recs;
         let names = field_accs(cx, n);
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
+        for (i, alg) in n.algorithms.iter().enumerate() {
+            if let Some(cal) = &alg.cal {
+                self.output_cal(t, i, alg, cal, &place);
+            }
+        }
         self.blank();
         self.line(
             &format!(
@@ -6951,7 +7049,7 @@ impl<'m> CEmitter<'m> {
                     2,
                 );
                 self.line("}", 1);
-                self.derive(alg, i);
+                self.derive_output(t, alg, i);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
@@ -6977,7 +7075,7 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             }
-            self.derive(alg, i);
+            self.derive_output(t, alg, i);
         }
         self.line(&format!("return {};", n.algorithms.len()), 1);
         self.line("}", 0);

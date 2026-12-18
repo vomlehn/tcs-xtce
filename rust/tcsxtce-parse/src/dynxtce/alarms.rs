@@ -769,6 +769,16 @@ pub(crate) fn outputs(
             (None, Some(e)) => interp::math(e, 0.0, vals).ok(),
             (None, None) => None,
         };
-        f(&alg.name, derive(&alg.form, v));
+        let d = match &alg.cal {
+            // Under algorithm-output-value:raw (undefined 100), the double
+            // is the raw value, which the calibrator makes the output's.
+            Some(cal) => pk::derive_calibrated(
+                v,
+                |x| interp::apply(Some(cal), x, vals),
+                |y| derive(&alg.form, y),
+            ),
+            None => derive(&alg.form, v),
+        };
+        f(&alg.name, d);
     }
 }

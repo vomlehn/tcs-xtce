@@ -3897,11 +3897,16 @@ pub struct Algorithm {
     pub index: i64,
     /// What its output becomes of the double the algorithm gives.
     pub form: OutForm,
+    /// The calibrator the double goes through before `form` makes it the
+    /// output, bound to the packet's values: its output parameter type's,
+    /// under `--resolve-open algorithm-output-value:raw`, which takes the
+    /// double as the raw value (undefined 100); `None` otherwise.
+    pub cal: Option<Calibrator>,
 }
 value_record!(
     Algorithm,
     "Algorithm",
-    [key, name, expr, hook, inputs, index, form]
+    [key, name, expr, hook, inputs, index, form, cal]
 );
 
 // --- commanding data ------------------------------------------------------
