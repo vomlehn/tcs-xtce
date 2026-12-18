@@ -234,6 +234,28 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(self.kind(dataclasses.replace(p, raw_flag_one=None)),
                          "Missing")
 
+    def test_indirect_entry_not_chosen(self):
+        # DwellSel chooses DwellTemp, which is written; a value given for
+        # DwellVolt, which it didn't choose, would be lost, which
+        # --resolve-open excluded-value:runtime-error, the default,
+        # refuses (undefined 97).
+        d = demo.Dwell(dwell_sel=demo.DwellSelType.DWELL_TEMP, dwell_temp=-5,
+                       dwell_alias_sel=demo.DwellAliasSelType.V1, dwell_volt2=3,
+                       dwell_end=9)
+        back = demo.Dwell.decode(d.to_bytes())
+        self.assertEqual((back.dwell_temp, back.dwell_volt2), (-5, 3))
+        with self.assertRaises(PacketError) as cm:
+            dataclasses.replace(d, dwell_volt=7).to_bytes()
+        self.assertEqual(cm.exception.kind, "Excluded")
+        self.assertEqual(cm.exception.what,
+                         ("DwellVolt",
+                          "/Demo/DwellSel == DwellTemp chose parameter "
+                          "/Demo/DwellTemp for the IndirectParameterRefEntry "
+                          "that could hold it"))
+        self.assertIn("excluded-value:ignore", str(cm.exception))
+        self.assertEqual(self.kind(dataclasses.replace(d, dwell_temp2=1)),
+                         "Excluded")
+
     def test_include_condition(self):
         ev = demo.Event(sec_hdr_flag=True, data_=bytes(4), coarse_time=1.6e9,
                         fine_time=0.5)
@@ -247,7 +269,9 @@ class PacketTests(unittest.TestCase):
             untimed.to_bytes()
         self.assertEqual(cm.exception.kind, "Excluded")
         self.assertEqual(cm.exception.what,
-                         ("CoarseTime", "/Demo/SecHdrFlag == true"))
+                         ("CoarseTime",
+                          "its include condition /Demo/SecHdrFlag == true "
+                          "doesn't hold"))
         self.assertIn("excluded-value:ignore", str(cm.exception))
         untimed = dataclasses.replace(untimed, coarse_time=None)
         self.assertEqual(self.kind(untimed), "Excluded")

@@ -3516,8 +3516,105 @@ pub struct Cond {
     pub group: i64,
     /// How its group's alternatives are taken.
     pub choice: Choice,
+    /// What it stands for, for an error about a value it leaves out.
+    pub alt: Alt,
 }
-value_record!(Cond, "Cond", [criteria, items, group, choice]);
+value_record!(Cond, "Cond", [criteria, items, group, choice, alt]);
+
+/// What a Cond stands for, for an error about a value given for an entry
+/// it leaves out when encoding (`--resolve-open excluded-value`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Alt {
+    /// An entry's IncludeCondition (undefined 97).
+    #[default]
+    Entry,
+    /// One of the parameters an IndirectParameterRefEntry can hold.
+    Parameter {
+        /// The qualified name of the value that chooses it.
+        selector: String,
+        /// The parameter's qualified name.
+        parameter: String,
+    },
+    /// One of the containers derived from an abstract container that
+    /// another includes.
+    Container {
+        /// The abstract container's qualified name.
+        base: String,
+        /// The derived container's qualified name.
+        container: String,
+    },
+}
+
+impl ToTree for Alt {
+    fn tree(&self, _cx: &mut Cx<'_>) -> Tree {
+        Tree::Str(match self {
+            Alt::Entry => "entry".into(),
+            Alt::Parameter { parameter, .. } => {
+                format!("parameter {parameter}")
+            }
+            Alt::Container { container, .. } => {
+                format!("container {container}")
+            }
+        })
+    }
+}
+
+impl Cond {
+    /// Says why a value given is left out of the packet, for an error
+    /// about it, whose message puts it after `as`: for an entry's include
+    /// condition, a value inside it when the condition doesn't hold; for
+    /// an alternative of a group, a value of the others when this one is
+    /// the first taken.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The reason, which names what was chosen and by what criteria.
+    pub fn chosen_reason(&self, recs: &Records) -> String {
+        let crit = and_text(&self.criteria, recs);
+        match &self.alt {
+            Alt::Entry => format!("its include condition {crit} doesn't hold"),
+            Alt::Parameter { parameter, .. } => format!(
+                "{crit} chose parameter {parameter} for the \
+                 IndirectParameterRefEntry that could hold it"
+            ),
+            Alt::Container { base, container } if crit.is_empty() => format!(
+                "container {container}, derived from abstract container \
+                 {base}, was chosen instead of the one holding it, having no \
+                 restriction criteria"
+            ),
+            Alt::Container { base, container } => format!(
+                "container {container}, derived from abstract container \
+                 {base}, was chosen instead of the one holding it, as its \
+                 restriction criteria {crit} hold"
+            ),
+        }
+    }
+
+    /// Says why a value given for an entry of a group of alternatives is
+    /// left out of the packet when none of them is taken, as
+    /// [`Cond::chosen_reason`] does when one is.
+    ///
+    /// # Returns
+    ///
+    /// The reason, or `None` for a Cond of no such group.
+    pub fn none_reason(&self) -> Option<String> {
+        match &self.alt {
+            Alt::Entry => None,
+            Alt::Parameter { selector, .. } => Some(format!(
+                "{selector} chose none of the parameters of the \
+                 IndirectParameterRefEntry that could hold it"
+            )),
+            Alt::Container { base, .. } => Some(format!(
+                "no container derived from abstract container {base} was \
+                 chosen, as the restriction criteria of none of them hold"
+            )),
+        }
+    }
+}
 
 /// How the alternatives of a group of Conds are taken.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
