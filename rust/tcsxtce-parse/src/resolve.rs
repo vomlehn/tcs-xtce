@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 183] = [
+pub const ISSUES: [Issue; 184] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -204,6 +204,18 @@ pub const ISSUES: [Issue; 183] = [
         "array-order",
         &["reject", "row-major", "column-major"],
         &["row-major"],
+    ),
+    // A base meta-command's argument whose initialValue, its own or its
+    // type's, differs from the value a derived meta-command's
+    // ArgumentAssignment gives it (undefined 37): refused, or the
+    // assignment fixing the value, the initialValue only a starting value.
+    // tcs-xtce 0's generated code read it as assignment-wins, but its
+    // run-time codec refused to pack such a command until the program set
+    // the assigned value, which the pin tcsxtce-0 still does.
+    was(
+        "assignment-initial",
+        &["reject", "assignment-wins"],
+        &["assignment-wins"],
     ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
@@ -2028,7 +2040,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 88] = [
+    const OLD_DEFAULTS: [(&str, &str); 89] = [
         ("absent-compare", "absent-lowest"),
         ("absent-initial", "absent"),
         ("alarm-bounds", "bound-in-alarm"),
@@ -2044,6 +2056,7 @@ mod tests {
         ("argument-calibrated", "as-parameter"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
+        ("assignment-initial", "assignment-wins"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
         ("bcd-size", "nibbles"),

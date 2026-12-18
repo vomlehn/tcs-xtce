@@ -419,6 +419,92 @@ fn unvalued(vt: &VType, initial: Option<&Lit>) -> bool {
     }
 }
 
+/// Gives the value a part of a parameter or argument starts with: its
+/// initialValue, else its type's, followed down a path of members and
+/// elements.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `initial` - The value it starts with, if any.
+/// * `path`    - The members and elements to follow.
+///
+/// # Returns
+///
+/// The value there, or `None` where it starts with none, or where an
+/// element's place another value gives.
+fn start_at(
+    vt: &VType,
+    initial: Option<&Lit>,
+    path: &[PathStep],
+) -> Option<Lit> {
+    let here = initial.cloned().or_else(|| super::fit::starting(vt))?;
+    let Some((step, rest)) = path.split_first() else {
+        return Some(here);
+    };
+    match (step, &vt.enc, &here) {
+        (PathStep::Field(f), Encoding::Aggregate(e), Lit::Aggregate(v)) => {
+            let i = e
+                .members
+                .iter()
+                .position(|m| m.ident == *f || m.name == *f)?;
+            let m = &e.members[i];
+            let mi = v.get(i).cloned().flatten().or_else(|| m.initial.clone());
+            start_at(&m.vtype, mi.as_ref(), rest)
+        }
+        (PathStep::Index(x), Encoding::Array(e), Lit::Array(v))
+            if x.stride == 0 =>
+        {
+            let at = usize::try_from(x.i).ok()?;
+            start_at(&e.elem, v.get(at), rest)
+        }
+        _ => None,
+    }
+}
+
+/// Says whether two literals are the same value, an integer and a float
+/// being compared as numbers.
+///
+/// # Arguments
+///
+/// * `a` - One.
+/// * `b` - The other.
+///
+/// # Returns
+///
+/// Whether they are.
+fn same_lit(a: &Lit, b: &Lit) -> bool {
+    use num_traits::ToPrimitive;
+    match (a, b) {
+        (Lit::Int(i), Lit::Float(f)) | (Lit::Float(f), Lit::Int(i)) => {
+            i.to_f64() == Some(*f)
+        }
+        _ => a == b,
+    }
+}
+
+/// Writes a literal briefly, for an error message.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// A number, boolean or string as XTCE writes it, or a word saying what
+/// it is for a value of several parts.
+fn brief_lit(v: &Lit) -> String {
+    match v {
+        Lit::Int(i) => i.to_string(),
+        Lit::Float(f) => f.to_string(),
+        Lit::Bool(b) => b.to_string(),
+        Lit::Str(s) => format!("\"{s}\""),
+        Lit::Bytes(b) => b.iter().map(|x| format!("{x:02x}")).collect(),
+        Lit::Array(_) => "an array".into(),
+        Lit::Aggregate(_) => "an aggregate".into(),
+    }
+}
+
 /// Finds the values of a packet that encoding computes: each one, with
 /// the value whose size or count it gives and that DynSize.
 ///
@@ -901,6 +987,11 @@ impl<'a> Compiler<'a> {
                 self.reject_unvalued(&n);
             }
         }
+        if self.resolve.is("assignment-initial", "reject") {
+            for n in self.order.clone() {
+                self.reject_assignment_initial(&n);
+            }
+        }
         if self.resolve.is("absent-initial", "reject") {
             for n in self.order.clone() {
                 self.reject_absent_initial(&n);
@@ -1309,6 +1400,60 @@ impl<'a> Compiler<'a> {
                  whether it is then sent as zero or the command can't be \
                  sent (undefined 37)",
                 lc.get(&self.recs).key
+            ),
+        ) else {
+            return;
+        };
+        self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Rejects, as `--resolve-open assignment-initial:reject` asks, a
+    /// meta-command whose BaseMetaCommand's ArgumentAssignment gives an
+    /// argument a value other than the one the argument starts with, its
+    /// own initialValue or its type's (undefined 37): the readings differ
+    /// there, the codec refusing to send the initialValue against the
+    /// assignment, or the assignment fixing the value. The meta-command
+    /// fails, and so does each one derived from it; one whose
+    /// assignment agrees with the initialValue is left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node; one that isn't a meta-command, has no
+    ///         assignments or is already refused is left alone.
+    fn reject_assignment_initial(&mut self, n: &Shared<Node>) {
+        let nb = n.get(&self.recs);
+        if nb.kind != "tc" || nb.error.is_some() {
+            return;
+        }
+        let Some(a) = self.node_assign.get(&n.index()) else {
+            return;
+        };
+        // Each assignment once, by the criterion it makes.
+        let found = a.assigned.iter().find_map(|(akey, _, _)| {
+            let t = a.gate.get(akey).or_else(|| a.own.get(akey))?;
+            let Term::Criterion(c) = t else {
+                return None;
+            };
+            let c = c.get(&self.recs);
+            let want = c.value.as_ref()?;
+            let l = c.local.get(&self.recs);
+            let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
+            (!same_lit(&start, want))
+                .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
+        });
+        let Some((akey, start, text)) = found else {
+            return;
+        };
+        let key = nb.key.clone();
+        let Err(e) = crate::resolve::rejected::<()>(
+            "assignment-initial",
+            &format!("meta-command {key}"),
+            &format!(
+                "argument {akey} starts with its initialValue, {start}, \
+                 but meta-command {key}'s ArgumentAssignment gives it \
+                 another value ({text}), and XTCE doesn't say whether the \
+                 assignment fixes the value, the initialValue being only \
+                 where it starts, or the two disagree (undefined 37)"
             ),
         ) else {
             return;

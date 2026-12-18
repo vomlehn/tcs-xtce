@@ -1323,6 +1323,9 @@ pub struct Store {
     /// packet works out, such as a count, is checked against what it
     /// works out only then.
     program_set: Vec<bool>,
+    /// Whether each slot holds the initialValue a new store gives it,
+    /// nothing having set, unpacked or cleared it since.
+    from_initial: Vec<bool>,
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
@@ -2320,6 +2323,7 @@ impl Store {
                 self.raws.absent(i as i64);
                 self.raw_set[i] = false;
                 self.program_set[i] = true;
+                self.from_initial[i] = false;
                 Ok(())
             }
             Err(e) => {
@@ -2393,6 +2397,7 @@ impl Store {
         self.values.absent(i as i64);
         self.raw_set[i] = true;
         self.program_set[i] = true;
+        self.from_initial[i] = false;
         Ok(())
     }
 
@@ -2448,6 +2453,7 @@ impl Store {
             self.raws.absent(slot.index as i64);
             self.raw_set[slot.index] = false;
             self.program_set[slot.index] = false;
+            self.from_initial[slot.index] = false;
         }
     }
 
@@ -2481,6 +2487,7 @@ impl Store {
             }
             self.raw_set[i] = false;
             self.program_set[i] = false;
+            self.from_initial[i] = false;
         }
         for &w in &scratch.touched_wholes {
             let id = w as i64;
@@ -2516,6 +2523,7 @@ impl Mission {
             raws: Values::like(&self.slot_raw_templates),
             raw_set: vec![false; self.slots.len()],
             program_set: vec![false; self.slots.len()],
+            from_initial: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
@@ -2536,6 +2544,7 @@ impl Mission {
             store
                 .set(slot, d)
                 .expect("an initialValue the parser checked");
+            store.from_initial[index] = true;
         }
         // Under argument-no-value:zero, an argument with no initialValue
         // starts with its storage's zero, or empty, as the generated code
@@ -2988,10 +2997,12 @@ impl Mission {
         // The values each node fixes, with the criterion that fixes each,
         // to check against one the program sets.
         let mut fixed_checks = Vec::with_capacity(self.nodes.len());
+        let mut fixed_by_assignment = Vec::with_capacity(self.nodes.len());
         for n in &self.nodes {
             let nb = n.node.get(recs);
             // Each fixing criterion, with the container it is of.
-            let mut whose: Vec<(&str, &crate::model::Criterion)> = Vec::new();
+            let mut whose: Vec<(&str, &Shared<crate::model::Criterion>)> =
+                Vec::new();
             let chain = n.node.chain(recs);
             for (m, own) in
                 chain.iter().map(|m| (m, false)).chain([(&n.node, true)])
@@ -3000,7 +3011,7 @@ impl Mission {
                 let terms = if own { &nb.own_criteria } else { &mb.criteria };
                 for t in terms {
                     if let crate::model::Term::Criterion(c) = t {
-                        whose.push((mb.key.as_str(), c.get(recs)));
+                        whose.push((mb.key.as_str(), c));
                     }
                 }
             }
@@ -3009,7 +3020,7 @@ impl Mission {
                 if let crate::model::Item::Require(r) = it {
                     for t in r.criteria.iter().filter(|_| r.fixes) {
                         if let crate::model::Term::Criterion(c) = t {
-                            whose.push((r.container.as_str(), c.get(recs)));
+                            whose.push((r.container.as_str(), c));
                         }
                     }
                 }
@@ -3021,6 +3032,7 @@ impl Mission {
                 .filter_map(|(_, f)| self.slot_run(f.get(recs)))
                 .collect();
             let mut checks = Vec::new();
+            let mut by_assignment = Vec::new();
             for (l, lit) in &nb.fixed.0 {
                 let Some((slot, 1)) = self.slot_run(l.get(recs)) else {
                     continue;
@@ -3028,20 +3040,25 @@ impl Mission {
                 if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
                     continue;
                 }
-                let Some((container, c)) =
-                    whose.iter().find(|(_, c)| c.local.same(l))
+                let Some((container, cs)) =
+                    whose.iter().find(|(_, c)| c.get(recs).local.same(l))
                 else {
                     continue;
                 };
+                let c = cs.get(recs);
                 self.plan.register(container);
                 let id = self.plan.register_mismatch(container, &c.text);
                 let mut v = self.slot_templates[slot].clone();
                 interp::lit_assign(&mut v, &self.slot_types[slot], lit);
                 checks.push((slot, v, id));
+                by_assignment
+                    .push(self.assignment_criteria.contains(&cs.index()));
             }
             fixed_checks.push(checks);
+            fixed_by_assignment.push(by_assignment);
         }
         self.fixed_checks = fixed_checks;
+        self.fixed_by_assignment = fixed_by_assignment;
         // The packet lengths and checksums of each node.
         self.computed_slots = self
             .nodes
@@ -3610,8 +3627,15 @@ impl Mission {
         store: &Store,
         vals: &dyn Look,
     ) -> Result<(), RunError> {
-        for (slot, want, criterion) in &self.fixed_checks[node] {
+        let checks = self.fixed_checks[node].iter();
+        for (k, (slot, want, criterion)) in checks.enumerate() {
             if !store.program_set[*slot] {
+                continue;
+            }
+            // Under assignment-initial:assignment-wins, an assignment
+            // fixes the value, and an initialValue is only where the slot
+            // starts.
+            if store.from_initial[*slot] && self.fixed_by_assignment[node][k] {
                 continue;
             }
             let i = *slot as i64;

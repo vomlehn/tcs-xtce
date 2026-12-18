@@ -1132,6 +1132,16 @@ pub struct Mission {
     /// and the number of the criterion that fixes it, as
     /// `Mission::check_fixed` checks them.
     fixed_checks: Vec<Vec<(usize, interp::Val, u32)>>,
+    /// The places among the model's criteria of those an
+    /// ArgumentAssignment makes, under `--resolve-open
+    /// assignment-initial:assignment-wins` but not its pin `tcsxtce-0`
+    /// (undefined 37): a value such a criterion fixes that the slot holds
+    /// only as its initialValue isn't checked against it, the assignment
+    /// fixing the value. Empty otherwise.
+    assignment_criteria: std::collections::HashSet<usize>,
+    /// Whether each of a node's `fixed_checks` is made by one of
+    /// `assignment_criteria`, by the node's place and in the same order.
+    fixed_by_assignment: Vec<Vec<bool>>,
     /// The packet lengths and checksums of each node, by its place: each
     /// one's slot and its Local's number.
     computed_slots: Vec<Vec<(usize, i64)>>,
@@ -2199,6 +2209,23 @@ impl Mission {
         } else {
             Vec::new()
         };
+        // The pin tcsxtce-0 reads the issue as assignment-wins, but tcs-xtce
+        // 0's run-time codec refused to pack an initialValue against an
+        // assignment, which the pin still does.
+        let wins = c.resolve.is("assignment-initial", "assignment-wins")
+            && c.resolve.pinned("assignment-initial").is_none();
+        let assignment_criteria = if wins {
+            c.node_assign
+                .values()
+                .flat_map(|a| a.gate.values().chain(a.own.values()))
+                .filter_map(|t| match t {
+                    crate::model::Term::Criterion(c) => Some(c.index()),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            std::collections::HashSet::new()
+        };
         let slot_raw_types: Vec<Arc<VType>> = slot_types
             .iter()
             .map(|t| Arc::new(interp::raw_type(t)))
@@ -2318,6 +2345,8 @@ impl Mission {
             required: std::collections::HashMap::new(),
             required_wide: std::collections::HashMap::new(),
             fixed_checks: Vec::new(),
+            assignment_criteria,
+            fixed_by_assignment: Vec::new(),
             computed_slots: Vec::new(),
             hooks,
             most_outputs,
