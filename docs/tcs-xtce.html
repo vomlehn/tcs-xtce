@@ -8124,7 +8124,9 @@ reading, a boolean's engineering value is true for raw 1 and false
 for raw 0, in every language. Under <tt class="docutils literal"><span class="pre">boolean-value:string</span></tt> it is
 the text of <tt class="docutils literal">oneStringValue</tt> for 1 and of <tt class="docutils literal">zeroStringValue</tt> for
 0, both ways: the run-time codec's slots give and take that text, and
-refuse any other text, or <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. Criteria, alarms
+refuse a boolean value, true or false, and any text that is neither
+string; text is compared with the strings only, so the text
+<tt class="docutils literal">true</tt> is taken where <tt class="docutils literal">oneStringValue</tt> is <tt class="docutils literal">true</tt>. Criteria, alarms
 and algorithms read the value as before, and the documents' boolean
 values are written as <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a> says. The generated
 code doesn't hold the text yet, and generating code for a mission

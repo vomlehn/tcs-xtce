@@ -7999,7 +7999,9 @@ Types and encodings
     for raw 0, in every language. Under ``boolean-value:string`` it is
     the text of ``oneStringValue`` for 1 and of ``zeroStringValue`` for
     0, both ways: the run-time codec's slots give and take that text, and
-    refuse any other text, or ``true`` or ``false``. Criteria, alarms
+    refuse a boolean value, true or false, and any text that is neither
+    string; text is compared with the strings only, so the text
+    ``true`` is taken where ``oneStringValue`` is ``true``. Criteria, alarms
     and algorithms read the value as before, and the documents' boolean
     values are written as `reading-ambiguous-8`_ says. The generated
     code doesn't hold the text yet, and generating code for a mission
