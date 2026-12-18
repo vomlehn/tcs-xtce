@@ -196,6 +196,31 @@ $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/repeat-encode.xtce, generated with
+# --resolve-open repeat-encode:each-copy and repeat-encode:same-value
+# (ambiguous 25): REP_EACH and REP_SAME choose the header.
+REP_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+REP_SRC  := tests/repeat_encode_test.c
+REP_H    := tests/mission/repeat_encode
+
+$(BUILD)/repeat_each_test: $(REP_SRC) $(REP_H)_each.h $(REP_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DREP_EACH $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/repeat_each_test_cxx: $(REP_SRC) $(REP_H)_each.h $(REP_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DREP_EACH \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/repeat_same_test: $(REP_SRC) $(REP_H)_same.h $(REP_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DREP_SAME $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/repeat_same_test_cxx: $(REP_SRC) $(REP_H)_same.h $(REP_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DREP_SAME \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 # The codecs of tests/mission/algorithm-output-value.xtce, generated three
 # ways (undefined 100): AOV_TYPED_RAW, AOV_DOUBLE_RAW and AOV_DOUBLE_ENG
 # choose the header.
@@ -272,6 +297,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
+      $(BUILD)/repeat_each_test $(BUILD)/repeat_each_test_cxx \
+      $(BUILD)/repeat_same_test $(BUILD)/repeat_same_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
@@ -290,6 +317,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/check_span_test_cxx
 	$(BUILD)/type_width_test
 	$(BUILD)/type_width_test_cxx
+	$(BUILD)/repeat_each_test
+	$(BUILD)/repeat_each_test_cxx
+	$(BUILD)/repeat_same_test
+	$(BUILD)/repeat_same_test_cxx
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
 	$(BUILD)/aov_typed_raw_test

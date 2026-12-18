@@ -1431,7 +1431,7 @@ impl<'a> Compiler<'a> {
         segs.counts.insert(r.clone(), k0 + 1);
         let k = e.order().unwrap_or(k0);
         let lc = self.raw_segment(&r, k, e.size_in_bits(), where_)?;
-        let lc = self.repeat(lc, Some(rp), path, where_)?;
+        let lc = self.repeat_segment(lc, rp, path, where_)?;
         let lc = self.bind(lc, scope, where_, arg_key)?;
         scope.push(lc);
         Ok(vec![Item::Value(Value {

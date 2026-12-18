@@ -42,6 +42,9 @@ pub const ARRAY_ISSUE: &str = "initial-array-count";
 /// The tag of the issue of a repeated value's initialValue.
 pub const REPEAT_ISSUE: &str = "repeat-initial";
 
+/// The tag of the issue of encoding the copies of a repeated value.
+pub const ENCODE_ISSUE: &str = "repeat-encode";
+
 /// The tag of the issue of the initialValue of an entry that holds part
 /// of an array.
 pub const SUBSET_ISSUE: &str = "subset-initial";
@@ -506,8 +509,11 @@ pub fn starting(vt: &VType) -> Option<Lit> {
         return Some(v.clone());
     }
     match &vt.enc {
+        // The one value of copies that encoding writes one value into,
+        // under `--resolve-open repeat-encode:same-value`, is the
+        // program's to give.
         Encoding::Array(a) => match a.count {
-            Count::Int(n) if n > 0 => {
+            Count::Int(n) if n > 0 && !a.same => {
                 let e = starting(&a.elem)?;
                 Some(Lit::Array(vec![e; n as usize]))
             }
@@ -665,6 +671,9 @@ fn fit_in(
         }
         (Encoding::Array(a), Lit::Array(items)) => {
             let items = match &a.count {
+                // One value for every copy, under `--resolve-open
+                // repeat-encode:same-value`, whatever the count.
+                Count::Dyn(_) if a.same => items.clone(),
                 Count::Dyn(d) => {
                     let factor = d.factor.max(0);
                     let had = if factor > 0 {

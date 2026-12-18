@@ -4246,7 +4246,14 @@ impl<'m> CEmitter<'m> {
                         (depth + 1, "n".to_string())
                     }
                 };
-                self.line(&format!("if ({x}.len != {n}) {bad}"), d);
+                // Copies that encoding writes one value into
+                // (repeat-encode:same-value) are given that one.
+                let (want, at) = if e.same {
+                    ("1".to_string(), format!("{x}.data[0]"))
+                } else {
+                    (n.clone(), format!("{x}.data[{i}]"))
+                };
+                self.line(&format!("if ({x}.len != {want}) {bad}"), d);
                 self.line(
                     &format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"),
                     d,
@@ -4254,7 +4261,6 @@ impl<'m> CEmitter<'m> {
                 if has_gap(e) {
                     self.gap(e, "write", f, r, &i, d + 1);
                 }
-                let at = format!("{x}.data[{i}]");
                 self.each_element(&i, &n, d + 1, |me, d| {
                     me.write_value(&e.elem, &at, f, d, r, None)
                 });
@@ -4843,7 +4849,7 @@ impl<'m> CEmitter<'m> {
                 0,
             );
         }
-        for note in notes(n) {
+        for note in notes(n, recs) {
             for text in tcs_xtce_format::textwrap::wrap(&note, 72, "", "") {
                 self.line(&format!(" * {}", text.replace("*/", "* /")), 0);
             }
@@ -10189,14 +10195,21 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 n
             }
         };
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one.
+        let i = format!("i{id}");
+        let (want, copy) = if e.same {
+            ("1".to_string(), "0".to_string())
+        } else {
+            (n.clone(), i.clone())
+        };
         self.e.line(
             &format!(
-                "if ({x}.len != {n}) return xtce_pk_fail(w->err, \
+                "if ({x}.len != {want}) return xtce_pk_fail(w->err, \
                  XTCE_PK_BAD_SIZE, {f}, NULL);"
             ),
             d + 1,
         );
-        let i = format!("i{id}");
         self.e
             .line(&format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"), d + 1);
         if has_gap(e) {
@@ -10211,7 +10224,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                     // There when every member leading to it that a copy
                     // may lack, which an IncludeCondition holds, is.
                     let (mut x, mut has) =
-                        (format!("{x}.data[{i}]"), Vec::new());
+                        (format!("{x}.data[{copy}]"), Vec::new());
                     for m in &en.path {
                         if m.optional {
                             has.push(format!("{x}.has_{}", m.ident));
