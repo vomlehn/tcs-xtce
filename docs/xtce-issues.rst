@@ -5871,6 +5871,11 @@ Locations:
 tcs-xtce's reading: `ambiguous 11 in the manual
 <tcs-xtce.html#reading-ambiguous-11>`__.
 
+Why no option: reading ``reflectData`` as a byte order of the CRC's input would
+need a word size to order the bytes within, and XTCE never gives one, so
+reflecting the bits of each byte is the only reading that can be computed.
+``reflectRemainder`` is a separate point, with its own option.
+
 .. _ambiguous 20:
 
 Ambiguous 20: Which bits of a container a segment holds

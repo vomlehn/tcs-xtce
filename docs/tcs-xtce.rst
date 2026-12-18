@@ -8096,6 +8096,11 @@ Containers and streams
     takes it as the usual model of CRCs does, reflecting the bits of each
     byte.
 
+    Why no option: reading ``reflectData`` as a byte order of the CRC's input
+    would need a word size to order the bytes within, and XTCE never gives one,
+    so reflecting the bits of each byte is the only reading that can be
+    computed. ``reflectRemainder`` is a separate point, with its own option.
+
 20. .. _reading-ambiguous-20:
 
     **Which bits of a container a segment holds** (`ambiguous 20`_).

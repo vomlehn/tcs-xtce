@@ -8213,6 +8213,10 @@ marker. One good marker within the frames isn't offered yet.</p>
 <li><p id="reading-ambiguous-11"><strong>What</strong> <tt class="docutils literal">reflectData</tt> <strong>reflects</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>). tcs-xtce
 takes it as the usual model of CRCs does, reflecting the bits of each
 byte.</p>
+<p>Why no option: reading <tt class="docutils literal">reflectData</tt> as a byte order of the CRC's input
+would need a word size to order the bytes within, and XTCE never gives one,
+so reflecting the bits of each byte is the only reading that can be
+computed. <tt class="docutils literal">reflectRemainder</tt> is a separate point, with its own option.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="20">

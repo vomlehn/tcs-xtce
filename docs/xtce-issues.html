@@ -5917,6 +5917,10 @@ unannotated.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-11">ambiguous 11 in the manual</a>.</p>
+<p>Why no option: reading <tt class="docutils literal">reflectData</tt> as a byte order of the CRC's input would
+need a word size to order the bytes within, and XTCE never gives one, so
+reflecting the bits of each byte is the only reading that can be computed.
+<tt class="docutils literal">reflectRemainder</tt> is a separate point, with its own option.</p>
 </div>
 <div class="section" id="ambiguous-20-which-bits-of-a-container-a-segment-holds">
 <span id="ambiguous-20"></span><h3>Ambiguous 20: Which bits of a container a segment holds</h3>
