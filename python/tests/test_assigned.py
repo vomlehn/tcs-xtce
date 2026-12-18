@@ -682,6 +682,17 @@ class AssignedTest(unittest.TestCase):
             asg.Padded.decode(bytes([0xf0, 0x20, 1, 0x10]))
         self.assertEqual(e.exception.kind, "BadChecksum")
 
+    def test_reflect_data_counts_without_a_written_direction(self):
+        # crc-direction:direction-wins: ReflCrc's CRC-8 has reflectData and
+        # no direction, so its data is reflected: 01 is taken as 80, whose
+        # CRC-8 (polynomial 07) is 89; unreflected it would be 07.
+        p = asg.Reflected(refl_data=1)
+        self.assertEqual(p.to_bytes(), bytes([1, 0x89]))
+        self.assertEqual(asg.Reflected.decode(bytes([1, 0x89])), p)
+        with self.assertRaises(PacketError) as e:
+            asg.Reflected.decode(bytes([1, 0x07]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
     def test_a_boolean_names_the_parameter_an_indirect_entry_holds(self):
         # indirect-boolean:string: true is PickTemp, false PickVolt.
         temp = asg.Picked(pick_sel=True, pick_temp=0x42)

@@ -6803,7 +6803,14 @@ Containers and streams
     ``direction="leastSignificantBitFirst"`` reflects the data too, so
     with ``reflectData`` the two together cancel (see Error detection
     under `Supported XTCE`_, and `ambiguous 11`_); ``--resolve-open
-    crc-direction`` chooses otherwise.
+    crc-direction`` chooses otherwise. Under ``direction-wins`` only a
+    ``direction`` written in the document decides; the schema's default,
+    ``mostSignificantBitFirst``, doesn't count as given, so a CRC with
+    ``reflectData="true"`` and no ``direction`` reflects its data, as it
+    does under every reading, and ``reject`` takes it. Counting the
+    default isn't offered: ``reflectData`` would then never matter under
+    ``direction-wins``, and a reading under which an attribute the schema
+    gives can never matter isn't a reasonable one.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open crc-direction:reject``); the reading above is
@@ -10608,8 +10615,9 @@ The issues, each with its resolutions, the default first:
        data, and both together reflect it once.
    * -
      - ``direction-wins``
-     - A ``direction`` given decides alone whether the data is reflected,
-       and ``reflectData`` is used only without one.
+     - A ``direction`` written in the document decides alone whether the
+       data is reflected, and ``reflectData`` is used only without one;
+       the schema's default ``direction`` doesn't count as written.
    * - ``derived-match``
      - ``reject``
      - A container or meta-command derived from one, whose criteria may

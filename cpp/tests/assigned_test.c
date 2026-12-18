@@ -765,6 +765,26 @@ static void padded_check(void) {
 	      == XTCE_PK_BAD_CHECKSUM);
 }
 
+/** Checks a CRC-8 with reflectData and no direction, whose data
+ * crc-direction:direction-wins reflects: 01 is taken as 80, whose CRC-8
+ * (polynomial 07) is 89; unreflected it would be 07. */
+static void reflected_check(void) {
+	static uint8_t buf[asg_Reflected_MAX_BYTES];
+	const uint8_t want[] = {1, 0x89};
+	const uint8_t bad[] = {1, 0x07};
+	asg_Reflected p = {.refl_data = 1}, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	CHECK(asg_Reflected_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_Reflected_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.refl_data == 1);
+	CHECK(asg_Reflected_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
 /** Checks an indirect entry chosen by a boolean, whose strings name
  * PickTemp and PickVolt, as indirect-boolean:string reads them. */
 static void boolean_pick(void) {
@@ -1567,6 +1587,7 @@ int main(void) {
 	raw_check();
 	cut_check();
 	padded_check();
+	reflected_check();
 	boolean_pick();
 	absent_compare();
 	whole_compare();

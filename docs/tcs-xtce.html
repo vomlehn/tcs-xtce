@@ -7006,7 +7006,14 @@ above is <tt class="docutils literal"><span class="pre">included-assignment:chec
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too, so
 with <tt class="docutils literal">reflectData</tt> the two together cancel (see Error detection
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, and <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">crc-direction</span></tt> chooses otherwise.</p>
+<span class="pre">crc-direction</span></tt> chooses otherwise. Under <tt class="docutils literal"><span class="pre">direction-wins</span></tt> only a
+<tt class="docutils literal">direction</tt> written in the document decides; the schema's default,
+<tt class="docutils literal">mostSignificantBitFirst</tt>, doesn't count as given, so a CRC with
+<tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> and no <tt class="docutils literal">direction</tt> reflects its data, as it
+does under every reading, and <tt class="docutils literal">reject</tt> takes it. Counting the
+default isn't offered: <tt class="docutils literal">reflectData</tt> would then never matter under
+<tt class="docutils literal"><span class="pre">direction-wins</span></tt>, and a reading under which an attribute the schema
+gives can never matter isn't a reasonable one.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">crc-direction:cancel</span></tt>, which <tt class="docutils literal"><span class="pre">crc-direction:tcsxtce-0</span></tt> and
@@ -10551,8 +10558,9 @@ data, and both together reflect it once.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">direction-wins</span></tt></td>
-<td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
-and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
+<td>A <tt class="docutils literal">direction</tt> written in the document decides alone whether the
+data is reflected, and <tt class="docutils literal">reflectData</tt> is used only without one;
+the schema's default <tt class="docutils literal">direction</tt> doesn't count as written.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

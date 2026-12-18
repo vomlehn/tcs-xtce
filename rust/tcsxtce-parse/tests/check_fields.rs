@@ -410,6 +410,23 @@ fn a_check_narrower_than_its_field_needs_zeros_above_it() {
     assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x00, 0x11])));
 }
 
+#[test]
+fn direction_wins_reflects_with_reflect_data_alone() {
+    // Undefined 51: under crc-direction:direction-wins only a direction
+    // written decides, so reflectData alone reflects the data: 01 00 is
+    // taken as 80 00, whose CRC-8 (polynomial 07) is 0xB6; unreflected it
+    // would be 0x15.
+    let text = wide_sum().replace(
+        r#"<Checksum name="sum16" parameterRef="K"/>"#,
+        r#"<CRC width="8" parameterRef="K" reflectData="true">
+             <Polynomial>07</Polynomial></CRC>"#,
+    );
+    let m = run_time(&text, &[xtce::TCSXTCE_0, "crc-direction:direction-wins"]);
+    let p = [0x01, 0x00, 0xB6];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0x01, 0x00, 0x15])));
+}
+
 /// A mission whose packet P holds A, a checksum field S and B, in the
 /// order given, with a sum8 over P.
 ///
