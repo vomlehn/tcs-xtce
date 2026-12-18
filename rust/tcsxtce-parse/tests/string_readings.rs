@@ -9,10 +9,11 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, RunError};
+use tcsxtce_parse::dynxtce::{numbered, Datum, Mission, Resolutions, RunError};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_rejected, command, decoded, encoded, mission, resolved, runtime,
-    typed,
+    typed, TCSXTCE_0,
 };
 
 /// A mission whose parameter X is a US-ASCII string with the encoding's
@@ -383,11 +384,55 @@ fn received(m: &Mission, data: &[u8]) -> Result<String, &'static str> {
     ))
 }
 
+/// Checks that a document is refused under
+/// `string-size-includes:counted-apart`, with a size another value gives
+/// a string as its whole allocation, by the parser and by the run-time
+/// codec, whatever else is chosen, and that the refusal says why and
+/// names `counted-in`.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Panics
+///
+/// If either takes it, or says something else.
+fn assert_apart_refused(text: &str) {
+    let flags = "string-size-includes:counted-apart";
+    let parsed = resolved(text, flags).unwrap_err();
+    let read = Resolutions::parse([TCSXTCE_0, flags]).unwrap();
+    let err = match Mission::read_from_with(numbered([text.as_bytes()]), &read)
+    {
+        Ok(_) => panic!("the run-time codec took it"),
+        Err(e) => e,
+    };
+    // A library caller is told of the library's settings, and the
+    // tcs-xtce program of its options, which name the reading in force
+    // and the one that relaxes the refusal.
+    let codec = err.to_string();
+    assert!(!codec.contains("--resolve-open"), "{codec}");
+    let line = err.render(Spelling::CommandLine);
+    assert!(
+        line.contains("--resolve-open string-size-includes:counted-apart"),
+        "{line}"
+    );
+    assert!(
+        line.contains("give --resolve-open string-size-includes:counted-in"),
+        "{line}"
+    );
+    for got in [parsed, codec] {
+        assert!(got.contains("whole allocation"), "{got}");
+        assert!(got.contains("counted-apart puts the"), "{got}");
+        assert!(got.contains("string-size-includes:counted-in"), "{got}");
+    }
+}
+
 #[test]
-fn an_argument_size_another_value_gives_counts_the_end_in_or_apart() {
+fn an_argument_size_another_value_gives_counts_the_end_in() {
     // string-size-includes covers a size an ArgumentInstanceRef gives
-    // as it does a parameter's: the terminator or the size tag inside
-    // N bytes, or beyond them.
+    // as it does a parameter's. That size is the string's whole
+    // allocation: the terminator or the size tag lies inside N bytes, and
+    // counted-apart, which would put it beyond them, is refused.
     let ended = sized_argument("<TerminationChar>00</TerminationChar>");
     assert_rejected(&ended, "string-size-includes:reject");
     let m = runtime(&ended, "string-size-includes:counted-in");
@@ -395,20 +440,12 @@ fn an_argument_size_another_value_gives_counts_the_end_in_or_apart() {
     assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04ABCD".to_vec()));
     assert_eq!(received(&m, b"\x04AB\0\0"), text("AB"));
     assert_eq!(received(&m, b"\x04ABCD"), text("ABCD"));
-    let m = runtime(&ended, "string-size-includes:counted-apart");
-    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04AB\0\0\0".to_vec()));
-    assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04ABCD\0".to_vec()));
-    assert!(sent(&m, 4, "ABCDE").is_err());
-    assert_eq!(received(&m, b"\x04AB\0\0\0"), text("AB"));
-    assert_eq!(received(&m, b"\x04ABCD\0"), text("ABCD"));
+    assert_apart_refused(&ended);
     let tagged = sized_argument(r#"<LeadingSize sizeInBitsOfSizeTag="8"/>"#);
     assert_rejected(&tagged, "string-size-includes:reject");
     let m = runtime(&tagged, "string-size-includes:counted-in");
     assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04\x02AB\0".to_vec()));
     assert!(sent(&m, 4, "ABCD").is_err());
     assert_eq!(received(&m, b"\x04\x02AB\0"), text("AB"));
-    let m = runtime(&tagged, "string-size-includes:counted-apart");
-    assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04\x04ABCD".to_vec()));
-    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04\x02AB\0\0".to_vec()));
-    assert_eq!(received(&m, b"\x04\x04ABCD"), text("ABCD"));
+    assert_apart_refused(&tagged);
 }

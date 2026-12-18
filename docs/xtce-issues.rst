@@ -1332,9 +1332,11 @@ Undefined 6: The value of bits no entry occupies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Entries may leave gaps, a container's ``SizeInBits`` may be larger than
-its entries, and a packet is sent in whole octets, but XTCE never says
-what the bits no entry occupies hold when encoding, nor whether they are
-checked when decoding.
+its entries, a string's size that another value gives may be larger than
+its characters and the terminator or size tag that ends them, and a
+packet is sent in whole octets, but XTCE never says what the bits no
+entry occupies hold when encoding, nor whether they are checked when
+decoding.
 
 Locations:
 
@@ -1345,7 +1347,12 @@ Locations:
   ``Offset`` (line 5549 and following), "an optional offset in bits
   between repeats", and a container's size from ``ContainerType``'s
   ``BinaryEncoding`` (lines 472 and 474), "provide the size (when it can't
-  be derived)"; none gives the value of the bits left over.
+  be derived)"; and a string's from ``VariableStringType`` (line 4292 and
+  following), whose ``DynamicValue`` or ``DiscreteLookupList`` gives "the
+  container entry list allocation in bits" (line 4299), and whose
+  ``LeadingSize`` or ``TerminationChar`` says how "the string content is
+  encoded or decoded within" it (line 4314); none gives the value of the
+  bits left over.
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: not addressed; the same annotations,
   ``LocationInContainerInBitsType`` (lines 548 and 550) and

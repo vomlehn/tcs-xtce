@@ -1778,8 +1778,9 @@ formats the message.
        value in the store being packed
    * - ``Unused``
      - With ``--resolve-open unused-bits:must-be-zero``, bits that no entry
-       occupies (padding, a gap a location leaves, or the bits after the
-       last entry in its byte) aren't zero
+       occupies (padding, a gap a location leaves, space left after a string
+       within the size another value gives it, or the bits after the last
+       entry in its byte) aren't zero
    * - ``NoSpace``
      - C/C++ only: the output buffer is smaller than the packet
    * - ``Ambiguous``
@@ -2864,10 +2865,7 @@ Strings and binary
    (``--resolve-open binary-partial:right-aligned``); a size another
    value gives is in whole bytes. A string held as binary data must be
    whole bytes: one that isn't is refused as unsupported, as its text
-   would start with part of a byte. Under ``--resolve-open
-   string-size-includes:counted-apart``, a string whose size another value
-   gives must have a size tag of whole bytes, as that size is used in
-   whole bytes; one that doesn't is refused as unsupported.
+   would start with part of a byte.
 
 Initial values
    Fitting an ``initialValue`` to a size or count another value gives
@@ -3570,9 +3568,15 @@ Strings
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
    * either of these within a size that another field gives
-     (``Variable`` with a ``DynamicValue``); a terminator must lie
-     within it under ``--resolve-open missing-terminator:runtime-error``,
-     the default (see `reading-undefined-102`_).
+     (``Variable`` with a ``DynamicValue`` or ``DiscreteLookupList``); a
+     terminator must lie within it under ``--resolve-open
+     missing-terminator:runtime-error``, the default (see
+     `reading-undefined-102`_). That size may be more than the characters
+     and their terminator or size tag take, and XTCE doesn't say what
+     fills the rest: encoding writes zeros, and decoding ignores the rest
+     or checks that it is zero, as ``--resolve-open unused-bits`` says
+     (`reading-undefined-6`_), whose default, ``reject``, refuses such a
+     string.
 
    Sizes must be whole code units. A size tag counts bytes under
    ``--resolve-open size-tag-unit:bytes``, bits under
@@ -5927,18 +5931,23 @@ Bit layout
 6. .. _reading-undefined-6:
 
    **The value of bits no entry occupies** (`undefined 6`_): gaps,
-   padding to a container's ``SizeInBits``, and the bits that round a
-   packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-   Yamcs does, and doesn't check them when decoding; ``--resolve-open
-   unused-bits:must-be-zero`` checks that they are zero. A bit is unused
-   only if no entry of the packet occupies it, whatever the order and
-   locations of the entries: a location may skip bits that a later entry,
-   placed back over them, occupies, and ``unused-bits:reject`` doesn't
-   refuse a packet whose entries, at locations that don't depend on the
-   data, occupy every bit. Decoding checks the bits skipped over once the
-   packet is read; it keeps up to eight such gaps waiting without
-   allocating, and checks one skipped over while eight wait at once (see
-   `Limitations`_).
+   padding to a container's ``SizeInBits``, the bits that round a
+   packet up to whole octets, and the space left after a string within
+   the size another value gives it (``Variable`` with a ``DynamicValue``
+   or ``DiscreteLookupList``), beyond its characters and the
+   ``TerminationChar`` or ``LeadingSize`` that ends them. tcs-xtce writes
+   zeros, as CCSDS requires and Yamcs does, and doesn't check them when
+   decoding; ``--resolve-open unused-bits:must-be-zero`` checks that they
+   are zero. A bit is unused only if no entry of the packet occupies it,
+   whatever the order and locations of the entries: a location may skip
+   bits that a later entry, placed back over them, occupies, and
+   ``unused-bits:reject`` doesn't refuse a packet whose entries, at
+   locations that don't depend on the data, occupy every bit. A string
+   whose size can never be more than its terminator or size tag leaves
+   no such space, and is not refused. Decoding checks the bits skipped
+   over once the packet is read; it keeps up to eight such gaps waiting
+   without allocating, and checks one skipped over while eight wait at
+   once (see `Limitations`_).
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open unused-bits:reject``); the reading above is
@@ -6055,11 +6064,21 @@ Types and encodings
     with ``maxSizeInBits="32"`` and a 16-bit tag then holds four
     characters in 48 bits, where under ``counted-in`` it holds two in 32.
     A fixed-size string's terminator follows it even where it fills its
-    size, and decoding fails with ``Unterminated`` where the field holds
-    none; a size another value gives has the tag's or the terminator's
-    bits added to it, the terminator likewise always following, and is
-    refused as unsupported with a tag that isn't whole bytes, a
-    limitation of tcs-xtce's own (see `Limitations`_).
+    size, and decoding fails with ``Unterminated`` where the field
+    holds none.
+
+    A size that a ``DynamicValue`` or ``DiscreteLookupList`` gives a
+    ``Variable`` string is not a count of its characters but the entry's
+    whole allocation in bits, as the XTCE 1.3 schema's
+    ``VariableStringType`` says ("the container entry list allocation in
+    bits"), and the tag or terminator lies within it. ``counted-apart``
+    puts them outside the size, so the two conflict: under
+    ``counted-apart`` such a string, with a ``LeadingSize`` or a
+    ``TerminationChar``, is refused as unsupported, whatever else is
+    chosen, and the message names ``counted-in``, the reading that agrees
+    with an allocation. This is a refusal only, because no reasonable
+    reading fits both settings. ``counted-apart`` keeps its meaning where
+    a size isn't an allocation: a fixed size and ``maxSizeInBits``.
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
@@ -8572,7 +8591,10 @@ Types and encodings
 
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
    follows the schema: a size tag wins over a terminator, and a
-   ``DynamicValue`` bounds a terminated or tagged string; ``--resolve-open
+   ``DynamicValue`` or ``DiscreteLookupList`` gives a terminated or tagged
+   string's whole allocation in bits ("the container entry list allocation
+   in bits", XTCE 1.3 schema, ``VariableStringType``), within which the
+   terminator or tag ends its characters; ``--resolve-open
    string-sizes:reject`` refuses either, as the Element Description calls
    them errors.
 
@@ -11969,14 +11991,18 @@ The issues, each with its resolutions, the default first:
    * -
      - ``counted-in``
      - The size tag and the terminator count in the fixed size, in
-       ``maxSizeInBits`` and in a size another value gives. It was the
-       default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+       ``maxSizeInBits`` and in a size another value gives, which is the
+       string's whole allocation. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * -
      - ``counted-apart``
-     - Those sizes count the characters alone: the size tag takes bits of
-       its own just before them, and the terminator just after them, a
-       fixed-size string's terminator following it even where it fills
-       its size.
+     - A fixed size and ``maxSizeInBits`` count the characters alone: the
+       size tag takes bits of its own just before them, and the terminator
+       just after them, a fixed-size string's terminator following it even
+       where it fills its size. A terminated or tagged string whose size a
+       ``DynamicValue`` or ``DiscreteLookupList`` gives is refused, as that
+       size is its whole allocation, which leaves nothing outside it; this
+       is a refusal only, as no reading fits both (use ``counted-in``).
    * - ``string-sizes``
      - ``reject``
      - A fixed string with both a ``LeadingSize`` and a fixed size is refused as
@@ -11985,9 +12011,9 @@ The issues, each with its resolutions, the default first:
      - ``tag-or-terminator``
      - A fixed string with both a ``LeadingSize`` and a ``TerminationChar`` is
        sized by its tag, and a ``Variable`` string with a ``DynamicValue`` or
-       ``DiscreteLookupList`` as well as a tag or terminator is sized by the tag
-       or terminator, within that bound, as the schema allows (`contradictory
-       7`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
+       ``DiscreteLookupList`` as well as a tag or terminator takes the whole
+       allocation that value gives, its characters ended by the tag or
+       terminator within it, as the schema allows (`contradictory 7`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``subset-initial``
      - ``reject``
      - An entry whose ``DimensionList`` gives part of an array, where the
@@ -12127,7 +12153,8 @@ The issues, each with its resolutions, the default first:
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a
-       size, a gap a location may leave, and bits after the last entry in its
+       size, a gap a location may leave, space left after a string within
+       the size another value gives it, and bits after the last entry in its
        byte. Where that depends on the data, it is assumed.
    * -
      - ``unchecked``
@@ -12137,7 +12164,8 @@ The issues, each with its resolutions, the default first:
    * -
      - ``must-be-zero``
      - Decoding fails with ``Unused`` unless padding, gaps that locations
-       leave and the bits after the last entry in its byte are zero, as
+       leave, space left after a string within the size another value gives
+       it and the bits after the last entry in its byte are zero, as
        CCSDS's spare bits are. Data a transform algorithm makes is not
        checked.
    * - ``utf-byte-order``

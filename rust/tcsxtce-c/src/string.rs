@@ -50,6 +50,11 @@ pub struct xtce_pk_string_spec<'a> {
     /// fills a fixed size or a size another value gives: decoding a field
     /// without one fails with `XTCE_PK_UNTERMINATED`.
     pub always_terminated: bool,
+    /// Whether another value gives the field's size, as
+    /// `xtce_pk_string_spec_sized` makes it: the bytes after its
+    /// terminator are then bits no entry occupies, which decoding checks
+    /// are zero when the reader is asked to (undefined 6).
+    pub sized: bool,
 }
 
 impl<'a> xtce_pk_string_spec<'a> {
@@ -85,6 +90,7 @@ impl<'a> xtce_pk_string_spec<'a> {
                 .ok_or(PacketError::InvalidValue { field: FIELD })?,
             must_fill: self.must_fill,
             always_terminated: self.always_terminated,
+            sized: self.sized,
         })
     }
 }
@@ -155,8 +161,8 @@ pub fn xtce_pk_little(cs: c_int) -> bool {
 ///
 /// # Returns
 ///
-/// `spec`, with the field exactly `bytes` bytes; its terminator is an
-/// empty one, not NULL, if it has none.
+/// `spec`, with the field exactly `bytes` bytes and `sized` set; its
+/// terminator is an empty one, not NULL, if it has none.
 #[ffi_export]
 pub fn xtce_pk_string_spec_sized<'a>(
     spec: &'a xtce_pk_string_spec<'a>,
@@ -175,6 +181,7 @@ pub fn xtce_pk_string_spec_sized<'a>(
         tag_unit: spec.tag_unit,
         must_fill: spec.must_fill,
         always_terminated: spec.always_terminated,
+        sized: true,
     }
 }
 
