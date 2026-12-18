@@ -21,7 +21,8 @@ time is its seconds), ``bool``, ``str`` and ``bytes``.  An enumeration's
 value is its label, a ``str``, as ``Store.get`` and ``Mission.decode``
 give it; ``Store.set`` and ``Mission.encode`` take its label or its
 number, and ``Store.get_raw`` gives its number.  A value with no label
-raises ``PacketError``.
+raises ``PacketError``.  A boolean's raw value is what its encoding holds:
+an ``int``, 0 or 1, or its ``str`` for a boolean held as text.
 
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
 leaves undefined, incomplete, ambiguous or contradictory as the parser's
