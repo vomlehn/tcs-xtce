@@ -4241,8 +4241,9 @@ Verifiers and significance
    duration as its ``xs:duration``. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
    positive ``instance`` (a value yet to come), a negative one unless
-   ``--resolve-open instance-past:in-packet`` reports it as written
-   (`reading-undefined-90`_), or a percentage or change from a value that
+   ``--resolve-open instance-past:from-latest`` or ``instance-zero:last``
+   lets it be reported as written (`reading-undefined-90`_), or a
+   percentage or change from a value that
    isn't a number, is refused. An algorithm's
    inputs, here and in a context's or a transmission constraint's
    condition, are those of its ``InputSet``, in order: a parameter it
@@ -5144,11 +5145,13 @@ Messages
 Instances
    A ``ParameterInstanceRef`` (in a criterion, a size, a location or a
    calibrator) names the value of a parameter decoded last before it, its
-   ``instance`` 0. A negative ``instance`` looks further back: -1 is the
-   value decoded before that one, in the same packet, under
-   ``--resolve-open instance-past:in-packet``; by default a negative
-   ``instance`` is refused (`undefined 90`_). A packet that
-   doesn't hold the value that many times before the reference, or a
+   ``instance`` 0. A negative ``instance`` looks further back, in the same
+   packet: -1 is the value decoded before the latest under
+   ``--resolve-open instance-past:from-latest``, or the value before
+   instance 0 under ``from-instance-zero``; by default a negative
+   ``instance`` is refused where the two differ (`undefined 90`_). A
+   packet that doesn't hold the value that many times before the
+   reference, or a
    positive ``instance`` (a value yet to come), is not supported, since
    that value would come from another packet. Instance 0 is the last
    value decoded, as the Element Description says (3.4.4: "An instance of
@@ -5460,9 +5463,10 @@ Low priority
      parameter received before, in an earlier packet. It needs each such
      parameter's recent values kept, as many as its most negative
      ``instance`` asks, in room sized when the mission is read. Until
-     then, ``instance-past:reject`` refuses a negative ``instance`` and
-     ``in-packet`` reads it within the packet. Evidence: none; not core;
-     cost: medium.
+     then, ``instance-past``'s readings, ``from-latest`` and
+     ``from-instance-zero``, read it within the packet, and ``reject``
+     refuses it where those two differ. Evidence: none; not core; cost:
+     medium.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -6540,10 +6544,28 @@ Containers and streams
     unsupported, a container derived from one whose criteria may hold
     together with those of another derived from the same one before it:
     the readings below differ there. Two sets of criteria are known not to
-    hold together where each compares the same value with a constant by
-    ``==``, the constants differing, or one by ``==`` and the other by
-    ``!=`` with the same constant (the test ``context-alarms:reject``
-    uses); one with no criteria may hold with any.
+    hold together where their comparisons of some one value with
+    constants leave no value that meets them all: ``== 1`` and ``== 2``,
+    ``> 10`` and ``<= 10``, ``== 5`` and ``> 10``, ``< 3`` and ``>= 3``,
+    ``== 4`` and ``!= 4``, or ranges that don't overlap, such as ``>= 1``
+    and ``<= 5`` in one ``ComparisonList`` and ``>= 6`` in the other.
+    Values are ordered as decoding compares them: integers and floats by
+    their numeric value, exactly, strings and binary data byte by byte,
+    and false before true; a value compared with no constant, such as a
+    comparison of two parameters or a custom algorithm, may hold of any
+    packet. tcs-xtce assumes nothing of the values between two constants,
+    so ``> 1`` and ``< 2`` are refused even of an integer, and refuses
+    whatever it can't show to be exclusive. A set holding where one of
+    several alternatives does (``ORedConditions``) is exclusive with
+    another where every alternative is. Under
+    ``forward-condition:decode-then-test`` (`reading-contradictory-17`_),
+    criteria comparing each container's own entries count two entries as
+    one value where each lies the same number of bits after the base's
+    entries, after entries of a fixed size, with the same type: the two
+    then read the same bits the same way. An entry at another place, of
+    another type, or after one whose size varies, counts as a different
+    value. This is the test ``context-alarms:reject`` uses too. One with
+    no criteria may hold with any.
 
     ``first``, tcs-xtce 0's reading, tries the containers derived from one
     in document order (with several documents, in the order they are
@@ -7675,25 +7697,45 @@ Alarms, algorithms and names
 90. .. _reading-undefined-90:
 
     **What a negative** ``instance`` **refers to** (`undefined 90`_).
-    Under ``--resolve-open instance-past:in-packet``, tcs-xtce 0's
-    reading, tcs-xtce's own, a negative ``instance`` is an earlier value
-    of the parameter in the same packet: -1 is the value decoded before
-    instance 0 (which ``instance-zero`` places, `reading-contradictory-28`_),
-    -2 the one before that, and so on, wherever a ``ParameterInstanceRef``
-    is read in a packet (a criterion, a size, a count, a location, a
-    calibrator's context); a packet that doesn't hold the value that many
-    times before the reference is refused as unsupported. A
-    ``ParameterInstanceRef`` that a meta-command's verifiers,
+    tcs-xtce reads a negative ``instance`` as an earlier value of the
+    parameter in the same packet, wherever a ``ParameterInstanceRef`` is
+    read in a packet (a criterion, a size, a count, a location, a
+    calibrator's context). Where the count starts is read two ways:
+
+    * ``--resolve-open instance-past:from-latest``, tcs-xtce 0's reading:
+      -1 is the value decoded before the latest one, -2 the one before
+      that, and so on, wherever ``instance-zero`` puts instance 0
+      (`reading-contradictory-28`_). ``instance-past:tcsxtce-0`` and
+      ``all:tcsxtce-0`` give this reading too.
+    * ``--resolve-open instance-past:from-instance-zero``: -1 is the value
+      decoded before instance 0, wherever ``instance-zero`` puts it, -2
+      the one before that, and so on. Under ``instance-zero:last`` this is
+      ``from-latest``'s value; under ``instance-zero:first-in-packet``
+      nothing in the packet comes before instance 0; and under
+      ``instance-zero:reject``, a packet that holds the value more than
+      once before the reference is refused, as instance 0 is.
+
+    Under either, a packet that doesn't hold the value that many times
+    before the reference is refused as unsupported.
+
+    By default (``--resolve-open instance-past:reject``) tcs-xtce refuses
+    a negative ``instance`` as unsupported where the two readings pick
+    different values: where ``instance-zero`` doesn't put instance 0 at
+    the latest value and the packet holds an earlier one. Where they
+    always agree, under ``instance-zero:last``, it is read as both read
+    it.
+
+    A ``ParameterInstanceRef`` that a meta-command's verifiers,
     significances, constraints or conditions hold, outside any packet, is
     reported with its ``instance`` as written, as tcs-xtce 0 reported it,
-    for the system that runs them. ``instance-past:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give this reading too.
+    for the system that runs them: under ``from-latest``, or under
+    ``instance-zero:last``, where the readings agree. Otherwise a
+    negative ``instance`` there is refused as unsupported, as nothing
+    says where instance 0 is outside a packet.
 
-    By default tcs-xtce refuses every negative ``instance`` as unsupported
-    (``--resolve-open instance-past:reject``), as the readings differ on
-    each: the Element Description's "recorded values in the past"
-    (3.4.4, p. 3-18) may as well be values received in earlier packets.
-    That reading, ``instance-past:history``, is not implemented (see `Not
+    The Element Description's "recorded values in the past" (3.4.4, p.
+    3-18) may also be values received in earlier packets. That reading,
+    ``instance-past:history``, is not implemented (see `Not
     implemented`_). A positive ``instance``, a value yet to come, is
     refused as unsupported under every reading, the only choice: no
     reading is reasonable for a codec, as decoding a packet can't wait for
@@ -9635,11 +9677,11 @@ Alarms, algorithms and names
     ``fall-through`` alone goes on to the default when the context raises
     nothing, and one with two ``ContextAlarm`` elements whose
     ``ContextMatch`` may hold at once. Two can't hold at once, and are
-    accepted, when each compares the same parameter with a constant of
-    the same kind, by ``==`` with different constants or by ``==`` and
-    ``!=`` with the same one, as contexts chosen by a mode do; tcs-xtce
-    looks no further, so other criteria that exclude each other are
-    refused too. The reading of tcs-xtce 0 is
+    accepted, when their comparisons of some one parameter with
+    constants leave no value that meets them all, as contexts chosen by
+    a mode do, or ranges that don't overlap: the test
+    `reading-undefined-24`_ describes. tcs-xtce looks no further, so
+    other criteria that exclude each other are refused too. The reading of tcs-xtce 0 is
     ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
 83. .. _reading-contradictory-83:
@@ -10830,7 +10872,8 @@ The issues, each with its resolutions, the default first:
      - A container or meta-command derived from one, whose criteria may
        hold together with those of one derived from the same one before
        it, is rejected (`undefined 24`_, `undefined 36`_); criteria that
-       compare the same value by ``==`` with different constants can't.
+       leave some one value nothing it can be in both, such as ``== 1``
+       and ``== 2`` or ``> 10`` and ``<= 10``, can't.
    * -
      - ``first``
      - The first in document order whose criteria hold. Source:
@@ -11190,14 +11233,21 @@ The issues, each with its resolutions, the default first:
    * - ``instance-past``
      - ``reject``
      - A ``ParameterInstanceRef`` of a negative ``instance`` is refused as
-       unsupported, as XTCE doesn't say what a recorded value in the past
-       is (`undefined 90`_).
+       unsupported where ``from-latest`` and ``from-instance-zero`` pick
+       different values (`undefined 90`_); under ``instance-zero:last``
+       they agree.
    * -
-     - ``in-packet``
-     - It is an earlier value of the parameter in the same packet; outside
-       a packet, in a meta-command's verifiers and conditions, it is
-       reported as written. It was the default before 1.0; ``tcsxtce-0``
-       takes it. Source: tcs-xtce's own.
+     - ``from-latest``
+     - It is an earlier value of the parameter in the same packet, counted
+       back from the latest; outside a packet, in a meta-command's
+       verifiers and conditions, it is reported as written. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``from-instance-zero``
+     - It is an earlier value of the parameter in the same packet, counted
+       back from instance 0, wherever ``instance-zero`` puts it; a packet
+       without one that far back is refused. Source: tcs-xtce's own.
    * - ``instance-zero``
      - ``reject``
      - A ``ParameterInstanceRef`` of instance 0 to a value the packet holds more

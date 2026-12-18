@@ -5050,7 +5050,10 @@ Description that negative instances &quot;reference recorded values in the
 past&quot;. Nothing says what a recorded value is: an earlier value of the
 parameter in the same packet, which is all a codec has while it decodes
 one, or one received before, in an earlier packet, which needs the
-parameter's past values kept. Nor does anything say what it is while a
+parameter's past values kept. Nor does anything say where the count
+starts: -1 may be the value before the latest one decoded, or the value
+before instance 0, which differ where instance 0 is the first value in
+the packet. Nor does anything say what it is while a
 container is being identified, before the packet's values are known. A
 positive <tt class="docutils literal">instance</tt>, &quot;forward in time&quot;, is a value yet to come; the
 Element Description says it &quot;can be specified ... but this is not
