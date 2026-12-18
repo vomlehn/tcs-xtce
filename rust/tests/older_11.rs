@@ -406,33 +406,131 @@ fn a_1_1_string_alarms_take_the_first_match_under_first_match() {
     );
 }
 
-#[test]
-fn a_1_1_string_initial_value_with_a_named_escape_reads() {
-    let p = |v: &str| {
+/// A packet with a string parameter with an initialValue, of a 128-bit
+/// type that may give an encoding.
+///
+/// # Arguments
+///
+/// * `ns`       - The namespace of the document's version.
+/// * `encoding` - The StringDataEncoding's encoding attribute, written
+///                out; `None` for a type with no StringDataEncoding.
+/// * `value`    - The initialValue, as written.
+///
+/// # Returns
+///
+/// The document.
+fn escaped(ns: &str, encoding: Option<&str>, value: &str) -> String {
+    let unit = if ns == NS11 { "<UnitSet/>" } else { "" };
+    let enc = encoding.map_or(String::new(), |e| {
         format!(
-            r#"   <Parameter name="s" parameterTypeRef="T"
-                initialValue="{v}"/>"#
+            "<StringDataEncoding{e}><SizeInBits><Fixed><FixedValue>128\
+             </FixedValue></Fixed></SizeInBits></StringDataEncoding>"
         )
+    });
+    // A type without an encoding has no layout, so its string is left
+    // out of the packet, and only refusals can be seen.
+    let t = format!(
+        r#"<StringParameterType name="S">{unit}{enc}</StringParameterType>"#
+    );
+    let p = format!(
+        r#"   <Parameter name="s" parameterTypeRef="S"
+    initialValue="{value}"/>"#
+    );
+    let entry = if encoding.is_some() {
+        r#"     <ParameterRefEntry parameterRef="s"/>"#
+    } else {
+        ""
     };
-    let t11 = string_type("", "");
-    let t13 = string_type("", "");
+    doc(ns, &packet(&t, &u8_type(""), &p, entry))
+}
+
+/// The readings the escape tests read with: the 1.1 points they meet.
+const ESCAPE_READINGS: [&str; 2] = [PAD, "v11-utf16:mark-required"];
+
+/// Checks a 1.1 string initialValue reads as a 1.3 one does.
+///
+/// # Arguments
+///
+/// * `encoding` - The encoding attribute, written out, or `None`.
+/// * `older`    - The 1.1 initialValue.
+/// * `newer`    - The 1.3 initialValue that means the same.
+fn escape_reads(encoding: Option<&str>, older: &str, newer: &str) {
     same11(
-        &doc(NS11, &packet("", &t11, &p(r"\na"), "")),
-        &doc(NS13, &packet("", &t13, &p(r"\na"), "")),
-        &[PAD],
+        &escaped(NS11, encoding, older),
+        &escaped(NS13, encoding, newer),
+        &ESCAPE_READINGS,
     );
 }
 
+/// Checks a 1.1 string initialValue is refused, naming the escape.
+///
+/// # Arguments
+///
+/// * `encoding` - The encoding attribute, written out, or `None`.
+/// * `value`    - The 1.1 initialValue.
+/// * `says`     - What the message must say.
+fn escape_refused(encoding: Option<&str>, value: &str, says: &str) {
+    let o = opts("--dump-model", &ESCAPE_READINGS);
+    let (status, _, err) = cli(&escaped(NS11, encoding, value), &o);
+    assert_eq!(status, 1, "{err}");
+    assert!(err.contains(says), "{err}");
+}
+
+/// UTF-8, as a 1.1 StringDataEncoding gives it.
+const UTF8: Option<&str> = Some(r#" encoding="UTF-8""#);
+
+/// UTF-16, as a 1.1 StringDataEncoding gives it.
+const UTF16: Option<&str> = Some(r#" encoding="UTF-16""#);
+
 #[test]
-fn a_1_1_string_initial_value_with_another_escape_is_refused() {
-    let p =
-        r#"   <Parameter name="s" parameterTypeRef="T" initialValue="a\rb"/>"#;
-    let t = string_type("", "");
-    refused11(
-        &doc(NS11, &packet("", &t, p, "")),
-        "v11-string-escapes",
-        &[],
-    );
+fn a_1_1_string_reads_each_of_cs_simple_escapes() {
+    for e in [UTF8, UTF16] {
+        for x in [
+            r"\'", r"\&quot;", r"\?", r"\\", r"\a", r"\b", r"\f", r"\n", r"\r",
+            r"\t", r"\v",
+        ] {
+            escape_reads(e, &format!("a{x}b"), &format!("a{x}b"));
+        }
+    }
+}
+
+#[test]
+fn a_1_1_string_reads_octal_and_hex_escapes_as_code_units() {
+    for e in [UTF8, UTF16] {
+        escape_reads(e, r"\101\x42", "AB");
+    }
+    // Two UTF-8 bytes in a row are one character.
+    escape_reads(UTF8, r"\xC3\xA9", "é");
+    escape_reads(UTF8, r"\303\251", "é");
+    // A UTF-16 unit is one character, and a surrogate pair is too.
+    escape_reads(UTF16, r"\xE9", "é");
+    escape_reads(UTF16, r"\xD83D\xDE00", "\u{1F600}");
+    // A hexadecimal escape takes every hex digit after it.
+    escape_refused(UTF8, r"\x41B", r"\x41B");
+}
+
+#[test]
+fn a_1_1_string_reads_universal_character_names() {
+    for e in [UTF8, UTF16] {
+        escape_reads(e, r"é\U0001F600", "é\u{1F600}");
+    }
+}
+
+#[test]
+fn a_1_1_string_refuses_what_c_and_the_encoding_dont_allow() {
+    // Not one of C's escapes: invalid 1.1.
+    escape_refused(UTF8, r"a\qb", "isn't one of C's escapes");
+    // A unit too big for the encoding's.
+    escape_refused(UTF8, r"\x100", "isn't one 8-bit UTF-8 code unit");
+    escape_refused(UTF16, r"\x10000", "isn't one 16-bit UTF-16 code unit");
+    // Units that aren't text in the encoding.
+    escape_refused(UTF8, r"\xE9", "aren't UTF-8 text");
+    escape_refused(UTF16, r"\xD800", "aren't UTF-16 text");
+    // A surrogate, or a value above 10FFFF.
+    escape_refused(UTF8, r"\uD800", "naming a character");
+    escape_refused(UTF16, r"\U00110000", "naming a character");
+    // No encoding: a code unit above 0x7F means nothing.
+    escape_refused(None, r"\xE9", "its string type gives none");
 }
 
 #[test]
@@ -976,16 +1074,32 @@ fn a_1_1_derived_location_counts_from_the_base_under_from_base_start() {
 ///
 /// The document.
 fn crc(ns: &str) -> String {
+    crc_at(ns, r#" bitsFromReference="0""#)
+}
+
+/// A packet with a CRC of CCITT's polynomial, in a version's form, at a
+/// place.
+///
+/// # Arguments
+///
+/// * `ns` - The namespace of the document's version.
+/// * `at` - The CRC's bitsFromReference attribute, written out, or "".
+///
+/// # Returns
+///
+/// The document.
+fn crc_at(ns: &str, at: &str) -> String {
     let crc = if ns == NS11 {
-        r#"<CRC bitsFromReference="0"><Polynomial>
+        r#"<CRC{at}><Polynomial>
          <Term coefficient="1" exponent="16"/>
          <Term coefficient="1" exponent="12"/>
          <Term coefficient="1" exponent="5"/>
          <Term coefficient="1" exponent="0"/></Polynomial></CRC>"#
     } else {
-        r#"<CRC bitsFromReference="0" width="16">
+        r#"<CRC{at} width="16">
          <Polynomial>1021</Polynomial></CRC>"#
     };
+    let crc = crc.replace("{at}", at);
     let text = doc(
         ns,
         &packet(
@@ -1010,6 +1124,25 @@ fn crc(ns: &str) -> String {
 #[test]
 fn a_1_1_crc_is_refused_by_default() {
     refused11(&crc(NS11), "v11-crc", &["plain-crc"]);
+}
+
+#[test]
+fn a_1_1_crc_without_an_offset_is_refused_by_default() {
+    let o = opts("--dump-model", &["v11-crc:plain-crc"]);
+    refused(&crc_at(NS11, ""), &o, "v12-crc-offset", &["zero-offset"]);
+}
+
+#[test]
+fn a_1_1_crc_without_an_offset_reads_as_offset_0_under_zero_offset() {
+    same11(
+        &crc_at(NS11, ""),
+        &crc(NS13),
+        &[
+            "v11-crc:plain-crc",
+            "unused-bits:unchecked",
+            "v12-crc-offset:zero-offset",
+        ],
+    );
 }
 
 #[test]

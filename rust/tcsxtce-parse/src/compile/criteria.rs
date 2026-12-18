@@ -1302,7 +1302,7 @@ const C_ESCAPES: [(char, char); 12] = [
 ///
 /// Unsupported, for an escape not read; Invalid, for one malformed, or
 /// code units that aren't text in the character set.
-fn c_unescape(
+pub fn c_unescape(
     text: &str,
     where_: &str,
     charset: &str,

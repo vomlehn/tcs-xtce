@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 220] = [
+pub const ISSUES: [Issue; 219] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -1061,10 +1061,6 @@ pub const ISSUES: [Issue; 220] = [
     // gives no order (see docs/xtce-version-differences.rst, 1112-720):
     // refused, or the first that matches.
     issue("v11-string-alarm-order", &["reject", "first-match"]),
-    // An XTCE 1.1 string Parameter's initialValue with an escape 1.1 doesn't
-    // name, its list ending in "etc." (see docs/xtce-version-
-    // differences.rst, 1112-585): refused, the only reading.
-    issue("v11-string-escapes", &["reject"]),
     // An XTCE 1.1 ThisParameterOperand with content, which 1.1 gives no
     // meaning (see docs/xtce-version-differences.rst, 1112-072): refused,
     // the only reading.
@@ -1110,9 +1106,10 @@ pub const ISSUES: [Issue; 220] = [
     // algorithm (see docs/xtce-version-differences.rst, 1213-006): refused,
     // the only reading.
     issue("v12-constant-name", &["reject"]),
-    // An XTCE 1.2 CRC with no bitsFromReference, to which 1.2 gives no
-    // default (see docs/xtce-version-differences.rst, 1213-022): refused, or
-    // read as starting at the reference point itself, 1.3's default of 0.
+    // An XTCE 1.2 or 1.1 CRC with no bitsFromReference, to which neither
+    // gives a default (see docs/xtce-version-differences.rst, 1213-022):
+    // refused, or read as starting at the reference point itself, 1.3's
+    // default of 0; one point for both versions (the user, 2026-12-17).
     issue("v12-crc-offset", &["reject", "zero-offset"]),
     // An XTCE 1.2 CRC with no width, which 1.3 requires and 1.2 gives no
     // rule for (see docs/xtce-version-differences.rst, 1213-029): refused,

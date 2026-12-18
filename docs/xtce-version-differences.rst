@@ -1139,8 +1139,18 @@ Open points (category iii), 1.1-1.2
     and 1.1 gives no lexical form for binary, boolean or enumeration initial
     values.
 
-    Decided: decision 28: the escapes 1.1 names are decoded and any other is
-    refused, with no reading for the unnamed ones. (the user, 2026-12-17)
+    Decided: decision 28, as revised: not open. "C language style"
+    escapes are C's, whose set C defines, so all of C's are decoded in a
+    string parameter's, argument's or type's initialValue: the simple
+    escapes; octal and hexadecimal escapes, each a code unit of the
+    string's encoding (a byte in UTF-8, a 16-bit unit in UTF-16), units in
+    a row making one sequence, a hexadecimal escape taking every hex digit
+    after it; and ``\u`` and ``\U``, characters encoded in the string's
+    encoding. Refused, naming the escape: one C doesn't define, as invalid
+    XTCE 1.1; a unit too big for the encoding's, or units not valid in it;
+    a surrogate or a value above 10FFFF; and, where the string's type gives
+    no encoding, a code unit above 0x7F, which means nothing without one.
+    (the user, 2026-12-17)
 
     Related issue: `undefined 23 <xtce-issues.html#undefined-23>`__;
     `contradictory 46 <xtce-issues.html#contradictory-46>`__.
@@ -6277,6 +6287,9 @@ Open points (category iii), 1.2-1.3
 
    Decided: decision 2: an open point, reject by default, offering zero-offset.
    (the user, 2026-12-17)
+
+   Decided: the same point, v12-crc-offset, covers an XTCE 1.1 CRC with no
+   bitsFromReference too, with the same readings. (the user, 2026-12-17)
 
    Related issue: `undefined 25 <xtce-issues.html#undefined-25>`__ (related:
    what an error check covers).

@@ -2366,6 +2366,11 @@ struct Facts11 {
     /// reference names nothing (which the reader refuses), and an error
     /// where the readings of name-scope or path-scope refuse it.
     param_type_of: BTreeMap<Key, Result<Option<Key>, String>>,
+    /// For each argument type, by key, its element's name.
+    arg_types: BTreeMap<Key, String>,
+    /// For each string parameter or argument type, by key, the encoding
+    /// its StringDataEncoding gives, or `None` where it has none.
+    string_charsets: BTreeMap<Key, Option<String>>,
     /// For each ArrayParameterType, by key, the sizes of its dimensions
     /// that the entries of its parameters agree on, or why there are none.
     array_sizes: BTreeMap<Key, Result<Vec<i64>, String>>,
@@ -2529,8 +2534,26 @@ fn facts_11(doc: &mut Document, scopes: (&str, &str)) -> Facts11 {
     let mut f = |e: &mut Element, path: &[String]| {
         let parent = path.len().checked_sub(2).map(|i| path[i].as_str());
         match e.local() {
-            t if parent == Some("ParameterTypeSet") => {
-                facts.param_types.insert(key_of(e, path), t.to_string());
+            t if parent == Some("ParameterTypeSet")
+                || parent == Some("ArgumentTypeSet") =>
+            {
+                let key = key_of(e, path);
+                if t.starts_with("String") {
+                    // 1.1's encodings are UTF-8, the default, and UTF-16.
+                    let charset = e
+                        .elements()
+                        .find(|c| c.local() == "StringDataEncoding")
+                        .map(|c| {
+                            c.get("encoding")
+                                .unwrap_or_else(|| "UTF-8".to_string())
+                        });
+                    facts.string_charsets.insert(key.clone(), charset);
+                }
+                if parent == Some("ParameterTypeSet") {
+                    facts.param_types.insert(key, t.to_string());
+                } else {
+                    facts.arg_types.insert(key, t.to_string());
+                }
             }
             "Parameter" if parent == Some("ParameterSet") => {
                 let t = e.get("parameterTypeRef").unwrap_or_default();
@@ -2920,8 +2943,9 @@ fn degrees_to_radians(e: &mut Element) -> Vec<String> {
     ops.into_iter().map(|(_, op)| op).collect()
 }
 
-/// Says whether a 1.1 string initialValue has an escape other than the
-/// four 1.1 names: `\n`, `\t`, `\"` and `\\`.
+/// Finds the first escape in a 1.1 string's initialValue that isn't one
+/// of C's, which XTCE 1.1 says its strings use: the simple escapes,
+/// octal, hexadecimal, `\u` and `\U`.
 ///
 /// # Arguments
 ///
@@ -2929,19 +2953,190 @@ fn degrees_to_radians(e: &mut Element) -> Vec<String> {
 ///
 /// # Returns
 ///
-/// The first such escape, if there is one.
-fn unnamed_escape(v: &str) -> Option<String> {
+/// The escape, if there is one.
+fn not_c_escape(v: &str) -> Option<String> {
     let mut chars = v.chars();
     while let Some(c) = chars.next() {
-        if c == '\\' {
-            match chars.next() {
-                Some('n' | 't' | '"' | '\\') => {}
-                Some(x) => return Some(format!("\\{x}")),
-                None => return Some("\\".to_string()),
-            }
+        if c != '\\' {
+            continue;
+        }
+        match chars.next() {
+            Some(
+                '\''
+                | '"'
+                | '?'
+                | '\\'
+                | 'a'
+                | 'b'
+                | 'f'
+                | 'n'
+                | 'r'
+                | 't'
+                | 'v'
+                | 'u'
+                | 'U'
+                | '0'..='7',
+            ) => {}
+            // C's hexadecimal escape needs at least one digit.
+            Some('x')
+                if chars
+                    .clone()
+                    .next()
+                    .is_some_and(|d| d.is_ascii_hexdigit()) => {}
+            Some(x) => return Some(format!("\\{x}")),
+            None => return Some("\\".to_string()),
         }
     }
     None
+}
+
+/// Finds the first octal or hexadecimal escape in a 1.1 string's
+/// initialValue whose code unit is above 0x7F, which means nothing
+/// without the string's encoding.
+///
+/// # Arguments
+///
+/// * `v` - The value as written, its escapes all C's.
+///
+/// # Returns
+///
+/// The escape, if there is one.
+fn high_unit_escape(v: &str) -> Option<String> {
+    let mut it = v.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            continue;
+        }
+        let (radix, most, lead) = match it.peek() {
+            Some('x') => {
+                it.next();
+                (16, usize::MAX, "x")
+            }
+            Some(d) if d.is_digit(8) => (8, 3, ""),
+            _ => {
+                it.next();
+                continue;
+            }
+        };
+        let mut digits = String::new();
+        while digits.len() < most
+            && it.peek().is_some_and(|d| d.is_digit(radix))
+        {
+            digits.push(it.next().expect("a digit"));
+        }
+        // Too many digits for a u64 is above 0x7F too.
+        if u64::from_str_radix(&digits, radix).map_or(true, |u| u > 0x7f) {
+            return Some(format!("\\{lead}{digits}"));
+        }
+    }
+    None
+}
+
+/// Writes a string for an XTCE 1.3 initialValue, which tcs-xtce reads
+/// with C's simple escapes: a backslash and the control characters that
+/// have one are escaped, any other control character as a three-digit
+/// octal escape, which tcs-xtce reads under `--resolve-open
+/// string-escapes:full-escapes`, the same character in every encoding.
+///
+/// # Arguments
+///
+/// * `s` - The string.
+///
+/// # Returns
+///
+/// The text.
+fn escape_13(s: &str) -> String {
+    let mut out = String::new();
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\u{7}' => out.push_str("\\a"),
+            '\u{8}' => out.push_str("\\b"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\u{b}' => out.push_str("\\v"),
+            '\u{c}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            '\0' if !it.peek().is_some_and(char::is_ascii_digit) => {
+                out.push_str("\\0");
+            }
+            c if c.is_control() && (c as u32) < 0x80 => {
+                out.push_str(&format!("\\{:03o}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Reads C's escapes in a 1.1 string initialValue, as XTCE 1.1 says its
+/// strings have them (decision 28, the user, 2026-12-17), and writes the
+/// string as XTCE 1.3 reads it.  An octal or hexadecimal escape gives a
+/// code unit of the string's encoding, as in C; `\u` and `\U` give
+/// characters.
+///
+/// # Arguments
+///
+/// * `e`       - The element with the initialValue.
+/// * `here`    - Where it is.
+/// * `charset` - The string's encoding, or `None` where its type gives
+///               none.
+/// * `out`     - What the rules find, added to.
+fn escapes_11(
+    e: &mut Element,
+    here: &str,
+    charset: Option<&str>,
+    out: &mut Vec<Record>,
+) {
+    let Some(v) = e.get("initialValue").filter(|v| v.contains('\\')) else {
+        return;
+    };
+    if let Some(x) = not_c_escape(&v) {
+        out.push(Record::Refused(
+            e.id,
+            format!(
+                "{here}: its initialValue has {x}, which isn't one of C's \
+                 escapes, the escapes XTCE 1.1 says a string has; write \
+                 the character itself, or one of C's escapes for it"
+            ),
+        ));
+        return;
+    }
+    if charset.is_none() {
+        if let Some(x) = high_unit_escape(&v) {
+            out.push(Record::Refused(
+                e.id,
+                format!(
+                    "{here}: its initialValue has {x}, a code unit above \
+                     0x7F, which means a character only in an encoding, \
+                     and its string type gives none; give the type a \
+                     StringDataEncoding, or write the character itself or \
+                     as a \\u escape"
+                ),
+            ));
+            return;
+        }
+    }
+    let read = tcsxtce_parse::compile::criteria::c_unescape(
+        &v,
+        here,
+        charset.unwrap_or("US-ASCII"),
+        true,
+    );
+    match read {
+        Ok(s) => {
+            let text = escape_13(&s);
+            if text != v {
+                put_attr(e, "initialValue", &text);
+                out.push(Record::Changed(format!(
+                    "{here}: initialValue {v:?} -> {text:?}, C's escapes \
+                     read"
+                )));
+            }
+        }
+        Err(why) => out.push(Record::Refused(e.id, why.to_string())),
+    }
 }
 
 /// The rules of the step from XTCE 1.1 to 1.2, applied to one element.
@@ -3551,36 +3746,49 @@ fn rules_up_11_12(
                 "{here}: persistence false, by v11-persistence:not-persist"
             )));
         }
-        // v11-string-escapes: escapes 1.1 doesn't name, in a string
-        // parameter's initialValue.
-        let init = e.get("initialValue").unwrap_or_default();
-        let string = match facts.param_type_of.get(&key_of(e, path)) {
-            Some(Ok(Some(t))) => facts
-                .param_types
-                .get(t)
-                .is_some_and(|l| l == "StringParameterType"),
-            Some(Err(why)) if unnamed_escape(&init).is_some() => {
+        // C's escapes, in a string parameter's initialValue.
+        match facts.param_type_of.get(&key_of(e, path)) {
+            Some(Ok(Some(t))) => {
+                if let Some(c) = facts.string_charsets.get(t) {
+                    escapes_11(e, &here, c.as_deref(), out);
+                }
+            }
+            Some(Err(why)) if e.get("initialValue").is_some() => {
                 out.push(Record::Refused(e.id, format!("{here}: {why}")));
-                false
             }
-            _ => false,
-        };
-        if string {
-            if let Some(x) =
-                e.get("initialValue").and_then(|v| unnamed_escape(&v))
-            {
-                cx.refuse_only(
-                    "v11-string-escapes",
-                    e.id,
-                    &here,
-                    &format!(
-                        "its initialValue has the escape {x}, and XTCE 1.1 \
-                         names only \\n, \\t, \\\" and \\\\, its list \
-                         ending in \"etc.\"; write the character itself"
-                    ),
-                    out,
-                );
+            _ => {}
+        }
+    }
+    // C's escapes, in a string type's initialValue.
+    if path.len() >= 2
+        && matches!(
+            path[path.len() - 2].as_str(),
+            "ParameterTypeSet" | "ArgumentTypeSet"
+        )
+    {
+        if let Some(c) = facts.string_charsets.get(&key_of(e, path)) {
+            let c = c.clone();
+            escapes_11(e, &here, c.as_deref(), out);
+        }
+    }
+    // C's escapes, in a string argument's initialValue.
+    if e.local() == "Argument"
+        && ends_with(path, &["ArgumentList", "Argument"])
+        && e.get("initialValue").is_some()
+    {
+        let t = e.get("argumentTypeRef").unwrap_or_default();
+        let has = |k: &Key| facts.arg_types.contains_key(k);
+        match find_key(&t, &space_of(path), cx.scopes(), &has, "argument type")
+        {
+            Ok(Some(k)) => {
+                if let Some(c) = facts.string_charsets.get(&k) {
+                    escapes_11(e, &here, c.as_deref(), out);
+                }
             }
+            Err(why) => {
+                out.push(Record::Refused(e.id, format!("{here}: {why}")));
+            }
+            Ok(None) => {}
         }
     }
     // v11-read-only: 1.1 calls a read-only parameter constant.

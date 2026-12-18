@@ -715,6 +715,16 @@ XTCE versions <xtce-version-differences.html>`__. A refusal also names
 ``tcs-xtcee convert FILE --to 1.3``, which converts the document for good,
 asking for what it can't decide.
 
+**C's escapes in XTCE 1.1 strings.** XTCE 1.1 says a string's initial
+value has "C language style" escapes, and C defines its set, so all of
+C's are read in a string parameter's, argument's or type's
+``initialValue``: the simple escapes; octal and hexadecimal escapes, each
+a code unit of the string's encoding, as in C, units in a row making one
+character (``\xC3\xA9`` is é in UTF-8); and ``\u`` and ``\U``, characters.
+An escape C doesn't define is refused as invalid XTCE 1.1, as are a unit
+too large for the encoding, units that aren't text in it, and, where the
+string's type gives no encoding, a code unit above 0x7F.
+
 **Descriptive items left out.** Names, descriptions and ancillary data
 that XTCE 1.3 has no place for are left out, as they change no value.
 tcs-xtce says how many in a note on standard error; ``--list-dropped``
@@ -12016,12 +12026,6 @@ The issues, each with its resolutions, the default first:
    * -
      - ``first-match``
      - The first that matches applies, as XTCE 1.2 says.
-   * - ``v11-string-escapes``
-     - ``reject``
-     - An XTCE 1.1 string ``Parameter``'s ``initialValue`` with an escape
-       other than the four XTCE 1.1 names, ``\n``, ``\t``, ``\"`` and ``\\``,
-       is refused as unsupported: XTCE 1.1's list ends in "etc.", and
-       tcs-xtce has no reading of the others. The four are read.
    * - ``v11-this-operand``
      - ``reject``
      - An XTCE 1.1 ``ThisParameterOperand`` with content is refused as
@@ -12091,8 +12095,8 @@ The issues, each with its resolutions, the default first:
        name for reaches it, and tcs-xtce has no reading of it.
    * - ``v12-crc-offset``
      - ``reject``
-     - An XTCE 1.2 ``CRC`` with no ``bitsFromReference`` is refused as
-       unsupported, as XTCE 1.2 gives it no default.
+     - An XTCE 1.2 or 1.1 ``CRC`` with no ``bitsFromReference`` is refused
+       as unsupported, as neither version gives it a default.
    * -
      - ``zero-offset``
      - It starts at its reference point itself: ``bitsFromReference`` 0, XTCE
