@@ -6433,13 +6433,22 @@ Containers and streams
 
     **Which derived container a packet is** (`undefined 24`_). By default
     (``--resolve-open derived-match:reject``) tcs-xtce refuses, as
-    unsupported, a container derived from one whose criteria may hold
-    together with those of another derived from the same one before it:
-    the readings below differ there. Two sets of criteria are known not to
-    hold together where each compares the same value with a constant by
-    ``==``, the constants differing, or one by ``==`` and the other by
-    ``!=`` with the same constant (the test ``context-alarms:reject``
-    uses); one with no criteria may hold with any.
+    unsupported, a container derived from one whose criteria tcs-xtce
+    can't show to exclude those of another derived from the same one
+    before it: the readings below differ where both may hold. It shows
+    two sets of criteria exclusive only where each compares the same
+    value, raw or calibrated alike, with a constant of the same kind,
+    by ``==`` with different constants, or one by ``==`` and the other
+    by ``!=`` with the same constant (the test ``context-alarms:reject``
+    uses). The same value is the same entry, with the same path into it:
+    one the containers' common base decodes, not two entries of one
+    parameter, so criteria that each read an entry of the container's own
+    (under ``--resolve-open forward-condition:decode-then-test``) are
+    never shown exclusive, even where the entries are at the same place.
+    Any other pair is refused, even one that can't both hold, such as
+    ``>`` against ``<=`` with the same constant, ``==`` against a range
+    that leaves its constant out, or two comparisons with other values;
+    one with no criteria may hold with any.
 
     ``first``, tcs-xtce 0's reading, tries the containers derived from one
     in document order (with several documents, in the order they are
@@ -10612,10 +10621,14 @@ The issues, each with its resolutions, the default first:
        and ``reflectData`` is used only without one.
    * - ``derived-match``
      - ``reject``
-     - A container or meta-command derived from one, whose criteria may
-       hold together with those of one derived from the same one before
-       it, is rejected (`undefined 24`_, `undefined 36`_); criteria that
-       compare the same value by ``==`` with different constants can't.
+     - A container or meta-command derived from one, whose criteria
+       aren't shown to exclude those of one derived from the same one
+       before it, is rejected (`undefined 24`_, `undefined 36`_). Only
+       criteria that compare the same entry of their common base with
+       constants, by ``==`` with different ones or by ``==`` and ``!=``
+       with the same one, are shown to; others, such as ``>`` against
+       ``<=``, or criteria on each container's own entry, are rejected
+       even where they can't both hold (see `reading-undefined-24`_).
    * -
      - ``first``
      - The first in document order whose criteria hold. Source:

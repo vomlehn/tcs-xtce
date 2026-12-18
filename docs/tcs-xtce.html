@@ -6662,13 +6662,22 @@ number does. A number held as text in a packet is
 <ol class="arabic" start="24">
 <li><p id="reading-undefined-24"><strong>Which derived container a packet is</strong> (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>). By default
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:reject</span></tt>) tcs-xtce refuses, as
-unsupported, a container derived from one whose criteria may hold
-together with those of another derived from the same one before it:
-the readings below differ there. Two sets of criteria are known not to
-hold together where each compares the same value with a constant by
-<tt class="docutils literal">==</tt>, the constants differing, or one by <tt class="docutils literal">==</tt> and the other by
-<tt class="docutils literal">!=</tt> with the same constant (the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt>
-uses); one with no criteria may hold with any.</p>
+unsupported, a container derived from one whose criteria tcs-xtce
+can't show to exclude those of another derived from the same one
+before it: the readings below differ where both may hold. It shows
+two sets of criteria exclusive only where each compares the same
+value, raw or calibrated alike, with a constant of the same kind,
+by <tt class="docutils literal">==</tt> with different constants, or one by <tt class="docutils literal">==</tt> and the other
+by <tt class="docutils literal">!=</tt> with the same constant (the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt>
+uses). The same value is the same entry, with the same path into it:
+one the containers' common base decodes, not two entries of one
+parameter, so criteria that each read an entry of the container's own
+(under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:decode-then-test</span></tt>) are
+never shown exclusive, even where the entries are at the same place.
+Any other pair is refused, even one that can't both hold, such as
+<tt class="docutils literal">&gt;</tt> against <tt class="docutils literal">&lt;=</tt> with the same constant, <tt class="docutils literal">==</tt> against a range
+that leaves its constant out, or two comparisons with other values;
+one with no criteria may hold with any.</p>
 <p><tt class="docutils literal">first</tt>, tcs-xtce 0's reading, tries the containers derived from one
 in document order (with several documents, in the order they are
 given) and takes the first whose criteria hold. If that one is
@@ -10556,10 +10565,14 @@ and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A container or meta-command derived from one, whose criteria may
-hold together with those of one derived from the same one before
-it, is rejected (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>); criteria that
-compare the same value by <tt class="docutils literal">==</tt> with different constants can't.</td>
+<td>A container or meta-command derived from one, whose criteria
+aren't shown to exclude those of one derived from the same one
+before it, is rejected (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). Only
+criteria that compare the same entry of their common base with
+constants, by <tt class="docutils literal">==</tt> with different ones or by <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>
+with the same one, are shown to; others, such as <tt class="docutils literal">&gt;</tt> against
+<tt class="docutils literal">&lt;=</tt>, or criteria on each container's own entry, are rejected
+even where they can't both hold (see <a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">first</tt></td>
