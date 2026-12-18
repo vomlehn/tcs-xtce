@@ -8,6 +8,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{Error, Int, Lit, Mission};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{dim, dynamic_with, fixed, mission, try_compile_with, Options};
 
 /// An 8-bit unsigned type U8 and one E with an initialValue of 9.
@@ -104,7 +105,8 @@ fn compiled(text: &str, resolve: &'static str) -> Result<Mission, String> {
     } else {
         Options::resolving(resolve)
     };
-    try_compile_with(&[text], &opts).map_err(|e| e.to_string())
+    try_compile_with(&[text], &opts)
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Gives the initial value of the parameter D of packet P.
@@ -517,7 +519,7 @@ fn an_unfitted_value_is_never_left_in_the_model() {
     let text = sized(&types, r#" initialValue="1""#, "", true);
     match try_compile_with(&[&text], &Options::resolving(BIN)) {
         Err(Error::Unsupported(m)) => {
-            let m: String = m.into();
+            let m: String = m.render(Spelling::CommandLine);
             assert!(m.contains("give the initialValue to the"), "{m}");
         }
         other => panic!("not refused as unsupported: {other:?}"),

@@ -5,6 +5,7 @@
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 
 /// Reads a mission from its document, with resolutions.
 ///
@@ -39,7 +40,7 @@ fn refusal(text: &str, flags: &str) -> String {
     let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
     match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(m) => m.unsupported().join("\n"),
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
     }
 }
 
@@ -437,7 +438,10 @@ fn names_and_paths() {
     )
     .unwrap();
     let sub = reject.space_system(reject.top(), "Sat/Sub").unwrap();
-    let e = reject.parameter(sub, "Sat/X").unwrap_err().to_string();
+    let e = reject
+        .parameter(sub, "Sat/X")
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(
         e.contains("--resolve-open path-scope:reject rejects it"),
         "{e}"
@@ -551,7 +555,7 @@ fn path_names(ref_: &str, flags: &str) -> String {
     let m =
         match Mission::read_from_with(numbered([paths(ref_).as_bytes()]), &r) {
             Ok(m) => m,
-            Err(e) => return e.to_string(),
+            Err(e) => return e.render(Spelling::CommandLine),
         };
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
@@ -779,6 +783,9 @@ fn instance_past() {
     assert!(got.contains("instance-past:reject rejects it"), "{got}");
     assert!(got.contains("(undefined 90)"), "{got}");
     assert!(got.contains("its other resolution, in-packet"), "{got}");
+    // The most negative instance is refused, not overflowed.
+    let got = refusal(&sized_by_instance(i64::MIN), "instance-past:in-packet");
+    assert!(got.contains("which the packet holds 2 times"), "{got}");
     // A positive instance, a value yet to come, is refused under every
     // reading.
     for flags in ["instance-past:reject", "instance-past:in-packet"] {

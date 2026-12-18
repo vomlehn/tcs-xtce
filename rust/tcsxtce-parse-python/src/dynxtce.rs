@@ -16,6 +16,7 @@ use pyo3::sync::MutexExt;
 use pyo3::types::{PyBytes, PyDict, PyList};
 
 use tcsxtce_parse::dynxtce as xd;
+use tcsxtce_parse::setting::{render, Mention, Role, Setting, Spelling};
 use xd::{Algorithm, Datum};
 
 mod commanding;
@@ -213,7 +214,7 @@ fn set_error(e: xd::SetError) -> PyErr {
 ///
 /// A `LookupError`.
 fn lookup_error(e: xd::LookupError) -> PyErr {
-    PyLookupError::new_err(e.to_string())
+    PyLookupError::new_err(e.render(Spelling::Python))
 }
 
 /// One thing reading a mission found wrong, and where it is: an item of
@@ -236,9 +237,18 @@ pub struct Issue {
     /// isn't on a line.
     #[pyo3(get)]
     column: Option<usize>,
-    /// What is wrong, without where.
+    /// What is wrong, without where, naming each setting by this
+    /// bridge's argument, such as `resolve_open=["xinclude:xml"]`.
     #[pyo3(get)]
     message: String,
+    /// The settings the message names, in its order, each a tuple:
+    /// `"relaxes"` for one that would relax the refusal, or `"in-force"`
+    /// for one whose reading led to it; the setting, as `Mission`'s
+    /// argument (`resolve_open`, `match_implementation`, `leap_seconds`)
+    /// or the Rust library's (`allow_behaviour`); and its value, such as
+    /// `"xinclude:xml"`, or `None` where the message gives none.
+    #[pyo3(get)]
+    settings: Vec<(&'static str, &'static str, Option<String>)>,
     /// What it says, with where: `NAME: LINE:COLUMN: MESSAGE`.
     text: String,
 }
@@ -304,9 +314,49 @@ fn py_issue(i: &xd::Issue) -> Issue {
         name: at.map(|l| l.name.as_str().to_string()),
         line: pos.map(|p| p.line),
         column: pos.map(|p| p.column),
-        message: i.message.clone(),
-        text: i.to_string(),
+        message: render(&i.message, Spelling::Python),
+        settings: i.settings().map(py_setting).collect(),
+        text: i.render(Spelling::Python),
     }
+}
+
+/// Gives a setting an issue names to Python, as [`Issue`]'s `settings`
+/// holds it.
+///
+/// # Arguments
+///
+/// * `m` - The setting, and what part it has.
+///
+/// # Returns
+///
+/// Its part, its name and its value.
+fn py_setting(m: Mention<'_>) -> (&'static str, &'static str, Option<String>) {
+    let role = match m.role {
+        Role::Relaxes => "relaxes",
+        _ => "in-force",
+    };
+    let (name, value) = match m.setting {
+        Setting::AllowBehaviour { kind } => {
+            ("allow_behaviour", kind.map(|k| k.name().to_string()))
+        }
+        Setting::LeapSeconds => ("leap_seconds", None),
+        Setting::MatchImplementation {
+            departure,
+            implementation,
+        } => (
+            "match_implementation",
+            departure
+                .zip(implementation)
+                .map(|(d, i)| format!("{d}:{i}")),
+        ),
+        Setting::ResolveOpen { issue, reading } => (
+            "resolve_open",
+            issue.zip(reading).map(|(i, r)| format!("{i}:{r}")),
+        ),
+        // A setting added later, which this bridge doesn't name yet.
+        _ => ("unknown", None),
+    };
+    (role, name, value)
 }
 
 /// Raises why a mission can't be read, with where: `InvalidError` for an
@@ -324,8 +374,10 @@ fn py_issue(i: &xd::Issue) -> Issue {
 /// The exception, to raise.
 fn read_error(py: Python<'_>, e: &xd::Error) -> PyErr {
     let err = match e {
-        xd::Error::Invalid(_) => InvalidError::new_err(e.to_string()),
-        _ => PyValueError::new_err(e.to_string()),
+        xd::Error::Invalid(_) => {
+            InvalidError::new_err(e.render(Spelling::Python))
+        }
+        _ => PyValueError::new_err(e.render(Spelling::Python)),
     };
     let issues: Vec<Issue> = e.issues().iter().map(py_issue).collect();
     let first = issues.first().cloned();
@@ -1254,12 +1306,12 @@ impl Mission {
         let mut resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
         )
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
         resolve
             .match_implementations(
                 match_implementation.iter().flatten().map(String::as_str),
             )
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for d in &docs {
             if let Ok(s) = d.extract::<String>() {

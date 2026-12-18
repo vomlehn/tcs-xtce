@@ -587,7 +587,8 @@ fn bcd_encode<'py>(
 /// * `mode`     - How: `ROUND_HALF_AWAY`, `ROUND_HALF_UP`, `ROUND_TRUNC`
 ///                or `ROUND_HALF_EVEN`.
 /// * `unsigned` - Whether the integer is unsigned, which makes a negative
-///                value 0 with `ROUND_HALF_UP`.
+///                value 0 with `ROUND_HALF_UP`: true only where a decoded
+///                value is rounded, never where a raw value is encoded.
 ///
 /// # Returns
 ///
@@ -623,7 +624,8 @@ fn rounded(
 ///
 /// # Errors
 ///
-/// `PacketError` `OutOfRange` unless the field holds the value rounded.
+/// `PacketError` `OutOfRange` unless the field holds the value rounded;
+/// for an unsigned field, under every rounding, if it rounds below 0.
 #[pyfunction]
 #[pyo3(signature = (x, bits, enc, field, mode = 0))]
 fn float_to_int(
@@ -886,7 +888,8 @@ fn float_to_text(x: f64) -> String {
 ///
 /// # Errors
 ///
-/// `PacketError` `InvalidValue` for a DEC reserved operand.
+/// `PacketError` `InvalidValue` for a DEC reserved operand; `OutOfRange`
+/// for a finite 80- or 128-bit IEEE value beyond a double's range.
 #[pyfunction]
 fn float_decode(
     fmt: &str,

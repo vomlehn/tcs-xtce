@@ -2019,10 +2019,12 @@ int xtce_pk_from_signed(int64_t v, unsigned bits, int enc, const char* f,
 double xtce_pk_int_to_double(uint64_t raw, unsigned bits, int enc);
 
 /* How a value is rounded to an integer: half away from zero (tcs-xtce's
- * calibrated-rounding:half-away); half up, towards +infinity, with negatives
- * made 0 for an unsigned integer, as Java's Math.round and Yamcs's calibrators
- * do; towards zero, as a Java or C cast does (calibrated-rounding:toward-zero);
- * or half to even, IEEE 754's default (calibrated-rounding:half-even). */
+ * calibrated-rounding:half-away); half up, towards +infinity, as Java's
+ * Math.round and Yamcs's calibrators do, with a decoded value that rounds
+ * below 0 made 0 for an unsigned integer type (a raw value encoded that rounds
+ * below 0 is out of range for an unsigned encoding); towards zero, as a Java
+ * or C cast does (calibrated-rounding:toward-zero); or half to even, IEEE
+ * 754's default (calibrated-rounding:half-even). */
 #define XTCE_PK_ROUND_HALF_AWAY 0
 #define XTCE_PK_ROUND_HALF_UP 1
 #define XTCE_PK_ROUND_TRUNC 2
@@ -2034,7 +2036,9 @@ double xtce_pk_int_to_double(uint64_t raw, unsigned bits, int enc);
  * @param mode       How: XTCE_PK_ROUND_HALF_AWAY, XTCE_PK_ROUND_HALF_UP,
  *                   XTCE_PK_ROUND_TRUNC or XTCE_PK_ROUND_HALF_EVEN.
  * @param unsigned_  Whether the integer is unsigned, which makes a finite
- *                   negative value 0 with XTCE_PK_ROUND_HALF_UP.
+ *                   negative value 0 with XTCE_PK_ROUND_HALF_UP: true
+ *                   only where a decoded value is rounded, never where a
+ *                   raw value is encoded.
  * @return           The integer, as a double; an infinity or NaN stays
  *                   one. */
 double xtce_pk_rounded(double x, int mode, bool unsigned_);
@@ -2049,7 +2053,8 @@ double xtce_pk_rounded(double x, int mode, bool unsigned_);
  * @param err   The error to fill in, or NULL.
  * @param out   Filled in with the raw field.
  * @return      0, or XTCE_PK_OUT_OF_RANGE unless the field holds the
- *              rounded value. */
+ *              rounded value; for an unsigned field, under every rounding,
+ *              if it rounds below 0. */
 int xtce_pk_double_to_int(double x, unsigned bits, int enc, int mode,
 			  const char* f, xtce_pk_error* err, uint64_t* out);
 
@@ -2378,7 +2383,9 @@ int xtce_pk_ti_encode(double x, unsigned bits, const char* f,
  * @param f     The field, for the error.
  * @param err   The error to fill in, or NULL.
  * @param out   Filled in with the value.
- * @return      0, or XTCE_PK_INVALID_VALUE for a DEC reserved operand. */
+ * @return      0, XTCE_PK_INVALID_VALUE for a DEC reserved operand, or
+ *              XTCE_PK_OUT_OF_RANGE for a finite 80- or 128-bit IEEE
+ *              value beyond a double's range. */
 int xtce_pk_float_decode(int fmt, unsigned bits, uint64_t hi, uint64_t lo,
 			 const char* f, xtce_pk_error* err, double* out);
 
@@ -12984,7 +12991,9 @@ xtce_dyn_result xtce_dyn_read_error_name(const xtce_dyn_read_error* e,
 	xtce_dyn_read_error_name((e), (index), XTCE_MUTN_(buf, cap), (len))
 
 /** Writes what an issue of a read error says into a buffer, as snprintf
- * does, without where it is; called as (e, index, buf, cap, len).
+ * does, without where it is; called as (e, index, buf, cap, len).  A
+ * setting that would relax a refusal is named as this library's
+ * argument, such as the resolve argument "xinclude:xml".
  *
  * @param e      The read error.
  * @param index  The issue's place, from 0.
@@ -13002,8 +13011,9 @@ xtce_dyn_result xtce_dyn_read_error_message(const xtce_dyn_read_error* e,
 
 /** Writes the whole of what a read error says into a buffer, as snprintf
  * does: each issue, "NAME: LINE:COLUMN: MESSAGE" with as much of its
- * place as is known, under a heading where there are several.  Called as
- * (e, buf, cap, len).
+ * place as is known, under a heading where there are several, naming
+ * settings as xtce_dyn_read_error_message does.  Called as (e, buf, cap,
+ * len).
  *
  * @param e    The read error.
  * @param buf  Where the text goes.

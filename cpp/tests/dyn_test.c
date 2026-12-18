@@ -1015,6 +1015,36 @@ static void run_issue(void)
 	      "the whole message says where the first container is");
 }
 
+/** Reads a document in no namespace, which is refused unless Yamcs's
+ * reading is copied: the refusal names the argument of this library that
+ * relaxes it, not the tcs-xtce program's option. */
+static void run_setting_named_as_argument(void)
+{
+	static const char doc[] =
+		"<SpaceSystem name=\"S\"><TelemetryMetaData/></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	char text[1024];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	xtce_dyn_mission_read(docs, 1, &m, &why);
+	check(m == NULL && why != NULL, "a document in no namespace");
+	if (why == NULL)
+		return;
+	check(ok(xtce_dyn_read_error_message(why, 0, text, sizeof text,
+					     NULL),
+		 NULL, "the issue's message")
+	      && strstr(text, "the matched argument "
+			      "\"element-namespace:yamcs\"") != NULL
+	      && strstr(text, "--match-implementation") == NULL,
+	      text);
+	check(read_error_says(why, "the matched argument "
+				   "\"element-namespace:yamcs\""),
+	      "the whole message names the argument too");
+	xtce_dyn_mission_free(m);
+}
+
 /** Looks a name up from a SpaceSystem below the one that has it, as each
  * --resolve-open name-scope reading says (contradictory 29): upward finds
  * it, reject, the default, refuses it, saying why, and local doesn't find
@@ -1061,8 +1091,10 @@ static void run_name_scope(void)
 		else if (i == 1)
 			check(r.status == XTCE_DYN_STATUS_LOOKUP
 			      && r.error == XTCE_DYN_ERROR_UNUSABLE
-			      && strstr(why, "--resolve-open name-scope:reject "
-					"rejects it") != NULL
+			      && strstr(why, "the resolve argument "
+					"\"name-scope:reject\" rejects it")
+				 != NULL
+			      && strstr(why, "--resolve-open") == NULL
 			      && strstr(why, "contradictory 29") != NULL,
 			      why);
 		else
@@ -3466,6 +3498,7 @@ int main(int argc, char **argv)
 	run_issue();
 	run_non_abstract_base();
 	run_name_scope();
+	run_setting_named_as_argument();
 	run_range();
 	free(doc);
 	free(readings);
