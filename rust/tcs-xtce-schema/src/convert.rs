@@ -1316,6 +1316,15 @@ impl Ctx<'_> {
                     .find(|i| i.tag == tag)
                     .map(|i| i.resolutions.to_vec())
                     .unwrap_or_default();
+                // A point whose only resolution is reject has nothing to
+                // choose, so asking would only offer the refusal.
+                if others.iter().all(|r| *r == "reject") {
+                    out.push(Record::Refused(
+                        id,
+                        tcsxtce_parse::resolve::rejection(tag, here, what),
+                    ));
+                    return None;
+                }
                 out.push(Record::Need(
                     reading_key(tag),
                     format!(
@@ -1328,6 +1337,34 @@ impl Ctx<'_> {
                 None
             }
         }
+    }
+}
+
+impl Ctx<'_> {
+    /// Refuses a construct met at a place where an open point has no
+    /// reading: whatever the point's resolution, the refusal names the
+    /// point and says tcs-xtce has no reading of it, offering none.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The point's tag, one of tcs-xtce's `--resolve-open`
+    ///            issues, whose only resolution is `reject`.
+    /// * `id`   - The element it is met at.
+    /// * `here` - Where it is met.
+    /// * `what` - The construct, and why no reading is reasonable.
+    /// * `out`  - What the rules find, added to.
+    fn refuse_only(
+        &self,
+        tag: &str,
+        id: Id,
+        here: &str,
+        what: &str,
+        out: &mut Vec<Record>,
+    ) {
+        out.push(Record::Refused(
+            id,
+            tcsxtce_parse::resolve::rejection_only(tag, here, what),
+        ));
     }
 }
 
@@ -1597,13 +1634,20 @@ fn rules_up_12_13(
             "{here}: width {w}, from the polynomial's hex digits"
         )));
     }
-    // 12-constant-name.
+    // v12-constant-name: 1.2 lets an algorithm's Constant leave out
+    // the name the algorithm sees it by, which 1.3 requires, and never
+    // says how an unnamed one reaches the algorithm.
     if e.local() == "Constant" && e.get("constantName").is_none() {
-        let n = format!("constant{}", e.id);
-        put_attr(e, "constantName", &n);
-        out.push(Record::Changed(format!(
-            "{here}: constantName {n}, which 1.3 requires"
-        )));
+        cx.refuse_only(
+            "v12-constant-name",
+            e.id,
+            &here,
+            "the algorithm's Constant has no constantName, the name the \
+             algorithm sees its value by, and XTCE 1.2 doesn't say how a \
+             constant without one reaches the algorithm; give it a \
+             constantName",
+            out,
+        );
     }
     // minConformance reads as 1 in 1.3 where 1.2 read it as
     // minViolations.

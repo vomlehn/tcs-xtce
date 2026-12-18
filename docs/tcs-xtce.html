@@ -11873,6 +11873,12 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-constant-name</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 algorithm's <tt class="docutils literal">Constant</tt> with no <tt class="docutils literal">constantName</tt> is refused
+as unsupported: XTCE 1.2 doesn't say how a constant the algorithm has no
+name for reaches it, and tcs-xtce has no reading of it.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">v12-linear-slope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.2 <tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> is refused as

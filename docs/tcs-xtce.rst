@@ -11687,6 +11687,11 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * - ``v12-constant-name``
+     - ``reject``
+     - An XTCE 1.2 algorithm's ``Constant`` with no ``constantName`` is refused
+       as unsupported: XTCE 1.2 doesn't say how a constant the algorithm has no
+       name for reaches it, and tcs-xtce has no reading of it.
    * - ``v12-linear-slope``
      - ``reject``
      - An XTCE 1.2 ``LinearAdjustment`` with no ``slope`` is refused as

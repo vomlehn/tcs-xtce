@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 181] = [
+pub const ISSUES: [Issue; 182] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -947,6 +947,11 @@ pub const ISSUES: [Issue; 181] = [
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
     ),
+    // An XTCE 1.2 algorithm's Constant with no constantName, which 1.3
+    // requires and 1.2 never says how an unnamed constant reaches the
+    // algorithm (see docs/xtce-version-differences.rst, 1213-006): refused,
+    // the only reading.
+    issue("v12-constant-name", &["reject"]),
     // An XTCE 1.2 LinearAdjustment with no slope, to which 1.2 gives no
     // default (see docs/xtce-version-differences.rst, 1213-049): refused,
     // or read as slope 1, 1.3's default.
@@ -1139,6 +1144,27 @@ pub fn rejection(tag: &str, where_: &str, what: &str) -> String {
     rejection_as(tag, where_, what, false)
 }
 
+/// Words the refusal of an issue's `reject` resolution where no
+/// resolution of the issue reads the construct, as [`rejected_only`]
+/// does: the message says tcs-xtce has no reading of it, and offers none.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why no reading is reasonable.
+///
+/// # Returns
+///
+/// The message, naming the issue.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejection_only(tag: &str, where_: &str, what: &str) -> String {
+    worded(tag, where_, what, false, false)
+}
+
 /// Words the refusal of an issue's `reject` resolution, or of its
 /// `tcsxtce-<major>` pin where the version it names refused the construct
 /// too.
@@ -1308,7 +1334,7 @@ pub fn rejected_only<T>(
     where_: &str,
     what: &str,
 ) -> Result<T, Error> {
-    crate::model::unsupported(worded(tag, where_, what, false, false))
+    crate::model::unsupported(rejection_only(tag, where_, what))
 }
 
 /// Refuses a construct as unsupported, as [`rejected`] does, or as the
