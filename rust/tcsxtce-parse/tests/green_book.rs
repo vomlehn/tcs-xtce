@@ -5,6 +5,7 @@
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 
 /// Reads a mission from its document, with resolutions.
 ///
@@ -39,7 +40,7 @@ fn refusal(text: &str, flags: &str) -> String {
     let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
     match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(m) => m.unsupported().join("\n"),
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
     }
 }
 
@@ -437,7 +438,10 @@ fn names_and_paths() {
     )
     .unwrap();
     let sub = reject.space_system(reject.top(), "Sat/Sub").unwrap();
-    let e = reject.parameter(sub, "Sat/X").unwrap_err().to_string();
+    let e = reject
+        .parameter(sub, "Sat/X")
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(
         e.contains("--resolve-open path-scope:reject rejects it"),
         "{e}"
@@ -551,7 +555,7 @@ fn path_names(ref_: &str, flags: &str) -> String {
     let m =
         match Mission::read_from_with(numbered([paths(ref_).as_bytes()]), &r) {
             Ok(m) => m,
-            Err(e) => return e.to_string(),
+            Err(e) => return e.render(Spelling::CommandLine),
         };
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
@@ -768,20 +772,86 @@ fn sized_by_instance(instance: i64) -> String {
 
 #[test]
 fn instance_past() {
-    // Undefined 90: instance -1 of N is the N before the last in the
-    // packet under in-packet, as tcs-xtce 0 read it; reject refuses any
-    // negative instance.
+    // Undefined 90: instance -1 of N, the N before the last in the packet
+    // under from-latest, as tcs-xtce 0 read it, and the N before instance
+    // 0 under from-instance-zero; reject refuses it only where the two
+    // differ, which they don't under instance-zero:last.
     let doc = sized_by_instance(-1);
     let data = [1, 2, 0xaa, 0xbb];
-    let m = read(&doc, "instance-past:in-packet");
-    assert_eq!(again(&m, &data), [1, 2, 0xaa]);
-    let got = refusal(&doc, "instance-past:reject");
-    assert!(got.contains("instance-past:reject rejects it"), "{got}");
-    assert!(got.contains("(undefined 90)"), "{got}");
-    assert!(got.contains("its other resolution, in-packet"), "{got}");
+    for flags in [
+        "instance-past:from-latest",
+        "instance-past:from-latest,instance-zero:first-in-packet",
+        "instance-past:from-latest,instance-zero:reject",
+        "instance-past:reject",
+        "instance-past:from-instance-zero",
+    ] {
+        assert_eq!(refusal(&doc, flags), "", "{flags}");
+        assert_eq!(again(&read(&doc, flags), &data), [1, 2, 0xaa], "{flags}");
+    }
+    // Where instance 0 is the first N, nothing comes before it; where
+    // instance-zero refuses instance 0, it has no place to count from.
+    for zero in ["first-in-packet", "reject"] {
+        let got = refusal(
+            &doc,
+            &format!("instance-past:reject,instance-zero:{zero}"),
+        );
+        assert!(got.contains("instance-past:reject rejects it"), "{got}");
+        assert!(got.contains("(undefined 90)"), "{got}");
+        assert!(got.contains("from-latest"), "{got}");
+    }
+    let got = refusal(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+    );
+    assert!(got.contains("none comes 1 before it"), "{got}");
+    assert!(
+        got.contains("instance-past:from-latest counts back"),
+        "{got}"
+    );
+    let got = refusal(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:reject",
+    );
+    assert!(got.contains("instance-zero:reject rejects it"), "{got}");
+    // This version's defaults refuse it.
+    match Mission::read_from_with(
+        numbered([doc.as_bytes()]),
+        &Resolutions::default(),
+    ) {
+        Err(Error::Unsupported(m)) => {
+            assert!(m.contains("instance-past:reject"), "{m}")
+        }
+        other => panic!("by default {other:?}"),
+    }
+    // With N once, neither reading finds an N before it, so reject
+    // doesn't apply, and the packet's lack of one is refused.
+    let once = doc.replacen(r#"<ParameterRefEntry parameterRef="N"/>"#, "", 1);
+    for flags in [
+        "instance-past:reject,instance-zero:first-in-packet",
+        "instance-past:from-latest",
+    ] {
+        let got = refusal(&once, flags);
+        assert!(got.contains("which the packet holds 1 time"), "{got}");
+        assert!(!got.contains("rejects it"), "{got}");
+    }
+    // The most negative instance is refused, not overflowed, under every
+    // reading.
+    for flags in [
+        "instance-past:reject",
+        "instance-past:from-latest",
+        "instance-past:from-instance-zero",
+        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+    ] {
+        let got = refusal(&sized_by_instance(i64::MIN), flags);
+        assert!(got.contains("which the packet holds 2 times"), "{got}");
+    }
     // A positive instance, a value yet to come, is refused under every
     // reading.
-    for flags in ["instance-past:reject", "instance-past:in-packet"] {
+    for flags in [
+        "instance-past:reject",
+        "instance-past:from-latest",
+        "instance-past:from-instance-zero",
+    ] {
         let got = refusal(&sized_by_instance(1), flags);
         assert!(got.contains("a value yet to come"), "{flags}: {got}");
     }
@@ -1089,10 +1159,6 @@ fn reject_takes_only_documents_the_readings_agree_on() {
         &sized(n),
         "instance-zero:reject",
     );
-    // A negative instance (undefined 90).
-    assert_rejects(
-        &sized_by_instance(-1),
-        &sized_by_instance(0),
-        "instance-past:reject",
-    );
+    // A negative instance (undefined 90): see instance_past, as the
+    // readings agree under tcs-xtce 0's instance-zero:last.
 }

@@ -625,7 +625,11 @@ fn a_value_for_an_entry_left_out_is_refused_or_dropped() {
         let got = got.unwrap_err();
         assert!(got.starts_with("A has a value"), "{r}: {got}");
         assert!(got.contains("/Sat/N == 1"), "{r}: {got}");
-        assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
+        // A codec read at run time names the library's setting.
+        assert!(
+            got.contains(r#"Resolutions::parse(["excluded-value:ignore"])"#),
+            "{r}: {got}"
+        );
         let set = [("N", 1), ("A", 1), ("S", 0xcc), ("C", 2)];
         let got = pack_excluded(&m, &set).unwrap_err();
         assert!(got.starts_with("S has a value"), "{r}: {got}");

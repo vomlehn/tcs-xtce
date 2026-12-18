@@ -1168,8 +1168,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names nothing, or its instance is positive, a value
-    /// yet to come; unsupported if it is negative, under
-    /// `instance-past:reject`.
+    /// yet to come; unsupported if it is negative, where `instance-past`'s
+    /// readings may differ (see [`super::criteria::check_past`]).
     pub(super) fn param_data(
         &mut self,
         r: &str,

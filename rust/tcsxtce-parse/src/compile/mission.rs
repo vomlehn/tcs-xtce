@@ -26,7 +26,7 @@ use crate::model::{
     Reason, Result, SiteStep, Spec, Term, VType, ValueRef, Watched,
     MAX_ALARM_RANK,
 };
-use crate::model::{CalCase, Calibrator, Criterion, Dfa, Key, Member};
+use crate::model::{CalCase, Calibrator, Dfa, Key, Member};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{OutForm, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
@@ -1100,7 +1100,7 @@ impl<'a> Compiler<'a> {
             return Err(issues_found(&self.invalid));
         }
         let mut msgs: Vec<String> =
-            roots.iter().chain(&derived).map(Issue::to_string).collect();
+            roots.iter().chain(&derived).map(Issue::marked).collect();
         if !msgs.is_empty() && !self.skip_unsupported {
             if !derived.is_empty() {
                 // Not an issue of its own: a count of those left unlisted.
@@ -1248,7 +1248,7 @@ impl<'a> Compiler<'a> {
                 dropped,
             )));
         }
-        msgs.extend(dropped.iter().map(Issue::to_string));
+        msgs.extend(dropped.iter().map(Issue::marked));
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -1322,7 +1322,7 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         if self.leap.used_expired(today()) {
-            let w = self.leap.expiry_warning();
+            let w = self.leap.marked_expiry_warning();
             self.warn(w);
         }
         Ok(Mission {
@@ -1574,7 +1574,7 @@ impl<'a> Compiler<'a> {
     /// hold together with those of one before it, derived from the same
     /// packet (undefined 24 and 36): the readings take the first, or fail
     /// when both hold. Criteria are known to exclude each other as
-    /// [`Compiler::exclusive`] says; one with no criteria excludes none.
+    /// [`Compiler::exclusive_in`] says; one with no criteria excludes none.
     ///
     /// # Arguments
     ///
@@ -1603,7 +1603,7 @@ impl<'a> Compiler<'a> {
         for k in kids {
             let earlier = kept.iter().find(|e| {
                 let (a, b) = (e.get(&self.recs), k.get(&self.recs));
-                !self.exclusive(&a.criteria, &b.criteria)
+                !self.exclusive_in(&a.criteria, Some(e), &b.criteria, Some(&k))
             });
             let Some(e) = earlier else {
                 kept.push(k);
@@ -1618,9 +1618,13 @@ impl<'a> Compiler<'a> {
                 &format!(
                     "it and {what} {ekey}, both derived from {base}, may \
                      both match a packet, and XTCE doesn't say which that \
-                     packet is then (undefined {}); criteria that compare \
-                     one value by == with different constants can't both \
-                     hold",
+                     packet is then (undefined {}); tcs-xtce takes two \
+                     sets of criteria as never both holding only where \
+                     they compare one value with constants that no value \
+                     can meet together, such as X == 1 and X == 2, X > 10 \
+                     and X <= 10, or ranges that don't overlap, an entry of \
+                     each at the same place with the same type counting as \
+                     one value",
                     if what == "container" { 24 } else { 36 }
                 ),
             ) else {
@@ -1704,7 +1708,7 @@ impl<'a> Compiler<'a> {
     /// * `base` - The packet as its derived packets' message names it,
     ///            such as `base meta-command /Sat/Cmd`.
     fn refuse_node(&mut self, n: &Shared<Node>, e: &Error, base: &str) {
-        n.get_mut(&mut self.recs).error = Some(e.message().to_string());
+        n.get_mut(&mut self.recs).error = Some(e.marked());
         let why = format!("{base} is not supported");
         for d in n.descendants(&self.recs) {
             let db = d.get_mut(&mut self.recs);
@@ -2173,8 +2177,11 @@ impl<'a> Compiler<'a> {
                              first, another the most severe level of both, \
                              and another goes on to the next when the first \
                              finds nothing wrong (contradictory 82); \
-                             criteria that compare one parameter with \
-                             different values by == can't hold at once",
+                             tcs-xtce takes criteria as never holding at \
+                             once only where they compare one parameter \
+                             with constants that no value can meet \
+                             together, such as X == 1 and X == 2, or X > 10 \
+                             and X <= 10",
                             i + 1,
                             j + 1
                         ),
@@ -2183,50 +2190,6 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
-    }
-
-    /// Says whether two sets of criteria, each holding when all its terms
-    /// do, can't hold at once: a comparison in each of the same value
-    /// with a constant of the same kind, by `==` with different
-    /// constants, or by `==` and `!=` with the same constant.
-    ///
-    /// # Arguments
-    ///
-    /// * `a` - The first's terms.
-    /// * `b` - The second's.
-    ///
-    /// # Returns
-    ///
-    /// Whether they are known to exclude each other.
-    fn exclusive(&self, a: &[Term], b: &[Term]) -> bool {
-        let consts = |t: &[Term]| -> Vec<&Criterion> {
-            t.iter()
-                .filter_map(|t| match t {
-                    Term::Criterion(c) => Some(c.get(&self.recs)),
-                    _ => None,
-                })
-                .filter(|c| {
-                    c.other.is_none() && matches!(c.op.as_str(), "==" | "!=")
-                })
-                .collect()
-        };
-        let (ca, cb) = (consts(a), consts(b));
-        ca.iter().any(|x| {
-            cb.iter().any(|y| {
-                let (Some(u), Some(v)) = (&x.value, &y.value) else {
-                    return false;
-                };
-                let same = x.local == y.local
-                    && x.path == y.path
-                    && x.raw == y.raw
-                    && std::mem::discriminant(u) == std::mem::discriminant(v);
-                same && match (x.op.as_str(), y.op.as_str()) {
-                    ("==", "==") => u != v,
-                    ("!=", "!=") => false,
-                    _ => u == v,
-                }
-            })
-        })
     }
 
     /// Finds whether criteria of an element's alarm, or of a member's of
@@ -2685,7 +2648,7 @@ impl<'a> Compiler<'a> {
                 return Some(format!(
                     "{what} {}: its {name}: {}",
                     qname(key),
-                    e.message()
+                    e.marked()
                 ));
             }
         }

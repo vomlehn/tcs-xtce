@@ -11,13 +11,14 @@
 mod xtce;
 
 mod support;
-use support::{assert_compiles, have_cc, unhex};
+use support::{assert_compiles, have_cc, run_c, unhex};
 use tcsxtce_parse::dynxtce::numbered;
 
 use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::{Error, Mission};
 use tcsxtce_parse::resolve::DEPARTURES;
+use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Document;
 use xtce::{
     assert_default_rejects, compile_with, mission, round_trip,
@@ -103,7 +104,7 @@ fn generated(text: &str, flags: &'static str) -> Mission {
 /// If it compiles, or fails with a loop.
 fn refused(text: &str, flags: &'static str) -> String {
     match try_compile_with(&[text], &options(flags)) {
-        Err(Error::Unsupported(m)) => m.into(),
+        Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{flags}: {}, not Unsupported: {e}", e.class()),
         Ok(_) => panic!("{flags}: compiled, but should be unsupported"),
     }
@@ -126,7 +127,7 @@ fn refused(text: &str, flags: &'static str) -> String {
 /// If the document compiles, or fails other than as invalid.
 fn invalid_under(text: &str, flags: &'static str) -> String {
     match try_compile_with(&[text], &options(flags)) {
-        Err(Error::Invalid(m)) => m.into(),
+        Err(Error::Invalid(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{flags}: {}, not Invalid: {e}", e.class()),
         Ok(_) => panic!("{flags}: compiled, but should be invalid"),
     }
@@ -283,6 +284,7 @@ fn parse_errors_say_what_is_wrong() {
     ] {
         match Resolutions::parse([bad]) {
             Err(Error::Invalid(m)) => {
+                let m = m.render(Spelling::CommandLine);
                 assert!(m.contains(says), "{bad}: {m}")
             }
             other => panic!("{bad}: {other:?}"),
@@ -589,11 +591,11 @@ print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
     // together.
     let o = options("partial-byte-order:lsb-first-fill");
     let mut r = Resolutions::parse(o.resolve).unwrap();
-    let got = r.match_implementations(["partial-byte-order:yamcs"]);
-    assert!(
-        format!("{got:?}").contains("given to --resolve-open too"),
-        "{got:?}"
-    );
+    let got = r
+        .match_implementations(["partial-byte-order:yamcs"])
+        .unwrap_err()
+        .render(Spelling::CommandLine);
+    assert!(got.contains("given to --resolve-open too"), "{got}");
 }
 
 /// A little-endian unsigned integer parameter type, `L` and its size.
@@ -1149,7 +1151,7 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
             [
                 "0020414243445758595a00",
                 "['ABCD', 'WXYZ']",
-                "error TooLong"
+                "error Unterminated"
             ]
         );
     }
@@ -1163,6 +1165,111 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
+}
+
+/// A document whose P holds N, an 8-bit size in bytes, then S, a
+/// US-ASCII string ended by a NUL within the N bytes a DynamicValue
+/// gives it, then C, an 8-bit value.
+///
+/// # Returns
+///
+/// The document.
+fn terminated_in_allocation() -> String {
+    container(
+        &format!(
+            r#"{}<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><Variable maxSizeInBits="64">
+            <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            <LinearAdjustment slope="8"/></DynamicValue>
+            <TerminationChar>00</TerminationChar></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="S" parameterTypeRef="T"/>
+          <Parameter name="C" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="C"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn missing_terminator() {
+    // A string whose size N gives holds no terminator within it: refused
+    // by default, decoding and encoding, or the string taken to the end
+    // of its size, in the generated Python run, the Rust and C emitted
+    // and the run-time codec (undefined 102).
+    let doc = terminated_in_allocation();
+    let script = r#"for h in ("03414200cc", "03414243cc"):
+    print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))))
+for s in ("AB", "ABC"):
+    print(attempt(lambda: sat.P(n=3, s=s, c=0xcc).to_bytes().hex()))
+"#;
+    let s = ["/Sat/S".to_string(), "/Sat/C".to_string()];
+    // These tests start from tcs-xtce 0's defaults, so runtime-error, the
+    // default now, is asked for; tests/packets.rs and the C and Python
+    // tests of the demo mission check the default itself.
+    let r = "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+             missing-terminator:runtime-error";
+    if let Some(got) = in_python(&doc, r, script) {
+        let want = [
+            "[3, 'AB', 204]",
+            "error Unterminated",
+            "03414200cc",
+            "error TooLong",
+        ];
+        assert_eq!(got, want);
+    }
+    let g = generated(&doc, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("always_terminated: true"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("false, 0, false, true};"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // The run-time codec, read with tcs-xtce 0's defaults, which give
+    // fill-allocation unless runtime-error is asked for.
+    let m = runtime(&doc, "missing-terminator:runtime-error");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let got = got.unwrap_err();
+    assert!(got.contains("must end with its termination"), "{got}");
+    assert!(got.contains("missing-terminator:fill-allocation"), "{got}");
+    // tcs-xtce 0's reading, fill-allocation, asked for or pinned.
+    for r in [
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in,\
+         missing-terminator:fill-allocation",
+        "string-sizes:tag-or-terminator,string-size-includes:counted-in",
+    ] {
+        if let Some(got) = in_python(&doc, r, script) {
+            let want = [
+                "[3, 'AB', 204]",
+                "[3, 'ABC', 204]",
+                "03414200cc",
+                "03414243cc",
+            ];
+            assert_eq!(got, want, "{r}");
+        }
+        let g = generated(&doc, r);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(!rs.contains("always_terminated: true"), "{rs}");
+    }
+    let m = runtime(&doc, "");
+    let got = unpacked(&m, "/Sat/P", &unhex("03414243cc"), &s, debug);
+    let want = [
+        format!("{:?}", Datum::Str("ABC")),
+        format!("{:?}", Datum::Int(0xcc)),
+    ];
+    assert_eq!(got.unwrap(), want);
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["missing-terminator:reject"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are runtime-error, fill-allocation"),
+        "{got}"
+    );
 }
 
 #[test]
@@ -2134,7 +2241,9 @@ fn repeat_count() {
     // a single X.
     let zero = doc("<FixedValue>0</FixedValue>");
     match try_compile_with(&[&zero], &Options::skipping()) {
-        Err(Error::Invalid(m)) => assert!(m.contains("is not positive"), "{m}"),
+        Err(Error::Invalid(m)) => {
+            assert!(m.contains("is not positive"), "{m}")
+        }
         r => panic!("a Count of 0: {r:?}"),
     }
     let script = "print(sat.P.decode(bytes([1, 2])).x)\n";
@@ -2196,6 +2305,129 @@ fn instance_zero() {
         if let Some(got) = in_python(&doc, flags, &script) {
             assert_eq!(got, [d], "{flags}");
         }
+    }
+}
+
+/// A document whose packet P holds 8-bit M three times, then U, a 32-bit
+/// float times 10 where instance -1 of M is 2, and times 1 otherwise.
+///
+/// # Returns
+///
+/// The document.
+fn past_calibrated() -> String {
+    container(
+        &(u(8)
+            + r#"<FloatParameterType name="Scaled" sizeInBits="64">
+                <FloatDataEncoding sizeInBits="32"><DefaultCalibrator>
+                <PolynomialCalibrator><Term coefficient="1" exponent="1"/>
+                </PolynomialCalibrator></DefaultCalibrator>
+                <ContextCalibratorList><ContextCalibrator><ContextMatch>
+                <Comparison parameterRef="M" instance="-1" value="2"/>
+                </ContextMatch><Calibrator><PolynomialCalibrator>
+                <Term coefficient="10" exponent="1"/></PolynomialCalibrator>
+                </Calibrator></ContextCalibrator></ContextCalibratorList>
+                </FloatDataEncoding></FloatParameterType>"#),
+        r#"<Parameter name="M" parameterTypeRef="U8"/>
+           <Parameter name="U" parameterTypeRef="Scaled"/>"#,
+        r#"<ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="U"/>"#,
+        "",
+    )
+}
+
+/// What the Rust emitted for [`past_calibrated`] tests when U is encoded:
+/// the second M, instance -1 counted back from the third.
+const RUST_M1: &str = "if (self.m2 as i128) == 2 {";
+
+/// What the C emitted for [`past_calibrated`] tests when U is encoded.
+const C_M1: &str = "xtce_pk_cmp_u(p->m2, UINT64_C(2))";
+
+/// A C program that decodes [`past_calibrated`]'s two packets with the
+/// generated C and prints U of each.
+const C_MAIN: &str = r#"int main(void) {
+	static const uint8_t a[] = {1, 2, 3, 0x3f, 0xc0, 0, 0};
+	static const uint8_t b[] = {2, 1, 3, 0x3f, 0xc0, 0, 0};
+	const uint8_t* ps[] = {a, b};
+	for (int i = 0; i < 2; ++i) {
+		sat_P p;
+		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
+			return 1;
+		printf("%.1f\n", p.u);
+	}
+	return 0;
+}
+"#;
+
+#[test]
+fn instance_past() {
+    // Undefined 90: M is 1, 2, 3, then U 1.5, so instance -1 of M is 2
+    // and U 15.0; with M 2, 1, 3, it is 1 and U 1.5. That is so counting
+    // back from the latest M (from-latest), and from instance 0 where
+    // instance-zero:last puts it there (from-instance-zero), so reject,
+    // which refuses only where the two differ, reads it too; in the
+    // run-time codec, the generated Python run, and the Rust and C
+    // emitted.
+    let doc = past_calibrated();
+    let packets = ["0102033fc00000", "0201033fc00000"];
+    let script = format!(
+        "for h in {packets:?}:\n    print(sat.P.decode(bytes.fromhex(h)).u)\n"
+    );
+    let agree = [
+        "instance-past:from-latest",
+        "instance-past:from-latest,instance-zero:first-in-packet",
+        "instance-past:from-latest,instance-zero:reject",
+        "instance-past:reject",
+        "instance-past:from-instance-zero",
+    ];
+    for flags in agree {
+        let m = runtime(&doc, flags);
+        let u = ["/Sat/U".to_string()];
+        for (h, want) in packets.iter().zip(["Float(15.0)", "Float(1.5)"]) {
+            let got = unpacked(&m, "/Sat/P", &unhex(h), &u, debug);
+            assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+        }
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, ["15.0", "1.5"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains(RUST_M1), "{flags}: {rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains(C_M1), "{flags}: {cs}");
+        if let Some(got) = run_c(&cs, C_MAIN) {
+            assert_eq!(got, "15.0\n1.5\n", "{flags}");
+            assert_compiles(&cs, &["c++"]);
+        }
+    }
+    // Where instance-zero puts instance 0 at the first M, or refuses it,
+    // the readings differ: reject refuses, and from-instance-zero finds
+    // nothing before instance 0.
+    for zero in ["first-in-packet", "reject"] {
+        let flags: &'static str = Box::leak(
+            format!("instance-past:reject,instance-zero:{zero}").into(),
+        );
+        let got = refused(&doc, flags);
+        assert!(got.contains("instance-past:reject rejects it"), "{got}");
+    }
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+    );
+    assert!(got.contains("none comes 1 before it"), "{got}");
+    let got = refused(
+        &doc,
+        "instance-past:from-instance-zero,instance-zero:reject",
+    );
+    assert!(got.contains("instance-zero:reject rejects it"), "{got}");
+    // This version's defaults, instance-zero:reject among them, refuse it.
+    match try_compile_with(&[&doc], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
+            assert!(m.contains("instance-past:reject rejects it"), "{m}")
+        }
+        other => panic!("by default {:?}", other.err()),
     }
 }
 
@@ -2291,7 +2523,9 @@ fn abstract_packet() {
         let e = m.describe(&m.pack(p1, &m.store(), &mut out).unwrap_err());
         assert!(
             e.contains("/Sat/MyPacket1 is abstract")
-                && e.contains("--resolve-open abstract-packet:pack")
+                && e.contains(
+                    r#"Resolutions::parse(["abstract-packet:pack"])"#
+                )
                 && e.contains("(contradictory 61"),
             "{e}"
         );
@@ -2422,6 +2656,330 @@ print(attempt(lambda: sat.P(f=float("inf")).to_bytes().hex()))
     // The default is reject; tcs-xtce 0 took ieee-overflow.
     let gen = compile_with(&[doc.as_str()], &Options::current(""));
     assert!(rust::emit(&gen, "test.xtce", true).contains("pk::float_fit("));
+}
+
+/// A container P of F, of float type FT, which may write a sizeInBits.
+///
+/// # Arguments
+///
+/// * `size` - FT's sizeInBits attribute, as ` sizeInBits="32"`; "" for
+///            none.
+/// * `enc`  - FT's data encoding.
+///
+/// # Returns
+///
+/// The document.
+fn float_type_doc(size: &str, enc: &str) -> String {
+    container(
+        &format!(
+            r#"<FloatParameterType name="FT"{size}>{enc}</FloatParameterType>"#
+        ),
+        r#"<Parameter name="F" parameterTypeRef="FT"/>"#,
+        r#"<ParameterRefEntry parameterRef="F"/>"#,
+        "",
+    )
+}
+
+/// A document with one meta-command, C, of one argument A, of float type
+/// AT, of 32 bits, held in a 64-bit float encoding.
+///
+/// # Returns
+///
+/// The document.
+fn float_type_command() -> String {
+    mission(
+        "",
+        r#"<ArgumentTypeSet><FloatArgumentType name="AT" sizeInBits="32">
+            <FloatDataEncoding sizeInBits="64"/></FloatArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">
+            <ArgumentList><Argument name="A" argumentTypeRef="AT"/>
+            </ArgumentList><CommandContainer name="CC"><EntryList>
+            <ArgumentRefEntry argumentRef="A"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#,
+    )
+}
+
+/// An integer encoding of some bits, optionally with a calibrator that
+/// multiplies the raw value by 1e38.
+///
+/// # Arguments
+///
+/// * `bits` - Its size in bits.
+/// * `cal`  - Whether it has the calibrator.
+///
+/// # Returns
+///
+/// The encoding's XML.
+fn int_enc(bits: u32, cal: bool) -> String {
+    let cal = if cal {
+        r#"<DefaultCalibrator><PolynomialCalibrator><Term
+            coefficient="1e38" exponent="1"/></PolynomialCalibrator>
+            </DefaultCalibrator>"#
+    } else {
+        ""
+    };
+    format!(
+        r#"<IntegerDataEncoding sizeInBits="{bits}">{cal}
+            </IntegerDataEncoding>"#
+    )
+}
+
+/// A float encoding of some bits.
+///
+/// # Arguments
+///
+/// * `bits` - Its size in bits.
+///
+/// # Returns
+///
+/// The encoding's XML.
+fn float_enc(bits: u32) -> String {
+    format!(r#"<FloatDataEncoding sizeInBits="{bits}"/>"#)
+}
+
+#[test]
+fn float_type_size_refuses_only_where_the_readings_differ() {
+    // Ambiguous 25: reject refuses a written sizeInBits narrower than a
+    // float encoding, than an uncalibrated integer encoding's values
+    // beyond what the float holds exactly, or below 64 with a calibrator
+    // or for a number held as text.
+    let size = |n: u32| format!(r#" sizeInBits="{n}""#);
+    let coded = |bits: u32, enc: &str| {
+        format!(
+            r#"<IntegerDataEncoding sizeInBits="{bits}" encoding="{enc}"/>"#
+        )
+    };
+    let text = r#"<StringDataEncoding><Variable maxSizeInBits="128">
+        <TerminationChar>00</TerminationChar></Variable>
+        </StringDataEncoding>"#;
+    let (s32, s64) = (size(32), size(64));
+    let cases = [
+        // An unwritten size never counts: its default, 32, is a hint.
+        ("", float_enc(64), None),
+        ("", int_enc(64, false), None),
+        ("", int_enc(8, true), None),
+        ("", text.to_string(), None),
+        (&*s32, float_enc(32), None),
+        (&*s64, float_enc(64), None),
+        (&*s32, float_enc(64), Some("a 64-bit float encoding")),
+        (&*s64, float_enc(80), Some("a 80-bit float encoding")),
+        // An integer encoding's largest magnitude against 2 to the 24th
+        // or 53rd, up to which the float holds every integer exactly.
+        (&*s32, int_enc(24, false), None),
+        (&*s32, coded(25, "twosComplement"), None),
+        (&*s32, coded(28, "packedBCD"), None),
+        (&*s32, coded(32, "BCD"), None),
+        (&*s32, int_enc(25, false), Some("a 25-bit unsigned integer")),
+        (
+            &*s32,
+            coded(26, "twosComplement"),
+            Some("26-bit twosComplement"),
+        ),
+        (&*s32, coded(32, "packedBCD"), Some("a 32-bit packedBCD")),
+        (&*s64, int_enc(53, false), None),
+        (&*s64, coded(54, "signMagnitude"), None),
+        (&*s64, int_enc(54, false), Some("a 54-bit unsigned integer")),
+        // A calibrator or a number held as text, below 64.
+        (&*s32, int_enc(8, true), Some("and a calibrator")),
+        (&*s64, int_enc(8, true), None),
+        (&*size(128), int_enc(8, true), None),
+        (&*s32, text.to_string(), Some("held as text")),
+        (&*s64, text.to_string(), None),
+    ];
+    // A number held as text needs number-text:decimal-text, and 28-bit
+    // packed BCD bcd-size:nibbles, given with each.
+    const REJECT: &str = concat!(
+        "float-type-size:reject,",
+        "number-text:decimal-text,bcd-size:nibbles"
+    );
+    const ENCODING: &str = concat!(
+        "float-type-size:encoding-size,",
+        "number-text:decimal-text,bcd-size:nibbles"
+    );
+    const TYPE: &str = concat!(
+        "float-type-size:type-size,",
+        "number-text:decimal-text,bcd-size:nibbles"
+    );
+    for (size, enc, why) in cases {
+        let doc = float_type_doc(size, &enc);
+        let Some(why) = why else {
+            generated(&doc, REJECT);
+            continue;
+        };
+        let got = refused(&doc, REJECT);
+        assert!(got.contains(why), "{size} {enc}: {got}");
+        assert!(got.contains("(ambiguous 25)"), "{got}");
+        assert!(got.contains("encoding-size, type-size"), "{got}");
+        if !enc.contains("String") && !enc.contains("BCD") {
+            assert_default_rejects(&doc, "float-type-size");
+        }
+        // The other readings read it.
+        generated(&doc, ENCODING);
+        generated(&doc, TYPE);
+    }
+    // A calibrated float encoding too, and an argument's type.
+    let doc = float_type_doc(
+        &size(32),
+        r#"<FloatDataEncoding sizeInBits="32"><DefaultCalibrator>
+            <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator></DefaultCalibrator></FloatDataEncoding>"#,
+    );
+    let got = refused(&doc, "float-type-size:reject");
+    assert!(got.contains("and a calibrator"), "{got}");
+    let got = refused(&float_type_command(), "float-type-size:reject");
+    assert!(got.contains("a 64-bit float encoding"), "{got}");
+    assert_default_rejects(&float_type_command(), "float-type-size");
+}
+
+#[test]
+fn float_type_size_readings_in_the_run_time_codec() {
+    // Ambiguous 25: a 32-bit type in a 64-bit encoding. Under
+    // encoding-size, tcs-xtce 0's reading, 1e300 and 0.1 are kept; under
+    // type-size, 0.1 is rounded to a 32-bit float's, and 1e300, beyond
+    // its range, is refused, decoding and encoding.
+    let doc = float_type_doc(r#" sizeInBits="32""#, &float_enc(64));
+    let f = ["/Sat/F".to_string()];
+    for (flags, big, tenth) in [
+        ("float-type-size:encoding-size", Some(1e300), 0.1),
+        ("float-type-size:type-size", None, 0.10000000149011612),
+    ] {
+        let m = runtime(&doc, flags);
+        let got = unpacked(&m, "/Sat/P", &unhex("7e37e43c8800759c"), &f, debug);
+        match big {
+            Some(x) => assert_eq!(got.unwrap(), [debug(&Datum::Float(x))]),
+            None => {
+                let e = got.unwrap_err();
+                assert!(e.contains("outside its valid range"), "{e}")
+            }
+        }
+        let got = unpacked(&m, "/Sat/P", &unhex("3fb999999999999a"), &f, debug);
+        assert_eq!(got.unwrap(), [debug(&Datum::Float(tenth))], "{flags}");
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let slot = m.parameter(m.top(), "/Sat/F").unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        let mut store = m.store();
+        store.set(slot, Datum::Float(1e300)).unwrap();
+        let got = m.pack(p, &store, &mut out).map(|b| b.to_vec());
+        match big {
+            Some(_) => assert_eq!(got.unwrap(), unhex("7e37e43c8800759c")),
+            None => {
+                let e = m.describe(&got.unwrap_err());
+                assert!(e.contains("outside its valid range"), "{e}");
+            }
+        }
+        store.set(slot, Datum::Float(0.1)).unwrap();
+        let want = if big.is_some() {
+            "3fb999999999999a"
+        } else {
+            "3fb99999a0000000"
+        };
+        assert_eq!(m.pack(p, &store, &mut out).unwrap(), unhex(want));
+        // An argument's type too.
+        let m = runtime(&float_type_command(), flags);
+        let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+        let mut store = m.store();
+        store
+            .set(m.argument(c, "A").unwrap(), Datum::Float(0.1))
+            .unwrap();
+        assert_eq!(m.pack(c, &store, &mut out).unwrap(), unhex(want));
+    }
+    // An integer encoding a 32-bit float can't hold exactly, and a
+    // calibrator that gives a value beyond its range.
+    let doc = float_type_doc(r#" sizeInBits="32""#, &int_enc(32, false));
+    for (flags, want) in [
+        ("float-type-size:encoding-size", 16777217.0),
+        ("float-type-size:type-size", 16777216.0),
+    ] {
+        let m = runtime(&doc, flags);
+        let got = unpacked(&m, "/Sat/P", &unhex("01000001"), &f, debug);
+        assert_eq!(got.unwrap(), [debug(&Datum::Float(want))], "{flags}");
+    }
+    let doc = float_type_doc(r#" sizeInBits="32""#, &int_enc(8, true));
+    let m = runtime(&doc, "float-type-size:encoding-size");
+    let got = unpacked(&m, "/Sat/P", &unhex("0a"), &f, debug);
+    assert_eq!(got.unwrap(), [debug(&Datum::Float(1e39))]);
+    let m = runtime(&doc, "float-type-size:type-size");
+    let got = unpacked(&m, "/Sat/P", &unhex("01"), &f, debug);
+    assert_eq!(got.unwrap(), [debug(&Datum::Float(1e38f32 as f64))]);
+    let e = unpacked(&m, "/Sat/P", &unhex("0a"), &f, debug).unwrap_err();
+    assert!(e.contains("outside its valid range"), "{e}");
+}
+
+#[test]
+fn a_wide_float_beyond_a_double_is_refused() {
+    // A finite 128-bit IEEE value of 2 to the 1024th, beyond a double's
+    // range, was decoded as an infinity; it is refused as out of range,
+    // a limitation of holding doubles. An infinity in the packet is kept.
+    let doc = float_type_doc("", &float_enc(128));
+    let zeros = "0".repeat(28);
+    let (big, inf) = (format!("43ff{zeros}"), format!("7fff{zeros}"));
+    let f = ["/Sat/F".to_string()];
+    let m = runtime(&doc, "");
+    let e = unpacked(&m, "/Sat/P", &unhex(&big), &f, debug).unwrap_err();
+    assert!(e.contains("outside its valid range"), "{e}");
+    let got = unpacked(&m, "/Sat/P", &unhex(&inf), &f, debug);
+    assert_eq!(got.unwrap(), [debug(&Datum::Float(f64::INFINITY))]);
+    let script = format!(
+        "print(attempt(lambda: sat.P.decode(bytes.fromhex(\"{big}\")).f))
+print(sat.P.decode(bytes.fromhex(\"{inf}\")).f)
+"
+    );
+    if let Some(got) = in_python(&doc, "", &script) {
+        assert_eq!(got, ["error OutOfRange", "inf"]);
+    }
+}
+
+#[test]
+fn float_type_size_readings_in_generated_code() {
+    // Ambiguous 25, as the run-time codec reads it.
+    let doc = float_type_doc(r#" sizeInBits="32""#, &float_enc(64));
+    let script = r#"def f(h):
+    return sat.P.decode(bytes.fromhex(h)).f
+print(attempt(lambda: f("7e37e43c8800759c")))
+print(f("3fb999999999999a"))
+print(attempt(lambda: sat.P(f=1e300).to_bytes().hex()))
+print(sat.P(f=0.1).to_bytes().hex())
+"#;
+    for (flags, want) in [
+        (
+            "float-type-size:encoding-size",
+            ["1e+300", "0.1", "7e37e43c8800759c", "3fb999999999999a"],
+        ),
+        (
+            "float-type-size:type-size",
+            [
+                "error OutOfRange",
+                "0.10000000149011612",
+                "error OutOfRange",
+                "3fb99999a0000000",
+            ],
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let single = flags.ends_with("type-size");
+        let gen = generated(&doc, flags);
+        let rs = rust::emit(&gen, "test.xtce", true);
+        assert_eq!(rs.contains("pk::float_fit("), single, "{rs}");
+        let cs = c::emit(&gen, "test.xtce", None).unwrap();
+        assert_eq!(cs.contains("xtce_pk_float_fit("), single, "{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    let doc = float_type_command();
+    let script = "print(sat.C(a=0.1).to_bytes().hex())\n";
+    if let Some(got) = in_python(&doc, "float-type-size:type-size", script) {
+        assert_eq!(got, ["3fb99999a0000000"]);
+    }
+    let gen = generated(&doc, "float-type-size:type-size");
+    assert!(rust::emit(&gen, "test.xtce", true).contains("pk::float_fit("));
+    let cs = c::emit(&gen, "test.xtce", None).unwrap();
+    assert!(cs.contains("xtce_pk_float_fit("), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
 }
 
 /// A mission whose container Main includes abstract Abs, which holds X,
@@ -2697,6 +3255,270 @@ fn derived_matches_that_exclude_each_other_are_taken() {
     assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
     let got = refused(&derived_doc(false), "derived-match:reject");
     assert!(got.contains("container /Sat/CB"), "{got}");
+}
+
+/// A mission whose abstract container Base holds X, an 8-bit value, and
+/// CA and CB, holding A and B, derive from it with the criteria given.
+///
+/// # Arguments
+///
+/// * `ca` - The XML inside CA's RestrictionCriteria.
+/// * `cb` - The XML inside CB's.
+///
+/// # Returns
+///
+/// The document.
+fn two_derived_doc(ca: &str, cb: &str) -> String {
+    let derived = |name: &str, p: &str, crit: &str| {
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>
+            <ParameterRefEntry parameterRef="{p}"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+            {crit}</RestrictionCriteria></BaseContainer>
+            </SequenceContainer>"#
+        )
+    };
+    let params: String = ["X", "A", "B"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="Base"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList></SequenceContainer>
+            {}{}</ContainerSet>"#,
+            u(8),
+            derived("CA", "A", ca),
+            derived("CB", "B", cb),
+        ),
+        "",
+    )
+}
+
+/// A Comparison of X with a value, for [`two_derived_doc`].
+///
+/// # Arguments
+///
+/// * `op`    - The operator, escaped for XML.
+/// * `value` - The value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_is(op: &str, value: &str) -> String {
+    format!(
+        r#"<Comparison parameterRef="X" comparisonOperator="{op}"
+        value="{value}"/>"#
+    )
+}
+
+/// A ComparisonList of comparisons of X, all of which must hold.
+///
+/// # Arguments
+///
+/// * `cs` - Each comparison's operator, escaped for XML, and value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_all(cs: &[(&str, &str)]) -> String {
+    let all: String = cs.iter().map(|(o, v)| x_is(o, v)).collect();
+    format!("<ComparisonList>{all}</ComparisonList>")
+}
+
+/// A BooleanExpression of conditions on X, one of which must hold.
+///
+/// # Arguments
+///
+/// * `cs` - Each condition's operator, escaped for XML, and value.
+///
+/// # Returns
+///
+/// Its XML.
+fn x_any(cs: &[(&str, &str)]) -> String {
+    let any: String = cs
+        .iter()
+        .map(|(o, v)| {
+            format!(
+                r#"<Condition><ParameterInstanceRef parameterRef="X"/>
+                <ComparisonOperator>{o}</ComparisonOperator>
+                <Value>{v}</Value></Condition>"#
+            )
+        })
+        .collect();
+    format!(
+        "<BooleanExpression><ORedConditions>{any}</ORedConditions>\
+         </BooleanExpression>"
+    )
+}
+
+#[test]
+fn derived_matches_no_value_meets_together_are_taken() {
+    // Undefined 24: criteria that leave X nothing it can be in both are
+    // read under the default, comparisons other than == too.
+    for (ca, cb) in [
+        (x_is("&gt;", "10"), x_is("&lt;=", "10")),
+        (x_is("==", "5"), x_is("&gt;", "10")),
+        (x_is("&lt;", "3"), x_is("&gt;=", "3")),
+        (x_is("!=", "4"), x_is("==", "4")),
+        (
+            x_all(&[("&gt;=", "1"), ("&lt;=", "5")]),
+            x_all(&[("&gt;=", "6"), ("&lt;=", "9")]),
+        ),
+        // Together they leave X only 5, which != takes away.
+        (x_all(&[("&gt;=", "5"), ("!=", "5")]), x_is("&lt;=", "5")),
+        (x_any(&[("==", "1"), ("==", "2")]), x_is("&gt;=", "3")),
+        (
+            x_any(&[("&lt;", "2"), ("&gt;", "8")]),
+            x_all(&[("&gt;=", "2"), ("&lt;=", "8")]),
+        ),
+    ] {
+        let doc = two_derived_doc(&ca, &cb);
+        let m = generated(&doc, "derived-match:reject");
+        assert!(
+            m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()),
+            "{ca} {cb}"
+        );
+    }
+}
+
+#[test]
+fn derived_matches_some_value_meets_together_are_refused() {
+    // Each leaves X a value that meets both, or one tcs-xtce can't rule
+    // out: X is 1.5 for > 1 and < 2, as far as the test knows.
+    for (ca, cb) in [
+        (x_is("&gt;=", "5"), x_is("&lt;=", "5")),
+        (
+            x_all(&[("&gt;=", "1"), ("&lt;=", "5")]),
+            x_all(&[("&gt;=", "5"), ("&lt;=", "9")]),
+        ),
+        (x_is("&gt;", "1"), x_is("&lt;", "2")),
+        (x_is("!=", "1"), x_is("!=", "2")),
+        (x_any(&[("==", "1"), ("==", "3")]), x_is("&gt;=", "3")),
+    ] {
+        let doc = two_derived_doc(&ca, &cb);
+        let got = refused(&doc, "derived-match:reject");
+        assert!(got.contains("container /Sat/CB"), "{ca} {cb}: {got}");
+        assert!(got.contains("X > 10 and X <= 10"), "{got}");
+    }
+}
+
+/// A mission whose abstract container Base holds H, an 8-bit value, and
+/// CA and CB derive from it, each where an ID is 1 and 2: the ID Base
+/// holds after H, or, with `own`, an ID each holds first itself, as
+/// `--resolve-open forward-condition:decode-then-test` reads criteria on
+/// a container's own entries (contradictory 17).
+///
+/// # Arguments
+///
+/// * `own`    - Whether each holds its own ID.
+/// * `before` - What CB holds before its ID: nothing, or an entry.
+/// * `cb_id`  - The parameter CB holds as its ID: `ID`, or `Wide`, a
+///              16-bit value.
+///
+/// # Returns
+///
+/// The document.
+fn id_doc(own: bool, before: &str, cb_id: &str) -> String {
+    let derived = |name: &str, id: &str, pre: &str, value: &str| {
+        let entry = if own {
+            format!(r#"{pre}<ParameterRefEntry parameterRef="{id}"/>"#)
+        } else {
+            String::new()
+        };
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>{entry}
+            <ParameterRefEntry parameterRef="{name}V"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+            <Comparison parameterRef="{id}" value="{value}"/>
+            </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        )
+    };
+    let params: String = ["H", "ID", "CAV", "CBV"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    let base_id = if own {
+        ""
+    } else {
+        r#"<ParameterRefEntry parameterRef="ID"/>"#
+    };
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}{}</ParameterTypeSet>
+            <ParameterSet>{params}<Parameter name="Wide"
+            parameterTypeRef="U16"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Base"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="H"/>{base_id}</EntryList></SequenceContainer>
+            {}{}</ContainerSet>"#,
+            u(8),
+            u(16),
+            derived("CA", "ID", "", "1"),
+            derived("CB", cb_id, before, "2"),
+        ),
+        "",
+    )
+}
+
+#[test]
+fn derived_ids_read_from_one_place_exclude_each_other() {
+    // ID == 1 and ID == 2 of the ID Base holds, under each
+    // forward-condition reading.
+    let doc = id_doc(false, "", "ID");
+    for flags in [
+        "derived-match:reject",
+        "derived-match:reject,forward-condition:decode-then-test",
+    ] {
+        let m = generated(&doc, flags);
+        assert!(
+            m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()),
+            "{flags}"
+        );
+    }
+    // Each holding its own ID, at the same place, of the same type: the
+    // two read the same bits the same way.
+    let flags = "derived-match:reject,forward-condition:decode-then-test";
+    let doc = id_doc(true, "", "ID");
+    let m = generated(&doc, flags);
+    assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
+    let show = |d: &Datum| match d {
+        Datum::Int(v) => v.to_string(),
+        _ => format!("{d:?}"),
+    };
+    let m = runtime(&doc, flags);
+    for (data, want) in [("000107", "7 -"), ("000209", "- 9")] {
+        let node = m.container(m.top(), "/Sat/Base").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(node, &unhex(data), &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = ["/Sat/CAV", "/Sat/CBV"]
+            .iter()
+            .map(|p| {
+                let slot = m.parameter(m.top(), p).unwrap();
+                store.get(slot).map_or("-".into(), |d| show(&d))
+            })
+            .collect();
+        assert_eq!(got.join(" "), want, "{data}");
+    }
+    // Under forward-condition:reject criteria on their own entries are
+    // refused for that, before derived-match.
+    let got = refused(&doc, "derived-match:reject");
+    assert!(got.contains("forward-condition"), "{got}");
+    // An ID at another place, or of another type, may hold 1 where the
+    // other holds 2.
+    for doc in [
+        id_doc(true, r#"<ParameterRefEntry parameterRef="H"/>"#, "ID"),
+        id_doc(true, "", "Wide"),
+    ] {
+        let got = refused(&doc, flags);
+        assert!(got.contains("container /Sat/CB"), "{got}");
+        assert!(got.contains("same place with the same type"), "{got}");
+    }
 }
 
 #[test]
@@ -3592,7 +4414,10 @@ fn subset_initial() {
     let o = options("");
     let r = Resolutions::parse(o.resolve).unwrap();
     match dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r) {
-        Err(e) => assert!(e.to_string().contains("undefined 66"), "{e}"),
+        Err(e) => assert!(
+            e.render(Spelling::CommandLine).contains("undefined 66"),
+            "{e}"
+        ),
         Ok(_) => panic!("the run-time codec read it"),
     }
     // With indices, the part starts with elements 1 and 2, [2, 3], in
@@ -4448,7 +5273,7 @@ fn aggregate_array() {
     let both = |flag: &str| {
         let mut r = Resolutions::parse([flag]).unwrap();
         r.match_implementations(["aggregate-array:yamcs"])
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     let got = both("aggregate-array:reject").unwrap_err();
     assert!(got.contains("given to --resolve-open too"), "{got}");
@@ -5677,7 +6502,7 @@ fn runtime_refused(text: &str, flags: &'static str) -> String {
     let r = Resolutions::parse(given).unwrap();
     match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(_) => panic!("{flags}: read, but should be refused"),
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
     }
 }
 
@@ -5708,7 +6533,7 @@ fn double_overflow_in_an_attribute() {
         let e = Document::read_at(doc.as_bytes(), None, &Default::default())
             .map(|_| ())
             .unwrap_err()
-            .to_string();
+            .render(Spelling::CommandLine);
         says_overflow(&e, text);
         assert!(e.contains("attribute coefficient on <Term>"), "{e}");
         let got = runtime_refused(&doc, "double-overflow:reject");
@@ -5758,4 +6583,113 @@ fn double_overflow_in_a_comparison() {
             generated(&doc, flags);
         }
     }
+}
+
+/// A container P of three 8-bit entries, A, B and C, listed in that
+/// order, each placed from the container's start: A at bit `a`, B at bit
+/// `b` and C at bit `c`.
+///
+/// # Arguments
+///
+/// * `a` - A's location in bits.
+/// * `b` - B's.
+/// * `c` - C's.
+///
+/// # Returns
+///
+/// The document.
+fn placed(a: u32, b: u32, c: u32) -> String {
+    let entry = |n: &str, at: u32| {
+        format!(
+            r#"<ParameterRefEntry parameterRef="{n}">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>{at}</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry>"#
+        )
+    };
+    container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/>
+           <Parameter name="B" parameterTypeRef="U8"/>
+           <Parameter name="C" parameterTypeRef="U8"/>"#,
+        &(entry("A", a) + &entry("B", b) + &entry("C", c)),
+        "",
+    )
+}
+
+#[test]
+fn unused_bits_lets_a_later_entry_fill_a_gap() {
+    // A at 0, B at 16 and C back at 8, then B at 8, A at 0 and C at 16:
+    // every bit belongs to an entry, whatever their order, so neither
+    // reject nor must-be-zero finds unused bits.
+    for doc in [placed(0, 16, 8), placed(8, 0, 16)] {
+        let reject = "overlap:overwrite,unused-bits:reject";
+        generated(&doc, reject);
+        let zero = "overlap:overwrite,unused-bits:must-be-zero";
+        let m = runtime(&doc, zero);
+        let none: [String; 0] = [];
+        unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+        let script = r#"print(vals(sat.P.decode(bytes.fromhex("112233"))))
+"#;
+        if let Some(got) = in_python(&doc, zero, script) {
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert!(!got[0].contains("error"), "{got:?}");
+        }
+    }
+    // A gap no entry fills is still found: A at 0, B at 16, C at 24.
+    let gap = placed(0, 16, 24);
+    let got = refused(&gap, "overlap:overwrite,unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
+    let zero = "overlap:overwrite,unused-bits:must-be-zero";
+    let m = runtime(&gap, zero);
+    let none: [String; 0] = [];
+    let e = unpacked(&m, "/Sat/P", &[1, 0x22, 2, 3], &none, debug);
+    assert!(e.unwrap_err().contains("aren't zero"));
+    unpacked(&m, "/Sat/P", &[1, 0, 2, 3], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_lets_an_included_container_fill_a_gap() {
+    // Inner, X and Y, brought in at bit 0 by a ContainerRefEntry listed
+    // after H, which is placed at bit 16: no bit is left over.
+    let doc = mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
+            <Parameter name="Y" parameterTypeRef="U8"/>
+            <Parameter name="H" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Inner"><EntryList>
+            <ParameterRefEntry parameterRef="X"/>
+            <ParameterRefEntry parameterRef="Y"/></EntryList>
+            </SequenceContainer><SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="H">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>16</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry><ContainerRefEntry containerRef="Inner">
+            <LocationInContainerInBits referenceLocation="containerStart">
+            <FixedValue>0</FixedValue></LocationInContainerInBits>
+            </ContainerRefEntry></EntryList></SequenceContainer>
+            </ContainerSet>"#,
+            u(8)
+        ),
+        "",
+    );
+    generated(&doc, "overlap:overwrite,unused-bits:reject");
+    let m = runtime(&doc, "overlap:overwrite,unused-bits:must-be-zero");
+    let none: [String; 0] = [];
+    unpacked(&m, "/Sat/P", &[0x11, 0x22, 0x33], &none, debug).unwrap();
+}
+
+#[test]
+fn unused_bits_takes_whole_byte_repeats_as_aligned() {
+    // N, then A5 repeated N times with no offset: every entry is whole
+    // bytes, however many repeats there are, so no bits follow the last
+    // in its byte.
+    let doc = repeated_fixed()
+        .replace("<Offset><FixedValue>4</FixedValue></Offset>", "");
+    assert!(!doc.contains("<Offset>"));
+    generated(&doc, "unused-bits:reject");
+    // With repeats 4 bits apart, bits may follow the last in its byte.
+    let got = refused(&repeated_fixed(), "unused-bits:reject");
+    assert!(got.contains("unused-bits"), "{got}");
 }

@@ -8,6 +8,7 @@ use tcsxtce_parse::dynxtce::{
     Percent, Postfix, SetValue, Window,
 };
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 
 /// Makes a document: SpaceSystem `Sat`, with telemetry parameters `T`
 /// (an integer), `F` (a float), `On` (a boolean) and `Mode` (an
@@ -168,7 +169,7 @@ fn read(text: &str, resolve: &[&str]) -> Result<(Mission, NodeId), String> {
         ..Options::default()
     };
     let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.render(Spelling::CommandLine))?;
     let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
     Ok((m, cmd))
 }
@@ -351,9 +352,10 @@ fn each_kind_of_verifier_is_reported_as_data() {
 
 #[test]
 fn a_verifiers_past_instance_follows_instance_past() {
-    // Undefined 90: a verifier's condition on instance -1 of T is
-    // reported as written under in-packet, as tcs-xtce 0 did, and
-    // refused under reject.
+    // Undefined 90: a verifier's condition on instance -1 of T, outside
+    // any packet, is reported as written under from-latest, as tcs-xtce 0
+    // did, and where instance-zero:last makes the readings agree; else
+    // refused, as nothing says where instance 0 is outside a packet.
     let text = doc(
         "",
         &set(r#"
@@ -361,11 +363,29 @@ fn a_verifiers_past_instance_follows_instance_past() {
           instance="-1" value="9"/>
         <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>"#),
     );
-    let (m, cmd) = read(&text, &["instance-past:in-packet"]).unwrap();
-    assert_eq!(names(&m, cmd), ["Complete:Done"]);
+    for flags in [
+        ["instance-past:from-latest", "instance-zero:first-in-packet"],
+        ["instance-past:reject", "instance-zero:last"],
+        ["instance-past:from-instance-zero", "instance-zero:last"],
+    ] {
+        let (m, cmd) = read(&text, &flags).unwrap();
+        assert_eq!(names(&m, cmd), ["Complete:Done"], "{flags:?}");
+    }
     let got = read(&text, &["instance-past:reject"]).unwrap_err();
     assert!(got.contains("instance-past:reject rejects it"), "{got}");
     assert!(got.contains("(undefined 90)"), "{got}");
+    let got = read(
+        &text,
+        &[
+            "instance-past:from-instance-zero",
+            "instance-zero:first-in-packet",
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        got.contains("give --resolve-open instance-zero:last"),
+        "{got}"
+    );
 }
 
 #[test]
@@ -562,7 +582,7 @@ fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
     let e = resolve
         .match_implementations(["verifier-inheritance:yamcs"])
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("given to --resolve-open too"), "{e}");
 }
 

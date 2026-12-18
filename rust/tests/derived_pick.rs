@@ -29,6 +29,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with in every test but those of the
@@ -180,7 +181,7 @@ fn shown<P: std::fmt::Display>(
 fn the_defaults_refuse_both_points() {
     let text = doc();
     let got = match try_compile_with(&[&text], &Options::current("")) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with the defaults"),
     };
     // Tagged's criteria on its own entry, offering decode-then-test.
@@ -198,7 +199,7 @@ fn the_defaults_refuse_both_points() {
         &[&text],
         &Options::current("non-abstract-base:derived"),
     ) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with non-abstract-base:derived"),
     };
     assert!(got.contains("container /Pick/Narrow: it and"), "{got}");
@@ -224,7 +225,7 @@ fn an_include_condition_on_a_later_value_stays_refused() {
     );
     for flags in ["", "forward-condition:decode-then-test"] {
         let got = match try_compile_with(&[&text], &Options::current(flags)) {
-            Err(e) => e.to_string(),
+            Err(e) => e.render(Spelling::CommandLine),
             Ok(_) => panic!("{flags}: compiled"),
         };
         assert!(got.contains("tcs-xtce has no reading of it"), "{got}");

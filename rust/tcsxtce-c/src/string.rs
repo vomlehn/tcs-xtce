@@ -47,7 +47,8 @@ pub struct xtce_pk_string_spec<'a> {
     /// be filled: encoding refuses a shorter string.
     pub must_fill: bool,
     /// Whether a terminator always follows the string, even one that
-    /// fills a fixed size.
+    /// fills a fixed size or a size another value gives: decoding a field
+    /// without one fails with `XTCE_PK_UNTERMINATED`.
     pub always_terminated: bool,
 }
 
