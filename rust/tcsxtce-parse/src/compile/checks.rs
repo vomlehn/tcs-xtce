@@ -246,13 +246,16 @@ impl<'a> Compiler<'a> {
                     "direction-wins" => reflect,
                     _ => reflect != lsb,
                 };
+                let (reflect_rem, swap_rem) =
+                    self.remainder(width, c.reflect_remainder, where_)?;
                 Spec::Crc(
                     width,
                     hexnum(Some(&c.polynomial), m, where_)?,
                     hexnum(c.init_remainder.as_deref(), m, where_)?,
                     hexnum(c.final_xor.as_deref(), m, where_)?,
                     reflect,
-                    c.reflect_remainder.unwrap_or(false),
+                    reflect_rem,
+                    swap_rem,
                 )
             }
             E::Checksum(c) => {
@@ -1010,6 +1013,61 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Says what a CRC's `reflectRemainder` does to its remainder, by
+    /// `--resolve-open remainder-reflect` (ambiguous 25): XTCE 1.3 calls
+    /// it both reversing the bits of the result and the endianness of the
+    /// output, which differ on every CRC of 2 bits or more.
+    ///
+    /// # Arguments
+    ///
+    /// * `width`  - The CRC's width in bits.
+    /// * `given`  - Its `reflectRemainder`, if given.
+    /// * `where_` - What has the CRC, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the remainder's bits are reflected, and whether its bytes
+    /// are swapped, each before the final XOR.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported for `reflectRemainder="true"` on a CRC of 2 bits or
+    /// more under `reject`, and on one that isn't whole bytes (but of 1
+    /// bit, where every reading leaves it as it is) under `byte-swap`.
+    fn remainder(
+        &self,
+        width: i64,
+        given: Option<bool>,
+        where_: &str,
+    ) -> Result<(bool, bool)> {
+        if !given.unwrap_or(false) || width < 2 {
+            // Nothing to do, or a 1-bit remainder, the same reversed.
+            return Ok((false, false));
+        }
+        match self.resolve.get("remainder-reflect") {
+            "bit-reflect" => Ok((true, false)),
+            "byte-swap" if width % 8 != 0 => unsupported(format!(
+                "{where_}: a {width}-bit CRC with reflectRemainder=\"true\", \
+                 under --resolve-open remainder-reflect:byte-swap, which \
+                 swaps the bytes of the remainder: {width} bits aren't a \
+                 whole number of bytes, so there are no bytes to swap; use \
+                 --resolve-open remainder-reflect:bit-reflect if the \
+                 remainder's bits are meant to be reversed"
+            )),
+            "byte-swap" => Ok((false, true)),
+            _ => crate::resolve::rejected(
+                "remainder-reflect",
+                where_,
+                &format!(
+                    "a {width}-bit CRC with reflectRemainder=\"true\" has \
+                     its remainder's bits reversed, or its bytes swapped, \
+                     which give different checksums, by the readings of \
+                     ambiguous 25"
+                ),
+            ),
+        }
     }
 
     /// Takes a check under `--resolve-open check-span` (undefined 25)

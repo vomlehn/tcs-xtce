@@ -1058,7 +1058,7 @@ fn checks() {
     let c = c.get(&m.recs);
     // The polynomial and final XOR are truncated to the width.
     assert!(
-        matches!(c.spec, Spec::Crc(8, 0x07, 0, 0x55, true, false)),
+        matches!(c.spec, Spec::Crc(8, 0x07, 0, 0x55, true, false, false)),
         "{:?}",
         c.spec
     );
@@ -1662,7 +1662,7 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
         let m = compile_with(&[&text], &Options::resolving(rule));
         let n = m.nodes[0].get(&m.recs);
         match n.checks[0].get(&m.recs).spec {
-            Spec::Crc(_, _, _, _, reflect, _) => reflect,
+            Spec::Crc(_, _, _, _, reflect, _, _) => reflect,
             ref s => panic!("not a CRC: {s:?}"),
         }
     };

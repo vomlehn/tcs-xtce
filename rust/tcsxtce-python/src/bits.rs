@@ -100,7 +100,8 @@ impl<'py> Sum<'py> {
     /// # Arguments
     ///
     /// * `spec` - `("crc", width, polynomial, init, final_xor,
-    ///            reflect_data, reflect_remainder)`, `("sum", bits)`,
+    ///            reflect_data, reflect_remainder[, swap_remainder])`,
+    ///            `("sum", bits)`,
     ///            `("unix_sum",)`, `("fletcher", bits)`, `("adler32",)`,
     ///            `("luhn",)`, `("verhoeff",)`, `("damm",)`,
     ///            `("xor", bits)`, `("parity", odd)` or
@@ -127,6 +128,8 @@ impl<'py> Sum<'py> {
                 final_xor: arg(4)?.extract()?,
                 reflect_data: arg(5)?.is_truthy()?,
                 reflect_remainder: arg(6)?.is_truthy()?,
+                // Left out by code generated before it was added.
+                swap_remainder: spec.len()? > 7 && arg(7)?.is_truthy()?,
             },
             "sum" => pk::Checksum::Sum(bits()?),
             "unix_sum" => pk::Checksum::UnixSum,

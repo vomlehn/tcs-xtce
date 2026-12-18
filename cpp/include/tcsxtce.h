@@ -1608,6 +1608,10 @@ typedef struct xtce_pk_checksum_spec {
 	bool odd;
 	/* The application's function, for XTCE_PK_CUSTOM. */
 	xtce_pk_checksum_fn custom;
+	/* Whether the CRC swaps the bytes of its remainder, after
+	 * reflect_remainder's reflection if both are set; last, so that an
+	 * initializer written before it was added leaves it false. */
+	bool swap_remainder;
 } xtce_pk_checksum_spec;
 
 /** Gets a word of data for a checksum, stopping at bit `end` and padding

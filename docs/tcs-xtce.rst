@@ -3777,7 +3777,8 @@ Error detection
      ``reflectData`` each byte is taken least significant bit first, and
      with ``reflectRemainder`` the remainder is reflected before the final
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
-     ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections).
+     ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections), once
+     ``--resolve-open remainder-reflect`` says so: see `ambiguous 25`_.
      ``direction="leastSignificantBitFirst"`` reflects the data too (both
      together cancel, unless ``--resolve-open crc-direction`` says
      otherwise: see `undefined 51`_).
@@ -8129,6 +8130,25 @@ Containers and streams
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
 
+25. .. _reading-ambiguous-25:
+
+    **What** ``reflectRemainder`` **does to a CRC's remainder**
+    (`ambiguous 25`_). By default tcs-xtce refuses a CRC of 2 bits or
+    more with ``reflectRemainder="true"`` as unsupported
+    (``--resolve-open remainder-reflect:reject``); on a 1-bit CRC every
+    reading leaves the remainder as it is. ``remainder-reflect:bit-reflect``
+    reverses the remainder's bits before the final XOR, as the usual model
+    of CRCs does and as tcs-xtce always has; ``tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``remainder-reflect:byte-swap`` puts
+    the remainder's bytes in the other order before the final XOR, where
+    ``bit-reflect`` reverses its bits, and leaves a one-byte remainder as
+    it is; it refuses a CRC that isn't a whole number of bytes, such as a
+    12-bit one, as unsupported, with no other reading, as such a remainder
+    has no bytes to swap. The final XOR is applied to the swapped
+    remainder. ``--resolve-open crc-direction`` (`undefined 51`_) says
+    only how the data is taken in, and this only what is done to the
+    remainder, so each of its readings goes with each of these.
+
 Commands
 ~~~~~~~~
 
@@ -9591,6 +9611,7 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
+.. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11325,6 +11346,22 @@ The issues, each with its resolutions, the default first:
        value is, and the comparison's value is read as the calibrated
        value's is. Source: tcs-xtce's own, as no document says what the
        raw value of a number held as text is.
+   * - ``remainder-reflect``
+     - ``reject``
+     - A CRC of 2 bits or more with ``reflectRemainder="true"`` is refused
+       as unsupported, as reversing its remainder's bits and swapping its
+       bytes give different checksums (`ambiguous 25`_).
+   * -
+     - ``bit-reflect``
+     - The remainder's bits are reversed before the final XOR, as in the
+       usual model of CRCs. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: ``CRCType``'s annotation.
+   * -
+     - ``byte-swap``
+     - The remainder's bytes are put in the other order before the final
+       XOR; a CRC that isn't a whole number of bytes is refused as
+       unsupported. Source: the ``reflectRemainder`` attribute's
+       annotation.
    * - ``repeat-count``
      - ``reject``
      - Every ``RepeatEntry`` is rejected, as the readings differ by one on every
