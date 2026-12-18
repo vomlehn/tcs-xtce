@@ -830,6 +830,19 @@ fn a_1_1_fixed_value_without_a_size_has_4_bits_a_digit_under_hex_digits() {
 }
 
 #[test]
+fn a_1_1_empty_fixed_value_without_a_size_is_refused_under_hex_digits() {
+    let o = opts("--dump-commands", &["v11-fixed-size:hex-digits"]);
+    let entry = r#"      <FixedValueEntry binaryValue=""/>"#;
+    let (status, _, err) = cli(&doc(NS11, &commands("", "", "", entry)), &o);
+    assert_eq!(status, 1, "{err}");
+    assert!(
+        err.contains("v11-fixed-size:hex-digits can't size it")
+            && err.contains("no hexadecimal digits"),
+        "{err}"
+    );
+}
+
+#[test]
 fn a_1_1_fixed_value_of_size_0_is_refused() {
     refused11(
         &doc(NS11, &commands("", "", "", &fixed(r#" sizeInBits="0""#))),

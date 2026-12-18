@@ -1464,7 +1464,7 @@ Open points (category iii), 1.1-1.2
 60. .. _v1112-720:
 
     **1112-720** ``.../ContextAlarm/StringAlarmList`` (in
-    ``StringAlarmListType``); 1.1 line 3154, 1.2 line 5804.
+    ``StringAlarmListType``); 1.1 line 3153, 1.2 line 5804.
 
     1.2 documents that string alarms in a list are evaluated in order and the
     first match wins; 1.1 did not say which of several matching string alarms
@@ -6709,6 +6709,11 @@ Open points (category iii), 1.2-1.3
     Decided: decision 9: an open point, reject by default, refusing only where
     the text and the attribute differ, and offering attribute-wins. (the user,
     2026-12-17)
+
+    Correction: 1.2's schema doesn't allow an empty text (its pattern needs a
+    name), so in a 1.2 document only a matching text is read under reject; an
+    empty text is possible only in 1.1, where it is read. The Green Book's
+    example, a ServiceRef with no text, is invalid against the 1.2 schema.
 
     Issue: `undefined 117 <xtce-issues.html#undefined-117>`__.
 

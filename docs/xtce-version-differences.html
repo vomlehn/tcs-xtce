@@ -1470,7 +1470,7 @@ under Related issue, with its readings. (the user, 2026-12-17)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1112-720"><strong>1112-720</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarm/StringAlarmList</span></tt> (in
-<tt class="docutils literal">StringAlarmListType</tt>); 1.1 line 3154, 1.2 line 5804.</p>
+<tt class="docutils literal">StringAlarmListType</tt>); 1.1 line 3153, 1.2 line 5804.</p>
 <p>1.2 documents that string alarms in a list are evaluated in order and the
 first match wins; 1.1 did not say which of several matching string alarms
 applies.</p>
@@ -4780,6 +4780,10 @@ note for descriptive items</li>
 <p>Decided: decision 9: an open point, reject by default, refusing only where
 the text and the attribute differ, and offering attribute-wins. (the user,
 2026-12-17)</p>
+<p>Correction: 1.2's schema doesn't allow an empty text (its pattern needs a
+name), so in a 1.2 document only a matching text is read under reject; an
+empty text is possible only in 1.1, where it is read. The Green Book's
+example, a ServiceRef with no text, is invalid against the 1.2 schema.</p>
 <p>Issue: <a class="reference external" href="xtce-issues.html#undefined-117">undefined 117</a>.</p>
 </li>
 </ol>

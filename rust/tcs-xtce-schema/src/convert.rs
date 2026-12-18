@@ -1904,8 +1904,9 @@ fn rules_up_12_13(
         }
     }
     // FrameStreamType/ServiceRef: no text in 1.3 (v12-service-ref).  An
-    // empty text, or one naming the attribute's service, says nothing
-    // more; one naming another leaves open which service is meant.
+    // empty text, which only 1.1 allows, or one naming the attribute's
+    // service, says nothing more; one naming another leaves open which
+    // service is meant.
     if e.local() == "ServiceRef" && e.has_text() {
         let t = e.text();
         let attr = e.get("serviceRef").unwrap_or_default();
@@ -3365,8 +3366,8 @@ fn rules_up_11_12(
                             e.id,
                             format!(
                                 "{here}: v11-fixed-size:hex-digits can't \
-                                 size it, as it has no binaryValue; give \
-                                 its sizeInBits"
+                                 size it, as its binaryValue has no \
+                                 hexadecimal digits; give its sizeInBits"
                             ),
                         ));
                     } else {

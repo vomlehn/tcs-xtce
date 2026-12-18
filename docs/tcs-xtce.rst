@@ -6523,8 +6523,9 @@ Types and encodings
 
 115. .. _reading-undefined-115:
 
-     **An XTCE 1.2 discrete lookup that no condition matches** (`undefined
-     115`_). tcs-xtce refuses as unsupported an XTCE 1.2 ``DiscreteLookupList``
+     **An XTCE 1.2 or 1.1 discrete lookup that no condition matches**
+     (`undefined 115`_). tcs-xtce refuses as unsupported an XTCE 1.2 or 1.1
+     ``DiscreteLookupList``
      with no ``defaultValue`` (``--resolve-open v12-lookup-default:reject``, its
      only resolution for now; see `Reading XTCE 1.2 and 1.1`_). The reading that
      fails the decoding or encoding where no lookup holds can't be written in
@@ -7148,11 +7149,13 @@ Containers and streams
 
 117. .. _reading-undefined-117:
 
-     **An XTCE 1.2 service reference that names two services** (`undefined
-     117`_). By default tcs-xtce refuses as unsupported an XTCE 1.2
-     ``ServiceRef`` whose text names another service than its ``serviceRef``
-     attribute (``--resolve-open v12-service-ref:reject``; see `Reading XTCE 1.2
-     and 1.1`_); an empty text, or one naming the attribute's service, is read.
+     **An XTCE 1.2 or 1.1 service reference that names two services**
+     (`undefined 117`_). By default tcs-xtce refuses as unsupported an XTCE 1.2
+     or 1.1 ``ServiceRef`` whose text names another service than its
+     ``serviceRef`` attribute (``--resolve-open v12-service-ref:reject``; see
+     `Reading XTCE 1.2 and 1.1`_). One whose text names the attribute's service
+     is read, and so is an XTCE 1.1 one with no text; XTCE 1.2's schema
+     doesn't allow an empty text.
      ``v12-service-ref:attribute-wins`` takes the attribute's service and drops
      the text, which the conversion reports as left out.
 
@@ -12518,8 +12521,9 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An XTCE 1.2 ``ServiceRef`` whose text names another service than its
        ``serviceRef`` attribute is refused as unsupported, as XTCE 1.2 doesn't
-       say which is meant. An empty text, or one naming the attribute's
-       service, is read.
+       say which is meant. A text naming the attribute's service is read,
+       and so is an empty one, which XTCE 1.1 allows and XTCE 1.2's schema
+       doesn't.
    * -
      - ``attribute-wins``
      - The ``serviceRef`` attribute names the service; the text is dropped, and

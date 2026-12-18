@@ -1134,7 +1134,8 @@ pub const ISSUES: [Issue; 220] = [
     // An XTCE 1.2 ServiceRef whose text names another service than its
     // serviceRef attribute, which 1.3 keeps alone (see docs/xtce-version-
     // differences.rst, 1213-175): refused, or the attribute's service, the
-    // text dropped. An empty or matching text is read under both.
+    // text dropped. A matching text, or an empty one (which only 1.1
+    // allows), is read under both.
     issue("v12-service-ref", &["reject", "attribute-wins"]),
     // An XTCE 1.2 variable-size string with neither a LeadingSize nor a
     // TerminationChar, which 1.2 doesn't say how to end (see docs/xtce-

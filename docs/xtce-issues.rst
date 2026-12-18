@@ -623,7 +623,7 @@ number leads to the issue itself.
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-114>`__
    * - `115 <undefined 115_>`__
-     - An XTCE 1.2 discrete lookup that no condition matches
+     - An XTCE 1.2 or 1.1 discrete lookup that no condition matches
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-115>`__
    * - `116 <undefined 116_>`__
@@ -631,7 +631,7 @@ number leads to the issue itself.
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-116>`__
    * - `117 <undefined 117_>`__
-     - An XTCE 1.2 service reference that names two services
+     - An XTCE 1.2 or 1.1 service reference that names two services
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-117>`__
 
@@ -2755,8 +2755,8 @@ Differences between XTCE versions that bear on it: `1213-022
 
 .. _undefined 115:
 
-Undefined 115: An XTCE 1.2 discrete lookup that no condition matches
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Undefined 115: An XTCE 1.2 or 1.1 discrete lookup that no condition matches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A ``DiscreteLookupList`` gives the value of the first ``DiscreteLookup``
 whose condition is true. XTCE 1.2 doesn't say what it gives when none is
@@ -3911,16 +3911,18 @@ Differences between XTCE versions that bear on it: `1112-497
 
 .. _undefined 117:
 
-Undefined 117: An XTCE 1.2 service reference that names two services
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Undefined 117: An XTCE 1.2 or 1.1 service reference that names two services
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 In XTCE 1.2, as in XTCE 1.1, a ``FixedFrameStream``'s ``ServiceRef`` names
 a service twice: in its text, a name reference, and in its required
 ``serviceRef`` attribute. Nothing says which one counts when they name
 different services. In XTCE 1.2 the text cannot be empty, since the
-pattern of its name-reference type needs at least one character, though
-the Element Description's example gives the service in the attribute
-only. XTCE 1.3 keeps only the attribute.
+pattern of its name-reference type needs at least one character; XTCE
+1.1's type is any string, so there it may be empty. The Element
+Description's example gives the service in the attribute only, with no
+text, and so is invalid against the XTCE 1.2 schema. XTCE 1.3 keeps only
+the attribute.
 
 Locations:
 

@@ -6742,8 +6742,9 @@ XTCE 1.3's default of 0. One point covers both versions. An XTCE 1.2
 <tt class="docutils literal">Polynomial</tt>'s hexadecimal digits fill, which is wrong for a CRC whose
 width isn't a multiple of 8, such as CRC-5 or CRC-15.</p>
 </li>
-<li><p id="reading-undefined-115"><strong>An XTCE 1.2 discrete lookup that no condition matches</strong> (<a class="reference external" href="xtce-issues.html#undefined-115">undefined
-115</a>). tcs-xtce refuses as unsupported an XTCE 1.2 <tt class="docutils literal">DiscreteLookupList</tt>
+<li><p id="reading-undefined-115"><strong>An XTCE 1.2 or 1.1 discrete lookup that no condition matches</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-115">undefined 115</a>). tcs-xtce refuses as unsupported an XTCE 1.2 or 1.1
+<tt class="docutils literal">DiscreteLookupList</tt>
 with no <tt class="docutils literal">defaultValue</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-lookup-default:reject</span></tt>, its
 only resolution for now; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>). The reading that
 fails the decoding or encoding where no lookup holds can't be written in
@@ -7326,11 +7327,13 @@ no reading gives such a size a meaning.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="117">
-<li><p id="reading-undefined-117"><strong>An XTCE 1.2 service reference that names two services</strong> (<a class="reference external" href="xtce-issues.html#undefined-117">undefined
-117</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2
-<tt class="docutils literal">ServiceRef</tt> whose text names another service than its <tt class="docutils literal">serviceRef</tt>
-attribute (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-service-ref:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2
-and 1.1</a>); an empty text, or one naming the attribute's service, is read.
+<li><p id="reading-undefined-117"><strong>An XTCE 1.2 or 1.1 service reference that names two services</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-117">undefined 117</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2
+or 1.1 <tt class="docutils literal">ServiceRef</tt> whose text names another service than its
+<tt class="docutils literal">serviceRef</tt> attribute (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-service-ref:reject</span></tt>; see
+<a class="reference internal" href="#reading-xtce-1-2-and-1-1">Reading XTCE 1.2 and 1.1</a>). One whose text names the attribute's service
+is read, and so is an XTCE 1.1 one with no text; XTCE 1.2's schema
+doesn't allow an empty text.
 <tt class="docutils literal"><span class="pre">v12-service-ref:attribute-wins</span></tt> takes the attribute's service and drops
 the text, which the conversion reports as left out.</p>
 </li>
@@ -12704,8 +12707,9 @@ available yet.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.2 <tt class="docutils literal">ServiceRef</tt> whose text names another service than its
 <tt class="docutils literal">serviceRef</tt> attribute is refused as unsupported, as XTCE 1.2 doesn't
-say which is meant. An empty text, or one naming the attribute's
-service, is read.</td>
+say which is meant. A text naming the attribute's service is read,
+and so is an empty one, which XTCE 1.1 allows and XTCE 1.2's schema
+doesn't.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">attribute-wins</span></tt></td>
