@@ -2938,7 +2938,12 @@ impl Store {
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
     }
 
-    /// Gives a slot a raw value, which packing writes as it is.
+    /// Gives a slot a raw value, which packing writes as it is, not
+    /// calibrated. It is checked against its encoding and, unless
+    /// `skip_raw_range_check(True)` turned that off, against its type's
+    /// valid ranges, as Rust's `Store::set_raw` says: those that apply
+    /// to the raw value now, those that apply to the calibrated value
+    /// when the packet is packed.
     ///
     /// # Arguments
     ///
@@ -2948,7 +2953,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// `TypeError` or `SetError`.
+    /// `TypeError` or `SetError`, such as for a value outside the valid
+    /// ranges.
     fn set_raw(
         &mut self,
         slot: &Slot,
@@ -2962,6 +2968,28 @@ impl Store {
         self.s
             .set_raw(h, d)
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
+    }
+
+    /// Says whether raw values given with `set_raw` are checked against
+    /// their types' valid ranges, when set and when packed. The check is
+    /// made by default; skipping it is the only way to send a raw value
+    /// outside them. The check against the encoding is made all the same.
+    ///
+    /// # Arguments
+    ///
+    /// * `skip` - True to skip the check, False to make it again.
+    fn skip_raw_range_check(&mut self, skip: bool) {
+        self.s.skip_raw_range_check(skip);
+    }
+
+    /// Says whether the check of raw values against their valid ranges
+    /// is skipped.
+    ///
+    /// # Returns
+    ///
+    /// True if it is.
+    fn skips_raw_range_check(&self) -> bool {
+        self.s.skips_raw_range_check()
     }
 
     /// Takes a slot's value away.

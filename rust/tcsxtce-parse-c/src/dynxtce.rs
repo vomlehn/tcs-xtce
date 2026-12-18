@@ -5102,8 +5102,11 @@ pub fn xtce_dyn_store_set<'a>(
     put_value(m, s, h, false, d)
 }
 
-/// Sets a slot's raw value, from which its engineering value is
-/// calibrated.
+/// Sets a slot's raw value, which packing writes as it is, not
+/// calibrated; the slot has no engineering value until one is set or
+/// unpacked. The value is checked against its encoding and, unless
+/// `xtce_dyn_store_skip_raw_range_check` turned that off, against the
+/// type's valid ranges, as Rust's `Store::set_raw` says.
 ///
 /// # Arguments
 ///
@@ -5114,8 +5117,8 @@ pub fn xtce_dyn_store_set<'a>(
 ///
 /// # Returns
 ///
-/// Success, `XTCE_DYN_STATUS_SET` if the value can't be the slot's, or
-/// `XTCE_DYN_STATUS_ARGUMENT`.
+/// Success, `XTCE_DYN_STATUS_SET` if the value can't be the slot's, such
+/// as one outside the valid ranges, or `XTCE_DYN_STATUS_ARGUMENT`.
 #[ffi_export]
 pub fn xtce_dyn_store_set_raw<'a>(
     m: &xtce_dyn_mission,
@@ -5124,6 +5127,36 @@ pub fn xtce_dyn_store_set_raw<'a>(
     d: &'a xtce_dyn_datum<'a>,
 ) -> xtce_dyn_result {
     put_value(m, s, h, true, d)
+}
+
+/// Says whether a store checks a raw value set with
+/// `xtce_dyn_store_set_raw` against its type's valid ranges, when it is
+/// set and when it is packed. The check is made by default; skipping it
+/// is the only way to send a raw value outside them. The check against
+/// the value's encoding is made all the same.
+///
+/// # Arguments
+///
+/// * `s`    - The store.
+/// * `skip` - True to skip the check, false to make it again.
+#[ffi_export]
+pub fn xtce_dyn_store_skip_raw_range_check(s: &mut xtce_dyn_store, skip: bool) {
+    s.s.skip_raw_range_check(skip);
+}
+
+/// Says whether a store skips the check of raw values against their
+/// valid ranges (see `xtce_dyn_store_skip_raw_range_check`).
+///
+/// # Arguments
+///
+/// * `s` - The store.
+///
+/// # Returns
+///
+/// True if it skips the check.
+#[ffi_export]
+pub fn xtce_dyn_store_skips_raw_range_check(s: &xtce_dyn_store) -> bool {
+    s.s.skips_raw_range_check()
 }
 
 /// Clears a slot's value.
