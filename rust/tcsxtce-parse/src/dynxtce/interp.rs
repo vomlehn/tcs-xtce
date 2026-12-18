@@ -131,7 +131,9 @@ pub enum Val {
     /// An integer, or an enumeration's value, of more than 64 bits.
     Big(Box<crate::dynxtce::wide::WideInt>),
     /// The raw value of an integer encoding, to be written as it is: not
-    /// calibrated, and checked against its encoding only.
+    /// calibrated, and checked against its encoding and, unless the store
+    /// skips that check, its type's valid ranges (see
+    /// `check_raw_valid`).
     RawInt(i128),
     /// The raw value of an integer encoding, to be written as it is, held
     /// in the room for an integer of more than 64 bits that setup made
@@ -1724,6 +1726,13 @@ pub struct Rules {
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).
     pub ieee_overflow: bool,
+    /// Whether encoding skips checking a raw value a program gave against
+    /// its type's valid ranges, as the store's `skip_raw_range_check`
+    /// asks, so that a test can send a value no
+    /// engineering value gives. Not a `--resolve-open` choice: a store's
+    /// setting, which packing copies here; the check against the
+    /// encoding is made all the same.
+    pub skip_raw_range: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
@@ -4857,6 +4866,10 @@ pub struct Workspace {
     /// so that encoding tells two entries of one parameter or argument
     /// from two of different ones; `usize::MAX` for a value with no slot.
     pub slot: Vec<usize>,
+    /// Whether encoding skips checking a raw value a program gave against
+    /// its type's valid ranges: false, unless packing from a store that
+    /// skips the check sets it (see [`Rules::skip_raw_range`]).
+    pub skip_raw_range: bool,
     /// Buffers for strings.
     bufs: Bufs,
     /// The data of each transformed container, by the Mark it starts at.
@@ -5026,6 +5039,7 @@ impl Workspace {
             derived: vec![false; p.size],
             given: vec![false; p.size],
             slot: vec![usize::MAX; p.size],
+            skip_raw_range: false,
             fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
@@ -6299,17 +6313,25 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
         Num::Int(i) => crate::dynxtce::wide::cmp_big(x, i),
         Num::Float(f) => x.cmp(&crate::dynxtce::wide::from_i128(*f as i128)),
     };
+    // Whether a wide value lies in a band.
+    let in_big = |b: &crate::model::Band, x: &crate::dynxtce::wide::WideInt| {
+        use std::cmp::Ordering::{Greater, Less};
+        b.lo.as_ref().is_none_or(|lo| big(x, lo) != Less)
+            && b.hi.as_ref().is_none_or(|hi| big(x, hi) != Greater)
+    };
     let ok = vt.valid.iter().any(|b| match v {
-        Val::Big(x) => {
-            use std::cmp::Ordering::{Greater, Less};
-            b.lo.as_ref().is_none_or(|lo| big(x, lo) != Less)
-                && b.hi.as_ref().is_none_or(|hi| big(x, hi) != Greater)
+        // A raw value a program gave, for a type with no calibrator, whose
+        // raw value is its engineering value, is checked as one.
+        Val::Big(x) | Val::RawBig(x) => in_big(b, x),
+        Val::RawU128(u) => in_big(b, &crate::dynxtce::wide::from_u128(*u)),
+        Val::RawInt(x) if vt.wide() => {
+            in_big(b, &crate::dynxtce::wide::from_i128(*x))
         }
-        Val::Int(x) => {
+        Val::Int(x) | Val::RawInt(x) => {
             b.lo.as_ref().is_none_or(|lo| int(lo) <= *x)
                 && b.hi.as_ref().is_none_or(|hi| *x <= int(hi))
         }
-        Val::Float(x) => pk::in_band(
+        Val::Float(x) | Val::RawFloat(x) => pk::in_band(
             *x,
             b.lo.as_ref().map(num),
             b.lo_incl,
@@ -6322,6 +6344,71 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
         Ok(())
     } else {
         Err(PacketError::OutOfRange { field: F })
+    }
+}
+
+/// Checks a raw value a program gave, which packing writes as it is,
+/// against its type's valid ranges, as encoding checks an engineering
+/// value: against the ranges `--resolve-open valid-range-domain:raw`
+/// applies to the raw value; for a type with no calibrator, whose raw
+/// value is its engineering value, against its ranges; and for a
+/// calibrated type whose ranges apply to the calibrated value, against
+/// them, through its calibrator, as decoding the same bits would
+/// calibrate and round it, where `vals` is given. Without `vals`, as when
+/// a value is set, outside any packet, a calibrated value is left for
+/// packing to check, since a calibrator may read the packet's other
+/// values.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type: its engineering type, not its raw one.
+/// * `v`    - The raw value: an integer or a float, held as a raw value
+///            (`RawInt`, `RawBig`, `RawU128`, `RawFloat`), as packing
+///            holds it, or as a plain one, as a store holds it.
+/// * `vals` - The values of the packet, which a calibrator reads, with
+///            a value held as a raw one; `None` outside a packet.
+///
+/// # Errors
+///
+/// OutOfRange, if the value, or its calibrated value, lies in none of
+/// the ranges that apply to it; as calibrating or rounding it fails, as
+/// decoding the same bits would.
+pub(crate) fn check_raw_valid(
+    vt: &VType,
+    v: &Val,
+    vals: Option<&dyn Look>,
+) -> pk::Result<()> {
+    use crate::dynxtce::wide;
+    let f = match v {
+        Val::Int(i) | Val::RawInt(i) => *i as f64,
+        Val::RawU128(u) => *u as f64,
+        Val::Big(b) | Val::RawBig(b) => wide::to_f64(b),
+        Val::Float(x) | Val::RawFloat(x) => *x,
+        _ => return Ok(()),
+    };
+    if !vt.valid_raw.is_empty() {
+        // Under valid-range-domain:raw: the ranges are the raw value's.
+        return check_raw(vt, f);
+    }
+    if vt.valid.is_empty() {
+        return Ok(());
+    }
+    if vt.calibrator.is_none() {
+        // Its raw value is its engineering value: an integer encoding's
+        // value of a float type is checked as a float.
+        return match vt.kind.as_str() {
+            "float" => check_valid(vt, &Val::Float(f)),
+            _ => check_valid(vt, v),
+        };
+    }
+    let Some(vals) = vals else {
+        return Ok(());
+    };
+    // The calibrated value, as decoding the same bits gives it; packing
+    // holds the raw value as one, which eng_of_raw takes.
+    match eng_of_raw(vt, v, vals)? {
+        Some(e) => check_valid(vt, &e),
+        None => Ok(()),
     }
 }
 
@@ -6353,7 +6440,11 @@ fn write_val(
     | Val::RawU128(_)
     | Val::RawFloat(_) = v
     {
-        // Written as it is, checked against its encoding only.
+        // Written as it is: checked against its type's valid ranges,
+        // unless the store skips that check, and against its encoding.
+        if !vals.rules().skip_raw_range {
+            check_raw_valid(vt, v, Some(vals))?;
+        }
         return write_raw(w, vt, v, vals.rules());
     }
     check_valid(vt, v)?;
@@ -6386,7 +6477,8 @@ pub(crate) fn write_value(
 }
 
 /// Writes a raw value as it is, as its encoding holds it: not
-/// calibrated, and checked against the encoding only.
+/// calibrated, and checked against the encoding (the caller,
+/// [`write_val`], checks it against the type's valid ranges).
 ///
 /// # Arguments
 ///
@@ -8306,7 +8398,11 @@ pub fn encode<'b>(
     out: &'b mut Buffer,
 ) -> CodecResult<&'b [u8]> {
     let nb = n.get(plan.recs());
-    ws.vals.prepare(&plan.hooks, plan.rules);
+    let rules = Rules {
+        skip_raw_range: ws.skip_raw_range,
+        ..plan.rules
+    };
+    ws.vals.prepare(&plan.hooks, rules);
     ws.fault = None;
     need_hooks(nb, plan)?;
     for (l, lit) in &nb.fixed.0 {

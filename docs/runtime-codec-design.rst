@@ -46,6 +46,21 @@ these differences:
   (``XTCE_DYN_ERROR_RAW_INPUT`` in C) of it, which names them. A value
   a node fixes, such as an ArgumentAssignment's, set raw, must be the
   raw value encoding the fixed value gives.
+- A raw value set with ``Store::set_raw`` is checked against its type's
+  valid ranges by default, as an engineering value is
+  (``interp::check_raw_valid``): against the ranges ``--resolve-open
+  valid-range-domain:raw`` gives the raw value, or, for a type with no
+  calibrator, its ranges, when it is set; against the ranges of a
+  calibrated value, through the calibrator, as decoding the same bits
+  would calibrate and round it, only when the packet is packed, since a
+  calibrator may read the packet's other values. A store's
+  ``skip_raw_range_check(true)`` turns the check off, the only way to
+  send a raw value outside its ranges; packing copies the setting into
+  the workspace (``Workspace::skip_raw_range``) and the rules the values
+  carry (``Rules::skip_raw_range``), since a raw value reaches
+  ``write_val`` without its slot. The check against the encoding is made
+  whatever it says. C has ``xtce_dyn_store_skip_raw_range_check``, C++
+  ``Store::skip_raw_range_check`` and Python ``Store.skip_raw_range_check``.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64
   bits included, unless the mission was read with dynamic allocations
@@ -678,6 +693,7 @@ The interface
         pub fn get_raw(&self, slot: SlotId) -> Option<Datum<'_>>;
         pub fn set_raw(&mut self, slot: SlotId, value: Datum<'_>)
                       -> Result<(), PacketError>;
+        pub fn skip_raw_range_check(&mut self, skip: bool);
         pub fn commit(&mut self, scratch: &Scratch);
     }
 

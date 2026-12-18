@@ -2123,6 +2123,8 @@ impl Mission {
                 .resolve
                 .is("context-alarms", "fall-through"),
             ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
+            // A store's setting, not the mission's: packing copies it.
+            skip_raw_range: false,
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(

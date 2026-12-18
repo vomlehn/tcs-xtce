@@ -1162,6 +1162,83 @@ static void run_range(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Sets a raw value outside its type's ValidRange, 0 to 100: refused
+ * with XTCE_DYN_ERROR_SET_OUT_OF_RANGE by default; taken and packed as it
+ * is once xtce_dyn_store_skip_raw_range_check() skips the check, and
+ * refused when packed once the check is made again. A raw value its 8-bit
+ * encoding doesn't hold is refused whether or not the check is skipped. */
+static void run_raw_range(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"I\" signed=\"true\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"<ValidRange minInclusive=\"0\" maxInclusive=\"100\"/>"
+		"</IntegerParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"I\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+	int skip;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"valid-range:runtime-error",
+						&m, NULL),
+		NULL, "a ranged type"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	check(!xtce_dyn_store_skips_raw_range_check(store),
+	      "the range check is made by default");
+	d = xtce_dyn_int_datum(101);
+	r = xtce_dyn_store_set_raw(m, store, slot, &d);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_OUT_OF_RANGE,
+	      "raw 101 is outside the range");
+	d = xtce_dyn_int_datum(100);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m, "raw 100 is in it");
+	xtce_dyn_store_skip_raw_range_check(store, true);
+	check(xtce_dyn_store_skips_raw_range_check(store), "the check skipped");
+	d = xtce_dyn_int_datum(127);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m,
+	   "raw 127 taken with the check skipped");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack raw 127")
+	      && out.len == 1 && out.ptr[0] == 127,
+	      "raw 127 packed as it is");
+	xtce_dyn_store_skip_raw_range_check(store, false);
+	r = xtce_dyn_pack(m, p, store, &out);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.packet == XTCE_PK_OUT_OF_RANGE,
+	      "raw 127 refused when packed with the check made");
+	for (skip = 0; skip < 2; skip++) {
+		xtce_dyn_store_skip_raw_range_check(store, skip != 0);
+		d = xtce_dyn_int_datum(256);
+		r = xtce_dyn_store_set_raw(m, store, slot, &d);
+		check(r.status == XTCE_DYN_STATUS_SET
+		      && r.error == XTCE_DYN_ERROR_SET_RANGE,
+		      "raw 256 is more than the encoding holds");
+	}
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -3467,6 +3544,7 @@ int main(int argc, char **argv)
 	run_non_abstract_base();
 	run_name_scope();
 	run_range();
+	run_raw_range();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
