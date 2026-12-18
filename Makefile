@@ -320,11 +320,7 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-<<<<<<< HEAD
-          $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN) $(MRI_GEN)
-=======
-          $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FTS_GEN)
->>>>>>> origin/main
+          $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FTS_GEN) $(MRI_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -513,34 +509,20 @@ $(MRI_GEN) &: $(MRI) $(TCS_XTCE)
 
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-<<<<<<< HEAD
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(FTS_GEN) \
-         $(MRI_GEN)
-=======
          $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FTS_GEN)
->>>>>>> origin/main
+         $(FTS_GEN) $(MRI_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-<<<<<<< HEAD
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-      $(MRI_GEN) fmt-check
-=======
       $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) fmt-check
->>>>>>> origin/main
+      $(NR_GEN) $(MRI_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-<<<<<<< HEAD
-     $(FTS_GEN) $(AOV_GEN) $(MRI_GEN)
-=======
-     $(FTS_GEN) $(AOV_GEN) $(SL_GEN)
->>>>>>> origin/main
+     $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -980,11 +962,7 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-<<<<<<< HEAD
-           $(SPAN_GEN) $(TW_GEN) $(NR_GEN) $(MRI_GEN) pyalign
-=======
-           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) pyalign
->>>>>>> origin/main
+           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(MRI_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
