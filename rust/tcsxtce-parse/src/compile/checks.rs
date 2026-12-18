@@ -589,7 +589,7 @@ impl<'a> Compiler<'a> {
         let Encoding::Int(e) = &vt.enc else {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has no IntegerDataEncoding, \
-                 so it has no raw bits in a byte order for --resolve-open \
+                 so it has no raw bits in a byte order for \x02--resolve-open \
                  check-field:raw-bits to hold the check in"
             ));
         };
@@ -603,7 +603,7 @@ impl<'a> Compiler<'a> {
         if vt.alarm.is_some() {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has alarms, which \
-                 --resolve-open check-field:raw-bits would apply to its \
+                 \x02--resolve-open check-field:raw-bits would apply to its \
                  raw bits"
             ));
         }
@@ -1036,11 +1036,11 @@ impl<'a> Compiler<'a> {
         if self.resolve.is("check-span", "to-field") {
             return match self.covers_own_field(node, c) {
                 Some(what) => unsupported(format!(
-                    "{where_}: under --resolve-open check-span:to-field, \
+                    "{where_}: under \x02--resolve-open check-span:to-field, \
                      {what}; encoding computes the check with the field \
                      still zero and decoding with its value in place, so \
                      tcs-xtce could not read the packets it writes: use \
-                     --resolve-open check-span:exclude-field, which leaves \
+                     \x01--resolve-open check-span:exclude-field, which leaves \
                      the field out, or put the field last in the container \
                      it checks, with reference=\"end\" bitsFromReference \
                      its size"

@@ -546,8 +546,10 @@ pub fn not_one_of<'v>(
 
 /// The values of attributes that an XTCE document other than the 1.3
 /// schema gives, and the schema refuses: the attribute's local name, the
-/// value, and where it comes from.
-const DEPARTURES: [(&str, &str, &str); 5] = [
+/// value, and where it comes from, ordered by attribute and then value.
+/// The integer encodings' other spellings have no reading (contradictory
+/// 47): each would accept a document every XTCE schema refuses.
+const DEPARTURES: [(&str, &str, &str); 9] = [
     (
         "consequenceLevel",
         "distress",
@@ -583,6 +585,39 @@ const DEPARTURES: [(&str, &str, &str); 5] = [
          4.4.5.3.3.4, p. 4-172) and the XTCE specification's text \
          (6.1.3.2.5), but not in the XTCE 1.3 schema (contradictory 63 in \
          xtce-issues)",
+    ),
+    (
+        "encoding",
+        "onesCompliment",
+        "\"onesCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
+         specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
+         \"onesComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
+         converts a document from XTCE 1.1",
+    ),
+    (
+        "encoding",
+        "signed",
+        "\"signed\" appears in the Green Book's Table 4-18 (CCSDS \
+         660.1-G-2, 4.3.2.5.3, p. 4-120), but in no XTCE schema; the \
+         signed integer encodings are \"twosComplement\", \
+         \"onesComplement\" and \"signMagnitude\" (contradictory 47 in \
+         xtce-issues)",
+    ),
+    (
+        "encoding",
+        "signedMagnitude",
+        "\"signedMagnitude\" appears in the Green Book's Tables 4-6 and 4-15 \
+         (CCSDS 660.1-G-2, pp. 4-112 and 4-117), but in no XTCE schema; \
+         every schema spells it \"signMagnitude\" (contradictory 47 in \
+         xtce-issues)",
+    ),
+    (
+        "encoding",
+        "twosCompliment",
+        "\"twosCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
+         specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
+         \"twosComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
+         converts a document from XTCE 1.1",
     ),
 ];
 

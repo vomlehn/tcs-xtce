@@ -1002,7 +1002,11 @@ is one such mission):</p>
 </pre>
 <ul class="simple">
 <li>An absolute reference, such as <tt class="docutils literal"><span class="pre">/PUS/pus-tm</span></tt>, starts with the name of a
-document's root SpaceSystem.</li>
+document's root SpaceSystem under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">absolute-path:root-named</span></tt>. XTCE doesn't say whether the first name is
+instead that of a SpaceSystem within the root (<a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>), so
+tcs-xtce refuses an absolute path by default; give
+<tt class="docutils literal"><span class="pre">absolute-path:root-named</span></tt> for this example.</li>
 <li>A relative path, such as <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>, names what it
 points to from the SpaceSystem it appears in. Yamcs also looks one
 that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>,
@@ -3173,7 +3177,13 @@ string against it, quick and bounded in memory.</dd>
 precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
 64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
 nearest double, and encoding rounds to the nearest value of the
-format.</dd>
+format. A finite 80-bit or 128-bit IEEE value beyond a double's range
+(about 1.8E308), which a double would hold as an infinity, is refused
+with <tt class="docutils literal">OutOfRange</tt> when it is decoded, in the run-time codec and the
+generated code; an infinity or a NaN in the packet is decoded as it
+is. A type whose written <tt class="docutils literal">sizeInBits</tt> is 32 holds its values at
+single precision under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt>
+(see <a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a>), still in a double.</dd>
 <dt>Times</dt>
 <dd>A time written in a document, an <tt class="docutils literal">xs:duration</tt> for a relative time
 or an <tt class="docutils literal">xs:dateTime</tt> for an absolute one, is counted in seconds whose
@@ -3783,12 +3793,20 @@ integer (<a class="reference external" href="xtce-issues.html#undefined-14">unde
 value through a calibrator, decoded into an integer type or encoded
 through the inverse calibrator into an integer encoding, is rounded
 half up, towards +infinity (Java's <tt class="docutils literal">Math.round</tt>: 2.5 is 3, -2.5 is
--2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
-as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt> does; a time's units, <tt class="docutils literal">scale</tt>
-and <tt class="docutils literal">offset</tt> count as a calibrator here. A float, or a time in
-seconds, encoded in an integer encoding without a calibrator is
-truncated towards zero (2.7
-is 2, -2.7 is -2), as Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
+-2, -0.5 is 0); a time's units, <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt> count as a
+calibrator here. A calibrated value decoded into an unsigned integer
+type that rounds below 0 becomes 0, as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt>
+does. A raw value that the inverse calibrator gives and that rounds
+below 0 is not written as 0, though: encoding it in an unsigned integer
+encoding fails with <tt class="docutils literal">OutOfRange</tt>, as under every other reading, since
+0 would be another value than the one given. With a 16-bit unsigned
+encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
+and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
+is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+float, or a time in seconds, encoded in an integer encoding without a
+calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
+Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away
 from zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
 for an unsigned integer out of range; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt>
@@ -5798,11 +5816,15 @@ container's <tt class="docutils literal">idlePattern</tt> is ignored too, as una
 zero (see <a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>); so are an <tt class="docutils literal">OutputParameterRef</tt>'s
 <tt class="docutils literal">outputName</tt>, as an algorithm's outputs are named by their
 parameters, and a <tt class="docutils literal">PCMStream</tt>'s <tt class="docutils literal">bitRateInBPS</tt>, as streams only
-find frames. A float type's <tt class="docutils literal">sizeInBits</tt> and a string type's
-<tt class="docutils literal">characterWidth</tt> are ignored too: the schema calls each a hint about
-the size of the value to use internally, and the encoding gives the
-sizes in the packet (see Floats under Limitations: engineering values
-are 64-bit doubles).</p>
+find frames. A string type's <tt class="docutils literal">characterWidth</tt> is ignored too: the
+schema calls it a hint about the size of the value to use internally,
+and the encoding gives the sizes in the packet. A float type's
+<tt class="docutils literal">sizeInBits</tt>, which the schema calls a hint too, is read as
+<a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a> says: by default a written one narrower than
+what the type may have to hold is refused, and otherwise it changes
+nothing unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt> is given
+(see Floats under Limitations: engineering values are 64-bit
+doubles).</p>
 <p>So is what names, groups or describes items without changing a bit
 of a packet:</p>
 <ul class="last simple">
@@ -6312,18 +6334,20 @@ nothing, is near it.</p>
 </li>
 </ol>
 <ol class="arabic" start="14">
-<li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see
-&quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a
-calibrator, half up, with a negative value 0 for an unsigned integer,
-as Java's <tt class="docutils literal">Math.round</tt>; without one, truncated, as a Java cast to
-<tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:half-away</span></tt> rounds every
-one half away from zero; <tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to
-even, IEEE 754's default rounding, roundTiesToEven (IEEE 754-2019,
-4.3.3); and <tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C
-converts a float to an integer (ISO C, 6.3.1.4). The readings differ
-for every value that isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-away</span></tt>, and
-under <tt class="docutils literal"><span class="pre">half-up</span></tt> through a calibrator, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and
-<tt class="docutils literal"><span class="pre">toward-zero</span></tt>, and under <tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator.</p>
+<li><p id="reading-undefined-14"><strong>Rounding to an integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). tcs-xtce (see &quot;Rounding to
+an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): through a calibrator, half up, as
+Java's <tt class="docutils literal">Math.round</tt>, with a decoded value that rounds below 0 made 0
+for an unsigned integer type (an encoded raw value that rounds below 0
+is out of range for an unsigned encoding, as under the other readings);
+without one, truncated, as a Java cast to <tt class="docutils literal">long</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibrated-rounding:half-away</span></tt> rounds every one half away from zero;
+<tt class="docutils literal"><span class="pre">calibrated-rounding:half-even</span></tt> half to even, IEEE 754's default
+rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
+<tt class="docutils literal"><span class="pre">calibrated-rounding:toward-zero</span></tt> towards zero, as C converts a float
+to an integer (ISO C, 6.3.1.4). The readings differ for every value that
+isn't whole: 2.5 is 3 under <tt class="docutils literal"><span class="pre">half-away</span></tt>, and under <tt class="docutils literal"><span class="pre">half-up</span></tt> through
+a calibrator, and 2 under <tt class="docutils literal"><span class="pre">half-even</span></tt> and <tt class="docutils literal"><span class="pre">toward-zero</span></tt>, and under
+<tt class="docutils literal"><span class="pre">half-up</span></tt> without a calibrator.</p>
 <p>By default tcs-xtce refuses as unsupported every type that may have to
 make a value that isn't whole into an integer (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">calibrated-rounding:reject</span></tt>): an integer type with a calibrator,
@@ -7579,20 +7603,36 @@ gave it, is an issue in the document. A raw value, under
 </ol>
 <ol class="arabic simple" start="69">
 <li><p id="reading-undefined-69"><strong>What a ParameterSet's ParameterRef includes</strong> (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).
-tcs-xtce rejects a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt>, in telemetry
-or in commanding. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:alias</span></tt> gives the
-parameter it names a second name, its own, in the SpaceSystem that
-holds the <tt class="docutils literal">ParameterRef</tt>: a reference there, or from a SpaceSystem
-within it, finds the parameter as it would one declared there, by the
-same rules (see <a class="reference internal" href="#reading-contradictory-29">reading-contradictory-29</a>). It is the same
-parameter, compiled once, where it is defined, not a copy. The
-reference is resolved as any parameter reference is; the name must be
-free there, so a parameter declared there or another <tt class="docutils literal">ParameterRef</tt>
-with the same name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is
-followed to the parameter at the end of the chain, and a chain that
-loops is refused, naming each link. One that names the parameter
-through an alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>)
-is not implemented, as its name isn't known until it is resolved.</p>
+By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:reject</span></tt>, tcs-xtce
+refuses as unsupported a reference, in telemetry or in commanding,
+that would find a parameter only by way of a <tt class="docutils literal">ParameterSet</tt>'s
+<tt class="docutils literal">ParameterRef</tt>, and a <tt class="docutils literal">ParameterRef</tt> that would give a
+SpaceSystem a name a parameter declared there, or another
+<tt class="docutils literal">ParameterRef</tt>, has already, as only there do the readings differ;
+a <tt class="docutils literal">ParameterRef</tt> that no name finds a parameter through is taken.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:also-here</span></tt> gives the parameter it
+names a second name, its own, in the SpaceSystem that holds the
+<tt class="docutils literal">ParameterRef</tt>: a reference there, or from a SpaceSystem within it,
+finds the parameter as it would one declared there, by the same rules
+(see <a class="reference internal" href="#reading-contradictory-29">reading-contradictory-29</a>). It is the same parameter, compiled
+once, where it is defined, not a copy. The reference is resolved as
+any parameter reference is; the name must be free there, so a
+parameter declared there or another <tt class="docutils literal">ParameterRef</tt> with the same
+name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is followed to
+the parameter at the end of the chain, and a chain that loops is
+refused, naming each link. One that names the parameter through an
+alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>) is not
+implemented, as its name isn't known until it is resolved. The
+Element Description says a SpaceSystem holding a <tt class="docutils literal">MetaCommandRef</tt>
+&quot;acts as if&quot; the meta-command were its own (660.1-G-2, 4.4.5.4.2, p.
+4-180), which this reading carries over to a <tt class="docutils literal">ParameterRef</tt> by
+analogy only. Under <tt class="docutils literal"><span class="pre">parameter-set-ref:ignore</span></tt> a <tt class="docutils literal">ParameterRef</tt>
+has no effect on names: its reference must name a parameter, and the
+parameter is found only by its own path. tcs-xtce 0 skipped a
+<tt class="docutils literal">ParameterRef</tt>, which <tt class="docutils literal"><span class="pre">parameter-set-ref:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> read as <tt class="docutils literal">ignore</tt>. The run-time codec's lookups by
+name (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) find a parameter by its own
+path only, under every reading.</p>
 </li>
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). By default tcs-xtce rejects as unsupported a
@@ -7797,6 +7837,35 @@ must say how a calibrated integer type rounds, even under
 <p>A boolean's output is true for any value but 0 under either reading,
 and a value held as text is the same number under both, so neither
 is refused.</p>
+</li>
+<li><p id="reading-undefined-101"><strong>The first name of an absolute path</strong> (<a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>). By
+default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absolute-path:reject</span></tt>, tcs-xtce refuses as
+unsupported an absolute path, one that starts with <tt class="docutils literal">/</tt>, that names
+something under either reading below, naming what it is under each
+and suggesting a relative path, which <tt class="docutils literal">..</tt> takes up the tree, in
+its place. The two readings never name the same thing, so every
+absolute path that names something is refused; one that names
+nothing under either is an unresolved reference, an issue in the
+document. Under <tt class="docutils literal"><span class="pre">absolute-path:root-named</span></tt> the first name after
+<tt class="docutils literal">/</tt> is the name of a root SpaceSystem, the top element of one of
+the documents read, so that <tt class="docutils literal">/Sat/Bus/Voltage</tt>, written anywhere in
+any of them, is <tt class="docutils literal">Voltage</tt> in <tt class="docutils literal">Bus</tt> in the root <tt class="docutils literal">Sat</tt>; this lets
+one document name what another defines (see <a class="reference internal" href="#missions-in-several-documents">Missions in several
+documents</a>).
+tcs-xtce 0 read it so, which <tt class="docutils literal"><span class="pre">absolute-path:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under <tt class="docutils literal"><span class="pre">absolute-path:root-implied</span></tt>,
+<tt class="docutils literal">/</tt> stands for the root of the document the reference is in, as
+<tt class="docutils literal">/</tt> stands for the top directory of a Unix file system, and the
+first name is that of a SpaceSystem within it: written in a document
+whose root is <tt class="docutils literal">Sat</tt>, <tt class="docutils literal">/Bus/Voltage</tt> is <tt class="docutils literal">Voltage</tt> in <tt class="docutils literal">Bus</tt> in
+<tt class="docutils literal">Sat</tt>. An absolute path can then name nothing in another document;
+a relative path can, climbing above its root with <tt class="docutils literal">..</tt>, such as
+<tt class="docutils literal"><span class="pre">../PUS/pus-tm</span></tt> written in the root <tt class="docutils literal">PUS17</tt>. The run-time
+codec's lookups by path (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) take an
+absolute path as tcs-xtce writes a qualified name, the root's name
+first, under every reading: it is the interface's own form, not a
+reference in a document. The editor, tcs-xtcee, finds references by
+the reading it is given, as the parser does.</p>
 </li>
 </ol>
 </div>
@@ -8162,6 +8231,34 @@ can be read, is a reasonable reading too, but isn't offered: it would
 need the calibrated value kept from one packet to the next, and costs
 too much. With <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> the operand names the
 raw value, the value being calibrated, and this point doesn't arise.</p>
+</li>
+</ol>
+<ol class="arabic" start="25">
+<li><p id="reading-ambiguous-25"><strong>What a float type's</strong> <tt class="docutils literal">sizeInBits</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>).
+By default tcs-xtce refuses as unsupported a float parameter or
+argument type whose written <tt class="docutils literal">sizeInBits</tt> is narrower than what the
+type may have to hold, where the readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">float-type-size:reject</span></tt>): narrower than a float encoding, such as 32
+with a 64-bit encoding; with an integer encoding, and no calibrator,
+whose largest magnitude is beyond the integers the float holds
+exactly, 2 to the 24th for 32 bits and the 53rd for 64, so that a
+25-bit two's complement or 28-bit packed BCD encoding passes for 32;
+or below 64 with a calibrator, or for a number held as text, either
+of which can give a value beyond any narrower float. A type that
+doesn't write the size is never refused, as its default, 32, is a
+hint.</p>
+<p><tt class="docutils literal"><span class="pre">float-type-size:encoding-size</span></tt> takes the size as the schema's
+hint: the encoding or the calibration decides, and the value is a
+double, as tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">float-type-size:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">float-type-size:type-size</span></tt> takes a
+written size as real, as the Element Description does: with 32, a
+value decoded or encoded is rounded to the nearest 32-bit IEEE 754
+value, ties to even, and a finite one beyond that format's range is
+refused with <tt class="docutils literal">OutOfRange</tt>, decoding and encoding, in the generated
+Rust, C and Python and in the run-time codec. Its valid ranges are
+checked on the rounded value, and a raw value set as it is isn't
+rounded. With 64 or 128 the value is a double, as tcs-xtce holds
+every float.</p>
 </li>
 </ol>
 </div>
@@ -8589,7 +8686,7 @@ and Initial values under <a class="reference internal" href="#supported-xtce">Su
 a document against the XTCE 1.3 schema, and refuses these examples.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="47">
+<ol class="arabic" start="47">
 <li><p id="reading-contradictory-47"><strong>The names of the integer encodings</strong> (<a class="reference external" href="xtce-issues.html#contradictory-47">contradictory 47</a>).
 tcs-xtce reads the XTCE 1.2 and 1.3 schemas' names, <tt class="docutils literal">unsigned</tt>,
 <tt class="docutils literal">twosComplement</tt>, <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and
@@ -8599,6 +8696,14 @@ editor, tcs-xtcee, writes XTCE 1.1's <tt class="docutils literal">twosCompliment
 it converts a document from XTCE 1.1, and back when it converts one to
 XTCE 1.1 (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">Converting between versions</a> in the tcs-xtcee
 manual).</p>
+<p>tcs-xtce refuses the other spellings -- the Element Description's
+<tt class="docutils literal">signedMagnitude</tt> (Tables 4-6 and 4-15) and <tt class="docutils literal">signed</tt> (Table
+4-18), and XTCE 1.1's <tt class="docutils literal">twosCompliment</tt> and <tt class="docutils literal">onesCompliment</tt> --
+as its check against the schema does, as an issue in the document,
+saying where each comes from and what the schema calls it. Refusal is
+the only choice, as no reading is reasonable: reading one as a schema
+name would accept a document that every XTCE schema refuses, and so
+contradict the schema, which tcs-xtce never does.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="49">
@@ -9326,11 +9431,12 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">vali
 (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). tcs-xtce takes command arguments as it takes
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
 the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:flag-inverted</span></tt> reverses it for
-arguments, as the Element Description does.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reversed-for-commands</span></tt> reverses
+it for arguments, as the Element Description does (660.1-G-2,
+3.4.3.2.6 b).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-parameter</span></tt>, which
+above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-telemetry</span></tt>, which
 <tt class="docutils literal"><span class="pre">argument-calibrated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
@@ -9575,6 +9681,26 @@ Source: tcs-xtce's own.</td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">absolute-path</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An absolute path that names something is refused as unsupported,
+as XTCE doesn't say whether its first name is a root SpaceSystem's
+or one's within the root, and the two never name the same thing
+(<a class="reference external" href="xtce-issues.html#undefined-101">undefined 101</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">root-named</span></tt></td>
+<td>The first name after <tt class="docutils literal">/</tt> is the name of a root SpaceSystem, the
+top element of one of the documents read. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">root-implied</span></tt></td>
+<td><tt class="docutils literal">/</tt> is the root of the document the reference is in, and the
+first name after it is a SpaceSystem's within that root, as <tt class="docutils literal">/</tt>
+is the top directory of a Unix file system. Source: the Element
+Description's &quot;Unix-like&quot; paths (3.3.3.1).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">abstract-packet</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An abstract container or meta-command is no packet: the generated
@@ -9809,14 +9935,14 @@ calibrator, an enumeration, a boolean held as text, a time -- is
 rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">as-parameter</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">as-telemetry</span></tt></td>
 <td>A comparison reads an argument's raw value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise, as for
 a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">flag-inverted</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">reversed-for-commands</span></tt></td>
 <td>A comparison reads an argument's calibrated value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
@@ -10109,10 +10235,13 @@ are an algorithm's integer and enumerated outputs under
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-up</span></tt></td>
-<td>A value through a calibrator is rounded half up, with negatives 0 for an
-unsigned integer, and a float without one truncated, as Yamcs does
-(<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
-It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>A value through a calibrator is rounded half up, with a decoded value
+below 0 made 0 for an unsigned integer type, and a float without one
+truncated, as Yamcs does (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an
+integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A raw value encoded that rounds
+below 0 is out of range for an unsigned encoding, as under the other
+readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
@@ -10828,6 +10957,28 @@ Element Description lists every size for every format
 <td>Such a size is taken, as the Element Description lists it, and laid
 out as tcs-xtce lays out its format at that size.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-type-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A float type whose written <tt class="docutils literal">sizeInBits</tt> is narrower than what it
+may have to hold -- than a float encoding, than an integer
+encoding without a calibrator whose values it can't all hold
+exactly, or below 64 with a calibrator or held as text -- is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>). A size left unwritten
+never is.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">encoding-size</span></tt></td>
+<td>The size is a hint, and the encoding or calibration decides. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the
+XTCE schema.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">type-size</span></tt></td>
+<td>The written size is real: a 32-bit type's value is rounded to a
+32-bit float's precision, and one beyond its range is refused with
+<tt class="docutils literal">OutOfRange</tt> when it is decoded or encoded. Source: the Element
+Description.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">foreign-command-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a
@@ -11279,14 +11430,23 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-set-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> is rejected, as XTCE doesn't
-say how a name finds the parameter it includes (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).</td>
+<td>A reference that would find a parameter only by way of a
+<tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt>, or a <tt class="docutils literal">ParameterRef</tt> whose
+name is had already in its SpaceSystem, is refused as unsupported,
+as XTCE doesn't say how a name finds the parameter it includes
+(<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">alias</tt></td>
+<td><tt class="docutils literal"><span class="pre">also-here</span></tt></td>
 <td>The parameter is found under its own name in the <tt class="docutils literal">ParameterRef</tt>'s
 SpaceSystem too, as one declared there would be; it stays one
-parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>).</td>
+parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>). Source, by analogy: the
+Element Description's <tt class="docutils literal">MetaCommandRef</tt>, 4.4.5.4.2.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>A <tt class="docutils literal">ParameterRef</tt> has no effect on names; its reference must name
+a parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12395,6 +12555,21 @@ allowed. A build with the <tt class="docutils literal">behaviour</tt> feature ev
 whatever it says. The run-time codec takes the same choice, in Rust as
 <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span></tt>, which <tt class="docutils literal"><span class="pre">Allowed::parse</span></tt> reads from the
 option's values.</p>
+<p>A refusal names the setting that relaxes it in the terms of the caller:
+the command line's option, such as <tt class="docutils literal"><span class="pre">--allow-behaviour</span> alarms</tt>; in
+Rust, the library's setting, such as <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span> =
+<span class="pre">Allowed::parse([&quot;alarms&quot;])</span></tt>; in C, the argument, such as the
+<tt class="docutils literal">resolve</tt> argument's <tt class="docutils literal">&quot;xinclude:xml&quot;</tt>; in Python, <tt class="docutils literal">Mission</tt>'s
+argument, such as <tt class="docutils literal"><span class="pre">resolve_open=[&quot;xinclude:xml&quot;]</span></tt>. The same holds for
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, <tt class="docutils literal"><span class="pre">--match-implementation</span></tt> and <tt class="docutils literal"><span class="pre">--leap-seconds</span></tt>.
+A Rust program also gets the setting as a value, without reading the
+text: each <tt class="docutils literal">Issue</tt>'s <tt class="docutils literal">settings()</tt> gives a <tt class="docutils literal">Setting</tt> (such as
+<tt class="docutils literal"><span class="pre">Setting::AllowBehaviour</span></tt>, with its kind) and whether it relaxes the
+refusal or is the reading that led to it; <tt class="docutils literal"><span class="pre">Issue::render</span></tt>, and each
+error's <tt class="docutils literal">render</tt>, give the text in any front end's terms. In Python,
+each <tt class="docutils literal">Issue</tt> has <tt class="docutils literal">settings</tt>, a list of tuples. A message about a
+packet decoded or encoded while a program runs names settings in the
+Rust library's terms, whichever front end reads it.</p>
 </div>
 <div class="section" id="documents-written-for-other-implementations">
 <h2><a class="toc-backref" href="#toc-entry-53">Documents written for other implementations</a></h2>

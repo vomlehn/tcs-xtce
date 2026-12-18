@@ -11,6 +11,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Options, RunError};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 use xtce::mission;
 
 /// Gives a mission whose packet P holds `entries`, with parameters N, A,
@@ -174,7 +175,7 @@ fn read(text: &str, resolve: &str) -> Result<Mission, String> {
         ..Options::default()
     };
     let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.render(Spelling::CommandLine))?;
     match m.unsupported() {
         u if u.is_empty() => Ok(m),
         u => Err(u.join("; ")),
@@ -283,7 +284,7 @@ fn an_entry_from_the_packets_end_in_a_repeated_container_is_refused() {
     else {
         panic!("read, where it should be refused as invalid");
     };
-    let e = e.to_string();
+    let e = e.render(Spelling::CommandLine);
     assert!(
         e.contains("every copy would place it on the same bits"),
         "{e}"

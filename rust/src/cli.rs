@@ -19,6 +19,7 @@ use tcsxtce_parse::compile::{Compiler, SourceDocument};
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::{DocumentName, Mission};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::{render, Spelling};
 use tcsxtce_parse::{dump, pyfmt, stages, Document};
 
 use crate::emit::{generate, LANGS};
@@ -518,6 +519,7 @@ pub fn run(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Ok(()) => 0,
         Err(Stop::Status(s)) => s,
         Err(Stop::Usage(msg)) => {
+            let msg = render(&msg, Spelling::CommandLine);
             let _ = writeln!(err, "{USAGE}tcs-xtce: error: {msg}");
             USAGE_STATUS
         }
@@ -529,12 +531,14 @@ pub fn run(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 /// # Arguments
 ///
 /// * `err` - Standard error.
-/// * `msg` - What went wrong.
+/// * `msg` - What went wrong, with any setting it names marked, as the
+///           library's messages are: it is named as an option.
 ///
 /// # Returns
 ///
 /// The failure, to return.
 fn fail(err: &mut dyn Write, msg: &str) -> Stop {
+    let msg = render(msg, Spelling::CommandLine);
     let _ = writeln!(err, "tcs-xtce: {msg}");
     Stop::Status(1)
 }
@@ -651,14 +655,14 @@ fn main(
         .unwrap_or_default();
     let mut resolve = match Resolutions::parse(resolve_open) {
         Ok(r) => r,
-        Err(e) => return usage(e.to_string()),
+        Err(e) => return usage(e.render(Spelling::CommandLine)),
     };
     let matched: Vec<&str> = m
         .get_many::<String>("match-implementation")
         .map(|v| v.map(String::as_str).collect())
         .unwrap_or_default();
     if let Err(e) = resolve.match_implementations(matched) {
-        return usage(e.to_string());
+        return usage(e.render(Spelling::CommandLine));
     }
     let allowed = m
         .get_many::<String>("allow-behaviour")
@@ -666,7 +670,7 @@ fn main(
         .unwrap_or_default();
     let allow_behaviour = match Allowed::parse(allowed) {
         Ok(a) => a,
-        Err(e) => return usage(e.to_string()),
+        Err(e) => return usage(e.render(Spelling::CommandLine)),
     };
     let leap = match text("leap-seconds") {
         None => LeapTable::default(),
@@ -712,14 +716,19 @@ fn main(
     } else {
         String::new()
     };
+    // What is written may hold the mission's warnings, whose settings
+    // are named as options.
     let put = |out: &mut dyn Write, err: &mut dyn Write, text: &str| {
-        write(output, text, out)
+        write(output, &render(text, Spelling::CommandLine), out)
             .map_err(|e| fail(err, &format!("{}: {e}", output.unwrap_or("-"))))
     };
     if flag("dump-types") || flag("dump-containers") || flag("dump-commands") {
         let mut c = match Compiler::with_sources(roots, skip, sources) {
             Ok(c) => c,
-            Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
+            Err(e) => {
+                let e = e.render(Spelling::CommandLine);
+                return Err(fail(err, &format!("{where_}{e}")));
+            }
         };
         c.resolve = resolve;
         c.leap = leap;
@@ -746,7 +755,10 @@ fn main(
         });
     let mission: Mission = match compiled {
         Ok(m) => m,
-        Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
+        Err(e) => {
+            let e = e.render(Spelling::CommandLine);
+            return Err(fail(err, &format!("{where_}{e}")));
+        }
     };
     let mut warnings = mission.warnings.clone();
     if !size_report {
@@ -754,6 +766,7 @@ fn main(
         warnings.extend(mission.skipped.iter().map(|s| format!("skipped {s}")));
     }
     for msg in &warnings {
+        let msg = render(msg, Spelling::CommandLine);
         let _ = writeln!(err, "tcs-xtce: warning: {msg}");
     }
     if !warnings.is_empty() && flag("fatal-warnings") {

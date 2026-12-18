@@ -885,7 +885,7 @@ pub fn literal(
                 return invalid(format!(
                     "{where_}: value {} is not a label of type {}, and XTCE \
                      gives an enumeration's value as one of its labels; \
-                     write the label, or give --resolve-open \
+                     write the label, or give \x01--resolve-open \
                      enum-number:label-first to take a number as a value",
                     repr(text),
                     vt.key
@@ -1398,7 +1398,7 @@ fn c_unescape(
             _ => {
                 return unsupported(format!(
                     "{where_}: value {} has an escape, \\{}, that tcs-xtce \
-                     doesn't read; --resolve-open \
+                     doesn't read; \x02--resolve-open \
                      string-escapes:full-escapes reads C's octal, \
                      hexadecimal and universal-character escapes",
                     repr(text),
@@ -2427,7 +2427,7 @@ fn tai_seconds(
          {y:04}-{m:02}-{d:02}, when the leap-second table expires, so \
          nobody yet knows how many leap seconds it is from TAI; give a \
          newer leap-seconds.list, from the IERS, NIST or IANA, with \
-         --leap-seconds",
+         \x01--leap-seconds",
         repr(text)
     ))
 }
@@ -3452,7 +3452,7 @@ impl Compiler<'_> {
                     "{where_}: {op} with label {} of {pkey}, which stands \
                      for more than one raw value, so it has no one place \
                      in their order; compare with == or !=, or give \
-                     --resolve-open enum-order:first-value to order it by \
+                     \x01--resolve-open enum-order:first-value to order it by \
                      the value of its first Enumeration",
                     repr(text)
                 ));
@@ -3548,7 +3548,7 @@ impl Compiler<'_> {
                             "{where_}: value {} is outside what the float \
                              encoding of {pkey} holds, so it can't be \
                              compared at that encoding's precision, as \
-                             --resolve-open float-compare:encoded asks; \
+                             \x02--resolve-open float-compare:encoded asks; \
                              write a value the encoding holds",
                             repr(text)
                         ))
@@ -3591,7 +3591,7 @@ impl Compiler<'_> {
         let ctext = format!("{} {op} {lit}", a.name);
         if op != "==" && op != "!=" {
             return unsupported(format!(
-                "{where_}: {op} on {}, a whole {}, which --resolve-open \
+                "{where_}: {op} on {}, a whole {}, which \x02--resolve-open \
                  compare-whole:json-equal compares only with == and !=",
                 a.name, a.vt.kind
             ));
@@ -3727,8 +3727,10 @@ impl Compiler<'_> {
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
-        let reversed =
-            r.arg && self.resolve.is("argument-calibrated", "flag-inverted");
+        let reversed = r.arg
+            && self
+                .resolve
+                .is("argument-calibrated", "reversed-for-commands");
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {
@@ -3851,8 +3853,8 @@ impl Compiler<'_> {
         {
             return unsupported(format!(
                 "{where_}: comparison {text} of {}, a whole {}, with another \
-                 value; --resolve-open compare-whole:json-equal compares one \
-                 only with a value written as a JSON initialValue is",
+                 value; \x02--resolve-open compare-whole:json-equal compares \
+                 one only with a value written as a JSON initialValue is",
                 w.name, w.vt.kind
             ));
         }

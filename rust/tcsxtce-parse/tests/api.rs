@@ -12,6 +12,7 @@ use tcsxtce_parse::dynxtce::{
     from_le_bytes, Algorithm, CopyFault, Datum, Inputs, Mission, NodeId, Place,
     Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
 };
+use tcsxtce_parse::setting::Spelling;
 
 mod common;
 mod demo;
@@ -1160,8 +1161,8 @@ fn abstract_nodes_are_refused_for_packing() {
                 packet of its own, though the Green Book's inheritance \
                 example makes one (contradictory 61 in tcs-xtce's XTCE \
                 issues): pack one derived from it instead, or give \
-                --resolve-open abstract-packet:pack to pack it as a packet \
-                of its own entries";
+                Resolutions::parse([\"abstract-packet:pack\"]) to pack it as \
+                a packet of its own entries";
     assert_eq!(m.describe(&e), want);
     // Into a buffer, whole or cut short.
     let mut buf = [0u8; 512];
@@ -2076,7 +2077,7 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     let many = m.meta_command(m.top(), "/Demo/SetManyLimits").unwrap();
     let e = m.entry(many, "LimitsContainer[0].LimitKind").unwrap_err();
     assert_eq!(
-        e.to_string(),
+        e.render(Spelling::CommandLine),
         "entry LimitsContainer[0].LimitKind: \
          /Demo/SetManyLimits#LimitsContainer[0].LimitKind is fixed at 7 by \
          /Demo/Limits (LimitKind = 7), so it has no slot"
@@ -2119,7 +2120,7 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     // A conditional copy's too, when its condition holds.
     let sl = m.meta_command(m.top(), "/Demo/SetLimits").unwrap();
     let e = m.entry(sl, "LimitsContainer[1].LimitKind").unwrap_err();
-    assert!(e.to_string().ends_with(
+    assert!(e.render(Spelling::CommandLine).ends_with(
         "is fixed at 7 by /Demo/Limits \
                                      (LimitKind = 7), so it has no slot"
     ));
@@ -2375,7 +2376,11 @@ fn transforms_and_a_checksum_are_given_their_inputs() {
     let e = m
         .set_algorithm("KeySum", Algorithm::checksum(|_, _, _| 0))
         .unwrap_err();
-    assert!(e.to_string().contains("Algorithm::checksum_in"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine)
+            .contains("Algorithm::checksum_in"),
+        "{e}"
+    );
     set_keyed(&mut m);
     let top = m.top();
     let keyed = m.container(top, "/Asg/Keyed").unwrap();
@@ -2481,7 +2486,10 @@ fn with_fixed_a_fixed_count_gives_a_fixed_size() {
     let m = assigned(path);
     let cmd = m.meta_command(m.top(), "/Asg/SetSamples").unwrap();
     let e = m.entry(cmd, "SamplesContainer[0].Len").unwrap_err();
-    assert!(e.to_string().contains("is fixed at 3"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine).contains("is fixed at 3"),
+        "{e}"
+    );
     // Values has a slot for each of its 3 elements, Blob one of 3 bytes.
     let mut store = m.store();
     store
@@ -2675,7 +2683,10 @@ fn an_abstract_command_container_follows_abstract_packet() {
     let e = pack(&m, prefix, &store).unwrap_err();
     let s = m.describe(&e);
     assert!(s.contains("/Demo/Prefix is abstract"), "{s}");
-    assert!(s.contains("--resolve-open abstract-packet:pack"), "{s}");
+    assert!(
+        s.contains(r#"Resolutions::parse(["abstract-packet:pack"])"#),
+        "{s}"
+    );
     let e = m.unpack(prefix, &[5], &mut m.scratch()).unwrap_err();
     assert!(e.to_string().contains("match"), "{e}");
     // Under abstract-packet:pack it is a packet of its own entries, and

@@ -549,7 +549,9 @@ pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
 pub enum Rounding {
     /// Half away from zero.
     HalfAway,
-    /// Half up, with negatives made 0 for an unsigned integer.
+    /// Half up, with a decoded value that rounds below 0 made 0 for an
+    /// unsigned integer type; a raw value encoded that rounds below 0 is
+    /// out of range for an unsigned encoding.
     HalfUp,
     /// Towards zero.
     Trunc,
@@ -854,6 +856,41 @@ pub fn refuses_overflow(mission: &Mission, e: &FloatEnc) -> bool {
     e.fmt == "IEEE754"
         && e.bits < 64
         && !resolved(mission, "float-overflow:ieee-overflow")
+}
+
+/// Gives the expression holding a float value at single precision, as
+/// `--resolve-open float-type-size:type-size` reads a written sizeInBits
+/// of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE 754 value, ties
+/// to even, through the runtime, and refused with OutOfRange if it is
+/// finite and beyond that format's range. The C runtime's functions give
+/// a status, so C writes statements instead (see `c.rs`).
+///
+/// # Arguments
+///
+/// * `lang` - Rust or Python.
+/// * `x`    - The expression for the value, a double.
+/// * `f`    - The field's name, as a string literal, for errors.
+///
+/// # Returns
+///
+/// The expression, the rounded value; in Rust it returns the error from
+/// the function it is in.
+///
+/// # Panics
+///
+/// For C.
+pub fn single(lang: Lang, x: &str, f: &str) -> String {
+    match lang {
+        Lang::Rust => format!(
+            "pk::float_from_raw(pk::float_to_raw(pk::float_fit({x}, 32, \
+             {f})?, 32), 32)"
+        ),
+        Lang::Python => format!(
+            "pk.float_from_raw(pk.float_to_raw(pk.float_fit({x}, 32, {f}), \
+             32), 32)"
+        ),
+        Lang::C => unreachable!("C rounds a value with statements"),
+    }
 }
 
 /// Says whether `--resolve-open` chose a resolution of an issue other

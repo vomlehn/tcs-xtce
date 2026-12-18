@@ -115,7 +115,7 @@ pub fn find(
     what: &str,
 ) -> Result<Result<PathBuf, Missing>, String> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../references")
+        .join("../../references")
         .join(name);
     if checkout.exists() {
         return Ok(Ok(checkout));
