@@ -213,8 +213,10 @@ pub const XTCE_PK_CHANGE_ALTERNATE: u32 = algorithm::CHANGE_ALTERNATE;
 ///
 /// `XTCE_PK_DELTA_CHANGE` (0), with the change in `out`, or why there
 /// is none: `XTCE_PK_DELTA_UNKNOWN` (1), no time between the samples;
-/// `XTCE_PK_DELTA_WAIT` (2), not enough earlier samples yet; or
-/// `XTCE_PK_DELTA_PERCENT_OF_ZERO` (3), a percentage of a sample of 0.
+/// `XTCE_PK_DELTA_WAIT` (2), not enough earlier samples yet;
+/// `XTCE_PK_DELTA_PERCENT_OF_ZERO` (3), a percentage of a sample of 0;
+/// or `XTCE_PK_DELTA_SKIP` (4), a sample between those judged under
+/// `XTCE_PK_CHANGE_ALTERNATE`.
 /// The codes are the header's.
 #[ffi_export]
 #[allow(clippy::too_many_arguments)] // a C function's arguments, flat

@@ -117,6 +117,8 @@ pub const DELTA_UNKNOWN: i32 = 1;
 pub const DELTA_WAIT: i32 = 2;
 /// What C and Python are given for a [`Delta::PercentOfZero`].
 pub const DELTA_PERCENT_OF_ZERO: i32 = 3;
+/// What C and Python are given for a [`Delta::Skip`].
+pub const DELTA_SKIP: i32 = 4;
 
 /// What working out a sample's change gives.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -127,13 +129,15 @@ pub enum Delta {
     /// No change can be worked out: there is no time between the samples
     /// for a change per second. The change range raises nothing.
     Unknown,
-    /// The sample isn't judged: there aren't enough earlier samples yet,
-    /// or, under `change-span:alternate-samples`, it falls between the
-    /// samples judged.
+    /// The sample isn't judged: there aren't enough earlier samples yet.
     Wait,
     /// The change is a percentage of a sample of 0, which has none: an
     /// error, naming the value.
     PercentOfZero,
+    /// The sample isn't judged, as it falls between the samples judged
+    /// under `change-span:alternate-samples`; what level it has is
+    /// `change-unjudged`'s.
+    Skip,
 }
 
 impl Delta {
@@ -148,6 +152,7 @@ impl Delta {
             Delta::Unknown => (DELTA_UNKNOWN, 0.0),
             Delta::Wait => (DELTA_WAIT, 0.0),
             Delta::PercentOfZero => (DELTA_PERCENT_OF_ZERO, 0.0),
+            Delta::Skip => (DELTA_SKIP, 0.0),
         }
     }
 }
@@ -226,11 +231,11 @@ impl AlarmState {
     /// # Returns
     ///
     /// The change; or why there is none: [`Delta::Wait`] when there is no
-    /// such sample yet, or under `alternate` when the sample isn't one of
-    /// those judged (the `span`th recorded, counted from 0, and each
-    /// `span`th after it); [`Delta::Unknown`] when there is no time
-    /// between them; [`Delta::PercentOfZero`] when a percentage would be
-    /// of 0.
+    /// such sample yet; [`Delta::Skip`] under `alternate` when the sample
+    /// isn't one of those judged (the `span`th recorded, counted from 0,
+    /// and each `span`th after it); [`Delta::Unknown`] when there is no
+    /// time between them; [`Delta::PercentOfZero`] when a percentage
+    /// would be of 0.
     pub fn change(
         &self,
         values: &[f64],
@@ -244,7 +249,7 @@ impl AlarmState {
             return Delta::Wait;
         }
         if rule.alternate && !self.seen.is_multiple_of(k as u64) {
-            return Delta::Wait;
+            return Delta::Skip;
         }
         let i = self.next.wrapping_add(cap).wrapping_sub(k) % cap;
         let (Some(&then), Some(&t_then)) = (values.get(i), times.get(i)) else {
@@ -425,7 +430,8 @@ mod tests {
         }
         let (c, w) = (Delta::Change, Delta::Wait);
         assert_eq!(each, [w, w, c(3.0), c(6.0), c(12.0)]);
-        assert_eq!(alternate, [w, w, c(3.0), w, c(12.0)]);
+        // The fourth falls between those judged: change-unjudged's.
+        assert_eq!(alternate, [w, w, c(3.0), Delta::Skip, c(12.0)]);
         assert_eq!(s.seen, 5);
     }
 

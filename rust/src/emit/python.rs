@@ -3964,8 +3964,9 @@ impl<'m> PythonEmitter<'m> {
                 returns: Some(if live && a.alarm.waits() {
                     "The level, or None when its change ranges have too few \
                      samples before this one to judge it (--resolve-open \
-                     change-too-few:no-level), or the packet's raw values \
-                     weren't kept."
+                     change-too-few:no-level) or it falls between the \
+                     samples they judge (change-unjudged:no-level), or the \
+                     packet's raw values weren't kept."
                 } else if raws.0.is_empty() {
                     "The level."
                 } else {
@@ -3983,6 +3984,9 @@ impl<'m> PythonEmitter<'m> {
         let al = &a.alarm;
         if live && al.waits() {
             self.line("wait = False", 2);
+        }
+        if live && al.carries() {
+            self.line("carry = False", 2);
         }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
@@ -4048,6 +4052,11 @@ impl<'m> PythonEmitter<'m> {
                 // Recorded, but not counted.
                 self.line("if wait:", 2);
                 self.line("return None", 3);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if carry:", 2);
+                self.line("return pk.AlarmLevel(s.level)", 3);
             }
             self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
         } else {
@@ -4287,6 +4296,19 @@ impl<'m> PythonEmitter<'m> {
                         // change-too-few:no-level.
                         self.line("if got == pk.DELTA_WAIT:", depth);
                         self.line("wait = True", depth + 1);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none || c.unjudged_carry {
+                        self.line("if got == pk.DELTA_SKIP:", depth);
+                        self.line(
+                            if c.unjudged_none {
+                                "wait = True"
+                            } else {
+                                "carry = True"
+                            },
+                            depth + 1,
+                        );
                     }
                     self.line("if got == pk.DELTA_CHANGE:", depth);
                     if c.absolute {

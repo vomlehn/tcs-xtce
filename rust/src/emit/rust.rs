@@ -5415,7 +5415,9 @@ impl<'m> RustEmitter<'m> {
                     "The level, 0 (normal) to 5 (severe), or `None` when a \
                      value it reads is absent, or when its change ranges \
                      have too few samples before this one to judge it \
-                     (--resolve-open change-too-few:no-level)."
+                     (--resolve-open change-too-few:no-level) or it falls \
+                     between the samples they judge \
+                     (change-unjudged:no-level)."
                 } else {
                     "The level, 0 (normal) to 5 (severe), or `None` when a \
                      value it reads is absent."
@@ -5450,6 +5452,9 @@ impl<'m> RustEmitter<'m> {
         let al = &a.alarm;
         if live && al.waits() {
             self.line("let mut wait = false;", 2);
+        }
+        if live && al.carries() {
+            self.line("let mut carry = false;", 2);
         }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
@@ -5522,6 +5527,12 @@ impl<'m> RustEmitter<'m> {
                 // Recorded, but not counted.
                 self.line("if wait {", 2);
                 self.line("return Ok(None);", 3);
+                self.line("}", 2);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if carry {", 2);
+                self.line("return Ok(Some(s.level()));", 3);
                 self.line("}", 2);
             }
             self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
@@ -5787,6 +5798,16 @@ impl<'m> RustEmitter<'m> {
                         // Too few samples before it: no level, under
                         // change-too-few:no-level.
                         self.line("pk::Delta::Wait => wait = true,", depth + 1);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none {
+                        self.line("pk::Delta::Skip => wait = true,", depth + 1);
+                    } else if c.unjudged_carry {
+                        self.line(
+                            "pk::Delta::Skip => carry = true,",
+                            depth + 1,
+                        );
                     }
                     // No time between the samples, or too few of them
                     // under change-too-few:normal: the range raises

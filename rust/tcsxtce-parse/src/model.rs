@@ -2526,13 +2526,31 @@ pub struct Change {
     /// spanOfInterestInSamples above 1, rather than each sample being
     /// compared with the one `samples` before it.
     pub alternate: bool,
+    /// Under `alternate`, whether a sample between those judged has no
+    /// level at all, as `--resolve-open change-unjudged:no-level` reads
+    /// it.
+    pub unjudged_none: bool,
+    /// Under `alternate`, whether a sample between those judged keeps
+    /// the level last reported, as `--resolve-open
+    /// change-unjudged:carry-previous` reads it. Neither this nor
+    /// `unjudged_none` is `change-unjudged:normal`: the change ranges
+    /// raise nothing.
+    pub unjudged_carry: bool,
 }
 value_record!(
     Change,
     "Change",
     [
-        bands, per_second, percent, of_later, samples, absolute, no_level,
-        alternate
+        bands,
+        per_second,
+        percent,
+        of_later,
+        samples,
+        absolute,
+        no_level,
+        alternate,
+        unjudged_none,
+        unjudged_carry
     ]
 );
 
@@ -2749,15 +2767,31 @@ impl Alarm {
 
     /// Says whether a sample may have no level, as its change ranges
     /// have too few samples before it to judge it, under
-    /// `--resolve-open change-too-few:no-level`.
+    /// `--resolve-open change-too-few:no-level`, or it falls between the
+    /// samples judged, under `change-unjudged:no-level`.
     ///
     /// # Returns
     ///
     /// Whether any of its definitions' change ranges give no level then.
     pub fn waits(&self) -> bool {
+        self.defs().iter().any(|d| {
+            d.change
+                .as_ref()
+                .is_some_and(|c| c.no_level || c.unjudged_none)
+        })
+    }
+
+    /// Says whether a sample may keep the level last reported, as it
+    /// falls between the samples its change ranges judge, under
+    /// `--resolve-open change-unjudged:carry-previous`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any of its definitions' change ranges carry it then.
+    pub fn carries(&self) -> bool {
         self.defs()
             .iter()
-            .any(|d| d.change.as_ref().is_some_and(|c| c.no_level))
+            .any(|d| d.change.as_ref().is_some_and(|c| c.unjudged_carry))
     }
 
     /// Gives the samples of the value that its change ranges look back at.

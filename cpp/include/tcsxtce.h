@@ -3388,6 +3388,9 @@ enum {
 	/* The change would be a percentage of a sample of 0, which has
 	 * none: an error. */
 	XTCE_PK_DELTA_PERCENT_OF_ZERO = 3,
+	/* The sample isn't judged, as it falls between the samples judged
+	 * under XTCE_PK_CHANGE_ALTERNATE. */
+	XTCE_PK_DELTA_SKIP = 4,
 };
 
 /** Works out how much a value changed since an earlier sample, as a

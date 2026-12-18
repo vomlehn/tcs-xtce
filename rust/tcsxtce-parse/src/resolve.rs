@@ -86,7 +86,7 @@ const fn was(
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 186] = [
+pub const ISSUES: [Issue; 187] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -361,6 +361,13 @@ pub const ISSUES: [Issue; 186] = [
         "change-too-few",
         &["reject", "normal", "no-level"],
         &["normal"],
+    ),
+    // What level a change alarm gives a sample between those judged under
+    // change-span:alternate-samples (incomplete 10): refused, normal,
+    // no level at all, or the level last reported.
+    issue(
+        "change-unjudged",
+        &["reject", "normal", "no-level", "carry-previous"],
     ),
     // A character set's own byte order against byteOrder, written or
     // the schema's default (contradictory 1): refused, the character

@@ -824,6 +824,11 @@ impl Compiler<'_> {
             let alternate = !per_second
                 && samples > 1
                 && change_span(&self.resolve, where_, samples)?;
+            let (unjudged_none, unjudged_carry) = if alternate {
+                change_unjudged(&self.resolve, where_, samples)?
+            } else {
+                (false, false)
+            };
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second,
@@ -833,6 +838,8 @@ impl Compiler<'_> {
                 absolute,
                 no_level,
                 alternate,
+                unjudged_none,
+                unjudged_carry,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -889,6 +896,8 @@ impl Compiler<'_> {
                 absolute: false,
                 no_level,
                 alternate: false,
+                unjudged_none: false,
+                unjudged_carry: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1304,6 +1313,49 @@ fn change_span(res: &Resolutions, where_: &str, samples: i64) -> Result<bool> {
             ),
         ),
         r => Ok(r == "alternate-samples"),
+    }
+}
+
+/// Reads what level a sample between those a ChangeAlarmRanges judges
+/// under `--resolve-open change-span:alternate-samples` has, as
+/// `--resolve-open change-unjudged` says (incomplete 10): the Element
+/// Description judges one sample in every spanOfInterestInSamples, and
+/// says nothing of the others.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether such a sample has no level, and whether it keeps the level
+/// last reported; neither when the change ranges raise nothing for it.
+///
+/// # Errors
+///
+/// Unsupported, under `change-unjudged:reject`.
+fn change_unjudged(
+    res: &Resolutions,
+    where_: &str,
+    samples: i64,
+) -> Result<(bool, bool)> {
+    match res.get("change-unjudged") {
+        "reject" => rejected(
+            "change-unjudged",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges judges only one sample in every \
+                 {samples}, as --resolve-open change-span:alternate-samples \
+                 reads its spanOfInterestInSamples, and XTCE doesn't say \
+                 what level the samples between those judged have \
+                 (incomplete 10)"
+            ),
+        ),
+        "no-level" => Ok((true, false)),
+        "carry-previous" => Ok((false, true)),
+        _ => Ok((false, false)),
     }
 }
 

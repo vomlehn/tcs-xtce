@@ -7453,6 +7453,9 @@ impl<'m> CEmitter<'m> {
         if live && al.waits() {
             self.line("bool wait = false;", 1);
         }
+        if live && al.carries() {
+            self.line("bool carry = false;", 1);
+        }
         self.line("(void)p;", 1);
         self.line("(void)x;", 1);
         self.bind_raws(raws.0, raws.1, 1);
@@ -7537,6 +7540,11 @@ impl<'m> CEmitter<'m> {
                 // Recorded, but not counted.
                 self.line("if (wait)", 1);
                 self.line("return XTCE_PK_ABSENT;", 2);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if (carry)", 1);
+                self.line("return s->level;", 2);
             }
             self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
         } else {
@@ -7685,6 +7693,19 @@ impl<'m> CEmitter<'m> {
                         // change-too-few:no-level.
                         self.line("if (got == XTCE_PK_DELTA_WAIT)", depth + 1);
                         self.line("wait = true;", depth + 2);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none || c.unjudged_carry {
+                        self.line("if (got == XTCE_PK_DELTA_SKIP)", depth + 1);
+                        self.line(
+                            if c.unjudged_none {
+                                "wait = true;"
+                            } else {
+                                "carry = true;"
+                            },
+                            depth + 2,
+                        );
                     }
                     self.line("if (got == XTCE_PK_DELTA_CHANGE) {", depth + 1);
                     if c.absolute {

@@ -4543,8 +4543,10 @@ Alarms
      percentage of a sample of 0 fails the monitor with
      ``PercentOfZero``. Until there is such a sample, the value's level is
      as ``--resolve-open change-too-few`` says (`incomplete 9`_): the
-     change raises nothing, or the value has no level; when the times are
-     equal, the change raises nothing. A range that isn't symmetric about
+     change raises nothing, or the value has no level; between the
+     samples judged under ``change-span:alternate-samples``, as
+     ``--resolve-open change-unjudged`` says (`incomplete 10`_); when the
+     times are equal, the change raises nothing. A range that isn't symmetric about
      zero is refused by default, as the schema compares the change's
      absolute value with it and the Element Description's examples the
      signed change
@@ -7839,8 +7841,32 @@ Alarms, algorithms and names
    leaves the runs that ``minViolations`` and ``minConformance`` count
    as they were. A monitor's first sample, and each sample until
    ``spanOfInterestInSamples`` are kept, has too few. Under
-   ``--resolve-open change-span:alternate-samples``, a sample between
-   those judged has too few as well (see `reading-contradictory-84`_).
+   ``--resolve-open change-span:alternate-samples``, these are the
+   samples before the first one judged; a sample between those judged
+   after it is `reading-incomplete-10`_'s.
+
+10. .. _reading-incomplete-10:
+
+    **A sample between those a change alarm judges** (`incomplete
+    10`_). Under ``--resolve-open change-span:alternate-samples``, by
+    default tcs-xtce refuses, as unsupported, every ``ChangeAlarmRanges``
+    of a change per sample whose ``spanOfInterestInSamples`` is above 1,
+    naming the alarm (``--resolve-open change-unjudged:reject``), as each
+    meets samples between those it judges. Under the other readings of
+    ``change-span`` no sample falls between, and nothing is refused.
+    ``change-unjudged:normal`` lets the change ranges raise nothing on
+    such a sample, so that the value's level is normal unless another
+    part of its alarm raises one. ``change-unjudged:no-level`` gives the
+    value no level at all on such a sample, as ``change-too-few:no-level``
+    does a sample with too few before it: the monitor reports it as it
+    reports an absent value (``None``, ``XTCE_PK_ABSENT``), records the
+    sample for the changes to come, and leaves the runs that
+    ``minViolations`` and ``minConformance`` count as they were.
+    ``change-unjudged:carry-previous`` gives the value the level the
+    monitor last reported for it, as nothing new is known: the sample is
+    recorded, and isn't counted. The samples before the first one judged
+    have too few before them, and are ``change-too-few``'s
+    (`reading-incomplete-9`_), not this issue's.
 
 Documents
 ~~~~~~~~~
@@ -9477,8 +9503,10 @@ Alarms, algorithms and names
     of N, only one sample in every N that a monitor records is judged,
     the first being sample N, counted from 0, each against the one N
     before it, which was judged before; the samples between are recorded
-    but not judged, and are given what ``--resolve-open change-too-few``
-    gives a sample with too few before it (see `reading-incomplete-9`_).
+    but not judged; what level they have is ``--resolve-open
+    change-unjudged``'s (see `reading-incomplete-10`_), and the samples
+    before the first one judged are ``change-too-few``'s (see
+    `reading-incomplete-9`_).
     A sample whose ValidityCondition doesn't hold isn't recorded, and so
     isn't counted.
 
@@ -9666,6 +9694,7 @@ Alarms, algorithms and names
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
 .. _incomplete 9: xtce-issues.html#incomplete-9
+.. _incomplete 10: xtce-issues.html#incomplete-10
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -10470,7 +10499,7 @@ The issues, each with its resolutions, the default first:
      - ``alternate-samples``
      - Only one sample in every ``spanOfInterestInSamples`` is judged,
        against the one that many before it; those between are given what
-       ``change-too-few`` gives. Source: the Element Description
+       ``change-unjudged`` gives. Source: the Element Description
        (4.3.2.3.7.3.4, p. 4-61).
    * - ``change-too-few``
      - ``reject``
@@ -10487,6 +10516,26 @@ The issues, each with its resolutions, the default first:
      - ``no-level``
      - A sample with too few before it has no level, as an absent value
        has none; it is recorded, but not counted. Source: tcs-xtce's own.
+   * - ``change-unjudged``
+     - ``reject``
+     - Under ``change-span:alternate-samples``, every
+       ``ChangeAlarmRanges`` of a change per sample whose
+       ``spanOfInterestInSamples`` is above 1 is refused as unsupported,
+       as each meets samples between those it judges
+       (`incomplete 10`_).
+   * -
+     - ``normal``
+     - The change ranges raise nothing on a sample between those judged.
+       Source: tcs-xtce's own, as ``change-too-few:normal`` reads the
+       schema's waiting.
+   * -
+     - ``no-level``
+     - A sample between those judged has no level, as an absent value
+       has none; it is recorded, but not counted. Source: tcs-xtce's own.
+   * -
+     - ``carry-previous``
+     - A sample between those judged has the level last reported; it is
+       recorded, but not counted. Source: tcs-xtce's own.
    * - ``charset-byte-order``
      - ``reject``
      - A character set such as ``UTF-16LE`` whose byte order contradicts

@@ -372,14 +372,74 @@ fn change_spans_above_1_follow_change_span() {
     let n = "Some(Normal)";
     let w = "Some(Warning)";
     assert_eq!(levels(&each, &samples), [n, n, w, w, n]);
-    let alternate = runtime(&two, "change-span:alternate-samples");
+    let alternate =
+        runtime(&two, "change-span:alternate-samples,change-unjudged:normal");
     assert_eq!(levels(&alternate, &samples), [n, n, w, n, n]);
     let no_level = runtime(
         &two,
-        "change-span:alternate-samples,change-too-few:no-level",
+        "change-span:alternate-samples,change-too-few:no-level,\
+         change-unjudged:no-level",
     );
     let got = levels(&no_level, &samples);
     assert_eq!(got, ["None", "None", w, "None", n]);
+}
+
+#[test]
+fn samples_between_those_judged_follow_change_unjudged() {
+    // Incomplete 10: under change-span:alternate-samples, XTCE doesn't say
+    // what level a sample between those judged has. A change of 1 or less
+    // either way is a warning, over a span of 2.
+    let two = alarmed(
+        "",
+        r#"<ChangeAlarmRanges changeType="changePerSample"
+             spanOfInterestInSamples="2" rangeForm="inside">
+             <WarningRange minInclusive="-1" maxInclusive="1"/>
+             </ChangeAlarmRanges>"#,
+    );
+    let alternate = "change-span:alternate-samples";
+    // Only alternate-samples meets such a sample, so only it is refused.
+    let each = "change-span:each-sample,change-too-few:normal,\
+                change-unjudged:reject";
+    assert_eq!(resolved(&two, each), Ok(()));
+    let got = resolved(
+        &two,
+        "change-span:alternate-samples,change-too-few:normal,\
+         change-unjudged:reject",
+    )
+    .unwrap_err();
+    assert!(got.contains("change-unjudged:reject rejects it"), "{got}");
+    assert!(got.contains("only one sample in every 2"), "{got}");
+    assert!(got.contains("(incomplete 10)"), "{got}");
+    assert!(got.contains("normal, no-level, carry-previous"), "{got}");
+    // The third sample, 10, is judged against the first, 10: a warning.
+    // The fourth, 30, falls between those judged; the fifth, 40, is
+    // judged against the third.
+    let samples = [10, 20, 10, 30, 40];
+    let (n, w) = ("Some(Normal)", "Some(Warning)");
+    let with = |reading: &str| {
+        runtime(&two, &format!("{alternate},change-unjudged:{reading}"))
+    };
+    assert_eq!(levels(&with("normal"), &samples), [n, n, w, n, n]);
+    assert_eq!(levels(&with("no-level"), &samples), [n, n, w, "None", n]);
+    // The fourth keeps the third's warning, though it isn't judged.
+    let carry = with("carry-previous");
+    assert_eq!(levels(&carry, &samples), [n, n, w, w, n]);
+    // Nor is it counted: under minConformance="2", the fifth sample is
+    // the first in a run of normal samples, so the warning stays when the
+    // fourth wasn't counted, as it would go had the fourth been normal.
+    let counted = alarmed(
+        r#"minConformance="2""#,
+        r#"<ChangeAlarmRanges changeType="changePerSample"
+             spanOfInterestInSamples="2" rangeForm="inside">
+             <WarningRange minInclusive="-1" maxInclusive="1"/>
+             </ChangeAlarmRanges>"#,
+    );
+    let flags = format!("{alternate},change-unjudged:carry-previous");
+    let carry = runtime(&counted, &flags);
+    assert_eq!(levels(&carry, &samples), [n, n, w, w, w]);
+    let flags = format!("{alternate},change-unjudged:normal");
+    let normal = runtime(&counted, &flags);
+    assert_eq!(levels(&normal, &samples), [n, n, w, w, n]);
 }
 
 /// A mission whose parameter X is a string of 4 bytes with a critical

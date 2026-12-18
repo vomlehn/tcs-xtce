@@ -4835,8 +4835,10 @@ or the later sample, as
 percentage of a sample of 0 fails the monitor with
 <tt class="docutils literal">PercentOfZero</tt>. Until there is such a sample, the value's level is
 as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-9">incomplete 9</a>): the
-change raises nothing, or the value has no level; when the times are
-equal, the change raises nothing. A range that isn't symmetric about
+change raises nothing, or the value has no level; between the
+samples judged under <tt class="docutils literal"><span class="pre">change-span:alternate-samples</span></tt>, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-unjudged</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-10">incomplete 10</a>); when the
+times are equal, the change raises nothing. A range that isn't symmetric about
 zero is refused by default, as the schema compares the change's
 absolute value with it and the Element Description's examples the
 signed change
@@ -7977,8 +7979,30 @@ monitor reports it as it reports an absent value (<tt class="docutils literal">N
 leaves the runs that <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> count
 as they were. A monitor's first sample, and each sample until
 <tt class="docutils literal">spanOfInterestInSamples</tt> are kept, has too few. Under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:alternate-samples</span></tt>, a sample between
-those judged has too few as well (see <a class="reference internal" href="#reading-contradictory-84">reading-contradictory-84</a>).</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:alternate-samples</span></tt>, these are the
+samples before the first one judged; a sample between those judged
+after it is <a class="reference internal" href="#reading-incomplete-10">reading-incomplete-10</a>'s.</p>
+</li>
+<li><p id="reading-incomplete-10"><strong>A sample between those a change alarm judges</strong> (<a class="reference external" href="xtce-issues.html#incomplete-10">incomplete
+10</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:alternate-samples</span></tt>, by
+default tcs-xtce refuses, as unsupported, every <tt class="docutils literal">ChangeAlarmRanges</tt>
+of a change per sample whose <tt class="docutils literal">spanOfInterestInSamples</tt> is above 1,
+naming the alarm (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-unjudged:reject</span></tt>), as each
+meets samples between those it judges. Under the other readings of
+<tt class="docutils literal"><span class="pre">change-span</span></tt> no sample falls between, and nothing is refused.
+<tt class="docutils literal"><span class="pre">change-unjudged:normal</span></tt> lets the change ranges raise nothing on
+such a sample, so that the value's level is normal unless another
+part of its alarm raises one. <tt class="docutils literal"><span class="pre">change-unjudged:no-level</span></tt> gives the
+value no level at all on such a sample, as <tt class="docutils literal"><span class="pre">change-too-few:no-level</span></tt>
+does a sample with too few before it: the monitor reports it as it
+reports an absent value (<tt class="docutils literal">None</tt>, <tt class="docutils literal">XTCE_PK_ABSENT</tt>), records the
+sample for the changes to come, and leaves the runs that
+<tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> count as they were.
+<tt class="docutils literal"><span class="pre">change-unjudged:carry-previous</span></tt> gives the value the level the
+monitor last reported for it, as nothing new is known: the sample is
+recorded, and isn't counted. The samples before the first one judged
+have too few before them, and are <tt class="docutils literal"><span class="pre">change-too-few</span></tt>'s
+(<a class="reference internal" href="#reading-incomplete-9">reading-incomplete-9</a>), not this issue's.</p>
 </li>
 </ol>
 </div>
@@ -9486,8 +9510,10 @@ in the calculation&quot; (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61): with a span
 of N, only one sample in every N that a monitor records is judged,
 the first being sample N, counted from 0, each against the one N
 before it, which was judged before; the samples between are recorded
-but not judged, and are given what <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt>
-gives a sample with too few before it (see <a class="reference internal" href="#reading-incomplete-9">reading-incomplete-9</a>).
+but not judged; what level they have is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-unjudged</span></tt>'s (see <a class="reference internal" href="#reading-incomplete-10">reading-incomplete-10</a>), and the samples
+before the first one judged are <tt class="docutils literal"><span class="pre">change-too-few</span></tt>'s (see
+<a class="reference internal" href="#reading-incomplete-9">reading-incomplete-9</a>).
 A sample whose ValidityCondition doesn't hold isn't recorded, and so
 isn't counted.</p>
 </li>
@@ -10367,7 +10393,7 @@ Source: the schema's <tt class="docutils literal">ChangeAlarmRangesType</tt>.</t
 <td><tt class="docutils literal"><span class="pre">alternate-samples</span></tt></td>
 <td>Only one sample in every <tt class="docutils literal">spanOfInterestInSamples</tt> is judged,
 against the one that many before it; those between are given what
-<tt class="docutils literal"><span class="pre">change-too-few</span></tt> gives. Source: the Element Description
+<tt class="docutils literal"><span class="pre">change-unjudged</span></tt> gives. Source: the Element Description
 (4.3.2.3.7.3.4, p. 4-61).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-too-few</span></tt></td>
@@ -10387,6 +10413,30 @@ the samples before it triggers.</td>
 <td><tt class="docutils literal"><span class="pre">no-level</span></tt></td>
 <td>A sample with too few before it has no level, as an absent value
 has none; it is recorded, but not counted. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-unjudged</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">change-span:alternate-samples</span></tt>, every
+<tt class="docutils literal">ChangeAlarmRanges</tt> of a change per sample whose
+<tt class="docutils literal">spanOfInterestInSamples</tt> is above 1 is refused as unsupported,
+as each meets samples between those it judges
+(<a class="reference external" href="xtce-issues.html#incomplete-10">incomplete 10</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">normal</tt></td>
+<td>The change ranges raise nothing on a sample between those judged.
+Source: tcs-xtce's own, as <tt class="docutils literal"><span class="pre">change-too-few:normal</span></tt> reads the
+schema's waiting.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-level</span></tt></td>
+<td>A sample between those judged has no level, as an absent value
+has none; it is recorded, but not counted. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">carry-previous</span></tt></td>
+<td>A sample between those judged has the level last reported; it is
+recorded, but not counted. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

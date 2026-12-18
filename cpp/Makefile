@@ -233,6 +233,40 @@ $(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
 		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/change-unjudged.xtce, generated three ways
+# (incomplete 10): UJ_NORMAL, UJ_NO_LEVEL and UJ_CARRY choose the header.
+UJ_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UJ_SRC  := tests/change_unjudged_test.c
+UJ_H    := tests/mission/change_unjudged
+
+$(BUILD)/uj_normal_test: $(UJ_SRC) $(UJ_H)_normal.h $(UJ_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUJ_NORMAL $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/uj_normal_test_cxx: $(UJ_SRC) $(UJ_H)_normal.h $(UJ_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUJ_NORMAL \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/uj_no_level_test: $(UJ_SRC) $(UJ_H)_no_level.h $(UJ_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUJ_NO_LEVEL $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/uj_no_level_test_cxx: $(UJ_SRC) $(UJ_H)_no_level.h $(UJ_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUJ_NO_LEVEL \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/uj_carry_test: $(UJ_SRC) $(UJ_H)_carry.h $(UJ_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUJ_CARRY $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/uj_carry_test_cxx: $(UJ_SRC) $(UJ_H)_carry.h $(UJ_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUJ_CARRY \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
@@ -275,7 +309,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
-      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx
+      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx \
+      $(BUILD)/uj_normal_test $(BUILD)/uj_normal_test_cxx \
+      $(BUILD)/uj_no_level_test $(BUILD)/uj_no_level_test_cxx \
+      $(BUILD)/uj_carry_test $(BUILD)/uj_carry_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
 	$(BUILD)/observe_test
@@ -298,6 +335,12 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/aov_double_raw_test_cxx
 	$(BUILD)/aov_double_eng_test
 	$(BUILD)/aov_double_eng_test_cxx
+	$(BUILD)/uj_normal_test
+	$(BUILD)/uj_normal_test_cxx
+	$(BUILD)/uj_no_level_test
+	$(BUILD)/uj_no_level_test_cxx
+	$(BUILD)/uj_carry_test
+	$(BUILD)/uj_carry_test_cxx
 
 $(BUILD):
 	mkdir -p $@

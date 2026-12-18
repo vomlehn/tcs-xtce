@@ -276,8 +276,8 @@ impl AlarmState {
     ///
     /// `(DELTA_CHANGE, change)`, or why there is none, with 0.0:
     /// `DELTA_UNKNOWN`, no time between the samples; `DELTA_WAIT`, not
-    /// enough earlier samples yet, or a sample between those judged;
-    /// `DELTA_PERCENT_OF_ZERO`, a percentage of a sample of 0.
+    /// enough earlier samples yet; `DELTA_PERCENT_OF_ZERO`, a percentage
+    /// of a sample of 0; `DELTA_SKIP`, a sample between those judged.
     fn change(&self, x: f64, t: f64, k: usize, flags: u32) -> (i32, f64) {
         let rule = pk::ChangeRule::from_flags(k, flags);
         self.s.change(x, t, rule).code()
@@ -750,6 +750,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DELTA_CHANGE", algorithm::DELTA_CHANGE)?;
     m.add("DELTA_UNKNOWN", algorithm::DELTA_UNKNOWN)?;
     m.add("DELTA_WAIT", algorithm::DELTA_WAIT)?;
+    m.add("DELTA_SKIP", algorithm::DELTA_SKIP)?;
     m.add("DELTA_PERCENT_OF_ZERO", algorithm::DELTA_PERCENT_OF_ZERO)?;
     m.add_function(wrap_pyfunction!(in_band, m)?)?;
     m.add_function(wrap_pyfunction!(enum_alarm, m)?)?;

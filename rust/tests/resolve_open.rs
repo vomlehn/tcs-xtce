@@ -2010,7 +2010,7 @@ for t, x in enumerate((10, 20, 10, 21, 40)):
             false,
         ),
         (
-            "change-span:alternate-samples",
+            "change-span:alternate-samples,change-unjudged:normal",
             ["NORMAL", "NORMAL", "WARNING", "NORMAL", "NORMAL"],
             true,
         ),
@@ -2023,6 +2023,64 @@ for t, x in enumerate((10, 20, 10, 21, 40)):
         let cs = c::emit(&m, "test.xtce", None).unwrap();
         assert_eq!(rs.contains("alternate: true"), alternate, "{flags}");
         assert_eq!(cs.contains("XTCE_PK_CHANGE_ALTERNATE"), alternate);
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_unjudged() {
+    // Incomplete 10: under change-span:alternate-samples, the fourth
+    // sample, 30, falls between those judged, the third and the fifth. A
+    // change of 1 or less either way over 2 samples is a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            spanOfInterestInSamples="2" rangeForm="inside"><WarningRange
+            minInclusive="-1" maxInclusive="1"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why =
+        refused(&doc, "change-span:alternate-samples,change-unjudged:reject");
+    assert!(why.contains("(incomplete 10)"), "{why}");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 20, 10, 30, 40)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name if level is not None else None)
+"#;
+    for (flags, fourth, skip) in [
+        (
+            "change-span:alternate-samples,change-unjudged:normal",
+            "NORMAL",
+            "",
+        ),
+        (
+            "change-span:alternate-samples,change-unjudged:no-level",
+            "None",
+            "wait = true",
+        ),
+        (
+            "change-span:alternate-samples,change-unjudged:carry-previous",
+            "WARNING",
+            "carry = true",
+        ),
+    ] {
+        let want = ["NORMAL", "NORMAL", "WARNING", fourth, "NORMAL"];
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        let skips = !skip.is_empty();
+        let rust_skip = format!("pk::Delta::Skip => {skip},");
+        assert_eq!(rs.contains(&rust_skip), skips, "{flags}");
+        assert_eq!(cs.contains("if (got == XTCE_PK_DELTA_SKIP)"), skips);
         if support::have_cc() {
             support::assert_compiles(&cs, &["c", "c++"]);
         }

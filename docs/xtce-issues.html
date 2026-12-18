@@ -1139,6 +1139,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-9">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-10">10</a></td>
+<td>A sample between those a change alarm judges</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-10">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5403,6 +5408,36 @@ annotation says nothing of it.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-9">incomplete 9 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-10-a-sample-between-those-a-change-alarm-judges">
+<span id="incomplete-10"></span><h3>Incomplete 10: A sample between those a change alarm judges</h3>
+<p>The Element Description reads <tt class="docutils literal">spanOfInterestInSamples</tt> as choosing
+which samples a change alarm uses: with a span of two, &quot;every other
+sample is used in the calculation&quot;. Read so (<a class="reference internal" href="#contradictory-84">contradictory 84</a>), an
+alarm judges only one sample in every span, against the one a span
+before it. Neither the Element Description nor the schema says what the
+alarm reports for the samples between those judged: that the value is
+normal, that it has no alarm level at all, as it hasn't been judged, or
+that it keeps the level last reported, as nothing new is known. The
+three differ for every such alarm whose span is above 1.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ChangeAlarmRangesType</tt> (line 5918), whose
+annotation (line 5920) takes the change over the span, and says
+nothing of samples left out.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ChangeAlarmRangesType</tt> (lines 5524 and
+5526).</li>
+<li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 76, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ChangeAlarmRanges</tt> (line 3113), its annotation
+(line 3115).</li>
+<li>660.1-G-2: 4.3.2.3.7.3.4, &quot;spanOfInterestInSamples Attribute&quot;, p.
+4-61, which says which samples are used, not what the others are
+given.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-10">incomplete 10 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="documents">

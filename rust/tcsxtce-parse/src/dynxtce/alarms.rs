@@ -298,8 +298,13 @@ struct Live<'s> {
     fault: bool,
     /// Whether a change range had too few samples before this one to
     /// judge it, under `--resolve-open change-too-few:no-level`, so that
-    /// it has no level.
+    /// it has no level; or, under `change-unjudged:no-level`, one falls
+    /// between those it judges.
     wait: bool,
+    /// Whether this sample falls between those a change range judges,
+    /// under `--resolve-open change-unjudged:carry-previous`, so that it
+    /// keeps the level last reported.
+    carry: bool,
 }
 
 /// Raises a level to the one an alarm definition gives a value.
@@ -336,8 +341,14 @@ fn alarm_def(
                 // Too few samples before it: no level, under
                 // change-too-few:no-level.
                 Delta::Wait if c.no_level => l.wait = true,
-                // No time between the samples, or too few of them under
-                // change-too-few:normal: the range raises nothing.
+                // Between the samples judged under
+                // change-span:alternate-samples: no level, or the last
+                // one, as change-unjudged says.
+                Delta::Skip if c.unjudged_none => l.wait = true,
+                Delta::Skip if c.unjudged_carry => l.carry = true,
+                // No time between the samples, too few of them under
+                // change-too-few:normal, or one between those judged
+                // under change-unjudged:normal: the range raises nothing.
                 _ => {}
             }
         }
@@ -495,8 +506,11 @@ fn level_of(
 /// # Returns
 ///
 /// The level, or `None` when a change range had too few samples before
-/// this one to judge it, under `--resolve-open change-too-few:no-level`:
-/// the sample is recorded, but not counted.
+/// this one to judge it, under `--resolve-open change-too-few:no-level`,
+/// or this one falls between those it judges, under
+/// `change-unjudged:no-level`: the sample is recorded, but not counted.
+/// Under `change-unjudged:carry-previous`, such a sample is recorded,
+/// not counted, and has the level last reported.
 ///
 /// # Errors
 ///
@@ -516,6 +530,7 @@ fn value_level(
         mc: 1,
         fault: false,
         wait: false,
+        carry: false,
     });
     let lv = level_of(a, x, vt, vals, live.as_mut());
     let Some(l) = live else {
@@ -533,6 +548,10 @@ fn value_level(
     }
     if l.wait {
         return Ok(None);
+    }
+    if l.carry {
+        // Recorded, not counted, keeping the level last reported.
+        return Ok(Some(AlarmLevel::from_index(l.s.level())));
     }
     Ok(Some(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))))
 }
