@@ -5444,6 +5444,11 @@ Locations:
 tcs-xtce's reading: `ambiguous 4 in the manual
 <tcs-xtce.html#reading-ambiguous-4>`__.
 
+Why no option: the XTCE 1.2 and 1.3 schemas call an aggregate's members
+contiguous and packed (XTCE 1.3 schema, ``AggregateDataType``, lines 3165 and
+3172), and no document gives a size to pad array elements by, so packing is the
+only layout that can be computed from what XTCE says.
+
 Types and encodings
 -------------------
 

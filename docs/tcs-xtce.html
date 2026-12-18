@@ -8021,8 +8021,11 @@ is <tt class="docutils literal"><span class="pre">fixed-value-short:zero-extend<
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-4"><strong>Array and aggregate layout</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). tcs-xtce packs array
-elements and aggregate members with no padding between them, as every
-implementation does.</p>
+elements and aggregate members with no padding between them.</p>
+<p>Why no option: the XTCE 1.2 and 1.3 schemas call an aggregate's members
+contiguous and packed (XTCE 1.3 schema, <tt class="docutils literal">AggregateDataType</tt>, lines 3165 and
+3172), and no document gives a size to pad array elements by, so packing is
+the only layout that can be computed from what XTCE says.</p>
 </li>
 </ol>
 </div>
