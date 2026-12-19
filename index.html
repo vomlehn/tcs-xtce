@@ -254,6 +254,7 @@ buffers</a></li>
 codecs</a></li>
 <li><a href="#behaviour-and-limitations"
 id="toc-behaviour-and-limitations">Behaviour and limitations</a></li>
+<li><a href="#fixes" id="toc-fixes">Fixes</a></li>
 <li><a href="#incompatible-changes"
 id="toc-incompatible-changes">Incompatible changes</a></li>
 <li><a href="#contributing" id="toc-contributing">Contributing</a></li>
@@ -974,6 +975,28 @@ comments.</li>
 written in their shortest round-trip form.</li>
 <li><code>xs:integer</code> is stored as a 64-bit integer.</li>
 </ul>
+<h1 id="fixes">Fixes</h1>
+<p>Faults fixed, by version, the newest first.</p>
+<p><strong>0.8.2: a value set raw is read as its engineering value while
+packing.</strong> In 0.8.0 and 0.8.1, the run-time codec packing a
+packet read a value given with <code>Store::set_raw</code>
+(<code>xtce_dyn_store_set_raw</code> in C, <code>set_raw</code> in C++
+and Python) as the raw number itself wherever it compared or used it,
+rather than as the engineering value it encodes. So an IncludeCondition,
+a ComparisonList or a ContainerRefEntry’s condition that compared it
+with a value, such as an enumeration’s label, did not hold when it
+should have, and the entry it guarded was silently left out: a command
+meant to be <code>21 01 c8</code> was sent as <code>21 01</code>. A size
+or count read from such a value, or a MathOperation using it, could be
+wrong in the same way, and a value an ArgumentAssignment fixes, set raw,
+was refused even when it was the fixed value. 0.8.2 reads such a value
+as the engineering value decoding the same bits gives, unless a
+comparison asks for the raw value, and checks a fixed value set raw
+against the raw value encoding the fixed value gives. Only
+<code>tcsxtce-parse</code>, and what is built from it, changed:
+<code>tcs-xtce</code>, <code>libtcsxtce-parse</code> and the Python
+<code>tcsxtce-parse</code> are 0.8.2 with it; <code>tcsxtce</code> and
+<code>tcs-xtce-format</code> stay 0.8.1.</p>
 <h1 id="incompatible-changes">Incompatible changes</h1>
 <p><strong>0.8.1: the elementary functions are libm’s unless asked
 otherwise.</strong> 0.8.0 computed powers, logarithms and the
@@ -1297,8 +1320,8 @@ codec and the digest. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
-<li><code>tcsxtce</code>, the same version: crates.io; Cargo fetches
-it.</li>
+<li><code>tcsxtce</code>, the version it names exactly: crates.io; Cargo
+fetches it.</li>
 <li><code>num-bigint</code>, <code>num-traits</code>,
 <code>regex-syntax</code> and <code>self_cell</code>: crates.io; Cargo
 fetches them.</li>
@@ -1326,8 +1349,8 @@ and Python packet definitions, and <code>xtce-digest</code>. Needs:
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
 <li><code>tcsxtce</code>, <code>tcsxtce-parse</code> and
-<code>tcs-xtce-format</code>, the same version: crates.io; Cargo fetches
-them.</li>
+<code>tcs-xtce-format</code>, the versions it names exactly: crates.io;
+Cargo fetches them.</li>
 <li><code>clap</code>, <code>num-bigint</code> and
 <code>num-traits</code>: crates.io; Cargo fetches them.</li>
 <li>rustfmt, for <code>--lang rust</code>: <a

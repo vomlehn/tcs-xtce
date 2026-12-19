@@ -2,7 +2,7 @@
 name = "tcsxtce-parse-python"
 # The tcsxtce-parse Python distribution's version, in pyproject.toml, which
 # is the tcsxtce-parse crate's too.
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = """\
     The Python interface to the tcsxtce-parse crate: the extension module \
@@ -26,7 +26,7 @@ crate-type = ["cdylib"]
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
 # Reads and writes XTCE, the run-time codec and the digest, which
 # tcsxtce_parse gives Python.
-tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.1" }
+tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.2" }
 
 [features]
 # CORE-MATH's elementary functions, correctly rounded, for a mission read

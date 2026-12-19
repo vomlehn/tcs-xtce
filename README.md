@@ -558,6 +558,28 @@ random packets.
   their shortest round-trip form.
 * `xs:integer` is stored as a 64-bit integer.
 
+## Fixes
+
+Faults fixed, by version, the newest first.
+
+**0.8.2: a value set raw is read as its engineering value while packing.**
+In 0.8.0 and 0.8.1, the run-time codec packing a packet read a value given
+with `Store::set_raw` (`xtce_dyn_store_set_raw` in C, `set_raw` in C++ and
+Python) as the raw number itself wherever it compared or used it, rather
+than as the engineering value it encodes. So an IncludeCondition, a
+ComparisonList or a ContainerRefEntry's condition that compared it with a
+value, such as an enumeration's label, did not hold when it should have,
+and the entry it guarded was silently left out: a command meant to be
+`21 01 c8` was sent as `21 01`. A size or count read from such a value, or a
+MathOperation using it, could be wrong in the same way, and a value an
+ArgumentAssignment fixes, set raw, was refused even when it was the fixed
+value. 0.8.2 reads such a value as the engineering value decoding the same
+bits gives, unless a comparison asks for the raw value, and checks a fixed
+value set raw against the raw value encoding the fixed value gives. Only
+`tcsxtce-parse`, and what is built from it, changed: `tcs-xtce`,
+`libtcsxtce-parse` and the Python `tcsxtce-parse` are 0.8.2 with it;
+`tcsxtce` and `tcs-xtce-format` stay 0.8.1.
+
 ## Incompatible changes
 
 **0.8.1: the elementary functions are libm's unless asked otherwise.**
@@ -766,7 +788,8 @@ dual licensed as above, without any additional terms or conditions.
     the digest. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `tcsxtce`, the same version: crates.io; Cargo fetches it.
+    - `tcsxtce`, the version it names exactly: crates.io; Cargo fetches
+      it.
     - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
       crates.io; Cargo fetches them.
   - [`tcs-xtce-format`](https://crates.io/crates/tcs-xtce-format), which
@@ -783,8 +806,8 @@ dual licensed as above, without any additional terms or conditions.
     definitions, and `xtce-digest`. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the same
-      version: crates.io; Cargo fetches them.
+    - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the versions it
+      names exactly: crates.io; Cargo fetches them.
     - `clap`, `num-bigint` and `num-traits`: crates.io; Cargo fetches
       them.
     - rustfmt, for `--lang rust`: [rustup](https://rustup.rs) or the

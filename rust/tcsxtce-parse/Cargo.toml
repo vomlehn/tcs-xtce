@@ -1,6 +1,6 @@
 [package]
 name = "tcsxtce-parse"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = """\
     Operational code: reads OMG XTCE documents, by typed callbacks or into \
