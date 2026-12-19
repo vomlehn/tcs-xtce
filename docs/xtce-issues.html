@@ -1742,6 +1742,11 @@ normal</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-83">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-86">86</a></td>
+<td>A polynomial's terms by place or by exponent</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-86">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -8146,6 +8151,81 @@ child gets the parent's content if it is not specified.&quot;</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-81">contradictory 81 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-319">1112-319</a>, <a class="reference external" href="xtce-version-differences.html#v1112-353">1112-353</a>, <a class="reference external" href="xtce-version-differences.html#v1112-367">1112-367</a>.</p>
+</div>
+<div class="section" id="contradictory-86-a-polynomial-s-terms-by-place-or-by-exponent">
+<span id="contradictory-86"></span><h3>Contradictory 86: A polynomial's terms by place or by exponent</h3>
+<p>A <tt class="docutils literal">PolynomialCalibrator</tt> lists its <tt class="docutils literal">Term</tt> elements, each with a
+required <tt class="docutils literal">coefficient</tt> and a required <tt class="docutils literal">exponent</tt>. The schemas'
+annotation of the polynomial calibrator, in XTCE 1.1, 1.2 and 1.3, also
+says which power each coefficient goes with by its place: the first with x to the
+power 0, the second with x to the power 1, and so on. The two disagree
+wherever the list isn't complete and in increasing order: a lone term of
+exponent 1 is x times its coefficient by its exponent, and a constant by
+its place; terms of exponents 0 and 2 give a square by their exponents,
+and a line by their places; and terms out of order put their
+coefficients on other powers.</p>
+<p>Settled (the user, 2026-12-19): a term's power is its <tt class="docutils literal">exponent</tt>. The
+annotation's sentence describes how a complete list in increasing order
+is usually laid out, not a rule: read as a rule, it would make the
+required <tt class="docutils literal">exponent</tt> meaningless, as every term's power would be known
+from its place alone. So no reading by place is offered, and a list with
+powers missing, with gaps or out of order is read by exponent.</p>
+<p>What no source says is what two or more terms of one exponent in one
+polynomial mean: the annotation's reading has none, as each place has
+its own power, and nothing else addresses it. Their coefficients may
+add, as the terms of a written polynomial do, or the last may replace
+the earlier ones, as a later setting replaces an earlier one. That part
+is undefined, and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">polynomial-terms</span></tt> gives a choice of
+readings: <tt class="docutils literal">accumulate</tt> and <tt class="docutils literal">override</tt>.</p>
+<p>Other implementations, as their code reads (checked 2026-12-19), all
+take a term's power from its <tt class="docutils literal">exponent</tt>, none from its place, and
+differ on terms of one exponent:</p>
+<ul class="simple">
+<li>Accumulate, every term counting: space_packet_parser 6.2.0, whose
+<tt class="docutils literal">PolynomialCalibrator.calibrate</tt> (<tt class="docutils literal">calibrators.py</tt>) sums each
+term's coefficient times x to the power of its exponent over every
+term; and tcs-xtce before <tt class="docutils literal"><span class="pre">polynomial-terms</span></tt> was added.</li>
+<li>Override, a later term replacing an earlier one: Yamcs 5.14.2, whose
+<tt class="docutils literal">XtceStaxReader.readPolynomialCalibrator</tt> keeps the coefficients in
+a map keyed by exponent; and COSMOS (OpenC3) 7.6.0, whose XTCE parser
+(<tt class="docutils literal">packets/parsers/xtce_parser.rb</tt>) stores each coefficient at its
+exponent's index of the conversion's coefficients, any powers between
+them left 0.</li>
+</ul>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.2.2, &quot;Polynomial&quot;, p. 16, calls it simply a
+polynomial expression, with an example; 6.3, &quot;The Schema&quot;, p. 16,
+makes the schema normative.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2883), its
+annotation (line 2885), which gives the powers by place, as described
+above; <tt class="docutils literal">TermType</tt> (line 5611), whose <tt class="docutils literal">exponent</tt> (line 5620) is a
+required non-negative integer.</li>
+<li>XTCE 1.2 specification: not addressed beyond the schema.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2740),
+its annotation (line 2742), and <tt class="docutils literal">TermType</tt> (line 5256), its
+<tt class="docutils literal">exponent</tt> (line 5265).</li>
+<li>XTCE 1.1 specification: 7.2.2, &quot;Polynomial&quot;, p. 16, the same as 1.3's
+6.2.2; A.2, &quot;Schema Text&quot;, p. 50, reprints the 1.1 schema's annotation
+below.</li>
+<li>XTCE 1.1 schema: the same: the <tt class="docutils literal">PolynomialCalibrator</tt> element (line
+1593), its annotation (line 1595), gives the powers by place, as
+described above; <tt class="docutils literal">PolynomialType</tt> (line 2871) is annotated only as a
+polynomial expression, with an example, and its <tt class="docutils literal">Term</tt> (line 2876)
+has a required <tt class="docutils literal">exponent</tt> (line 2882), a <tt class="docutils literal">double</tt> there.</li>
+<li>660.1-G-2: 4.3.2.2.6.3.1, &quot;General&quot; (of <tt class="docutils literal">PolynomialCalibrator</tt>),
+pp. 4-42 and 4-43: the polynomial is a series of terms, each with a
+coefficient and an exponent; 4.3.2.2.6.3.3.3, &quot;exponent Attribute&quot;, p.
+4-44: an exponent is a non-negative integer, with an example of five
+terms of exponents 0 to 4, given in order.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Text to correct, for a committee proposal: the XTCE 1.2 schema's
+annotation of <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2742), carried from
+XTCE 1.1 (line 1595) and into XTCE 1.3 (line 2885), should give each
+term's power by its <tt class="docutils literal">exponent</tt>, and say whether two terms may have
+one exponent and, if so, what they mean.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-86">contradictory 86 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-82-which-of-an-alarm-s-contexts-gives-its-level">
 <span id="contradictory-82"></span><h3>Contradictory 82: Which of an alarm's contexts gives its level</h3>
