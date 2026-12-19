@@ -267,6 +267,10 @@ these differences:
   CustomStream's DecodingAlgorithm and an InvertAlgorithm are set with
   ``set_algorithm`` like any other function. ``Deframer::push`` gives
   each frame, whose container ``Mission::stream_container`` names.
+  ``Deframer::sync_status`` gives where a fixed stream's synchronizer,
+  or that of a stream feeding it, stands: its state, its progress in
+  Verify or Check, whether AutoInvert has inverted the stream and how
+  many times it has entered each state, as a value, without allocating.
 - ``Mission::unbounded`` lists the string and binary slots whose
   documents give them no maximum size. Rather than room that grows, each
   gets the room the maximum field size gives, in every store and

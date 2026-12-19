@@ -1162,6 +1162,40 @@ class GivenInputsTest(unittest.TestCase):
             frames = stream.push(bytes.fromhex(lines[name]))
             self.assertEqual(" ".join(f.hex() for f in frames), expected[name])
 
+    def test_a_streams_sync_status_follows_its_state_machine(self):
+        # As streams.txt's comments say: Downlink is locked by B's sync,
+        # in Check where F's is missing, and locked again by G's.
+        m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                    resolve_open=DEMO_READINGS)
+        set_algorithms(m, [])
+        downlink = [bytes.fromhex(line.split("#")[0].split()[1])
+                    for line in (MISSION
+                                 / "streams.txt").read_text().splitlines()
+                    if line.startswith("downlink ")]
+        dl = m.stream("/Demo/Downlink")
+        start = dl.status()
+        self.assertEqual((start.state, start.entered), ("Search", (0, 0, 0, 0)))
+        states = []
+        for data in downlink:
+            dl.push(data)
+            states.append(dl.status().state)
+        self.assertEqual(states, ["Lock"] * 4 + ["Check"] + ["Lock"] * 2)
+        end = dl.status()
+        self.assertEqual((end.good, end.inverted, end.entered),
+                         (0, False, (0, 1, 2, 1)))
+        self.assertIn("state='Lock'", repr(end))
+        self.assertIsNone(dl.status(1))
+        # A CustomStream has no sync states; Unveiled locks once Turn
+        # inverts its bits.
+        self.assertIsNone(m.stream("/Demo/Veiled").status())
+        unveiled = m.stream("/Demo/Unveiled")
+        line = next(
+            line for line in (MISSION / "streams.txt").read_text().splitlines()
+            if line.startswith("unveiled "))
+        unveiled.push(bytes.fromhex(line.split()[1]))
+        status = unveiled.status(depth=0)
+        self.assertEqual((status.state, status.inverted), ("Lock", True))
+
     def test_a_raw_value_of_2_127_or_more_is_given_whole(self):
         # U, a float halved from a 128-bit unsigned encoding, has the raw
         # value 2^127 + 5; Peek is given its engineering value, 2^126 as a

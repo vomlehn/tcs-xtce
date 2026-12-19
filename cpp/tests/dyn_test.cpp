@@ -1252,6 +1252,13 @@ int main(int argc, char** argv) {
 				frames++;
 			});
 	check(frames > 0, "frames from Downlink");
+	if (dl) {
+		auto st = dl->status();
+		check(st && st->state == XTCE_PK_LOCK
+			      && st->entered[XTCE_PK_LOCK] == 1,
+		      "Downlink's synchronizer locked once");
+		check(!dl->status(1), "no synchronizer status past Downlink's");
+	}
 	if (failures != 0) {
 		std::cerr << "dyn_test_cxx: " << failures
 			  << " checks failed\n";

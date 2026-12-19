@@ -1580,6 +1580,9 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 1 && f.first_len == sizeof clear
 		      && memcmp(f.first, clear, sizeof clear) == 0,
 		      "Veiled's bytes unveiled with the mask");
+		xtce_pk_sync_status none = {0};
+		check(!xtce_dyn_deframer_status(d, 0, &none),
+		      "a CustomStream has no synchronizer status");
 		xtce_dyn_deframer_free(d);
 	}
 	memset(&f, 0, sizeof f);
@@ -1589,6 +1592,14 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 3 && f.first_len == sizeof found
 		      && memcmp(f.first, found, sizeof found) == 0,
 		      "Unveiled's frames found once Turn inverts");
+		xtce_pk_sync_status st = {0};
+		check(xtce_dyn_deframer_status(d, 0, &st)
+		      && st.state == XTCE_PK_LOCK && st.inverted
+		      && st.entered[XTCE_PK_LOCK] == 1
+		      && st.entered[XTCE_PK_SEARCH] == 0,
+		      "Unveiled's synchronizer locked, inverted, once");
+		check(!xtce_dyn_deframer_status(d, 1, &st),
+		      "no synchronizer status past Unveiled's");
 		xtce_dyn_deframer_free(d);
 	}
 }

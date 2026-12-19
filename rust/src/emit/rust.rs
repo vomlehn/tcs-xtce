@@ -3804,6 +3804,44 @@ impl<'m> RustEmitter<'m> {
             self.line(&format!("self.feeder.push(data, |x| sync.{one});"), 2);
         }
         self.line("}", 1);
+        if st.fixed {
+            self.blank();
+            self.doc(
+                1,
+                Doc {
+                    summary: &format!(
+                        "Gives where the synchronizer of stream `{}` \
+                         stands: its state, how far Verify or Check has \
+                         got, whether AutoInvert has inverted the stream, \
+                         and how many times it has entered each state.",
+                        st.key
+                    ),
+                    returns: Some("Its status."),
+                    ..Doc::default()
+                },
+            );
+            self.line("pub fn status(&self) -> pk::SyncStatus {", 1);
+            self.line("self.sync.status()", 2);
+            self.line("}", 1);
+        }
+        if let Some(fd) = feeder {
+            self.blank();
+            self.doc(
+                1,
+                Doc {
+                    summary: &format!(
+                        "Gives stream `{}`, which this one's input comes \
+                         from, as this one holds it.",
+                        fd.key
+                    ),
+                    returns: Some("The stream."),
+                    ..Doc::default()
+                },
+            );
+            self.line(&format!("pub fn feeder(&self) -> &{} {{", fd.ident), 1);
+            self.line("&self.feeder", 2);
+            self.line("}", 1);
+        }
         self.line("}", 0);
     }
 
