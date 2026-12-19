@@ -7,6 +7,7 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Algorithm, Datum, Mission, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{mission, resolved};
 
 /// Builds a mission of a packet P of an 8-bit A and binary data B of
@@ -96,7 +97,7 @@ fn a_size_of_minus_one_is_refused_by_default() {
     let resolve = Resolutions::parse(std::iter::empty::<&str>()).unwrap();
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("unsupported"), "{e}");
     assert!(
         e.contains("--resolve-open negative-size:rest-of-packet"),
@@ -167,7 +168,7 @@ fn yamcs_still_refuses_an_embedded_command() {
     let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("Yamcs:EmbeddedTc"), "{e}");
 }
 
@@ -185,6 +186,6 @@ fn yamcs_refuses_the_rest_of_the_packet_in_a_repeated_container() {
     let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("a repeated container can't hold"), "{e}");
 }

@@ -274,7 +274,7 @@ fn yamcs_form(
             &format!(
                 "{what}, which Yamcs reads and a strict reading of XTCE's \
                  \"JSON syntax\" refuses (undefined 53); \
-                 --match-implementation json-initial:yamcs reads it as \
+                 \x02--match-implementation json-initial:yamcs reads it as \
                  Yamcs does"
             ),
         );

@@ -26,7 +26,7 @@ use crate::model::{
     Reason, Result, SiteStep, Spec, Term, VType, ValueRef, Watched,
     MAX_ALARM_RANK,
 };
-use crate::model::{CalCase, Calibrator, Criterion, Dfa, Key, Member};
+use crate::model::{CalCase, Calibrator, Dfa, Key, Member};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{OutForm, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
@@ -416,6 +416,92 @@ fn unvalued(vt: &VType, initial: Option<&Lit>) -> bool {
             (None, Count::Dyn(_)) => true,
         },
         _ => initial.is_none(),
+    }
+}
+
+/// Gives the value a part of a parameter or argument starts with: its
+/// initialValue, else its type's, followed down a path of members and
+/// elements.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `initial` - The value it starts with, if any.
+/// * `path`    - The members and elements to follow.
+///
+/// # Returns
+///
+/// The value there, or `None` where it starts with none, or where an
+/// element's place another value gives.
+fn start_at(
+    vt: &VType,
+    initial: Option<&Lit>,
+    path: &[PathStep],
+) -> Option<Lit> {
+    let here = initial.cloned().or_else(|| super::fit::starting(vt))?;
+    let Some((step, rest)) = path.split_first() else {
+        return Some(here);
+    };
+    match (step, &vt.enc, &here) {
+        (PathStep::Field(f), Encoding::Aggregate(e), Lit::Aggregate(v)) => {
+            let i = e
+                .members
+                .iter()
+                .position(|m| m.ident == *f || m.name == *f)?;
+            let m = &e.members[i];
+            let mi = v.get(i).cloned().flatten().or_else(|| m.initial.clone());
+            start_at(&m.vtype, mi.as_ref(), rest)
+        }
+        (PathStep::Index(x), Encoding::Array(e), Lit::Array(v))
+            if x.stride == 0 =>
+        {
+            let at = usize::try_from(x.i).ok()?;
+            start_at(&e.elem, v.get(at), rest)
+        }
+        _ => None,
+    }
+}
+
+/// Says whether two literals are the same value, an integer and a float
+/// being compared as numbers.
+///
+/// # Arguments
+///
+/// * `a` - One.
+/// * `b` - The other.
+///
+/// # Returns
+///
+/// Whether they are.
+fn same_lit(a: &Lit, b: &Lit) -> bool {
+    use num_traits::ToPrimitive;
+    match (a, b) {
+        (Lit::Int(i), Lit::Float(f)) | (Lit::Float(f), Lit::Int(i)) => {
+            i.to_f64() == Some(*f)
+        }
+        _ => a == b,
+    }
+}
+
+/// Writes a literal briefly, for an error message.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// A number, boolean or string as XTCE writes it, or a word saying what
+/// it is for a value of several parts.
+fn brief_lit(v: &Lit) -> String {
+    match v {
+        Lit::Int(i) => i.to_string(),
+        Lit::Float(f) => f.to_string(),
+        Lit::Bool(b) => b.to_string(),
+        Lit::Str(s) => format!("\"{s}\""),
+        Lit::Bytes(b) => b.iter().map(|x| format!("{x:02x}")).collect(),
+        Lit::Array(_) => "an array".into(),
+        Lit::Aggregate(_) => "an aggregate".into(),
     }
 }
 
@@ -901,6 +987,16 @@ impl<'a> Compiler<'a> {
                 self.reject_unvalued(&n);
             }
         }
+        if self.resolve.is("assignment-initial", "reject") {
+            for n in self.order.clone() {
+                self.reject_assignment_initial(&n);
+            }
+        }
+        if self.resolve.is("absent-initial", "reject") {
+            for n in self.order.clone() {
+                self.reject_absent_initial(&n);
+            }
+        }
         if self.resolve.is("included-assignment", "reject") {
             for n in self.order.clone() {
                 self.reject_included_assignment(&n);
@@ -1004,7 +1100,7 @@ impl<'a> Compiler<'a> {
             return Err(issues_found(&self.invalid));
         }
         let mut msgs: Vec<String> =
-            roots.iter().chain(&derived).map(Issue::to_string).collect();
+            roots.iter().chain(&derived).map(Issue::marked).collect();
         if !msgs.is_empty() && !self.skip_unsupported {
             if !derived.is_empty() {
                 // Not an issue of its own: a count of those left unlisted.
@@ -1152,7 +1248,7 @@ impl<'a> Compiler<'a> {
                 dropped,
             )));
         }
-        msgs.extend(dropped.iter().map(Issue::to_string));
+        msgs.extend(dropped.iter().map(Issue::marked));
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -1226,7 +1322,7 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         if self.leap.used_expired(today()) {
-            let w = self.leap.expiry_warning();
+            let w = self.leap.marked_expiry_warning();
             self.warn(w);
         }
         Ok(Mission {
@@ -1263,6 +1359,23 @@ impl<'a> Compiler<'a> {
         })
     }
 
+    /// Says whether a value's key names an argument: one of the form
+    /// `owner#name` whose owner is a meta-command of the mission, rather
+    /// than a parameter.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The value's key.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is an argument.
+    fn is_argument(&self, key: &str) -> bool {
+        key.rsplit_once('#').is_some_and(|(owner, _)| {
+            self.mcs.keys().iter().any(|k| qname(k) == owner)
+        })
+    }
+
     /// Rejects, as `--resolve-open argument-no-value:reject` asks, a
     /// concrete meta-command that sends an argument the application may
     /// leave unset with no value the document gives: no initialValue, its
@@ -1285,9 +1398,7 @@ impl<'a> Compiler<'a> {
         n.get_mut(&mut self.recs).derived = derived;
         let unset = set_values(n, &self.recs).into_iter().find(|lc| {
             let l = lc.get(&self.recs);
-            let argument = l.key.rsplit_once('#').is_some_and(|(owner, _)| {
-                self.mcs.keys().iter().any(|k| qname(k) == owner)
-            });
+            let argument = self.is_argument(&l.key);
             argument && unvalued(l.vt(), l.initial.as_ref())
         });
         let Some(lc) = unset else {
@@ -1309,6 +1420,113 @@ impl<'a> Compiler<'a> {
             return;
         };
         self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Rejects, as `--resolve-open assignment-initial:reject` asks, a
+    /// meta-command whose BaseMetaCommand's ArgumentAssignment gives an
+    /// argument a value other than the one the argument starts with, its
+    /// own initialValue or its type's (undefined 37): the readings differ
+    /// there, the codec refusing to send the initialValue against the
+    /// assignment, or the assignment fixing the value. The meta-command
+    /// fails, and so does each one derived from it; one whose
+    /// assignment agrees with the initialValue is left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node; one that isn't a meta-command, has no
+    ///         assignments or is already refused is left alone.
+    fn reject_assignment_initial(&mut self, n: &Shared<Node>) {
+        let nb = n.get(&self.recs);
+        if nb.kind != "tc" || nb.error.is_some() {
+            return;
+        }
+        let Some(a) = self.node_assign.get(&n.index()) else {
+            return;
+        };
+        // Each assignment once, by the criterion it makes.
+        let found = a.assigned.iter().find_map(|(akey, _, _)| {
+            let t = a.gate.get(akey).or_else(|| a.own.get(akey))?;
+            let Term::Criterion(c) = t else {
+                return None;
+            };
+            let c = c.get(&self.recs);
+            let want = c.value.as_ref()?;
+            let l = c.local.get(&self.recs);
+            let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
+            (!same_lit(&start, want))
+                .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
+        });
+        let Some((akey, start, text)) = found else {
+            return;
+        };
+        let key = nb.key.clone();
+        let Err(e) = crate::resolve::rejected::<()>(
+            "assignment-initial",
+            &format!("meta-command {key}"),
+            &format!(
+                "argument {akey} starts with its initialValue, {start}, \
+                 but meta-command {key}'s ArgumentAssignment gives it \
+                 another value ({text}), and XTCE doesn't say whether the \
+                 assignment fixes the value, the initialValue being only \
+                 where it starts, or the two disagree (undefined 37)"
+            ),
+        ) else {
+            return;
+        };
+        self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Rejects, as `--resolve-open absent-initial:reject` asks, a
+    /// packet that holds a parameter with a starting value -- its own
+    /// initialValue, its type's, or its members' or elements' -- in an
+    /// entry the packet may leave out: one with an IncludeCondition, in a
+    /// container included under one, or an alternative an indirect entry
+    /// may not choose. The readings of undefined 37 differ there: the
+    /// packet gives such a parameter no value, or its initialValue. The
+    /// packet fails, and so does each one derived from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet; one already refused is left alone.
+    fn reject_absent_initial(&mut self, n: &Shared<Node>) {
+        if n.get(&self.recs).error.is_some() {
+            return;
+        }
+        let items = walk(&n.packet_items(&self.recs), true, &self.recs);
+        let found = items.into_iter().find_map(|it| {
+            let Item::Value(v) = it else {
+                return None;
+            };
+            let l = v.local.get(&self.recs);
+            let argument = self.is_argument(&l.key);
+            let starts =
+                l.initial.is_some() || super::fit::starting(l.vt()).is_some();
+            (l.optional && !argument && starts).then(|| l.key.clone())
+        });
+        let Some(key) = found else {
+            return;
+        };
+        let nb = n.get(&self.recs);
+        let what = if nb.kind == "tm" {
+            "container"
+        } else {
+            "meta-command"
+        };
+        let node = nb.key.clone();
+        let Err(e) = crate::resolve::rejected::<()>(
+            "absent-initial",
+            &format!("{what} {node}"),
+            &format!(
+                "it holds parameter {key}, which has an initialValue, in \
+                 an entry a packet may leave out, such as one whose \
+                 IncludeCondition doesn't hold, and XTCE doesn't say \
+                 whether a packet that leaves it out gives it no value or \
+                 its initialValue (undefined 37)"
+            ),
+        ) else {
+            return;
+        };
+        self.refuse_node(n, &e, &format!("base {what} {node}"));
     }
 
     /// Refuses a packet whose value an argument assignment fixes in a
@@ -1356,7 +1574,7 @@ impl<'a> Compiler<'a> {
     /// hold together with those of one before it, derived from the same
     /// packet (undefined 24 and 36): the readings take the first, or fail
     /// when both hold. Criteria are known to exclude each other as
-    /// [`Compiler::exclusive`] says; one with no criteria excludes none.
+    /// [`Compiler::exclusive_in`] says; one with no criteria excludes none.
     ///
     /// # Arguments
     ///
@@ -1385,7 +1603,7 @@ impl<'a> Compiler<'a> {
         for k in kids {
             let earlier = kept.iter().find(|e| {
                 let (a, b) = (e.get(&self.recs), k.get(&self.recs));
-                !self.exclusive(&a.criteria, &b.criteria)
+                !self.exclusive_in(&a.criteria, Some(e), &b.criteria, Some(&k))
             });
             let Some(e) = earlier else {
                 kept.push(k);
@@ -1400,9 +1618,13 @@ impl<'a> Compiler<'a> {
                 &format!(
                     "it and {what} {ekey}, both derived from {base}, may \
                      both match a packet, and XTCE doesn't say which that \
-                     packet is then (undefined {}); criteria that compare \
-                     one value by == with different constants can't both \
-                     hold",
+                     packet is then (undefined {}); tcs-xtce takes two \
+                     sets of criteria as never both holding only where \
+                     they compare one value with constants that no value \
+                     can meet together, such as X == 1 and X == 2, X > 10 \
+                     and X <= 10, or ranges that don't overlap, an entry of \
+                     each at the same place with the same type counting as \
+                     one value",
                     if what == "container" { 24 } else { 36 }
                 ),
             ) else {
@@ -1486,7 +1708,7 @@ impl<'a> Compiler<'a> {
     /// * `base` - The packet as its derived packets' message names it,
     ///            such as `base meta-command /Sat/Cmd`.
     fn refuse_node(&mut self, n: &Shared<Node>, e: &Error, base: &str) {
-        n.get_mut(&mut self.recs).error = Some(e.message().to_string());
+        n.get_mut(&mut self.recs).error = Some(e.marked());
         let why = format!("{base} is not supported");
         for d in n.descendants(&self.recs) {
             let db = d.get_mut(&mut self.recs);
@@ -1823,6 +2045,9 @@ impl<'a> Compiler<'a> {
                     rank: f.rank,
                     room: f.room,
                     alarm,
+                    mute_invalid: !self
+                        .resolve
+                        .is("validity-effect", "mark-only"),
                 });
             }
         }
@@ -1958,8 +2183,11 @@ impl<'a> Compiler<'a> {
                              first, another the most severe level of both, \
                              and another goes on to the next when the first \
                              finds nothing wrong (contradictory 82); \
-                             criteria that compare one parameter with \
-                             different values by == can't hold at once",
+                             tcs-xtce takes criteria as never holding at \
+                             once only where they compare one parameter \
+                             with constants that no value can meet \
+                             together, such as X == 1 and X == 2, or X > 10 \
+                             and X <= 10",
                             i + 1,
                             j + 1
                         ),
@@ -1968,50 +2196,6 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
-    }
-
-    /// Says whether two sets of criteria, each holding when all its terms
-    /// do, can't hold at once: a comparison in each of the same value
-    /// with a constant of the same kind, by `==` with different
-    /// constants, or by `==` and `!=` with the same constant.
-    ///
-    /// # Arguments
-    ///
-    /// * `a` - The first's terms.
-    /// * `b` - The second's.
-    ///
-    /// # Returns
-    ///
-    /// Whether they are known to exclude each other.
-    fn exclusive(&self, a: &[Term], b: &[Term]) -> bool {
-        let consts = |t: &[Term]| -> Vec<&Criterion> {
-            t.iter()
-                .filter_map(|t| match t {
-                    Term::Criterion(c) => Some(c.get(&self.recs)),
-                    _ => None,
-                })
-                .filter(|c| {
-                    c.other.is_none() && matches!(c.op.as_str(), "==" | "!=")
-                })
-                .collect()
-        };
-        let (ca, cb) = (consts(a), consts(b));
-        ca.iter().any(|x| {
-            cb.iter().any(|y| {
-                let (Some(u), Some(v)) = (&x.value, &y.value) else {
-                    return false;
-                };
-                let same = x.local == y.local
-                    && x.path == y.path
-                    && x.raw == y.raw
-                    && std::mem::discriminant(u) == std::mem::discriminant(v);
-                same && match (x.op.as_str(), y.op.as_str()) {
-                    ("==", "==") => u != v,
-                    ("!=", "!=") => false,
-                    _ => u == v,
-                }
-            })
-        })
     }
 
     /// Finds whether criteria of an element's alarm, or of a member's of
@@ -2130,6 +2314,24 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             let where_ = format!("{nkey}: validity condition of {lname}");
+            // What a false condition does to the value's alarm is
+            // undefined (undefined 119): refused where it has one.
+            let alarmed =
+                n.get(&self.recs).alarms.iter().any(|a| a.local == *lc);
+            if alarmed && self.resolve.is("validity-effect", "reject") {
+                let why = crate::resolve::rejection(
+                    "validity-effect",
+                    &where_,
+                    &format!(
+                        "a ValidityCondition on parameter {lname}, which \
+                         has an alarm, and XTCE says only that the value is \
+                         invalid when the condition is false, not whether \
+                         it then still has an alarm level (undefined 119)"
+                    ),
+                );
+                self.drop_criteria(n, why);
+                continue;
+            }
             if let Some(terms) = self.terms_or_drop(
                 n,
                 CritRef::match_criteria(mc),
@@ -2470,7 +2672,7 @@ impl<'a> Compiler<'a> {
                 return Some(format!(
                     "{what} {}: its {name}: {}",
                     qname(key),
-                    e.message()
+                    e.marked()
                 ));
             }
         }

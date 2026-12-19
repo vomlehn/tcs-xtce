@@ -5,11 +5,12 @@
 # lines starting with # are comments. The Makefile, and the tests of every
 # language that read the mission with the run-time codec, read this file.
 absent-compare:absent-lowest
+absolute-path:root-named
 alarm-bounds:bound-in-alarm
 alarm-kinds:most-severe
 alarm-match:whole
 algorithm-names:share
-argument-calibrated:as-parameter
+argument-calibrated:as-telemetry
 argument-no-value:zero
 array-order:row-major
 bcd-size:nibbles
@@ -33,7 +34,7 @@ context-alarms:first-active
 string-fixed-padding:keep-padding
 fixed-value-check:ignore
 included-assignment:checked
-instance-past:in-packet
+instance-past:from-latest
 min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored
@@ -56,3 +57,4 @@ transform-check:before
 unlisted-enum:runtime-error
 unused-bits:unchecked
 valid-range:runtime-error
+validity-effect:no-alarm

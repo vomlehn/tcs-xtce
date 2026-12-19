@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 
 mod demo;
 
@@ -95,9 +96,17 @@ fn parameters_members_and_elements_are_slots() {
     assert_eq!(m.path_of_slot(g), "/Demo/Probes[1].Gain0");
     assert_eq!(m.slot_type(g).kind(), "int");
     let e = m.parameter(demo, "Probes[1]").unwrap_err();
-    assert!(e.to_string().contains("aggregate or array"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine)
+            .contains("aggregate or array"),
+        "{e}"
+    );
     let e = m.parameter(demo, "Probes[2].Id").unwrap_err();
-    assert!(e.to_string().contains("no member or element"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine)
+            .contains("no member or element"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -127,7 +136,7 @@ fn a_lookup_that_fails_says_where_it_looked() {
     let e = m.parameter(power, "Nothing").unwrap_err();
     assert_eq!(e.tried, ["/Demo/Power/Nothing", "/Demo/Nothing"]);
     assert_eq!(
-        e.to_string(),
+        e.render(Spelling::CommandLine),
         "no parameter Nothing: looked for /Demo/Power/Nothing, /Demo/Nothing"
     );
     let e = m.container(power, "../Nothing").unwrap_err();
@@ -139,7 +148,10 @@ fn handles_belong_to_their_mission() {
     let a = demo();
     let b = demo();
     let e = b.space_system(a.top(), "Demo").unwrap_err();
-    assert!(e.to_string().contains("another mission"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine).contains("another mission"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -174,7 +186,11 @@ fn whole_values_are_runs_of_slots() {
     let id = m.parameter_slots(demo, "Probes[1].Id").unwrap();
     assert_eq!(id.len(), 1);
     let e = m.parameter_slots(demo, "Probes[2]").unwrap_err();
-    assert!(e.to_string().contains("no member or element"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine)
+            .contains("no member or element"),
+        "{e}"
+    );
     let probe = m.container(demo, "ProbeOne").unwrap();
     assert_eq!(m.entry_slots(probe, "Probes").unwrap(), all);
 }

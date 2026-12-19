@@ -38,9 +38,12 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # Their enumerations can hold values no label lists, and their types
 # values outside their ValidRanges, which XTCE leaves open (undefined 13,
 # contradictory 34): decoding refuses both, as tcs-xtce 0 did by default.
-# Their booleans are true or false (ambiguous 22).
+# Their booleans are true or false (ambiguous 22). Their absolute paths,
+# such as /PUS/pus-tm, start with a document's root's name, which XTCE
+# leaves open too (undefined 101).
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            $(XML:%=examples/split-mission/%) \
+           --resolve-open absolute-path:root-named \
            --resolve-open unlisted-enum:runtime-error \
            --resolve-open valid-range:runtime-error \
            --resolve-open boolean-value:boolean
