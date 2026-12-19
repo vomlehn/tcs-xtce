@@ -1116,6 +1116,7 @@ pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
             bound: c.bound,
             refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
+            held: c.held,
         }),
         Some(Calibrator::Direct(_)) => unreachable!(
             "a time's direct calibrator, which command_calibrator refuses"
@@ -1197,6 +1198,7 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
             bound: c.bound,
             refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
+            held: c.held,
         }),
         d @ Calibrator::Direct(_) => d,
         curve => Calibrator::Direct(Direct {
@@ -4622,6 +4624,7 @@ impl Compiler<'_> {
             bound: false,
             refuse_unmatched,
             no_default,
+            held: Vec::new(),
         })))
     }
 
