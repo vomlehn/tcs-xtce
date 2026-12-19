@@ -523,7 +523,9 @@ of any value:</p>
 <p>The enumeration holds any value its encoding does, so a value with no
 label, such as one a newer probe sends, decodes and encodes again
 unchanged; describing it gives the number (<tt class="docutils literal">mode=40</tt>). A range label's
-constant is its first value (<tt class="docutils literal"><span class="pre">ModeType::TEST</span></tt> is 16).</p>
+constant is its first value (<tt class="docutils literal"><span class="pre">ModeType::TEST</span></tt> is 16), and describing a
+value in the range gives the label and the value, so that the text says
+which (<tt class="docutils literal">mode=TEST(20)</tt>).</p>
 <p>The packets are <tt class="docutils literal">Status</tt> and <tt class="docutils literal">SafeStatus</tt>, and <tt class="docutils literal">StatusKind</tt> holds
 either: decoding it reads a <tt class="docutils literal">Status</tt> and returns a <tt class="docutils literal">SafeStatus</tt> when
 the mode is <tt class="docutils literal">SAFE</tt>. Each has <tt class="docutils literal">alarms()</tt>, which gives the mode's alarm
@@ -575,7 +577,7 @@ decode 0150 -&gt; Status{mode=IDLE, battery=80, target=none, station=none} | ala
 decode 024b04d2 -&gt; Status{mode=SCIENCE, battery=75, target=1234, station=none} | alarms: mode=normal
 decode 03460007 -&gt; Status{mode=DOWNLINK, battery=70, target=none, station=7} | alarms: mode=normal
 decode 000901 -&gt; SafeStatus{battery=9, target=none, station=none, reason=LOW_POWER} | alarms: mode=warning
-decode 1463 -&gt; Status{mode=TEST, battery=99, target=none, station=none} | alarms: mode=watch
+decode 1463 -&gt; Status{mode=TEST(20), battery=99, target=none, station=none} | alarms: mode=watch
 decode 2850 -&gt; Status{mode=40, battery=80, target=none, station=none} | alarms: mode=normal
 encode Status{mode=SCIENCE, battery=50, target=none, station=none} -&gt; error:Missing (Target has no value, but its include condition requires one)
 enum-labels: Rust, C, C++ and Python output identical

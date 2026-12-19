@@ -488,6 +488,7 @@ mod tests {
             tag_unit: crate::packet::TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: cs,
         }
     }
@@ -631,6 +632,7 @@ mod tests {
             tag_unit: crate::packet::TagUnit::Bytes,
             must_fill: false,
             always_terminated: false,
+            sized: false,
             charset: Charset::Utf8,
         };
         let (wire, s) = round_trip(&term, "héllo");

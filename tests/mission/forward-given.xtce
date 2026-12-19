@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Commands whose argument entries have include conditions, for the
+     forward-condition:given-value reading (contradictory 79). The
+     Makefile generates its Rust and C with given-value and
+     argument-no-value:zero;
+     rust/tests/forward_given.rs tests the Rust, generates its Python and
+     reads it into the run-time codec itself, and
+     cpp/tests/forward_given_test.c tests the C.
+
+     Set sends Payload only when Mode, whose entry comes after Payload's,
+     is 2: building it tests the Mode the program gives, so Set with Mode
+     2 and Payload 7 is 07 02, and Set with Mode 1 is 01; decoding any Set
+     fails with Undecodable, as Mode isn't read yet where the condition
+     is.
+
+     Back has the same arguments with Mode's entry first, an ordinary
+     condition, which builds and decodes alike: 02 07 and 01. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Fwd">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Set">
+        <ArgumentList>
+          <Argument name="Payload" argumentTypeRef="U8"/>
+          <Argument name="Mode" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Payload">
+              <IncludeCondition>
+                <Comparison value="2">
+                  <ArgumentInstanceRef argumentRef="Mode"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+            <ArgumentRefEntry argumentRef="Mode"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Back">
+        <ArgumentList>
+          <Argument name="Payload" argumentTypeRef="U8"/>
+          <Argument name="Mode" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="BackC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Mode"/>
+            <ArgumentRefEntry argumentRef="Payload">
+              <IncludeCondition>
+                <Comparison value="2">
+                  <ArgumentInstanceRef argumentRef="Mode"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>
