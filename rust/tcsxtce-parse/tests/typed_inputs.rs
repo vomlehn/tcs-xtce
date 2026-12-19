@@ -174,7 +174,9 @@ fn inputs_of(hex: &str) -> String {
         outputs.push((n.to_string(), v.to_string()))
     })
     .unwrap();
-    assert_eq!(outputs, [("o".to_string(), "1.0".to_string())]);
+    // O, the output parameter's XTCE name; o, its outputName, names it
+    // only inside the algorithm.
+    assert_eq!(outputs, [("O".to_string(), "1.0".to_string())]);
     let got = seen.lock().unwrap().clone();
     got
 }

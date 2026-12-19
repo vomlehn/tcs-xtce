@@ -25,10 +25,9 @@ tcsxtce-parse = { path = "../rust/tcsxtce-parse" }
 tcs-xtce = { path = "../rust" }
 # The windows. 1.18 for its builtin menu bar, as tcs-cfge chose it.
 slint = "1.18"
-# The schemas' patterns, which are XSD regular expressions: those the XTCE
-# schemas use are all in the part of that language the regex crate reads
-# the same way, once anchored.
-regex = "1.11"
+# The XTCE schemas, the document tree, checking and conversion between
+# versions, which the parser shares.
+tcs-xtce-schema = { path = "../rust/tcs-xtce-schema" }
 # The desktop's own Open and Save dialogs, through the XDG desktop portal
 # rather than GTK.
 rfd = { version = "0.17.2", default-features = false, features = [

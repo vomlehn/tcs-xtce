@@ -23,9 +23,9 @@ mod values;
 mod wide;
 pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
-    Constraint, DocumentName, Interlock, Issue, Location, Operand, ParamRef,
-    ParameterToSet, Percent, Position, Postfix, Reason, SetValue, Significance,
-    Verifier, Window,
+    Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
+    ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
+    Significance, Verifier, Window,
 };
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
@@ -102,6 +102,21 @@ impl Error {
         }
     }
 
+    /// Gives what the error says, naming each setting in a front end's
+    /// terms, as [`Reason::render`] writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`crate::setting::Spelling::CommandLine`].
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: crate::setting::Spelling) -> String {
+        self.reason().render(spelling)
+    }
+
     /// Gives the issues the error lists, or its one issue.
     ///
     /// # Returns
@@ -153,7 +168,7 @@ const OUTSIDE: &str = "a size or count of it is another value's, which \
 /// Why a value of a type with a boolean read as text can't be decoded or
 /// encoded alone yet, after the type's name.
 const BOOL_TEXT: &str = "it holds a boolean whose value is the text of its \
-     oneStringValue or zeroStringValue (--resolve-open \
+     oneStringValue or zeroStringValue (\x02--resolve-open \
      boolean-value:string), which a value decoded or encoded alone doesn't \
      give yet: decode it in a packet, or give boolean-value:boolean";
 
@@ -202,7 +217,10 @@ pub struct LookupError {
     pub path: String,
     /// The absolute paths tried, in the order they were tried.
     pub tried: Vec<String>,
-    /// Why what was found can't be used, if something was found.
+    /// Why what was found can't be used, if something was found. A
+    /// setting it names, such as one that would relax a refusal, is marked
+    /// (see [`crate::setting`]): [`LookupError::render`] gives the whole
+    /// error as text, and [`crate::setting::mentions`] the settings.
     pub reason: Option<String>,
 }
 
@@ -221,19 +239,50 @@ impl LookupError {
     ];
 }
 
+impl LookupError {
+    /// Gives what the error says, naming each setting in a front end's
+    /// terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`crate::setting::Spelling::CommandLine`].
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: crate::setting::Spelling) -> String {
+        crate::setting::render(&Marked(self).to_string(), spelling)
+    }
+}
+
+/// A lookup's error, written with each setting it names still marked.
+struct Marked<'e>(
+    /// The error.
+    &'e LookupError,
+);
+
 impl fmt::Display for LookupError {
+    /// Writes the error, naming settings in this crate's terms.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.reason {
-            Some(r) => write!(f, "{} {}: {r}", self.what, self.path),
-            None if self.tried.is_empty() => {
-                write!(f, "no {} {}", self.what, self.path)
+        f.write_str(&self.render(crate::setting::Spelling::Library))
+    }
+}
+
+impl fmt::Display for Marked<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let e = self.0;
+        match &e.reason {
+            Some(r) => write!(f, "{} {}: {r}", e.what, e.path),
+            None if e.tried.is_empty() => {
+                write!(f, "no {} {}", e.what, e.path)
             }
             None => write!(
                 f,
                 "no {} {}: looked for {}",
-                self.what,
-                self.path,
-                self.tried.join(", ")
+                e.what,
+                e.path,
+                e.tried.join(", ")
             ),
         }
     }
@@ -739,8 +788,11 @@ fn entry_owners(
                             n.path, l.name
                         ))
                     } else {
+                        // They start with their values' initial values,
+                        // under --resolve-open repeat-initial:each.
+                        let init = l.initial.as_ref();
                         let mut more = Vec::new();
-                        expand(&path, &[], l.vt(), None, false, &mut more)
+                        expand(&path, &[], l.vt(), init, false, &mut more)
                             .map(|()| more)
                     };
                     (path, got)
@@ -1160,6 +1212,16 @@ pub struct Mission {
     /// and the number of the criterion that fixes it, as
     /// `Mission::check_fixed` checks them.
     fixed_checks: Vec<Vec<(usize, interp::Val, u32)>>,
+    /// The places among the model's criteria of those an
+    /// ArgumentAssignment makes, under `--resolve-open
+    /// assignment-initial:assignment-wins` but not its pin `tcsxtce-0`
+    /// (undefined 37): a value such a criterion fixes that the slot holds
+    /// only as its initialValue isn't checked against it, the assignment
+    /// fixing the value. Empty otherwise.
+    assignment_criteria: std::collections::HashSet<usize>,
+    /// Whether each of a node's `fixed_checks` is made by one of
+    /// `assignment_criteria`, by the node's place and in the same order.
+    fixed_by_assignment: Vec<Vec<bool>>,
     /// The packet lengths and checksums of each node, by its place: each
     /// one's slot and its Local's number.
     computed_slots: Vec<Vec<(usize, i64)>>,
@@ -1710,7 +1772,7 @@ fn fitted_start(
             &format!("{key}'s initialValue"),
         )
         .map(Some)
-        .map_err(|e| e.message().to_string()),
+        .map_err(|e| e.marked()),
     }
 }
 
@@ -1941,7 +2003,7 @@ impl Mission {
                     )?;
                     Ok((vt, init))
                 })
-                .map_err(|e| c.locate(e, &key, p.at).message().to_string())
+                .map_err(|e| c.locate(e, &key, p.at).marked())
                 .and_then(|(vt, init)| {
                     let init = fitted_start(
                         &pkey,
@@ -1973,7 +2035,7 @@ impl Mission {
             let at = c.types(TypeTable::Param).get(&key).unwrap().1.at();
             let got = c
                 .vtype(&key, TypeTable::Param)
-                .map_err(|e| c.locate(e, &key, at).message().to_string());
+                .map_err(|e| c.locate(e, &key, at).marked());
             ptype_vts.push((qname(&key), got));
         }
         let mut nodes = Vec::new();
@@ -2058,7 +2120,7 @@ impl Mission {
                             )?;
                             Ok((vt, init))
                         })
-                        .map_err(|e| e.message().to_string())
+                        .map_err(|e| e.marked())
                         .and_then(|(vt, init)| {
                             let init = fitted_start(
                                 &akey,
@@ -2154,7 +2216,7 @@ impl Mission {
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(
-                "--resolve-open calibration-precision:correctly-rounded \
+                "\x02--resolve-open calibration-precision:correctly-rounded \
                  needs CORE-MATH, and tcsxtce-parse was built without its \
                  coremath-c feature: build it with the feature, or use \
                  calibration-precision:libm, the default"
@@ -2226,6 +2288,23 @@ impl Mission {
             zero_slots(&args, &slots)
         } else {
             Vec::new()
+        };
+        // The pin tcsxtce-0 reads the issue as assignment-wins, but tcs-xtce
+        // 0's run-time codec refused to pack an initialValue against an
+        // assignment, which the pin still does.
+        let wins = c.resolve.is("assignment-initial", "assignment-wins")
+            && c.resolve.pinned("assignment-initial").is_none();
+        let assignment_criteria = if wins {
+            c.node_assign
+                .values()
+                .flat_map(|a| a.gate.values().chain(a.own.values()))
+                .filter_map(|t| match t {
+                    crate::model::Term::Criterion(c) => Some(c.index()),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            std::collections::HashSet::new()
         };
         let slot_raw_types: Vec<Arc<VType>> = slot_types
             .iter()
@@ -2306,11 +2385,24 @@ impl Mission {
             } else {
                 None
             };
-            alone.push(why.map(|w| plan.register(&format!("{}: {w}", t.key))));
+            // A run-time message names settings in the library's terms,
+            // whichever front end reads it.
+            alone.push(why.map(|w| {
+                let w = crate::setting::render(
+                    w,
+                    crate::setting::Spelling::Library,
+                );
+                plan.register(&format!("{}: {w}", t.key))
+            }));
         }
         // Made: the model is only read from now on, and shared by the
         // mission and every store and scratch made from it.
         model.recs = std::mem::take(&mut c.recs);
+        // The warnings name settings in the library's terms, whichever
+        // front end reads them.
+        for w in &mut model.warnings {
+            *w = crate::setting::render(w, crate::setting::Spelling::Library);
+        }
         let model = Arc::new(model);
         plan.set_model(Arc::clone(&model));
         let mut m = Mission {
@@ -2346,6 +2438,8 @@ impl Mission {
             required: std::collections::HashMap::new(),
             required_wide: std::collections::HashMap::new(),
             fixed_checks: Vec::new(),
+            assignment_criteria,
+            fixed_by_assignment: Vec::new(),
             computed_slots: Vec::new(),
             hooks,
             most_outputs,
@@ -2534,7 +2628,11 @@ impl Mission {
         // From the top, a relative path means what it means as an
         // absolute one.  Otherwise it is looked up as the documents' own
         // references are, under the readings of name-scope (contradictory
-        // 29) and path-scope (undefined 91) the mission was read with.
+        // 29) and path-scope (undefined 91) the mission was read with. An
+        // absolute path is a qualified name as tcs-xtce writes one, a
+        // root's name first, whatever absolute-path (undefined 101) the
+        // mission was read with: it is this interface's own form, not an
+        // XTCE reference.
         let p = path.trim();
         let r = if base.is_empty() && !p.starts_with('/') {
             format!("/{p}")
@@ -2543,11 +2641,12 @@ impl Mission {
         };
         let names = self.reading("name-scope");
         let paths = self.reading("path-scope");
-        let (tag, tried) = match scoped(&r, base, names, paths, found) {
-            Scoped::Found(t) => return Ok(t),
-            Scoped::Refused { tag, tried, .. } => (Some(tag), tried),
-            Scoped::Missing(tried) => (None, tried),
-        };
+        let (tag, tried) =
+            match scoped(&r, base, names, paths, "root-named", found) {
+                Scoped::Found(t) => return Ok(t),
+                Scoped::Refused { tag, tried, .. } => (Some(tag), tried),
+                Scoped::Missing(tried) => (None, tried),
+            };
         // An unqualified name, or a relative path, found only from a
         // SpaceSystem enclosing the base is refused under the issue's
         // reject, as reading the documents refuses one.
@@ -2884,7 +2983,7 @@ impl Mission {
             what: "parameter",
             path: path.to_string(),
             tried: Vec::new(),
-            reason: Some(e.message().to_string()),
+            reason: Some(e.marked()),
         })?;
         let owner = self
             .find(b, &head, "parameter", |k| {
@@ -2958,8 +3057,7 @@ impl Mission {
                 n.path
             )));
         }
-        let (head, steps) =
-            member_path(name).map_err(|e| fail(e.message().to_string()))?;
+        let (head, steps) = member_path(name).map_err(|e| fail(e.marked()))?;
         let Some((_, akey)) = n.args.iter().find(|a| a.0 == head) else {
             return Err(fail(format!("{} has no argument {head}", n.path)));
         };
@@ -3026,12 +3124,12 @@ impl Mission {
             // includes.
             Some((held, rest)) => {
                 let (_, steps) = member_path(&format!("_{rest}"))
-                    .map_err(|e| fail(e.message().to_string()))?;
+                    .map_err(|e| fail(e.marked()))?;
                 (Some(held), steps)
             }
             None => {
-                let (head, steps) = member_path(name)
-                    .map_err(|e| fail(e.message().to_string()))?;
+                let (head, steps) =
+                    member_path(name).map_err(|e| fail(e.marked()))?;
                 // By its name alone, the first copy of an included value.
                 let held = n
                     .node

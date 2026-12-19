@@ -5,12 +5,13 @@
 # with # are comments. The tests of every language that read it, and the
 # Rust tests of rust/tcsxtce-parse/tests/commanding.rs, which read
 # documents like it, read this file.
+absolute-path:root-named
 argument-no-value:zero
 base-assignments:optional
 block-packets:per-step
 boolean-value:boolean
 fixed-value-check:ignore
-instance-past:in-packet
+instance-past:from-latest
 sending-inheritance:inherit
 significance-inheritance:override
 unlisted-enum:runtime-error

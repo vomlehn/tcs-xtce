@@ -714,22 +714,19 @@ fn find_label<'py>(
 ///
 /// # Returns
 ///
-/// Its label, or its number if it has none.
+/// Its label; its label and the value in parentheses where the label
+/// names several values; or its number if it has none.
 ///
 /// # Errors
 ///
 /// `TypeError` if the labels are malformed or `v` isn't an integer.
 #[pyfunction]
-fn describe_enum<'py>(
-    v: &Bound<'py, PyAny>,
-    labels: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py = v.py();
-    let v = py.get_type::<PyInt>().call1((v,))?;
-    match find_label(&v, labels)? {
-        Some(l) => Ok(l.into_any()),
-        None => Ok(v.str()?.into_any()),
-    }
+fn describe_enum(
+    v: &Bound<'_, PyAny>,
+    labels: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let v = v.py().get_type::<PyInt>().call1((v,))?;
+    crate::scan::describe_enum(&v, labels)
 }
 
 /// Adds the functions and classes to the module.

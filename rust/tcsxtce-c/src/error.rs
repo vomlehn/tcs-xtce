@@ -67,6 +67,16 @@ pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 /// chosen, and the value would be lost (`--resolve-open
 /// excluded-value:runtime-error`).
 pub const XTCE_PK_EXCLUDED: c_int = 21;
+/// When decoding, a string holds no terminator within the bytes it is
+/// given, where one must end it (`--resolve-open
+/// missing-terminator:runtime-error`, or a fixed size its terminator
+/// always follows under `string-size-includes:counted-apart`).
+pub const XTCE_PK_UNTERMINATED: c_int = 22;
+/// When decoding, an include condition compares an argument whose entry
+/// comes after it in the command, which decoding hasn't read yet: such a
+/// command can be built but not decoded (`--resolve-open
+/// forward-condition:given-value`).
+pub const XTCE_PK_UNDECODABLE: c_int = 23;
 /// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
 /// is a percentage, as a sample it takes the percentage with is 0.
 pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 26;
@@ -81,8 +91,9 @@ pub struct xtce_pk_error {
     pub code: c_int,
     /// The field or container involved, a string constant, or NULL.
     pub field: Name,
-    /// The criterion of a Mismatch or why an Excluded's field is left
-    /// out, a string constant, or NULL.
+    /// The criterion of a Mismatch, why an Excluded's field is left
+    /// out, or the include condition an Undecodable can't test, a string
+    /// constant, or NULL.
     pub detail: Name,
 }
 
@@ -131,7 +142,8 @@ fn c_name(s: &str, f: Name) -> Name {
 /// # Returns
 ///
 /// The code, the field or container the error names, and the criterion
-/// of a Mismatch or why an Excluded's field is left out.
+/// of a Mismatch, why an Excluded's field is left out, or the include
+/// condition an Undecodable can't test.
 pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
     match *e {
         PacketError::Truncated { field } => (XTCE_PK_TRUNCATED, field, None),
@@ -182,6 +194,13 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::Excluded { field, condition } => {
             (XTCE_PK_EXCLUDED, field, Some(condition))
         }
+        PacketError::Unterminated { field } => {
+            (XTCE_PK_UNTERMINATED, field, None)
+        }
+        PacketError::Undecodable {
+            container,
+            condition,
+        } => (XTCE_PK_UNDECODABLE, container, Some(condition)),
         PacketError::PercentOfZero { field } => {
             (XTCE_PK_PERCENT_OF_ZERO, field, None)
         }
@@ -306,6 +325,8 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_AMBIGUOUS => c!("Ambiguous"),
         XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
         XTCE_PK_EXCLUDED => c!("Excluded"),
+        XTCE_PK_UNTERMINATED => c!("Unterminated"),
+        XTCE_PK_UNDECODABLE => c!("Undecodable"),
         XTCE_PK_PERCENT_OF_ZERO => c!("PercentOfZero"),
         _ => c!("Unknown"),
     }
@@ -349,6 +370,11 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             field,
             condition: e.detail.map_or("", |d| d.to_str()),
         },
+        XTCE_PK_UNTERMINATED => PacketError::Unterminated { field },
+        XTCE_PK_UNDECODABLE => PacketError::Undecodable {
+            container: field,
+            condition: e.detail.map_or("", |d| d.to_str()),
+        },
         XTCE_PK_PERCENT_OF_ZERO => PacketError::PercentOfZero { field },
         _ => return None,
     })
@@ -387,8 +413,9 @@ pub fn xtce_pk_error_message(
 /// * `e`      - The error to fill in, or NULL to record nothing.
 /// * `code`   - The `XTCE_PK_*` error code.
 /// * `field`  - The field or container involved, a string constant.
-/// * `detail` - The criterion of a Mismatch or why an Excluded's field
-///              is left out, a string constant, or NULL.
+/// * `detail` - The criterion of a Mismatch, why an Excluded's field is
+///              left out, or the include condition an Undecodable can't
+///              test, a string constant, or NULL.
 ///
 /// # Returns
 ///
@@ -416,7 +443,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 22] = [
+        const MAPPED: [&str; 24] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -438,6 +465,8 @@ mod tests {
             "Ambiguous",
             "BadOverlay",
             "Excluded",
+            "Unterminated",
+            "Undecodable",
             "PercentOfZero",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);

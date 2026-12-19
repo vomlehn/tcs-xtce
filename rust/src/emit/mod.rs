@@ -13,17 +13,39 @@ use std::fmt;
 
 use tcs_xtce_format::wrap::{wrap, Lang, WIDTH};
 use tcsxtce_parse::model::{Encoding, Mission, VType};
+use tcsxtce_parse::setting::{render, Spelling, IN_FORCE, RELAXES};
 
 /// Why a generator could not write a mission's definitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
-    /// What went wrong.
+    /// What went wrong, with each setting it names marked, as
+    /// [`tcsxtce_parse::setting`] marks them: [`Error::render`] words it
+    /// for a front end.
     pub message: String,
 }
 
+impl Error {
+    /// Gives what went wrong, naming each setting in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::CommandLine`] for the `tcs-xtce`
+    ///                program.
+    ///
+    /// # Returns
+    ///
+    /// The text, with no marks left in it.
+    pub fn render(&self, spelling: Spelling) -> String {
+        render(&self.message, spelling)
+    }
+}
+
 impl fmt::Display for Error {
+    /// Writes what went wrong in the Rust library's terms, as
+    /// [`Error::render`] gives it for [`Spelling::Library`].
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
+        f.write_str(&self.render(Spelling::Library))
     }
 }
 
@@ -32,6 +54,46 @@ impl std::error::Error for Error {}
 impl From<tcs_xtce_format::Error> for Error {
     fn from(e: tcs_xtce_format::Error) -> Self {
         Error { message: e.message }
+    }
+}
+
+/// The words every refusal of something only the run-time codec reads
+/// holds, after the reading it names, so that a tool, such as
+/// a conformance suite, can tell such a refusal from any other: the
+/// manual gives them as a stable phrase.
+pub const NOT_IN_GENERATED: &str = "isn't supported in generated code";
+
+/// Makes the refusal of a reading the run-time codec reads but the
+/// generated code doesn't hold: the one place its words are made, so
+/// that every such refusal has the same stable form, `SUBJECT: WHY;
+/// --resolve-open P:R isn't supported in generated code for it: INSTEAD`,
+/// with the setting marked as in force, so that it is named in each
+/// front end's terms.
+///
+/// # Arguments
+///
+/// * `subject` - What is refused, such as `type /Sat/T`.
+/// * `why`     - The plain explanation of what the generated code
+///               lacks.
+/// * `reading` - The reading in force, as `P:R`: the issue's tag and the
+///               reading.
+/// * `instead` - What to do instead, with any setting that relaxes the
+///               refusal marked with [`RELAXES`].
+///
+/// # Returns
+///
+/// The error.
+fn not_in_generated(
+    subject: &str,
+    why: &str,
+    reading: &str,
+    instead: &str,
+) -> Error {
+    Error {
+        message: format!(
+            "{subject}: {why}; {IN_FORCE}--resolve-open {reading} \
+             {NOT_IN_GENERATED} for it: {instead}"
+        ),
     }
 }
 
@@ -72,28 +134,32 @@ pub fn generate(
     prefix: Option<&str>,
 ) -> Result<String, Error> {
     if let Some(key) = find_type(mission, |vt| vt.bool_text) {
-        return Err(Error {
-            message: format!(
-                "type {key}: a boolean whose value is the text of its \
-                 oneStringValue or zeroStringValue, as --resolve-open \
-                 boolean-value:string reads it (ambiguous 22), which the \
-                 generated code doesn't hold yet: give boolean-value:boolean, \
-                 or read the document with the run-time codec"
+        return Err(not_in_generated(
+            &format!("type {key}"),
+            "a boolean whose value is the text of its oneStringValue or \
+             zeroStringValue (ambiguous 22), which the generated code \
+             doesn't hold yet",
+            "boolean-value:string",
+            &format!(
+                "give {RELAXES}--resolve-open boolean-value:boolean, or read \
+                 the document with the run-time codec"
             ),
-        });
+        ));
     }
     if let Some(key) = find_type(mission, |vt| vt.bool_raw) {
-        return Err(Error {
-            message: format!(
-                "type {key}: a boolean held in an integer that can hold raw \
-                 values other than 0 and 1, which --resolve-open \
-                 unlisted-enum:accept keeps as integers (undefined 13), and \
-                 the generated code holds only true or false: give \
-                 unlisted-enum:runtime-error, which refuses such a value when \
-                 decoding, or read the document with the run-time codec, \
-                 which keeps it"
+        return Err(not_in_generated(
+            &format!("type {key}"),
+            "a boolean held in an integer that can hold raw values other \
+             than 0 and 1 (undefined 13), which the generated code holds \
+             only as true or false",
+            "unlisted-enum:accept",
+            &format!(
+                "give {RELAXES}--resolve-open unlisted-enum:runtime-error, \
+                 which refuses such a value when decoding, or read the \
+                 document with the run-time codec, which keeps it as an \
+                 integer"
             ),
-        });
+        ));
     }
     match lang {
         // Generated Rust must follow standard formatting, like all Rust

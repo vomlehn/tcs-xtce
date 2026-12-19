@@ -10,13 +10,45 @@
 //! packet that triggers MathAlgorithms.  The C++ and Python versions of
 //! this tool print identical output.
 //!
+//! It also reads each decoded packet back from its description with
+//! `FromStr`, and fails, naming the packet on standard error, unless that
+//! gives a packet with the same description.
+//!
 //! Usage: `packet_tool VECTORS`
 
 #[path = "../tests/mission/demo.rs"]
 mod demo;
 
 use std::fmt::Display;
-use tcsxtce::packet::{Alarms, Codec, Outputs, Packet, Validities};
+use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tcsxtce::packet::{Alarms, Codec, Outputs, Packet, ScanError, Validities};
+
+/// Set once a packet doesn't read back from its description.
+static UNPARSED: AtomicBool = AtomicBool::new(false);
+
+/// Reads a packet back from its description, and records a failure
+/// unless that gives a packet with the same description.
+///
+/// # Arguments
+///
+/// * `text` - The decoded packet's description.
+fn check_parse<P>(text: &str)
+where
+    P: FromStr<Err = ScanError<'static>> + Display,
+{
+    match text.parse::<P>() {
+        Ok(again) if again.to_string() == text => {}
+        Ok(again) => {
+            eprintln!("parse: {text}\n  reads back as: {again}");
+            UNPARSED.store(true, Ordering::Relaxed);
+        }
+        Err(e) => {
+            eprintln!("parse: {text}\n  {e}");
+            UNPARSED.store(true, Ordering::Relaxed);
+        }
+    }
+}
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -88,7 +120,7 @@ fn derived_text<const N: usize>(o: &Outputs<N>) -> String {
 /// # Returns
 ///
 /// The line the tool prints for the vector.
-fn run<P: Packet + Display>(
+fn run<P: Packet + Display + FromStr<Err = ScanError<'static>>>(
     data: &[u8],
     alarms: impl FnOnce(&P) -> String,
 ) -> String {
@@ -98,6 +130,7 @@ fn run<P: Packet + Display>(
         Ok(p) => p,
         Err(e) => return format!("error:{} | -", e.kind()),
     };
+    check_parse::<P>(&packet.to_string());
     let again = match codec.encode(&packet) {
         Ok(out) => hex(out),
         Err(e) => format!("error:{}", e.kind()),
@@ -345,5 +378,8 @@ fn main() {
             _ => panic!("unknown vector kind {kind}"),
         };
         println!("{out}");
+    }
+    if UNPARSED.load(Ordering::Relaxed) {
+        std::process::exit(1);
     }
 }

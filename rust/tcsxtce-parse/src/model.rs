@@ -14,6 +14,7 @@ use num_bigint::BigInt;
 
 use crate::dump::{Cx, Dict, Elem, Mut, Shared, ToTree, Tree};
 pub use crate::packet::TagUnit;
+use crate::setting::{Mention, Spelling};
 use crate::{shared_record, value_record};
 
 /// The path of SpaceSystem names to a definition, followed by its name.
@@ -208,7 +209,10 @@ pub struct Issue {
     /// Where it is, or `None` where that isn't known or it is about the
     /// mission as a whole.
     pub location: Option<Location>,
-    /// What is wrong, without where.
+    /// What is wrong, without where. Each setting it names, such as one
+    /// that would relax a refusal, is marked (see [`crate::setting`]):
+    /// [`Issue::message_as`] gives it as text, and [`Issue::settings`] as
+    /// structured values.
     pub message: String,
 }
 
@@ -288,14 +292,89 @@ impl Issue {
     }
 }
 
+impl Issue {
+    /// Gives the settings the issue names: the one that would relax a
+    /// refusal, such as `--allow-behaviour alarms`, or the one whose
+    /// reading in force led to it, as structured values, so that a caller
+    /// needs no text to act on them.
+    ///
+    /// # Returns
+    ///
+    /// Each setting named, in the order the message names them.
+    pub fn settings(&self) -> impl Iterator<Item = Mention<'_>> {
+        crate::setting::mentions(&self.message)
+    }
+
+    /// Gives what is wrong, without where, naming each setting in a
+    /// front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::Library`] for this crate's API.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn message_as(&self, spelling: Spelling) -> String {
+        crate::setting::render(&self.message, spelling)
+    }
+
+    /// Writes the issue as messages give it, `NAME: LINE:COLUMN:
+    /// MESSAGE`, with as much of the place as is known, naming each
+    /// setting in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::CommandLine`] for `--resolve-open`.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: Spelling) -> String {
+        self.write(Some(spelling))
+    }
+
+    /// Writes the issue as [`Issue::render`] does, but with each setting
+    /// still marked, for a message that holds this one:
+    /// [`crate::setting::render`] makes its text.
+    ///
+    /// # Returns
+    ///
+    /// The text, with its marks.
+    pub fn marked(&self) -> String {
+        self.write(None)
+    }
+
+    /// Writes the issue with as much of its place as is known.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms to name settings in, or
+    ///                `None` to leave them marked.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    fn write(&self, spelling: Option<Spelling>) -> String {
+        let message = match spelling {
+            Some(s) => self.message_as(s),
+            None => self.message.clone(),
+        };
+        match &self.location {
+            Some(l) => format!("{l}: {message}"),
+            None => message,
+        }
+    }
+}
+
 impl std::fmt::Display for Issue {
     /// Writes the issue as messages give it: `NAME: LINE:COLUMN: MESSAGE`,
-    /// with as much of the place as is known.
+    /// with as much of the place as is known, and each setting named in
+    /// this crate's terms ([`Spelling::Library`]).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.location {
-            Some(l) => write!(f, "{l}: {}", self.message),
-            None => f.write_str(&self.message),
-        }
+        f.write_str(&self.render(Spelling::Library))
     }
 }
 
@@ -313,7 +392,8 @@ pub struct Reason {
     heading: Option<String>,
     /// The issues, in the order found; one, for one alone.
     issues: Vec<Issue>,
-    /// What it says, as [`Reason::render`] writes it.
+    /// What it says, as [`Reason::render`] writes it in this crate's
+    /// terms.
     text: String,
 }
 
@@ -362,28 +442,72 @@ impl Reason {
             issues,
             text: String::new(),
         };
-        r.render();
+        r.refresh();
         r
     }
 
-    /// Writes what the reason says from its heading and issues.
-    fn render(&mut self) {
-        self.text = match &self.heading {
-            None => self
-                .issues
-                .iter()
-                .map(Issue::to_string)
-                .collect::<Vec<_>>()
-                .join("\n"),
+    /// Writes what the reason says from its heading and issues, naming
+    /// settings in this crate's terms.
+    fn refresh(&mut self) {
+        self.text = self.render(Spelling::Library);
+    }
+
+    /// Writes what the reason says, each issue on a line of its own under
+    /// any heading, naming each setting in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::CommandLine`] for `--resolve-open`.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: Spelling) -> String {
+        self.write(Some(spelling))
+    }
+
+    /// Writes what the reason says, as [`Reason::render`] does, but
+    /// with each setting still marked, for a message that holds this one:
+    /// [`crate::setting::render`] makes its text.
+    ///
+    /// # Returns
+    ///
+    /// The text, with its marks.
+    pub fn marked(&self) -> String {
+        self.write(None)
+    }
+
+    /// Writes what the reason says, each issue on a line of its own under
+    /// any heading.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms to name settings in, or
+    ///                `None` to leave them marked.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    fn write(&self, spelling: Option<Spelling>) -> String {
+        let issue = |i: &Issue| i.write(spelling);
+        let words = |t: &str| match spelling {
+            Some(s) => crate::setting::render(t, s),
+            None => t.to_string(),
+        };
+        match &self.heading {
+            None => {
+                self.issues.iter().map(issue).collect::<Vec<_>>().join("\n")
+            }
             Some(h) => {
-                let mut t = h.clone();
+                let mut t = words(h);
                 for i in &self.issues {
                     t.push_str("\n  ");
-                    t.push_str(&i.to_string());
+                    t.push_str(&issue(i));
                 }
                 t
             }
-        };
+        }
     }
 
     /// Gives what it says.
@@ -441,7 +565,7 @@ impl Reason {
             .into_iter()
             .map(|i| i.located(location.clone()))
             .collect();
-        self.render();
+        self.refresh();
         self
     }
 
@@ -457,7 +581,7 @@ impl Reason {
     pub fn prefixed(mut self, text: &str) -> Reason {
         self.issues =
             self.issues.into_iter().map(|i| i.prefixed(text)).collect();
-        self.render();
+        self.refresh();
         self
     }
 }
@@ -508,6 +632,30 @@ impl Error {
     /// Its message.
     pub fn message(&self) -> &str {
         self.reason().as_str()
+    }
+
+    /// Gives what the error says, naming each setting in a front end's
+    /// terms, as [`Reason::render`] writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn render(&self, spelling: Spelling) -> String {
+        self.reason().render(spelling)
+    }
+
+    /// Gives what the error says with each setting still marked, as
+    /// [`Reason::marked`] does, for a message that holds this one.
+    ///
+    /// # Returns
+    ///
+    /// The text, with its marks.
+    pub fn marked(&self) -> String {
+        self.reason().marked()
     }
 
     /// Gives what the error says, with where each issue is.
@@ -1115,8 +1263,10 @@ pub struct StringEnc {
     /// (`--resolve-open string-fixed-padding:keep-padding`).
     pub must_fill: bool,
     /// Whether a terminator always follows the characters, even where
-    /// they fill the size given, which counts them alone
-    /// (`--resolve-open string-size-includes:counted-apart`).
+    /// they fill the size given: one that counts them alone
+    /// (`--resolve-open string-size-includes:counted-apart`), or one a
+    /// DynamicValue or DiscreteLookupList gives, which must hold the
+    /// terminator (`--resolve-open missing-terminator:runtime-error`).
     pub always_terminated: bool,
 }
 value_record!(
@@ -1943,7 +2093,9 @@ impl Polynomial {
 /// A spline calibrator.
 #[derive(Debug, Clone)]
 pub struct Spline {
-    /// Its points, each (raw, calibrated), sorted by raw.
+    /// Its points, each (raw, calibrated), sorted by raw; under
+    /// `--resolve-open spline-point-order:step` two may share a raw
+    /// value, the later applying from that value on.
     pub points: Vec<(f64, f64)>,
     /// The order of every segment, when `orders` is empty.
     pub order: i64,
@@ -1972,10 +2124,14 @@ impl Spline {
     ///
     /// # Returns
     ///
-    /// True when it is linear throughout (order 1, no per-segment orders)
-    /// and its calibrated values strictly increase or strictly decrease.
+    /// True when it is linear throughout (order 1, no per-segment orders),
+    /// its raw values strictly increase, so that it has no step, and its
+    /// calibrated values strictly increase or strictly decrease.
     pub fn invertible(&self) -> bool {
         if self.order != 1 || !self.orders.is_empty() {
+            return false;
+        }
+        if self.points.windows(2).any(|p| p[0].0 >= p[1].0) {
             return false;
         }
         let mut w = self.points.windows(2);
@@ -2209,6 +2365,20 @@ pub struct EnumLabel {
     pub max_value: i64,
 }
 value_record!(EnumLabel, "EnumLabel", [label, ident, value, max_value]);
+
+impl tcsxtce::scan::LabelEntry for EnumLabel {
+    fn lo(&self) -> i64 {
+        self.value
+    }
+
+    fn hi(&self) -> i64 {
+        self.max_value
+    }
+
+    fn name(&self) -> &[u8] {
+        self.label.as_bytes()
+    }
+}
 
 /// The engineering type of a parameter or argument, with its encoding.
 #[derive(Debug, Clone)]
@@ -2867,11 +3037,26 @@ pub struct AlarmSite {
     pub room: i64,
     /// Its alarm, bound to the packet's values.
     pub alarm: Alarm,
+    /// Whether a value whose ValidityCondition doesn't hold has no level
+    /// and isn't counted or recorded by the monitor, as under
+    /// `--resolve-open validity-effect:no-alarm`; under
+    /// `validity-effect:mark-only` its level is given as for any value.
+    pub mute_invalid: bool,
 }
 value_record!(
     AlarmSite,
     "AlarmSite",
-    [name, local, steps, pattern, xtce, rank, room, alarm]
+    [
+        name,
+        local,
+        steps,
+        pattern,
+        xtce,
+        rank,
+        room,
+        alarm,
+        mute_invalid
+    ]
 );
 
 impl AlarmSite {
@@ -3627,6 +3812,13 @@ pub struct Cond {
     pub choice: Choice,
     /// What it stands for, for an error about a value it leaves out.
     pub alt: Alt,
+    /// Whether its criteria compare an argument whose entry comes after
+    /// it in the command, as `--resolve-open
+    /// forward-condition:given-value` reads them (contradictory 79):
+    /// encoding tests the value the program gives, and decoding, which
+    /// hasn't read that value yet, fails with Undecodable. Not part of
+    /// the canonical text.
+    pub forward: bool,
 }
 value_record!(Cond, "Cond", [criteria, items, group, choice, alt]);
 
@@ -4024,7 +4216,10 @@ impl ToTree for OutForm {
 pub struct Algorithm {
     /// Its output parameter's qualified name.
     pub key: String,
-    /// Its output's name.
+    /// The identifier generated code gives its output: the parameter's
+    /// name in snake case, kept clear of reserved words and of the
+    /// packet's other outputs. Never reported as the output's name, which
+    /// [`Algorithm::output_name`] gives.
     pub name: String,
     /// A MathAlgorithm's expression, bound to the packet's values.
     pub expr: Option<Expr>,
@@ -4047,6 +4242,19 @@ value_record!(
     "Algorithm",
     [key, name, expr, hook, inputs, index, form, cal]
 );
+
+impl Algorithm {
+    /// Gives its output parameter's name, as the document gives it: the
+    /// last step of `key`, the name the run-time codec reports the output
+    /// by, as it reports alarms and validity by their fields' XTCE names.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn output_name(&self) -> &str {
+        self.key.rsplit('/').next().unwrap_or(&self.key)
+    }
+}
 
 // --- commanding data ------------------------------------------------------
 
@@ -4138,15 +4346,65 @@ pub enum AlgorithmInput {
     },
 }
 
+/// A length of time an XTCE document gives as an `xs:duration`, such as
+/// a CheckWindow's times, a transmission constraint's timeOut or an
+/// alarm suspension's suspenseTime: its parts, as written, read exactly.
+///
+/// Its years, months and days are kept apart, as XTCE leaves how long
+/// each is to the system (incomplete 4); [`Duration::fixed_nanoseconds`]
+/// gives its length only where it has none of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Duration {
+    /// The duration as written.
+    pub text: String,
+    /// Whether it is negative: written with a leading `-`.
+    pub negative: bool,
+    /// Its years, 0 when not given.
+    pub years: u64,
+    /// Its months, 0 when not given.
+    pub months: u64,
+    /// Its days, 0 when not given.
+    pub days: u64,
+    /// Its hours, 0 when not given.
+    pub hours: u64,
+    /// Its minutes, 0 when not given.
+    pub minutes: u64,
+    /// Its whole seconds, 0 when not given.
+    pub seconds: u64,
+    /// The fraction of its seconds, in nanoseconds, below 1,000,000,000.
+    pub nanoseconds: u32,
+}
+
+impl Duration {
+    /// Gives the duration's length in nanoseconds, where it is fixed: it
+    /// has no years, months or days, whose length XTCE leaves open.
+    ///
+    /// # Returns
+    ///
+    /// Its length, negative for a negative duration, or `None` where it
+    /// has years, months or days. Its hours, minutes and seconds come to
+    /// less than 2^63 seconds, which reading it checks.
+    pub fn fixed_nanoseconds(&self) -> Option<i128> {
+        if self.years != 0 || self.months != 0 || self.days != 0 {
+            return None;
+        }
+        let secs = i128::from(self.hours) * 3600
+            + i128::from(self.minutes) * 60
+            + i128::from(self.seconds);
+        let ns = secs * 1_000_000_000 + i128::from(self.nanoseconds);
+        Some(if self.negative { -ns } else { ns })
+    }
+}
+
 /// When a verifier checks its condition.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Window {
-    /// A CheckWindow: durations as written (xs:duration), checked.
+    /// A CheckWindow: its times, read from their `xs:duration`s.
     Times {
         /// When checking starts, if given.
-        start: Option<String>,
+        start: Option<Duration>,
         /// When checking stops.
-        stop: String,
+        stop: Duration,
         /// What the times count from: `commandRelease` or
         /// `timeLastVerifierPassed`.
         relative_to: String,
@@ -4235,8 +4493,8 @@ pub struct Constraint {
     /// Its ArgumentRestrictionList: (argument, value) pairs, the values
     /// as written; empty when it applies whatever the arguments.
     pub arguments: Vec<(String, String)>,
-    /// Its timeOut, an `xs:duration` as written, if given.
-    pub time_out: Option<String>,
+    /// Its timeOut, read from its `xs:duration`, if given.
+    pub time_out: Option<Duration>,
     /// Whether it may be suspended.
     pub suspendable: bool,
 }
@@ -4304,8 +4562,8 @@ pub struct AlarmSuspension {
     pub by: String,
     /// The parameter.
     pub parameter: ParamRef,
-    /// Its suspenseTime, an `xs:duration` as written.
-    pub time: String,
+    /// Its suspenseTime, read from its `xs:duration`.
+    pub time: Duration,
     /// Its verifierToTriggerOn, as the schema names it (`release` when
     /// not given).
     pub trigger_on: String,
@@ -4363,7 +4621,8 @@ pub struct Node {
     pub next_container: Option<String>,
     /// The most bytes it takes.
     pub max_bytes: i64,
-    /// Why it can't be compiled, if it can't.
+    /// Why it can't be compiled, if it can't, with each setting it names
+    /// marked, as an [`Issue`]'s message holds it.
     pub error: Option<String>,
     /// Each value with an alarm, in the order their entries are given.
     pub alarms: Vec<AlarmSite>,
@@ -5400,9 +5659,14 @@ pub struct Mission {
     pub kinds: Vec<Shared<Kind>>,
     /// The roots of the trees behind `kinds`.
     pub roots: Vec<Shared<Node>>,
-    /// What was left out, and why.
+    /// What was left out, and why, each setting it names marked as
+    /// [`crate::setting`] describes: [`crate::setting::render`] gives
+    /// the text a front end shows.
     pub skipped: Vec<String>,
     /// What the documents allow that generated code can only guess at.
+    /// A setting a warning names, such as `--leap-seconds`, is marked, as
+    /// an [`Issue`]'s message holds it: [`crate::setting::render`] names
+    /// it in a front end's terms.
     pub warnings: Vec<String>,
     /// The values whose alarms depend on earlier samples.
     pub monitored: Vec<Watched>,

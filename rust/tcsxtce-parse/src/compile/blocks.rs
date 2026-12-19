@@ -352,7 +352,7 @@ impl<'a> Compiler<'a> {
             "reject" => rejected("block-step-values", here, &what),
             "step-only" => invalid(format!(
                 "{here}: it leaves the argument {} of the meta-command {} \
-                 to {from}, but under --resolve-open \
+                 to {from}, but under \x02--resolve-open \
                  block-step-values:step-only each step gives every \
                  argument its value: give {} a value in the step's \
                  ArgumentAssignmentList, or give \
