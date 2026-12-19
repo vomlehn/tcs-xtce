@@ -3778,7 +3778,7 @@ Error detection
      with ``reflectRemainder`` the remainder is reflected before the final
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
      ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections), once
-     ``--resolve-open remainder-reflect`` says so: see `ambiguous 25`_.
+     ``--resolve-open remainder-reflect`` says so: see `ambiguous 31`_.
      ``direction="leastSignificantBitFirst"`` reflects the data too (both
      together cancel, unless ``--resolve-open crc-direction`` says
      otherwise: see `undefined 51`_).
@@ -8130,10 +8130,10 @@ Containers and streams
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
 
-25. .. _reading-ambiguous-25:
+31. .. _reading-ambiguous-31:
 
     **What** ``reflectRemainder`` **does to a CRC's remainder**
-    (`ambiguous 25`_). By default tcs-xtce refuses a CRC of 2 bits or
+    (`ambiguous 31`_). By default tcs-xtce refuses a CRC of 2 bits or
     more with ``reflectRemainder="true"`` as unsupported
     (``--resolve-open remainder-reflect:reject``); on a 1-bit CRC every
     reading leaves the remainder as it is. ``remainder-reflect:bit-reflect``
@@ -9611,7 +9611,7 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
-.. _ambiguous 25: xtce-issues.html#ambiguous-25
+.. _ambiguous 31: xtce-issues.html#ambiguous-31
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11350,7 +11350,7 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A CRC of 2 bits or more with ``reflectRemainder="true"`` is refused
        as unsupported, as reversing its remainder's bits and swapping its
-       bytes give different checksums (`ambiguous 25`_).
+       bytes give different checksums (`ambiguous 31`_).
    * -
      - ``bit-reflect``
      - The remainder's bits are reversed before the final XOR, as in the

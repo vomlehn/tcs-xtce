@@ -713,10 +713,10 @@ number leads to the issue itself.
      - Which container a packet is when its base isn't abstract
      - Containers and streams
      - `reading <tcs-xtce.html#reading-ambiguous-24>`__
-   * - `25 <ambiguous 25_>`__
+   * - `31 <ambiguous 31_>`__
      - What ``reflectRemainder`` does to a CRC's remainder
      - Containers and streams
-     - `reading <tcs-xtce.html#reading-ambiguous-25>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-31>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -5995,9 +5995,9 @@ Locations:
 tcs-xtce's reading: `ambiguous 24 in the manual
 <tcs-xtce.html#reading-ambiguous-24>`__.
 
-.. _ambiguous 25:
+.. _ambiguous 31:
 
-Ambiguous 25: What ``reflectRemainder`` does to a CRC's remainder
+Ambiguous 31: What ``reflectRemainder`` does to a CRC's remainder
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 In XTCE 1.3, ``CRCType``'s annotation says ``reflectRemainder`` reverses
@@ -6028,8 +6028,8 @@ Locations:
 * 660.1-G-2: not addressed.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 25 in the manual
-<tcs-xtce.html#reading-ambiguous-25>`__.
+tcs-xtce's reading: `ambiguous 31 in the manual
+<tcs-xtce.html#reading-ambiguous-31>`__.
 
 Commands
 --------

@@ -1,4 +1,4 @@
-//! Tests of `--resolve-open remainder-reflect` (ambiguous 25), what a
+//! Tests of `--resolve-open remainder-reflect` (ambiguous 31), what a
 //! CRC's `reflectRemainder="true"` does to its remainder, on
 //! `tests/mission/remainder-reflect.xtce`: `bit-reflect`, which reverses
 //! its bits, `byte-swap`, which swaps its bytes, and `reject`, which
@@ -81,7 +81,7 @@ fn reject_refuses_every_crc_of_2_bits_or_more() {
     for c in ["Crc32", "Crc16", "Crc24", "Crc8"] {
         assert!(got.contains(&format!("/Rem/{c}")), "{c}: {got}");
     }
-    assert!(got.contains("ambiguous 25"), "{got}");
+    assert!(got.contains("ambiguous 31"), "{got}");
     assert!(
         got.contains("other resolutions, bit-reflect, byte-swap"),
         "{got}"

@@ -736,7 +736,7 @@ pub const ISSUES: [Issue; 183] = [
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),
     // What a CRC's reflectRemainder="true" does to its remainder
-    // (ambiguous 25): refused on a CRC of 2 bits or more, where the
+    // (ambiguous 31): refused on a CRC of 2 bits or more, where the
     // readings differ; its bits reversed, as tcs-xtce 0 read it; or its
     // bytes swapped, refused on a CRC that isn't whole bytes.
     was(

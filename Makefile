@@ -248,7 +248,7 @@ SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
              rust/tests/mission/check_span_to_field.rs \
              cpp/tests/mission/check_span.h $(SPAN_TO)
 # A mission of CRCs with reflectRemainder="true", for the readings of what
-# it does to the remainder (ambiguous 25). Its Rust is generated with
+# it does to the remainder (ambiguous 31). Its Rust is generated with
 # --resolve-open remainder-reflect:bit-reflect and
 # remainder-reflect:byte-swap, and its C with byte-swap, for
 # rust/tests/remainder_reflect.rs and cpp/tests/remainder_reflect_test.c;

@@ -1016,7 +1016,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Says what a CRC's `reflectRemainder` does to its remainder, by
-    /// `--resolve-open remainder-reflect` (ambiguous 25): XTCE 1.3 calls
+    /// `--resolve-open remainder-reflect` (ambiguous 31): XTCE 1.3 calls
     /// it both reversing the bits of the result and the endianness of the
     /// output, which differ on every CRC of 2 bits or more.
     ///
@@ -1064,7 +1064,7 @@ impl<'a> Compiler<'a> {
                     "a {width}-bit CRC with reflectRemainder=\"true\" has \
                      its remainder's bits reversed, or its bytes swapped, \
                      which give different checksums, by the readings of \
-                     ambiguous 25"
+                     ambiguous 31"
                 ),
             ),
         }
