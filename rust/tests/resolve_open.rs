@@ -4172,11 +4172,11 @@ fn rounding() {
 for f in (2.5, -2.5):
     print(sat.P(c=3, f=f).to_bytes().hex())
 "#;
-    // A negative calibrated value of an unsigned type, raw f9, -3.5: 0 as
-    // Yamcs makes it, or out of range.
+    // A calibrated value of an unsigned type that rounds below 0, raw f9,
+    // -3.5: out of range under every reading, half up too, never 0.
     let unsigned = "print(attempt(lambda: sat.P.decode(bytes([0xF9, 0])).c))\n";
     for (flags, want, negative) in [
-        ("", ["3", "-2", "0", "0602", "06fe"], "0"),
+        ("", ["3", "-2", "0", "0602", "06fe"], "error OutOfRange"),
         (
             "calibrated-rounding:half-away",
             ["3", "-3", "-1", "0603", "06fd"],
@@ -4204,8 +4204,8 @@ for f in (2.5, -2.5):
 
 #[test]
 fn python_refuses_a_value_its_type_does_not_hold() {
-    // C is unsigned: -1 would be raw fe, which decodes to 0 half up, or is
-    // refused, never -1. Its smallest and largest values are written.
+    // C is unsigned: -1 would be raw fe, which decodes to -1, out of
+    // range, under every reading. Its smallest and largest values are written.
     let script = r#"for c in (-1, 0, 255, 256):
     print(attempt(lambda: sat.P(c=c, f=0).to_bytes().hex()))
 "#;
