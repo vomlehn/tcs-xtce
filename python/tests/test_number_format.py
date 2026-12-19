@@ -128,6 +128,42 @@ class RuntimeTest(unittest.TestCase):
             f.format(10)
         self.assertIn("all-digits", str(e.exception))
 
+    def test_changed_readings(self):
+        """Single precision's digits, zeros grouped, grouping before an
+        exponent, NaN without affixes, and a positive value's affixes
+        under two's complement."""
+        on = {"symbols": "period-comma-lower", "exponent": "e-notation",
+              "unbounded": "shortest", "zero": "by-sign"}
+        single = 0.10000000149011612
+        for f, x, want in (
+                (NumberFormat(float_bits=32, **on), single, "0.1"),
+                (NumberFormat(**on), single, "0.10000000149011612"),
+                (NumberFormat(float_bits=32, **on), 0.1, "0.1"),
+                (NumberFormat(minimum_integer_digits=5,
+                              show_thousands_grouping=True, **on), 42,
+                 "00,042"),
+                (NumberFormat(notation="scientific", minimum_integer_digits=4,
+                              show_thousands_grouping=True, **on), 12345678,
+                 "1,234.5678E4"),
+                (NumberFormat(positive_prefix="+", negative_prefix="(",
+                              negative_suffix=")", **on), math.nan, "NaN"),
+                (NumberFormat(number_base="Hexadecimal",
+                              negative="twos-complement", size_in_bits=8,
+                              positive_prefix="+", negative_prefix="",
+                              twos_affixes="digits-only", **on), 5, "+5")):
+            self.assertEqual(f.format(x), want)
+        for f, x, setting in (
+                (NumberFormat(float_bits=32, symbols="period-comma-lower"),
+                 single, "number-format-unbounded"),
+                (NumberFormat(number_base="Hexadecimal",
+                              negative="twos-complement", size_in_bits=8,
+                              positive_prefix="+", negative_prefix="",
+                              symbols="period-comma-lower"), 5,
+                 "number-format-twos-affixes")):
+            with self.assertRaises(PacketError) as e:
+                f.format(x)
+            self.assertIn(setting, str(e.exception))
+
     def test_bad_names(self):
         """A name of no value is refused, listing the names."""
         with self.assertRaises(ValueError) as e:
@@ -160,6 +196,14 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.format(ty(top, "/Nf/Sci"), 12300.0), "1.23E4")
         self.assertEqual(m.format(ty(top, "/Nf/Twos"), -1), "ff")
         self.assertEqual(m.format(ty(top, "/Nf/Frac"), 0.5), ".5")
+        self.assertEqual(m.format(ty(top, "/Nf/Single"), 0.10000000149011612),
+                         "0.1")
+        self.assertEqual(m.format(ty(top, "/Nf/Padded"), 42), "00,042")
+        self.assertEqual(m.format(ty(top, "/Nf/SciGroup"), 12345678.0),
+                         "1,234.5678E4")
+        self.assertEqual(m.format(ty(top, "/Nf/Framed"), math.nan), "NaN")
+        self.assertEqual(m.format(ty(top, "/Nf/TwosPlus"), 5), "+5")
+        self.assertEqual(m.format(ty(top, "/Nf/HexPlus"), 5), "+5")
 
     def test_refusals(self):
         """No ToString, a value that isn't a number, and too many digits."""

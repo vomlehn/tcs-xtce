@@ -2417,6 +2417,10 @@ pub struct NumberFormat {
     /// number-format-twos-size:type-size` the type's own `sizeInBits`;
     /// 0 where it has none.
     pub size_in_bits: u32,
+    /// The size of the float a value of the type is, whose shortest
+    /// digits `number-format-unbounded:shortest` shows: 32 for a single
+    /// precision value, 64 otherwise.
+    pub float_bits: u32,
 }
 
 impl NumberFormat {
@@ -2448,6 +2452,7 @@ impl NumberFormat {
             no_integer: self.no_integer,
             twos_affixes: self.twos_affixes,
             size_in_bits: self.size_in_bits,
+            float_bits: self.float_bits,
         }
     }
 }

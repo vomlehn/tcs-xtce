@@ -165,7 +165,38 @@ int main(void)
 	CHECK(nf_SHORT_FORMAT.overflow == XTCE_PK_FORMAT_VALUE_ERROR);
 	CHECK(nf_CAL_HEX_FORMAT.size_in_bits == 16);
 
+	CHECK(show_float(&nf_SINGLE_FORMAT, (double)0.1f) == 0
+	      && strcmp(text, "0.1") == 0);
+	CHECK(nf_SINGLE_FORMAT.float_bits == 32
+	      && nf_EXACT_FORMAT.float_bits == 64);
+	CHECK(xtce_pk_format_uint(&nf_PADDED_FORMAT, 42, "P", &err, text,
+				  sizeof text, &len) == 0
+	      && strcmp(text, "00,042") == 0);
+	CHECK(show_float(&nf_SCI_GROUP_FORMAT, 12345678.0) == 0
+	      && strcmp(text, "1,234.5678E4") == 0);
+	CHECK(show_float(&nf_FRAMED_FORMAT, NAN) == 0
+	      && strcmp(text, "NaN") == 0);
+	CHECK(show_float(&nf_FRAMED_FORMAT, -INFINITY) == 0
+	      && strcmp(text, "-INF") == 0);
+	CHECK(show_int(&nf_TWOS_PLUS_FORMAT, 5) == 0
+	      && strcmp(text, "+5") == 0);
+	CHECK(show_int(&nf_TWOS_PLUS_FORMAT, -1) == 0
+	      && strcmp(text, "ff") == 0);
+	CHECK(show_int(&nf_HEX_PLUS_FORMAT, 5) == 0
+	      && strcmp(text, "+5") == 0);
+	CHECK(nf_HEX_PLUS_FORMAT.negative == XTCE_PK_FORMAT_REJECT);
+
 	/* Each of them refuses what relies on it under reject. */
+	f = nf_SINGLE_FORMAT;
+	f.unbounded = XTCE_PK_FORMAT_REJECT;
+	CHECK(show_float(&f, (double)0.1f) == XTCE_PK_UNFORMATTABLE);
+	f = nf_PADDED_FORMAT;
+	f.symbols = XTCE_PK_FORMAT_REJECT;
+	CHECK(xtce_pk_format_uint(&f, 42, "P", &err, text, sizeof text,
+				  &len) == XTCE_PK_UNFORMATTABLE);
+	f = nf_TWOS_PLUS_FORMAT;
+	f.twos_affixes = XTCE_PK_FORMAT_REJECT;
+	CHECK(show_int(&f, 5) == XTCE_PK_UNFORMATTABLE);
 	f = nf_BIG_FORMAT;
 	f.symbols = XTCE_PK_FORMAT_REJECT;
 	CHECK(xtce_pk_format_uint(&f, 1234567, "B", &err, text, sizeof text,

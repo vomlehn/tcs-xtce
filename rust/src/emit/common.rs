@@ -3599,7 +3599,7 @@ pub enum FormatValue<'a> {
 /// Each field's name and value.
 pub fn format_fields(
     f: &tcsxtce_parse::model::NumberFormat,
-) -> [(&'static str, FormatValue<'_>); 21] {
+) -> [(&'static str, FormatValue<'_>); 22] {
     use FormatValue as V;
     /// Gives a value of one of the runtime's enumerations.
     macro_rules! named {
@@ -3670,6 +3670,7 @@ pub fn format_fields(
             named!("TwosAffixes", "XTCE_PK_FORMAT_", f.twos_affixes),
         ),
         ("size_in_bits", V::Bits(f.size_in_bits)),
+        ("float_bits", V::Bits(f.float_bits)),
     ]
 }
 

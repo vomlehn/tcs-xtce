@@ -346,6 +346,16 @@ fn each_setting_refuses_by_default_what_relies_on_it() {
             "prefix or suffix",
         ),
         (
+            int_type(
+                true,
+                r#"numberBase="Hexadecimal" negativePrefix=""
+                   positivePrefix="+""#,
+            ),
+            "number-format-twos-affixes",
+            "digits-only",
+            "prefix or suffix",
+        ),
+        (
             CAL_HEX.to_string(),
             "number-format-twos-size",
             "type-size",
@@ -364,6 +374,15 @@ fn each_setting_refuses_by_default_what_relies_on_it() {
         &with_type(&int_type(false, r#"maximumIntegerDigits="3""#)),
         "number-format-overflow:reject",
     );
+    // An unsigned type shows no two's complement, so its positive prefix
+    // needs no reading.
+    accepted(
+        &with_type(&int_type(
+            false,
+            r#"numberBase="Hexadecimal" positivePrefix="+""#,
+        )),
+        but("number-format-twos-affixes", "reject"),
+    );
     // Nor are three grouped.
     accepted(
         &with_type(&int_type(false, r#"showThousandsGrouping="true""#)),
@@ -378,6 +397,23 @@ fn each_setting_refuses_by_default_what_relies_on_it() {
         &with_type(whole),
         "number-format-unbounded:reject,calibrated-rounding:half-even",
     );
+}
+
+#[test]
+fn a_twos_complement_needs_a_written_size() {
+    // Under type-size a calibrated type without a sizeInBits of its own
+    // gives no size, and isn't given its schema default: refused, naming
+    // the type.
+    let unsized_ = CAL_HEX.replace(r#"sizeInBits="16">"#, ">");
+    let got = refused(&with_type(&unsized_), READINGS);
+    assert!(got.contains("give the type a sizeInBits"), "{got}");
+    assert!(got.contains("/D/T"), "{got}");
+    let float = r#"<FloatParameterType name="T">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+        <ToString><NumberFormat numberBase="Hexadecimal"/></ToString>
+      </FloatParameterType>"#;
+    let got = refused(&with_type(float), READINGS);
+    assert!(got.contains("give the type a sizeInBits"), "{got}");
 }
 
 #[test]
@@ -563,6 +599,15 @@ fn the_run_time_codec_shows_each_reading() {
         ("Frac", Datum::Float(-0.0), "-0"),
         ("Volts", Datum::Float(-0.25), "-0"),
         ("Volts", Datum::Float(f64::INFINITY), "INF"),
+        ("Single", Datum::Float(f64::from(0.1f32)), "0.1"),
+        ("Padded", Datum::UInt(42), "00,042"),
+        ("SciGroup", Datum::Float(12345678.0), "1,234.5678E4"),
+        ("Framed", Datum::Float(f64::NAN), "NaN"),
+        ("Framed", Datum::Float(f64::NEG_INFINITY), "-INF"),
+        ("Framed", Datum::Float(-2.5), "(2.5)"),
+        ("TwosPlus", Datum::Int(5), "+5"),
+        ("TwosPlus", Datum::Int(-1), "ff"),
+        ("HexPlus", Datum::UInt(5), "+5"),
     ] {
         let got = shown(&m, &format!("/Nf/{ty}"), value);
         assert_eq!(got, want, "{ty}");
@@ -662,6 +707,42 @@ fn the_generated_rust_shows_values() {
     assert_eq!(show(r, &out), ".5");
     assert_eq!(nf::CAL_HEX_FORMAT.size_in_bits, 16);
     assert_eq!(nf::SHORT_FORMAT.overflow, pk::IntegerOverflow::ValueError);
+    let r = pk::format_float(&nf::SINGLE_FORMAT, 0.1f32.into(), "S", &mut out);
+    assert_eq!(show(r, &out), "0.1");
+    assert_eq!(nf::SINGLE_FORMAT.float_bits, 32);
+    assert_eq!(nf::EXACT_FORMAT.float_bits, 64);
+    let r = pk::format_uint(&nf::PADDED_FORMAT, 42, "P", &mut out);
+    assert_eq!(show(r, &out), "00,042");
+    let r = pk::format_float(&nf::SCI_GROUP_FORMAT, 12345678.0, "S", &mut out);
+    assert_eq!(show(r, &out), "1,234.5678E4");
+    let r = pk::format_float(&nf::FRAMED_FORMAT, f64::NAN, "F", &mut out);
+    assert_eq!(show(r, &out), "NaN");
+    let r = pk::format_int(&nf::TWOS_PLUS_FORMAT, 5, "T", &mut out);
+    assert_eq!(show(r, &out), "+5");
+    let r = pk::format_int(&nf::TWOS_PLUS_FORMAT, -1, "T", &mut out);
+    assert_eq!(show(r, &out), "ff");
+    let r = pk::format_uint(&nf::HEX_PLUS_FORMAT, 5, "H", &mut out);
+    assert_eq!(show(r, &out), "+5");
+    assert_eq!(nf::HEX_PLUS_FORMAT.negative, pk::NegativeBase::Reject);
+    // Each refuses under its setting's reject.
+    let strict = pk::NumberFormat {
+        twos_affixes: pk::TwosAffixes::Reject,
+        ..nf::TWOS_PLUS_FORMAT
+    };
+    let r = pk::format_int(&strict, 5, "T", &mut out);
+    assert_eq!(show(r, &out), "error Unformattable");
+    let strict = pk::NumberFormat {
+        symbols: pk::Symbols::Reject,
+        ..nf::PADDED_FORMAT
+    };
+    let r = pk::format_uint(&strict, 42, "P", &mut out);
+    assert_eq!(show(r, &out), "error Unformattable");
+    let strict = pk::NumberFormat {
+        unbounded: pk::UnboundedFraction::Reject,
+        ..nf::SINGLE_FORMAT
+    };
+    let r = pk::format_float(&strict, 0.1f32.into(), "S", &mut out);
+    assert_eq!(show(r, &out), "error Unformattable");
 }
 
 #[test]
@@ -693,6 +774,13 @@ print(sat.CAL_HEX_FORMAT.format(-1))
 print(sat.ZEROED_FORMAT.format(0))
 print(attempt(lambda: sat.SHORT_FORMAT.format(123)))
 print(sat.FRAC_FORMAT.format(0.5))
+print(sat.SINGLE_FORMAT.format(0.10000000149011612))
+print(sat.PADDED_FORMAT.format(42))
+print(sat.SCI_GROUP_FORMAT.format(12345678.0))
+print(sat.FRAMED_FORMAT.format(float("nan")))
+print(sat.TWOS_PLUS_FORMAT.format(5))
+print(sat.TWOS_PLUS_FORMAT.format(-1))
+print(sat.HEX_PLUS_FORMAT.format(5))
 "#;
     let m = compile_with(&[&doc()], &Options::current(READINGS));
     let code = python::emit(&m, "number-format.xtce").unwrap();
@@ -720,6 +808,13 @@ print(sat.FRAC_FORMAT.format(0.5))
         "+0",
         "error Unformattable",
         ".5",
+        "0.1",
+        "00,042",
+        "1,234.5678E4",
+        "NaN",
+        "+5",
+        "ff",
+        "+5",
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), want);
 }

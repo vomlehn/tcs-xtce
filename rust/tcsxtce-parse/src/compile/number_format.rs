@@ -202,6 +202,8 @@ impl Compiler<'_> {
         let Some(n) = t.number_format() else {
             return Ok(None);
         };
+        let domain = Domain::of(vt);
+        let type_size = self.resolve.is("number-format-twos-size", "type-size");
         let f = NumberFormat {
             number_base: match n.number_base.unwrap_or_default() {
                 x::RadixType::Decimal => Radix::Decimal,
@@ -253,11 +255,19 @@ impl Compiler<'_> {
                 "number-format-rounding",
                 FractionRounding::from_name,
             ),
-            negative: reading(
-                &self.resolve,
-                "number-format-negative",
-                NegativeBase::from_name,
-            ),
+            // A type none of whose values is negative shows none, so that
+            // the reading of how to show one doesn't apply to it: a
+            // positive value then keeps its prefix and suffix, as no
+            // two's complement shows beside it.
+            negative: if domain.negative() {
+                reading(
+                    &self.resolve,
+                    "number-format-negative",
+                    NegativeBase::from_name,
+                )
+            } else {
+                NegativeBase::Reject
+            },
             symbols: reading(
                 &self.resolve,
                 "number-format-symbols",
@@ -295,23 +305,21 @@ impl Compiler<'_> {
             ),
             size_in_bits: match (&vt.enc, &vt.calibrator) {
                 (Encoding::Int(e), None) if vt.kind == "int" => e.bits as u32,
-                // The type's own sizeInBits, its schema default 32 where
-                // it isn't written.
-                _ if self
-                    .resolve
-                    .is("number-format-twos-size", "type-size") =>
-                {
+                // The type's own sizeInBits where it is written; none
+                // where it isn't, as its schema default isn't assumed.
+                _ if type_size => {
                     let size = if vt.kind == "int" {
                         t.int_size().0
                     } else {
                         t.float_size()
                     };
-                    size.and_then(|s| u32::try_from(s).ok()).unwrap_or(32)
+                    size.and_then(|s| u32::try_from(s).ok()).unwrap_or(0)
                 }
                 _ => 0,
             },
+            float_bits: float_bits(&self.resolve, vt),
         };
-        check(&f, &Domain::of(vt), where_)?;
+        check(&f, &domain, type_size, where_)?;
         Ok(Some(f))
     }
 }
@@ -322,14 +330,22 @@ impl Compiler<'_> {
 ///
 /// # Arguments
 ///
-/// * `f`      - The format.
-/// * `d`      - The values of its type.
-/// * `where_` - What the type is, for messages.
+/// * `f`         - The format.
+/// * `d`         - The values of its type.
+/// * `type_size` - Whether `number-format-twos-size:type-size` is in
+///                 force, which takes a two's complement at the type's
+///                 own sizeInBits.
+/// * `where_`    - What the type is, for messages.
 ///
 /// # Errors
 ///
 /// As [`Compiler::number_format`].
-fn check(f: &NumberFormat, d: &Domain, where_: &str) -> Result<()> {
+fn check(
+    f: &NumberFormat,
+    d: &Domain,
+    type_size: bool,
+    where_: &str,
+) -> Result<()> {
     let decimal = f.number_base == Radix::Decimal;
     let sci = f.notation != Notation::Normal;
     let engineering = f.notation == Notation::Engineering;
@@ -528,6 +544,16 @@ fn check(f: &NumberFormat, d: &Domain, where_: &str) -> Result<()> {
                  shows (incomplete 15)",
             );
         }
+        if f.size_in_bits == 0 && type_size {
+            return unsupported(format!(
+                "{where_}: under --resolve-open \
+                 number-format-negative:twos-complement a value of the type \
+                 can be negative, and under number-format-twos-size:type-size \
+                 its two's complement is taken at the type's own sizeInBits, \
+                 but the type doesn't write one, and its schema default \
+                 isn't assumed: give the type a sizeInBits"
+            ));
+        }
         if f.size_in_bits == 0 {
             return rejected(
                 "number-format-twos-size",
@@ -552,6 +578,36 @@ fn check(f: &NumberFormat, d: &Domain, where_: &str) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// Gives the size of the float a value of a type is, whose shortest
+/// digits `number-format-unbounded:shortest` shows: 32 for a single
+/// precision value, either the type's own under `--resolve-open
+/// float-type-size:type-size`, or, under the other readings, one of a
+/// 32-bit IEEE 754 encoding with no calibrator; 64 otherwise.
+///
+/// # Arguments
+///
+/// * `r`  - The readings in force.
+/// * `vt` - The compiled type.
+///
+/// # Returns
+///
+/// The size.
+fn float_bits(r: &crate::resolve::Resolutions, vt: &VType) -> u32 {
+    let single = if r.is("float-type-size", "type-size") {
+        vt.single
+    } else {
+        matches!(
+            (&vt.enc, &vt.calibrator),
+            (Encoding::Float(e), None) if e.bits == 32 && e.fmt == "IEEE754"
+        )
+    };
+    if single {
+        32
+    } else {
+        64
+    }
 }
 
 #[cfg(test)]

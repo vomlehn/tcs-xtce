@@ -2091,6 +2091,10 @@ typedef struct xtce_pk_number_format {
 	 * encoding's, or under number-format-twos-size:type-size the type's
 	 * own sizeInBits; 0 for none. */
 	unsigned size_in_bits;
+	/* The size of the float a value is: 32 where it is single
+	 * precision, whose shortest digits number-format-unbounded:shortest
+	 * then shows; 64 otherwise. */
+	unsigned float_bits;
 } xtce_pk_number_format;
 
 /** Shows a signed integer as text, as a NumberFormat asks,

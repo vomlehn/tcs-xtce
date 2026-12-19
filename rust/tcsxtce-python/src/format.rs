@@ -71,6 +71,8 @@ pub(crate) struct NumberFormat {
     twos_affixes: TwosAffixes,
     /// The size a two's complement is taken at, 0 for none.
     size_in_bits: u32,
+    /// The size of the float a value is: 32 for single precision.
+    float_bits: u32,
 }
 
 /// Gives the value a name names, or the error that refuses it.
@@ -135,6 +137,7 @@ impl NumberFormat {
             no_integer: self.no_integer,
             twos_affixes: self.twos_affixes,
             size_in_bits: self.size_in_bits,
+            float_bits: self.float_bits,
         }
     }
 }
@@ -175,6 +178,9 @@ impl NumberFormat {
     /// * `twos_affixes`            - `reject` or `digits-only`.
     /// * `size_in_bits`            - The size a two's complement is
     ///                               taken at, 0 for none.
+    /// * `float_bits`              - The size of the float a value is:
+    ///                               32 for single precision, whose
+    ///                               shortest digits then show.
     ///
     /// # Returns
     ///
@@ -193,7 +199,7 @@ impl NumberFormat {
         notation = "normal", rounding = "reject", negative = "reject",
         symbols = "reject", exponent = "reject", unbounded = "reject",
         zero = "reject", overflow = "reject", no_integer = "reject",
-        twos_affixes = "reject", size_in_bits = 0,
+        twos_affixes = "reject", size_in_bits = 0, float_bits = 64,
     ))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments, flat
     fn new(
@@ -218,6 +224,7 @@ impl NumberFormat {
         no_integer: &str,
         twos_affixes: &str,
         size_in_bits: u32,
+        float_bits: u32,
     ) -> PyResult<Self> {
         Ok(NumberFormat {
             number_base: named(
@@ -307,6 +314,7 @@ impl NumberFormat {
                 TwosAffixes::from_name,
             )?,
             size_in_bits,
+            float_bits,
         })
     }
 

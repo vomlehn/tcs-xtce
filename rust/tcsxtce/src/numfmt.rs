@@ -377,6 +377,11 @@ pub struct NumberFormat<'a> {
     /// number-format-twos-size:type-size` the type's own `sizeInBits`; 0
     /// where there is none.
     pub size_in_bits: u32,
+    /// The size in bits of the float a value of the type is: 32 where
+    /// it is a single precision (32-bit IEEE 754) value, whose shortest
+    /// digits under [`UnboundedFraction::Shortest`] are those of that
+    /// size, so that 0.1 shows as 0.1; any other size takes a double's.
+    pub float_bits: u32,
 }
 
 impl NumberFormat<'static> {
@@ -404,6 +409,7 @@ impl NumberFormat<'static> {
         no_integer: NoInteger::Reject,
         twos_affixes: TwosAffixes::Reject,
         size_in_bits: 0,
+        float_bits: 64,
     };
 }
 
@@ -468,12 +474,13 @@ reasons! {
         true, and it has more than three integer digits, and XTCE leaves the \
         grouping character to the locale (undefined 124); \u{1}--resolve-open \
         number-format-symbols:period-comma-lower shows a comma between groups \
-        of three";
+        of three, counting zeros added in front";
     /// Why NaN and the infinities are refused under
     /// `number-format-symbols:reject`.
     SYMBOL_NOT_FINITE = "it is NaN or infinite, which XTCE doesn't \
         say how to show (undefined 124); \u{1}--resolve-open \
-        number-format-symbols:period-comma-lower shows NaN, INF or -INF";
+        number-format-symbols:period-comma-lower shows NaN, INF or -INF, \
+        with no prefix or suffix";
     /// Why a value in a base other than 10 is refused under
     /// `number-format-symbols:reject`.
     SYMBOL_BASE = "its NumberFormat's numberBase is hexadecimal, \
@@ -492,7 +499,8 @@ reasons! {
     EXPONENT = "its NumberFormat's notation is scientific or \
         engineering, whose form XTCE leaves to the locale (undefined 125); \
         \u{1}--resolve-open number-format-exponent:e-notation writes it as \
-        1.23E4";
+        1.23E4, grouping and limiting the digits before its point as \
+        those of a value in normal notation";
     /// Why scientific and engineering notation are refused in a base
     /// other than 10.
     EXPONENT_IN_BASE = "its NumberFormat's notation is scientific \
@@ -547,6 +555,15 @@ reasons! {
         doesn't say which, if any, a two's complement value shows (incomplete \
         15); \u{1}--resolve-open number-format-twos-affixes:digits-only shows \
         its digits alone";
+    /// Why a positive value is refused under
+    /// `number-format-twos-affixes:reject` in a format that shows negative
+    /// values as their two's complement.
+    TWOS_POSITIVE = "under number-format-negative:twos-complement \
+        its NumberFormat shows a negative value as its two's complement, and \
+        has a positivePrefix or positiveSuffix, and XTCE doesn't say whether \
+        a positive value then shows them (incomplete 15); \u{1}--resolve-open \
+        number-format-twos-affixes:digits-only shows them, and a negative \
+        value's digits alone";
     /// Why a two's complement value is refused where the format gives no
     /// size to take it at.
     TWOS_NO_SIZE = "under number-format-negative:twos-complement \
@@ -816,20 +833,29 @@ impl core::fmt::Write for Buf {
     }
 }
 
-/// Finds a double's fewest decimal digits that read back as it, with
-/// Rust's own shortest form (its `{:e}` formatting).
+/// Finds a float's fewest decimal digits that read back as it, with
+/// Rust's own shortest form (its `{:e}` formatting): a single
+/// precision value's where the value is one, a double's otherwise.
 ///
 /// # Arguments
 ///
-/// * `x` - The value, finite.
+/// * `x`    - The value, finite.
+/// * `bits` - The size of the float it is: 32 for single precision.
 ///
 /// # Returns
 ///
 /// The digits of its magnitude.
-fn shortest(x: f64) -> Short {
+fn shortest(x: f64, bits: u32) -> Short {
     let mut b = Buf { b: [0; 40], n: 0 };
     // The longest text of a double is 24 characters, so this never fails.
-    let _ = write!(b, "{:e}", x.abs());
+    // A value that isn't a single precision one, which a caller can pass
+    // a format of 32 bits, is shown as the double it is.
+    let single = x as f32;
+    let _ = if bits == 32 && f64::from(single) == x {
+        write!(b, "{:e}", single.abs())
+    } else {
+        write!(b, "{:e}", x.abs())
+    };
     let mut s = Short {
         sig: [0; 17],
         n: 0,
@@ -1407,7 +1433,7 @@ fn render(
         let has_frac = d.len > d.point;
         if let (Some(x), None) = (x, format.maximum_fraction_digits) {
             if has_frac || sci {
-                let s = shortest(x);
+                let s = shortest(x, format.float_bits);
                 if !d.same_as(&s) {
                     if format.unbounded == UnboundedFraction::Reject {
                         return nope(UNBOUNDED);
@@ -1585,7 +1611,12 @@ fn sign<'a>(
             _ => Ok(("", "", false)),
         };
     }
+    let twos = format.number_base != Radix::Decimal
+        && format.negative == NegativeBase::TwosComplement;
     if !negative {
+        if twos && any(pos) && format.twos_affixes == TwosAffixes::Reject {
+            return nope(TWOS_POSITIVE);
+        }
         return Ok(pos);
     }
     match (format.number_base, format.negative) {
@@ -1890,6 +1921,17 @@ mod tests {
         };
         assert_eq!(int(&padded, 42), "00,042");
         assert_eq!(float(&READ, f64::NAN), "NaN");
+        // NaN and the infinities take no prefix or suffix.
+        let framed = NumberFormat {
+            positive_prefix: "+",
+            positive_suffix: " V",
+            negative_prefix: "(",
+            negative_suffix: ")",
+            ..READ
+        };
+        assert_eq!(float(&framed, f64::NAN), "NaN");
+        assert_eq!(float(&framed, f64::INFINITY), "INF");
+        assert_eq!(float(&framed, f64::NEG_INFINITY), "-INF");
         assert_eq!(float(&READ, f64::INFINITY), "INF");
         assert_eq!(float(&READ, f64::NEG_INFINITY), "-INF");
         let frac = NumberFormat {
@@ -1996,6 +2038,19 @@ mod tests {
             ..sci
         };
         assert_eq!(int(&hex, 1), EXPONENT_IN_BASE);
+        // Grouping covers the digits before the point as in normal
+        // notation.
+        let grouped = NumberFormat {
+            minimum_integer_digits: 4,
+            show_thousands_grouping: true,
+            ..sci
+        };
+        assert_eq!(int(&grouped, 12345678), "1,234.5678E4");
+        let strict = NumberFormat {
+            symbols: Symbols::Reject,
+            ..grouped
+        };
+        assert_eq!(int(&strict, 12345678), SYMBOL_GROUPING);
     }
 
     #[test]
@@ -2017,6 +2072,24 @@ mod tests {
         assert_eq!(float(&exact, 1e23), "99999999999999991611392");
         assert_eq!(float(&exact, 2.5), "2.5");
         assert_eq!(float(&exact, 0.1), UNBOUNDED);
+        // A single precision value shows the fewest digits of its own
+        // size; one of a single precision format that isn't such a value
+        // shows a double's.
+        let single = NumberFormat {
+            float_bits: 32,
+            ..READ
+        };
+        assert_eq!(float(&single, f64::from(0.1f32)), "0.1");
+        assert_eq!(float(&READ, f64::from(0.1f32)), "0.10000000149011612");
+        assert_eq!(float(&single, 0.1), "0.1");
+        assert_eq!(float(&single, 1.0 / 3.0), "0.3333333333333333");
+        assert_eq!(float(&single, f64::from(1.0f32 / 3.0)), "0.33333334");
+        let strict = NumberFormat {
+            unbounded: UnboundedFraction::Reject,
+            ..single
+        };
+        assert_eq!(float(&strict, 0.5), "0.5");
+        assert_eq!(float(&strict, f64::from(0.1f32)), UNBOUNDED);
     }
 
     #[test]
@@ -2155,6 +2228,21 @@ mod tests {
         };
         assert_eq!(int(&plain, -1), "ff");
         assert_eq!(int(&plain, 5), "+5");
+        // Under reject a positive value is refused where it would take a
+        // prefix in such a format, and shown where it would take none.
+        let strict = NumberFormat {
+            twos_affixes: TwosAffixes::Reject,
+            ..plain
+        };
+        assert_eq!(int(&strict, 5), TWOS_POSITIVE);
+        assert_eq!(int(&t, 5), "5");
+        // A format whose negative values aren't two's complements shows a
+        // positive value's prefix under every reading.
+        let signed = NumberFormat {
+            negative: NegativeBase::SignMagnitude,
+            ..strict
+        };
+        assert_eq!(int(&signed, 5), "+5");
         let none = NumberFormat {
             size_in_bits: 0,
             ..t

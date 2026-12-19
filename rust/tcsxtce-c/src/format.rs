@@ -127,6 +127,10 @@ pub struct xtce_pk_number_format {
     /// encoding's, or under `number-format-twos-size:type-size` the
     /// type's own `sizeInBits`; 0 for none.
     pub size_in_bits: c_uint,
+    /// The size of the float a value is: 32 where it is single
+    /// precision, whose shortest digits `number-format-unbounded:shortest`
+    /// then shows; 64 otherwise.
+    pub float_bits: c_uint,
 }
 
 /// Gives a C string of the format as Rust's.
@@ -234,6 +238,7 @@ fn rust_format(f: &xtce_pk_number_format) -> Result<NumberFormat<'static>> {
         no_integer: reading(f.no_integer, NoInteger::ALL)?,
         twos_affixes: reading(f.twos_affixes, TwosAffixes::ALL)?,
         size_in_bits: f.size_in_bits,
+        float_bits: f.float_bits,
     })
 }
 
