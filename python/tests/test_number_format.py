@@ -1,6 +1,6 @@
-"""Tests of showing values as text as a NumberFormat asks (incomplete 11):
-tcsxtce.packet.NumberFormat, the runtime's, with each reading of
-number-format-rounding and number-format-negative, and
+"""Tests of showing values as text as a NumberFormat asks (incomplete 11
+and the issues after it): tcsxtce.packet.NumberFormat, the runtime's,
+with each reading of the --resolve-open settings of NumberFormat, and
 tcsxtce_parse.dynxtce's Mission.format on
 tests/mission/number-format.xtce."""
 
@@ -13,6 +13,18 @@ from tcsxtce_parse.dynxtce import Mission
 from tcsxtce_parse.dynxtce import PacketError as DynPacketError
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
+
+# The readings the mission is read with: one of each setting of
+# NumberFormat, as the Makefile generates its code with.
+READINGS = ["number-format-rounding:half-even", "calibrated-rounding:half-even",
+            "number-format-symbols:period-comma-lower",
+            "number-format-exponent:e-notation",
+            "number-format-unbounded:shortest", "number-format-zero:by-sign",
+            "number-format-overflow:value-error",
+            "number-format-no-integer:bare-fraction",
+            "number-format-negative:twos-complement",
+            "number-format-twos-affixes:digits-only",
+            "number-format-twos-size:type-size"]
 
 
 class RuntimeTest(unittest.TestCase):
@@ -49,28 +61,72 @@ class RuntimeTest(unittest.TestCase):
 
     def test_negative(self):
         """Each reading of number-format-negative, and reject."""
-        f = NumberFormat(number_base="Octal", negative="sign-magnitude")
+        f = NumberFormat(number_base="Octal", negative="sign-magnitude",
+                         symbols="period-comma-lower")
         self.assertEqual(f.format(-8), "-10")
         f = NumberFormat(number_base="Binary", negative="twos-complement",
-                         negative_prefix="", size_in_bits=4)
+                         negative_prefix="", size_in_bits=4,
+                         symbols="period-comma-lower")
         self.assertEqual(f.format(-3), "1101")
         with self.assertRaises(PacketError) as e:
             f.format(-9)
         self.assertEqual(e.exception.kind, "OutOfRange")
         with self.assertRaises(PacketError) as e:
-            NumberFormat(number_base="Octal").format(-1)
+            NumberFormat(number_base="Octal",
+                         symbols="period-comma-lower").format(-1)
         self.assertIn("number-format-negative", str(e.exception))
+        f = NumberFormat(number_base="Hexadecimal", negative="twos-complement",
+                         size_in_bits=8, symbols="period-comma-lower",
+                         twos_affixes="digits-only")
+        self.assertEqual(f.format(-1), "ff")
 
-    def test_not_implemented(self):
-        """Points with no reading yet are refused where reached."""
-        for f, x in ((NumberFormat(show_thousands_grouping=True), 1),
-                     (NumberFormat(notation="scientific"), 1),
-                     (NumberFormat(maximum_fraction_digits=2), 1.5),
-                     (NumberFormat(), math.nan), (NumberFormat(), -0.0),
-                     (NumberFormat(positive_prefix="+"), 0)):
+    def test_reject(self):
+        """Each setting's reject refuses what relies on it, naming it."""
+        for f, x, setting in (
+                (NumberFormat(show_thousands_grouping=True), 1000,
+                 "number-format-symbols"),
+                (NumberFormat(notation="scientific"), 1,
+                 "number-format-exponent"),
+                (NumberFormat(maximum_fraction_digits=2), 1.5,
+                 "number-format-symbols"),
+                (NumberFormat(), math.nan, "number-format-symbols"),
+                (NumberFormat(symbols="period-comma-lower"), 0.1,
+                 "number-format-unbounded"),
+                (NumberFormat(), -0.0, "number-format-zero"),
+                (NumberFormat(positive_prefix="+"), 0, "number-format-zero"),
+                (NumberFormat(maximum_integer_digits=1), 10,
+                 "number-format-overflow"),
+                (NumberFormat(minimum_integer_digits=0), 0,
+                 "number-format-no-integer")):
             with self.assertRaises(PacketError) as e:
                 f.format(x)
-            self.assertIn("not implemented", str(e.exception))
+            self.assertIn(setting, str(e.exception))
+
+    def test_readings(self):
+        """Each setting's reading other than reject."""
+        on = {"symbols": "period-comma-lower", "exponent": "e-notation",
+              "unbounded": "shortest", "zero": "by-sign",
+              "no_integer": "bare-fraction"}
+        for f, x, want in (
+                (NumberFormat(show_thousands_grouping=True, **on), 1234567,
+                 "1,234,567"),
+                (NumberFormat(notation="scientific", **on), 12300, "1.23E4"),
+                (NumberFormat(notation="engineering", **on), 12345, "12.345E3"),
+                (NumberFormat(**on), 0.1, "0.1"),
+                (NumberFormat(**on), math.inf, "INF"),
+                (NumberFormat(**on), -0.0, "-0"),
+                (NumberFormat(positive_prefix="+", **on), 0, "+0"),
+                (NumberFormat(maximum_integer_digits=1, overflow="all-digits",
+                              **on), 10, "10"),
+                (NumberFormat(minimum_integer_digits=0, **on), 0.5, ".5"),
+                (NumberFormat(number_base="Hexadecimal", **on), 255, "ff"),
+                (NumberFormat(maximum_fraction_digits=2, rounding="half-up",
+                              **on), 2.675, "2.67")):
+            self.assertEqual(f.format(x), want)
+        f = NumberFormat(maximum_integer_digits=1, overflow="value-error")
+        with self.assertRaises(PacketError) as e:
+            f.format(10)
+        self.assertIn("all-digits", str(e.exception))
 
     def test_bad_names(self):
         """A name of no value is refused, listing the names."""
@@ -85,11 +141,9 @@ class DynamicTest(unittest.TestCase):
     """Mission.format, in the run-time codec."""
 
     def setUp(self):
-        """Reads the mission with half-even rounding."""
+        """Reads the mission with a reading of each setting."""
         doc = (MISSION / "number-format.xtce").read_bytes()
-        self.m = Mission([doc],
-                         resolve_open=["number-format-rounding:half-even",
-                                       "calibrated-rounding:half-even"])
+        self.m = Mission([doc], resolve_open=READINGS)
 
     def test_values(self):
         """Each type shows as its NumberFormat asks."""
@@ -102,9 +156,13 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.format(ty(top, "/Nf/Volts"), 3.5), "4")
         self.assertEqual(m.format(ty(top, "/Nf/Gain"), 12), "+12")
         self.assertEqual(m.format(ty(top, "/Nf/Count"), 10**30), "1" + "0" * 30)
+        self.assertEqual(m.format(ty(top, "/Nf/Big"), 1234567), "1,234,567")
+        self.assertEqual(m.format(ty(top, "/Nf/Sci"), 12300.0), "1.23E4")
+        self.assertEqual(m.format(ty(top, "/Nf/Twos"), -1), "ff")
+        self.assertEqual(m.format(ty(top, "/Nf/Frac"), 0.5), ".5")
 
     def test_refusals(self):
-        """No ToString, a value that isn't a number, and NaN."""
+        """No ToString, a value that isn't a number, and too many digits."""
         m = self.m
         top = m.top
         with self.assertRaises(ValueError):
@@ -112,7 +170,7 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             m.format(m.parameter_type(top, "/Nf/Count"), "x")
         with self.assertRaises(DynPacketError):
-            m.format(m.parameter_type(top, "/Nf/Volts"), math.nan)
+            m.format(m.parameter_type(top, "/Nf/Short"), 123)
 
 
 if __name__ == "__main__":

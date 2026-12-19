@@ -760,6 +760,10 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "derived", "base", "both"],
         &["derived"],
     ),
+    // Scientific and engineering notation in a ToString's NumberFormat
+    // (undefined 125): refused where a type has either, or written as
+    // Java's DecimalFormat writes it, as 1.23E4.
+    issue("number-format-exponent", &["reject", "e-notation"]),
     // A negative value shown in a hexadecimal, octal or binary numberBase
     // by its type's ToString (incomplete 11): refused where the type can
     // have one, its sign and magnitude, or its two's complement at the
@@ -767,6 +771,18 @@ pub const ISSUES: &[Issue] = &[
     issue(
         "number-format-negative",
         &["reject", "sign-magnitude", "twos-complement"],
+    ),
+    // A zero integer part where a ToString's NumberFormat has a
+    // minimumIntegerDigits of 0 (incomplete 14): refused where the type
+    // can have one, or no integer digit shown, as .5, and 0 for zero.
+    issue("number-format-no-integer", &["reject", "bare-fraction"]),
+    // More integer digits than a ToString's NumberFormat's
+    // maximumIntegerDigits allows (incomplete 13): refused where the type
+    // can have them, refused where such a value is shown, or every digit
+    // shown; none is ever dropped.
+    issue(
+        "number-format-overflow",
+        &["reject", "value-error", "all-digits"],
     ),
     // A value with more fraction digits than its type's ToString's
     // maximumFractionDigits allows (incomplete 11): refused where the type
@@ -776,6 +792,31 @@ pub const ISSUES: &[Issue] = &[
         "number-format-rounding",
         &["reject", "half-even", "half-up", "truncate"],
     ),
+    // The characters a ToString's NumberFormat's text uses that XTCE
+    // leaves to the locale or doesn't give (undefined 124): the
+    // fraction's separator, the thousands groups, NaN and the infinities,
+    // the letters of hexadecimal digits and any mark of a base other than
+    // 10. Refused where a type's text can show one, or a period, a comma
+    // every three digits, NaN, INF and -INF, a to f and no mark.
+    issue("number-format-symbols", &["reject", "period-comma-lower"]),
+    // The prefix and suffix of a negative value shown as its two's
+    // complement (incomplete 15): refused where its format has any, or
+    // none shown.
+    issue("number-format-twos-affixes", &["reject", "digits-only"]),
+    // The size a negative value's two's complement is taken at, for a
+    // type without an integer encoding, or with a calibrator (incomplete
+    // 16): refused, or the type's own sizeInBits.
+    issue("number-format-twos-size", &["reject", "type-size"]),
+    // The fraction digits of a value where a ToString's NumberFormat has
+    // no maximumFractionDigits (ambiguous 103): refused where the type
+    // can have a fraction, or the fewest digits that read back as the
+    // same double.
+    issue("number-format-unbounded", &["reject", "shortest"]),
+    // The prefix and suffix of zero and of negative zero (undefined 126):
+    // refused where the type can be zero and its format has a positive
+    // prefix or suffix, or zero with the positive ones and negative zero
+    // with the negative ones.
+    issue("number-format-zero", &["reject", "by-sign"]),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
     issue("number-text", &["reject", "decimal-text"]),

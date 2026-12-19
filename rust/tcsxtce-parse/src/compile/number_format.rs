@@ -1,8 +1,8 @@
 //! An integer or float type's ToString: its NumberFormat, read into the
-//! model with the readings `--resolve-open number-format-rounding` and
-//! `number-format-negative` give what XTCE leaves open about it
-//! (incomplete 11), and refused where a value of the type could reach a
-//! point that has no reading yet.
+//! model with the readings of the `--resolve-open` settings of
+//! NumberFormat in force, and refused where a value of the type could
+//! reach a point their `reject` reading refuses, or one tcs-xtce doesn't
+//! support.
 //!
 //! Each refusal is as narrow as the types allow: it is made only where a
 //! value the type can have would be shown differently under the readings,
@@ -14,7 +14,8 @@
 //!
 //! NaN, the infinities and negative zero are refused where a value is
 //! shown, not here: almost every float type can hold them, and refusing
-//! each such type would refuse every NumberFormat on one.
+//! each such type would refuse every NumberFormat on one. So is a
+//! negative float shown as zero once rounded.
 
 use num_bigint::BigInt;
 use num_traits::Signed;
@@ -26,7 +27,10 @@ use crate::generated as x;
 use crate::model::{
     invalid, unsupported, Encoding, NumberFormat, Result, VType,
 };
-use crate::packet::{FractionRounding, NegativeBase, Notation, Radix};
+use crate::packet::{
+    ExponentForm, FractionRounding, IntegerOverflow, NegativeBase, NoInteger,
+    Notation, Radix, Symbols, TwosAffixes, UnboundedFraction, ZeroSign,
+};
 use crate::resolve::rejected;
 
 /// The most fraction digits a double's value has: its smallest power of
@@ -101,17 +105,14 @@ impl Domain {
     ///
     /// # Returns
     ///
-    /// The digits, and whether a hexadecimal digit from 10 to 15 can show
-    /// among them; `None` for a type that may have any value.
-    fn digits(&self, base: u32, twos: Option<u32>) -> Option<(u64, bool)> {
+    /// The digits; `None` for a type that may have any value.
+    fn digits(&self, base: u32, twos: Option<u32>) -> Option<u64> {
         let (lo, hi) = self.whole.as_ref()?;
         let mut most = lo.abs().max(hi.abs());
         if let (Some(bits), true) = (twos, lo.is_negative()) {
             most = most.max((BigInt::from(1) << bits) - 1);
         }
-        let text = most.to_str_radix(base);
-        let letters = base == 16 && most >= BigInt::from(10);
-        Some((text.len() as u64, letters))
+        Some(most.to_str_radix(base).len() as u64)
     }
 }
 
@@ -145,34 +146,34 @@ fn count(v: Option<i64>, name: &str, where_: &str) -> Result<Option<u64>> {
     }
 }
 
-/// Refuses a type whose values would reach a point of NumberFormat that
-/// has no reading yet.
+/// Gives the reading of one of the `--resolve-open` settings of
+/// NumberFormat in force, as the runtime names it.
 ///
 /// # Arguments
 ///
-/// * `where_` - What the type is.
-/// * `what`   - What of the NumberFormat reaches the point, and what XTCE
-///              leaves open there.
+/// * `r`    - The readings in force.
+/// * `tag`  - The setting.
+/// * `from` - Gives the runtime's value a reading's name names.
 ///
 /// # Returns
 ///
-/// Never.
+/// The reading.
 ///
-/// # Errors
+/// # Panics
 ///
-/// Always Unsupported.
-fn not_implemented<T>(where_: &str, what: &str) -> Result<T> {
-    unsupported(format!(
-        "{where_}: its ToString's NumberFormat {what}; showing such a value \
-         as text is not implemented (incomplete 11): leave out the \
-         ToString, or change the NumberFormat"
-    ))
+/// If the runtime has no value of the name, which the tests rule out.
+fn reading<T>(
+    r: &crate::resolve::Resolutions,
+    tag: &str,
+    from: fn(&str) -> Option<T>,
+) -> T {
+    from(r.get(tag)).expect("a reading the runtime names")
 }
 
 impl Compiler<'_> {
     /// Reads an integer or float type's ToString, if it has one: its
     /// NumberFormat, each attribute the schema's default where it is left
-    /// out, with the readings of incomplete 11 in force.
+    /// out, with the readings of its `--resolve-open` settings in force.
     ///
     /// # Arguments
     ///
@@ -187,12 +188,11 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, for a negative count of digits. Unsupported, where a value
-    /// of the type can have more fraction digits than allowed under
-    /// `number-format-rounding:reject`, or be negative in a base other
-    /// than 10 under `number-format-negative:reject`; where it can show a
-    /// fraction in a base other than 10; and where it reaches a point of
-    /// NumberFormat not implemented yet.
+    /// Invalid, for a negative count of digits, or a least number of
+    /// digits above the most. Unsupported, where a value of the type can
+    /// reach a point that the `reject` reading in force of one of the
+    /// settings refuses, or one tcs-xtce doesn't support, such as a
+    /// fraction in a base other than 10.
     pub fn number_format(
         &self,
         t: &XType,
@@ -248,19 +248,66 @@ impl Compiler<'_> {
                     Notation::Engineering
                 }
             },
-            rounding: match self.resolve.get("number-format-rounding") {
-                "half-even" => FractionRounding::HalfEven,
-                "half-up" => FractionRounding::HalfUp,
-                "truncate" => FractionRounding::Truncate,
-                _ => FractionRounding::Reject,
-            },
-            negative: match self.resolve.get("number-format-negative") {
-                "sign-magnitude" => NegativeBase::SignMagnitude,
-                "twos-complement" => NegativeBase::TwosComplement,
-                _ => NegativeBase::Reject,
-            },
+            rounding: reading(
+                &self.resolve,
+                "number-format-rounding",
+                FractionRounding::from_name,
+            ),
+            negative: reading(
+                &self.resolve,
+                "number-format-negative",
+                NegativeBase::from_name,
+            ),
+            symbols: reading(
+                &self.resolve,
+                "number-format-symbols",
+                Symbols::from_name,
+            ),
+            exponent: reading(
+                &self.resolve,
+                "number-format-exponent",
+                ExponentForm::from_name,
+            ),
+            unbounded: reading(
+                &self.resolve,
+                "number-format-unbounded",
+                UnboundedFraction::from_name,
+            ),
+            zero: reading(
+                &self.resolve,
+                "number-format-zero",
+                ZeroSign::from_name,
+            ),
+            overflow: reading(
+                &self.resolve,
+                "number-format-overflow",
+                IntegerOverflow::from_name,
+            ),
+            no_integer: reading(
+                &self.resolve,
+                "number-format-no-integer",
+                NoInteger::from_name,
+            ),
+            twos_affixes: reading(
+                &self.resolve,
+                "number-format-twos-affixes",
+                TwosAffixes::from_name,
+            ),
             size_in_bits: match (&vt.enc, &vt.calibrator) {
                 (Encoding::Int(e), None) if vt.kind == "int" => e.bits as u32,
+                // The type's own sizeInBits, its schema default 32 where
+                // it isn't written.
+                _ if self
+                    .resolve
+                    .is("number-format-twos-size", "type-size") =>
+                {
+                    let size = if vt.kind == "int" {
+                        t.int_size().0
+                    } else {
+                        t.float_size()
+                    };
+                    size.and_then(|s| u32::try_from(s).ok()).unwrap_or(32)
+                }
                 _ => 0,
             },
         };
@@ -269,9 +316,9 @@ impl Compiler<'_> {
     }
 }
 
-/// Refuses a NumberFormat where a value of its type can reach a point
-/// that the readings in force refuse, that tcs-xtce doesn't support, or
-/// that has no reading yet.
+/// Refuses a NumberFormat that no document may give, or where a value
+/// of its type can reach a point that a reading in force refuses or that
+/// tcs-xtce doesn't support.
 ///
 /// # Arguments
 ///
@@ -284,10 +331,27 @@ impl Compiler<'_> {
 /// As [`Compiler::number_format`].
 fn check(f: &NumberFormat, d: &Domain, where_: &str) -> Result<()> {
     let decimal = f.number_base == Radix::Decimal;
+    let sci = f.notation != Notation::Normal;
+    let engineering = f.notation == Notation::Engineering;
+    let above = |lo: u64, hi: Option<u64>| hi.is_some_and(|h| lo > h);
+    if above(f.minimum_integer_digits, f.maximum_integer_digits)
+        || above(f.minimum_fraction_digits, f.maximum_fraction_digits)
+    {
+        return invalid(format!(
+            "{where_}: its ToString's NumberFormat has a minimumIntegerDigits \
+             or minimumFractionDigits above the matching maximum, so that no \
+             value can be shown with both: make each minimum no more than \
+             its maximum"
+        ));
+    }
     let cut = f
         .maximum_fraction_digits
         .is_some_and(|m| m < MOST_FRACTION_DIGITS);
-    if d.any() && cut && f.rounding == FractionRounding::Reject {
+    // In scientific or engineering notation a whole value's digits after
+    // its first are a fraction, cut like any other.
+    let digits10 = d.digits(10, None).unwrap_or(u64::MAX);
+    let sci_frac = sci && digits10 > 1;
+    if (d.any() || sci_frac) && cut && f.rounding == FractionRounding::Reject {
         return rejected(
             "number-format-rounding",
             where_,
@@ -311,7 +375,7 @@ fn check(f: &NumberFormat, d: &Domain, where_: &str) -> Result<()> {
         );
     }
     let fraction = f.minimum_fraction_digits > 0
-        || (d.any() && f.maximum_fraction_digits != Some(0));
+        || ((d.any() || sci_frac) && f.maximum_fraction_digits != Some(0));
     if !decimal && fraction {
         return unsupported(format!(
             "{where_}: its ToString's NumberFormat has a hexadecimal, octal \
@@ -321,114 +385,224 @@ fn check(f: &NumberFormat, d: &Domain, where_: &str) -> Result<()> {
              minimumFractionDigits, or a Decimal numberBase"
         ));
     }
-    if f.show_thousands_grouping {
-        return not_implemented(
-            where_,
-            "has showThousandsGrouping true, and XTCE leaves the grouping \
-             character and the size of the groups to the locale",
-        );
-    }
-    if f.notation != Notation::Normal {
-        return not_implemented(
-            where_,
-            "has a scientific or engineering notation, whose form XTCE \
-             leaves to the locale",
-        );
-    }
-    let above = |lo: u64, hi: Option<u64>| hi.is_some_and(|h| lo > h);
-    if above(f.minimum_integer_digits, f.maximum_integer_digits)
-        || above(f.minimum_fraction_digits, f.maximum_fraction_digits)
-    {
-        return not_implemented(
-            where_,
-            "has a minimum number of integer or fraction digits above the \
-             maximum, and XTCE doesn't say which wins",
-        );
-    }
-    if d.any() && f.maximum_fraction_digits.is_none() {
-        return not_implemented(
-            where_,
-            "has no maximumFractionDigits, and a value of the type can have \
-             a fraction, for which XTCE asks for the digits that \"fully \
-             characterize the value\" without saying which",
-        );
-    }
-    if fraction {
-        return not_implemented(
-            where_,
-            "can show digits after the integer part, and XTCE leaves the \
-             character that separates them to the locale",
-        );
-    }
-    let affixes = |p: &str, s: &str| !p.is_empty() || !s.is_empty();
-    if d.zero() && affixes(&f.positive_prefix, &f.positive_suffix) {
-        return not_implemented(
-            where_,
-            "has a positivePrefix or positiveSuffix, and a value of the type \
-             can be zero, for which the schema says they are specific to the \
-             implementation",
-        );
-    }
-    if f.minimum_integer_digits == 0 && d.zero() {
-        return not_implemented(
-            where_,
-            "has a minimumIntegerDigits of 0, and a value of the type can be \
-             zero, and XTCE doesn't say whether a digit shows",
-        );
+    if sci {
+        if f.exponent == ExponentForm::Reject {
+            return rejected(
+                "number-format-exponent",
+                where_,
+                "its ToString's NumberFormat has a scientific or engineering \
+                 notation, whose form XTCE leaves to the locale (undefined \
+                 125)",
+            );
+        }
+        if !decimal {
+            return unsupported(format!(
+                "{where_}: its ToString's NumberFormat has a scientific or \
+                 engineering notation in a hexadecimal, octal or binary \
+                 numberBase, which tcs-xtce doesn't support: give it a \
+                 normal notation, or a Decimal numberBase"
+            ));
+        }
+        if f.minimum_integer_digits == 0
+            || (engineering
+                && (f.minimum_integer_digits != 1
+                    || f.maximum_fraction_digits.is_some()))
+        {
+            return unsupported(format!(
+                "{where_}: its ToString's NumberFormat has a scientific \
+                 notation with a minimumIntegerDigits of 0, or an \
+                 engineering notation with a minimumIntegerDigits other than \
+                 1 or with a maximumFractionDigits, whose digits tcs-xtce has \
+                 no reading of yet: change the NumberFormat"
+            ));
+        }
     }
     let twos =
         !decimal && d.negative() && f.negative == NegativeBase::TwosComplement;
-    if twos {
-        if affixes(&f.negative_prefix, &f.negative_suffix)
-            || affixes(&f.positive_prefix, &f.positive_suffix)
-        {
-            return not_implemented(
+    let size = twos.then_some(f.size_in_bits);
+    let digits = d.digits(f.number_base.base(), size).unwrap_or(u64::MAX);
+    // The most integer digits shown: the value's, padded, or in
+    // scientific notation minimumIntegerDigits, and in engineering up to
+    // three.
+    let shown = if !sci {
+        digits.max(f.minimum_integer_digits)
+    } else if engineering {
+        digits.min(3)
+    } else {
+        f.minimum_integer_digits
+    };
+    if f.show_thousands_grouping && shown > 3 {
+        if !decimal {
+            return unsupported(format!(
+                "{where_}: its ToString's NumberFormat has \
+                 showThousandsGrouping true, and a value of the type can have \
+                 more than three integer digits in a hexadecimal, octal or \
+                 binary numberBase, whose grouping tcs-xtce doesn't support: \
+                 give it a showThousandsGrouping of false, or a Decimal \
+                 numberBase"
+            ));
+        }
+        if f.symbols == Symbols::Reject {
+            return rejected(
+                "number-format-symbols",
                 where_,
-                "has a prefix or suffix (negativePrefix is \"-\" unless \
-                 given), and under --resolve-open \
-                 number-format-negative:twos-complement a value of the type \
-                 can be negative, and XTCE doesn't say which prefix and \
-                 suffix, if any, a two's complement value shows",
+                "its ToString's NumberFormat has showThousandsGrouping true, \
+                 and a value of the type can have more than three integer \
+                 digits, and XTCE leaves the grouping character to the \
+                 locale (undefined 124)",
+            );
+        }
+    }
+    if d.any()
+        && f.maximum_fraction_digits.is_none()
+        && f.unbounded == UnboundedFraction::Reject
+    {
+        return rejected(
+            "number-format-unbounded",
+            where_,
+            "its ToString's NumberFormat has no maximumFractionDigits, \
+             and a value of the type can have a fraction, for which XTCE \
+             asks for the digits that \"fully characterize the value\" \
+             without saying which (ambiguous 103)",
+        );
+    }
+    if fraction && f.symbols == Symbols::Reject {
+        return rejected(
+            "number-format-symbols",
+            where_,
+            "its ToString's NumberFormat can show digits after the integer \
+             part, and XTCE leaves the character that separates them to the \
+             locale (undefined 124)",
+        );
+    }
+    if !decimal && f.symbols == Symbols::Reject {
+        return rejected(
+            "number-format-symbols",
+            where_,
+            "its ToString's NumberFormat has a hexadecimal, octal or binary \
+             numberBase, and XTCE says neither whether a mark of the base, \
+             such as 0x, shows, nor whether hexadecimal digits from 10 to 15 \
+             are upper or lower case (undefined 124)",
+        );
+    }
+    let affixes = |p: &str, s: &str| !p.is_empty() || !s.is_empty();
+    if d.zero()
+        && affixes(&f.positive_prefix, &f.positive_suffix)
+        && f.zero == ZeroSign::Reject
+    {
+        return rejected(
+            "number-format-zero",
+            where_,
+            "its ToString's NumberFormat has a positivePrefix or \
+             positiveSuffix, and a value of the type can be zero, for which \
+             the schema says they are specific to the implementation \
+             (undefined 126)",
+        );
+    }
+    if !sci
+        && f.minimum_integer_digits == 0
+        && d.zero()
+        && f.no_integer == NoInteger::Reject
+    {
+        return rejected(
+            "number-format-no-integer",
+            where_,
+            "its ToString's NumberFormat has a minimumIntegerDigits of 0, \
+             and a value of the type can have a zero integer part, and XTCE \
+             doesn't say whether a digit shows (incomplete 14)",
+        );
+    }
+    if twos {
+        if (affixes(&f.negative_prefix, &f.negative_suffix)
+            || affixes(&f.positive_prefix, &f.positive_suffix))
+            && f.twos_affixes == TwosAffixes::Reject
+        {
+            return rejected(
+                "number-format-twos-affixes",
+                where_,
+                "its ToString's NumberFormat has a prefix or suffix \
+                 (negativePrefix is \"-\" unless given), and under \
+                 --resolve-open number-format-negative:twos-complement a \
+                 value of the type can be negative, and XTCE doesn't say \
+                 which prefix and suffix, if any, a two's complement value \
+                 shows (incomplete 15)",
             );
         }
         if f.size_in_bits == 0 {
-            return not_implemented(
+            return rejected(
+                "number-format-twos-size",
                 where_,
-                "has a hexadecimal, octal or binary numberBase, and under \
-                 --resolve-open number-format-negative:twos-complement a \
-                 value of the type can be negative, but the type has no \
-                 integer encoding, or has a calibrator, so no size to take \
-                 its two's complement at",
+                "under --resolve-open number-format-negative:twos-complement \
+                 a value of the type can be negative, but the type has no \
+                 integer encoding, or has a calibrator, so its encoding gives \
+                 no size to take its two's complement at (incomplete 16)",
             );
         }
     }
-    let size = twos.then_some(f.size_in_bits);
-    let (digits, letters) = d
-        .digits(f.number_base.base(), size)
-        .unwrap_or((u64::MAX, true));
-    if f.maximum_integer_digits.is_some_and(|m| digits > m) {
-        return not_implemented(
+    let count = if sci { shown } else { digits };
+    if f.maximum_integer_digits.is_some_and(|m| count > m)
+        && f.overflow == IntegerOverflow::Reject
+    {
+        return rejected(
+            "number-format-overflow",
             where_,
-            "has a maximumIntegerDigits that a value of the type can have \
-             more integer digits than, and XTCE doesn't say what is shown \
-             then",
-        );
-    }
-    if letters && f.number_base == Radix::Hexadecimal {
-        return not_implemented(
-            where_,
-            "has a hexadecimal numberBase, and a value of the type can have a \
-             digit from 10 to 15, and XTCE doesn't say whether its letter is \
-             upper or lower case",
-        );
-    }
-    if !decimal {
-        return not_implemented(
-            where_,
-            "has a hexadecimal, octal or binary numberBase, and XTCE doesn't \
-             say whether a value shows a mark of its base, such as 0x, \
-             beside its prefix",
+            "its ToString's NumberFormat has a maximumIntegerDigits that a \
+             value of the type can have more integer digits than, and XTCE \
+             doesn't say what is shown then (incomplete 13)",
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::resolve::ISSUES;
+
+    /// Gives the names of the runtime's readings of a setting, in the
+    /// order of its enumeration, which the C constants number.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag` - The setting.
+    ///
+    /// # Returns
+    ///
+    /// The names; `None` for a setting the runtime doesn't carry.
+    fn names(tag: &str) -> Option<Vec<&'static str>> {
+        /// Lists the names of an enumeration's values.
+        macro_rules! all {
+            ($t:ty) => {
+                <$t>::ALL.iter().map(|v| v.name()).collect()
+            };
+        }
+        Some(match tag {
+            "number-format-rounding" => all!(FractionRounding),
+            "number-format-negative" => all!(NegativeBase),
+            "number-format-symbols" => all!(Symbols),
+            "number-format-exponent" => all!(ExponentForm),
+            "number-format-unbounded" => all!(UnboundedFraction),
+            "number-format-zero" => all!(ZeroSign),
+            "number-format-overflow" => all!(IntegerOverflow),
+            "number-format-no-integer" => all!(NoInteger),
+            "number-format-twos-affixes" => all!(TwosAffixes),
+            _ => return None,
+        })
+    }
+
+    #[test]
+    fn the_runtime_names_every_reading_in_its_order() {
+        let mut carried = 0;
+        for is in ISSUES.iter().filter(|i| i.tag.starts_with("number-format")) {
+            match names(is.tag) {
+                Some(n) => {
+                    assert_eq!(n, is.resolutions, "{}", is.tag);
+                    carried += 1;
+                }
+                // Only the parser reads number-format-twos-size.
+                None => assert_eq!(is.tag, "number-format-twos-size"),
+            }
+        }
+        assert_eq!(carried, 9);
+    }
 }
