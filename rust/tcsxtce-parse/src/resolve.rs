@@ -760,6 +760,22 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "derived", "base", "both"],
         &["derived"],
     ),
+    // A negative value shown in a hexadecimal, octal or binary numberBase
+    // by its type's ToString (incomplete 11): refused where the type can
+    // have one, its sign and magnitude, or its two's complement at the
+    // size of the type's integer encoding.
+    issue(
+        "number-format-negative",
+        &["reject", "sign-magnitude", "twos-complement"],
+    ),
+    // A value with more fraction digits than its type's ToString's
+    // maximumFractionDigits allows (incomplete 11): refused where the type
+    // can have one, or rounded half to even, half towards positive
+    // infinity, or towards zero.
+    issue(
+        "number-format-rounding",
+        &["reject", "half-even", "half-up", "truncate"],
+    ),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
     issue("number-text", &["reject", "decimal-text"]),
@@ -1547,11 +1563,10 @@ pub fn round_all(reading: &str) -> Option<crate::packet::Rounding> {
 ///
 /// # Returns
 ///
-/// The rounding: `all`, or else half up through a calibrator, a decoded
-/// value that rounds below 0 made 0 for an unsigned integer type, as
-/// Yamcs's `NumericCalibratorProc` does (a raw value encoded that rounds
-/// below 0 is out of range for an unsigned encoding), and towards zero
-/// without one, as its `ArgumentTypeProcessor` does.
+/// The rounding: `all`, or else half up through a calibrator, as Yamcs's
+/// `NumericCalibratorProc` does, and towards zero without one, as its
+/// `ArgumentTypeProcessor` does. A value that rounds below 0 is out of
+/// range for an unsigned integer under each.
 pub fn rounding(
     all: Option<crate::packet::Rounding>,
     calibrated: bool,
