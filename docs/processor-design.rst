@@ -1,0 +1,1336 @@
+======================================================
+tcs-xtce Design: Machinery for XTCE-defined Actions
+======================================================
+
+Status: a draft for review, 2026-12-18. Nothing here is built, and
+nothing here is decided: every choice below is the user's, and each
+gives its alternatives, their costs, and a recommendation. The user
+asked for it on 2026-12-18: "tcs-xtce needs to have all the additional
+machinery required to support XTCE-defined actions. This will need to
+be designed, documented, implemented, and tested." This document is the
+design step.
+
+The request reverses part of the manual's "Not planned" list (`the
+manual, Not a codec's work <tcs-xtce.html#not-planned>`__): algorithms
+across packets and on a timer, values from other packets, change alarms
+over a span of seconds, the commanding system's verifiers, constraints,
+interlocks, significance, parameters to set and alarm suspension. Each
+of those is something XTCE defines as happening over time, which a
+codec, given one packet at a time, can't do.
+
+.. contents:: Contents
+   :depth: 2
+   :local:
+
+Decisions for review
+====================
+
+Each decision is laid out in full under `Architecture`_ and the later
+sections; this is the summary. The UAC points (where XTCE is undefined,
+incomplete, ambiguous or contradictory) are listed separately, in
+batches, under `UAC points`_.
+
+Batch 1: the architecture
+-------------------------
+
+1. **Engine or evaluators** (`(a) What drives the work`_). (1) A sans-I/O
+   engine that holds all state over time and is fed packets, commands
+   and the time; (2) only more evaluators on the run-time codec's
+   data-only API, the application running the state machines; (3) the
+   evaluators first, as public functions, and the engine built from
+   them. Recommended: 3.
+2. **Where it lives** (`(b) Which crate`_). (1) A new operational crate,
+   ``tcsxtce-processor``, with C/C++ and Python bridges; (2) a module of
+   ``tcsxtce-parse`` beside ``dynxtce``, behind the ``behaviour``
+   feature. Recommended: 1, once `Code to merge first`_ has moved what
+   both need out of ``dynxtce``'s private modules.
+3. **Its bridges** (`Bridges`_). C: (1) its functions in
+   ``libtcsxtce-parse``, or (2) a library of its own; either way
+   declared in the one header, ``tcsxtce.h``. Python: (1) a module of the
+   ``tcsxtce_parse`` package, or (2) a package of its own. Recommended:
+   C 2, Python 1.
+4. **Allocation** (`(c) Sizing everything at load`_). Everything sized
+   when the processor is made, nothing allocated after, with limits the
+   program states (commands in flight, history by rate). Recommended:
+   yes, with the limits of `Limits`_.
+5. **How a ``spanOfInterestInSeconds`` history is bounded**
+   (`Limits`_): (1) from ``DefaultRateInStream``'s maximum, refusing a
+   parameter without one; (2) from a limit the program gives; (3) both,
+   the rate first; (4) growing, only under the mission's dynamic
+   allocations. Recommended: 3, with 4 as before for programs that asked
+   for dynamic allocations.
+
+Batch 2: time, generated code, naming and order
+------------------------------------------------
+
+6. **The clock's type** (`Time`_): (1) seconds as an ``f64``, as
+   ``monitor_alarms`` takes today; (2) integer nanoseconds (``i64``,
+   or ``i128``) from an epoch the program names. Recommended: 2, with
+   ``monitor_alarms`` given a variant taking it.
+7. **How events come out** (`The Rust interface`_): (1) a callback per
+   call, as ``alarms`` and ``derived`` do today; (2) a fixed-size queue
+   drained with ``next_event``, as h11 does. Recommended: 1.
+8. **Generated code** (`(d) Generated code`_): (1) none: only the
+   run-time codec's programs get the processor; (2) programs with
+   generated codecs feed it the packet's bytes; (3) generate a processor
+   per mission. Recommended: 2 now, 3 only if a flight program needs it.
+9. **The name** (`Terms in use`_): ``processor``, as Yamcs names the
+   same thing, or another (``engine``, ``monitor``). Recommended:
+   ``processor``.
+10. **The order of the phases** (`Phases`_), and whether the manual's
+    "Not planned" items move to "Not implemented", each naming its
+    phase, now. Recommended: the order given; move them with the first
+    phase's pull request.
+
+Batch 3: the UAC points
+-----------------------
+
+11. **The 43 new UAC points** of `UAC points`_, in seven batches, each
+    with readings, sources and a recommendation.
+12. **Listed issues that now need a reading.** Five issues the manual
+    settles today by reporting data without acting on it (contradictory
+    64, 65 and 68: "no reading needed"; 63 and 67: reported as given,
+    their meaning the application's) need a reading that acts once
+    tcs-xtce does; `Issues already listed`_ names each.
+
+What it is for
+==============
+
+tcs-xtce decodes and encodes packets. An XTCE document says more than
+how packets are laid out: it says what is done with values over time.
+An algorithm runs when a parameter is updated or a timer fires; a
+command is checked against the telemetry that follows it, stage by
+stage, each in a window of time; a command may be held until a
+condition clears, or until an earlier command reaches a stage; a
+parameter may be set, or its alarms suspended, once a command reaches a
+stage. A program given XTCE -- a ground system, a test tool such as
+expectb, the conformance suite's adapter -- today has to build all of
+that itself, from the data the run-time codec reports (decision B1 of
+2026-12-12: the application drives, tcs-xtce evaluates).
+
+That has two costs. Every such program writes the same machinery again,
+and the machinery is where XTCE's UAC points bite: a program that reads
+one of them its own way departs from tcs-xtce's ``--resolve-open``
+readings without saying so. And the conformance suite can't test
+tcs-xtce's behaviour over time at all: an adapter that holds the
+meaning of XTCE tests the adapter (see `Testing`_).
+
+Terms in use
+============
+
+What the fields this touches already call these things, before names
+are chosen:
+
+Processor
+    Yamcs calls the part that does this a *processor*: it takes packets
+    in, keeps parameter values, runs algorithms, checks alarms and
+    verifies commands. The word is the plain one for the job, but a
+    reader from computing may hear a CPU; the document says "the
+    processor" only for this component.
+
+Sans-I/O
+    A protocol implementation that does no input or output of its own:
+    the program hands it the bytes that arrived and the current time, and
+    asks it what to send and when it next needs to be called. h11 (HTTP
+    in Python) and quinn-proto (QUIC in Rust) are the best-known; the
+    term comes from the Python community's "sans-I/O" protocol
+    libraries.
+
+Virtual clock
+    In discrete-event simulation, a clock that jumps from one event's
+    time to the next instead of following the wall clock: the tests and
+    the conformance suite's timelines run on one.
+
+Command verification
+    Yamcs's term for checking a command's stages against telemetry; ESA's
+    PUS calls the reports a spacecraft sends about a command's stages
+    *request verification* (service 1). XTCE's verifier stages
+    (``TransferredToRange`` to ``Complete`` and ``Failed``) are the
+    ground's checks, not those reports, though a verifier may read
+    them.
+
+Release
+    XTCE's word, in ``timeWindowIsRelativeTo="commandRelease"`` and
+    ``verifierToTriggerOn="release"``, for the moment a command leaves
+    the ground system; see `U22`_.
+
+Topological order
+    The order of a directed acyclic graph's nodes in which each comes
+    after everything it depends on; Kahn's algorithm finds it and finds
+    a loop when there is one. The order in which algorithms that feed
+    each other run.
+
+Requirements
+============
+
+The behaviours, by the groups of the conformance suite's plan for
+dynamic behaviour (A to H; "Rn" numbers them here). "XTCE 1.3" is the
+specification (OMG formal/18-10-04), "the schema" its ``xtce-1.3.xsd``
+by line, and "the Green Book" CCSDS 660.1-G-2, the XTCE Element
+Description, by section. The gap numbers are the review session's list
+of what tcs-xtce lacks (`What exists`_).
+
+E. Algorithms and triggers
+--------------------------
+
+R1. Run each algorithm of every ``AlgorithmSet`` when one of its
+    triggers fires, across packets: an ``OnParameterUpdateTrigger``
+    when its parameter is updated, an ``OnContainerUpdateTrigger``
+    when its container is received, an ``OnPeriodicRateTrigger`` every
+    ``fireRateInSeconds`` (XTCE 1.3 6.1.2.6.5; schema lines 2677-2715,
+    2758-2787). Gaps 10, 11.
+
+R2. Take inputs from the latest values of parameters wherever they came
+    from, and from earlier instances (schema ``InputParameterInstanceRef``;
+    Green Book 4.3.7). Gap 10.
+
+R3. Write outputs as parameter updates: into the values, checked for
+    alarms, and able to trigger other algorithms. Gap 10.
+
+R4. Keep each trigger set within its ``triggerRate`` (schema line 2783).
+    Gap 11.
+
+R5. Act on ``priority`` and ``triggerContainer`` (schema lines
+    2624-2633) and ``thread`` (line 2611), as `U2`_, `U3`_ and `U12`_
+    read them.
+
+R6. ``ThisParameterOperand``: the output's own earlier value, across
+    packets (`U6`_).
+
+F. Alarms over time
+-------------------
+
+R7. ``ChangeAlarmRanges`` with ``spanOfInterestInSeconds`` (schema
+    lines 5918-5927; Green Book 4.3.2.3.7.3): the change over a span of
+    time, not of samples.
+
+R8. Context alarms, context calibrators and ``ValidityCondition``\s
+    whose context is a value from another packet (Green Book 4.3.2.3.4,
+    4.3.3.10; manual's Alarms and Validity conditions). Gap 12.
+
+R9. The alarm state of a parameter carried across packets, as
+    ``Monitor`` does today, now including values computed by algorithms
+    and set by commands.
+
+H. Values from other packets
+----------------------------
+
+R10. Keep each parameter's latest value, with its time, from whatever
+     packet, algorithm or command gave it.
+
+R11. Keep as many earlier values as the mission's negative
+     ``instance``\s, change spans and ``ParameterValueChange``\s need
+     (contradictory 28, undefined 90).
+
+R12. A ``CustomStream``'s ``DecodingAlgorithm`` outputs, which XTCE
+     says may set decoding quality parameters: write them as updates
+     (`U41`_).
+
+R13. A ``CommandContainer``'s ``NextContainer`` (contradictory 18): hold
+     the commands that follow to the container named (`U40`_).
+
+A. Commanding: verifiers
+------------------------
+
+R14. Track each command sent through its stages: release, then
+     ``TransferredToRange``, ``SentFromRange``, ``Received``,
+     ``Accepted``, ``Queued``, ``Execution`` and ``Complete``, with
+     ``Failed`` watched alongside (XTCE 1.3 6.1.3.2.8; schema
+     ``VerifierSetType`` lines 2420-2465; Green Book 4.4.5.3.6). Gap 3.
+
+R15. Evaluate each verifier's condition -- a ``Comparison``,
+     ``ComparisonList``, ``BooleanExpression``, ``ContainerRef``,
+     ``ParameterValueChange`` or ``CustomAlgorithm`` -- against the
+     values, within its ``CheckWindow`` (schema lines 1890-1960,
+     2146-2153; Green Book 4.4.5.3.6.3-4.4.5.3.6.9). Gaps 1, 4, 5.
+
+R16. Every ``Complete`` verifier must pass for the command to complete
+     (schema annotation of ``CompleteVerifier``, line 2455).
+
+R17. Report each stage's result: passed, timed out, failed, cancelled,
+     with ``PercentComplete`` and ``ReturnParmRef`` values.
+
+R18. Honour ``ArgumentRestrictionList``: a verifier applies only to a
+     command sent with those argument values (schema line 1943;
+     `U43`_).
+
+B. Transmission constraints
+---------------------------
+
+R19. Hold a command while a ``TransmissionConstraint`` says so, fail it
+     when its ``timeOut`` passes (XTCE 1.3 6.1.3.2.4; schema lines
+     2365-2400; Green Book 4.4.5.3.2), as contradictory 64 and 65 are
+     read. Gap 6.
+
+R20. Constraints in order, each base's after the command's own
+     (undefined 57), each only for the argument values its
+     ``ArgumentRestrictionList`` names.
+
+C. Significance and interlocks
+------------------------------
+
+R21. Report a command's significance at send time, the matching
+     ``ContextSignificance``'s first (schema lines 2116-2200; Green Book
+     4.4.5.3.3-4.4.5.3.4), and hold it until the program confirms it
+     where the level calls for it (contradictory 63). Gap 7.
+
+R22. ``Interlock``: block later commands to its SpaceSystem
+     (``scopeToSpaceSystem``, undefined 58) until the command reaches
+     ``verificationToWaitFor``, or the percentage given (XTCE 1.3
+     6.1.3.2.7; Green Book 4.4.5.3.5; contradictory 67). Gap 7.
+
+R23. ``suspendable`` constraints and interlocks: the program may
+     suspend them, and tcs-xtce refuses to for one that isn't.
+
+D. Parameters to set and alarm suspension
+-----------------------------------------
+
+R24. ``ParameterToSet``: once a command reaches ``setOnVerification``,
+     set the parameter to ``NewValue`` or to its ``Derivation``'s result
+     (XTCE 1.3 6.1.3.2.9; Green Book 4.4.5.3.7; contradictory 75,
+     undefined 56; `U42`_). Gap 8.
+
+R25. ``ParameterToSuspendAlarmsOn``: once a command reaches
+     ``verifierToTriggerOn``, suspend the parameter's alarms for
+     ``suspenseTime`` (XTCE 1.3 6.1.3.2.6; schema lines 2284-2296; Green
+     Book 4.4.5.3.8). Gap 9.
+
+Not in scope here
+-----------------
+
+Stream synchronization and lock (group G but for R12) is being built on
+the ``dyn-streams`` branch (gap 13), durations as values rather than
+``xs:duration`` text on ``dyn-durations`` (gap 2), and the positive
+``instance`` is that agent's analysis (gap 15). This design uses their
+results and doesn't repeat them. A ``CustomAlgorithm`` verifier, a
+``CheckWindowAlgorithms`` and a ``CustomAlarm`` run the program's own
+functions, as custom algorithms do today.
+
+What exists
+===========
+
+The run-time codec (``tcsxtce_parse::dynxtce``) already reports all of
+this as data, and evaluates what one packet can. The review session's
+gap list (evidence at 281532dd; re-checked against 30a8c805 where
+cited):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 5 55 40
+
+   * - #
+     - Gap
+     - Where today
+   * - 1
+     - No public evaluation of a verifier's, constraint's or
+       significance's condition against stored values.
+     - ``model.rs`` 4130-4175; ``dynxtce/mod.rs`` 3768-3940
+   * - 2
+     - Windows, ``timeOut`` and ``suspenseTime`` are ``xs:duration``
+       text.
+     - being built: ``dyn-durations``
+   * - 3
+     - No verification state machine.
+     - --
+   * - 4
+     - ``ParameterValueChange`` has no baseline: ``Store`` keeps one
+       value per slot.
+     - ``api.rs`` 1323, 2476-2508
+   * - 5
+     - A verifier's ``ContainerRef`` unresolved.
+     - contradictory 68; ``model.rs`` 4146
+   * - 6
+     - No constraint hold, send or time-out.
+     - manual, Sending a command
+   * - 7
+     - No interlock tracker; no context significance at send.
+     - --
+   * - 8
+     - ``ParameterToSet``'s ``Derivation`` never evaluated.
+     - ``model.rs`` 4313-4347; ``Store::set`` ``api.rs`` 2321
+   * - 9
+     - No alarm suspension in ``Monitor``.
+     - ``alarms.rs`` 171
+   * - 10
+     - Algorithms bound per packet only; outputs to a callback, not
+       stored; ``ThisParameterOperand`` refused.
+     - ``compile/mission.rs`` 2670-2778, 2966; ``api.rs`` 3348
+   * - 11
+     - ``OnPeriodicRateTrigger`` skipped, ``triggerRate`` not acted on.
+     - ``compile/mission.rs`` 2645, 2728
+   * - 12
+     - Context alarms and validity from another packet unsupported.
+     - ``compile/alarms.rs`` 578
+   * - 13
+     - Stream lock state not exposed.
+     - being built: ``dyn-streams``
+   * - 14
+     - Generated code has no commanding run-time.
+     - see `(d) Generated code`_
+   * - 15
+     - Positive ``instance`` refused.
+     - ``dyn-streams`` agent's analysis
+
+What the processor builds on: ``Store`` already has a slot for every
+parameter, including those in no packet (``dynxtce/mod.rs``
+1951-1998); ``Monitor`` keeps alarm state across packets, made at setup
+and sized then (``alarms.rs`` 169-225), and ``Mission::monitor_alarms``
+takes the packet's time in seconds (``api.rs`` 3309); ``alarms::outputs``
+runs an algorithm through ``interp::math`` and ``interp::with_inputs``
+over any ``Look`` (``alarms.rs`` 810-866). Those are the parts to reuse.
+
+Architecture
+============
+
+(a) What drives the work
+------------------------
+
+**1. A sans-I/O engine.** The processor holds every value, history,
+timer and command's state. The program feeds it what happens, each with
+the time it happened: a packet unpacked, a command issued, a command
+released, a value set by an operator, or only the time passing. It
+reports what follows -- outputs derived, alarm levels, stages passed or
+timed out, a command to hold, send or confirm, a value set, an alarm
+suspended -- and says when it next needs to be called
+(``next_deadline``). It has no thread, socket or clock of its own: a
+live program passes the wall-clock time, a program reprocessing archived
+data passes each packet's time, and a test passes a virtual clock.
+
+- For: everything XTCE means is in tcs-xtce, once, under its
+  ``--resolve-open`` readings; every program gets the same answers; a
+  test is deterministic, the same inputs always giving the same events;
+  the conformance suite's adapter only feeds and reports (`Testing`_).
+- For: the program still drives -- when to feed, on which thread, from
+  which clock -- so decision B1's line, "the application drives,
+  tcs-xtce evaluates", still holds: the evaluation now includes state
+  over time.
+- Against: tcs-xtce takes on state B1 left to programs, and a larger API
+  to keep stable; the processor owns the values, so a program that
+  keeps its own ``Store`` has two.
+
+**2. More evaluators on the data-only API.** Keep B1 as it stands, and
+add what a program needs to build the machinery itself: a condition
+evaluated against a ``Store``, a ``Monitor`` that can suspend, history
+in the ``Store``, algorithms run over a ``Store``, window arithmetic.
+The program runs the stages, the timers and the rate limits.
+
+- For: the smallest change; the program keeps full control.
+- Against: every program writes the verification state machine, trigger
+  timing and rate limiting again: the duplication the user's rules
+  forbid, and the place UAC points are read differently; the suite tests
+  each adapter's machinery, not tcs-xtce's; "every Complete verifier
+  must pass" and the like would be each program's to get right.
+
+**3. Both, layered.** The evaluators of 2 come first, as public
+functions, each tested alone; the engine of 1 is built from them, and a
+program may use either.
+
+- For: the engine's parts are testable on their own; a program with
+  needs of its own (a ground system with its own scheduler) can take the
+  parts; nothing is written twice.
+- Against: two public surfaces to keep stable.
+
+Recommended: 3.
+
+(b) Which crate
+---------------
+
+**1. A new operational crate, tcsxtce-processor.** Its name follows the
+TCS naming pattern (a letter after ``tcs``: operational code). It
+depends on ``tcsxtce-parse`` for the mission, the ``Store`` and the
+interpreter.
+
+- For: a program that only lays out packets (the structure-only build)
+  never carries it; the boundary is clear; it is versioned on its own.
+- Against: it needs what ``dynxtce`` keeps private today -- ``Look``,
+  ``interp::math``, ``interp::with_inputs``, the alarm state -- made
+  public (an API to keep) or moved to a crate both use (``tcsxtce``,
+  the packet runtime, already holds the alarm state, see `Code to merge
+  first`_); one more crate on crates.io and one more set of bridges.
+
+**2. A module of tcsxtce-parse**, ``tcsxtce_parse::processor``, beside
+``dynxtce``, compiled only with the ``behaviour`` feature.
+
+- For: direct access to the interpreter; nothing new to publish.
+- Against: ``tcsxtce-parse`` grows further; its name says "parse", which
+  misleads for a processor.
+
+Recommended: 1, after `Code to merge first`_; the private parts it needs
+are few, and making them public in ``tcsxtce`` (the packet runtime) lets
+generated code use them too (`(d) Generated code`_).
+
+Either way, the processor is behaviour in the sense of `the manual's
+--allow-behaviour <tcs-xtce.html#structure-and-behaviour-allow-behaviour>`__:
+under option 2 it exists only with the ``behaviour`` feature; under
+option 1 the crate requires it of ``tcsxtce-parse``.
+
+Bridges
+~~~~~~~
+
+C and C++ share one C library, as the rules require, declared in the
+one header ``tcsxtce.h`` (C declarations under ``extern "C"``, the C++
+wrappers in a ``__cplusplus`` section):
+
+1. its functions in ``libtcsxtce-parse``, from
+   ``tcsxtce-parse-c``; or
+2. a library of its own, ``libtcsxtce-processor``, from a crate
+   ``tcsxtce-processor-c``, still declared in ``tcsxtce.h``.
+
+Option 2 matches option (b)1: a program without the processor doesn't
+link it. Python gets a bridge, not a reimplementation: (1) a module
+``tcsxtce_parse.processor``, from ``tcsxtce-parse-python``'s extension,
+or (2) a package of its own. Recommended: C 2, Python 1 (one package,
+one extension, as now).
+
+(c) Sizing everything at load
+-----------------------------
+
+The user's rule: once the software runs, nothing allocates without a
+designation made at setup. The processor is made from a mission and a
+set of limits, and allocates everything then:
+
+- **A slot per parameter**, the ``Store``'s, with its time and its
+  source (packet, algorithm, command, operator).
+- **A history per parameter that needs one**, a ring of the depth the
+  mission needs: the largest of its most negative ``instance`` anywhere
+  it is read, its ``spanOfInterestInSamples``, one for a
+  ``ParameterValueChange`` baseline, one for ``ThisParameterOperand``.
+  For ``spanOfInterestInSeconds`` the depth is the samples that arrive
+  in that span, which the mission doesn't say; see `Limits`_.
+- **An alarm state per monitored value**, as ``Monitor`` keeps now, with
+  a suspension deadline.
+- **A timer per periodic trigger**, and a rate window per
+  ``TriggerSet`` with a ``triggerRate``.
+- **A command record per command in flight**, each with a timer per
+  verifier window, per constraint wait and per suspension: as many
+  records as ``Limits::commands_in_flight``. A command issued when all
+  are in use is refused with ``Busy``, naming the limit, rather than
+  allocating.
+- **A work list per step**, as long as the algorithms: an algorithm
+  runs at most once per trigger in a step under every reading of `U5`_
+  but one, and that one is bounded by the dependency graph's depth.
+
+The cost is memory held whether used or not. As an estimate only: a
+mission of 10,000 parameters whose values keep four earlier samples
+holds 50,000 samples of a value and a time, a few tens of bytes each,
+about 2 MB; 64 commands in flight with 9 verifiers each hold about 600
+timers. A mission whose ``instance`` reaches far back pays for it on
+every element of an array it applies to.
+
+Limits
+~~~~~~
+
+What the mission can't say, the program states when it makes the
+processor (``Limits``), each refusal naming the limit:
+
+- ``commands_in_flight``: required; no default.
+- ``seconds_history``: for each parameter with a
+  ``spanOfInterestInSeconds``, how many samples to keep. Options for how
+  it is found (decision 5): (1) from ``DefaultRateInStream`` or
+  ``RateInStream``'s ``maximumValue`` times the span (Green Book
+  4.3.4.5-4.3.4.6), refusing a parameter whose containers give no
+  maximum; (2) only from the program's limit; (3) the rate where given,
+  else the limit, else refused; (4) growing as needed, only for a
+  mission read with dynamic allocations, as the run-time codec's other
+  storage does. A sample that would overflow a fixed history is
+  refused (``HistoryFull``), never dropped silently.
+
+Time
+~~~~
+
+The processor never reads a clock: every call carries the time. Today
+``monitor_alarms`` takes seconds as an ``f64`` (``api.rs`` 3309).
+Decision 6: (1) keep ``f64`` seconds, simple and already bridged, whose
+precision near a large epoch is microseconds; (2) integer nanoseconds,
+``i64`` (about 292 years) or ``i128``, from an epoch the program names
+-- exact, so a deadline and an input at the same instant compare equal,
+which the suite's timelines need (its plan uses integer nanoseconds
+from a fixed TAI epoch). Recommended: 2, as a ``Time`` type, with a
+variant of ``monitor_alarms`` taking it. Durations come from the
+``dyn-durations`` branch's values.
+
+(d) Generated code
+------------------
+
+Generated codecs have no commanding run-time and no algorithms across
+packets (gap 14); the conformance suite would mark groups A to D not
+implemented for ``tcs-xtce-rust``, ``-c`` and ``-python``. Options:
+
+1. **None.** The processor works only with a mission read by the
+   run-time codec. A program with generated codecs that wants it reads
+   the XTCE too.
+2. **Fed by bytes.** A program with generated codecs also makes a
+   processor from the same XTCE (checked by digest) and passes it each
+   packet's bytes, or each command's; the processor unpacks them with
+   the run-time codec. The generated codec stays the program's typed
+   view.
+3. **Generated.** The parser emits a processor per mission, in Rust,
+   C/C++ and Python, typed and with no XML read at run time: the only
+   way aboard, since XTCE stays on the ground (the ``.xtce`` never goes
+   aboard).
+
+1 costs nothing; 2 costs a decode twice and a small adapter; 3 is the
+largest by far, a second implementation of every behaviour here to keep
+in step, which the user's duplication rule weighs against unless it is
+generated from the same Rust (as the parsing bridges are). Recommended:
+2 now; 3 only when a flight program needs it.
+
+Proposed shape
+==============
+
+Given the recommendations (engine and evaluators, a crate of its own),
+the parts, each a module, each with its own tests:
+
+Values
+    The ``Store`` with time, source and history per slot; ``Look`` over
+    it with the packet being processed on top, so that a value in the
+    packet is read before the stored one (`U15`_).
+
+Conditions
+    A ``Comparison``, ``ComparisonList``, ``BooleanExpression`` or
+    ``CustomAlgorithm`` condition evaluated against the values: the
+    evaluator gap 1 asks for, public, shared by verifiers, constraints,
+    significance contexts and (already) criteria.
+
+Algorithms
+    Every algorithm of the mission, inputs bound to slots, ordered at
+    setup by their dependencies (topological order, a loop refused as a
+    fatal error naming the link; two paths to one algorithm are not a
+    loop); triggers by parameter, container and timer; rate windows.
+
+Alarms
+    The merged alarm state (`Code to merge first`_) with suspension;
+    contexts read from the values.
+
+Commands
+    For each command in flight: the gate (significance, constraints,
+    interlocks, ``NextContainer``) and then the stages, each verifier's
+    window and condition; parameters to set and suspensions fired by
+    stages.
+
+Timers
+    One table of deadlines, sized at setup, kept as a binary heap; the
+    earliest is ``next_deadline``.
+
+A step: the program calls ``packet(t, ...)`` with a packet unpacked into
+a ``Scratch``. The processor first fires every timer due at or before
+``t`` (each at its own time, in time order), then commits the packet's
+values, then runs the triggered algorithms in order, writing their
+outputs, then checks alarms, then advances each command whose verifier
+reads anything updated, then reports. ``advance(t)`` does the first part
+alone. A timer due exactly at ``t`` fires before the input at ``t``,
+as the suite's plan has the adapter do; `U28`_ says what that means for
+a window's bounds.
+
+The Rust interface
+------------------
+
+A sketch, not final; names follow ``dynxtce``'s::
+
+    /// Time from the program's epoch (decision 6).
+    pub struct Time(i64);
+
+    /// What the mission can't say (see Limits).
+    pub struct Limits { pub commands_in_flight: u32,
+                        pub seconds_history: HistoryRule, ... }
+
+    impl Processor {
+        pub fn new(mission: &Mission, limits: &Limits)
+            -> Result<Processor, SetupError>;
+
+        // Inputs, each with its time; each reports through `f`
+        pub fn packet(&mut self, t: Time, s: &Scratch,
+            f: &mut dyn FnMut(&Event)) -> Result<(), StepError>;
+        pub fn set(&mut self, t: Time, slot: SlotId, v: Datum,
+            f: &mut dyn FnMut(&Event)) -> Result<(), StepError>;
+        pub fn issue(&mut self, t: Time, cmd: NodeId, args: &Store,
+            f: &mut dyn FnMut(&Event)) -> Result<CommandId, StepError>;
+        pub fn confirm(&mut self, t: Time, c: CommandId, ...)
+            -> Result<(), StepError>;
+        pub fn released(&mut self, t: Time, c: CommandId, ...)
+            -> Result<(), StepError>;
+        pub fn suspend(&mut self, t: Time, what: Suspendable, ...)
+            -> Result<(), StepError>;
+        pub fn advance(&mut self, t: Time,
+            f: &mut dyn FnMut(&Event)) -> Result<(), StepError>;
+        pub fn next_deadline(&self) -> Option<Time>;
+
+        // Reading the state
+        pub fn value(&self, slot: SlotId) -> Option<(Datum, Time)>;
+        pub fn instance(&self, slot: SlotId, back: u32)
+            -> Option<(Datum, Time)>;
+        pub fn command(&self, c: CommandId) -> Option<CommandState>;
+    }
+
+    /// What a step reports, each naming its subject by handle.
+    #[non_exhaustive]
+    pub enum Event { Derived { .. }, Alarm { .. }, Hold { .. },
+        Send { .. }, Confirm { .. }, Stage { .. }, Ended { .. },
+        Set { .. }, Suspended { .. }, Resumed { .. }, Refused { .. } }
+
+The evaluators of option (a)3 sit beside it, as functions of
+``Mission``: ``holds(cond, &dyn Look)``, ``window(verifier, origin)``,
+``run_algorithm(alg, &dyn Look, f)`` and the like.
+
+Events come out through a callback (decision 7, option 1), as
+``alarms`` and ``derived`` report today, so that no queue is needed and
+nothing allocates; option 2, a queue sized at setup drained with
+``next_event`` as h11 and quinn-proto do, suits a program that wants to
+pull, at the cost of a capacity that, once full, refuses the step.
+
+Errors: each fallible call returns ``Result`` whose error carries
+numbers and handles, never text (``StepError::Busy { limit }``,
+``HistoryFull { slot }``, ``Foreign``, ``NotSuspendable { .. }``, the
+codec's ``RunError``); ``Mission::describe_into`` writes its message
+into the caller's buffer, as for ``RunError`` today. A refusal that a
+reading relaxes names the ``--resolve-open`` value, in the program's
+terms.
+
+Thread safety: ``Processor`` is ``Send`` and ``Sync``; a step takes
+``&mut self``, reading takes ``&self``. No ``Rc``, ``Cell`` or raw
+pointer. The callbacks are borrowed for one call, so need not be
+``Send``; the custom algorithm functions set on the mission are already
+``Send + Sync``.
+
+The C interface
+---------------
+
+Every fallible function returns an ``xtce_proc_result`` by value --
+status, error code, the slot, node or command concerned and the numbers
+the error needs -- with values through out-parameters, as
+``xtce_dyn_result`` does; ``xtce_proc_describe(r, m, buf, len)`` writes
+the message into the caller's buffer. There is no errno and no "last
+error". A sketch::
+
+    xtce_proc_result xtce_proc_new(const xtce_dyn_mission *m,
+            const xtce_proc_limits *limits, xtce_proc **out);
+    xtce_proc_result xtce_proc_packet(xtce_proc *p, xtce_time t,
+            const xtce_dyn_scratch *s, xtce_proc_event_fn f,
+            void *ctx);
+    xtce_proc_result xtce_proc_issue(xtce_proc *p, xtce_time t,
+            xtce_dyn_node cmd, const xtce_dyn_store *args,
+            xtce_proc_event_fn f, void *ctx, uint32_t *command);
+    xtce_proc_result xtce_proc_advance(xtce_proc *p, xtce_time t,
+            xtce_proc_event_fn f, void *ctx);
+    int xtce_proc_next_deadline(const xtce_proc *p, xtce_time *t);
+    void xtce_proc_free(xtce_proc *p);
+
+An ``xtce_proc`` may be used by one thread at a time for a step; the
+reading functions taking a ``const xtce_proc *`` may be called from
+several threads at once while no step runs. Each event is a tagged
+struct the callback reads in place (``xtce_proc_event``). C++ wraps it
+as ``tcsxtce::Processor``, each fallible call returning
+``std::expected<T, tcsxtce::ProcError>`` and never throwing.
+
+The Python interface
+--------------------
+
+``tcsxtce_parse.processor.Processor(mission, limits)``, with ``packet``,
+``issue``, ``advance`` and the rest, each taking a callable for events
+(or returning their list, as the existing bridges' ``derived`` does in
+Python); errors as the package's existing exceptions, Python not being
+embedded. Time as an ``int`` of nanoseconds under decision 6's option 2.
+
+Code to merge first
+===================
+
+The alarm state is written three times:
+
+- ``tcsxtce/src/flat/algorithm.rs`` line 43, ``AlarmState``: the runs,
+  the level and the ring's place, as C's ``xtce_pk_alarm_state``; its
+  ``update``, ``change`` and ``push`` are the logic.
+- ``tcsxtce/src/packet.rs`` line 7442, ``AlarmStateIn``: the generated
+  Rust code's state, holding the ring's values and times; its
+  ``update``, ``change`` and ``push`` call ``AlarmState``'s. Not a
+  duplicate, a layer.
+- ``tcsxtce-parse/src/dynxtce/alarms.rs`` line 28, ``State``: the
+  run-time codec's, which repeats the fields and the ``update``,
+  ``change`` and ``push`` logic of the other two in full, with
+  ``Vec`` storage.
+
+``AlarmStateIn`` already takes storage sized when it is made ("for
+runtimes that know how many samples to keep only then"), which is what
+``State`` needs. Merging ``State`` into ``AlarmStateIn<Vec<f64>>``
+leaves one copy of the logic, so that suspension (`U17`_-`U21`_) is
+added once and every runtime gets it. A first pull request, before any
+of the phases, with a test that the generated codec and the run-time
+codec give the same levels on the demo's alarm vectors, as now.
+
+The dyn-algorithms report notes another, smaller: ``codec_error`` and
+``raw_input_error`` (``api.rs`` 3456-3540) repeat the same first-slot
+logic. And binding algorithms mission-wide would repeat
+``bind_algorithms`` (``compile/mission.rs`` 2670-2778) unless it is
+factored to bind against either a packet or the whole store: that
+factoring is part of phase 2.
+
+UAC points
+==========
+
+Issues already listed
+---------------------
+
+The processor depends on these issues of `Issues in the documents
+<xtce-issues.html>`__. Those marked \* are settled in the manual today
+by reporting data and leaving its meaning to the application (64, 65
+and 68 as "no reading needed", 63 and 67 as reported as given); once
+tcs-xtce acts on them they need readings that act, and each is a
+decision for the user (batch 3, item 12):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Issue
+     - What the processor needs of it
+   * - contradictory 18
+     - ``NextContainer``'s place; with `U40`_
+   * - contradictory 26, 27, 71, 83; undefined 44, 89; ambiguous 14
+     - alarms over time, as ``Monitor`` reads them now
+   * - contradictory 28; undefined 90
+     - instances across packets; with `U16`_
+   * - contradictory 63 *
+     - which significance levels need confirmation
+   * - contradictory 64 *
+     - whether a constraint that holds blocks or permits
+   * - contradictory 65 *
+     - whether ``timeOut``'s end fails or sends the command
+   * - contradictory 66, 75; undefined 57
+     - inherited verifiers, parameters to set, constraints, interlocks
+       and suspensions (read already; the order now matters)
+   * - contradictory 67 *
+     - ``verificationProgressPercentage`` at other stages
+   * - contradictory 68 *
+     - what a ``ContainerRef`` verifier waits for
+   * - contradictory 74; undefined 54
+     - inherited significance, SpaceSystem at risk
+   * - undefined 48, 56, 100; ambiguous 5
+     - an algorithm's or ``Derivation``'s output: integer or not, raw
+       or engineering, ``ThisParameterOperand``; with `U6`_
+   * - undefined 58
+     - which SpaceSystem an inherited interlock holds back
+   * - undefined 85
+     - an input decoded after the algorithm runs; with `U15`_
+   * - ambiguous 17
+     - which code a mission-wide custom algorithm is
+
+That is 27 issues, five of them (marked \*) needing a new reading.
+
+New points
+----------
+
+43 points not in ``docs/xtce-issues.rst``. None is classified, listed
+or read yet: per the rules, each waits for the user. Each gives the
+point, its sources, the readings, and a recommendation; "reject" means
+the default refuses the document, or at run time reports the case as an
+error event, naming the setting that relaxes it. The working names in
+parentheses are the conformance suite's where it has one.
+
+Batch U-1: algorithms (U1-U6)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U1:
+
+U1. A ``CustomAlgorithm`` with no ``TriggerSet`` (book session's T1).
+    The schema makes ``TriggerSet`` optional (line 2622) and says
+    nothing of when such an algorithm runs. Readings: (a) never, unless
+    a use calls it (a verifier, a context); (b) whenever any input is
+    updated; (c) when its ``triggerContainer`` is received.
+    Recommendation: reject an ``AlgorithmSet`` algorithm with neither;
+    offer (b) and (c).
+
+.. _U2:
+
+U2. ``triggerContainer``. The schema calls it the "First telemetry
+    container from which the output parameter should be calculated"
+    (line 2626). Readings: (a) one more container trigger; (b) a gate:
+    no trigger fires until that container has been received once; (c)
+    the container whose values are the inputs. Recommendation: reject
+    where it differs from a container trigger in the ``TriggerSet``;
+    offer (a).
+
+.. _U3:
+
+U3. The order when one update triggers several algorithms. XTCE 1.3
+    6.1.2.6 calls an ``AlgorithmSet`` unordered; ``priority`` exists
+    only on these algorithms, and says that of several triggered by the
+    same container the "lowest priority" runs first (schema line 2631)
+    -- lowest number or lowest importance, and nothing for triggers
+    other than a container's. Readings:
+    (a) reject where the order changes a result; (b) dependency order;
+    (c) document order; (d) ``priority`` by number, then dependency.
+    Recommendation: (a) default; offer (b) and (d).
+
+.. _U4:
+
+U4. Whether an algorithm's output is an update that fires other
+    triggers. ``OnParameterUpdateTrigger`` fires when a parameter "is
+    updated (processed) with a new value" (schema line 2707), not
+    saying by whom. Readings: (a) yes, within the same step; (b) yes,
+    in the next step; (c) no. Recommendation: reject where a trigger
+    names another algorithm's output; offer (a), a loop refused as a
+    fatal error naming the link.
+
+.. _U5:
+
+U5. What counts as an update (book session's T3). Readings, three
+    questions: every sample or only a changed value; a parameter twice
+    in one packet, one update or two (ties contradictory 28); an
+    algorithm two of whose triggers fire in one step, once or twice.
+    Recommendation: the default refuses a mission with an
+    ``OnParameterUpdateTrigger`` until the first is chosen, and the
+    other two where they arise; offer every-sample, once per packet and
+    once per step.
+
+.. _U6:
+
+U6. ``ThisParameterOperand`` across packets, beyond ambiguous 5 and
+    undefined 100: the earlier value raw or engineering, and before any
+    output exists. Readings: (a) engineering; (b) raw; and before the
+    first, (c) ``initialValue``, (d) no output, (e) refused.
+    Recommendation: (a), and (c) where there is an ``initialValue``,
+    else (d); default reject.
+
+Batch U-2: algorithms and timers (U7-U12)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U7:
+
+U7. An input with no value yet. XTCE doesn't say (related: undefined
+    85, 90). Readings: (a) skip the run, reported; (b) run with
+    ``initialValue``, skip without; (c) run, the input absent.
+    Recommendation: (a) default; offer (b).
+
+.. _U8:
+
+U8. ``fireRateInSeconds`` (schema line 2697: "The periodic rate in time
+    in which this algorithm is triggered"). Readings: (a) a period in
+    seconds; (b) a frequency (the word "rate"); then the first firing
+    at start, one period after, or on the epoch's multiples; then
+    firings missed by a clock that jumps coalesced into one or each
+    made up. A value 0, negative or not finite is invalid, not a
+    reading. Recommendation: refuse until chosen; offer period, one
+    period after start, coalesced.
+
+.. _U9:
+
+U9. ``triggerRate`` (schema line 2783): a maximum rate, "The default is
+    once per second", 0 for none (book session's T2). Its default caps a
+    trigger at 1 Hz, so an ``OnPeriodicRateTrigger`` faster than that
+    is cut back unless ``triggerRate`` is given. Readings: a firing
+    beyond the rate (a) dropped, (b) delayed, (c) reported as an error
+    and not run; the window (d) a sliding second, (e) a fixed second,
+    (f) a minimum spacing. Recommendation: apply the default as written;
+    (c) by default; offer (a), (b) and the window forms.
+
+.. _U10:
+
+U10. Which clock a periodic trigger follows when archived data is
+     reprocessed (book session's T4). XTCE is silent. Readings: (a) the
+     packets' times; (b) the wall clock; (c) the times recorded at
+     reception. Recommendation: the processor reads no clock, so it
+     follows whatever time the program passes; document (a) as the
+     way to reproduce a run, and make no setting of it.
+
+.. _U11:
+
+U11. An algorithm's output that a packet also holds. Two sources write
+     one parameter, and XTCE doesn't say which stands. Readings: (a)
+     refuse; (b) the last written stands. Recommendation: (a) default;
+     offer (b).
+
+.. _U12:
+
+U12. ``thread`` (schema line 2611, a boolean, no annotation).
+     Readings: (a) a hint with no effect on results; (b) run the
+     algorithm apart, its outputs arriving later. A sans-I/O processor
+     has no threads. Recommendation: reject ``thread="true"``; offer
+     (a) with a warning.
+
+Batch U-3: values and alarms over time (U13-U17)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U13:
+
+U13. ``spanOfInterestInSeconds``: which earlier sample a change per
+     second is measured from. The schema says the span's time "is used
+     to calculate the change" (line 5920); the Green Book
+     (4.3.2.3.7.3) doesn't say more. Readings: (a) the latest sample at
+     or before *t* minus the span; (b) the earliest within the span;
+     (c) a value interpolated at *t* minus the span. Until a sample is
+     old enough, nothing is raised, as for samples now.
+     Recommendation: reject; offer (a) and (b).
+
+.. _U14:
+
+U14. A value from another packet never received -- a context alarm's,
+     a context calibrator's, a ``ValidityCondition``'s or a criterion's.
+     Readings: (a) absent, as an absent value in the packet is today
+     (no context matches; validity unknown; the calibrator fails); (b)
+     its ``initialValue``, absent without one; (c) the packet refused.
+     Recommendation: (a) default; offer (b).
+
+.. _U15:
+
+U15. Which value a packet reads of a parameter it also holds, before
+     the packet is committed: its own, earlier in the packet, or the
+     stored one when the packet holds it later (undefined 85 is the
+     same within one algorithm). Readings: (a) the packet's when
+     earlier, else refuse; (b) the packet's when earlier, else the
+     stored one. Recommendation: (a) default; offer (b).
+
+.. _U16:
+
+U16. What an ``instance`` counts across packets (contradictory 28 and
+     undefined 90 settle its sign and zero): every sample of the
+     parameter from any packet, algorithm or command, or only those of
+     one container. Readings: (a) every sample; (b) per container.
+     Recommendation: reject where a parameter has more than one source;
+     offer (a).
+
+.. _U17:
+
+U17. What a suspended alarm reports (``ParameterToSuspendAlarmsOn``;
+     XTCE 1.3 6.1.3.2.6). Readings: (a) no level, as with no alarm
+     defined; (b) a distinct "suspended" result; (c) the last level,
+     frozen. Recommendation: (b), a new result kind (a change to the
+     C alarm callback's values, so an ABI change); default reject until
+     chosen.
+
+Batch U-4: alarm suspension and stages (U18-U23)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U18:
+
+U18. Counting during a suspension (suite's suspension-counts): the
+     runs of ``minViolations`` and ``minConformance``, and change
+     histories. Readings: (a) counted as usual; (b) frozen; (c) reset
+     when it ends. Recommendation: (c) default; offer (a).
+
+.. _U19:
+
+U19. Overlapping suspensions, from a second command before the first's
+     ends. Readings: (a) the later end stands; (b) restarted from the
+     second; (c) the first stands. Recommendation: (a), the only one
+     that never ends a suspension a command asked for early; default
+     reject.
+
+.. _U20:
+
+U20. Which alarms "all its alarms" are (schema line 2290: "Will suspend
+     all Alarms associated with this Parameter"). Readings: (a) its
+     default and context alarms; (b) those and its members' and
+     elements'; (c) those and alarms of values computed from it.
+     Recommendation: (b); reject (c) as reading too far.
+
+.. _U21:
+
+U21. A suspension whose ``suspenseTime`` starts at a stage the command
+     never reaches. Readings: (a) none happens; (b) it starts at the
+     command's end. Recommendation: (a).
+
+.. _U22:
+
+U22. Release (suite's A1): before or after constraints and interlocks
+     clear. XTCE uses the word without defining it. Readings: (a) when
+     the program reports the command left the ground system, after the
+     gate; (b) when issued. Recommendation: (a): the program calls
+     ``released``.
+
+.. _U23:
+
+U23. A stage with no verifier, where something waits for it (an
+     interlock, a parameter to set, a suspension, a window relative to
+     the last verifier passed). The Green Book says a parameter to set
+     proceeds as if a missing Complete verifier had passed (4.4.5.3.7),
+     and a suspension as if released when there are no verifiers
+     (4.4.5.3.8); nothing is said for interlocks or windows: incomplete.
+     Readings: (a) passed when the stage before it passes; (b) never
+     reached; (c) passed at release. Recommendation: reject where it
+     matters but for the two cases the Green Book gives; offer (a).
+
+Batch U-5: verifier windows (U24-U29)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U24:
+
+U24. An interlock when its command fails or a window times out (suite's
+     interlock-on-failure). Readings: (a) released; (b) held until the
+     program suspends it; (c) held for good. Recommendation: (b)
+     default, (a) offered.
+
+.. _U25:
+
+U25. A window that closes without a pass (suite's end-on-timeout).
+     Readings: (a) the stage times out and verification ends; (b) the
+     stage times out and later stages are still watched.
+     Recommendation: (a) default; offer (b).
+
+.. _U26:
+
+U26. ``timeLastVerifierPassed`` before any verifier has passed: the
+     default of ``timeWindowIsRelativeTo`` (schema line 2152), so it
+     applies to most first verifiers. Readings: (a) release; (b) the
+     window never opens. Only (a) is reasonable; it is incomplete
+     rather than open. Recommendation: classify as incomplete with (a)
+     as the only reading, reject offered for strictness; the user
+     decides the default, since reject would refuse most missions.
+
+.. _U27:
+
+U27. ``timeLastVerifierPassed`` when several have passed, or out of
+     stage order (several Complete verifiers; a later stage passing
+     first). Readings: (a) the latest pass in time; (b) the pass of the
+     stage before in stage order. Recommendation: reject where they
+     differ; offer (b).
+
+.. _U28:
+
+U28. A window's bounds (suite's window-bounds). Whether
+     ``timeToStopChecking`` counts from the same origin as
+     ``timeToStartChecking`` or from the start: the Green Book's example
+     (4.4.5.3.6.9) reads "starts to check 1 second after the command is
+     released and continues checking for 10 seconds" for start PT1S and
+     stop PT10S, which reads as a stop 11 s after release; the names
+     suggest 10 s. And whether each end is inclusive. Readings: (a) both
+     from the origin, closed; (b) stop from start; (c) half-open.
+     Recommendation: reject a window with a start where (a) and (b)
+     differ; offer (a) and (b); closed bounds by default.
+
+.. _U29:
+
+U29. A condition already true when its window opens (suite's
+     window-start-value). Readings: (a) passes at once, on the latest
+     value; (b) passes only on a sample arriving in the window.
+     Recommendation: (b) default, as the stricter; offer (a).
+
+Batch U-6: verifier conditions (U30-U35)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U30:
+
+U30. The ``FailedVerifier``'s time. The schema's annotation speaks of a
+     ``timeToWait`` (lines 2218, 2462) that no element has. Readings:
+     (a) its own ``CheckWindow``, as any verifier; (b) watched from
+     release to the end of verification. Recommendation: (a) default;
+     offer (b).
+
+.. _U31:
+
+U31. A Failed verifier and a Complete verifier both passing. Readings:
+     (a) the first in time ends verification; (b) failure wins; (c)
+     completion wins. Recommendation: (b) default, as the safer; offer
+     (a).
+
+.. _U32:
+
+U32. ``ParameterValueChange``'s baseline (gap 4). The Green Book
+     (4.4.5.3.6.5) compares "the last recorded value" with the new one.
+     Readings: (a) consecutive samples; (b) the value at the stage's
+     start; (c) at the window's start. Recommendation: reject; offer
+     (a) and (c).
+
+.. _U33:
+
+U33. ``ParameterValueChange``'s sign: the Green Book says the
+     difference must be at least the ``Change`` value. Readings: (a)
+     signed, a negative ``Change`` meaning a fall; (b) absolute.
+     Recommendation: reject a negative ``Change``; offer (a) and (b).
+     (The suite's change-sign; contradictory 27 is the alarm's.)
+
+.. _U34:
+
+U34. A ``ParameterValueChange`` whose parameter has no recorded value
+     at its baseline. Readings: (a) no pass until one exists and then
+     another sample; (b) the first sample becomes the baseline.
+     Recommendation: (a).
+
+.. _U35:
+
+U35. When a ``ContextSignificance`` is evaluated (suite's C2): at issue,
+     or at release after waiting on constraints. Readings: (a) at
+     issue; (b) at release; (c) both, confirmation asked again when
+     they differ. Recommendation: (c) default; offer (a).
+
+Batch U-7: sending and setting (U36-U43)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U36:
+
+U36. A transmission constraint with no ``timeOut`` (suite's
+     constraint-no-timeout). The schema's default was removed (comment
+     at line 2382). Readings: (a) fail at once if it holds; (b) wait
+     indefinitely. Recommendation: (a) default; offer (b).
+
+.. _U37:
+
+U37. A ``ParameterToSet``'s ``Derivation``: which values it reads (those
+     current when the stage passes) and whether the value set is an
+     update that triggers algorithms and alarms (with `U4`_).
+     Readings: (a) an update like any other; (b) set silently.
+     Recommendation: (a); reject until chosen.
+
+.. _U38:
+
+U38. A ``ParameterToSet`` at a stage the command never reaches:
+     (a) not set; (b) set at the end anyway. Recommendation: (a); the
+     Green Book's case of no verifier is `U23`_.
+
+.. _U39:
+
+U39. ``suspendable``: who may suspend a constraint or interlock, and
+     for how long. Readings: (a) the program, until it resumes it;
+     (b) the program, for one command. Recommendation: (b) default,
+     as the narrower; offer (a).
+
+.. _U40:
+
+U40. ``NextContainer`` on the commanding side (beyond where it sits,
+     contradictory 18): what happens when the next command isn't the
+     container named. Readings: (a) held, reported; (b) refused; (c)
+     sent with a warning. Recommendation: (b) default; offer (a).
+
+.. _U41:
+
+U41. A ``CustomStream``'s ``DecodingAlgorithm`` outputs, which "may be
+     used to set decoding quality parameters": when they are written
+     (each frame, each change of lock) and whether they are updates.
+     Readings: (a) each frame, as updates; (b) each frame, set
+     silently. Recommendation: (a); reject until chosen.
+
+.. _U42:
+
+U42. When a parameter is set. Three sources differ: the
+     ``ParameterToSet`` type's annotation says after "all verifications
+     have passed" (schema line 2255); the list's says "after the command
+     has been sent" (line 2280); ``setOnVerification`` names a stage,
+     ``complete`` by default (line 2272; Green Book 4.4.5.3.7). Readings:
+     (a) the stage ``setOnVerification`` names; (b) only once every
+     verifier has passed; (c) when sent. Recommendation: reject where
+     ``setOnVerification`` names a stage other than ``complete``; offer
+     (a). (Raised by the review session, checked here against the
+     schema.)
+
+.. _U43:
+
+U43. What an ``ArgumentRestrictionList`` does. A verifier's and a
+     transmission constraint's (schema lines 1941, 2372) are argument
+     values that "manifest" the check, which applies to every command
+     when the list is absent: the check applies only to a command sent
+     with those values. The schema also defines an
+     ``ArgumentRestrictionListType`` (line 1666) that no element uses,
+     whose annotation speaks of values that "restrict a constraint from
+     being realized", the opposite sense. Readings: (a) the check applies
+     only when the arguments match; (b) it is skipped when they match.
+     Recommendation: (a), the annotations of the elements actually used;
+     the unused type is worth listing as an issue in the documents.
+     (Raised by the review session, checked here.)
+
+Testing
+=======
+
+The conformance suite
+---------------------
+
+The suite's plan for dynamic behaviour adds a ``timeline`` case: events
+at times from a fixed epoch (packets, commands, operator settings, the
+clock), and observations (stage results, sends, holds, alarms, derived
+values, values set) at times. With the processor, tcs-xtce's adapter
+answers a ``timeline`` request by:
+
+1. making a ``Processor`` with the case's readings as
+   ``--resolve-open`` values;
+2. for each event in time order, calling ``advance`` to each deadline
+   before it, then the input (``packet``, ``issue``, ``released``,
+   ``set``), with the event's time on a virtual clock;
+3. calling ``advance`` at each tick the runner adds;
+4. writing each event the processor reports, with its time, as the
+   adapter's events.
+
+It holds no XTCE meaning of its own, so the suite tests tcs-xtce's
+machinery, as gap list's preamble asks. A behaviour not yet built is
+refused as not implemented, which the suite counts as a gap, not a
+failure.
+
+tcs-xtce's own tests
+--------------------
+
+- **Each evaluator alone** (option (a)3): conditions, windows, algorithm
+  runs, alarm state with suspension, against hand-made values.
+- **Each machine on a virtual clock**: the processor's own test harness
+  feeds timelines in Rust, with the expected events; every UAC reading
+  has a timeline where it differs from the others, and the refusal of
+  each default.
+- **Determinism**: a timeline run twice gives the same events; a run
+  split at any point (state kept) gives the same events as one run.
+- **No allocation**: as the run-time codec's check, a counting
+  allocator over every step after ``Processor::new``.
+- **Limits**: ``Busy`` and ``HistoryFull`` at their limits, each naming
+  it.
+- **The bridges**: the same timelines through C, C++ and Python, as the
+  run-time codec's are checked in each language.
+- **Agreement**: the demo mission gains an ``Actions`` space system,
+  with an algorithm chain, a periodic trigger, a command with every
+  stage, a constraint, an interlock, a parameter to set and a
+  suspension; its timelines are the examples in the manual.
+- **Send and Sync**: a compile-time assertion.
+
+Each fault found gets a test that fails without its fix, as always.
+
+Phases
+======
+
+Rough sizes, a guess from the run-time codec's history and the gap
+list's size; each phase a pull request or a few:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 64 30
+
+   * - #
+     - Phase
+     - Size
+   * - 0
+     - Merge the alarm state (`Code to merge first`_); the decisions of
+       batch 1; the five listed issues' readings.
+     - 3 days
+   * - 1
+     - The crate, ``Time``, ``Limits``, the values with history,
+       ``packet``, ``advance``, ``next_deadline``; condition evaluator;
+       bridge skeletons in C, C++ and Python.
+     - 1.5 weeks
+   * - 2
+     - Algorithms across packets: mission-wide binding, dependency
+       order, triggers, periodic timers, ``triggerRate``,
+       ``ThisParameterOperand``, outputs as updates (R1-R6; gaps 10,
+       11).
+     - 2 weeks
+   * - 3
+     - Values from other packets: contexts, calibrators, validity,
+       instances, ``spanOfInterestInSeconds`` (R7-R11; gap 12).
+     - 1.5 weeks
+   * - 4
+     - Command verification: stages, windows, conditions,
+       ``ParameterValueChange``, ``ContainerRef``, ending (R14-R18; gaps
+       1, 3, 4, 5).
+     - 3 weeks
+   * - 5
+     - The gate and its consequences: constraints, significance,
+       interlocks, parameters to set, alarm suspension (R19-R25; gaps
+       6-9).
+     - 2 weeks
+   * - 6
+     - ``CustomStream`` outputs, ``NextContainer`` (R12, R13).
+     - 1 week
+   * - 7
+     - Generated code, per decision 8: option 2's adapter.
+     - 1 week
+   * - 8
+     - The manual: each "Not planned" item moved, the processor's
+       chapter, examples; the suite's adapter's ``timeline`` request.
+     - 1 week
+
+Total: about 13 weeks of work, a guess, with phases 2 and 3 able to run
+beside 4 and 5 once phase 1 is in, which brings it to about 8 to 9
+weeks elapsed. The UAC points of each phase must be decided before it
+starts; deciding them in their batches ahead of time keeps the phases
+from waiting.
