@@ -5952,22 +5952,26 @@ as invalid, as the XTCE schema doesn't allow it.</li>
 </div>
 <div class="section" id="known-limitations">
 <h2><a class="toc-backref" href="#toc-entry-43">Known limitations</a></h2>
-<ul class="simple">
-<li>A packet length field is an ordinary field: the application sets it
+<ul>
+<li><p class="first">A packet length field is an ordinary field: the application sets it
 before encoding, and decoding neither uses nor checks it (see Packet
 length fields under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>). Where a standard
 construct sizes an entry from it, encoding works it out from that
-entry.</li>
-<li>Decoding ignores bytes after the packet (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>; a reading
+entry.</p>
+</li>
+<li><p class="first">Decoding ignores bytes after the packet (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>; a reading
 is planned, see <a class="reference internal" href="#not-implemented">Not implemented</a>). Spare bits and gaps are written
-as zeros, so re-encoding a decoded packet can change them.</li>
-<li>Binary fields default to empty and must be set to their exact size
+as zeros, so re-encoding a decoded packet can change them.</p>
+</li>
+<li><p class="first">Binary fields default to empty and must be set to their exact size
 before encoding. Arrays default to empty, and must have the number of
-elements their type gives, even when it is fixed.</li>
-<li>A field that gives a size or count is computed when encoding only in
+elements their type gives, even when it is fixed.</p>
+</li>
+<li><p class="first">A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
-field and the data to agree.</li>
-<li>The run-time codec packs no abstract container, as no packet is one,
+field and the data to agree.</p>
+</li>
+<li><p class="first">The run-time codec packs no abstract container, as no packet is one,
 unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> makes it one (see
 <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
 It can't decode or encode alone a type whose size or count another
@@ -5976,18 +5980,39 @@ codec either. A parameter whose array's size another value gives,
 which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
-through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
-<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt>, a
+through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</p>
+</li>
+<li><p class="first">Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt>, a
 <tt class="docutils literal">CommandContainerSet</tt> container that extends a meta-command's
 <tt class="docutils literal">CommandContainer</tt> is refused as unsupported where a command repeats
 it: tcs-xtce doesn't yet place that container's arguments in each
-copy.</li>
-<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a command's time
+copy.</p>
+</li>
+<li><p class="first">Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a command's time
 type, an argument type or a <tt class="docutils literal">CommandMetaData</tt>'s parameter type, with
 a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
 and <tt class="docutils literal">offset</tt> follow the calibrator, and tcs-xtce can't yet combine
 them with a calibrator read from the engineering value to the raw
-value. A calibrator that is its own inverse is read either way.</li>
+value. A calibrator that is its own inverse is read either way.</p>
+</li>
+<li><p class="first">Some readings are read by the run-time codec but not yet held by the
+generated code, and generating code for a mission that relies on one
+is refused: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-value:string</span></tt> for any boolean
+(<a class="reference internal" href="#reading-ambiguous-22">reading-ambiguous-22</a>), and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>
+for a boolean held in more than one bit (<a class="reference internal" href="#reading-undefined-13">reading-undefined-13</a>).
+Each such refusal keeps its plain explanation and holds, as a stable
+phrase that tools, such as a conformance suite marking a case
+untestable in generated code, may match:</p>
+<pre class="literal-block">
+--resolve-open P:R isn't supported in generated code
+</pre>
+<p>where <tt class="docutils literal">P:R</tt> is the issue's tag and the reading. A refusal of a
+feature, rather than a reading, that only the run-time codec reads
+would name the feature before <tt class="docutils literal">isn't supported in generated code</tt>;
+there is none yet. The library's error gives the setting in its own
+terms, such as <tt class="docutils literal"><span class="pre">Resolutions::parse([&quot;P:R&quot;])</span> isn't supported in
+generated code</tt>, and <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> gives the form above.</p>
+</li>
 </ul>
 </div>
 <div class="section" id="xtce-extensions">
