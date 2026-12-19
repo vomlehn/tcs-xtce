@@ -40,19 +40,19 @@ use super::common::{
     binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
     checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
-    flt, has_inputs, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
-    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    flt, format_c_name, format_fields, has_inputs, header_lines, hex_items,
+    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, int_role,
+    int_width, inverter_inputs, invertible, items_hooks, late_requires,
+    leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_value, notes, num_lit, outward, past_type, past_type_bounds,
+    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
+    Doc, FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -4691,6 +4691,9 @@ impl<'m> CEmitter<'m> {
         for vt in &m.types {
             self.enum_type(vt);
         }
+        for vt in &m.formats {
+            self.number_format(vt);
+        }
         self.declare_composites();
         self.declare_consts();
         for h in &m.hooks {
@@ -4768,6 +4771,48 @@ impl<'m> CEmitter<'m> {
             self.line("#pragma GCC pop_options", 0);
         }
         self.line("#endif", 0);
+    }
+
+    /// Writes the constant holding an integer or float type's
+    /// NumberFormat, which `xtce_pk_format_int`, `xtce_pk_format_uint`,
+    /// `xtce_pk_format_i128`, `xtce_pk_format_u128` and
+    /// `xtce_pk_format_float` show its values with.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type, which has a format.
+    fn number_format(&mut self, vt: &VType) {
+        let Some(f) = &vt.format else { return };
+        let p = self.cx.p;
+        self.blank();
+        self.line(
+            &format!(
+                "/* How values of type {} are shown as text: its ToString's",
+                vt.key
+            ),
+            0,
+        );
+        self.line(" * NumberFormat. */", 0);
+        self.line(
+            &format!(
+                "static const xtce_pk_number_format {p}{} = {{",
+                ident(vt)
+            ),
+            0,
+        );
+        for (field, v) in format_fields(f) {
+            let v = match v {
+                FormatValue::Named { c, name, .. } => format_c_name(c, name),
+                FormatValue::Count(n) => format!("{n}u"),
+                FormatValue::Most(Some(n)) => format!("{n}u"),
+                FormatValue::Most(None) => "XTCE_PK_NO_MAXIMUM".to_string(),
+                FormatValue::Text(t) => cstr(t.as_bytes()),
+                FormatValue::Flag(b) => b.to_string(),
+                FormatValue::Bits(n) => format!("{n}u"),
+            };
+            self.line(&format!("{v}, /* {field} */"), 1);
+        }
+        self.line("};", 0);
     }
 
     /// Writes an enumeration's typedef, its labels' macros and its _label

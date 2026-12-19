@@ -2144,6 +2144,9 @@ impl Compiler<'_> {
                 check_bool_strings(&vt, &where_)?;
             }
         }
+        if matches!(vt.kind.as_str(), "int" | "float") {
+            vt.format = self.number_format(&t, &vt, &where_)?;
+        }
         reject_runtime_checks(&vt, &self.resolve, &where_)?;
         Ok(vt)
     }

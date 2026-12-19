@@ -1707,6 +1707,57 @@ impl Mission {
         Ok(self.type_of(h)?.valid_range())
     }
 
+    /// Shows a value as text, as the ToString's NumberFormat of a type,
+    /// or of a slot's type, asks.
+    ///
+    /// # Arguments
+    ///
+    /// * `h`     - The `Type`, or the `Slot`.
+    /// * `value` - The value: an int or a float.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle or a type without a
+    /// ToString; `TypeError`, for a value that isn't an int or a float;
+    /// `PacketError`, where the NumberFormat can't show the value.
+    fn format(
+        &self,
+        h: &Bound<'_, PyAny>,
+        value: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        let t = self.type_of(h)?;
+        let (mut wide, mut text, mut data) = (None, String::new(), Vec::new());
+        let d = datum(&t, value, true, &mut wide, &mut text, &mut data)
+            .map_err(|_| PyTypeError::new_err("an int or a float"))?;
+        // Room for most values; more where the format asks for many
+        // digits, up to 16 MiB.
+        let mut out = vec![0u8; 64];
+        loop {
+            match t.format(d, &mut out) {
+                Ok(n) => {
+                    out.truncate(n);
+                    return String::from_utf8(out).map_err(|_| {
+                        PyValueError::new_err("the text isn't UTF-8: a bug")
+                    });
+                }
+                Err(xd::FormatError::Packet(
+                    tcsxtce_parse::packet::PacketError::NoSpace { .. },
+                )) if out.len() < 1 << 24 => out.resize(out.len() * 4, 0),
+                Err(e @ xd::FormatError::Packet(_)) => {
+                    return Err(PacketError::new_err(e.to_string()))
+                }
+                Err(xd::FormatError::NotNumber) => {
+                    return Err(PyTypeError::new_err("an int or a float"))
+                }
+                Err(e) => return Err(PyValueError::new_err(e.to_string())),
+            }
+        }
+    }
+
     /// Looks a ParameterType up by its own path, whether or not a
     /// parameter has it.
     ///
