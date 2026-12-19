@@ -3958,6 +3958,10 @@ typedef struct xtce_pk_frame_sync {
 	uint64_t searched;
 	/* 1 if AutoInvert has inverted the stream, else 0. */
 	uint8_t flip;
+	/* How many times it has entered each state, indexed by
+	 * XTCE_PK_SEARCH to XTCE_PK_CHECK; starting in Search isn't
+	 * counted. */
+	uint64_t entered[4];
 	/* An InvertAlgorithm: what a bit is once AutoInvert has inverted
 	 * the stream, in place of its complement (NULL for that). */
 	uint8_t (*invert)(uint8_t bit);
@@ -3986,6 +3990,32 @@ enum {
 	/* Checking the frames after a pattern missed in Lock. */
 	XTCE_PK_CHECK
 };
+
+/* Where a FixedFrameStream's synchronizer stands between the bytes pushed
+ * to it, as xtce_pk_frame_sync_status gives it. */
+typedef struct xtce_pk_sync_status {
+	/* XTCE_PK_SEARCH, XTCE_PK_VERIFY, XTCE_PK_LOCK or XTCE_PK_CHECK. */
+	int state;
+	/* In Verify or Check, the good patterns in a row found so far, the
+	 * one that started Verify counting; 0 in Search and Lock. */
+	unsigned good;
+	/* Whether AutoInvert has inverted the stream. */
+	bool inverted;
+	/* How many times it has entered each state, indexed by
+	 * XTCE_PK_SEARCH to XTCE_PK_CHECK; starting in Search isn't
+	 * counted, so a caller that looks now and then can tell which
+	 * changes it didn't see. */
+	uint64_t entered[4];
+} xtce_pk_sync_status;
+
+/** Gives where a FixedFrameStream's synchronizer stands: its state, how
+ * far Verify or Check has got, whether AutoInvert has inverted the
+ * stream, and how many times it has entered each state.  It allocates
+ * nothing.
+ *
+ * @param s  The synchronizer.
+ * @return   Its status. */
+xtce_pk_sync_status xtce_pk_frame_sync_status(const xtce_pk_frame_sync* s);
 
 /** Starts finding the frames of a FixedFrameStream, in Search; called as
  * (s, spec, bits, cap, frame).
@@ -15918,6 +15948,21 @@ void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
 #define xtce_dyn_deframer_push(d, data, len, f, ctx) \
 	xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx))
 
+/** Gives where the synchronizer of a stream, or of one its input comes
+ * from, stands: its state, how far Verify or Check has got, whether
+ * AutoInvert has inverted the stream, and how many times it has entered
+ * each state.  It allocates nothing.
+ *
+ * @param d      The stream.
+ * @param depth  Which stream: 0 for this one, 1 for the one its input
+ *               comes from, 2 for that one's, and so on.
+ * @param out    Where the status goes; left alone when there is none.
+ * @return       Whether there is a status: false where there is no stream
+ *               that deep, or it has no sync states (a VariableFrameStream
+ *               or a CustomStream). */
+bool xtce_dyn_deframer_status(const xtce_dyn_deframer* d, size_t depth,
+			      xtce_pk_sync_status* out);
+
 /** Gives the container each frame of a stream is; called as (m, path, out, is,
  * why, why_cap, why_len).
  *
@@ -18444,6 +18489,20 @@ public:
 					std::span<const std::uint8_t>(fr, n));
 			},
 			const_cast<void*>(static_cast<const void*>(&f)));
+	}
+
+	/** Gives where the synchronizer of the stream, or of one its input
+	 * comes from, stands, without allocating.
+	 *
+	 * @param depth  Which stream: 0 for this one, 1 for the one its
+	 *               input comes from, 2 for that one's, and so on.
+	 * @return       The status, or none where there is no stream that
+	 *               deep or it has no sync states. */
+	std::optional<xtce_pk_sync_status> status(std::size_t depth = 0) const {
+		xtce_pk_sync_status s{};
+		if (!xtce_dyn_deframer_status(get(), depth, &s))
+			return std::nullopt;
+		return s;
 	}
 
 private:

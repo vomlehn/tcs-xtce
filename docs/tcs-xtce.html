@@ -5367,6 +5367,29 @@ sync marker; <tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by
 with a byte masked out, and <tt class="docutils literal">Beacon</tt> inverted Bi-phase-S frames led
 by a 72-bit one, which may slip up to 100 bits. A frame is given once
 the bits that could hold the next pattern have come.</p>
+<p>Between pushes, a fixed stream's synchronizer tells where it stands:
+its state (Search, Verify, Lock or Check, as the schema's
+<tt class="docutils literal">SyncStrategyType</tt> names them), how many good patterns in a row
+Verify or Check has found so far, whether <tt class="docutils literal">AutoInvert</tt> has
+inverted the stream, and how many times it has entered each state
+since it was made (starting in Search isn't counted), so that an
+application that looks only now and then can tell what changed
+between looks, such as a lock lost and found again. In Rust
+<tt class="docutils literal">status()</tt> gives a <tt class="docutils literal">SyncStatus</tt>; in C
+<tt class="docutils literal"><span class="pre">xtce_pk_frame_sync_status(&amp;s.sync)</span></tt> gives an
+<tt class="docutils literal">xtce_pk_sync_status</tt>, whose <tt class="docutils literal">state</tt> is <tt class="docutils literal">XTCE_PK_SEARCH</tt> to
+<tt class="docutils literal">XTCE_PK_CHECK</tt> and whose <tt class="docutils literal">entered</tt> they index; in Python
+<tt class="docutils literal">s.status()</tt> gives a <tt class="docutils literal">SyncStatus</tt> whose <tt class="docutils literal">state</tt> is the state's
+name and whose <tt class="docutils literal">entered</tt> counts Search, Verify, Lock and Check in
+that order. A stream holds the stream its input comes from:
+<tt class="docutils literal">feeder()</tt> in Rust, <tt class="docutils literal">feeder</tt> in Python and the <tt class="docutils literal">feeder</tt> member
+in C. The run-time codec's streams tell the same:
+<tt class="docutils literal"><span class="pre">Deframer::sync_status(depth)</span></tt> in Rust, <tt class="docutils literal">xtce_dyn_deframer_status</tt>
+in C, <tt class="docutils literal"><span class="pre">Deframer::status</span></tt> in C++ and <tt class="docutils literal">Deframer.status(depth)</tt> in
+Python, where <tt class="docutils literal">depth</tt> 0 is the stream itself, 1 the stream its input
+comes from, and so on. None of them allocates, but for the object
+Python returns. A variable stream or a <tt class="docutils literal">CustomStream</tt> has no sync
+states, and tells none.</p>
 <p>A variable stream's frames lie between flags of <tt class="docutils literal">flagSizeInBits</tt>
 ones (or zeros), with a bit of the other kind on either side, as
 HDLC's are with six ones: the bit of the other kind stuffed after

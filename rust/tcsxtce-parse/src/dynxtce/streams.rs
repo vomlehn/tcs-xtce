@@ -7,7 +7,9 @@ use std::fmt;
 
 use std::sync::Arc;
 
-use crate::packet::{BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, Pcm};
+use crate::packet::{
+    BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, Pcm, SyncStatus,
+};
 
 use crate::dynxtce::funcs::{
     BitInvertFn, BitInvertInFn, StreamDecodeFn, StreamDecodeInFn,
@@ -40,6 +42,13 @@ trait Push: fmt::Debug + Send + Sync {
         invert: &dyn Fn(u8) -> u8,
         f: &mut dyn FnMut(&[u8]),
     );
+
+    /// Gives where a synchronizer with sync states stands.
+    ///
+    /// # Returns
+    ///
+    /// Its status, or `None` for one without sync states.
+    fn status(&self) -> Option<SyncStatus>;
 }
 
 impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
@@ -55,6 +64,10 @@ impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
     ) {
         FrameSync::push_inverting(self, data, Some(&invert), f)
     }
+
+    fn status(&self) -> Option<SyncStatus> {
+        Some(FrameSync::status(self))
+    }
 }
 
 impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
@@ -69,6 +82,10 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
         f: &mut dyn FnMut(&[u8]),
     ) {
         FlagSync::push(self, data, f)
+    }
+
+    fn status(&self) -> Option<SyncStatus> {
+        None
     }
 }
 
@@ -187,6 +204,31 @@ impl Deframer<'_> {
         match &mut self.feeder {
             None => own(data),
             Some(fd) => fd.push_dyn(data, &mut own),
+        }
+    }
+
+    /// Gives where the synchronizer of the stream, or of one its input
+    /// comes from, stands: its state, how far Verify or Check has got,
+    /// whether AutoInvert has inverted the stream, and how many times it
+    /// has entered each state.  It allocates nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `depth` - Which stream: 0 for this one, 1 for the one its input
+    ///             comes from, 2 for that one's, and so on.
+    ///
+    /// # Returns
+    ///
+    /// The status, or `None` where there is no stream that deep or it has
+    /// no sync states: a VariableFrameStream or a CustomStream.
+    pub fn sync_status(&self, depth: usize) -> Option<SyncStatus> {
+        let mut d = self;
+        for _ in 0..depth {
+            d = d.feeder.as_deref()?;
+        }
+        match &d.inner {
+            Inner::Sync(s, _) => s.status(),
+            Inner::Custom(_) | Inner::CustomIn(..) => None,
         }
     }
 }
@@ -493,5 +535,21 @@ impl OwnedDeframer {
     /// * `f`    - Called with the bytes of each frame.
     pub fn push(&mut self, data: &[u8], f: impl FnMut(&[u8])) {
         self.with_dependent_mut(|_, d| d.push(data, f));
+    }
+
+    /// Gives where the synchronizer of the stream, or of one its input
+    /// comes from, stands, as [`Deframer::sync_status`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `depth` - Which stream: 0 for this one, 1 for the one its input
+    ///             comes from, and so on.
+    ///
+    /// # Returns
+    ///
+    /// The status, or `None` where there is no stream that deep or it has
+    /// no sync states.
+    pub fn sync_status(&self, depth: usize) -> Option<SyncStatus> {
+        self.with_dependent(|_, d| d.sync_status(depth))
     }
 }

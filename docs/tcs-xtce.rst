@@ -5080,6 +5080,30 @@ Streams
    by a 72-bit one, which may slip up to 100 bits. A frame is given once
    the bits that could hold the next pattern have come.
 
+   Between pushes, a fixed stream's synchronizer tells where it stands:
+   its state (Search, Verify, Lock or Check, as the schema's
+   ``SyncStrategyType`` names them), how many good patterns in a row
+   Verify or Check has found so far, whether ``AutoInvert`` has
+   inverted the stream, and how many times it has entered each state
+   since it was made (starting in Search isn't counted), so that an
+   application that looks only now and then can tell what changed
+   between looks, such as a lock lost and found again. In Rust
+   ``status()`` gives a ``SyncStatus``; in C
+   ``xtce_pk_frame_sync_status(&s.sync)`` gives an
+   ``xtce_pk_sync_status``, whose ``state`` is ``XTCE_PK_SEARCH`` to
+   ``XTCE_PK_CHECK`` and whose ``entered`` they index; in Python
+   ``s.status()`` gives a ``SyncStatus`` whose ``state`` is the state's
+   name and whose ``entered`` counts Search, Verify, Lock and Check in
+   that order. A stream holds the stream its input comes from:
+   ``feeder()`` in Rust, ``feeder`` in Python and the ``feeder`` member
+   in C. The run-time codec's streams tell the same:
+   ``Deframer::sync_status(depth)`` in Rust, ``xtce_dyn_deframer_status``
+   in C, ``Deframer::status`` in C++ and ``Deframer.status(depth)`` in
+   Python, where ``depth`` 0 is the stream itself, 1 the stream its input
+   comes from, and so on. None of them allocates, but for the object
+   Python returns. A variable stream or a ``CustomStream`` has no sync
+   states, and tells none.
+
    A variable stream's frames lie between flags of ``flagSizeInBits``
    ones (or zeros), with a bit of the other kind on either side, as
    HDLC's are with six ones: the bit of the other kind stuffed after

@@ -2456,6 +2456,24 @@ impl<'m> PythonEmitter<'m> {
                 2,
             );
         }
+        if let Some(fd) = feeder {
+            self.blank();
+            self.line("@property", 1);
+            self.line(&format!("def feeder(self) -> \"{}\":", fd.ident), 1);
+            self.doc(
+                2,
+                Doc {
+                    summary: &format!(
+                        "Gives stream ``{}``, which this one's input comes \
+                         from, as this one holds it.",
+                        fd.key
+                    ),
+                    returns: Some("The stream."),
+                    ..Doc::default()
+                },
+            );
+            self.line("return self._feeder", 2);
+        }
     }
 
     /// Writes a tuple of items, wrapped to fit 80 columns.
