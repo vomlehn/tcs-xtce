@@ -6,7 +6,8 @@ Status: a design under review, 2026-12-18. Nothing here is built.
 The architecture (decisions 1-10) was decided by the user on
 2026-12-18, each as recommended; the alternatives stay below as the
 record of why. Of the UAC points, U1-U6, U23-U27 and U43-U45 were
-decided on 2026-12-18; the rest (decisions 11 and 12) are still open: each gives
+decided on 2026-12-18, and U7, U9, U13 and U52-U58 on 2026-12-19 (which
+also superseded parts of U1, U2, U4 and U5); the rest (decisions 11 and 12) are still open: each gives
 its readings and a recommendation, and waits for the user.
 The user
 asked for it on 2026-12-18: "tcs-xtce needs to have all the additional
@@ -96,14 +97,15 @@ Batch 2: time, generated code, naming and order (decided)
     of their own, ahead of the first phase (recommended was with the
     first phase's pull request).
 
-Batch 3: the UAC points (14 decided, the rest open)
+Batch 3: the UAC points (24 decided, the rest open)
 ---------------------------------------------------
 
-11. **The 51 new UAC points** of `UAC points`_, in eight batches, each
+11. **The 58 new UAC points** of `UAC points`_, in nine batches, each
     with readings, sources and a recommendation. Batch U-1 (U1-U6) was
     decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
-    same day with the review session's batches 4 and 5; the rest are
-    open.
+    same day with the review session's batches 4 and 5; U7, U9, U13
+    and U52-U58 on 2026-12-19, superseding parts of U1, U2, U4 and U5;
+    the rest are open.
 12. **Listed issues that now need a reading.** Five issues the manual
     settles today by reporting data without acting on it (contradictory
     64, 65 and 68: "no reading needed"; 63 and 67: reported as given,
@@ -849,9 +851,10 @@ That is 27 issues, five of them (marked \*) needing a new reading.
 New points
 ----------
 
-51 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
+58 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
-reserved issue numbers; none is listed there yet; the rest are
+reserved issue numbers, and U7, U9, U13 and U52-U58 on 2026-12-19
+(superseding parts of U1, U2, U4 and U5); none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
 point, its sources, the readings, and a recommendation; "reject" means
 the default refuses the document, or at run time reports the case as an
@@ -872,6 +875,11 @@ U1. A ``CustomAlgorithm`` with no ``TriggerSet`` (book session's T1).
     offer (b) and (c). **Decided 2026-12-18, as recommended:** default
     reject; readings (b) on any input update and (c) on the
     ``triggerContainer`` offered.
+    **Decided 2026-12-19**, superseding the above, which stays as history:
+    reserved as undefined 127, ``--resolve-open trigger-none``:
+    ``reject``, the default; ``never``; ``any-input``. The
+    ``triggerContainer`` reading is no longer offered (see `U2`_). Waits
+    for the processor.
 
 .. _U2:
 
@@ -883,6 +891,9 @@ U2. ``triggerContainer``. The schema calls it the "First telemetry
     where it differs from a container trigger in the ``TriggerSet``;
     offer (a). **Decided 2026-12-18, as recommended:** default reject;
     reading (a), one more container trigger, offered.
+    **Decided 2026-12-19**, superseding the above, which stays as history:
+    reserved as ambiguous 106, ``--resolve-open trigger-container``,
+    ``reject`` only: no reading is offered. Waits for the processor.
 
 .. _U3:
 
@@ -910,6 +921,12 @@ U4. Whether an algorithm's output is an update that fires other
     fatal error naming the link. **Decided 2026-12-18, as
     recommended:** default reject; reading (a), cascade within the step,
     offered, a loop refused as a fatal error naming the link.
+    **Decided 2026-12-19** for loops, superseding the fatal refusal above,
+    which stays as history: reserved as undefined 130, ``--resolve-open
+    algorithm-loop``: ``reject``, the default; ``once-per-update``, each
+    algorithm in a loop run at most once for each update. Acts in
+    today's codec within a packet (branch ``uac-batch8``); across
+    packets with the processor.
 
 .. _U5:
 
@@ -924,6 +941,11 @@ U5. What counts as an update (book session's T3). Readings, three
     reject (a mission with an ``OnParameterUpdateTrigger`` until the
     first is chosen; the other two where they arise); readings
     every-sample, once per packet and once per step offered.
+    **Decided 2026-12-19**, superseding the above, which stays as history:
+    reserved as ambiguous 104, ``--resolve-open trigger-update``:
+    ``reject``, the default; ``every-sample``; ``changed-value``. Acts
+    in today's codec within a packet (branch ``uac-batch8``); across
+    packets with the processor.
 
 .. _U6:
 
@@ -946,6 +968,13 @@ U7. An input with no value yet. XTCE doesn't say (related: undefined
     85, 90). Readings: (a) skip the run, reported; (b) run with
     ``initialValue``, skip without; (c) run, the input absent.
     Recommendation: (a) default; offer (b).
+    **Decided 2026-12-19**: reserved as undefined 129, ``--resolve-open
+    no-value-yet``, chosen per context (an algorithm's input, a
+    condition, a context alarm and the like, as `U14`_ lists them):
+    ``reject``, the default; ``skip``; ``false``; ``true``; ``wait``,
+    until a value comes. Acts in today's codec for values absent from
+    the packet (branch ``uac-batch8``); ``wait``, and values from other
+    packets, wait for the processor.
 
 .. _U8:
 
@@ -968,6 +997,10 @@ U9. ``triggerRate`` (schema line 2783): a maximum rate, "The default is
     and not run; the window (d) a sliding second, (e) a fixed second,
     (f) a minimum spacing. Recommendation: apply the default as written;
     (c) by default; offer (a), (b) and the window forms.
+    **Decided 2026-12-19**: reserved as undefined 128, ``--resolve-open
+    trigger-rate-limit``: ``reject``, the default; ``drop``; ``defer``.
+    The window's form is not part of the ruling and stays open. Waits
+    for the processor.
 
 .. _U10:
 
@@ -1006,6 +1039,13 @@ U13. ``spanOfInterestInSeconds``: which earlier sample a change per
      (c) a value interpolated at *t* minus the span. Until a sample is
      old enough, nothing is raised, as for samples now.
      Recommendation: reject; offer (a) and (b).
+     **Decided 2026-12-19**: reserved as undefined 134, ``--resolve-open
+     change-rate-interval``, in two parts: the divisor of a change per
+     second, ``reject`` (the default), ``actual-time`` (the time between
+     the two samples) or ``span``; and the earlier sample,
+     ``at-or-before`` or ``nearest`` (the interpolated reading not
+     offered). Acts in today's codec for spans in samples (branch
+     ``uac-batch8``); spans in seconds wait for the processor.
 
 .. _U14:
 
@@ -1448,6 +1488,71 @@ U51. An ``ArgumentInstanceRefOperand`` in a ``Derivation``: the
      argument's raw or engineering value, which XTCE doesn't say.
      Readings: ``reject``, the default; (a) engineering; (b) raw.
      Recommendation: reject by default; offer both.
+
+Batch U-9: rulings of 2026-12-19 with no earlier point (U52-U58)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Decided on 2026-12-19 by the user, through the review session's
+batches 7, 8, 6.4 and 9.1-9.4; each has ``reject`` as its default.
+
+.. _U52:
+
+U52. An ``OnContainerUpdateTrigger`` naming an abstract container:
+     whether a packet of a container derived from it fires the trigger.
+     **Decided:** ambiguous 105, ``--resolve-open
+     trigger-abstract-container``: ``reject``; ``derived-too``;
+     ``exact``. Acts in today's codec within a packet (branch
+     ``uac-batch8``).
+
+.. _U53:
+
+U53. When an alarm is evaluated again: on its own parameter's update
+     only, on an update of any value it names (a context, an input), or
+     on any value of the same packet. **Decided:** incomplete 17,
+     ``--resolve-open alarm-reevaluation``: ``reject``; ``own-update``;
+     ``any-named``; ``same-packet``. ``same-packet`` acts in today's
+     codec (branch ``uac-batch8``); the others need the processor.
+
+.. _U54:
+
+U54. A ``MathOperation``'s stack at the end: too few operands, or more
+     than one value left. **Decided:** undefined 131, ``--resolve-open
+     stack-result``: an underflow is refused, with no reading; a
+     leftover is ``reject`` or ``top`` (the top value taken). Acts in
+     today's codec (branch ``uac-batch8``), and so in algorithms and
+     ``Derivation``\s run by the processor.
+
+.. _U55:
+
+U55. An enumeration alarm naming a label its type doesn't have.
+     **Decided:** undefined 132, ``--resolve-open enum-alarm-label``:
+     ``reject``; ``never-matches``. Acts in today's codec (branch
+     ``uac-batch8``).
+
+.. _U56:
+
+U56. A change alarm's span in samples: whether the change is the total
+     over the span, the change per sample, or the samples taken one in
+     every span (with contradictory 71). **Decided:** undefined 133,
+     ``--resolve-open change-sample-span``: ``reject``; ``total``;
+     ``per-sample``; ``decimate``. Acts in today's codec (branch
+     ``uac-batch8``).
+
+.. _U57:
+
+U57. The base of a percentage change (the suite's
+     percent-change-baseline). **Decided:** undefined 135,
+     ``--resolve-open percent-change-baseline``: ``reject``;
+     ``earlier``; ``later``; ``range``; and where the base is 0,
+     ``no-alarm`` or ``reject``. Acts in today's codec (branch
+     ``uac-batch8``).
+
+.. _U58:
+
+U58. The units of a change per second's ranges. **Decided:**
+     undefined 136, ``--resolve-open change-rate-units``: ``reject``;
+     ``units-per-second``; ``seconds-per-unit``; ``dimensionless``.
+     Acts in today's codec (branch ``uac-batch8``).
 
 Testing
 =======
