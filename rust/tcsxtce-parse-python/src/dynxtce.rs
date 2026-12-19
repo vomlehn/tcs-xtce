@@ -2680,8 +2680,9 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each field's name and whether its condition holds, `None` when the
-    /// field or a value the condition reads is absent.
+    /// Each field's XTCE name (not generated code's identifier) and
+    /// whether its condition holds, `None` when the field or a value the
+    /// condition reads is absent.
     ///
     /// # Errors
     ///
@@ -2708,7 +2709,8 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each output's name and value: None when it has none; a float; or,
+    /// Each output parameter's XTCE name (not generated code's
+    /// identifier) and value: None when it has none; a float; or,
     /// under `--resolve-open algorithm-output:typed`, an int, an
     /// enumeration's label, a bool, or the `PacketError` that says why the
     /// algorithm's value isn't one of its parameter's type, returned, not

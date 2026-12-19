@@ -517,12 +517,13 @@ class DynamicTest(unittest.TestCase):
             extra = dict(p.split(": ", 1) for p in parts[2:])
             alarms = m.alarms(scratch)
             monitor = m.monitor_alarms(scratch, mon, float(t - 1))
-            # The codec names alarms by XTCE names, the generated code by
-            # its own identifiers, and Python can't reach the model that
-            # maps one to the other: here the levels, in order, are
-            # compared. The names are compared in full by the Rust vectors
-            # test and by the generated code's packet tools in each
-            # language (make packet-check).
+            # The codec names alarms, validity and algorithm outputs by
+            # XTCE names, the generated code by its own identifiers, and
+            # Python can't reach the model that maps one to the other: here
+            # the levels, validities and values, in order, are compared.
+            # The names are compared in full by the Rust vectors test and
+            # by the generated code's packet tools in each language (make
+            # packet-check).
             got = [lv or "none" for _, lv in alarms]
             if alarms:
                 want_a = levels(extra.get("alarms", ""))
@@ -532,14 +533,14 @@ class DynamicTest(unittest.TestCase):
                                  levels(extra.get("monitor", "")) or want_a, v)
             validity = m.validity(scratch)
             names = {True: "valid", False: "invalid", None: "none"}
-            vtext = ", ".join(f"{n}={names[x]}" for n, x in validity)
-            self.assertEqual(vtext, extra.get("validity", ""), v)
+            want_v = extra.get("validity", "").strip()
+            want_v = [x.split("=")[1] for x in want_v.split(", ") if x]
+            self.assertEqual([names[x] for _, x in validity], want_v, v)
             derived = m.derived(scratch)
             if derived:
-                want_d = dict(x.split("=")
-                              for x in extra["derived"].split(", "))
-                for n, x in derived:
-                    w = want_d[n]
+                want_d = [x.split("=")[1] for x in extra["derived"].split(", ")]
+                self.assertEqual(len(derived), len(want_d), v)
+                for (_, x), w in zip(derived, want_d):
                     if w == "none":
                         self.assertIsNone(x, v)
                     else:
@@ -827,18 +828,18 @@ class DynamicTest(unittest.TestCase):
         scratch = m.scratch()
         m.unpack(p, bytes([101]), scratch)
         got = dict(m.derived(scratch))
-        self.assertEqual(got["ao_small"], 48)
-        self.assertIs(type(got["ao_small"]), int)
-        self.assertIsInstance(got["ao_ranged"], PacketError)
-        self.assertRegex(str(got["ao_ranged"]),
-                         r"^algorithm output ao_ranged: .*\(OutOfRange\)$")
-        self.assertIsInstance(got["ao_mode"], PacketError)
-        self.assertRegex(str(got["ao_mode"]), r"\(InvalidValue\)$")
-        self.assertIs(got["ao_flag"], True)
-        self.assertEqual(got["ao_half"], 50.5)
+        self.assertEqual(got["AoSmall"], 48)
+        self.assertIs(type(got["AoSmall"]), int)
+        self.assertIsInstance(got["AoRanged"], PacketError)
+        self.assertRegex(str(got["AoRanged"]),
+                         r"^algorithm output AoRanged: .*\(OutOfRange\)$")
+        self.assertIsInstance(got["AoMode"], PacketError)
+        self.assertRegex(str(got["AoMode"]), r"\(InvalidValue\)$")
+        self.assertIs(got["AoFlag"], True)
+        self.assertEqual(got["AoHalf"], 50.5)
         m.unpack(p, bytes([5]), scratch)
         got = dict(m.derived(scratch))
-        self.assertEqual((got["ao_small"], got["ao_mode"]), (-1, "ON"))
+        self.assertEqual((got["AoSmall"], got["AoMode"]), (-1, "ON"))
         with self.assertRaisesRegex(Exception, "algorithm-output:reject"):
             Mission([doc], resolve_open=["valid-range:runtime-error"])
 
@@ -857,8 +858,21 @@ class DynamicTest(unittest.TestCase):
             scratch = m.scratch()
             m.unpack(p, bytes([101]), scratch)
             got = dict(m.derived(scratch))
-            self.assertEqual((got["ao_small"], got["ao_ranged"]), want,
-                             rounding)
+            self.assertEqual((got["AoSmall"], got["AoRanged"]), want, rounding)
+
+    def test_outputs_and_validity_take_their_xtce_names(self):
+        # Reported by the names the document gives, not the identifiers
+        # generated code gives them: w, r, value and len are reserved
+        # there, and seqCount, upTime and W aren't in snake case.
+        doc = (MISSION / "derived-names.xtce").read_bytes()
+        m = Mission([doc])
+        p = m.container(m.top, "/Sat/P")
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 7, 9]), scratch)
+        self.assertEqual(m.derived(scratch),
+                         [("w", 2.0), ("r", 3.0), ("seqCount", 4.0),
+                          ("value", 5.0), ("W", 6.0)])
+        self.assertEqual(m.validity(scratch), [("len", True), ("upTime", True)])
 
     def test_value_space_is_reused(self):
         m = self.m

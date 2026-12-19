@@ -1315,13 +1315,13 @@ static void count_level(void *ctx, const char *pattern, size_t len,
 struct outputs {
 	/* How many outputs were given. */
 	int count;
-	/* Whether hk_min has a value. */
+	/* Whether HkMin has a value. */
 	bool has_min;
-	/* hk_min's value. */
+	/* HkMin's value. */
 	double min;
-	/* Whether hk_max has a value. */
+	/* Whether HkMax has a value. */
 	bool has_max;
-	/* hk_max's value. */
+	/* HkMax's value. */
 	double max;
 };
 
@@ -1338,10 +1338,10 @@ static void keep_output(void *ctx, const char *name, size_t len,
 	bool present = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 
 	o->count++;
-	if (len == 6 && memcmp(name, "hk_min", 6) == 0) {
+	if (len == 5 && memcmp(name, "HkMin", 5) == 0) {
 		o->has_min = present;
 		o->min = v->value;
-	} else if (len == 6 && memcmp(name, "hk_max", 6) == 0) {
+	} else if (len == 5 && memcmp(name, "HkMax", 5) == 0) {
 		o->has_max = present;
 		o->max = v->value;
 	}
@@ -1359,7 +1359,7 @@ static void keep_total(void *ctx, const char *name, size_t len,
 	struct outputs *o = ctx;
 
 	o->count++;
-	if (len == 8 && memcmp(name, "ty_total", 8) == 0) {
+	if (len == 7 && memcmp(name, "TyTotal", 7) == 0) {
 		o->has_min = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 		o->min = v->value;
 	}
@@ -2001,6 +2001,100 @@ static void run_raw_input_refused(void)
 	xtce_dyn_mission_free(m);
 }
 
+/* What a callback was given, as text: each name and value, after a comma
+ * but the first. */
+struct named_text {
+	/* The text, NUL-terminated. */
+	char text[256];
+	/* Its length. */
+	size_t len;
+};
+
+/** Adds a name and a number to a named_text.
+ *
+ * @param t     The named_text.
+ * @param name  The name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     The number. */
+static void add_named(struct named_text *t, const char *name, size_t len,
+		      double v)
+{
+	int n = snprintf(t->text + t->len, sizeof t->text - t->len,
+			 "%s%.*s=%g", t->len ? "," : "", (int)len, name, v);
+
+	if (n > 0 && (size_t)n < sizeof t->text - t->len)
+		t->len += (size_t)n;
+}
+
+/** Keeps an output's name and value, as xtce_dyn_derived gives them.
+ *
+ * @param ctx   The named_text.
+ * @param name  The output's name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     Its value. */
+static void keep_named_output(void *ctx, const char *name, size_t len,
+			      const xtce_dyn_output *v)
+{
+	add_named(ctx, name, len, v->present ? v->value : -1.0);
+}
+
+/** Keeps a field's name and validity, as xtce_dyn_validity gives them.
+ *
+ * @param ctx    The named_text.
+ * @param name   The field's name, without a NUL.
+ * @param len    Its bytes.
+ * @param valid  Its validity. */
+static void keep_named_validity(void *ctx, const char *name, size_t len,
+				int valid)
+{
+	add_named(ctx, name, len, valid);
+}
+
+/** Checks that algorithm outputs and fields' validity are reported by
+ * their XTCE names, not by the identifiers generated code gives them,
+ * which differ for names reserved there (w, r, value, len) or not in snake
+ * case (seqCount, upTime, W).
+ *
+ * @param dir  The directory of the demo missions' files. */
+static void run_derived_names(const char *dir)
+{
+	static const unsigned char packet[] = {1, 7, 9};
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node p, got;
+	struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+	snprintf(path, sizeof path, "%s/derived-names.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
+	if (ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL,
+	       "read derived-names.xtce")) {
+		ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL), m, "P");
+		ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+		   m, "unpack P");
+		ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+		   m, "derived");
+		ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+		   m, "validity");
+		check(strcmp(outputs.text,
+			     "w=2,r=3,seqCount=4,value=5,W=6") == 0,
+		      outputs.text);
+		check(strcmp(valid.text, "len=1,upTime=1") == 0, valid.text);
+	}
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
@@ -2183,7 +2277,7 @@ static void run_interface(xtce_dyn_mission *m)
 					     XTCE_PK_NORMAL};
 
 		for (int i = 0; i < 3; i++) {
-			struct field_value v = {"al_temp", 99};
+			struct field_value v = {"AlTemp", 99};
 			struct alarm_value l = {"AlTemp", 99};
 			struct alarm_value e = {"AlSamples[1]", 99};
 			size_t k = unhex(alarmed[i], data, sizeof data);
@@ -3512,6 +3606,7 @@ int main(int argc, char **argv)
 	run_given(argv[1]);
 	run_raw_u128();
 	run_raw_input_refused();
+	run_derived_names(argv[1]);
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

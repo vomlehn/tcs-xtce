@@ -265,6 +265,7 @@ buffers</a></li>
 </ul></li>
 <li><a href="#contributing" id="toc-contributing">Contributing</a></li>
 <li><a href="#license" id="toc-license">License</a></li>
+<li><a href="#fixes" id="toc-fixes">Fixes</a></li>
 <li><a href="#deliverables" id="toc-deliverables">Deliverables</a></li>
 <li><a href="#see-also" id="toc-see-also">See also</a></li>
 </ul>
@@ -836,6 +837,26 @@ alt="Made with Slint" /></a></p>
 submitted for inclusion in the work by you, as defined in the Apache-2.0
 license, shall be dual licensed as above, without any additional terms
 or conditions.</p>
+<h1 id="fixes">Fixes</h1>
+<p>Faults fixed, by version, the newest first.</p>
+<p><strong>0.8.2: algorithm outputs and validity are reported by their
+XTCE names.</strong> A silent wrong answer: in 0.8.1 and earlier, the
+run-time codec’s <code>Mission::derived</code>
+(<code>xtce_dyn_derived</code> in C, <code>derived</code> in C++ and
+Python) reported each algorithm output by the identifier generated code
+gives its parameter, not by the parameter’s name, and
+<code>Mission::validity</code> (<code>xtce_dyn_validity</code>,
+<code>validity</code>) did the same for each field. The two differ where
+the name is reserved in generated code, such as <code>w</code>,
+<code>r</code>, <code>value</code> or <code>len</code> (reported as
+<code>w_</code>, <code>r_</code>, <code>value_</code>,
+<code>len_</code>), or isn’t in snake case, such as
+<code>seqCount</code> or <code>W</code> (reported as
+<code>seq_count</code>, <code>w</code>, or a longer name where two
+collide). An application that looked an output or a field up by its XTCE
+name silently found nothing. 0.8.2 reports each by its name as the
+document gives it, as the alarms already were; generated code keeps its
+identifiers.</p>
 <h1 id="deliverables">Deliverables</h1>
 <ul>
 <li><strong>crates.io:</strong>

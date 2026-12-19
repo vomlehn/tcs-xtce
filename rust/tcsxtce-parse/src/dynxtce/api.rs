@@ -3219,10 +3219,12 @@ impl Mission {
     /// # Arguments
     ///
     /// * `scratch` - What unpacking gave.
-    /// * `f`       - Called with the name of each such field, in order, and
-    ///               whether its condition holds: `None` when the field or a
-    ///               value the condition reads is absent. Nothing is called
-    ///               if the last unpacking failed.
+    /// * `f`       - Called with the XTCE name of each such field (as the
+    ///               document gives it, not generated code's identifier),
+    ///               in order, and whether its condition holds: `None`
+    ///               when the field or a value the condition reads is
+    ///               absent. Nothing is called if the last unpacking
+    ///               failed.
     ///
     /// # Errors
     ///
@@ -3335,9 +3337,11 @@ impl Mission {
     /// # Arguments
     ///
     /// * `scratch` - What unpacking gave.
-    /// * `f`       - Called with each output's name and value: `Absent`
-    ///               when an input is absent, or a custom algorithm's
-    ///               function isn't set or gives none; a value of the
+    /// * `f`       - Called with each output parameter's XTCE name (as
+    ///               the document gives it, not generated code's
+    ///               identifier) and value: `Absent` when an input is
+    ///               absent, or a custom algorithm's function isn't set
+    ///               or gives none; a value of the
     ///               output parameter's type, or `Failed`, under
     ///               `--resolve-open algorithm-output:typed`. Nothing is
     ///               called if the last unpacking failed.
