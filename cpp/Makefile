@@ -198,7 +198,7 @@ $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 
 # The codecs of tests/mission/repeat-encode.xtce, generated with
 # --resolve-open repeat-encode:each-copy and repeat-encode:same-value
-# (ambiguous 25): REP_EACH and REP_SAME choose the header.
+# (ambiguous 29): REP_EACH and REP_SAME choose the header.
 REP_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
 REP_SRC  := tests/repeat_encode_test.c
 REP_H    := tests/mission/repeat_encode

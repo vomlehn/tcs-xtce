@@ -713,10 +713,10 @@ number leads to the issue itself.
      - Which container a packet is when its base isn't abstract
      - Containers and streams
      - `reading <tcs-xtce.html#reading-ambiguous-24>`__
-   * - `25 <ambiguous 25_>`__
+   * - `29 <ambiguous 29_>`__
      - Values for the copies of a repeated entry
      - Containers and streams
-     - `reading <tcs-xtce.html#reading-ambiguous-25>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-29>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -5995,9 +5995,9 @@ Locations:
 tcs-xtce's reading: `ambiguous 24 in the manual
 <tcs-xtce.html#reading-ambiguous-24>`__.
 
-.. _ambiguous 25:
+.. _ambiguous 29:
 
-Ambiguous 25: Values for the copies of a repeated entry
+Ambiguous 29: Values for the copies of a repeated entry
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 An entry with a ``RepeatEntry`` appears in the packet as many times as
@@ -6039,8 +6039,8 @@ Locations:
   is given for the copies.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 25 in the manual
-<tcs-xtce.html#reading-ambiguous-25>`__.
+tcs-xtce's reading: `ambiguous 29 in the manual
+<tcs-xtce.html#reading-ambiguous-29>`__.
 
 Commands
 --------

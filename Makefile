@@ -257,7 +257,7 @@ TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 # Entries with a RepeatEntry whose count is above 1, for --resolve-open
-# repeat-encode (ambiguous 25). Its Rust and C are generated with
+# repeat-encode (ambiguous 29). Its Rust and C are generated with
 # repeat-encode:each-copy and repeat-encode:same-value, for
 # rust/tests/repeat_encode.rs and cpp/tests/repeat_encode_test.c; the Rust
 # test generates its Python itself. The Count is the number of entries

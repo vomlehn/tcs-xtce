@@ -1,4 +1,4 @@
-//! Tests of `--resolve-open repeat-encode` (ambiguous 25), what encoding
+//! Tests of `--resolve-open repeat-encode` (ambiguous 29), what encoding
 //! takes for the copies of an entry with a RepeatEntry, on
 //! `tests/mission/repeat-encode.xtce`: `each-copy`, a value for each copy,
 //! with a count another value gives worked out from their number;
@@ -165,7 +165,7 @@ fn reject_refuses_a_count_above_1_and_takes_a_count_of_1() {
         "container /Rep/Rec as many times as 'N' gives",
         "argument /Rep/Set#V 2 times",
         "encoding takes a value for each copy or one value written into \
-         every copy (ambiguous 25)",
+         every copy (ambiguous 29)",
         "give repeat-encode one of its other resolutions, each-copy, \
          same-value",
     ] {

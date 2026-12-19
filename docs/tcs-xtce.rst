@@ -1282,7 +1282,7 @@ fixed count, which decoding always fills. Whether encoding takes a value
 for each copy of a repeated entry, as here, or one value it writes into
 every copy, is a reading of ``--resolve-open repeat-encode``; a
 ``RepeatEntry`` whose count can be above 1 is refused until one is
-chosen (see `reading-ambiguous-25`_).
+chosen (see `reading-ambiguous-29`_).
 
 An array entry with a ``DimensionList`` carries a subset of the array:
 the elements from each dimension's ``StartingIndex`` to its
@@ -8133,9 +8133,9 @@ Containers and streams
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
 
-25. .. _reading-ambiguous-25:
+29. .. _reading-ambiguous-29:
 
-    **Values for the copies of a repeated entry** (`ambiguous 25`_). An
+    **Values for the copies of a repeated entry** (`ambiguous 29`_). An
     entry with a ``RepeatEntry`` is decoded as a list of its copies, one
     value each, under every reading: a parameter's or argument's values,
     or for a ``ContainerRefEntry``, each copy's entries. Encoding is where
@@ -9639,7 +9639,7 @@ Alarms, algorithms and names
 .. _ambiguous 22: xtce-issues.html#ambiguous-22
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
-.. _ambiguous 25: xtce-issues.html#ambiguous-25
+.. _ambiguous 29: xtce-issues.html#ambiguous-29
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11390,7 +11390,7 @@ The issues, each with its resolutions, the default first:
      - An entry with a ``RepeatEntry`` whose count can be above 1, a fixed
        count above 1 or one another value gives, is rejected, as XTCE
        doesn't say whether encoding takes a value for each copy or one
-       value for them all (`ambiguous 25`_). A fixed count of 1 is
+       value for them all (`ambiguous 29`_). A fixed count of 1 is
        accepted. Decoding is the same under every reading.
    * -
      - ``each-copy``
@@ -11402,7 +11402,7 @@ The issues, each with its resolutions, the default first:
      - ``same-value``
      - Encoding takes a list of one value, written into every copy; where
        another value gives the count, the program gives that value (see
-       `reading-ambiguous-25`_). Source: tcs-xtce's own.
+       `reading-ambiguous-29`_). Source: tcs-xtce's own.
    * - ``repeat-initial``
      - ``reject``
      - An entry with a ``RepeatEntry`` whose parameter or argument has an
