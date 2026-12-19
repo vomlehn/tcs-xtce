@@ -834,8 +834,9 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "count-all", "count-extra"],
         &["count-all"],
     ),
-    // A repeated parameter's or argument's initialValue (undefined 64):
-    // refused, or every copy starting with it.
+    // A repeated parameter's or argument's initialValue, or those of a
+    // repeated included container's values (undefined 64): refused, or
+    // every copy starting with them.
     issue("repeat-initial", &["reject", "each"]),
     // A check in a repeated container (undefined 31): refused, or each
     // copy's check covering that copy.

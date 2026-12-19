@@ -3679,6 +3679,12 @@ there are before that value is decoded. The <tt class="docutils literal">RepeatE
 says the copies have &quot;the same physical meaning&quot; but are not to be
 &quot;construed to be equivalent to arrays&quot;, while the <tt class="docutils literal">initialValue</tt> is
 given for one value of the type.</p>
+<p>The same holds of a <tt class="docutils literal">ContainerRefEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt>: the
+container it names is included several times, and the parameters or
+arguments of its entries may have <tt class="docutils literal">initialValue</tt> attributes. Nothing
+says whether every copy of the container starts with them, only the
+first, or none, so a command that includes such a container repeatedly
+has no stated starting value for the copies its program leaves unset.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -3692,7 +3698,12 @@ identically repeated&quot;, and its <tt class="docutils literal">Count</tt> (lin
 fixed or dynamic&quot;; <tt class="docutils literal">ArgumentRepeatType</tt> (line 5566).
 <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and 1106) and
 <tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691), which give one value of the
-type and say nothing of repeats.</li>
+type and say nothing of repeats. <tt class="docutils literal">ContainerRefEntryType</tt> (line 496)
+extends <tt class="docutils literal">SequenceEntryType</tt>, and <tt class="docutils literal">ArgumentContainerRefEntryType</tt>
+(line 311), a command container's <tt class="docutils literal">ContainerRefEntry</tt> (line 1819),
+extends <tt class="docutils literal">ArgumentSequenceEntryType</tt>: both take the same
+<tt class="docutils literal">RepeatEntry</tt>, and say nothing of the included entries' initial
+values.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same <tt class="docutils literal">RepeatEntry</tt> annotations (lines 645 and
 647, 682 and 684); <tt class="docutils literal">RepeatType</tt> (lines 5194 and 5196);
