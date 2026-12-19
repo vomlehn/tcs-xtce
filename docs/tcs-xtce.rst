@@ -3676,6 +3676,23 @@ Times
    so an integer encoding of more than 53 bits, such as a 64-bit count of
    nanoseconds, loses its low bits.
 
+   Such a time's raw value is the count its encoding holds, before any
+   calibrator and before its ``units``, ``scale`` and ``offset``: an
+   integer for an ``IntegerDataEncoding`` and a float for a
+   ``FloatDataEncoding``, all 64 bits of a 64-bit count kept. In the
+   run-time codec, ``Store.get_raw`` gives it once a packet is unpacked
+   (Rust's ``Store::get_raw``, ``Mission::get_field`` with ``Form::Raw``,
+   C's ``xtce_dyn_store_get_raw`` and Python's ``Store.get_raw``), as
+   ``Datum::Int`` or ``Datum::Float`` rather than ``Datum::Time``, and
+   ``Store.set_raw`` takes it, refusing seconds; ``Store.get`` gives the
+   seconds. A value set with ``Store.set`` has no raw value until it is
+   packed and unpacked, so ``get_raw`` gives its seconds, as it gives a
+   calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
+   a time with no ``units``, ``scale``, ``offset`` or calibrator its
+   seconds as its raw value. Generated code keeps no time's raw value,
+   as it keeps no other's, beyond those that alarms and validity
+   conditions compare (see Criteria, below).
+
    A time with a ``StringDataEncoding`` holds its text, and one with a
    ``BinaryDataEncoding`` its bytes, unconverted, unless that encoding
    has transform algorithms, which give the time in seconds (see

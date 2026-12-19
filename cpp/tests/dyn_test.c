@@ -1194,6 +1194,94 @@ static void run_range(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Unpacks a packet of two times held as integers, one scaled and
+ * offset and one in plain seconds, and checks that each one's raw value
+ * is the count the packet held, not its seconds; then sets those counts
+ * raw and packs them again. */
+static void run_time_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<AbsoluteTimeParameterType name=\"Stamp\">"
+		"<Encoding scale=\"0.5\" offset=\"10\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"<ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>"
+		"</AbsoluteTimeParameterType>"
+		"<RelativeTimeParameterType name=\"Span\"><Encoding>"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"</RelativeTimeParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"At\" parameterTypeRef=\"Stamp\"/>"
+		"<Parameter name=\"For\" parameterTypeRef=\"Span\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"At\"/>"
+		"<ParameterRefEntry parameterRef=\"For\"/></EntryList>"
+		"</SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	static const uint8_t data[4] = {0, 4, 0, 7};
+	static const char *const names[2] = {"At", "For"};
+	static const int64_t counts[2] = {4, 7};
+	static const double seconds[2] = {12.0, 7.0};
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node node, got;
+	xtce_dyn_slots slots;
+	xtce_dyn_slot slot[2];
+	xtce_dyn_datum d;
+	xtce_bytes_ref out;
+	bool has;
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, "all:tcsxtce-0", &m,
+					       NULL),
+		NULL, "times held as integers"))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &node, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	for (i = 0; i < 2; i++) {
+		ok(xtce_dyn_entry_slots(m, node, names[i], &slots, NULL, 0,
+					NULL),
+		   m, names[i]);
+		slot[i] = xtce_dyn_slots_get(slots, 0);
+	}
+	ok(xtce_dyn_unpack(m, node, data, sizeof data, scratch, &got), m,
+	   "unpacking the times");
+	ok(xtce_dyn_commit(store, scratch), m, "committing the times");
+	for (i = 0; i < 2; i++) {
+		ok(xtce_dyn_store_get_raw(m, store, slot[i], &d, &has), m,
+		   "a time's raw value");
+		check(has && d.kind == XTCE_DYN_KIND_INT && d.i == counts[i],
+		      "a time's raw value is the count the packet held");
+		ok(xtce_dyn_store_get(m, store, slot[i], &d, &has), m,
+		   "a time's value");
+		check(has && d.kind == XTCE_DYN_KIND_TIME
+			      && d.f == seconds[i],
+		      "a time's value is its seconds");
+	}
+	xtce_dyn_store_free(store);
+	store = NULL;
+	ok(xtce_dyn_store_new(m, &store), m, "another store");
+	for (i = 0; i < 2; i++) {
+		d = xtce_dyn_int_datum(counts[i]);
+		ok(xtce_dyn_store_set_raw(m, store, slot[i], &d), m,
+		   "a time's count set raw");
+	}
+	if (ok(xtce_dyn_pack(m, node, store, &out), m, "packing the counts"))
+		check(out.len == sizeof data
+			      && memcmp(out.ptr, data, sizeof data) == 0,
+		      "the counts set raw are packed as they are");
+	xtce_dyn_store_free(store);
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -3500,6 +3588,7 @@ int main(int argc, char **argv)
 	run_name_scope();
 	run_setting_named_as_argument();
 	run_range();
+	run_time_raw();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
