@@ -13,9 +13,9 @@ use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::TagUnit;
 use tcsxtce_parse::model::{
     AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField,
-    DerivedPick, DynSize, Encoding, Expr, FloatEnc, Hook, HookInput, Input,
-    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
-    Require, Seek, Spec, Stream, Term, VType, Watched, XformEnc,
+    DerivedPick, DynSize, Encoding, EnumLabel, Expr, FloatEnc, Hook, HookInput,
+    Input, IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Spec, Stream, Term, VType, Watched, XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -48,25 +48,28 @@ pub enum Lang {
 }
 
 /// Writes what a node's inheritance fixes, as its generated type's
-/// comment says it: each name and value once, in the order first found,
-/// a value fixed the same in several copies of an included container
-/// saying how many.
+/// comment says it: each value's qualified name and its value in
+/// canonical text, once each, in the order first found, a value fixed
+/// the same in several copies of an included container saying how many.
+/// The manual ("Values fixed by inheritance" in docs/tcs-xtce.rst)
+/// declares the form stable, for tools that read generated code: change
+/// it only with the manual and the tests that check it.
 ///
 /// # Arguments
 ///
-/// * `fixed` - Each fixed value's name and value, as the language writes
-///             them.
+/// * `fixed` - Each fixed value and what it is fixed to.
 /// * `quote` - What the language's comments put around a name.
 ///
 /// # Returns
 ///
 /// The sentence, or `None` if nothing is fixed.
-pub fn fixed_by_inheritance(
-    fixed: impl IntoIterator<Item = (String, String)>,
+pub fn fixed_by_inheritance<'a>(
+    fixed: impl IntoIterator<Item = (&'a Local, &'a Lit)>,
     quote: &str,
 ) -> Option<String> {
     let mut seen: Vec<((String, String), usize)> = Vec::new();
-    for f in fixed {
+    for (l, v) in fixed {
+        let f = (l.key.clone(), canonical_lit(v, l.vt()));
         match seen.iter_mut().find(|(g, _)| *g == f) {
             Some((_, n)) => *n += 1,
             None => seen.push((f, 1)),
@@ -85,6 +88,107 @@ pub fn fixed_by_inheritance(
         })
         .collect();
     Some(format!("Fixed by its inheritance: {}.", terms.join(", ")))
+}
+
+/// An enumeration's label, as the runtime's describe reads labels.
+struct LabelOf<'a>(&'a EnumLabel);
+
+impl tcsxtce::scan::LabelEntry for LabelOf<'_> {
+    fn lo(&self) -> i64 {
+        self.0.value
+    }
+
+    fn hi(&self) -> i64 {
+        self.0.max_value
+    }
+
+    fn name(&self) -> &[u8] {
+        self.0.label.as_bytes()
+    }
+}
+
+/// Gives a value as describe writes it (the manual's "Canonical text"),
+/// for comments that name values, such as what inheritance fixes.
+///
+/// # Arguments
+///
+/// * `v`  - The value.
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The text.
+pub fn canonical_lit(v: &Lit, vt: &VType) -> String {
+    let mut out = String::new();
+    // Writing to a String never fails.
+    let _ = write_canonical(v, vt, &mut out);
+    out
+}
+
+/// Writes a value as describe does, for [`canonical_lit`].
+///
+/// # Arguments
+///
+/// * `v`   - The value.
+/// * `vt`  - Its type.
+/// * `out` - Where to write it.
+///
+/// # Errors
+///
+/// Any error from `out`.
+fn write_canonical(v: &Lit, vt: &VType, out: &mut String) -> std::fmt::Result {
+    use std::fmt::Write as _;
+    use tcsxtce::packet::{describe_bytes, describe_f64, describe_str};
+    match (vt.kind.as_str(), v) {
+        ("float", _) => describe_f64(lit_f64(v), out),
+        ("bool", _) => {
+            out.write_str(if lit_truth(v) { "true" } else { "false" })
+        }
+        ("enum", Lit::Int(i)) => match i.to_i64() {
+            Some(n) => {
+                let labels: Vec<LabelOf<'_>> =
+                    vt.labels.iter().map(LabelOf).collect();
+                tcsxtce::scan::describe_enum(&labels, n, out)
+            }
+            None => write!(out, "{i}"),
+        },
+        ("string", Lit::Str(s)) => describe_str(s, out),
+        ("binary", Lit::Bytes(b)) => describe_bytes(b, out),
+        ("array", Lit::Array(items)) => {
+            out.write_char('[')?;
+            for (i, e) in items.iter().enumerate() {
+                if i > 0 {
+                    out.write_str(", ")?;
+                }
+                write_canonical(e, vt.elem(), out)?;
+            }
+            out.write_char(']')
+        }
+        ("aggregate", Lit::Aggregate(items)) => {
+            let Encoding::Aggregate(e) = &vt.enc else {
+                return out.write_str(&lit_repr(v));
+            };
+            out.write_char('{')?;
+            let mut first = true;
+            for (m, item) in e.members.iter().zip(items) {
+                if m.fixed.is_some() {
+                    continue;
+                }
+                if !first {
+                    out.write_str(", ")?;
+                }
+                first = false;
+                write!(out, "{}=", m.ident)?;
+                match item {
+                    Some(x) => write_canonical(x, &m.vtype, out)?,
+                    None => out.write_str("none")?,
+                }
+            }
+            out.write_char('}')
+        }
+        (_, Lit::Int(i)) => write!(out, "{i}"),
+        _ => out.write_str(&lit_repr(v)),
+    }
 }
 
 /// Names the runtimes' integer encoding of an XTCE integer encoding: BCD

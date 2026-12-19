@@ -33,18 +33,17 @@ use super::common::{
     field_comment, field_range, fixed_array, flt, has_inputs, header_lines,
     hex_items, hook_doc, ident, inputs, inputs_type, int_bytes, int_enc,
     int_encoding, int_role, int_width, inverter_inputs, invertible,
-    items_hooks, late_requires, lit_f64, lit_int, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
-    monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
-    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, refuses_excluded,
-    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
-    seek_call, single, site_alarm_summary, site_level_summary, site_state,
-    size_args, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
-    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
-    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    items_hooks, late_requires, lit_f64, lit_int, lit_truth, lsb_bytes, mark,
+    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
+    num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
+    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, single, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
+    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -4885,11 +4884,7 @@ impl<'m> RustEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/// {what} `{}`.", n.key), 0);
-        let fixed = n
-            .fixed
-            .0
-            .iter()
-            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        let fixed = n.fixed.0.iter().map(|(lc, v)| (cx.local(lc), v));
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "`") {
             self.line("///", 0);
             self.line(&format!("/// {text}"), 0);

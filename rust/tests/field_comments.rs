@@ -1,6 +1,7 @@
 //! Tests of what tools may rely on in generated code: the comment each
 //! field carries, and the `NAME` constant (docs/tcs-xtce.rst, "Field
-//! comments"). Each fails if the form changes.
+//! comments"), and the comment giving the values inheritance fixes
+//! ("Values fixed by inheritance"). Each fails if the form changes.
 
 #[path = "mission/demo.rs"]
 mod demo;
@@ -83,4 +84,55 @@ fn python_field_comments_are_stable() {
 fn name_is_the_qualified_name() {
     assert_eq!(Housekeeping::NAME, "/Demo/Housekeeping");
     assert_eq!(CCSDSPacketKind::NAME, "/Demo/CCSDSPacket");
+}
+
+#[test]
+fn rust_fixed_values_are_stable() {
+    assert_has(
+        &support::generate_demo("rust"),
+        &[
+            "/// Fixed by its inheritance: `/Demo/APID` = 100, \
+             `/Demo/PacketType` = TM,\n/// `/Demo/Mode` = Science.\n\
+             #[derive(Debug, Clone, PartialEq, Default)]\n\
+             pub struct ScienceHousekeeping {",
+            "/// Fixed by its inheritance: `/Demo/CCSDSCommand#APID` = 302,\n\
+             /// `/Demo/CCSDSCommand#Opcode` = 20, \
+             `/Demo/CCSDSCommand#APID` = 300,\n\
+             /// `/Demo/CCSDSCommand#Opcode` = 1.\n",
+        ],
+    );
+}
+
+#[test]
+fn c_fixed_values_are_stable() {
+    assert_has(
+        &support::generate_demo("c"),
+        &[
+            " * Fixed by its inheritance: /Demo/APID = 100, /Demo/PacketType \
+             = TM, /Demo/Mode\n * = Science.\n */\n\
+             #define demo_ScienceHousekeeping_NAME",
+            " * Fixed by its inheritance: /Demo/CCSDSCommand#APID = 302,\n \
+             * /Demo/CCSDSCommand#Opcode = 20, /Demo/CCSDSCommand#APID = \
+             300,\n * /Demo/CCSDSCommand#Opcode = 1.\n */\n\
+             #define demo_Forward_NAME",
+        ],
+    );
+}
+
+#[test]
+fn python_fixed_values_are_stable() {
+    assert_has(
+        &support::generate_demo("python"),
+        &[
+            "    \"\"\"Sequence container \
+             ``/Demo/ScienceHousekeeping``.\n\n    Fixed by its \
+             inheritance: ``/Demo/APID`` = 100, ``/Demo/PacketType`` = \
+             TM,\n    ``/Demo/Mode`` = Science.",
+            "    \"\"\"Meta-command ``/Demo/Forward``.\n\n    \
+             Fixed by its inheritance: ``/Demo/CCSDSCommand#APID`` = \
+             302,\n    ``/Demo/CCSDSCommand#Opcode`` = 20, \
+             ``/Demo/CCSDSCommand#APID`` = 300,\n    \
+             ``/Demo/CCSDSCommand#Opcode`` = 1.",
+        ],
+    );
 }

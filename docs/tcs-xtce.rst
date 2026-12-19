@@ -1278,6 +1278,35 @@ str``, C's ``#define T_NAME "..."`` and Python's ``NAME:
 ClassVar[str]``, as in ``/Demo/Housekeeping``. The tests in
 ``rust/tests/field_comments.rs`` fail if either form changes.
 
+**Values fixed by inheritance.** A packet type's own comment says what
+its inheritance fixes, which has no field: the values a derived
+container's ``RestrictionCriteria`` or a meta-command's
+``ArgumentAssignmentList`` fix, its own and its bases'. It is stable
+too, as the field comments are, and is a sentence of its own in the
+type's comment (Rust's ``///`` lines, C's ``/* */`` block, Python's
+docstring)::
+
+   Fixed by its inheritance: Q NAME Q = VALUE[, Q NAME Q = VALUE ...].
+
+with no spaces around ``NAME``, where ``Q`` and ``NAME`` are as for a
+field's comment and ``VALUE`` is the value in canonical text, as
+describe writes a value of its type (see `Canonical text`_): an
+enumeration's label, ``true`` or ``false``, a quoted string. For the
+demo's ``ScienceHousekeeping``::
+
+   Fixed by its inheritance: `/Demo/APID` = 100, `/Demo/PacketType` = TM,
+   `/Demo/Mode` = Science.
+
+Values are listed in the order they are fixed, each name and value
+once; a value fixed the same in several copies of an included container
+is followed by `` in each of its N copies`` (with ``N`` the count). A
+name may be listed more than once with different values: a
+meta-command's container that includes another meta-command's container
+copies in that one's fixed values too, after its own, as the demo's
+``Forward`` does with ``SetMode``'s ``/Demo/CCSDSCommand#APID`` = 300.
+It wraps over lines as a field's comment does. Types with nothing fixed
+have no such sentence.
+
 **Aggregates.** An ``AggregateParameterType`` or
 ``AggregateArgumentType`` becomes a struct named like the type
 (``PositionType``, ``demo_PositionType`` in C), with one field per

@@ -1701,6 +1701,34 @@ meta-command, or for a kind its root's: Rust's <tt class="docutils literal">cons
 str</tt>, C's <tt class="docutils literal">#define T_NAME <span class="pre">&quot;...&quot;</span></tt> and Python's <tt class="docutils literal">NAME:
 ClassVar[str]</tt>, as in <tt class="docutils literal">/Demo/Housekeeping</tt>. The tests in
 <tt class="docutils literal">rust/tests/field_comments.rs</tt> fail if either form changes.</p>
+<p><strong>Values fixed by inheritance.</strong> A packet type's own comment says what
+its inheritance fixes, which has no field: the values a derived
+container's <tt class="docutils literal">RestrictionCriteria</tt> or a meta-command's
+<tt class="docutils literal">ArgumentAssignmentList</tt> fix, its own and its bases'. It is stable
+too, as the field comments are, and is a sentence of its own in the
+type's comment (Rust's <tt class="docutils literal">///</tt> lines, C's <tt class="docutils literal">/* */</tt> block, Python's
+docstring):</p>
+<pre class="literal-block">
+Fixed by its inheritance: Q NAME Q = VALUE[, Q NAME Q = VALUE ...].
+</pre>
+<p>with no spaces around <tt class="docutils literal">NAME</tt>, where <tt class="docutils literal">Q</tt> and <tt class="docutils literal">NAME</tt> are as for a
+field's comment and <tt class="docutils literal">VALUE</tt> is the value in canonical text, as
+describe writes a value of its type (see <a class="reference internal" href="#canonical-text">Canonical text</a>): an
+enumeration's label, <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, a quoted string. For the
+demo's <tt class="docutils literal">ScienceHousekeeping</tt>:</p>
+<pre class="literal-block">
+Fixed by its inheritance: `/Demo/APID` = 100, `/Demo/PacketType` = TM,
+`/Demo/Mode` = Science.
+</pre>
+<p>Values are listed in the order they are fixed, each name and value
+once; a value fixed the same in several copies of an included container
+is followed by `` in each of its N copies`` (with <tt class="docutils literal">N</tt> the count). A
+name may be listed more than once with different values: a
+meta-command's container that includes another meta-command's container
+copies in that one's fixed values too, after its own, as the demo's
+<tt class="docutils literal">Forward</tt> does with <tt class="docutils literal">SetMode</tt>'s <tt class="docutils literal">/Demo/CCSDSCommand#APID</tt> = 300.
+It wraps over lines as a field's comment does. Types with nothing fixed
+have no such sentence.</p>
 <p><strong>Aggregates.</strong> An <tt class="docutils literal">AggregateParameterType</tt> or
 <tt class="docutils literal">AggregateArgumentType</tt> becomes a struct named like the type
 (<tt class="docutils literal">PositionType</tt>, <tt class="docutils literal">demo_PositionType</tt> in C), with one field per

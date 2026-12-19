@@ -3443,11 +3443,7 @@ impl<'m> PythonEmitter<'m> {
         self.line("@dataclass(slots=True)", 0);
         self.line(&format!("class {}(pk.Packet):", n.ident), 0);
         self.line(&format!("\"\"\"{what} ``{}``.", n.key), 1);
-        let fixed = n
-            .fixed
-            .0
-            .iter()
-            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        let fixed = n.fixed.0.iter().map(|(lc, v)| (cx.local(lc), v));
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "``") {
             self.blank();
             self.line(&text, 1);
