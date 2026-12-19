@@ -647,19 +647,19 @@ class DynamicTest(unittest.TestCase):
         b'<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>'
         b'<IntegerParameterType name="S6" signed="false" initialValue="6">'
         b'<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>'
-        b'</ParameterTypeSet><ParameterSet>'
+        b"</ParameterTypeSet><ParameterSet>"
         b'<Parameter name="A" parameterTypeRef="U8" initialValue="5"/>'
         b'<Parameter name="B" parameterTypeRef="S6"/></ParameterSet>'
         b'<MetaCommandSet><MetaCommand name="Go"><CommandContainer'
         b' name="GoC"><EntryList><ContainerRefEntry containerRef="Pair">'
-        b'<RepeatEntry><Count><FixedValue>2</FixedValue></Count>'
-        b'</RepeatEntry></ContainerRefEntry></EntryList></CommandContainer>'
-        b'</MetaCommand></MetaCommandSet><CommandContainerSet>'
+        b"<RepeatEntry><Count><FixedValue>2</FixedValue></Count>"
+        b"</RepeatEntry></ContainerRefEntry></EntryList></CommandContainer>"
+        b"</MetaCommand></MetaCommandSet><CommandContainerSet>"
         b'<CommandContainer name="Pair"><EntryList>'
         b'<ParameterRefEntry parameterRef="A"/>'
         b'<ParameterRefEntry parameterRef="B"/></EntryList>'
-        b'</CommandContainer></CommandContainerSet></CommandMetaData>'
-        b'</SpaceSystem>')
+        b"</CommandContainer></CommandContainerSet></CommandMetaData>"
+        b"</SpaceSystem>")
 
     def test_a_repeated_container_with_initial_values_is_refused(self):
         # XTCE doesn't say what the copies start with (undefined 64); they
