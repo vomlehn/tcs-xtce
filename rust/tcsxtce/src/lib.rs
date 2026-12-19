@@ -36,6 +36,7 @@ pub mod hex;
 mod math;
 pub mod numtext;
 pub mod packet;
+pub mod scan;
 pub mod setting;
 pub mod value;
 pub mod writer;

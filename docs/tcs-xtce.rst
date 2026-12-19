@@ -1562,6 +1562,11 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - ``size_t T_describe(const T*, char* buf, size_t cap)``
      - ``describe()``, ``str()``
      - Canonical text (below)
+   * - ``FromStr`` (``text.parse()``), ``scan(&mut pk::Scanner)``
+     - ``int T_parse(T* out, const char* text, size_t len, xtce_pk_scan_error* err)``,
+       ``T_scan(xtce_pk_scan*, T*)``
+     - ``parse(text)`` (class method)
+     - Read the canonical text back (see `Reading canonical text back`_)
    * - ``PartialEq``, ``Clone``
      - assignment; compare ``T_describe`` output
      - dataclass ``==``
@@ -1586,9 +1591,11 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - The output of each MathAlgorithm it triggers
 
 The C/C++ functions return ``0`` on success, or an ``XTCE_PK_*`` error
-code after filling in ``*err`` (``err`` may be ``NULL``). ``T_describe``
-works like ``snprintf``: it returns the full length of the text and
-writes as much as fits in ``cap`` bytes, NUL included.
+code after filling in ``*err`` (``err`` may be ``NULL``); ``T_parse``
+returns an ``XTCE_PK_SCAN_*`` code and fills in an
+``xtce_pk_scan_error``. ``T_describe`` works like ``snprintf``: it
+returns the full length of the text and writes as much as fits in
+``cap`` bytes, NUL included.
 
 Decoding a single container (``Housekeeping::decode``) decodes its whole
 inheritance chain and checks every restriction criterion along it.
@@ -1904,6 +1911,11 @@ language. The cross-language tests compare it directly.
 * Integers are written in decimal, and booleans as ``true`` or ``false``.
 * Floats use the shortest round-trip form.
 * Enumerations show their label, or the number if the value is unlisted.
+  A label that names several values, by a range (``maxValue``) or by
+  several entries, is followed by the value in parentheses, without
+  spaces, so that the text says which: the demo's ``Error`` names 16 to
+  31, and 17 is ``Error(17)``. A label that names one value has no
+  number.
 * Strings are double-quoted. ``"`` and ``\`` are escaped with a
   backslash, and control characters are written as ``\xNN``.
 * Binary values are written as ``0x`` followed by lowercase hex.
@@ -1912,6 +1924,82 @@ language. The cross-language tests compare it directly.
 * Aggregates are written as ``{x=1, y=-2}``, with the members' field
   names.
 * Absent optional fields are written as ``none``.
+
+
+Reading canonical text back
+---------------------------
+
+Every packet type and kind reads the text its ``describe()`` writes back
+into a value: Rust's ``FromStr`` (``text.parse::<Housekeeping>()``), C's
+``T_parse`` and Python's ``parse(text)`` class method. A kind reads the
+packet its name names and gives that member: Rust's
+``CCSDSPacketKind::Housekeeping(..)``, C's kind with ``tag`` set, and in
+Python an instance of the member class. The value read describes as the
+same text, and equals the value described (``==`` in Rust and Python),
+except for what describe leaves out: the raw values a decoded packet
+keeps for its alarm and validity conditions (``raw_values``), which a
+value read has none of, as one the application made; and NaN, which is
+never equal to itself.
+
+The grammar is held once, in the Rust runtime (``tcsxtce::scan``),
+which C reaches through ``libtcsxtce`` and Python through its extension
+module; the generated code only calls it in the order of the type's
+fields::
+
+   packet    = NAME "{" [field *(", " field)] "}"
+   field     = NAME "=" value
+   value     = "none" / integer / float / bool / string / bytes / enum
+             / array / aggregate
+   integer   = "0" / ["-"] nonzero-digit *digit
+   bool      = "true" / "false"
+   string    = DQUOTE *(char / "\" DQUOTE / "\\" / "\x" 2lowerhex) DQUOTE
+   bytes     = "0x" *(2lowerhex)
+   enum      = label / label "(" integer ")" / integer
+   array     = "[" [value *(", " value)] "]"
+   aggregate = "{" [field *(", " field)] "}"
+
+The text is read strictly: anything describe would not have written is
+refused, rather than read in part. An integer has no ``+``, no leading
+zero and no ``-0``, and must fit the field's type (``u8`` holds 0 to 255,
+whatever the encoding's size). A float must be the text describe writes
+for its value, the fewest digits that read back as it: ``1.5`` is
+accepted, and ``1.50``, ``1.5e0`` and ``inf`` are not. A string's only
+escapes are ``\"``, ``\\`` and ``\x`` with two lower-case hex digits for
+a control character, which must be escaped. A label that names several
+values needs its value in parentheses, one the label names; a number
+that a label names is refused, as describe writes the label. There are
+no spaces but the ``, `` between fields and elements, and nothing may
+follow the value. A string, binary value or array longer than a C (or
+``--dynamic-allocations false``) field holds is refused, and so is a
+binary value of other than the size of a C field that always has one.
+
+An error says where the text went wrong, in bytes from its start, which
+field was being read, what was expected and what was found, for
+example::
+
+   at byte 37 of the text, in `sec_hdr_flag`: expected `true` or `false`,
+   but found `yes}`
+
+Rust gives it as ``pk::ScanError``, whose ``kind`` is a
+``pk::ScanErrorKind``; Python raises ``tcsxtce.packet.ScanError``, a
+``ValueError``. C's ``T_parse`` returns its ``XTCE_PK_SCAN_*`` code, 0 on
+success, and fills in the ``xtce_pk_scan_error`` it is given (it may be
+``NULL``): the code, ``at``, ``field``, ``expected``, the range ``lo`` to
+``hi`` of an integer, and up to 24 bytes of the text ``found`` there;
+``xtce_pk_scan_error_message`` writes the message into a buffer, as
+``snprintf`` does. There is no hidden state, and nothing is allocated:
+the C functions read the text where it is, and Rust's allocates only
+the ``String``, ``Vec`` and arrays of code generated with dynamic
+allocations.
+
+Some texts are ambiguous, as describe writes labels as they are:
+
+* An enumeration label is matched as the longest label the text starts
+  with that is followed by what may end a value (``,``, ``}``, ``]`` or
+  the end of the text), or by ``(`` for one that names several values.
+  A label that holds such a character, or that reads as a number, can
+  make a text that two values describe as.
+* An optional field holding a label ``none`` is read as absent.
 
 
 Integers of more than 64 bits

@@ -754,6 +754,78 @@ fn describer(vt: &VType) -> String {
     }
 }
 
+/// Gives the range of integers a value's field holds, as Rust and C hold
+/// it: the width of an integer's type, 64 bits for an enumeration, and
+/// 128 for a wide one.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type, an integer or an enumeration.
+///
+/// # Returns
+///
+/// The least and the greatest, as Python literals.
+fn int_range(vt: &VType) -> (String, String) {
+    let bits: u32 = match vt.kind.as_str() {
+        "int" => vt.width() as u32,
+        _ if vt.wide() => 128,
+        _ => 64,
+    };
+    if vt.signed() || (vt.kind != "int" && !vt.wide()) {
+        let top = num_bigint::BigInt::from(1) << (bits - 1);
+        (format!("{}", -top.clone()), format!("{}", top - 1))
+    } else {
+        let top = num_bigint::BigInt::from(1) << bits;
+        ("0".into(), format!("{}", top - 1))
+    }
+}
+
+/// Gives an expression reading a value from the canonical text its
+/// describe writes, with the scanner `s`.
+///
+/// # Arguments
+///
+/// * `vt`       - The value's type.
+/// * `field`    - The field, member or element's name, for errors.
+/// * `optional` - Whether the value may be absent, `none`.
+///
+/// # Returns
+///
+/// The expression.
+fn scanner(vt: &VType, field: &str, optional: bool) -> String {
+    let f = pstr(field);
+    if optional {
+        return format!(
+            "(None if s.none() else {})",
+            scanner(vt, field, false)
+        );
+    }
+    match vt.kind.as_str() {
+        "array" => format!(
+            "pk.scan_list(s, {f}, lambda: {})",
+            scanner(vt.elem(), field, false)
+        ),
+        "aggregate" => format!("{}._scan(s, {f})", ident(vt)),
+        "int" => {
+            let (lo, hi) = int_range(vt);
+            format!("s.int({f}, {lo}, {hi})")
+        }
+        "float" => format!("s.float({f})"),
+        "bool" => format!("s.boolean({f})"),
+        "string" => format!("s.string({f})"),
+        "binary" => format!("s.bytes({f})"),
+        _ => {
+            let (lo, hi) = int_range(vt);
+            let t = ident(vt);
+            format!(
+                "pk.enum_value({t}, s.enumerated({f}, {}, _LABELS_{t}, {lo}, \
+                 {hi}))",
+                pstr(&vt.key)
+            )
+        }
+    }
+}
+
 /// Joins conditions with `and`, each in parentheses.
 ///
 /// # Arguments
@@ -2683,6 +2755,13 @@ impl<'m> PythonEmitter<'m> {
                 1,
             );
         }
+        let fields: Vec<(String, VType, bool)> = e
+            .members
+            .iter()
+            .filter(|m| m.fixed.is_none())
+            .map(|m| (m.ident.clone(), (*m.vtype).clone(), m.optional))
+            .collect();
+        self.scan(ident(vt), &vt.key, Some("field"), &fields);
     }
 
     /// Writes the statements decoding entries with BitReader `r`; each value
@@ -3662,6 +3741,103 @@ impl<'m> PythonEmitter<'m> {
         self.validity(n, &place);
         self.algorithms(n, &place);
         self.describe(n);
+        self.scan(&n.ident, &n.key, None, &self.scan_fields(n));
+    }
+
+    /// Gives a packet's fields as `scan` reads them: each one's name,
+    /// type and whether it is optional.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// The fields, in the order describe writes them.
+    fn scan_fields(&self, n: &Node) -> Vec<(String, VType, bool)> {
+        n.fields
+            .iter()
+            .map(|(name, lc)| {
+                let l = self.cx.local(lc);
+                (name.clone(), (**l.vt()).clone(), l.optional)
+            })
+            .collect()
+    }
+
+    /// Writes a packet's or an aggregate's `_scan`, which reads it from
+    /// the text its describe writes.
+    ///
+    /// # Arguments
+    ///
+    /// * `id`     - The class's name.
+    /// * `key`    - The qualified name of its container, meta-command or
+    ///              aggregate type.
+    /// * `field`  - For an aggregate, the parameter naming the field it is
+    ///              read for; `None` for a packet, which starts with its
+    ///              name.
+    /// * `fields` - Its fields, as `scan_fields` gives them.
+    fn scan(
+        &mut self,
+        id: &str,
+        key: &str,
+        field: Option<&str>,
+        fields: &[(String, VType, bool)],
+    ) {
+        self.blank();
+        self.line("@classmethod", 1);
+        let (sig, open, close) = match field {
+            Some(f) => (
+                format!("def _scan(cls, s: pk.Scanner, {f}: str) -> {id}:"),
+                format!("s.lit(\"{{\", {f})"),
+                format!("s.lit(\"}}\", {f})"),
+            ),
+            None => (
+                format!("def _scan(cls, s: pk.Scanner) -> {id}:"),
+                format!("s.lit({}, \"\")", pstr(&format!("{id}{{"))),
+                "s.lit(\"}\", \"\")".to_string(),
+            ),
+        };
+        self.line(&sig, 1);
+        let mut params = vec![("s", "The scanner, at its text.")];
+        if let Some(f) = field {
+            params.push((f, "The field it is read for, for the error."));
+        }
+        self.doc(
+            2,
+            Doc {
+                summary: &format!(
+                    "Reads a ``{key}`` from the text describe writes; the \
+                     raw values decoding keeps, which describe leaves out, \
+                     are None."
+                ),
+                params: &params,
+                returns: Some("The value."),
+                raises: &[(
+                    "pk.ScanError",
+                    "Where the text is not exactly what describe writes.",
+                )],
+                ..Doc::default()
+            },
+        );
+        self.line("v = cls()", 2);
+        self.line(&open, 2);
+        for (i, (name, vt, optional)) in fields.iter().enumerate() {
+            let sep = if i > 0 { ", " } else { "" };
+            self.line(
+                &format!(
+                    "s.lit({}, {})",
+                    pstr(&format!("{sep}{name}=")),
+                    pstr(name)
+                ),
+                2,
+            );
+            self.line(
+                &format!("v.{name} = {}", scanner(vt, name, *optional)),
+                2,
+            );
+        }
+        self.line(&close, 2);
+        self.line("return v", 2);
     }
 
     /// Writes a packet's `describe()`.

@@ -26,6 +26,10 @@ use crate::flat::swap_bytes;
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
 };
+pub use crate::scan::{
+    describe_enum, Label, LabelEntry, ScanError, ScanErrorKind, ScanInt,
+    Scanner,
+};
 use crate::setting::{Rendering, Spelling};
 use crate::value::write_double;
 #[cfg(feature = "alloc")]

@@ -1256,6 +1256,79 @@ fn describe(vt: &VType, x: &str) -> String {
     }
 }
 
+/// What a packet's describe leaves out, which its `scan` gives their
+/// defaults: the raw values a decoded packet keeps.
+const LEFT_OUT: &str = "the raw values decoding keeps";
+
+/// Writes the expression reading a value from the canonical text its
+/// describe writes, with the scanner `s`.
+///
+/// # Arguments
+///
+/// * `vt`       - The value's type.
+/// * `alloc`    - Whether the code holds its arrays, strings and binary
+///                values in `Vec` and `String`.
+/// * `field`    - The field, member or element's name, for errors.
+/// * `optional` - Whether the value may be absent, `none`.
+///
+/// # Returns
+///
+/// The expression, of the field's type.
+fn scan(vt: &VType, alloc: bool, field: &str, optional: bool) -> String {
+    let f = rstr(field);
+    if optional {
+        return format!(
+            "if s.none() {{ None }} else {{ Some({}) }}",
+            scan(vt, alloc, field, false)
+        );
+    }
+    match vt.kind.as_str() {
+        "aggregate" => {
+            let Encoding::Aggregate(e) = &vt.enc else {
+                panic!("an aggregate without an AggregateEnc")
+            };
+            let fields = e.members.iter().filter(|m| m.fixed.is_none());
+            let mut parts = Vec::new();
+            for (i, m) in fields.enumerate() {
+                let sep = if i > 0 { ", " } else { "" };
+                parts.push(format!(
+                    "{}: {{ s.lit({}, {}); {} }},",
+                    m.ident,
+                    rstr(&format!("{sep}{}=", m.ident)),
+                    rstr(&m.ident),
+                    scan(&m.vtype, alloc, &m.ident, m.optional)
+                ));
+            }
+            format!(
+                "{{ s.lit(\"{{\", {f}); let a = {} {{ {} }}; \
+                 s.lit(\"}}\", {f}); a }}",
+                ident(vt),
+                parts.join(" ")
+            )
+        }
+        "array" => {
+            let el = scan(vt.elem(), alloc, field, false);
+            if alloc {
+                format!("s.list({f}, |s| {el})")
+            } else {
+                format!("s.fixed_list({f}, |s| {el})")
+            }
+        }
+        "int" => format!("s.int({f})"),
+        "float" => format!("s.float({f})"),
+        "bool" => format!("s.boolean({f})"),
+        "string" if alloc => format!("s.string({f})"),
+        "string" => format!("s.fixed_string({f})"),
+        "binary" if alloc => format!("s.bytes({f})"),
+        "binary" => format!("s.fixed_bytes({f})"),
+        _ => format!(
+            "{t}(s.enumerated({f}, {}, {t}::labels()))",
+            rstr(&vt.key),
+            t = ident(vt)
+        ),
+    }
+}
+
 /// Writes the runtime's Checksum for an ErrorDetectCorrect algorithm.
 ///
 /// # Arguments
@@ -4098,6 +4171,34 @@ impl<'m> RustEmitter<'m> {
         self.line("_ => None,", 3);
         self.line("}", 2);
         self.line("}", 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Lists the labels of enumeration `{}`, in the order it \
+                     lists them, for describing and parsing its values.",
+                    vt.key
+                ),
+                returns: Some("Each label with the values it names."),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn labels() -> &'static [pk::Label] {", 1);
+        self.line("&[", 2);
+        for lab in &vt.labels {
+            self.line(
+                &format!(
+                    "pk::Label {{ name: {}, lo: {}, hi: {} }},",
+                    rstr(&lab.label),
+                    lab.value,
+                    lab.max_value
+                ),
+                3,
+            );
+        }
+        self.line("]", 2);
+        self.line("}", 1);
         self.line("}", 0);
         self.blank();
         self.line(&format!("impl fmt::Display for {id} {{"), 0);
@@ -4105,10 +4206,7 @@ impl<'m> RustEmitter<'m> {
             "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {",
             1,
         );
-        self.line("match self.label() {", 2);
-        self.line("Some(l) => f.write_str(l),", 3);
-        self.line("None => write!(f, \"{}\", self.0),", 3);
-        self.line("}", 2);
+        self.line("pk::describe_enum(Self::labels(), self.0, f)", 2);
         self.line("}", 1);
         self.line("}", 0);
     }
@@ -5093,6 +5191,93 @@ impl<'m> RustEmitter<'m> {
         self.line("f.write_char('}')", 2);
         self.line("}", 1);
         self.line("}", 0);
+        self.blank();
+        self.line(&format!("impl {} {{", n.ident), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Reads a `{}` packet from the text its `Display` \
+                     writes, which `s` is at; the fields describe leaves out \
+                     ({}) are their defaults.",
+                    n.key, LEFT_OUT
+                ),
+                params: &[("s", "The scanner, which keeps the first error.")],
+                returns: Some("The packet; its defaults after an error."),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn scan(s: &mut pk::Scanner<'_, 'static>) -> Self {", 1);
+        self.line("let mut v = Self::default();", 2);
+        self.line(
+            &format!("s.lit({}, \"\");", rstr(&format!("{}{{", n.ident))),
+            2,
+        );
+        for (i, (name, lc)) in n.fields.iter().enumerate() {
+            let sep = if i > 0 { ", " } else { "" };
+            let l = cx.local(lc);
+            self.line(
+                &format!(
+                    "s.lit({}, {});",
+                    rstr(&format!("{sep}{name}=")),
+                    rstr(name)
+                ),
+                2,
+            );
+            self.line(
+                &format!(
+                    "v.{name} = {};",
+                    scan(l.vt(), self.cx.alloc, name, l.optional)
+                ),
+                2,
+            );
+        }
+        self.line("s.lit(\"}\", \"\");", 2);
+        self.line("v", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.write_from_str(&n.ident);
+    }
+
+    /// Writes a packet's or a kind's `FromStr`, which reads the whole text
+    /// with its `scan`.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The type's name.
+    fn write_from_str(&mut self, id: &str) {
+        self.blank();
+        self.line(&format!("impl core::str::FromStr for {id} {{"), 0);
+        self.line("type Err = pk::ScanError<'static>;", 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: "Reads the text `Display` writes, all of it and \
+                          nothing else.",
+                params: &[("text", "The text.")],
+                returns: Some("The value."),
+                errors: Some(
+                    "Where the text is not exactly what `Display` writes: \
+                     what was expected, where, and what was found.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "fn from_str(text: &str) -> core::result::Result<Self, \
+             Self::Err> {",
+            1,
+        );
+        self.line(
+            "let mut s: pk::Scanner<'_, 'static> = \
+             pk::Scanner::new(text.as_bytes());",
+            2,
+        );
+        self.line("let v = Self::scan(&mut s);", 2);
+        self.line("s.finish().map(|()| v)", 2);
+        self.line("}", 1);
+        self.line("}", 0);
     }
 
     // -- dispatch --
@@ -5959,6 +6144,52 @@ impl<'m> RustEmitter<'m> {
         self.line("}", 2);
         self.line("}", 1);
         self.line("}", 0);
+        self.blank();
+        self.line(&format!("impl {} {{", k.ident), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Reads a packet derived from `{}` from the text its \
+                     `Display` writes, which `s` is at: the member its name \
+                     before `{{` names.",
+                    root.key
+                ),
+                params: &[("s", "The scanner, which keeps the first error.")],
+                returns: Some(
+                    "The packet; the first member's default after \
+                               an error.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn scan(s: &mut pk::Scanner<'_, 'static>) -> Self {", 1);
+        let names: Vec<String> = members
+            .iter()
+            .map(|m| format!("{}.as_bytes()", rstr(&m.ident)))
+            .collect();
+        self.line(
+            &format!(
+                "match s.packet({}, [{}]) {{",
+                rstr(&k.ident),
+                names.join(", ")
+            ),
+            2,
+        );
+        for (i, m) in members.iter().enumerate() {
+            self.line(
+                &format!("Some({i}) => Self::{0}({0}::scan(s)),", m.ident),
+                3,
+            );
+        }
+        self.line(
+            &format!("_ => Self::{0}({0}::default()),", members[0].ident),
+            3,
+        );
+        self.line("}", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.write_from_str(&k.ident);
         let most = members
             .iter()
             .map(|m| m.alarms.iter().map(|a| a.room).sum::<i64>())
