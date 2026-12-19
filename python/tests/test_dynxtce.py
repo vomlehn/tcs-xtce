@@ -342,6 +342,69 @@ class DynamicTest(unittest.TestCase):
                                     r"holds: .* holds 0 to 255"):
             store.set(y, 300)
 
+    def test_polynomial_terms_of_one_exponent(self):
+        # Contradictory 86: X is 2 + 1x + 3x, two terms of exponent 1.
+        # Refused by default; 2 + 4x under accumulate and 2 + 3x under
+        # override. A lone term of exponent 2 is read by its
+        # exponent under each.
+        def doc(terms):
+            """Builds a document whose container P holds X, of type T.
+
+            Args:
+                terms: T's PolynomialCalibrator's Term elements.
+
+            Returns:
+                The document.
+            """
+            return (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                    b'20250214" name="Sat"><TelemetryMetaData>'
+                    b'<ParameterTypeSet><FloatParameterType name="T">'
+                    b'<IntegerDataEncoding sizeInBits="8">'
+                    b"<DefaultCalibrator><PolynomialCalibrator>%s"
+                    b"</PolynomialCalibrator></DefaultCalibrator>"
+                    b"</IntegerDataEncoding></FloatParameterType>"
+                    b"</ParameterTypeSet><ParameterSet>"
+                    b'<Parameter name="X" parameterTypeRef="T"/>'
+                    b"</ParameterSet><ContainerSet>"
+                    b'<SequenceContainer name="P"><EntryList>'
+                    b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+                    b"</SequenceContainer></ContainerSet>"
+                    b"</TelemetryMetaData></SpaceSystem>" % terms)
+
+        def decoded(text, reading):
+            """Decodes a packet of raw value 2 with the run-time codec.
+
+            Args:
+                text:    The document.
+                reading: The polynomial-terms reading.
+
+            Returns:
+                X's value.
+            """
+            # Encoding X rounds the inverse to an integer (undefined 14),
+            # and a square is computed by libm's pow (undefined 22).
+            m = Mission([text],
+                        resolve_open=["polynomial-terms:" + reading,
+                                      "calibrated-rounding:half-up",
+                                      "calibration-precision:libm"])
+            scratch, store = m.scratch(), m.store()
+            m.unpack(m.container(m.top, "/Sat/P"), bytes([2]), scratch)
+            store.commit(scratch)
+            return store.get(m.parameter(m.top, "/Sat/X"))
+
+        twice = doc(b'<Term coefficient="1" exponent="1"/>'
+                    b'<Term coefficient="2" exponent="0"/>'
+                    b'<Term coefficient="3" exponent="1"/>')
+        with self.assertRaisesRegex(ValueError,
+                                    "(?s)unsupported XTCE constructs:.*Terms 1 "
+                                    "and 3 both have exponent 1"):
+            Mission([twice], resolve_open=["calibrated-rounding:half-up"])
+        self.assertEqual(decoded(twice, "accumulate"), 10.0)
+        self.assertEqual(decoded(twice, "override"), 8.0)
+        square = doc(b'<Term coefficient="0.5" exponent="2"/>')
+        for reading in ("reject", "accumulate", "override"):
+            self.assertEqual(decoded(square, reading), 2.0)
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.

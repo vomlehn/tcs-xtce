@@ -646,9 +646,8 @@ pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
 pub enum Rounding {
     /// Half away from zero.
     HalfAway,
-    /// Half up, with a decoded value that rounds below 0 made 0 for an
-    /// unsigned integer type; a raw value encoded that rounds below 0 is
-    /// out of range for an unsigned encoding.
+    /// Half up, towards +infinity; a value that rounds below 0 is out of
+    /// range for an unsigned integer, decoded or encoded.
     HalfUp,
     /// Towards zero.
     Trunc,
@@ -3613,7 +3612,7 @@ pub enum FormatValue<'a> {
 /// Each field's name and value.
 pub fn format_fields(
     f: &tcsxtce_parse::model::NumberFormat,
-) -> [(&'static str, FormatValue<'_>); 14] {
+) -> [(&'static str, FormatValue<'_>); 22] {
     use FormatValue as V;
     /// Gives a value of one of the runtime's enumerations.
     macro_rules! named {
@@ -3661,7 +3660,30 @@ pub fn format_fields(
             "negative",
             named!("NegativeBase", "XTCE_PK_FORMAT_", f.negative),
         ),
+        ("symbols", named!("Symbols", "XTCE_PK_FORMAT_", f.symbols)),
+        (
+            "exponent",
+            named!("ExponentForm", "XTCE_PK_FORMAT_", f.exponent),
+        ),
+        (
+            "unbounded",
+            named!("UnboundedFraction", "XTCE_PK_FORMAT_", f.unbounded),
+        ),
+        ("zero", named!("ZeroSign", "XTCE_PK_FORMAT_", f.zero)),
+        (
+            "overflow",
+            named!("IntegerOverflow", "XTCE_PK_FORMAT_", f.overflow),
+        ),
+        (
+            "no_integer",
+            named!("NoInteger", "XTCE_PK_FORMAT_", f.no_integer),
+        ),
+        (
+            "twos_affixes",
+            named!("TwosAffixes", "XTCE_PK_FORMAT_", f.twos_affixes),
+        ),
         ("size_in_bits", V::Bits(f.size_in_bits)),
+        ("float_bits", V::Bits(f.float_bits)),
     ]
 }
 

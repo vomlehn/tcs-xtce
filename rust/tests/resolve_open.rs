@@ -4264,11 +4264,11 @@ fn rounding() {
 for f in (2.5, -2.5):
     print(sat.P(c=3, f=f).to_bytes().hex())
 "#;
-    // A negative calibrated value of an unsigned type, raw f9, -3.5: 0 as
-    // Yamcs makes it, or out of range.
+    // A calibrated value of an unsigned type that rounds below 0, raw f9,
+    // -3.5: out of range under every reading, half up too, never 0.
     let unsigned = "print(attempt(lambda: sat.P.decode(bytes([0xF9, 0])).c))\n";
     for (flags, want, negative) in [
-        ("", ["3", "-2", "0", "0602", "06fe"], "0"),
+        ("", ["3", "-2", "0", "0602", "06fe"], "error OutOfRange"),
         (
             "calibrated-rounding:half-away",
             ["3", "-3", "-1", "0603", "06fd"],
@@ -4296,8 +4296,8 @@ for f in (2.5, -2.5):
 
 #[test]
 fn python_refuses_a_value_its_type_does_not_hold() {
-    // C is unsigned: -1 would be raw fe, which decodes to 0 half up, or is
-    // refused, never -1. Its smallest and largest values are written.
+    // C is unsigned: -1 would be raw fe, which decodes to -1, out of
+    // range, under every reading. Its smallest and largest values are written.
     let script = r#"for c in (-1, 0, 255, 256):
     print(attempt(lambda: sat.P(c=c, f=0).to_bytes().hex()))
 "#;
@@ -7209,9 +7209,9 @@ fn point_order_doc(attrs: &str, points: &[(i32, i32)]) -> String {
     )
 }
 
-/// Decodes one-byte packets of a [`point_order_doc`] with the run-time
-/// codec, the generated Python run and the generated C run, and checks
-/// that all give the values wanted.
+/// Decodes one-byte packets of a [`point_order_doc`] or [`term_doc`]
+/// with the run-time codec, the generated Python run and the generated C
+/// run, and checks that all give the values wanted.
 ///
 /// # Arguments
 ///
@@ -7334,6 +7334,116 @@ fn spline_point_order() {
     if let Some(got) = in_python(&end, flags, script) {
         assert_eq!(got, ["error Calibration"]);
     }
+}
+
+/// Builds a document whose container P holds V, an 8-bit raw value
+/// calibrated by a polynomial whose terms are given as written.
+///
+/// # Arguments
+///
+/// * `terms` - Each term's (coefficient, exponent), in document order.
+///
+/// # Returns
+///
+/// The document.
+fn term_doc(terms: &[(f64, u32)]) -> String {
+    let terms: String = terms
+        .iter()
+        .map(|(c, e)| format!(r#"<Term coefficient="{c}" exponent="{e}"/>"#))
+        .collect();
+    container(
+        &format!(
+            r#"<FloatParameterType name="T" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><PolynomialCalibrator>{terms}
+            </PolynomialCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        r#"<Parameter name="V" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="V"/>"#,
+        "",
+    )
+}
+
+/// Checks that the generated Rust of a [`term_doc`] evaluates the
+/// polynomial with the terms wanted.
+///
+/// # Arguments
+///
+/// * `doc`   - The document.
+/// * `flags` - A `--resolve-open` value.
+/// * `want`  - The terms' list, as the generated Rust writes it.
+fn rust_terms(doc: &str, flags: &'static str, want: &str) {
+    let code = rust::emit(&generated(doc, flags), "test.xtce", true);
+    assert!(code.contains(want), "{flags}: no {want} in\n{code}");
+}
+
+#[test]
+fn polynomial_terms() {
+    // A term's power is its exponent, whatever its place: a lone term of
+    // exponent 1, exponents 0 and 2 with none of 1, and terms out of
+    // order are read so under every reading, reject too.
+    for flags in [
+        "polynomial-terms:reject",
+        "polynomial-terms:accumulate",
+        "polynomial-terms:override",
+    ] {
+        let lone = term_doc(&[(0.5, 1)]);
+        spline_values(&lone, flags, &[4, 9], &["2.0", "4.5"]);
+        let gap = term_doc(&[(1.0, 0), (1.0, 2)]);
+        spline_values(&gap, flags, &[0, 3], &["1.0", "10.0"]);
+        let mixed = term_doc(&[(2.0, 2), (3.0, 0), (1.0, 1)]);
+        spline_values(&mixed, flags, &[0, 2], &["3.0", "13.0"]);
+    }
+    let lone = term_doc(&[(0.5, 1)]);
+    generated(&lone, "");
+    // Contradictory 86: terms 1 and 3 both of exponent 1. Refused by
+    // default, naming the terms, the exponent and the readings.
+    let twice = term_doc(&[(1.0, 1), (2.0, 0), (3.0, 1)]);
+    let why = refused(&twice, "polynomial-terms:reject");
+    assert!(why.contains("Terms 1 and 3 both have exponent 1"), "{why}");
+    assert!(why.contains("(contradictory 86)"), "{why}");
+    assert!(why.contains("accumulate, override"), "{why}");
+    assert_default_rejects(&twice, "polynomial-terms");
+    match try_compile_with(&[&twice], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let why = m.render(Spelling::CommandLine);
+            assert!(why.contains("polynomial-terms:reject rejects it"));
+        }
+        other => panic!("by default {:?}", other.err()),
+    }
+    // accumulate, tcs-xtce 0's reading: 2 + (1 + 3)x; override:
+    // 2 + 3x.
+    for (flags, want) in [
+        ("polynomial-terms:accumulate", ["2.0", "10.0"]),
+        ("polynomial-terms:tcsxtce-0", ["2.0", "10.0"]),
+        ("polynomial-terms:override", ["2.0", "8.0"]),
+    ] {
+        spline_values(&twice, flags, &[0, 2], &want);
+    }
+    rust_terms(
+        &twice,
+        "polynomial-terms:accumulate",
+        "(1.0, 1), (2.0, 0), (3.0, 1)",
+    );
+    rust_terms(&twice, "polynomial-terms:override", "(2.0, 0), (3.0, 1)");
+    // Each reading inverts its own line in encoding.
+    for (flags, v) in [
+        ("polynomial-terms:accumulate", "10.0"),
+        ("polynomial-terms:override", "8.0"),
+    ] {
+        let script =
+            format!("print(attempt(lambda: sat.P(v={v}).to_bytes().hex()))\n");
+        if let Some(got) = in_python(&twice, flags, &script) {
+            assert_eq!(got, ["02"], "{flags}");
+        }
+    }
+    // Three of one exponent: the last alone under override.
+    let thrice = term_doc(&[(1.0, 1), (5.0, 1), (3.0, 1)]);
+    let why = refused(&thrice, "polynomial-terms:reject");
+    assert!(why.contains("Terms 1 and 2 both have exponent 1"), "{why}");
+    spline_values(&thrice, "polynomial-terms:accumulate", &[2], &["18.0"]);
+    spline_values(&thrice, "polynomial-terms:override", &[2], &["6.0"]);
 }
 
 /// Builds a document whose container P holds M, an 8-bit unsigned

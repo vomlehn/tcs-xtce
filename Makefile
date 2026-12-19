@@ -295,7 +295,8 @@ SL_GEN   := rust/tests/mission/string_leftover_unchecked.rs \
 
 # Float types held in unsigned integer encodings through a calibrator, for
 # encoding's check that a raw value which rounds below 0 is out of range
-# under calibrated-rounding:half-up as under the others. Its Rust and C are
+# under calibrated-rounding:half-up as under the others, and an unsigned
+# integer type with a calibrator, for decoding's. Its Rust and C are
 # generated with calibrated-rounding:half-up, for rust/tests/negative_raw.rs
 # and cpp/tests/negative_raw_test.c; the Rust test generates its Python
 # itself.
@@ -313,12 +314,22 @@ FG       := tests/mission/forward-given.xtce
 FG_RES   := forward-condition:given-value,argument-no-value:zero
 FG_GEN   := rust/tests/mission/forward_given.rs \
             cpp/tests/mission/forward_given.h
-# Types with a ToString's NumberFormat (incomplete 11). Its Rust and C
-# are generated with --resolve-open number-format-rounding:half-even, for
-# rust/tests/number_format.rs and cpp/tests/number_format_test.c; the
-# Rust test generates its Python itself.
+# Types with a ToString's NumberFormat (incomplete 11 and the issues
+# after it). Its Rust and C are generated with a reading of each of the
+# --resolve-open settings of NumberFormat, for rust/tests/number_format.rs
+# and cpp/tests/number_format_test.c; the Rust test generates its Python
+# itself.
 NF       := tests/mission/number-format.xtce
 NF_RES   := number-format-rounding:half-even,calibrated-rounding:half-even
+NF_RES   := $(NF_RES),number-format-symbols:period-comma-lower
+NF_RES   := $(NF_RES),number-format-exponent:e-notation
+NF_RES   := $(NF_RES),number-format-unbounded:shortest
+NF_RES   := $(NF_RES),number-format-zero:by-sign
+NF_RES   := $(NF_RES),number-format-overflow:value-error
+NF_RES   := $(NF_RES),number-format-no-integer:bare-fraction
+NF_RES   := $(NF_RES),number-format-negative:twos-complement
+NF_RES   := $(NF_RES),number-format-twos-affixes:digits-only
+NF_RES   := $(NF_RES),number-format-twos-size:type-size
 NF_GEN   := rust/tests/mission/number_format.rs \
             cpp/tests/mission/number_format.h
 
