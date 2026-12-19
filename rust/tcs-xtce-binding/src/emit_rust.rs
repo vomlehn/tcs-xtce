@@ -8,7 +8,9 @@ use crate::binding::{
 };
 use crate::docs::{self, Fails};
 use crate::emit_rust_handler::HandlerEmitter;
-use crate::model::{Kind, TypeRef, UNBOUNDED};
+use crate::model::{
+    Facet, Kind, Number, ScalarRef, Schema, Space, TypeRef, UNBOUNDED,
+};
 use crate::{header_lines, sorted, Error, Lines};
 
 /// Rust's keywords, strict and reserved, which a field can't be named.
@@ -64,6 +66,32 @@ pub fn code(s: &str) -> String {
 /// The literal.
 pub fn lit(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Writes an optional string as a Rust expression, a long one as pieces
+/// joined by `concat!`, so that no line of it is wider than the
+/// project's limit.
+///
+/// # Arguments
+///
+/// * `s` - The string, or `None`.
+///
+/// # Returns
+///
+/// The expression: `None`, or `Some` of the string.
+fn opt_str(s: Option<&str>) -> String {
+    let Some(s) = s else {
+        return "None".to_string();
+    };
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= 40 {
+        return format!("Some({})", lit(s));
+    }
+    let parts: Vec<String> = chars
+        .chunks(40)
+        .map(|c| lit(&c.iter().collect::<String>()))
+        .collect();
+    format!("Some(concat!({}))", parts.join(", "))
 }
 
 /// Makes a one-line doc comment.
@@ -160,19 +188,116 @@ fn field_type(t: &str, card: Card, boxed: bool) -> String {
     }
 }
 
+/// Gives the facets the reader checks a value of a type against, if the
+/// type has any but enumerations.
+///
+/// # Arguments
+///
+/// * `s` - The schema.
+/// * `t` - The type.
+///
+/// # Returns
+///
+/// The facets, or `None`.
+fn facet_of<'s>(s: &'s Schema, t: &TypeRef) -> Option<&'s Facet> {
+    match t {
+        TypeRef::Scalar(sc) => s.facets.get(sc.simple_name.as_ref()?),
+        _ => None,
+    }
+}
+
+/// Gives the name of the static that holds a simple type's facets in the
+/// `facets` module.
+///
+/// # Arguments
+///
+/// * `name` - The simple type's name.
+///
+/// # Returns
+///
+/// The name, in upper snake case.
+fn facet_static(name: &str) -> String {
+    snake(name).to_uppercase()
+}
+
+/// Gives the expression that reads an attribute's value, checked against
+/// its type's facets if it has any.
+///
+/// # Arguments
+///
+/// * `s` - The schema.
+/// * `t` - The attribute's type.
+///
+/// # Returns
+///
+/// The expression, which reads from `r` the attribute `k`, whose value
+/// is `raw`, on the start tag `tag`.
+pub(crate) fn read_attr(s: &Schema, t: &TypeRef) -> String {
+    match facet_of(s, t) {
+        Some(f) => format!(
+            "r.attr_checked(tag, k, raw, &facets::{})?",
+            facet_static(&f.name)
+        ),
+        None => "r.attr_value(tag, k, raw)?".to_string(),
+    }
+}
+
+/// Gives the expression that reads an element's text, checked against
+/// its type's facets if it has any.
+///
+/// # Arguments
+///
+/// * `s` - The schema.
+/// * `t` - The text's type.
+///
+/// # Returns
+///
+/// The expression, which reads from `r` the text of the element whose
+/// start tag is `tag`.
+pub(crate) fn read_text(s: &Schema, t: &ScalarRef) -> String {
+    match facet_of(s, &TypeRef::Scalar(t.clone())) {
+        Some(f) => format!(
+            "r.read_value_checked(tag, &facets::{})?",
+            facet_static(&f.name)
+        ),
+        None => "r.read_value()?".to_string(),
+    }
+}
+
+/// Gives the expression that reads a child element holding a value,
+/// checked against its type's facets if it has any.
+///
+/// # Arguments
+///
+/// * `s` - The schema.
+/// * `t` - The element's type, which isn't complex.
+///
+/// # Returns
+///
+/// The expression.
+pub(crate) fn read_leaf(s: &Schema, t: &TypeRef) -> String {
+    match facet_of(s, t) {
+        Some(f) => {
+            format!("r.read_leaf_checked(&facets::{})?", facet_static(&f.name))
+        }
+        None => "r.read_leaf()?".to_string(),
+    }
+}
+
 /// Gives the expression that reads a child element.
 ///
 /// # Arguments
 ///
+/// * `s` - The schema.
 /// * `t` - The element's type.
 ///
 /// # Returns
 ///
 /// The expression.
-fn read_value(t: &TypeRef) -> &'static str {
+fn read_value(s: &Schema, t: &TypeRef) -> String {
     match t {
-        TypeRef::Complex(_) => "r.read_child()?",
-        _ => "r.read_leaf()?",
+        TypeRef::Complex(_) => "r.read_child()?".to_string(),
+        _ => read_leaf(s, t),
     }
 }
 
@@ -248,6 +373,7 @@ impl RustEmitter<'_> {
         for name in enums {
             self.enumeration(name);
         }
+        self.facets();
         let records = sorted(self.b.records.keys());
         for name in records {
             self.record(&self.b.records[name]);
@@ -256,6 +382,66 @@ impl RustEmitter<'_> {
         for name in choices {
             self.choice(&self.b.choices[name]);
         }
+    }
+
+    // -- facets ---------------------------------------------------------
+
+    /// Writes the `facets` module: for each simple type with facets other
+    /// than enumerations, a static holding them, which the reader checks
+    /// a value of the type against, and `ALL`, which lists them.
+    fn facets(&mut self) {
+        let s = &self.b.schema;
+        let o = &mut self.out;
+        w!(
+            o,
+            "/// The patterns and bounds of the schema's simple types, which \
+             the reader"
+        );
+        w!(o, "/// checks each value of those types against.");
+        w!(o, "pub mod facets {{");
+        w!(o, "    use crate::facet::{{Alt, Facet, Number, Space}};");
+        for f in s.facets.values() {
+            w!(o);
+            w!(o, "    /// The facets of `{}`.", f.name);
+            w!(
+                o,
+                "    pub static {}: Facet = Facet::new({}, &[",
+                facet_static(&f.name),
+                lit(&f.name)
+            );
+            for a in &f.alts {
+                let space = match a.space {
+                    Space::Preserve => "Preserve",
+                    Space::Replace => "Replace",
+                    Space::Collapse => "Collapse",
+                };
+                let number = match a.number {
+                    Number::Whole => "Whole",
+                    Number::Double => "Double",
+                };
+                w!(o, "        Alt {{");
+                w!(o, "            space: Space::{space},");
+                w!(
+                    o,
+                    "            pattern: {},",
+                    opt_str(a.pattern.as_deref())
+                );
+                w!(o, "            min: {},", opt_str(a.min.as_deref()));
+                w!(o, "            max: {},", opt_str(a.max.as_deref()));
+                w!(o, "            number: Number::{number},");
+                w!(o, "        }},");
+            }
+            w!(o, "    ]);");
+        }
+        w!(o);
+        w!(o, "    /// Every simple type's facets, in schema order.");
+        w!(o, "    pub static ALL: &[&Facet] = &[");
+        for f in s.facets.values() {
+            w!(o, "        &{},", facet_static(&f.name));
+        }
+        w!(o, "    ];");
+        w!(o, "}}");
+        w!(o);
     }
 
     // -- enumerations ---------------------------------------------------
@@ -671,17 +857,17 @@ impl RustEmitter<'_> {
                     w!(o, "                {} => {{", lit(&a.xml));
                     w!(
                         o,
-                        "                    v.{f} = \
-                         r.attr_value(tag, k, raw)?;"
+                        "                    v.{f} = {};",
+                        read_attr(&self.b.schema, &a.ty)
                     );
                     w!(o, "                    seen_{} = true;", a.ident);
                     w!(o, "                }}");
                 } else {
                     w!(
                         o,
-                        "                {} => v.{f} = \
-                         Some(r.attr_value(tag, k, raw)?),",
-                        lit(&a.xml)
+                        "                {} => v.{f} = Some({}),",
+                        lit(&a.xml),
+                        read_attr(&self.b.schema, &a.ty)
                     );
                 }
             }
@@ -702,7 +888,12 @@ impl RustEmitter<'_> {
             w!(o, "        }}");
         }
         if let Some(t) = &r.text {
-            w!(o, "        v.{} = r.read_value()?;", ident(&t.ident));
+            w!(
+                o,
+                "        v.{} = {};",
+                ident(&t.ident),
+                read_text(&self.b.schema, &t.ty)
+            );
             w!(o, "        Ok(v)");
             w!(o, "    }}");
             return;
@@ -712,7 +903,7 @@ impl RustEmitter<'_> {
             match f {
                 ContentField::Elem(e) => {
                     let x = lit(&e.xml);
-                    let rd = read_value(&e.ty);
+                    let rd = read_value(&self.b.schema, &e.ty);
                     match e.card {
                         Card::One => {
                             w!(o, "        if r.peek_child()? != Some({x}) {{");
@@ -943,7 +1134,7 @@ impl RustEmitter<'_> {
                 "            Some({}) => Self::{}({}),",
                 lit(&v.xml),
                 v.ident,
-                read_value(&v.ty)
+                read_value(&self.b.schema, &v.ty)
             );
         }
         let all: Vec<&str> =

@@ -696,7 +696,10 @@ judged. These issues are
 
 * a reference that names nothing, in an entry, a criterion, a size, a
   trigger or anywhere else; two items of one name where XTCE says names
-  must be unique; and a name the schema's ``NameType`` doesn't allow;
+  must be unique; a name the schema's ``NameType`` doesn't allow; and
+  any value the pattern or bounds of its type in the schema refuse, such
+  as a reference with ``:`` or a size of 0, which is refused as the
+  document is read;
 * two inputs of one ``InputSet`` with one name, in any algorithm: a
   criterion's, a ``CustomAlgorithm``'s, a ``CustomAlarm``'s, a
   checksum's, a transform's, a stream's, or a verifier's, context's or
@@ -13848,10 +13851,16 @@ Behaviour
   The parser checks it: an element outside XTCE 1.3's namespace is an
   error unless ``--match-implementation element-namespace:yamcs``
   (`Matching other implementations: --match-implementation`_).
-* Pattern, range and ``xs:key`` constraints are not checked. Use
-  ``xmllint`` with ``references/catalog.xml`` for full validation. (The
-  parser checks the ``xs:key`` constraints: see Name
-  references under `Supported XTCE`_.)
+* The patterns and bounds of the schema's own simple types are checked
+  as a document is read: those of its names, references, sizes, counts,
+  byte orders, idle patterns and percentages. A value they refuse is an
+  error naming the attribute or element, the value and what its type
+  allows. The lexical forms of XML Schema's builtin types that the
+  binding keeps as text (dates, times, durations, ``hexBinary``,
+  ``anyURI``) and ``xs:key`` constraints are not checked as it is read.
+  Use ``xmllint`` with ``references/catalog.xml`` for full validation.
+  (The parser checks the ``xs:key`` constraints: see Name references
+  under `Supported XTCE`_.)
 * Schema defaults are not filled in, so documents round-trip as written.
 * Comments, processing instructions and attributes in other namespaces
   (such as ``xsi:schemaLocation``) are not preserved.

@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 use roxmltree::Node;
 
 use crate::model::{
-    builtin, Attribute, ComplexType, Element, EnumType, Group, Kind, Particle,
-    ScalarRef, Schema, TypeRef, UNBOUNDED,
+    builtin, Alt, Attribute, ComplexType, Element, EnumType, Facet, Group,
+    Kind, Number, Particle, ScalarRef, Schema, Space, TypeRef, UNBOUNDED,
 };
 use crate::Error;
 
@@ -91,6 +91,91 @@ fn local(qname: &str) -> (Option<&str>, &str) {
         Some((prefix, name)) => (Some(prefix), name),
         None => (None, qname),
     }
+}
+
+/// Gives what XML Schema does to the white space in a value of a builtin
+/// type before checking it: its `whiteSpace` facet.
+///
+/// # Arguments
+///
+/// * `builtin` - The builtin's local name, such as `normalizedString`.
+///
+/// # Returns
+///
+/// What is done.
+fn space_of(builtin: &str) -> Space {
+    match builtin {
+        "string" => Space::Preserve,
+        "normalizedString" => Space::Replace,
+        _ => Space::Collapse,
+    }
+}
+
+/// Gives the kind of value a restriction of a builtin allows, from its
+/// facets other than enumerations.
+///
+/// # Arguments
+///
+/// * `name`        - The restricted type's name, for messages.
+/// * `restriction` - The xs:restriction.
+/// * `base`        - What it restricts.
+///
+/// # Returns
+///
+/// The kind, or `None` if it has no such facets.
+///
+/// # Errors
+///
+/// Fails for a facet the binding doesn't check, so that a schema that
+/// gains one is noticed.
+fn restriction_alt(
+    name: &str,
+    restriction: Node,
+    base: &ScalarRef,
+) -> Result<Option<Alt>, Error> {
+    let mut patterns = Vec::new();
+    let (mut min, mut max) = (None, None);
+    for f in restriction.children().filter(|c| c.is_element()) {
+        let value = f.attribute("value").map(str::to_string);
+        match f.tag_name().name() {
+            "annotation" | "enumeration" => {}
+            "pattern" => patterns.extend(value),
+            "minInclusive" => min = value,
+            "maxInclusive" => max = value,
+            other => {
+                return Err(err(format!(
+                    "{name} has the facet {other}, which the binding \
+                     doesn't check"
+                )))
+            }
+        }
+    }
+    if patterns.is_empty() && min.is_none() && max.is_none() {
+        return Ok(None);
+    }
+    // The patterns of one restriction are alternatives.
+    let pattern = match patterns.len() {
+        0 => None,
+        1 => patterns.pop(),
+        _ => Some(
+            patterns
+                .iter()
+                .map(|p| format!("({p})"))
+                .collect::<Vec<_>>()
+                .join("|"),
+        ),
+    };
+    let number = match base.builtin.as_str() {
+        "double" | "float" | "decimal" => Number::Double,
+        _ => Number::Whole,
+    };
+    Ok(Some(Alt {
+        space: space_of(&base.builtin),
+        pattern,
+        min,
+        max,
+        number,
+    }))
 }
 
 /// Describes a schema declaration in this project's own words.
@@ -268,17 +353,132 @@ impl<'a, 'i> Parser<'a, 'i> {
                     return Err(err(format!("{name} restricts complex {c}")))
                 }
             };
+            if let Some(alt) = restriction_alt(name, restriction, &inner)? {
+                if inner.simple_name.is_some() {
+                    return Err(err(format!(
+                        "{name} adds facets to {base}, a restricted type, \
+                         whose facets the binding would have to combine"
+                    )));
+                }
+                self.schema.facets.insert(
+                    name.to_string(),
+                    Facet {
+                        name: name.to_string(),
+                        alts: vec![alt],
+                    },
+                );
+            }
             let r = ScalarRef::new(inner.kind, Some(name), &inner.builtin);
             self.schema.simple.insert(name.to_string(), r.clone());
             return Ok(TypeRef::Scalar(r));
         }
+        if let Some(union) = find(node, "union") {
+            // Unions mix enumerations and patterns; keep the lexical form,
+            // and check it against the facets of its members.
+            if let Some(alts) = self.union_alts(union)? {
+                self.schema.facets.insert(
+                    name.to_string(),
+                    Facet {
+                        name: name.to_string(),
+                        alts,
+                    },
+                );
+            }
+        }
         if find(node, "union").is_some() || find(node, "list").is_some() {
-            // Unions mix enumerations and patterns; keep the lexical form.
             let r = ScalarRef::new(Kind::String, Some(name), "string");
             self.schema.simple.insert(name.to_string(), r.clone());
             return Ok(TypeRef::Scalar(r));
         }
         Err(err(format!("unsupported simpleType {name}")))
+    }
+
+    /// Gives the kinds of value a union allows, from the facets of its
+    /// members, so that its lexical form can be checked.
+    ///
+    /// # Arguments
+    ///
+    /// * `union` - The xs:union.
+    ///
+    /// # Returns
+    ///
+    /// The kinds, or `None` if a member is one whose values the binding
+    /// can't describe by a pattern (such as a date), or is defined in the
+    /// union itself; such a union is kept as text, unchecked.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a member can't be resolved.
+    fn union_alts(
+        &mut self,
+        union: Node<'a, 'i>,
+    ) -> Result<Option<Vec<Alt>>, Error> {
+        if union.children().any(|c| is_xs(c, "simpleType")) {
+            return Ok(None);
+        }
+        let members = union.attribute("memberTypes").unwrap_or("");
+        let mut alts = Vec::new();
+        for m in members.split_whitespace() {
+            match self.simple_ref(m)? {
+                TypeRef::Enum(e) => match self.enum_alt(&e) {
+                    Some(alt) => alts.push(alt),
+                    None => return Ok(None),
+                },
+                TypeRef::Scalar(s) => {
+                    let faceted = s
+                        .simple_name
+                        .as_ref()
+                        .and_then(|n| self.schema.facets.get(n));
+                    match (faceted, &s.simple_name) {
+                        (Some(f), _) => alts.extend(f.alts.iter().cloned()),
+                        // XML Schema's integer: digits, with a sign or
+                        // without.
+                        (None, None) if s.builtin == "integer" => {
+                            alts.push(Alt {
+                                space: Space::Collapse,
+                                pattern: Some("[+\\-]?[0-9]+".to_string()),
+                                min: None,
+                                max: None,
+                                number: Number::Whole,
+                            })
+                        }
+                        _ => return Ok(None),
+                    }
+                }
+                TypeRef::Complex(c) => {
+                    return Err(err(format!("a union of complex {c}")))
+                }
+            }
+        }
+        Ok((!alts.is_empty()).then_some(alts))
+    }
+
+    /// Gives the kind of value a named enumeration allows, as a pattern
+    /// that matches each of its values and nothing else.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The enumeration's name.
+    ///
+    /// # Returns
+    ///
+    /// The kind, or `None` if it isn't a named type of the schema.
+    fn enum_alt(&self, name: &str) -> Option<Alt> {
+        let values = &self.schema.enums.get(name)?.values;
+        let node = self.simple_nodes.get(name)?;
+        let base = find(*node, "restriction")?.attribute("base")?;
+        let pattern = values
+            .iter()
+            .map(|v| regex::escape(v))
+            .collect::<Vec<_>>()
+            .join("|");
+        Some(Alt {
+            space: space_of(local(base).1),
+            pattern: Some(pattern),
+            min: None,
+            max: None,
+            number: Number::Whole,
+        })
     }
 
     /// Gives the type of an xs:element or xs:attribute, named or
@@ -721,6 +921,7 @@ pub fn parse(text: &str) -> Result<Schema, Error> {
             version: root.attribute("version").unwrap_or("").to_string(),
             enums: IndexMap::new(),
             simple: IndexMap::new(),
+            facets: IndexMap::new(),
             complex: IndexMap::new(),
             roots: IndexMap::new(),
         },

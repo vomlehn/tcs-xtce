@@ -9,7 +9,8 @@ mod xtce;
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    compile, invalid, resolved, try_compile_with, unsupported, Options, NS,
+    compile, invalid, resolved, try_compile_with, unreadable, unsupported,
+    Options, NS,
 };
 
 /// Builds a mission whose root Sat holds SpaceSystem Sub, which has the
@@ -53,7 +54,7 @@ fn a_space_systems_alias_set_is_otherwise_ignored() {
 
 #[test]
 fn an_alias_as_a_path_step_is_refused() {
-    for entry in ["Payload/X", "/Sat/Payload/X", "ops:Payload/X"] {
+    for entry in ["Payload/X", "/Sat/Payload/X"] {
         let got = unsupported(&doc(entry));
         assert!(got.contains("system-alias-path:reject rejects it"), "{got}");
         assert!(got.contains(r#"its step "#), "{got}");
@@ -67,7 +68,7 @@ fn an_alias_as_a_path_step_is_refused() {
 fn not_visible_leaves_an_alias_step_unresolved() {
     // The Green Book's note at 3.4.2.5: "Aliases are not visible to
     // NameReferences", so the step names nothing.
-    for entry in ["Payload/X", "/Sat/Payload/X", "ops:Payload/X"] {
+    for entry in ["Payload/X", "/Sat/Payload/X"] {
         let opts = Options::resolving("system-alias-path:not-visible");
         match try_compile_with(&[&doc(entry)], &opts) {
             Err(Error::Invalid(m)) => {
@@ -81,6 +82,18 @@ fn not_visible_leaves_an_alias_step_unresolved() {
     }
     let fine = resolved(&doc("Sub/X"), "system-alias-path:not-visible");
     assert_eq!(fine, Ok(()));
+}
+
+#[test]
+fn a_step_with_an_alias_namespace_is_refused_in_xtce_1_3() {
+    // The XTCE 1.3 schema's reference patterns refuse ':', so a step can't
+    // give an alias's namespace.
+    let got = unreadable(&doc("ops:Payload/X"));
+    assert!(
+        got.contains("attribute parameterRef on <ParameterRefEntry>"),
+        "{got}"
+    );
+    assert!(got.contains("its character ':' is not allowed"), "{got}");
 }
 
 #[test]

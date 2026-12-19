@@ -10,8 +10,13 @@
 use std::borrow::Cow;
 
 use crate::buffer::Buffer;
+use crate::facet::Facet;
 use crate::value::Value;
 pub use tcsxtce::error::{Error, Result};
+
+/// The prefix [`Reader`] records a default namespace under, which no real
+/// prefix can be, since a prefix has no `:`.
+const DEFAULT_NS: &str = ":";
 
 /// The XML Schema instance namespace, whose hints for finding a schema
 /// may be given on any element.
@@ -1301,7 +1306,9 @@ pub struct Reader<'a> {
     text: String,
     /// The namespace prefixes the open elements bind, as the depth of the
     /// stack their element is at, the prefix and the namespace's raw
-    /// value, in document order: an element's go when it ends.
+    /// value, in document order: an element's go when it ends. A default
+    /// namespace, which `xmlns` declares, has the prefix [`DEFAULT_NS`],
+    /// which no real prefix can be.
     bindings: Vec<(usize, &'a str, &'a str)>,
     /// Whether a finite number too large for a double is read as an
     /// infinity of its sign, as `--resolve-open double-overflow:infinity`
@@ -1649,6 +1656,8 @@ impl<'a> Reader<'a> {
             for (name, raw) in tag.attrs().flatten() {
                 if let Some(prefix) = name.strip_prefix("xmlns:") {
                     self.bindings.push((depth, prefix, raw));
+                } else if name == "xmlns" {
+                    self.bindings.push((depth, DEFAULT_NS, raw));
                 }
             }
         }
@@ -1909,11 +1918,124 @@ impl<'a> Reader<'a> {
     /// Fails if the content isn't a valid `V`, or is a number too large
     /// for a double, unless `double-overflow:infinity` reads it.
     pub fn read_value<V: Value>(&mut self) -> Result<V> {
+        self.read_value_in(None)
+    }
+
+    /// Reads the text of the element just opened as a value, as
+    /// [`Reader::read_value`] does, after checking it against the facets
+    /// of its type in the schema.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`   - The element's start tag.
+    /// * `facet` - The facets of the text's type.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::read_value`]'s, and fails, naming the element, if the
+    /// facets don't allow the text.
+    pub fn read_value_checked<V: Value>(
+        &mut self,
+        tag: &Tag<'a>,
+        facet: &Facet,
+    ) -> Result<V> {
+        let facet = self.checks(tag, facet)?.then_some(facet);
+        self.read_value_in(facet)
+    }
+
+    /// Reads the text of the element just opened as a value, checking it
+    /// against facets first if there are any.
+    ///
+    /// # Arguments
+    ///
+    /// * `facet` - The facets of the text's type, if it is to be checked.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::read_value_checked`]'s.
+    fn read_value_in<V: Value>(&mut self, facet: Option<&Facet>) -> Result<V> {
         let at = self.pos;
         let elem = self.last_opened;
         let text = self.read_text()?;
+        if let Some(f) = facet {
+            f.check(&text).map_err(|m| {
+                self.error_at(at, format!("content of <{elem}>: {m}"))
+            })?;
+        }
         let v = V::parse_xml(&text).map_err(|m| self.error_at(at, m))?;
         self.not_overflowed(v, &text, || format!("content of <{elem}>"), at)
+    }
+
+    /// Says whether a value on or in an element is checked against its
+    /// type's facets: always, but for a reference in an element of XTCE
+    /// 1.1's namespace, whose schema has references as plain strings, and
+    /// which tcs-xtce reads only under `--match-implementation
+    /// element-namespace:yamcs`.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`   - The element's start tag.
+    /// * `facet` - The facets of the value's type.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is checked.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the element's namespace has a reference that isn't valid.
+    fn checks(&self, tag: &Tag<'a>, facet: &Facet) -> Result<bool> {
+        if !facet.is_reference() {
+            return Ok(true);
+        }
+        let ns = match tag.name.split_once(':') {
+            Some((prefix, _)) => self.namespace_of(tag, prefix)?,
+            None => self.default_namespace_of(tag)?,
+        };
+        Ok(ns.as_deref().and_then(crate::namespace::version_of) != Some("1.1"))
+    }
+
+    /// Gives the default namespace on a start tag: the one it declares,
+    /// else the one the nearest open element that declares one does.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag` - The start tag.
+    ///
+    /// # Returns
+    ///
+    /// The namespace, its references replaced, or `None` if none is
+    /// declared.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the namespace's value has a reference that isn't valid.
+    fn default_namespace_of(
+        &self,
+        tag: &Tag<'a>,
+    ) -> Result<Option<Cow<'a, str>>> {
+        let own = tag
+            .attrs()
+            .flatten()
+            .find_map(|(name, raw)| (name == "xmlns").then_some(raw));
+        let raw = own.or_else(|| {
+            self.bindings
+                .iter()
+                .rev()
+                .find(|b| b.1 == DEFAULT_NS)
+                .map(|b| b.2)
+        });
+        raw.map(|raw| unescape(raw, true))
+            .transpose()
+            .map_err(|m| self.error_at(tag.offset, m))
     }
 
     /// Reads a child element holding a scalar value.
@@ -1928,6 +2050,43 @@ impl<'a> Reader<'a> {
     /// attribute other than a namespace declaration or a prefixed one,
     /// or its content is not a valid `V`.
     pub fn read_leaf<V: Value>(&mut self) -> Result<V> {
+        self.open_leaf()?;
+        self.read_value()
+    }
+
+    /// Reads a child element holding a scalar value, as
+    /// [`Reader::read_leaf`] does, after checking its text against the
+    /// facets of its type in the schema.
+    ///
+    /// # Arguments
+    ///
+    /// * `facet` - The facets of the value's type.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::read_leaf`]'s, and fails, naming the element, if the
+    /// facets don't allow the text.
+    pub fn read_leaf_checked<V: Value>(&mut self, facet: &Facet) -> Result<V> {
+        let tag = self.open_leaf()?;
+        self.read_value_checked(&tag, facet)
+    }
+
+    /// Opens a child element holding a scalar value, refusing any
+    /// attribute on it but those any element may have.
+    ///
+    /// # Returns
+    ///
+    /// Its start tag.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the next token is not a start tag, or the element has an
+    /// attribute other than a namespace declaration or a prefixed one.
+    fn open_leaf(&mut self) -> Result<Tag<'a>> {
         let tag = self.open()?;
         if !tag.raw_attrs.trim().is_empty() {
             for a in tag.attrs() {
@@ -1935,7 +2094,7 @@ impl<'a> Reader<'a> {
                 self.unknown_attr(&tag, k)?;
             }
         }
-        self.read_value()
+        Ok(tag)
     }
 
     /// Reads a child element holding a complex value.
@@ -1969,6 +2128,62 @@ impl<'a> Reader<'a> {
         name: &str,
         raw: &'a str,
     ) -> Result<V> {
+        self.attr_in(tag, name, raw, None)
+    }
+
+    /// Parses an attribute's raw value, as [`Reader::attr_value`] does,
+    /// after checking it against the facets of its type in the schema.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`   - The start tag the attribute is on.
+    /// * `name`  - The attribute's name, as written.
+    /// * `raw`   - Its value, as written, between its quotes.
+    /// * `facet` - The facets of its type.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::attr_value`]'s, and fails, naming the attribute and
+    /// the element, if the facets don't allow the value.
+    pub fn attr_checked<V: Value>(
+        &self,
+        tag: &Tag<'a>,
+        name: &str,
+        raw: &'a str,
+        facet: &Facet,
+    ) -> Result<V> {
+        let facet = self.checks(tag, facet)?.then_some(facet);
+        self.attr_in(tag, name, raw, facet)
+    }
+
+    /// Parses an attribute's raw value, checking it against facets first
+    /// if there are any.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`   - The start tag the attribute is on.
+    /// * `name`  - The attribute's name, as written.
+    /// * `raw`   - Its value, as written, between its quotes.
+    /// * `facet` - The facets of its type, if it is to be checked.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::attr_checked`]'s.
+    fn attr_in<V: Value>(
+        &self,
+        tag: &Tag<'a>,
+        name: &str,
+        raw: &'a str,
+        facet: Option<&Facet>,
+    ) -> Result<V> {
         let on = |m: String, note: Option<&str>| {
             let note = note.map_or(String::new(), |n| format!(". {n}"));
             self.error_at(
@@ -1977,6 +2192,9 @@ impl<'a> Reader<'a> {
             )
         };
         let s = unescape(raw, true).map_err(|m| on(m, None))?;
+        if let Some(f) = facet {
+            f.check(&s).map_err(|m| on(m, None))?;
+        }
         let v = V::parse_xml(&s)
             .map_err(|m| on(m, departure(local_name(name), &s)))?;
         let where_ = || format!("attribute {name} on <{}>", tag.name);

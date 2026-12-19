@@ -16,8 +16,10 @@ use crate::binding::{
     snake, upper_first, Binding, Card, ChoiceType, ContentField, Record,
 };
 use crate::docs;
-use crate::emit_rust::{base_type, code, ident, lit};
-use crate::model::{TypeRef, UNBOUNDED};
+use crate::emit_rust::{
+    base_type, code, ident, lit, read_attr, read_leaf, read_text,
+};
+use crate::model::{Schema, TypeRef, UNBOUNDED};
 use crate::{Error, Lines};
 
 /// Lists the records that can occur in a document: the root's type and
@@ -443,17 +445,18 @@ impl<'b> HandlerEmitter<'b> {
     ///
     /// # Arguments
     ///
+    /// * `s` - The schema.
     /// * `t` - The element's type.
     ///
     /// # Returns
     ///
     /// The expression, which calls the handler for a complex type.
-    fn read_item(t: &TypeRef) -> String {
+    fn read_item(s: &Schema, t: &TypeRef) -> String {
         match t {
             TypeRef::Complex(n) => {
                 format!("{{ let t = r.open()?; read_{}(r, &t, h)? }}", snake(n))
             }
-            _ => "r.read_leaf()?".to_string(),
+            _ => read_leaf(s, t),
         }
     }
 
@@ -510,10 +513,10 @@ impl<'b> HandlerEmitter<'b> {
             for a in &r.attrs {
                 w!(
                     o,
-                    "                {} => a_{} = \
-                     Some(r.attr_value(tag, k, raw)?),",
+                    "                {} => a_{} = Some({}),",
                     lit(&a.xml),
-                    a.ident
+                    a.ident,
+                    read_attr(&self.b.schema, &a.ty)
                 );
             }
             w!(o, "                _ => r.unknown_attr(tag, k)?,");
@@ -539,7 +542,11 @@ impl<'b> HandlerEmitter<'b> {
                 .map(|a| format!("{}: a_{}", ident(&a.ident), a.ident)),
         );
         if let Some(t) = &r.text {
-            w!(o, "        let text = r.read_value()?;");
+            w!(
+                o,
+                "        let text = {};",
+                read_text(&self.b.schema, &t.ty)
+            );
             fields.push(format!("{}: text", ident(&t.ident)));
         } else {
             for f in &r.content {
@@ -570,7 +577,7 @@ impl<'b> HandlerEmitter<'b> {
             ContentField::Elem(e) => {
                 let x = lit(&e.xml);
                 (
-                    Self::read_item(&e.ty),
+                    Self::read_item(&self.b.schema, &e.ty),
                     format!("r.peek_child()? == Some({x})"),
                     x,
                 )
@@ -715,7 +722,7 @@ impl<'b> HandlerEmitter<'b> {
                 "            Some({}) => P::{}({}),",
                 lit(&v.xml),
                 v.ident,
-                Self::read_item(&v.ty)
+                Self::read_item(&self.b.schema, &v.ty)
             );
         }
         let all: Vec<&str> =

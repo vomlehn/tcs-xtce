@@ -876,7 +876,11 @@ fn names_follow_the_schemas_name_type() {
             ),
             "",
         ));
-        assert!(msg.contains("is not an XTCE name"), "{name}: {msg}");
+        assert!(
+            msg.contains("attribute name on <Parameter>"),
+            "{name}: {msg}"
+        );
+        assert!(msg.contains("its type NameType"), "{name}: {msg}");
     }
 }
 

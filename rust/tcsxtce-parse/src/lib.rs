@@ -55,6 +55,7 @@ pub mod digest;
 pub mod document;
 pub mod dump;
 pub mod dynxtce;
+pub mod facet;
 // The XML binding, generated from the XTCE schema: left out of the
 // program documentation, as all generated code is; the schema is its
 // reference.

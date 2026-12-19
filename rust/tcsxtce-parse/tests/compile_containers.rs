@@ -20,7 +20,7 @@ use xtce::{
     agg, aggregate, aggregate_mission, array, array_mission, assert_invalid,
     assert_refused_as, assert_unsupported, compile, compile_with, criterion,
     dim, dynamic, dynamic_with, field_names, field_vt, first, fixed, int, kind,
-    mission, try_compile_with, Options, COUNT_THEN_ARRAY,
+    mission, try_compile_with, unreadable, Options, COUNT_THEN_ARRAY,
 };
 
 // --- documents ----------------------------------------------------------
@@ -1521,10 +1521,14 @@ fn elements_rejected() {
             "index 0 is outside 1..2",
         ),
         (one.clone(), "N[0]", "int type /Sat/U8 is not an array"),
-        (one.clone(), "Arr[0", "malformed reference 'Arr[0'"),
     ] {
         assert_invalid(&condition(&dims, ref_), why);
     }
+    // The schema's pattern refuses a reference that isn't one, as the
+    // document is read.
+    let got = unreadable(&condition(&one, "Arr[0"));
+    assert!(got.contains("'Arr[0' is not a name"), "{got}");
+    assert!(got.contains("it ends too soon"), "{got}");
 }
 
 /// Builds telemetry where Status repeats Derived, a container whose base

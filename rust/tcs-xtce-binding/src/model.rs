@@ -104,6 +104,57 @@ impl ScalarRef {
     }
 }
 
+/// What XML Schema does to the white space in a value before checking it
+/// against a facet: its `whiteSpace` facet, which its builtin base gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Space {
+    /// Kept as written, as a `string`'s is.
+    Preserve,
+    /// Each tab, line feed and carriage return made a space, as a
+    /// `normalizedString`'s is.
+    Replace,
+    /// Replaced, then runs of spaces made one and those at either end
+    /// removed, as every other builtin's is.
+    Collapse,
+}
+
+/// How the bounds of an [`Alt`] compare a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Number {
+    /// As a whole number, for a base of `long` or `integer`.
+    Whole,
+    /// As a double, for a base of `double`.
+    Double,
+}
+
+/// One kind of value a simple type with facets allows: a restriction's,
+/// or one member of a union's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Alt {
+    /// What is done to the value's white space first.
+    pub space: Space,
+    /// The pattern the whole value must match, as the schema writes it,
+    /// if there is one.
+    pub pattern: Option<String>,
+    /// The least value allowed, as the schema writes it, if there is one.
+    pub min: Option<String>,
+    /// The greatest value allowed, as the schema writes it, if there is
+    /// one.
+    pub max: Option<String>,
+    /// How the bounds compare the value.
+    pub number: Number,
+}
+
+/// A simple type whose facets the binding's reader checks: a value is
+/// allowed if it is one of the kinds of value its [`Alt`]s allow.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Facet {
+    /// The simple type's name, or the name made up for an anonymous one.
+    pub name: String,
+    /// The kinds of value it allows.
+    pub alts: Vec<Alt>,
+}
+
 /// The type of an attribute, element or text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeRef {
@@ -268,6 +319,9 @@ pub struct Schema {
     pub enums: IndexMap<String, EnumType>,
     /// Its other simple types, in the order they were defined.
     pub simple: IndexMap<String, ScalarRef>,
+    /// Its simple types with facets other than enumerations (patterns and
+    /// bounds), by name, in the order they were defined.
+    pub facets: IndexMap<String, Facet>,
     /// Its complex types, flattened, in name order.
     pub complex: IndexMap<String, ComplexType>,
     /// Its root elements' names and types, in schema order.

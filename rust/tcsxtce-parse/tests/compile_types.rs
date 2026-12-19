@@ -16,7 +16,7 @@ use tcsxtce_parse::Document;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_loop, assert_reject_only,
     command, compile, compile_skipping, compile_with, field_vt, invalid,
-    mission, node, try_compile_with, unsupported, Options, U8_ARG,
+    mission, node, try_compile_with, unreadable, unsupported, Options, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -460,28 +460,34 @@ fn reports_root_causes() {
 fn negative_sizes() {
     // -1 is a Yamcs convention for binary values (RestTests); other
     // negative sizes are errors.
-    for (ptype, why) in [
-        (
-            "<BinaryParameterType name='T'><BinaryDataEncoding>\
-             <SizeInBits><FixedValue>-8</FixedValue></SizeInBits>\
-             </BinaryDataEncoding></BinaryParameterType>",
-            "binary size -8 is negative",
-        ),
+    let binary = "<BinaryParameterType name='T'><BinaryDataEncoding>\
+                  <SizeInBits><FixedValue>-8</FixedValue></SizeInBits>\
+                  </BinaryDataEncoding></BinaryParameterType>";
+    wrong(
+        &one_param(binary, "T"),
+        "binary size -8 is negative",
+        binary,
+    );
+    // A string's sizes are the schema's PositiveLongType, which the reader
+    // checks.
+    for (ptype, what) in [
         (
             "<StringParameterType name='T'><StringDataEncoding>\
              <SizeInBits><Fixed><FixedValue>-8</FixedValue></Fixed>\
              <TerminationChar>00</TerminationChar></SizeInBits>\
              </StringDataEncoding></StringParameterType>",
-            "string size -8 is negative",
+            "content of <FixedValue>: '-8'",
         ),
         (
             "<StringParameterType name='T'><StringDataEncoding><Variable \
              maxSizeInBits='-8'><TerminationChar>00</TerminationChar>\
              </Variable></StringDataEncoding></StringParameterType>",
-            "string size -8 is negative",
+            "attribute maxSizeInBits on <Variable>: '-8'",
         ),
     ] {
-        wrong(&one_param(ptype, "T"), why, ptype);
+        let got = unreadable(&one_param(ptype, "T"));
+        assert!(got.contains(what), "{ptype}: {got}");
+        assert!(got.contains("its type PositiveLongType"), "{got}");
     }
 }
 
@@ -1505,17 +1511,27 @@ fn issues_in_what_nothing_uses_are_refused() {
 }
 
 #[test]
-fn integers_of_no_bits_are_issues() {
+fn integers_of_no_bits_are_refused() {
+    // The schema's PositiveLongType, which the reader checks.
     let zero = "<IntegerParameterType name='Z' signed='false'>\
                 <IntegerDataEncoding sizeInBits='0'/></IntegerParameterType>";
-    wrong(&one_param(zero, "Z"), "0-bit integers", "an encoding");
+    let got = unreadable(&one_param(zero, "Z"));
+    assert!(
+        got.contains("attribute sizeInBits on <IntegerDataEncoding>: '0'"),
+        "{got}"
+    );
     let cal = "<IntegerParameterType name='Z' signed='false' \
                sizeInBits='0'><IntegerDataEncoding sizeInBits='8'>\
                <DefaultCalibrator><PolynomialCalibrator>\
                <Term coefficient='2' exponent='1'/>\
                </PolynomialCalibrator></DefaultCalibrator>\
                </IntegerDataEncoding></IntegerParameterType>";
-    wrong(&one_param(cal, "Z"), "0-bit integers", "a calibrated type");
+    let got = unreadable(&one_param(cal, "Z"));
+    assert!(
+        got.contains("attribute sizeInBits on <IntegerParameterType>: '0'"),
+        "{got}"
+    );
+    assert!(got.contains("a whole number, 1 or more"), "{got}");
 }
 
 /// Makes a leap-seconds.list in the published form, with its hash.

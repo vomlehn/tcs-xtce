@@ -13,6 +13,22 @@ const EARLIER: [(&str, &str); 2] = [
     ("http://www.omg.org/spec/XTCE/20180204", "1.2"),
 ];
 
+/// Gives the XTCE version whose namespace a namespace is.
+///
+/// # Arguments
+///
+/// * `ns` - The namespace.
+///
+/// # Returns
+///
+/// The version, such as "1.1", or `None` if it is no XTCE version's.
+pub(crate) fn version_of(ns: &str) -> Option<&'static str> {
+    if ns == NAMESPACE {
+        return Some("1.3");
+    }
+    EARLIER.iter().find(|(n, _)| *n == ns).map(|(_, v)| *v)
+}
+
 /// An element outside XTCE 1.3's namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Foreign {

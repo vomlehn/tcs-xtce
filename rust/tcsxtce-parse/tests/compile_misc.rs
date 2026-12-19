@@ -19,9 +19,9 @@ use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
     assert_reject_only, assert_rejected, command, command_with, compile,
-    compile_with, decoded, field_vt, invalid, last_vt, mission, node,
-    param_refs, resolved, runtime, try_compile_with, typed, unsupported,
-    Options, NS, U8_ARG,
+    compile_with, decoded, field_vt, in_1_1, invalid, last_vt, mission, node,
+    param_refs, resolved, runtime, try_compile_with, typed, unreadable,
+    unsupported, Options, NS_1_1, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -385,21 +385,26 @@ fn orders() {
     }
     // The schema's ByteOrderArbitraryType: decimal places alone, separated
     // by commas alone, without the sign, space, `_` or leading zero
-    // Python's int() takes. 1_0 would be place 10 of 12 bytes.
+    // Python's int() takes. 1_0 would be place 10 of 12 bytes. The reader
+    // refuses them, as the schema's pattern does.
     let twelve = "0,1,2,3,4,5,6,7,8,9,1_0,11";
-    for (bits, order, place) in [
-        (16, "1, 0", "' 0'"),
-        (16, "+1,0", "'+1'"),
-        (16, "01,0", "'01'"),
-        (16, "1,0 ", "'0 '"),
-        (96, twelve, "'1_0'"),
+    for (bits, order) in [
+        (16, "1, 0"),
+        (16, "+1,0"),
+        (16, "01,0"),
+        (16, "1,0 "),
+        (96, twelve),
     ] {
         let attrs = format!(r#"sizeInBits="{bits}" byteOrder="{order}""#);
-        let got = invalid(&typed(&int_type(&attrs, ""), "T"));
+        let got = unreadable(&typed(&int_type(&attrs, ""), "T"));
         assert!(
-            got.contains(&format!("has {place}, which is not a byte's place")),
+            got.contains(&format!(
+                "attribute byteOrder on <IntegerDataEncoding>: '{order}' is \
+                 not mostSignificantByteFirst"
+            )),
             "{attrs}: {got}"
         );
+        assert!(got.contains("its type ByteOrderType"), "{attrs}: {got}");
     }
 }
 
@@ -1743,11 +1748,14 @@ fn a_check_smaller_than_its_field_is_refused_on_request() {
     compile_with(&[&same], &opts);
 }
 
-#[test]
-fn a_reference_names_an_alias_on_request() {
-    // XTCE 1.3 reserves ':' for alias namespaces; the Element Description
-    // says no reference names an alias (contradictory 70).
-    let text = mission(
+/// A mission whose container P names parameter Temp through its alias
+/// `T1` in the namespace `ops:v2`, as `ops:v2:T1`.
+///
+/// # Returns
+///
+/// The XTCE 1.3 document.
+fn alias_ref_mission() -> String {
+    mission(
         r#"
         <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
           <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
@@ -1762,11 +1770,87 @@ fn a_reference_names_an_alias_on_request() {
           <ParameterRefEntry parameterRef="ops:v2:T1"/>
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
+    )
+}
+
+#[test]
+fn a_reference_with_a_colon_is_refused_in_xtce_1_3() {
+    // Every reference type of the XTCE 1.3 schema has a pattern that
+    // refuses ':', so no 1.3 document names an item through an alias,
+    // under either reading of contradictory 70.
+    let text = alias_ref_mission();
+    let got = unreadable(&text);
+    assert!(
+        got.contains(
+            "attribute parameterRef on <ParameterRefEntry>: 'ops:v2:T1' is \
+             not a name"
+        ),
+        "{got}"
     );
-    let got = invalid(&text);
+    assert!(got.contains("ExpandedNameReferenceWithPathType"), "{got}");
+    assert!(got.contains("never through an alias"), "{got}");
+    for resolve in ["alias-refs:namespace", "alias-refs:reject"] {
+        let r = Options::current(resolve).resolutions();
+        let read = tcsxtce_parse::Document::read_at(text.as_bytes(), None, &r);
+        assert!(read.is_err(), "{resolve}");
+    }
+    // Other reference attributes, and a reference as an element's text.
+    let cmd = mission(
+        "",
+        &format!(
+            "{U8_ARG}<MetaCommandSet>{}</MetaCommandSet>",
+            command(
+                "C",
+                r#"<Argument name="A" argumentTypeRef="U8"/>"#,
+                r#"<ArgumentRefEntry argumentRef="ops:A"/>"#
+            )
+        ),
+    );
+    let got = unreadable(&cmd);
+    assert!(
+        got.contains("attribute argumentRef on <ArgumentRefEntry>"),
+        "{got}"
+    );
+    assert!(got.contains("ExpandedNameReferenceNoPathType"), "{got}");
+    let typed_ref = text.replace(
+        r#"<Parameter name="Other" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="Other" parameterTypeRef="ops:U8"/>"#,
+    );
+    let got = unreadable(&typed_ref);
+    assert!(
+        got.contains("attribute parameterTypeRef on <Parameter>"),
+        "{got}"
+    );
+    assert!(got.contains("its type NameReferenceWithPathType"), "{got}");
+    let set = mission(
+        "",
+        r#"<MetaCommandSet><MetaCommandRef>ops:C</MetaCommandRef>
+           </MetaCommandSet>"#,
+    );
+    let got = unreadable(&set);
+    assert!(
+        got.contains("content of <MetaCommandRef>: 'ops:C'"),
+        "{got}"
+    );
+}
+
+#[test]
+fn a_reference_names_an_alias_on_request_in_xtce_1_1() {
+    // XTCE 1.1's references are plain strings, so contradictory 70's
+    // readings still decide what ':' means in one: the Element
+    // Description says no reference names an alias.
+    let text = in_1_1(&alias_ref_mission());
+    let yamcs = "element-namespace:yamcs";
+    let opts = |resolve: &'static str| Options {
+        resolve: vec![resolve],
+        matching: vec![yamcs],
+        ..Options::default()
+    };
+    let got = try_compile_with(&[&text], &opts("alias-refs:reject"))
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(got.contains("alias-refs:namespace"), "{got}");
-    let opts = Options::resolving("alias-refs:namespace");
-    let m = compile_with(&[&text], &opts);
+    let m = compile_with(&[&text], &opts("alias-refs:namespace"));
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.fields.len(), 1);
     assert_eq!(n.fields[0].1.get(&m.recs).name, "Temp");
@@ -1776,7 +1860,7 @@ fn a_reference_names_an_alias_on_request() {
         r#"<Parameter name="Other" parameterTypeRef="U8"><AliasSet>
            <Alias nameSpace="ops:v2" alias="T1"/></AliasSet></Parameter>"#,
     );
-    let got = try_compile_with(&[&twice], &opts)
+    let got = try_compile_with(&[&twice], &opts("alias-refs:namespace"))
         .unwrap_err()
         .render(Spelling::CommandLine);
     assert!(got.contains("name one of them"), "{got}");
@@ -1787,9 +1871,10 @@ fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
     // An unqualified namespace:alias reference is a name, so where it is
     // looked for is contradictory 29 too: refused under reject, which
     // refuses one found only in an enclosing SpaceSystem, found under
-    // upward and not found under local.
+    // upward and not found under local. Only XTCE 1.1 allows such a
+    // reference.
     let text = format!(
-        r#"<SpaceSystem xmlns="{NS}" name="Sat">
+        r#"<SpaceSystem xmlns="{NS_1_1}" name="Sat">
           <TelemetryMetaData><ParameterTypeSet>
             <IntegerParameterType name="U8" signed="false">
               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
@@ -1808,6 +1893,7 @@ fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
     let read = |scope: &'static str| {
         let opts = Options {
             resolve: vec!["alias-refs:namespace", scope],
+            matching: vec!["element-namespace:yamcs"],
             ..Options::default()
         };
         try_compile_with(&[&text], &opts)

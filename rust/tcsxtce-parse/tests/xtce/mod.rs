@@ -24,6 +24,23 @@ use tcsxtce_parse::Document;
 /// The namespace of XTCE 1.3.
 pub const NS: &str = "http://www.omg.org/spec/XTCE/20250214";
 
+/// The namespace of XTCE 1.1, whose elements tcs-xtce reads only under
+/// `--match-implementation element-namespace:yamcs`.
+pub const NS_1_1: &str = "http://www.omg.org/space/xtce";
+
+/// Moves a document of XTCE 1.3's namespace into XTCE 1.1's.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The document, its namespace XTCE 1.1's.
+pub fn in_1_1(text: &str) -> String {
+    text.replace(NS, NS_1_1)
+}
+
 /// How to compile: the options the command line gives the parser.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -274,6 +291,27 @@ pub fn invalid(text: &str) -> String {
         }
     }
     said
+}
+
+/// Checks that a document can't be read, as one that the XTCE schema
+/// refuses, and gives why.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// What the error says.
+///
+/// # Panics
+///
+/// If it is read.
+pub fn unreadable(text: &str) -> String {
+    match Document::read_at(text.as_bytes(), None, &Resolutions::default()) {
+        Ok(_) => panic!("read, but the schema refuses it"),
+        Err(e) => e.to_string(),
+    }
 }
 
 /// Checks that a document is refused as unsupported, saying something.

@@ -2399,9 +2399,12 @@ impl<'a> Compiler<'a> {
     ) -> Result<Key> {
         let r = ref_.trim();
         let upward_names = self.resolve.is("name-scope", "upward");
-        // XTCE 1.3 reserves ':' for separating names from aliases by
-        // their namespaces; the Element Description says no reference
-        // names an alias (contradictory 70).
+        // XTCE 1.3's text reserves ':' for separating names from aliases
+        // by their namespaces; the Element Description says no reference
+        // names an alias (contradictory 70). The 1.2 and 1.3 schemas'
+        // patterns refuse ':' in every reference, which the reader
+        // checks, so only a reference in an element of XTCE 1.1's
+        // namespace, a plain string there, comes here with one.
         let aliased = self.resolve.is("alias-refs", "namespace");
         let reject = self.resolve.is("name-scope", "reject");
         let unqualified = !r.contains('/');
@@ -2505,8 +2508,8 @@ impl<'a> Compiler<'a> {
         }
         self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;
         let hint = if r.contains(':') && !aliased {
-            "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
-             through an alias's namespace: give \x01--resolve-open \
+            "; XTCE names have no ':', which XTCE 1.3's text reserves for \
+             naming through an alias's namespace: give \x01--resolve-open \
              alias-refs:namespace to read it as namespace:alias"
         } else {
             ""
