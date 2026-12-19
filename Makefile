@@ -219,9 +219,10 @@ AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
 # under algorithm-output:double, for rust/tests/algorithm_output_value.rs
 # to run, and its C the same three ways, for
 # cpp/tests/algorithm_output_value_test.c; the Rust test generates its
-# Python itself.
+# Python itself. AoMode's type lists no label for most of its values, read
+# as failing at run time (undefined 13).
 AOV      := tests/mission/algorithm-output-value.xtce
-AOV_RES  := calibrated-rounding:half-away
+AOV_RES  := unlisted-enum:runtime-error,calibrated-rounding:half-away
 AOV_TYPED  := algorithm-output:typed
 AOV_DOUBLE := algorithm-output:double
 AOV_RAW  := algorithm-output-value:raw

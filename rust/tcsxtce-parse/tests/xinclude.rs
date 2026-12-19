@@ -214,8 +214,11 @@ fn the_run_time_codec_reads_it_and_digests_it_in_place() {
         ("inline.xtce", &inline),
     ]);
     let doc = read(&f, "top.xtce", "xinclude:xml").unwrap();
+    // B's parameter Y, which no packet holds, names its type by an
+    // absolute path, read as tcs-xtce 0 read it, as unused parameters are
+    // checked too.
     let opts = Options {
-        resolve: resolve("xinclude:xml"),
+        resolve: resolve("xinclude:xml,absolute-path:root-named"),
         ..Options::default()
     };
     let m = dynxtce::Mission::from_documents_opts(
