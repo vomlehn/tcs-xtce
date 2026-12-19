@@ -709,11 +709,13 @@ class DynamicTest(unittest.TestCase):
                 r"which holds values .*\(/Sat/A, /Sat/B\).*"
                 r'resolve_open=\["repeat-initial:reject"\] rejects it'):
             Mission([self.REPEATED_PAIR],
-                    resolve_open=["repeat-count:count-all"])
+                    resolve_open=["repeat-count:count-all",
+                                  "repeat-encode:each-copy"])
 
     def test_each_copy_starts_with_its_initial_values(self):
         m = Mission([self.REPEATED_PAIR],
                     resolve_open=["repeat-count:count-all",
+                                  "repeat-encode:each-copy",
                                   "repeat-initial:each"])
         go = m.meta_command(m.top, "/Sat/Go")
         store = m.store()
