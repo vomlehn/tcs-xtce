@@ -79,6 +79,41 @@ impl B {
 }
 '''
 
+# A function with an attribute over more than eight lines, as a Python
+# constructor's keyword arguments take: its header is still found.
+LONG_ATTRIBUTE = """
+#[pymethods]
+impl B {
+    /// Makes one.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - A number.
+    ///
+    /// # Returns
+    ///
+    /// The new one.
+    #[new]
+    #[pyo3(signature = (
+        b = 1,
+        c = 2,
+        d = 3,
+        e = 4,
+        f = 5,
+        g = 6,
+        h = 7,
+        i = 8,
+        j = 9,
+    ))]
+    fn new(b: u32) -> Self {
+        let d = b + 1;
+        let e = d * 2;
+        let f = e - 3;
+        B { f }
+    }
+}
+"""
+
 
 def found(text: str) -> list[str]:
     """Checks Rust text as doc_headers.py does.
@@ -105,6 +140,10 @@ class RustHeaderTest(unittest.TestCase):
     def test_a_spread_attribute_ends_the_header(self) -> None:
         """An attribute over several lines doesn't take in earlier code."""
         self.assertEqual(found(SPREAD_ATTRIBUTE), [])
+
+    def test_a_long_attribute_keeps_the_header(self) -> None:
+        """An attribute over more than eight lines hides no header."""
+        self.assertEqual(found(LONG_ATTRIBUTE), [])
 
 
 if __name__ == "__main__":
