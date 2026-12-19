@@ -1263,11 +1263,11 @@ fn polynomial_terms_of_one_exponent_follow_the_reading() {
     // last stands.
     for (reading, want) in [
         (
-            c"polynomial-terms:exponent-sum,calibrated-rounding:half-up",
+            c"polynomial-terms:accumulate,calibrated-rounding:half-up",
             10.0,
         ),
         (
-            c"polynomial-terms:exponent-last,calibrated-rounding:half-up",
+            c"polynomial-terms:override,calibrated-rounding:half-up",
             8.0,
         ),
     ] {

@@ -3980,8 +3980,9 @@ The assigned demo's <tt class="docutils literal">SetScaled</tt> is read so.</p>
 its place: terms may be left out, as for a power whose coefficient is
 0, and given in any order (<a class="reference internal" href="#reading-contradictory-86">reading-contradictory-86</a>). Two or more
 terms of one exponent are refused by default; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">polynomial-terms:exponent-sum</span></tt> adds their coefficients, and
-<tt class="docutils literal"><span class="pre">polynomial-terms:exponent-last</span></tt> takes the last of them.</p>
+<span class="pre">polynomial-terms:accumulate</span></tt> counts every one, so their coefficients
+add, and <tt class="docutils literal"><span class="pre">polynomial-terms:override</span></tt> lets a later term replace an
+earlier one.</p>
 <p>A spline whose points aren't given in increasing order of raw value
 is refused by default, as XTCE doesn't say how it is read
 (<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-point-order:sort</span></tt>
@@ -9623,12 +9624,14 @@ place is offered: no reading of it is reasonable.</p>
 said nowhere. By default tcs-xtce refuses such a calibrator as
 unsupported, naming the two terms and their exponent
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">polynomial-terms:reject</span></tt>). Under
-<tt class="docutils literal"><span class="pre">polynomial-terms:exponent-sum</span></tt>, tcs-xtce 0's reading, every term
+<tt class="docutils literal"><span class="pre">polynomial-terms:accumulate</span></tt>, tcs-xtce 0's reading, every term
 counts, so their coefficients add: terms 1x, 2 and 3x are 2 + 4x;
 <tt class="docutils literal"><span class="pre">polynomial-terms:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
-Under <tt class="docutils literal"><span class="pre">polynomial-terms:exponent-last</span></tt> only the last of them
-counts, as Yamcs 5.14.2 reads a polynomial, keeping one coefficient
-for each exponent: the same terms are 2 + 3x. Both readings are
+space_packet_parser 6.2.0 reads a polynomial so. Under
+<tt class="docutils literal"><span class="pre">polynomial-terms:override</span></tt> a later term of an exponent replaces
+an earlier one, so only the last counts, as Yamcs 5.14.2 and
+COSMOS (OpenC3) 7.6.0 read a polynomial, keeping one coefficient for
+each exponent: the same terms are 2 + 3x. Both readings are
 applied alike in the generated Rust, C and Python and in the
 run-time codec, encoding inverting the polynomial each gives.</p>
 </li>
@@ -12519,15 +12522,15 @@ Every reading takes a term's power from its <tt class="docutils literal">exponen
 its place.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">exponent-sum</span></tt></td>
+<td><tt class="docutils literal">accumulate</tt></td>
 <td>Every term counts, so the coefficients of one exponent add. It was
-the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's
-own.</td>
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+space_packet_parser 6.2.0.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">exponent-last</span></tt></td>
-<td>Only the last of the terms of one exponent counts. Source: Yamcs
-5.14.2.</td>
+<td><tt class="docutils literal">override</tt></td>
+<td>A later term of an exponent replaces an earlier one, so only the
+last counts. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">progress-stage</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

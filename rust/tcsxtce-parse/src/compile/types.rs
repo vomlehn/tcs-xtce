@@ -985,8 +985,8 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
 ///
 /// # Returns
 ///
-/// The terms: as given, under `exponent-sum`, where every term counts and
-/// so the coefficients of one exponent add; under `exponent-last`, only
+/// The terms: as given, under `accumulate`, where every term counts and
+/// so the coefficients of one exponent add; under `override`, only
 /// the last of those of one exponent, in its place.
 ///
 /// # Errors
@@ -1010,8 +1010,8 @@ fn polynomial_terms(
         return Ok(terms);
     };
     match reading {
-        "exponent-sum" => Ok(terms),
-        "exponent-last" => Ok(terms
+        "accumulate" => Ok(terms),
+        "override" => Ok(terms
             .iter()
             .enumerate()
             .filter(|&(i, t)| last[&t.1] == i)

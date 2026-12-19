@@ -7181,8 +7181,8 @@ fn polynomial_terms() {
     // order are read so under every reading, reject too.
     for flags in [
         "polynomial-terms:reject",
-        "polynomial-terms:exponent-sum",
-        "polynomial-terms:exponent-last",
+        "polynomial-terms:accumulate",
+        "polynomial-terms:override",
     ] {
         let lone = term_doc(&[(0.5, 1)]);
         spline_values(&lone, flags, &[4, 9], &["2.0", "4.5"]);
@@ -7199,7 +7199,7 @@ fn polynomial_terms() {
     let why = refused(&twice, "polynomial-terms:reject");
     assert!(why.contains("Terms 1 and 3 both have exponent 1"), "{why}");
     assert!(why.contains("(contradictory 86)"), "{why}");
-    assert!(why.contains("exponent-sum, exponent-last"), "{why}");
+    assert!(why.contains("accumulate, override"), "{why}");
     assert_default_rejects(&twice, "polynomial-terms");
     match try_compile_with(&[&twice], &Options::current("")) {
         Err(Error::Unsupported(m)) => {
@@ -7208,29 +7208,25 @@ fn polynomial_terms() {
         }
         other => panic!("by default {:?}", other.err()),
     }
-    // exponent-sum, tcs-xtce 0's reading: 2 + (1 + 3)x; exponent-last:
+    // accumulate, tcs-xtce 0's reading: 2 + (1 + 3)x; override:
     // 2 + 3x.
     for (flags, want) in [
-        ("polynomial-terms:exponent-sum", ["2.0", "10.0"]),
+        ("polynomial-terms:accumulate", ["2.0", "10.0"]),
         ("polynomial-terms:tcsxtce-0", ["2.0", "10.0"]),
-        ("polynomial-terms:exponent-last", ["2.0", "8.0"]),
+        ("polynomial-terms:override", ["2.0", "8.0"]),
     ] {
         spline_values(&twice, flags, &[0, 2], &want);
     }
     rust_terms(
         &twice,
-        "polynomial-terms:exponent-sum",
+        "polynomial-terms:accumulate",
         "(1.0, 1), (2.0, 0), (3.0, 1)",
     );
-    rust_terms(
-        &twice,
-        "polynomial-terms:exponent-last",
-        "(2.0, 0), (3.0, 1)",
-    );
+    rust_terms(&twice, "polynomial-terms:override", "(2.0, 0), (3.0, 1)");
     // Each reading inverts its own line in encoding.
     for (flags, v) in [
-        ("polynomial-terms:exponent-sum", "10.0"),
-        ("polynomial-terms:exponent-last", "8.0"),
+        ("polynomial-terms:accumulate", "10.0"),
+        ("polynomial-terms:override", "8.0"),
     ] {
         let script =
             format!("print(attempt(lambda: sat.P(v={v}).to_bytes().hex()))\n");
@@ -7238,12 +7234,12 @@ fn polynomial_terms() {
             assert_eq!(got, ["02"], "{flags}");
         }
     }
-    // Three of one exponent: the last alone under exponent-last.
+    // Three of one exponent: the last alone under override.
     let thrice = term_doc(&[(1.0, 1), (5.0, 1), (3.0, 1)]);
     let why = refused(&thrice, "polynomial-terms:reject");
     assert!(why.contains("Terms 1 and 2 both have exponent 1"), "{why}");
-    spline_values(&thrice, "polynomial-terms:exponent-sum", &[2], &["18.0"]);
-    spline_values(&thrice, "polynomial-terms:exponent-last", &[2], &["6.0"]);
+    spline_values(&thrice, "polynomial-terms:accumulate", &[2], &["18.0"]);
+    spline_values(&thrice, "polynomial-terms:override", &[2], &["6.0"]);
 }
 
 /// Builds a document whose container P holds M, an 8-bit unsigned

@@ -3661,8 +3661,9 @@ Calibrators
    its place: terms may be left out, as for a power whose coefficient is
    0, and given in any order (`reading-contradictory-86`_). Two or more
    terms of one exponent are refused by default; ``--resolve-open
-   polynomial-terms:exponent-sum`` adds their coefficients, and
-   ``polynomial-terms:exponent-last`` takes the last of them.
+   polynomial-terms:accumulate`` counts every one, so their coefficients
+   add, and ``polynomial-terms:override`` lets a later term replace an
+   earlier one.
 
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
@@ -9574,12 +9575,14 @@ Types and encodings
     said nowhere. By default tcs-xtce refuses such a calibrator as
     unsupported, naming the two terms and their exponent
     (``--resolve-open polynomial-terms:reject``). Under
-    ``polynomial-terms:exponent-sum``, tcs-xtce 0's reading, every term
+    ``polynomial-terms:accumulate``, tcs-xtce 0's reading, every term
     counts, so their coefficients add: terms 1x, 2 and 3x are 2 + 4x;
     ``polynomial-terms:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
-    Under ``polynomial-terms:exponent-last`` only the last of them
-    counts, as Yamcs 5.14.2 reads a polynomial, keeping one coefficient
-    for each exponent: the same terms are 2 + 3x. Both readings are
+    space_packet_parser 6.2.0 reads a polynomial so. Under
+    ``polynomial-terms:override`` a later term of an exponent replaces
+    an earlier one, so only the last counts, as Yamcs 5.14.2 and
+    COSMOS (OpenC3) 7.6.0 read a polynomial, keeping one coefficient for
+    each exponent: the same terms are 2 + 3x. Both readings are
     applied alike in the generated Rust, C and Python and in the
     run-time codec, encoding inverting the polynomial each gives.
 
@@ -12454,14 +12457,14 @@ The issues, each with its resolutions, the default first:
        Every reading takes a term's power from its ``exponent``, whatever
        its place.
    * -
-     - ``exponent-sum``
+     - ``accumulate``
      - Every term counts, so the coefficients of one exponent add. It was
-       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
-       own.
+       the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       space_packet_parser 6.2.0.
    * -
-     - ``exponent-last``
-     - Only the last of the terms of one exponent counts. Source: Yamcs
-       5.14.2.
+     - ``override``
+     - A later term of an exponent replaces an earlier one, so only the
+       last counts. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.
    * - ``progress-stage``
      - ``reject``
      - An ``Interlock`` with a ``verificationProgressPercentage`` and a

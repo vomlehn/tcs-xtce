@@ -8176,7 +8176,22 @@ its own power, and nothing else addresses it. Their coefficients may
 add, as the terms of a written polynomial do, or the last may replace
 the earlier ones, as a later setting replaces an earlier one. That part
 is undefined, and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">polynomial-terms</span></tt> gives a choice of
-readings.</p>
+readings: <tt class="docutils literal">accumulate</tt> and <tt class="docutils literal">override</tt>.</p>
+<p>Other implementations, as their code reads (checked 2026-12-19), all
+take a term's power from its <tt class="docutils literal">exponent</tt>, none from its place, and
+differ on terms of one exponent:</p>
+<ul class="simple">
+<li>Accumulate, every term counting: space_packet_parser 6.2.0, whose
+<tt class="docutils literal">PolynomialCalibrator.calibrate</tt> (<tt class="docutils literal">calibrators.py</tt>) sums each
+term's coefficient times x to the power of its exponent over every
+term; and tcs-xtce before <tt class="docutils literal"><span class="pre">polynomial-terms</span></tt> was added.</li>
+<li>Override, a later term replacing an earlier one: Yamcs 5.14.2, whose
+<tt class="docutils literal">XtceStaxReader.readPolynomialCalibrator</tt> keeps the coefficients in
+a map keyed by exponent; and COSMOS (OpenC3) 7.6.0, whose XTCE parser
+(<tt class="docutils literal">packets/parsers/xtce_parser.rb</tt>) stores each coefficient at its
+exponent's index of the conversion's coefficients, any powers between
+them left 0.</li>
+</ul>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.2.2, &quot;Polynomial&quot;, p. 16, calls it simply a

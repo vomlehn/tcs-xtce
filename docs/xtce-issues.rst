@@ -8527,7 +8527,22 @@ its own power, and nothing else addresses it. Their coefficients may
 add, as the terms of a written polynomial do, or the last may replace
 the earlier ones, as a later setting replaces an earlier one. That part
 is undefined, and ``--resolve-open polynomial-terms`` gives a choice of
-readings.
+readings: ``accumulate`` and ``override``.
+
+Other implementations, as their code reads (checked 2026-12-19), all
+take a term's power from its ``exponent``, none from its place, and
+differ on terms of one exponent:
+
+* Accumulate, every term counting: space_packet_parser 6.2.0, whose
+  ``PolynomialCalibrator.calibrate`` (``calibrators.py``) sums each
+  term's coefficient times x to the power of its exponent over every
+  term; and tcs-xtce before ``polynomial-terms`` was added.
+* Override, a later term replacing an earlier one: Yamcs 5.14.2, whose
+  ``XtceStaxReader.readPolynomialCalibrator`` keeps the coefficients in
+  a map keyed by exponent; and COSMOS (OpenC3) 7.6.0, whose XTCE parser
+  (``packets/parsers/xtce_parser.rb``) stores each coefficient at its
+  exponent's index of the conversion's coefficients, any powers between
+  them left 0.
 
 Locations:
 

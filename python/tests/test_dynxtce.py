@@ -344,8 +344,8 @@ class DynamicTest(unittest.TestCase):
 
     def test_polynomial_terms_of_one_exponent(self):
         # Contradictory 86: X is 2 + 1x + 3x, two terms of exponent 1.
-        # Refused by default; 2 + 4x under exponent-sum and 2 + 3x under
-        # exponent-last. A lone term of exponent 2 is read by its
+        # Refused by default; 2 + 4x under accumulate and 2 + 3x under
+        # override. A lone term of exponent 2 is read by its
         # exponent under each.
         def doc(terms):
             """Builds a document whose container P holds X, of type T.
@@ -399,10 +399,10 @@ class DynamicTest(unittest.TestCase):
                                     "(?s)unsupported XTCE constructs:.*Terms 1 "
                                     "and 3 both have exponent 1"):
             Mission([twice], resolve_open=["calibrated-rounding:half-up"])
-        self.assertEqual(decoded(twice, "exponent-sum"), 10.0)
-        self.assertEqual(decoded(twice, "exponent-last"), 8.0)
+        self.assertEqual(decoded(twice, "accumulate"), 10.0)
+        self.assertEqual(decoded(twice, "override"), 8.0)
         square = doc(b'<Term coefficient="0.5" exponent="2"/>')
-        for reading in ("reject", "exponent-sum", "exponent-last"):
+        for reading in ("reject", "accumulate", "override"):
             self.assertEqual(decoded(square, reading), 2.0)
 
     def test_a_times_raw_value_is_its_count(self):
