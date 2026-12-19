@@ -1,7 +1,10 @@
 //! The error the digest and tcs-xtce's XML reader and writer give: XTCE that
 //! cannot be read or written, and where.
 
+use alloc::format;
 use alloc::string::String;
+
+use crate::setting::{render, Spelling};
 use core::fmt;
 
 /// Error raised while reading or writing XML.
@@ -34,13 +37,34 @@ impl Error {
     }
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Error {
+    /// Writes the error as [`Display`](fmt::Display) does, naming each
+    /// setting its message names, such as `--resolve-open`, in a front
+    /// end's terms; the message keeps the marks
+    /// [`crate::setting`] reads them by.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The text: `LINE:COLUMN: MESSAGE`, or the message alone where it
+    /// isn't tied to a position.
+    pub fn render(&self, spelling: Spelling) -> String {
+        let message = render(&self.message, spelling);
         if self.line > 0 {
-            write!(f, "{}:{}: {}", self.line, self.column, self.message)
+            format!("{}:{}: {message}", self.line, self.column)
         } else {
-            f.write_str(&self.message)
+            message
         }
+    }
+}
+
+impl fmt::Display for Error {
+    /// Writes the error, naming settings in the Rust library's terms.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.render(Spelling::Library))
     }
 }
 

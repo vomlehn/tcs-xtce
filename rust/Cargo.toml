@@ -1,6 +1,6 @@
 [package]
 name = "tcs-xtce"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = """\
     A software tool: the tcs-xtce parser, which reads a mission's OMG XTCE \
@@ -37,7 +37,7 @@ clap = { version = "4", features = ["derive"] }
 # evaluates behaviour.
 [dependencies.tcsxtce-parse]
 path = "tcsxtce-parse"
-version = "=0.8.1"
+version = "=0.8.2"
 default-features = false
 
 [features]
@@ -73,6 +73,7 @@ members = [
 	"tcsxtce-parse",
 	"tcs-xtce-format",
 	"tcs-xtce-binding",
+	"tcs-xtce-schema",
 	"tcsxtce-parse-c",
 ]
 

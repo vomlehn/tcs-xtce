@@ -123,6 +123,76 @@ fn frames<'py>(
     }
 }
 
+/// Where a FixedFrameStream's synchronizer stands between the bytes
+/// pushed to it: the runtime's `SyncStatus`.
+#[pyclass(frozen, module = "tcsxtce._native", name = "SyncStatus")]
+pub(crate) struct SyncStatus {
+    /// The status.
+    s: pk::SyncStatus,
+}
+
+#[pymethods]
+impl SyncStatus {
+    /// Gives the state it is in, as XTCE's `SyncStrategyType` names it.
+    ///
+    /// # Returns
+    ///
+    /// `"Search"`, `"Verify"`, `"Lock"` or `"Check"`.
+    #[getter]
+    fn state(&self) -> &'static str {
+        self.s.state.name()
+    }
+
+    /// Gives, in Verify or Check, the good patterns in a row found so
+    /// far, the one that started Verify counting.
+    ///
+    /// # Returns
+    ///
+    /// The count; 0 in Search and Lock.
+    #[getter]
+    fn good(&self) -> u32 {
+        self.s.good
+    }
+
+    /// Gives whether AutoInvert has inverted the stream.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has.
+    #[getter]
+    fn inverted(&self) -> bool {
+        self.s.inverted
+    }
+
+    /// Gives how many times it has entered each state; starting in
+    /// Search isn't counted.
+    ///
+    /// # Returns
+    ///
+    /// The counts for Search, Verify, Lock and Check, in that order.
+    #[getter]
+    fn entered(&self) -> (u64, u64, u64, u64) {
+        let [a, b, c, d] = self.s.entered;
+        (a, b, c, d)
+    }
+
+    /// Gives the status as text.
+    ///
+    /// # Returns
+    ///
+    /// Its fields, as a constructor's call would give them.
+    fn __repr__(&self) -> String {
+        let s = &self.s;
+        format!(
+            "SyncStatus(state='{}', good={}, inverted={}, entered={:?})",
+            s.state.name(),
+            s.good,
+            if s.inverted { "True" } else { "False" },
+            self.entered()
+        )
+    }
+}
+
 /// Finds the frames of a FixedFrameStream in a stream of bytes: the
 /// runtime's `FrameSync`, which `tcsxtce.packet.FrameSync` holds.
 #[pyclass(module = "tcsxtce._native", name = "FrameSync")]
@@ -229,6 +299,17 @@ impl FrameSync {
             None => self.s.push_inverting(&d, None::<&pk::BitInvert>, add),
         })
     }
+
+    /// Gives where the synchronizer stands: its state, how far Verify or
+    /// Check has got, whether AutoInvert has inverted the stream, and how
+    /// many times it has entered each state.
+    ///
+    /// # Returns
+    ///
+    /// Its status.
+    fn status(&self) -> SyncStatus {
+        SyncStatus { s: self.s.status() }
+    }
 }
 
 /// Finds the frames of a VariableFrameStream in a stream of bytes: the
@@ -318,6 +399,7 @@ impl FlagSync {
 ///
 /// Fails if one can't be added.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<SyncStatus>()?;
     m.add_class::<FrameSync>()?;
     m.add_class::<FlagSync>()?;
     Ok(())

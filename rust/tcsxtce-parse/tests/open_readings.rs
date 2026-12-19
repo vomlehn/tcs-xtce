@@ -22,6 +22,7 @@ mod xtce;
 use tcsxtce_parse::dynxtce::{Datum, SetError};
 use tcsxtce_parse::regex::{compile_pattern, compile_restriction};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_reject_only, assert_rejected, decoded, encoded, resolved,
     round_trip, runtime, typed,
@@ -139,7 +140,9 @@ fn a_restriction_pattern_takes_only_what_string_alarms_take() {
         }
     }
     // A pattern that isn't a regular expression is an issue.
-    let got = compile_restriction("a(", false).unwrap_err().to_string();
+    let got = compile_restriction("a(", false)
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(got.contains("not a regular expression"), "{got}");
 }
 
@@ -155,7 +158,9 @@ fn an_alarm_pattern_outside_the_syntax_is_its_own_issue() {
         ("(?m)a", "flags other than (?i)"),
         ("(?i:a)", "flags in a group"),
     ] {
-        let got = compile_pattern(pattern).unwrap_err().to_string();
+        let got = compile_pattern(pattern)
+            .unwrap_err()
+            .render(Spelling::CommandLine);
         assert!(got.contains(what), "{pattern}: {got}");
         assert!(got.contains("alarm-pattern:reject rejects it"), "{got}");
         assert!(got.contains("undefined 40"), "{got}");
@@ -266,7 +271,7 @@ fn bcd_of_6_10_or_14_bits_is_refused_by_every_codec() {
                     &flags,
                 );
                 let said = match read {
-                    Err(e) => e.to_string(),
+                    Err(e) => e.render(Spelling::CommandLine),
                     Ok(m) => m.unsupported().join("\n"),
                 };
                 assert!(

@@ -54,6 +54,9 @@ struct Spec {
     /// Whether a terminator always follows the characters, even where
     /// they fill the field.
     always_terminated: bool,
+    /// Whether another value gives the field's size, as `sized` makes
+    /// it (see `pk::StringSpec::sized`).
+    sized: bool,
 }
 
 impl Spec {
@@ -68,7 +71,8 @@ impl Spec {
     ///            otherwise false; or those six and whether the size tag
     ///            counts bits, whether a fixed string must fill its field
     ///            and whether a terminator always follows it, each
-    ///            otherwise false.
+    ///            otherwise false; or those nine and whether another value
+    ///            gives its size, as `sized` makes it, otherwise false.
     ///
     /// # Returns
     ///
@@ -81,23 +85,27 @@ impl Spec {
         type Six<'py> =
             (Option<usize>, usize, Bound<'py, PyAny>, u32, String, bool);
         // The unit a size tag counts, 0 bytes, 1 bits, 2 characters, and
-        // must_fill and always_terminated.
-        type Flags = (i32, bool, bool);
+        // must_fill, always_terminated and sized.
+        type Flags = (i32, bool, bool, bool);
         let ((fixed, max_bits, term, tag, cs, tag_little), flags): (
             Six<'_>,
             Flags,
         ) = match spec.len()? {
+            10 => {
+                let (a, b, c, d, e, f, g, h, i, j) = spec.extract()?;
+                ((a, b, c, d, e, f), (g, h, i, j))
+            }
             9 => {
                 let (a, b, c, d, e, f, g, h, i) = spec.extract()?;
-                ((a, b, c, d, e, f), (g, h, i))
+                ((a, b, c, d, e, f), (g, h, i, false))
             }
-            6 => (spec.extract()?, (0, false, false)),
+            6 => (spec.extract()?, (0, false, false, false)),
             _ => {
                 let (a, b, c, d, e) = spec.extract()?;
-                ((a, b, c, d, e, false), (0, false, false))
+                ((a, b, c, d, e, false), (0, false, false, false))
             }
         };
-        let (unit, must_fill, always_terminated) = flags;
+        let (unit, must_fill, always_terminated, sized) = flags;
         let tag_unit = pk::TagUnit::from_code(unit).ok_or_else(|| {
             PyValueError::new_err(format!(
                 "a string spec's size tag unit is {unit}; expected 0 \
@@ -118,6 +126,7 @@ impl Spec {
             tag_unit,
             must_fill,
             always_terminated,
+            sized,
         })
     }
 
@@ -137,6 +146,7 @@ impl Spec {
             tag_unit: self.tag_unit,
             must_fill: self.must_fill,
             always_terminated: self.always_terminated,
+            sized: self.sized,
         }
     }
 }
@@ -237,7 +247,7 @@ fn encode_text<'py>(
 }
 
 /// Gives the layout of a string whose size another field gives: exactly
-/// a number of bytes.
+/// a number of bytes, marked as sized so (see `pk::StringSpec::sized`).
 ///
 /// # Arguments
 ///
@@ -262,11 +272,19 @@ fn sized<'py>(
         s.fixed_bits.into_pyobject(spec.py())?.into_any(),
         s.max_bits.into_pyobject(spec.py())?.into_any(),
     ];
-    // The terminator, size tag and charset, and any elements after them.
-    for i in 2..spec.len()? {
+    // The terminator, size tag and charset as given, then every flag, the
+    // last whether another value gives the size.
+    for i in 2..5 {
         items.push(spec.get_item(i)?);
     }
-    PyTuple::new(spec.py(), items)
+    let py = spec.py();
+    let flags = [s.tag_little, s.must_fill, s.always_terminated, s.sized];
+    items.push(flags[0].into_pyobject(py)?.to_owned().into_any());
+    items.push((s.tag_unit as i32).into_pyobject(py)?.into_any());
+    for f in &flags[1..] {
+        items.push(f.into_pyobject(py)?.to_owned().into_any());
+    }
+    PyTuple::new(py, items)
 }
 
 /// Reads a string.
