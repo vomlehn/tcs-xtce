@@ -7041,7 +7041,8 @@ fn validity_effect() {
 			return 1;
 		if (sat_P_alarms(&p, out) != 1)
 			return 2;
-		printf("%s\n", out[0].level == XTCE_PK_ABSENT ? "none" : "level");
+		int none = out[0].level == XTCE_PK_ABSENT;
+		printf("%s\n", none ? "none" : "level");
 	}
 	return 0;
 }
