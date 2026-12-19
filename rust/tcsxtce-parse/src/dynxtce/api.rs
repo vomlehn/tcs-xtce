@@ -23,6 +23,7 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::{Derived, PacketError};
+use crate::setting::Spelling;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
@@ -505,15 +506,29 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
-                    // Why the value is left out is a name of its own.
-                    (PacketError::Excluded { .. }, _) => {
+                    // Why the value is left out, or the condition that
+                    // can't be tested, is a name of its own.
+                    (
+                        PacketError::Excluded { .. }
+                        | PacketError::Undecodable { .. },
+                        _,
+                    ) => {
                         let why = self.plan.name(c.detail);
-                        crate::packet::write_error_message(
-                            "Excluded", name, why, f,
+                        crate::packet::write_error_message_as(
+                            c.error.kind(),
+                            name,
+                            why,
+                            Spelling::Library,
+                            f,
                         )
                         .unwrap_or(Ok(()))
                     }
-                    _ => write!(f, "{name}: {}", c.error),
+                    // A codec read at run time names the library's
+                    // settings, not the tcs-xtce program's options.
+                    _ => {
+                        write!(f, "{name}: ")?;
+                        c.error.write_as(Spelling::Library, f)
+                    }
                 }
             }
             RunError::Requires {
@@ -545,7 +560,7 @@ impl Mission {
                         "the value it calibrates to, or the raw value \
                          itself, is outside what the type holds",
                         "; or, if the raw value is outside the type's \
-                         ValidRange under --resolve-open \
+                         ValidRange under \x02--resolve-open \
                          valid-range-domain:raw, give valid-range:accept \
                          to take it",
                     ),
@@ -553,7 +568,7 @@ impl Mission {
                         "no calibrator of the type gives one for it",
                         "; or, if no context calibrator's context holds \
                          and there is no default calibrator, give \
-                         --resolve-open context-no-match:raw to take the \
+                         \x01--resolve-open context-no-match:raw to take the \
                          raw value as it is",
                     ),
                     _ => ("its calibrator can't turn it into one", ""),
@@ -564,8 +579,11 @@ impl Mission {
                      {because}; but {} reads its engineering value. Set it \
                      as an engineering value instead, or to a raw value \
                      that gives one, or have the input read the raw value \
-                     (useCalibratedValue=\"false\"){hint}",
-                    self.plan.name(*input)
+                     (useCalibratedValue=\"false\"){}",
+                    self.plan.name(*input),
+                    // A run-time message names settings in the library's
+                    // terms, whichever front end reads it.
+                    crate::setting::render(hint, Spelling::Library,)
                 )
             }
             RunError::Copies { fault, slot, other }
@@ -1323,6 +1341,9 @@ pub struct Store {
     /// packet works out, such as a count, is checked against what it
     /// works out only then.
     program_set: Vec<bool>,
+    /// Whether each slot holds the initialValue a new store gives it,
+    /// nothing having set, unpacked or cleared it since.
+    from_initial: Vec<bool>,
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
@@ -2320,6 +2341,7 @@ impl Store {
                 self.raws.absent(i as i64);
                 self.raw_set[i] = false;
                 self.program_set[i] = true;
+                self.from_initial[i] = false;
                 Ok(())
             }
             Err(e) => {
@@ -2335,7 +2357,10 @@ impl Store {
     }
 
     /// Gives a slot's raw value: what the packet held, before its
-    /// calibrator, for a calibrated slot; its value for any other.
+    /// calibrator, for a calibrated slot, or before its units, scale and
+    /// offset, for a time held in an integer or float encoding (an
+    /// integer or a float, not a time); what `set_raw` gave; or, where it
+    /// has neither, such as a slot given a value by `set`, its value.
     ///
     /// # Arguments
     ///
@@ -2364,7 +2389,8 @@ impl Store {
     ///
     /// * `slot`  - The slot.
     /// * `value` - The raw value: an integer for an integer encoding, a
-    ///             float for a float encoding.
+    ///             float for a float encoding, a time's among them (its
+    ///             count, not its seconds).
     ///
     /// # Errors
     ///
@@ -2386,13 +2412,20 @@ impl Store {
         check_size(&rt, value)?;
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
-            self.raws.restore(i as i64, x);
+            // A raw value set before stays, as a refused set leaves the
+            // value set before.
+            if self.raws.val(i as i64).is_some() {
+                self.raws.put(i as i64, x);
+            } else {
+                self.raws.restore(i as i64, x);
+            }
             return Err(e);
         }
         self.raws.put(i as i64, x);
         self.values.absent(i as i64);
         self.raw_set[i] = true;
         self.program_set[i] = true;
+        self.from_initial[i] = false;
         Ok(())
     }
 
@@ -2448,6 +2481,7 @@ impl Store {
             self.raws.absent(slot.index as i64);
             self.raw_set[slot.index] = false;
             self.program_set[slot.index] = false;
+            self.from_initial[slot.index] = false;
         }
     }
 
@@ -2481,6 +2515,7 @@ impl Store {
             }
             self.raw_set[i] = false;
             self.program_set[i] = false;
+            self.from_initial[i] = false;
         }
         for &w in &scratch.touched_wholes {
             let id = w as i64;
@@ -2516,6 +2551,7 @@ impl Mission {
             raws: Values::like(&self.slot_raw_templates),
             raw_set: vec![false; self.slots.len()],
             program_set: vec![false; self.slots.len()],
+            from_initial: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
@@ -2536,6 +2572,11 @@ impl Mission {
             store
                 .set(slot, d)
                 .expect("an initialValue the parser checked");
+            // A value the program didn't give: one an include condition
+            // leaves out isn't lost (undefined 97). It is still checked
+            // against a value a node fixes, as one the store holds.
+            store.program_set[index] = false;
+            store.from_initial[index] = true;
         }
         // Under argument-no-value:zero, an argument with no initialValue
         // starts with its storage's zero, or empty, as the generated code
@@ -2632,7 +2673,9 @@ impl Mission {
     /// # Errors
     ///
     /// Unsupported, if it is of a kind the codec doesn't run yet; Foreign,
-    /// for another mission's node or scratch.
+    /// for another mission's node or scratch; Packet, with Undecodable, if
+    /// it is a command whose include condition compares an argument that
+    /// comes after it (`--resolve-open forward-condition:given-value`).
     pub fn measure(
         &self,
         node: NodeId,
@@ -2659,6 +2702,10 @@ impl Mission {
         };
         Ok(match got {
             Ok(d) => Measured::Length(d.used),
+            // Such a packet may start there, but can't be decoded.
+            Err(e) if e.kind() == "Undecodable" => {
+                return Err(RunError::Packet(e));
+            }
             Err(e) if e.kind() == "Truncated" => Measured::Need(
                 scratch.work.wanted.saturating_sub(bytes.len()).max(1),
             ),
@@ -2988,10 +3035,12 @@ impl Mission {
         // The values each node fixes, with the criterion that fixes each,
         // to check against one the program sets.
         let mut fixed_checks = Vec::with_capacity(self.nodes.len());
+        let mut fixed_by_assignment = Vec::with_capacity(self.nodes.len());
         for n in &self.nodes {
             let nb = n.node.get(recs);
             // Each fixing criterion, with the container it is of.
-            let mut whose: Vec<(&str, &crate::model::Criterion)> = Vec::new();
+            let mut whose: Vec<(&str, &Shared<crate::model::Criterion>)> =
+                Vec::new();
             let chain = n.node.chain(recs);
             for (m, own) in
                 chain.iter().map(|m| (m, false)).chain([(&n.node, true)])
@@ -3000,7 +3049,7 @@ impl Mission {
                 let terms = if own { &nb.own_criteria } else { &mb.criteria };
                 for t in terms {
                     if let crate::model::Term::Criterion(c) = t {
-                        whose.push((mb.key.as_str(), c.get(recs)));
+                        whose.push((mb.key.as_str(), c));
                     }
                 }
             }
@@ -3009,7 +3058,7 @@ impl Mission {
                 if let crate::model::Item::Require(r) = it {
                     for t in r.criteria.iter().filter(|_| r.fixes) {
                         if let crate::model::Term::Criterion(c) = t {
-                            whose.push((r.container.as_str(), c.get(recs)));
+                            whose.push((r.container.as_str(), c));
                         }
                     }
                 }
@@ -3021,6 +3070,7 @@ impl Mission {
                 .filter_map(|(_, f)| self.slot_run(f.get(recs)))
                 .collect();
             let mut checks = Vec::new();
+            let mut by_assignment = Vec::new();
             for (l, lit) in &nb.fixed.0 {
                 let Some((slot, 1)) = self.slot_run(l.get(recs)) else {
                     continue;
@@ -3028,20 +3078,25 @@ impl Mission {
                 if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
                     continue;
                 }
-                let Some((container, c)) =
-                    whose.iter().find(|(_, c)| c.local.same(l))
+                let Some((container, cs)) =
+                    whose.iter().find(|(_, c)| c.get(recs).local.same(l))
                 else {
                     continue;
                 };
+                let c = cs.get(recs);
                 self.plan.register(container);
                 let id = self.plan.register_mismatch(container, &c.text);
                 let mut v = self.slot_templates[slot].clone();
                 interp::lit_assign(&mut v, &self.slot_types[slot], lit);
                 checks.push((slot, v, id));
+                by_assignment
+                    .push(self.assignment_criteria.contains(&cs.index()));
             }
             fixed_checks.push(checks);
+            fixed_by_assignment.push(by_assignment);
         }
         self.fixed_checks = fixed_checks;
+        self.fixed_by_assignment = fixed_by_assignment;
         // The packet lengths and checksums of each node.
         self.computed_slots = self
             .nodes
@@ -3178,10 +3233,12 @@ impl Mission {
     /// # Arguments
     ///
     /// * `scratch` - What unpacking gave.
-    /// * `f`       - Called with the name of each such field, in order, and
-    ///               whether its condition holds: `None` when the field or a
-    ///               value the condition reads is absent. Nothing is called
-    ///               if the last unpacking failed.
+    /// * `f`       - Called with the XTCE name of each such field (as the
+    ///               document gives it, not generated code's identifier),
+    ///               in order, and whether its condition holds: `None`
+    ///               when the field or a value the condition reads is
+    ///               absent. Nothing is called if the last unpacking
+    ///               failed.
     ///
     /// # Errors
     ///
@@ -3211,7 +3268,8 @@ impl Mission {
     /// Each field, member and element with an alarm gives one: a value in
     /// no array always one, an array's elements one each for those
     /// decoded, and none when the array is absent. A value whose
-    /// parameter's ValidityCondition doesn't hold has no level.
+    /// parameter's ValidityCondition doesn't hold has no level, except
+    /// under `--resolve-open validity-effect:mark-only`.
     ///
     /// # Arguments
     ///
@@ -3252,8 +3310,9 @@ impl Mission {
     /// a scratch, as [`Mission::alarms`] does but counting the earlier
     /// samples an alarm monitor keeps, and recording this one there: each
     /// member and element has its own. A sample whose ValidityCondition
-    /// doesn't hold is neither counted nor recorded, nor is an element
-    /// not decoded.
+    /// doesn't hold is neither counted nor recorded, except under
+    /// `--resolve-open validity-effect:mark-only`, nor is an element not
+    /// decoded.
     ///
     /// # Arguments
     ///
@@ -3294,9 +3353,11 @@ impl Mission {
     /// # Arguments
     ///
     /// * `scratch` - What unpacking gave.
-    /// * `f`       - Called with each output's name and value: `Absent`
-    ///               when an input is absent, or a custom algorithm's
-    ///               function isn't set or gives none; a value of the
+    /// * `f`       - Called with each output parameter's XTCE name (as
+    ///               the document gives it, not generated code's
+    ///               identifier) and value: `Absent` when an input is
+    ///               absent, or a custom algorithm's function isn't set
+    ///               or gives none; a value of the
     ///               output parameter's type, or `Failed`, under
     ///               `--resolve-open algorithm-output:typed`. Nothing is
     ///               called if the last unpacking failed.
@@ -3588,10 +3649,10 @@ impl Mission {
     }
 
     /// Checks, before packing, that each value a node fixes, such as an
-    /// argument assignment's, that the program set has the value it
-    /// fixes: one set as an engineering value is that value, and one set
-    /// raw is the raw value encoding it gives. One unpacking filled is
-    /// written over.
+    /// argument assignment's, that the program set, or that still holds
+    /// its initialValue, has the value it fixes: one set as an
+    /// engineering value is that value, and one set raw is the raw value
+    /// encoding it gives. One unpacking filled is written over.
     ///
     /// # Arguments
     ///
@@ -3610,8 +3671,17 @@ impl Mission {
         store: &Store,
         vals: &dyn Look,
     ) -> Result<(), RunError> {
-        for (slot, want, criterion) in &self.fixed_checks[node] {
-            if !store.program_set[*slot] {
+        let checks = self.fixed_checks[node].iter();
+        for (k, (slot, want, criterion)) in checks.enumerate() {
+            // An initialValue the store still holds is checked too,
+            // though the program didn't give it.
+            if !store.program_set[*slot] && !store.from_initial[*slot] {
+                continue;
+            }
+            // Under assignment-initial:assignment-wins, an assignment
+            // fixes the value, and an initialValue is only where the slot
+            // starts.
+            if store.from_initial[*slot] && self.fixed_by_assignment[node][k] {
                 continue;
             }
             let i = *slot as i64;

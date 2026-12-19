@@ -4986,7 +4986,7 @@ dependencies = [
 
 [[package]]
 name = "tcs-xtce"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "clap",
  "num-bigint",
@@ -5009,17 +5009,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "tcs-xtce-schema"
+version = "0.8.1"
+dependencies = [
+ "regex",
+ "tcsxtce-parse",
+]
+
+[[package]]
 name = "tcs-xtcee"
 version = "0.1.0"
 dependencies = [
  "arboard",
  "i-slint-backend-testing",
  "png",
- "regex",
  "rfd",
  "slint",
  "slint-build",
  "tcs-xtce",
+ "tcs-xtce-schema",
  "tcsxtce-parse",
  "tempfile",
 ]
@@ -5037,7 +5045,7 @@ dependencies = [
 
 [[package]]
 name = "tcsxtce-parse"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "num-bigint",
  "num-traits",

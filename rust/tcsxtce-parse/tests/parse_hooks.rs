@@ -7,6 +7,7 @@ mod xtce;
 use tcsxtce_parse::model::{
     CustomAlarm, Hook, Input, Item, Mission, Spec, Term,
 };
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_rejected, assert_unsupported, compile, compile_with, mission,
     resolved, try_compile, Options,
@@ -395,7 +396,7 @@ fn one_name_in_two_space_systems_is_refused_by_default() {
     // The default, and named.
     let got = try_compile(&x_in_two_space_systems())
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(got.contains("algorithm-scope:reject rejects it"), "{got}");
     assert!(got.contains("(ambiguous 16)"), "{got}");
     assert_rejected(&x_in_two_space_systems(), "algorithm-scope:reject");

@@ -25,6 +25,7 @@ use std::process::Command;
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 
 /// The readings the mission is read with besides `calibrated-rounding`: its
 /// outputs typed, Ranged's ValidRange read as tcs-xtce 0 read it
@@ -133,7 +134,9 @@ fn generate(doc: &str, lang: &str, readings: &str) -> String {
 ///
 /// # Returns
 ///
-/// Each packet's outputs, as `name=value` joined by commas.
+/// Each packet's outputs, as `name=value` joined by commas, each named
+/// by the identifier generated code gives it, as the generated code's
+/// are, rather than by the XTCE name the codec reports.
 ///
 /// # Panics
 ///
@@ -144,11 +147,12 @@ fn runtime(doc: &str, readings: &str) -> Vec<String> {
         .unwrap_or_else(|e| panic!("{readings}: {e}"));
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
+    let idents = xtce::generated_idents(&m);
     XS.iter()
         .map(|x| {
             m.unpack(p, &[*x], &mut scratch).unwrap();
             let mut got = Vec::new();
-            m.derived(&scratch, |n, d| got.push(format!("{n}={d}")))
+            m.derived(&scratch, |n, d| got.push(format!("{}={d}", idents[n])))
                 .unwrap();
             got.join(", ")
         })
@@ -283,7 +287,7 @@ fn refused(text: &str, readings: &str) -> String {
     match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(_) => panic!("{readings}: read"),
         Err(e) => {
-            let m = e.to_string();
+            let m = e.render(Spelling::CommandLine);
             assert!(m.contains("unsupported"), "{readings}: {m}");
             m
         }

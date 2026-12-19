@@ -7,6 +7,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::Error;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     compile, invalid, resolved, try_compile_with, unsupported, Options, NS,
 };
@@ -70,7 +71,7 @@ fn not_visible_leaves_an_alias_step_unresolved() {
         let opts = Options::resolving("system-alias-path:not-visible");
         match try_compile_with(&[&doc(entry)], &opts) {
             Err(Error::Invalid(m)) => {
-                let m = m.to_string();
+                let m = m.render(Spelling::CommandLine);
                 assert!(m.contains("unresolved"), "{m}");
                 assert!(!m.contains("system-alias-path"), "{m}");
             }

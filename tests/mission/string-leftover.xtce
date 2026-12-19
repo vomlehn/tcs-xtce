@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Strings whose size another value gives, which may be more than their
+     characters and the terminator or size tag that ends them take: the
+     space left is bits no entry occupies (undefined 6), which the
+     resolve-open reading unused-bits governs. The Makefile generates its
+     Rust and C with unused-bits:unchecked and with unused-bits:must-be-zero;
+     rust/tests/string_leftover.rs tests the Rust, generates its Python,
+     reads it into the run-time codec and checks that unused-bits:reject
+     refuses it, and cpp/tests/string_leftover_test.c tests the C.
+
+     Container P holds N, an 8-bit unsigned size in bytes; S, a US-ASCII
+     string N bytes long that a zero byte ends; M, an 8-bit unsigned size
+     in bytes; T, a US-ASCII string M bytes long whose 8-bit size tag
+     counts its bytes; and Z, an 8-bit unsigned integer. With N and M 4,
+     S "ab" and T "cd", P is 04 6162 00 00 04 02 6364 00 7F (Z 127): one
+     byte left after S's terminator and one after T's characters. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Left">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <StringParameterType name="Ended">
+        <StringDataEncoding encoding="US-ASCII">
+          <Variable maxSizeInBits="64">
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+      <StringParameterType name="Tagged">
+        <StringDataEncoding encoding="US-ASCII">
+          <Variable maxSizeInBits="64">
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="M"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+            <LeadingSize sizeInBitsOfSizeTag="8"/>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="S" parameterTypeRef="Ended"/>
+      <Parameter name="M" parameterTypeRef="U8"/>
+      <Parameter name="T" parameterTypeRef="Tagged"/>
+      <Parameter name="Z" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="Z"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

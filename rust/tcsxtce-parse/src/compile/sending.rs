@@ -179,9 +179,10 @@ impl<'a> Compiler<'a> {
             );
             let condition =
                 self.condition(CritRef::transmission(c), &path, &where_)?;
-            if let Some(d) = &c.time_out {
-                duration(d, &where_)?;
-            }
+            let time_out = match &c.time_out {
+                Some(d) => Some(duration(d, "timeOut", &where_)?),
+                None => None,
+            };
             let mut arguments = Vec::new();
             for a in c
                 .argument_restriction_list
@@ -201,7 +202,7 @@ impl<'a> Compiler<'a> {
                 by: qname(key),
                 condition,
                 arguments,
-                time_out: c.time_out.clone(),
+                time_out,
                 suspendable: c.suspendable.unwrap_or(false),
             });
         }
@@ -555,11 +556,11 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, _) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
-            duration(&p.suspense_time, &where_)?;
+            let time = duration(&p.suspense_time, "suspenseTime", &where_)?;
             out.push(AlarmSuspension {
                 by: qname(key),
                 parameter,
-                time: p.suspense_time.clone(),
+                time,
                 trigger_on: p
                     .verifier_to_trigger_on
                     .unwrap_or_default()

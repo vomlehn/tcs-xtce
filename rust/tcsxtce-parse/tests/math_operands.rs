@@ -6,6 +6,7 @@ mod xtce;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 use tcsxtce_parse::model::Error;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_invalid, assert_rejects, assert_unsupported, compile, mission,
     resolved, try_compile_with, Options,
@@ -352,7 +353,8 @@ fn an_operand_naming_its_own_calibrated_value_is_an_issue() {
             &Options::resolving("calibrated-self:circular"),
         ) {
             Err(Error::Cycle(m)) => {
-                let m: String = m.into();
+                let m = m.render(Spelling::CommandLine);
+                let m: String = m.to_string();
                 assert!(
                     m.contains(
                         "a loop: the MathOperationCalibrator of type /Sat/F \

@@ -273,7 +273,7 @@ fn the_run_time_codec_alarms_on_raw_values() {
         assert_eq!(got, Some(level), "{hex}");
         let mut holds = None;
         m.validity(&scratch, |name, v| {
-            if name == "raw_al_valid" {
+            if name == "RawAlValid" {
                 holds = v;
             }
         })

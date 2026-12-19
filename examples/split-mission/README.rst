@@ -144,6 +144,7 @@ building ``rust/target/release/tcs-xtce`` with cargo if it is out of date:
    cd ../..
    rust/target/release/tcs-xtce examples/split-mission/dt.xtce \
        examples/split-mission/pus.xtce examples/split-mission/rover.xtce \
+       --resolve-open absolute-path:root-named \
        --resolve-open unlisted-enum:runtime-error,valid-range:runtime-error \
        examples/split-mission/rust/src/rover.rs --lang rust
 
