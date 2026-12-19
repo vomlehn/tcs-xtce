@@ -518,6 +518,56 @@ void run_constants(const tcsxtce::Mission& m) {
 	check(got == clear, "Veiled's bytes unveiled with the mask");
 }
 
+/** Checks Mission::format, which shows a value as its type's
+ * NumberFormat asks (incomplete 11): Volts, a float with no fraction
+ * digits, read with --resolve-open number-format-rounding:half-even, so
+ * 2.5 is 2; Wide, an integer with 100 digits at least, more than format
+ * first makes room for; and Plain, with no ToString. */
+void run_format() {
+	std::array<std::string_view, 1> docs{
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Nf\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<FloatParameterType name=\"Volts\" sizeInBits=\"64\">"
+		"<FloatDataEncoding sizeInBits=\"64\"/><ToString>"
+		"<NumberFormat maximumFractionDigits=\"0\"/></ToString>"
+		"</FloatParameterType>\n"
+		"<IntegerParameterType name=\"Wide\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/><ToString>"
+		"<NumberFormat minimumIntegerDigits=\"100\"/></ToString>"
+		"</IntegerParameterType>\n"
+		"<IntegerParameterType name=\"Plain\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"V\" parameterTypeRef=\"Volts\"/>"
+		"<Parameter name=\"W\" parameterTypeRef=\"Wide\"/>"
+		"<Parameter name=\"P\" parameterTypeRef=\"Plain\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n"};
+	auto m = tcsxtce::Mission::make(docs,
+					"number-format-rounding:half-even");
+	if (!expect(m, "the NumberFormat mission")) return;
+	auto top = m->top();
+	auto volts = m->parameter_type(top, "/Nf/Volts");
+	auto wide = m->parameter_type(top, "/Nf/Wide");
+	auto plain = m->parameter_type(top, "/Nf/Plain");
+	if (!expect(volts, "Volts", &*m) || !expect(wide, "Wide", &*m) ||
+	    !expect(plain, "Plain", &*m))
+		return;
+	xtce_dyn_datum v{};
+	v.kind = XTCE_DYN_KIND_FLOAT;
+	v.f = 2.5;
+	auto two = m->format(*volts, v);
+	check(two && *two == "2", "2.5 is shown as 2");
+	v.kind = XTCE_DYN_KIND_INT;
+	v.i = 7;
+	auto seven = m->format(*wide, v);
+	check(seven && *seven == std::string(99, '0') + "7",
+	      "7 is shown with 100 digits");
+	auto none = m->format(*plain, v);
+	check(!none && none.error().error() == XTCE_DYN_ERROR_NO_FORMAT,
+	      "Plain has no format");
+}
+
 /** Checks that transforms and a checksum are given their inputs, in the
  * assigned demo mission read with tests/mission/demo-assigned.options:
  * Keyed's KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s
@@ -1254,6 +1304,7 @@ int main(int argc, char** argv) {
 		run_interface(mission);
 		run_commanding(dir);
 		run_constants(mission);
+		run_format();
 		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);

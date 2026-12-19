@@ -27,20 +27,20 @@ from ._native import (
     BATCH_LENGTH_BYTES, CHANGE_ALTERNATE, CHANGE_OF_EARLIER, CHANGE_OF_LATER,
     CHANGE_PER_SECOND, DELTA_CHANGE, DELTA_PERCENT_OF_ZERO, DELTA_SKIP,
     DELTA_UNKNOWN, DELTA_WAIT, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
-    ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, alarm_index,
-    alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string, check_size,
-    checksum, code_unit, decode_text, derive_bool, derive_calibrated,
-    derive_enum, derive_float, derive_int, describe_alarms, describe_bytes,
-    describe_enum, describe_outputs, describe_validity, describe_str, dfa_match,
-    dynamic_size, element, element_at, encode_text, enum_alarm, find_label,
-    float_decode, float_encode, float_fit, float_from_raw, float_from_text,
-    float_to_int, float_to_raw, float_to_text, float_to_wide, from_signed,
-    from_unsigned, in_band, int_float, int_from_text, int_to_float, int_to_text,
-    math_op, pattern_alarm, polynomial, polynomial_inverse, positive,
-    read_string, round_to_int, rounded, segment_bits, segment_reader,
-    segment_writer, size_source, sized, span_bits, spline, spline_inverse,
-    spline_orders, string_from_bytes, to_signed, write_binary,
-    write_binary_bits, write_rest, write_string)
+    ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
+    alarm_index, alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string,
+    check_size, checksum, code_unit, decode_text, derive_bool,
+    derive_calibrated, derive_enum, derive_float, derive_int, describe_alarms,
+    describe_bytes, describe_enum, describe_outputs, describe_validity,
+    describe_str, dfa_match, dynamic_size, element, element_at, encode_text,
+    enum_alarm, find_label, float_decode, float_encode, float_fit,
+    float_from_raw, float_from_text, float_to_int, float_to_raw, float_to_text,
+    float_to_wide, from_signed, from_unsigned, in_band, int_float,
+    int_from_text, int_to_float, int_to_text, math_op, pattern_alarm,
+    polynomial, polynomial_inverse, positive, read_string, round_to_int,
+    rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
+    span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
+    to_signed, write_binary, write_binary_bits, write_rest, write_string)
 from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
@@ -74,7 +74,8 @@ def require_correctly_rounded() -> None:
                           "maturin's --features coremath-c")
 
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
-           "Packet", "PacketError", "PacketKind", "ScanError", "SyncStatus"]
+           "NumberFormat", "Packet", "PacketError", "PacketKind", "ScanError",
+           "SyncStatus"]
 
 # The names imported from tcsxtce._native above are the rest of the module's
 # API: what generated code calls.
@@ -89,14 +90,16 @@ class PacketError(ValueError):
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
-    ``Undecodable`` or ``PercentOfZero``.  The messages are the Rust
-    runtime's, with ``{0}`` and ``{1}`` for the names in ``what``.
+    ``Undecodable``, ``Unformattable`` or ``PercentOfZero``.  The messages
+    are the Rust runtime's, with ``{0}`` and ``{1}`` for the names in
+    ``what``.
 
     Attributes:
         kind: The error's name.
         what: The names its message holds: a field, a container and a
-              criterion, a field and why it is left out, or a container and
-              the include condition that can't be tested.
+              criterion, a field and why it is left out, a container and
+              the include condition that can't be tested, or a field and
+              why its value can't be shown as text.
     """
 
     MESSAGES = _packet_messages()

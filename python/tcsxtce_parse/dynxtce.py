@@ -177,6 +177,13 @@ each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 ``Mission.pack_block(block)`` packs them, as a list of packets: one for
 each step under ``--resolve-open block-packets:per-step``, one joining
 them under ``block-packets:joined``.
+
+``Mission.format(type_or_slot, value)`` shows an int or a float as text,
+as the type's ``ToString`` ``NumberFormat`` asks, with the
+``--resolve-open`` readings the mission was read with (incomplete 11).
+It raises ``ValueError`` for a type without a ``ToString``,
+``TypeError`` for a value that isn't an int or a float, and
+``PacketError`` where the format can't show the value.
 """
 
 from ._native import dynxtce as _dynxtce

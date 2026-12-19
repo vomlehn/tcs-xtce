@@ -7,6 +7,7 @@
  * Usage: dyn_test MISSION_DIR */
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -897,6 +898,91 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 		xtce_dyn_scratch_free(scratch);
 		xtce_dyn_mission_free(m);
 	}
+}
+
+/** Shows values as their types' NumberFormats ask (incomplete 11): Volts,
+ * a float shown with no fraction digits, under
+ * --resolve-open number-format-rounding:half-even, so 2.5 is 2 and 3.5
+ * is 4; Count, shown with five digits, so 42 is 00042; and Plain, with
+ * no ToString.  NaN and too small a buffer are refused. */
+static void run_number_format(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Nf\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<FloatParameterType name=\"Volts\" sizeInBits=\"64\">"
+		"<FloatDataEncoding sizeInBits=\"64\"/><ToString>"
+		"<NumberFormat maximumFractionDigits=\"0\"/></ToString>"
+		"</FloatParameterType>\n"
+		"<IntegerParameterType name=\"Count\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/><ToString>"
+		"<NumberFormat minimumIntegerDigits=\"5\"/></ToString>"
+		"</IntegerParameterType>\n"
+		"<IntegerParameterType name=\"Plain\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet>\n<ParameterSet>"
+		"<Parameter name=\"V\" parameterTypeRef=\"Volts\"/>"
+		"<Parameter name=\"N\" parameterTypeRef=\"Count\"/>"
+		"<Parameter name=\"P\" parameterTypeRef=\"Plain\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_type volts, count, plain;
+	xtce_dyn_datum v;
+	xtce_dyn_result r;
+	char text[16];
+	size_t len = 0;
+
+	docs[0] = XTCE_DYN_DOC("nf.xtce", doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(
+			docs, 1, "number-format-rounding:half-even", &m, NULL),
+		NULL, "read the NumberFormat mission"))
+		return;
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Volts", &volts,
+				   NULL, 0, NULL),
+	   m, "Volts");
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Count", &count,
+				   NULL, 0, NULL),
+	   m, "Count");
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Plain", &plain,
+				   NULL, 0, NULL),
+	   m, "Plain");
+	memset(&v, 0, sizeof v);
+	v.kind = XTCE_DYN_KIND_FLOAT;
+	v.f = 2.5;
+	ok(xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len), m,
+	   "format 2.5");
+	check(len == 1 && strcmp(text, "2") == 0, "2.5 is shown as 2");
+	v.f = 3.5;
+	ok(xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len), m,
+	   "format 3.5");
+	check(strcmp(text, "4") == 0, "3.5 is shown as 4");
+	v.f = NAN;
+	r = xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_FORMAT
+	      && r.packet == XTCE_PK_UNFORMATTABLE && text[0] == 0,
+	      "NaN is refused");
+	{
+		char msg[256];
+
+		xtce_dyn_describe(&r, m, msg, sizeof msg);
+		check(strstr(msg, "NaN") != NULL, "the message names NaN");
+	}
+	v.kind = XTCE_DYN_KIND_INT;
+	v.i = 42;
+	ok(xtce_dyn_type_format(m, count, &v, text, sizeof text, &len), m,
+	   "format 42");
+	check(strcmp(text, "00042") == 0, "42 is shown as 00042");
+	r = xtce_dyn_type_format(m, count, &v, text, 5, &len);
+	check(r.error == XTCE_DYN_ERROR_FORMAT
+	      && r.packet == XTCE_PK_NO_SPACE, "too small a buffer");
+	r = xtce_dyn_type_format(m, plain, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_NO_FORMAT, "Plain has no format");
+	v.kind = XTCE_DYN_KIND_BOOL;
+	r = xtce_dyn_type_format(m, count, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_NO_FORMAT, "a bool isn't a number");
+	xtce_dyn_mission_free(m);
 }
 
 /** Recognises a packet from a container that isn't abstract (ambiguous
@@ -3812,6 +3898,7 @@ int main(int argc, char **argv)
 	run_unlisted(docs, readings);
 	run_issue();
 	run_non_abstract_base();
+	run_number_format();
 	run_name_scope();
 	run_setting_named_as_argument();
 	run_range();

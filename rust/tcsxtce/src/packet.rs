@@ -25,6 +25,10 @@ pub use crate::flat::algorithm::{ChangeRule, Delta, Percent};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
+pub use crate::numfmt::{
+    format_float, format_int, format_uint, FractionRounding, NegativeBase,
+    Notation, NumberFormat, Radix,
+};
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
 };
@@ -94,7 +98,9 @@ pub enum PacketError {
     Unused { field: &'static str },
     /// The buffer a packet is being written into, which the caller owns
     /// and which never grows, can't hold `field`: only the C interface's
-    /// writer, [`crate::flat::FlatWriter`], gives it.
+    /// writer, [`crate::flat::FlatWriter`], gives it; or the buffer the
+    /// text of `field`'s value is written into by [`crate::numfmt`] is too
+    /// small.
     NoSpace { field: &'static str },
     /// The criteria of more than one of the containers or meta-commands
     /// derived from `container` hold, under `--resolve-open
@@ -132,6 +138,14 @@ pub enum PacketError {
         container: &'static str,
         condition: &'static str,
     },
+    /// The value of `field` can't be shown as text as its type's
+    /// NumberFormat asks, for `reason`: under a `reject` reading of
+    /// incomplete 11, a point of NumberFormat not implemented yet, or a
+    /// fraction in a base other than 10 (see [`crate::numfmt`]).
+    Unformattable {
+        field: &'static str,
+        reason: &'static str,
+    },
     /// An alarm monitor can't judge `field`'s ChangeAlarmRanges, whose
     /// change is a percentage, as a sample it takes the percentage with
     /// is 0 (ambiguous 28).
@@ -141,7 +155,7 @@ pub enum PacketError {
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 24] = [
+    pub const KINDS: [&'static str; 25] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -165,6 +179,7 @@ impl PacketError {
         "Excluded",
         "Unterminated",
         "Undecodable",
+        "Unformattable",
         "PercentOfZero",
     ];
 
@@ -199,6 +214,7 @@ impl PacketError {
             Self::Excluded { .. } => "Excluded",
             Self::Unterminated { .. } => "Unterminated",
             Self::Undecodable { .. } => "Undecodable",
+            Self::Unformattable { .. } => "Unformattable",
             Self::PercentOfZero { .. } => "PercentOfZero",
         }
     }
@@ -211,8 +227,9 @@ impl PacketError {
     /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
     /// * `first`  - The field, container or algorithm it is about.
     /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
-    ///              field is left out, or the include condition an
-    ///              `Undecodable` can't test; ignored by the others.
+    ///              field is left out, the include condition an
+    ///              `Undecodable` can't test, or why an `Unformattable`'s
+    ///              value can't be shown; ignored by the others.
     ///
     /// # Returns
     ///
@@ -256,6 +273,10 @@ impl PacketError {
                 container: field,
                 condition: second,
             },
+            "Unformattable" => Self::Unformattable {
+                field,
+                reason: second,
+            },
             "PercentOfZero" => Self::PercentOfZero { field },
             _ => return None,
         })
@@ -270,8 +291,9 @@ impl PacketError {
     ///
     /// The field, container or algorithm the error is about, and the
     /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
-    /// or the include condition an `Undecodable` can't test (empty for
-    /// every other error).
+    /// the include condition an `Undecodable` can't test, or why an
+    /// `Unformattable`'s value can't be shown (empty for every other
+    /// error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
@@ -283,6 +305,7 @@ impl PacketError {
                 container,
                 condition,
             } => (container, condition),
+            Self::Unformattable { field, reason } => (field, reason),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
@@ -319,8 +342,9 @@ impl PacketError {
 /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`  - The field, container or algorithm it is about.
 /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
-///              field is left out, or the include condition an
-///              `Undecodable` can't test; ignored by the others.
+///              field is left out, the include condition an
+///              `Undecodable` can't test, or why an `Unformattable`'s
+///              value can't be shown; ignored by the others.
 /// * `f`      - Where the message is written.
 ///
 /// # Returns
@@ -344,8 +368,9 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 /// * `kind`     - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`    - The field, container or algorithm it is about.
 /// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
-///                field is left out, or the include condition an
-///                `Undecodable` can't test; ignored by the others.
+///                field is left out, the include condition an
+///                `Undecodable` can't test, or why an `Unformattable`'s
+///                value can't be shown; ignored by the others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -397,6 +422,11 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              command, which decoding hasn't read yet; \u{2}--resolve-open \
              forward-condition:given-value tests the value a program gives \
              when it builds such a command, and can't decode one"
+        ),
+        "Unformattable" => write!(
+            f,
+            "the value of {n} can't be shown as text as its type's \
+             NumberFormat asks: {second}"
         ),
         "PercentOfZero" => write!(
             f,

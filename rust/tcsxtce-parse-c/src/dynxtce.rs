@@ -48,10 +48,10 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::{CodecError, NO_DETAIL};
 use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, DocumentName,
-    Error as ReadError, InputView, Inputs, Issue, LookupError, Measured,
-    Mission, Monitor, NodeId, Options, OwnedDeframer, Place, RangeOf, Reason,
-    Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots, Source,
-    SpaceSystemId, Store, Type, ValueSpace, WideInt, WIDE_BYTES,
+    Error as ReadError, FormatError, InputView, Inputs, Issue, LookupError,
+    Measured, Mission, Monitor, NodeId, Options, OwnedDeframer, Place, RangeOf,
+    Reason, Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots,
+    Source, SpaceSystemId, Store, Type, ValueSpace, WideInt, WIDE_BYTES,
 };
 
 use crate::text::put;
@@ -560,6 +560,15 @@ pub const XTCE_DYN_ERROR_RAW_INPUT: i32 = 54;
 /// a transmission constraint with no timeOut, or an `XTCE_DYN_CHECK_`
 /// code that isn't known.
 pub const XTCE_DYN_ERROR_NO_DURATION: i32 = 55;
+/// The type has no ToString, and so no NumberFormat to show a value with,
+/// or the value given isn't an integer or a float.
+pub const XTCE_DYN_ERROR_NO_FORMAT: i32 = 56;
+/// The value can't be shown as text as its type's NumberFormat asks:
+/// `packet`, an `XTCE_PK_` code, says why (`XTCE_PK_UNFORMATTABLE`,
+/// `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`), and for
+/// `XTCE_PK_UNFORMATTABLE` `n` numbers the reason, which
+/// `xtce_dyn_describe` gives.
+pub const XTCE_DYN_ERROR_FORMAT: i32 = 57;
 /// A value a BlockMetaCommand's step gives can't be given to its
 /// argument: `at` is the block, as its `xtce_dyn_block`'s `index`, `n` the
 /// step and `member` the value's place among those the step gives, each
@@ -749,7 +758,7 @@ const MESSAGES: [(i32, &str); 38] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 24] = [
+const PACKET_KINDS: [(i32, &str); 25] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -772,6 +781,7 @@ const PACKET_KINDS: [(i32, &str); 24] = [
     (pk::XTCE_PK_EXCLUDED, "Excluded"),
     (pk::XTCE_PK_UNTERMINATED, "Unterminated"),
     (pk::XTCE_PK_UNDECODABLE, "Undecodable"),
+    (pk::XTCE_PK_UNFORMATTABLE, "Unformattable"),
     (pk::XTCE_PK_PERCENT_OF_ZERO, "PercentOfZero"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
@@ -1441,6 +1451,18 @@ fn describe(
              encoding holds",
             r.n
         ),
+        XTCE_DYN_ERROR_NO_FORMAT => write!(f, "{}", FormatError::NoFormat),
+        XTCE_DYN_ERROR_FORMAT => {
+            let reason =
+                tcsxtce::numfmt::REASONS.get(r.n).map_or("", |(t, _)| *t);
+            let field = FormatError::FIELD;
+            let e = match r.packet {
+                pk::XTCE_PK_OUT_OF_RANGE => PacketError::OutOfRange { field },
+                pk::XTCE_PK_NO_SPACE => PacketError::NoSpace { field },
+                _ => PacketError::Unformattable { field, reason },
+            };
+            write!(f, "{}", FormatError::Packet(e))
+        }
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
             Some((_, t)) => f.write_str(t),
             None => write!(f, "unknown error {e}"),
@@ -2837,6 +2859,94 @@ pub fn xtce_dyn_type_calibrated(
     h: xtce_dyn_type,
 ) -> bool {
     ty(&m.m, h).is_some_and(|t| t.calibrated())
+}
+
+/// Shows a value of a type as text, as the type's ToString's
+/// NumberFormat asks, with a NUL after it. It allocates nothing.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The type.
+/// * `value` - The value: an integer (`XTCE_DYN_KIND_INT` or
+///             `XTCE_DYN_KIND_BIG`) or a float (`XTCE_DYN_KIND_FLOAT`).
+/// * `buf`   - Where the text goes; an empty string where it fails, if
+///             there is room.
+/// * `len`   - Filled in with the text's length, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_ERROR_NULL` for a NULL value;
+/// `XTCE_DYN_ERROR_FOREIGN` for a handle that isn't the mission's;
+/// `XTCE_DYN_ERROR_NO_FORMAT` for a type without a ToString or a value
+/// that isn't an integer or a float; `XTCE_DYN_ERROR_FORMAT` where the
+/// NumberFormat can't show the value or `buf` is too small.
+#[ffi_export]
+pub fn xtce_dyn_type_format<'v>(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    value: Option<&'v xtce_dyn_datum<'v>>,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    guard(|| {
+        let out = buf.as_slice();
+        if let Some(first) = out.first_mut() {
+            *first = 0;
+        }
+        let Some(value) = value else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NULL);
+        };
+        let Some(t) = ty(&m.m, h) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FOREIGN);
+        };
+        let no_format =
+            fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_FORMAT);
+        let Ok(d) = rust_datum(value) else {
+            return no_format;
+        };
+        // Room for the NUL after the text.
+        let room = out.len().saturating_sub(1);
+        let failed = |e: PacketError| {
+            let reason = match &e {
+                PacketError::Unformattable { reason, .. } => {
+                    tcsxtce::numfmt::REASONS
+                        .iter()
+                        .position(|(t, _)| t == reason)
+                        .unwrap_or(usize::MAX)
+                }
+                _ => usize::MAX,
+            };
+            xtce_dyn_result {
+                packet: packet_code(&e),
+                n: reason,
+                mission: number(&m.m),
+                ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_FORMAT)
+            }
+        };
+        match t.format(d, &mut out[..room]) {
+            Ok(n) => {
+                let Some(nul) = out.get_mut(n) else {
+                    return failed(PacketError::NoSpace {
+                        field: FormatError::FIELD,
+                    });
+                };
+                *nul = 0;
+                if let Some(len) = len {
+                    *len = n;
+                }
+                OK
+            }
+            Err(FormatError::Packet(e)) => {
+                if let Some(first) = out.first_mut() {
+                    *first = 0;
+                }
+                failed(e)
+            }
+            Err(_) => no_format,
+        }
+    })
 }
 
 /// Gives the range of the values of an integer type, from its
