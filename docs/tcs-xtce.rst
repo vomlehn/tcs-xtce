@@ -979,6 +979,89 @@ text is good. This is apart from the ``hexBinary`` of a document's
 values.
 
 
+Showing values as text: NumberFormat
+------------------------------------
+
+An integer or float type's ``ToString`` gives a ``NumberFormat``: how a
+value of the type is shown to people, as on a display. tcs-xtce reads
+it, and the runtimes show a value with it, writing the text into the
+caller's buffer, allocating nothing, and returning any error as a value.
+Every attribute is read, each with the schema's default where it is left
+out: ``numberBase`` (``Decimal``), ``minimumFractionDigits`` (0),
+``maximumFractionDigits`` (no upper bound), ``minimumIntegerDigits`` (1),
+``maximumIntegerDigits`` (no upper bound), ``negativePrefix`` (``-``),
+the other prefix and suffixes (none), ``showThousandsGrouping`` (false)
+and ``notation`` (``normal``). The integer part is padded to
+``minimumIntegerDigits`` with zeros. A derived type's ``ToString``
+replaces its base type's, as the Element Description's inheritance rules
+say; a type without one has no format.
+
+What XTCE leaves open is read as `reading-incomplete-11`_ says, through
+``--resolve-open number-format-rounding`` (how digits beyond
+``maximumFractionDigits`` are dropped) and ``number-format-negative``
+(how a negative value is shown in another base); each refuses by
+default. Other points of ``NumberFormat`` that XTCE leaves open have no
+reading yet, and are refused as not implemented (see `Not
+implemented`_): thousands grouping, scientific and engineering notation,
+a fraction shown at all (its separator), a fraction with no
+``maximumFractionDigits``, NaN and the infinities, hexadecimal digits
+from 10 to 15 (their case), zero with a positive prefix or suffix,
+negative zero with a negative prefix or suffix, more integer digits than
+``maximumIntegerDigits``, a ``minimumIntegerDigits`` of 0 for a zero
+integer part, a least number of digits above the most, the prefixes and
+suffixes of a two's complement, and a number base other than 10 (whether
+it shows a radix indicator such as ``0x``). A fraction in a base other
+than 10 isn't supported. Reading a document refuses a type only where a
+value it can have reaches one of these points: an integer type's values
+are those its encoding and calibrator give, a float type in an integer
+encoding without a calibrator has whole values only, and any other float
+type may have any value. NaN, the infinities and negative zero, which
+almost every float type can hold, are refused where such a value is
+shown, with ``Unformattable``, rather than when the document is read.
+
+The runtimes:
+
+Rust
+   ``tcsxtce::packet::NumberFormat`` holds a format, its attributes as
+   fields and the readings as ``FractionRounding`` and ``NegativeBase``;
+   ``NumberFormat::DEFAULT`` is every attribute left out.
+   ``format_int(&format, i128, field, &mut [u8])``, ``format_uint``
+   (``u128``) and ``format_float`` (``f64``) write the text and return
+   its length, or a ``PacketError``: ``Unformattable``, its message
+   saying why, ``OutOfRange`` for a negative value beyond its two's
+   complement size, or ``NoSpace``.
+C and C++
+   ``xtce_pk_number_format`` holds a format, its prefixes and suffixes
+   ``NULL`` for none and its maximums ``XTCE_PK_NO_MAXIMUM`` for no upper
+   bound; ``xtce_pk_format_int``, ``xtce_pk_format_uint``,
+   ``xtce_pk_format_i128``, ``xtce_pk_format_u128`` and
+   ``xtce_pk_format_float`` write the text and its NUL into the buffer
+   and return 0 or an ``XTCE_PK_`` code, filling in the ``xtce_pk_error``,
+   whose ``detail`` says why for ``XTCE_PK_UNFORMATTABLE``.
+Python
+   ``tcsxtce.packet.NumberFormat(...)`` takes the attributes as keywords,
+   each with the schema's default, and the readings as ``rounding`` and
+   ``negative``; its ``format(value, field="value")`` returns the text or
+   raises ``PacketError``.
+The run-time codec
+   ``Type::number_format()`` gives a type's format, with the readings
+   the mission was read with, and ``Type::format(Datum, &mut [u8])``
+   shows a value of it, failing with ``FormatError``: ``NoFormat``,
+   ``NotNumber`` or ``Packet``. In C, ``xtce_dyn_type_format(m, type,
+   &datum, buf, cap, &len)`` does the same, failing with
+   ``XTCE_DYN_ERROR_NO_FORMAT`` or ``XTCE_DYN_ERROR_FORMAT``, whose
+   ``packet`` is the ``XTCE_PK_`` code; in C++, ``Mission::format(type,
+   datum)``; in Python, ``Mission.format(type_or_slot, value)``.
+Generated code
+   Each integer or float type with a ``ToString`` that the code uses has
+   a constant holding its format, named for the type in capitals with
+   ``_FORMAT`` after: ``pub const VOLTS_FORMAT:
+   pk::NumberFormat<'static>`` in Rust, ``static const
+   xtce_pk_number_format prefix_VOLTS_FORMAT`` in C, and ``VOLTS_FORMAT =
+   pk.NumberFormat(...)`` in Python, which the runtime's functions show
+   values with.
+
+
 Code without dynamic allocation
 -------------------------------
 
@@ -1823,8 +1906,9 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 ``tcsxtce.packet.PacketError`` (a Python ``ValueError``). In C and C++
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
-criterion in ``detail``, for ``Excluded``, why the field is left out, or
-for ``Undecodable``, the include condition that can't be tested.
+criterion in ``detail``, for ``Excluded``, why the field is left out,
+for ``Undecodable``, the include condition that can't be tested, or for
+``Unformattable``, why the value can't be shown as text.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -1893,7 +1977,9 @@ formats the message.
        within the size another value gives it, or the bits after the last
        entry in its byte) aren't zero
    * - ``NoSpace``
-     - C/C++ only: the output buffer is smaller than the packet
+     - C/C++ only: the output buffer is smaller than the packet; in every
+       language, the buffer given to show a value as text is smaller than
+       the text
    * - ``Ambiguous``
      - With ``--resolve-open derived-match:runtime-error``, the criteria
        of more than one of the containers or meta-commands derived from
@@ -1925,6 +2011,12 @@ formats the message.
        comes after it in the command, which it hasn't read yet: such a
        command can be built but not decoded (`contradictory 79`_;
        ``XTCE_PK_UNDECODABLE``, 23, in C)
+   * - ``Unformattable``
+     - A value can't be shown as text as its type's ``NumberFormat``
+       asks: a reading of `incomplete 11`_ refuses it, or it reaches a
+       point of ``NumberFormat`` that has no reading yet (see `Showing
+       values as text: NumberFormat`_; ``XTCE_PK_UNFORMATTABLE``, 24, in
+       C)
 
 
 Canonical text
@@ -5728,6 +5820,23 @@ Medium priority
      ``own-packet`` it would not. Until then, ``inherited-size:reject``
      refuses such a container and ``shared`` shares the size. Evidence:
      none; core; cost: small.
+   * Readings of the points of ``NumberFormat`` that XTCE leaves open
+     beyond `incomplete 11`_ (see `Showing values as text:
+     NumberFormat`_): the character that separates a fraction, the
+     digits of a fraction with no ``maximumFractionDigits`` ("all
+     requires digits ... to fully characterize the value", XTCE 1.3
+     schema, line 5405), thousands grouping, scientific and engineering
+     notation, NaN and the infinities, the case of hexadecimal digits
+     from 10 to 15, zero's and negative zero's prefixes and suffixes,
+     more integer digits than ``maximumIntegerDigits``, a
+     ``minimumIntegerDigits`` of 0 for a zero integer part, a least
+     number of digits above the most, the prefixes, suffixes and size of
+     a two's complement, and whether a base other than 10 shows a radix
+     indicator. Until each has a reading, a type whose values reach it is
+     refused as not implemented, and a value that reaches it is refused
+     with ``Unformattable``. Evidence: one Yamcs test document,
+     ``to-string.xml``, has a ``scientific`` notation, a ``Hexadecimal``
+     base and a fraction; not core; cost: small for each.
 
 Low priority
    * ``--resolve-open constraint-sense``, for `contradictory 64`_, which
@@ -5851,7 +5960,7 @@ Ignored, without a warning
    ``persistence``, ``SystemName``, ``PhysicalAddressSet``,
    ``TimeAssociation``; its ``ValidityCondition`` is supported, see
    Validity conditions),
-   ``DefaultRateInStream``, ``NumberFormat`` and ``ToString``,
+   ``DefaultRateInStream``,
    ``LongDescription`` and ``shortDescription``, a ``Header``, an
    integer or float encoding's ``changeThreshold`` (see
    `reading-contradictory-53`_), and
@@ -8493,6 +8602,50 @@ Types and encodings
    left open too; tcs-xtce refuses it with ``Calibration``, as it did
    before, under every reading here.
 
+11. .. _reading-incomplete-11:
+
+    **Showing a value as text by its NumberFormat** (`incomplete 11`_).
+    Two points every implementation of ``NumberFormat`` reaches have a
+    reading each (see `Showing values as text: NumberFormat`_):
+
+    * ``--resolve-open number-format-rounding``: a value with more
+      fraction digits than ``maximumFractionDigits`` allows. Under
+      ``half-even`` the digits kept are rounded to the nearest, a tie to
+      an even last digit, as Java's ``DecimalFormat`` does by default;
+      under ``half-up`` to the nearest, a tie towards positive infinity,
+      as ``half-up`` rounds in ``calibrated-rounding``, so that 2.5 is 3
+      and -2.5 is -2; and under ``truncate`` the digits beyond are
+      dropped, which rounds towards zero. By default
+      (``number-format-rounding:reject``) tcs-xtce refuses as
+      unsupported a type whose values can have more fraction digits than
+      its ``maximumFractionDigits``: a float type, unless it is held in
+      an integer encoding without a calibrator, or ``maximumFractionDigits``
+      is 1074 or more, which cuts no digit of a double. A value shown
+      with the format, such as one a program gives the runtime, that has
+      more digits is refused with ``Unformattable``.
+    * ``--resolve-open number-format-negative``: a negative value in a
+      ``numberBase`` of ``Hexadecimal``, ``Octal`` or ``Binary``. Under
+      ``sign-magnitude`` the negative prefix and suffix are shown around
+      the digits of the value's magnitude, as in base 10, so that -9 in
+      octal is ``-11``; under ``twos-complement`` the digits are those of
+      the value's two's complement at the size of the type's integer
+      encoding, so that -1 in an 8-bit integer is ``FF``, with no prefix
+      or suffix. By default (``number-format-negative:reject``) tcs-xtce
+      refuses as unsupported such a type whose values can be negative;
+      an unsigned type is not refused. A negative value shown with the
+      format is refused with ``Unformattable``.
+
+    Padding to ``minimumIntegerDigits`` is with zeros under every
+    reading. A fraction in a base other than 10 is refused as unsupported,
+    as no reading of it has been asked for. Neither issue has a reading
+    of tcs-xtce 0, which ignored ``ToString``.
+
+    The other points of ``NumberFormat`` that XTCE leaves open have no
+    reading yet; they are listed under `Not implemented`_, and a number
+    base other than 10 is among them, so that no document reaches
+    ``number-format-negative``'s readings yet. The runtimes' formats,
+    which a program can make itself, take them.
+
 Documents
 ~~~~~~~~~
 
@@ -10329,6 +10482,7 @@ Alarms, algorithms and names
 .. _incomplete 6: xtce-issues.html#incomplete-6
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
+.. _incomplete 11: xtce-issues.html#incomplete-11
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -12064,6 +12218,40 @@ The issues, each with its resolutions, the default first:
      - Such a packet is the derived container and, as the run-time
        codec's ``Mission::also`` lists, each base it derives from that
        isn't abstract. Source: Yamcs.
+   * - ``number-format-negative``
+     - ``reject``
+     - An integer or float type whose ``NumberFormat`` has a
+       ``numberBase`` other than ``Decimal``, and whose values can be
+       negative, is refused as unsupported, as XTCE doesn't say how a
+       negative value is shown in such a base (`incomplete 11`_).
+   * -
+     - ``sign-magnitude``
+     - The negative prefix and suffix around the digits of the value's
+       magnitude. Source: the schema, which describes the prefix and
+       suffix for every base.
+   * -
+     - ``twos-complement``
+     - The digits of the value's two's complement at the size of the
+       type's integer encoding, with no prefix or suffix. Source:
+       common practice.
+   * - ``number-format-rounding``
+     - ``reject``
+     - An integer or float type whose values can have more fraction
+       digits than its ``NumberFormat``'s ``maximumFractionDigits`` is
+       refused as unsupported, as XTCE doesn't say how the rest are
+       dropped (`incomplete 11`_).
+   * -
+     - ``half-even``
+     - Rounded to the nearest, a tie to an even last digit. Source:
+       Java's ``DecimalFormat``, whose default it is.
+   * -
+     - ``half-up``
+     - Rounded to the nearest, a tie towards positive infinity, as
+       ``calibrated-rounding:half-up`` rounds. Source: tcs-xtce's own.
+   * -
+     - ``truncate``
+     - The digits beyond are dropped, rounding towards zero. Source:
+       tcs-xtce's own.
    * - ``number-text``
      - ``reject``
      - An integer or float type with a ``StringDataEncoding`` is refused
