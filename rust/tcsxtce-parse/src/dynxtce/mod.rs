@@ -760,8 +760,11 @@ fn entry_owners(
                             n.path, l.name
                         ))
                     } else {
+                        // They start with their values' initial values,
+                        // under --resolve-open repeat-initial:each.
+                        let init = l.initial.as_ref();
                         let mut more = Vec::new();
-                        expand(&path, &[], l.vt(), None, false, &mut more)
+                        expand(&path, &[], l.vt(), init, false, &mut more)
                             .map(|()| more)
                     };
                     (path, got)

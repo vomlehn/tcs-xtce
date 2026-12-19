@@ -797,7 +797,7 @@ fn main(
     let lang = lang.expect("checked above");
     match generate(&mission, &source, lang, alloc, prefix) {
         Ok(code) => put(out, err, &code),
-        Err(e) => Err(fail(err, &e.to_string())),
+        Err(e) => Err(fail(err, &e.render(Spelling::CommandLine))),
     }
 }
 
