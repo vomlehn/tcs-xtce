@@ -809,7 +809,7 @@ void run_interface(const tcsxtce::Mission& m) {
 		expect(tcsxtce::validity(m, *scratch,
 					 [&](std::string_view n,
 					     std::optional<bool> v) {
-						 if (n == "al_temp") valid = v;
+						 if (n == "AlTemp") valid = v;
 					 }),
 		       "validity", &m);
 		int second = 99;
@@ -843,8 +843,8 @@ void run_interface(const tcsxtce::Mission& m) {
 						count++;
 						std::optional<double> v;
 						if (o.present) v = o.value;
-						if (n == "hk_min") lo = v;
-						if (n == "hk_max") hi = v;
+						if (n == "HkMin") lo = v;
+						if (n == "HkMax") hi = v;
 					}),
 		       "derived", &m);
 		check(count == 2 && lo == 3.0 && hi == 100.0,
@@ -860,7 +860,7 @@ void run_interface(const tcsxtce::Mission& m) {
 		       "unpack Typed", &m);
 		std::optional<double> got;
 		auto keep = [&](std::string_view n, const xtce_dyn_output& o) {
-			if (n == "ty_total" && o.present)
+			if (n == "TyTotal" && o.present)
 				got = o.value;
 		};
 		expect(tcsxtce::derived(m, *scratch, keep), "derived", &m);
