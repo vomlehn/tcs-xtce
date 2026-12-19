@@ -12,7 +12,7 @@ use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
-use super::checks::{edc_items, refuse_unplaced_checks};
+use super::checks::edc_items;
 use super::containers::{
     check_tail, has_transform, included_sized, EndSized, Indirect, SegRef, Segs,
 };
@@ -290,31 +290,6 @@ fn cc_criteria(
     cc.base_container
         .as_ref()
         .and_then(|b| b.restriction_criteria.as_ref())
-}
-
-/// Refuses what tcs-xtce doesn't support in a CommandContainer: its own
-/// ancillary data, as [`super::refuse_own_ancillary`] does an element's,
-/// and checks that name no field for their value, as
-/// [`refuse_unplaced_checks`] does.
-///
-/// # Arguments
-///
-/// * `cc`     - The CommandContainer.
-/// * `where_` - What includes it, for error messages.
-///
-/// # Errors
-///
-/// As [`super::refuse_own_ancillary`] and [`refuse_unplaced_checks`].
-fn refuse_cc_unsupported(
-    cc: &x::CommandContainerType,
-    where_: &str,
-) -> Result<()> {
-    let what = format!("{where_}: command container {}", cc.name);
-    super::refuse_own_ancillary(
-        &|w| cc.write_xml(w, "CommandContainer"),
-        &what,
-    )?;
-    refuse_unplaced_checks(cc.binary_encoding.as_ref(), &what)
 }
 
 /// Views the entries of a CommandContainer.
@@ -616,6 +591,33 @@ fn assignment_require(
 }
 
 impl<'a> Compiler<'a> {
+    /// Refuses what tcs-xtce doesn't support in a CommandContainer: its
+    /// own ancillary data, as [`super::refuse_own_ancillary`] does an
+    /// element's; and handles its checks that name no field for their
+    /// value, as [`Compiler::check_locations`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `cc`     - The CommandContainer.
+    /// * `where_` - What includes it, for messages.
+    ///
+    /// # Errors
+    ///
+    /// As [`super::refuse_own_ancillary`] and
+    /// [`Compiler::check_locations`].
+    fn cc_unsupported(
+        &mut self,
+        cc: &x::CommandContainerType,
+        where_: &str,
+    ) -> Result<()> {
+        let what = format!("{where_}: command container {}", cc.name);
+        super::refuse_own_ancillary(
+            &|w| cc.write_xml(w, "CommandContainer"),
+            &what,
+        )?;
+        self.check_locations(cc.binary_encoding.as_ref(), &what)
+    }
+
     /// Resolves a reference to a meta-command.
     ///
     /// # Arguments
@@ -1176,7 +1178,7 @@ impl<'a> Compiler<'a> {
             // With command-container-base:extend, a CommandContainer without a
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
-            refuse_cc_unsupported(cc, &where_)?;
+            self.cc_unsupported(cc, &where_)?;
             let entries = tc_entries(cc);
             let from = values.len();
             if has_transform(be) {
@@ -1862,7 +1864,7 @@ impl<'a> Compiler<'a> {
         }
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
-            refuse_unplaced_checks(
+            self.check_locations(
                 kbe,
                 &format!("{where_}: container {}", qname(key)),
             )?;
@@ -2405,7 +2407,7 @@ impl<'a> Compiler<'a> {
             &ak,
             key,
         )?);
-        refuse_cc_unsupported(cc, where_)?;
+        self.cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
         let mid = values.len();
         inner.extend(self.tc_items(
@@ -2573,7 +2575,7 @@ impl<'a> Compiler<'a> {
             &ak,
             owner,
         )?);
-        refuse_cc_unsupported(cc, where_)?;
+        self.cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
         inner.extend(
             self.tc_items(
