@@ -1078,3 +1078,51 @@ fn indirect_entry_not_chosen() {
     d.dwell_temp2 = Some(1);
     assert_eq!(d.to_bytes().unwrap_err().names().0, "DwellTemp");
 }
+
+/// The bytes of two Downlink frames and the next frame's sync marker,
+/// then three frames' worth of zeros, where the markers are missing.
+///
+/// # Returns
+///
+/// The bytes that lock, and the bytes that lose the lock.
+fn downlink_lock_then_loss() -> (Vec<u8>, Vec<u8>) {
+    let mut lock = Vec::new();
+    for b in [0x11u8, 0x22] {
+        lock.extend_from_slice(&[0x1a, 0xcf, 0xfc, 0x1d]);
+        lock.extend_from_slice(&[b; 12]);
+    }
+    lock.extend_from_slice(&[0x1a, 0xcf, 0xfc, 0x1d]);
+    (lock, vec![0u8; 48])
+}
+
+#[test]
+fn a_generated_stream_gives_its_sync_status() {
+    use tcsxtce::packet::SyncState;
+    let mut dl = DownlinkStream::new();
+    let start = dl.status();
+    assert_eq!((start.state, start.entered), (SyncState::Search, [0; 4]));
+    let (lock, loss) = downlink_lock_then_loss();
+    let mut frames = 0;
+    dl.push(&lock, |_| frames += 1);
+    assert_eq!(frames, 1);
+    let s = dl.status();
+    assert_eq!((s.state, s.entered), (SyncState::Lock, [0, 1, 1, 0]));
+    dl.push(&loss, |_| {});
+    let s = dl.status();
+    assert_eq!((s.state, s.entered), (SyncState::Search, [1, 1, 1, 1]));
+    // Searching three frames' worth of bits in vain inverts the stream
+    // (badFramesToAutoInvert is 3).
+    assert!(s.inverted);
+    // Nested's input comes from Clear, a FixedFrameStream of its own.
+    // Nested holds a megabyte of bits, which a debug build copies on the
+    // stack as it moves, so it is made on a thread with room for that.
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            let nested = Box::new(NestedStream::new(|d, f| f(d), |b| b ^ 1));
+            assert_eq!(nested.feeder().status().state, SyncState::Search);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

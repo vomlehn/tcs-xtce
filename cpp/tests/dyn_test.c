@@ -1194,6 +1194,94 @@ static void run_range(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Unpacks a packet of two times held as integers, one scaled and
+ * offset and one in plain seconds, and checks that each one's raw value
+ * is the count the packet held, not its seconds; then sets those counts
+ * raw and packs them again. */
+static void run_time_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<AbsoluteTimeParameterType name=\"Stamp\">"
+		"<Encoding scale=\"0.5\" offset=\"10\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"<ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>"
+		"</AbsoluteTimeParameterType>"
+		"<RelativeTimeParameterType name=\"Span\"><Encoding>"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"</RelativeTimeParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"At\" parameterTypeRef=\"Stamp\"/>"
+		"<Parameter name=\"For\" parameterTypeRef=\"Span\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"At\"/>"
+		"<ParameterRefEntry parameterRef=\"For\"/></EntryList>"
+		"</SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	static const uint8_t data[4] = {0, 4, 0, 7};
+	static const char *const names[2] = {"At", "For"};
+	static const int64_t counts[2] = {4, 7};
+	static const double seconds[2] = {12.0, 7.0};
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node node, got;
+	xtce_dyn_slots slots;
+	xtce_dyn_slot slot[2];
+	xtce_dyn_datum d;
+	xtce_bytes_ref out;
+	bool has;
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, "all:tcsxtce-0", &m,
+					       NULL),
+		NULL, "times held as integers"))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &node, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	for (i = 0; i < 2; i++) {
+		ok(xtce_dyn_entry_slots(m, node, names[i], &slots, NULL, 0,
+					NULL),
+		   m, names[i]);
+		slot[i] = xtce_dyn_slots_get(slots, 0);
+	}
+	ok(xtce_dyn_unpack(m, node, data, sizeof data, scratch, &got), m,
+	   "unpacking the times");
+	ok(xtce_dyn_commit(store, scratch), m, "committing the times");
+	for (i = 0; i < 2; i++) {
+		ok(xtce_dyn_store_get_raw(m, store, slot[i], &d, &has), m,
+		   "a time's raw value");
+		check(has && d.kind == XTCE_DYN_KIND_INT && d.i == counts[i],
+		      "a time's raw value is the count the packet held");
+		ok(xtce_dyn_store_get(m, store, slot[i], &d, &has), m,
+		   "a time's value");
+		check(has && d.kind == XTCE_DYN_KIND_TIME
+			      && d.f == seconds[i],
+		      "a time's value is its seconds");
+	}
+	xtce_dyn_store_free(store);
+	store = NULL;
+	ok(xtce_dyn_store_new(m, &store), m, "another store");
+	for (i = 0; i < 2; i++) {
+		d = xtce_dyn_int_datum(counts[i]);
+		ok(xtce_dyn_store_set_raw(m, store, slot[i], &d), m,
+		   "a time's count set raw");
+	}
+	if (ok(xtce_dyn_pack(m, node, store, &out), m, "packing the counts"))
+		check(out.len == sizeof data
+			      && memcmp(out.ptr, data, sizeof data) == 0,
+		      "the counts set raw are packed as they are");
+	xtce_dyn_store_free(store);
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -1492,6 +1580,9 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 1 && f.first_len == sizeof clear
 		      && memcmp(f.first, clear, sizeof clear) == 0,
 		      "Veiled's bytes unveiled with the mask");
+		xtce_pk_sync_status none = {0};
+		check(!xtce_dyn_deframer_status(d, 0, &none),
+		      "a CustomStream has no synchronizer status");
 		xtce_dyn_deframer_free(d);
 	}
 	memset(&f, 0, sizeof f);
@@ -1501,6 +1592,14 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 3 && f.first_len == sizeof found
 		      && memcmp(f.first, found, sizeof found) == 0,
 		      "Unveiled's frames found once Turn inverts");
+		xtce_pk_sync_status st = {0};
+		check(xtce_dyn_deframer_status(d, 0, &st)
+		      && st.state == XTCE_PK_LOCK && st.inverted
+		      && st.entered[XTCE_PK_LOCK] == 1
+		      && st.entered[XTCE_PK_SEARCH] == 0,
+		      "Unveiled's synchronizer locked, inverted, once");
+		check(!xtce_dyn_deframer_status(d, 1, &st),
+		      "no synchronizer status past Unveiled's");
 		xtce_dyn_deframer_free(d);
 	}
 }
@@ -3316,6 +3415,53 @@ static int same_node(xtce_dyn_node a, xtce_dyn_node b)
 	return a.mission == b.mission && a.index == b.index;
 }
 
+/** Checks the durations commanding.xtce gives: a CheckWindow's times, a
+ * transmission constraint's timeOut and an alarm suspension's
+ * suspenseTime, each read into its parts and length.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_durations(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_duration d;
+
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_START,
+					    &d),
+		 m, "the accepted verifier's start")
+	      && !d.negative && d.seconds == 1 && d.nanoseconds == 0
+	      && d.fixed && d.fixed_seconds == 1 && d.fixed_nanoseconds == 0,
+	      "a window starting at 1 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the accepted verifier's stop")
+	      && d.fixed && d.fixed_seconds == 5,
+	      "a window stopping at 5 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the execution verifier's stop")
+	      && d.minutes == 1 && d.seconds == 0 && d.fixed
+	      && d.fixed_seconds == 60,
+	      "a window stopping at a minute");
+	check(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_START, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a start not given");
+	check(xtce_dyn_verifier_duration(m, cmd, 3, XTCE_DYN_CHECK_STOP, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a window of algorithms");
+	check(xtce_dyn_verifier_duration(m, cmd, 0, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "an end that isn't known");
+	check(ok(xtce_dyn_constraint_time_out(m, cmd, 0, &d), m,
+		 "the constraint's timeOut")
+	      && d.fixed && d.fixed_seconds == 3,
+	      "a timeOut of 3 s");
+	check(xtce_dyn_constraint_time_out(m, cmd, 1, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "a constraint with no timeOut");
+	check(ok(xtce_dyn_alarm_suspension_time(m, cmd, 0, &d), m,
+		 "the suspension's time")
+	      && d.fixed && d.fixed_seconds == 10,
+	      "alarms suspended for 10 s");
+	check(xtce_dyn_alarm_suspension_time(m, cmd, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_SUSPENSION, "past the last suspension");
+}
+
 /** Checks commanding.xtce's BlockMetaCommand Sat/Sub/Seq, which sends
  * Cmd, Ping by the name Sat/Sub's MetaCommandRef gives it, and Cmd again;
  * and that Ping is found by that name.
@@ -3422,6 +3568,7 @@ static void run_commanding(const char *dir)
 		check_interlock(m, cmd);
 		check_parameters_to_set(m, cmd);
 		check_suspensions(m, cmd);
+		check_durations(m, cmd);
 		check_blocks(m, cmd);
 	}
 	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,
@@ -3594,6 +3741,7 @@ int main(int argc, char **argv)
 	run_name_scope();
 	run_setting_named_as_argument();
 	run_range();
+	run_time_raw();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");

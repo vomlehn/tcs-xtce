@@ -41,6 +41,7 @@ from ._native import (
     write_binary_bits, write_rest, write_string)
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
+from ._native import SyncStatus
 from ._native import f_double as describe_float
 from ._native import packet_messages as _packet_messages
 from . import _native
@@ -70,7 +71,7 @@ def require_correctly_rounded() -> None:
                           "maturin's --features coremath-c")
 
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
-           "Packet", "PacketError", "PacketKind"]
+           "Packet", "PacketError", "PacketKind", "SyncStatus"]
 
 # The names imported from tcsxtce._native above are the rest of the module's
 # API: what generated code calls.
@@ -460,6 +461,17 @@ class FrameSync:
             The frames, each as bytes (its bits padded with zeros).
         """
         return self._sync.push(data, self.invert)
+
+    def status(self) -> SyncStatus:
+        """Gives where the synchronizer stands.
+
+        Returns:
+            Its state (``"Search"``, ``"Verify"``, ``"Lock"`` or
+            ``"Check"``), how far Verify or Check has got, whether AutoInvert
+            has inverted the stream, and how many times it has entered each
+            state (Search, Verify, Lock and Check, in that order).
+        """
+        return self._sync.status()
 
 
 class FlagSync:
