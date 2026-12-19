@@ -3922,11 +3922,12 @@ Error detection
    sequence container, whether a packet, a base container or an included
    one, or of a command container): every ``CRC``, ``Checksum``, ``XOR``
    and ``Parity`` whose ``parameterRef`` names the field that holds its
-   value. One without a ``parameterRef`` is refused as unsupported: no
-   XTCE document says which field then holds its value, so tcs-xtce could
-   neither make nor check it, and it would otherwise be skipped unnoticed
-   (tcs-xtce 0.8.1 and earlier ignored it). A document converted from
-   XTCE 1.1 or 1.2, which had no ``parameterRef``, needs one added. The
+   value. One without a ``parameterRef`` is refused as unsupported by
+   default, as no XTCE document says which field then holds its value
+   (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
+   leaves it out, with a warning. A document converted from XTCE 1.1 or
+   1.2, which had no ``parameterRef``, needs one added for the check to be
+   made. The
    field is not a field of the generated struct: encoding computes it once
    the packet is written, and decoding computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
@@ -5437,7 +5438,8 @@ Initial values
 
    An entry with a ``RepeatEntry`` whose parameter or argument has an
    ``initialValue`` is refused by default, as XTCE doesn't say what the
-   copies start with (`undefined 64`_); ``--resolve-open
+   copies start with (`undefined 64`_), as is a repeated
+   ``ContainerRefEntry`` whose container holds one; ``--resolve-open
    repeat-initial:each`` starts every copy with it (see
    `reading-undefined-64`_). One whose ``DimensionList`` gives part of
    the array is refused by default, as XTCE doesn't say which elements
@@ -5884,6 +5886,23 @@ Known limitations
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
   them with a calibrator read from the engineering value to the raw
   value. A calibrator that is its own inverse is read either way.
+* Some readings are read by the run-time codec but not yet held by the
+  generated code, and generating code for a mission that relies on one
+  is refused: ``--resolve-open boolean-value:string`` for any boolean
+  (`reading-ambiguous-22`_), and ``--resolve-open unlisted-enum:accept``
+  for a boolean held in more than one bit (`reading-undefined-13`_).
+  Each such refusal keeps its plain explanation and holds, as a stable
+  phrase that tools, such as a conformance suite marking a case
+  untestable in generated code, may match::
+
+      --resolve-open P:R isn't supported in generated code
+
+  where ``P:R`` is the issue's tag and the reading. A refusal of a
+  feature, rather than a reading, that only the run-time codec reads
+  would name the feature before ``isn't supported in generated code``;
+  there is none yet. The library's error gives the setting in its own
+  terms, such as ``Resolutions::parse(["P:R"]) isn't supported in
+  generated code``, and ``tcs-xtce`` gives the form above.
 
 
 XTCE extensions
@@ -7243,6 +7262,20 @@ Containers and streams
     even where encoding computes the count from the copies, each the
     repeated ``initialValue`` rather than its type's.
 
+    The same holds of a ``ContainerRefEntry`` with a ``RepeatEntry``
+    whose container's entries hold parameters or arguments with an
+    ``initialValue``, their own or their types'. By default the document
+    is refused, naming the container and the values each copy holds that
+    have one; it used to be read, and its copies started empty, so
+    encoding a packet or command whose program set none of a copy's
+    values failed with ``BadSize``. Under ``repeat-initial:each`` every
+    copy starts with those values' ``initialValue``\ s, and those with
+    none start unset, as do those an ``IncludeCondition`` makes optional
+    and those an assignment fixes; a value the program sets replaces the
+    one a copy starts with. A ``Count`` of 1 is no repetition: the one
+    copy starts with them under either reading. This applies alike in the
+    run-time codec and in the generated Rust, C and Python.
+
 66. .. _reading-undefined-66:
 
     **The** ``initialValue`` **of an entry that holds part of an array**
@@ -7428,6 +7461,32 @@ Containers and streams
     relies on the point, never the document, and refusing it there would
     refuse every ``IncludeCondition``. The default refuses the value when
     it comes.
+
+104. .. _reading-undefined-104:
+
+     **An error check that names no field for its value**
+     (`undefined 104`_). A container's ``CRC``, ``Checksum``, ``XOR`` or
+     ``Parity`` with no ``parameterRef`` says how a check is computed and
+     over which bits, but not which field holds its value. By default
+     tcs-xtce refuses the container as unsupported (``--resolve-open
+     check-location:reject``), naming the check, the container and the
+     issue, in telemetry packets, base and included containers, command
+     containers and a command's base containers alike. Under
+     ``check-location:ignore`` the packet is read and written without the
+     check: decoding verifies nothing and encoding computes nothing for
+     it, alike in the generated Rust, C and Python and in the run-time
+     codec, and tcs-xtce warns of each such check, naming it and its
+     container, when it reads the document; the generated code, which
+     can't warn, is the code of the container without the check. The
+     XTCE 1.3 schema's note on ``parameterRef``, that it is optional
+     because some implementations make and verify these fields by other
+     means than their XTCE definition, is the source of that reading.
+     tcs-xtce 0 left such a check out too, but with no warning, which
+     lost the check unnoticed; ``check-location:tcsxtce-0`` and
+     ``all:tcsxtce-0`` take ``ignore``, with the warning. Placing the
+     value by a guess, such as in the bits the check covers or the
+     container's last bits, isn't offered: no document gives a placement,
+     and a wrong one would make wrong packets without a word.
 
 Commands
 ~~~~~~~~
@@ -10129,6 +10188,7 @@ Alarms, algorithms and names
 .. _undefined 101: xtce-issues.html#undefined-101
 .. _undefined 102: xtce-issues.html#undefined-102
 .. _undefined 103: xtce-issues.html#undefined-103
+.. _undefined 104: xtce-issues.html#undefined-104
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -10996,6 +11056,19 @@ The issues, each with its resolutions, the default first:
        it, whose bits run or may run into the container is refused as
        unsupported (`undefined 74`_). It is the only resolution (see
        `reading-undefined-74`_ for why).
+   * - ``check-location``
+     - ``reject``
+     - A container's ``CRC``, ``Checksum``, ``XOR`` or ``Parity`` with no
+       ``parameterRef`` is refused as unsupported, as XTCE doesn't say
+       which field holds its value (`undefined 104`_).
+   * -
+     - ``ignore``
+     - The packet is read and written without the check, which is
+       neither computed nor verified, with a warning. Source: the XTCE 1.3
+       schema's note that ``parameterRef`` is optional because some
+       implementations don't use XTCE to make or verify such fields. It
+       was the default before 1.0, though tcs-xtce 0 gave no warning;
+       ``tcsxtce-0`` takes it, with the warning.
    * - ``check-size``
      - ``reject``
      - A CRC's or checksum's field larger or smaller than its value is
@@ -12049,12 +12122,14 @@ The issues, each with its resolutions, the default first:
    * - ``repeat-initial``
      - ``reject``
      - An entry with a ``RepeatEntry`` whose parameter or argument has an
-       ``initialValue`` is rejected, as XTCE doesn't say what the copies
-       start with (`undefined 64`_).
+       ``initialValue``, or a repeated ``ContainerRefEntry`` whose
+       container holds one, is rejected, as XTCE doesn't say what the
+       copies start with (`undefined 64`_).
    * -
      - ``each``
-     - Every copy starts with the ``initialValue``; where another value
-       gives the count, as many as ``initial-array-count`` says (see
+     - Every copy starts with the ``initialValue``, or a container's copy
+       with those of its values; where another value gives the count, as
+       many as ``initial-array-count`` says (see
        `reading-undefined-64`_).
    * - ``repeated-check``
      - ``reject``
