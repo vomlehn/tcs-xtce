@@ -27,23 +27,24 @@ use super::codec_plan::{
     WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
-    bytes_inputs, check_fields, check_fixed, check_unused, checks_hooks,
-    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
-    field_range, fixed_array, flt, has_inputs, header_lines, hex_items,
-    hook_doc, ident, inputs, inputs_type, int_bytes, int_enc, int_encoding,
-    int_role, int_width, inverter_inputs, invertible, items_hooks,
-    late_requires, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
-    num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
-    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, single, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
-    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
-    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
-    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    alarms_return, alarms_summary, algorithms_summary, binary_cap, bound_call,
+    bound_check, bytes_inputs, check_fields, check_fixed, check_unused,
+    checks_hooks, checks_range, checksum_mask, copy_struct, doc_header, empty,
+    eng_bounds, field_range, fixed_array, flt, has_inputs, header_lines,
+    hex_items, hook_doc, ident, inputs, inputs_type, int_bytes, int_enc,
+    int_encoding, int_role, int_width, inverter_inputs, invertible,
+    items_hooks, late_requires, lit_f64, lit_int, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
+    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, single, site_alarm_summary, site_level_summary, site_state,
+    size_args, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
+    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -5132,8 +5133,11 @@ impl<'m> RustEmitter<'m> {
             "Emptied, then given the alarms: room for at least `ALARMS`, \
              which compiling checks.",
         );
-        let summary =
-            format!("{} {ALARMS_RETURN}", alarms_summary(Lang::Rust, &n.key));
+        let summary = format!(
+            "{} {}",
+            alarms_summary(Lang::Rust, &n.key),
+            alarms_return(self.cx.m)
+        );
         self.doc(
             1,
             Doc {
@@ -5246,7 +5250,7 @@ impl<'m> RustEmitter<'m> {
                 1,
             );
         }
-        let valid = validity_of(n, &a.local);
+        let valid = validity_of(n, a);
         if let Some(v) = valid {
             self.line(
                 &format!("let valid = self.valid_{v}() != Some(false);"),

@@ -25,19 +25,19 @@ use super::codec_plan::{
     WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    self, alarms_summary, algorithms_summary, bound_call, bound_check,
-    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
-    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
-    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
-    outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refuses_excluded, refuses_overflow,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
-    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    self, alarms_return, alarms_summary, algorithms_summary, bound_call,
+    bound_check, check_fields, check_fixed, check_unused, checks_hooks,
+    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
+    field_range, fixed_array, flt, header_lines, hook_doc, ident, inputs,
+    int_role, invertible, items_hooks, late_requires, le, lit_f64, lit_repr,
+    lit_truth, lsb_bytes, mark, mask_hex, member_sources, monitor_summary,
+    notes, num_str, outward, patched_at, pattern_name, pick_words, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
+    unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
     MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
@@ -3732,7 +3732,8 @@ impl<'m> PythonEmitter<'m> {
         let returns = format!(
             "(name, alarm level) for each value with an alarm, the name \
              with its indices, such as ``grid[2][5]``, and the level None \
-             when the value is absent.  {ALARMS_RETURN}"
+             when the value is absent.  {}",
+            alarms_return(cx.m)
         );
         self.line("def alarms(self) -> list:", 1);
         self.doc(
@@ -3834,7 +3835,7 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
-        let valid = match validity_of(n, &a.local) {
+        let valid = match validity_of(n, a) {
             Some(v) => format!("self._valid_{v}() is not False"),
             None => "True".into(),
         };

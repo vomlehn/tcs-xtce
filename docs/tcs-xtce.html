@@ -3713,7 +3713,12 @@ runs from the engineering value to the raw value, so encoding
 evaluates it, whatever its kind, and decoding inverts it, which works
 for the calibrators above and fails with <tt class="docutils literal">NotInvertible</tt> for others.
 The assigned demo's <tt class="docutils literal">SetScaled</tt> is read so.</p>
-<p>A spline of order above 1, or whose points' orders differ, is refused
+<p>A spline whose points aren't given in increasing order of raw value
+is refused by default, as XTCE doesn't say how it is read
+(<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-point-order:sort</span></tt>
+sorts its points, and <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> reads two at one raw
+value as a step. A spline of order above 1, or whose points' orders
+differ, is refused
 by default, as XTCE doesn't say how such a curve is drawn
 (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:per-segment</span></tt>, a
 spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
@@ -5016,12 +5021,17 @@ packet uses it all the same too: an algorithm with an invalid input
 is computed, and an alarm context or another validity condition that
 reads an invalid value compares it as usual (a field's validity
 doesn't depend on the validity of the values its condition reads).</p>
-<p>A field whose condition doesn't hold has no alarm level, in
-<tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt> alike, and the monitor neither counts
-nor records that sample: it doesn't raise or clear an alarm that
-needs <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> samples in a row, and a
-change range looks back past it. When the condition can't be told,
-for an absent value it reads, the alarm is evaluated as usual.</p>
+<p>What a condition that doesn't hold does to the field's alarm XTCE
+doesn't say (<a class="reference internal" href="#reading-undefined-119">reading-undefined-119</a>): by default a condition on a
+parameter with an alarm is refused as unsupported. Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-effect:no-alarm</span></tt> a field whose condition
+doesn't hold has no alarm level, in <tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt>
+alike, and the monitor neither counts nor records that sample: it
+doesn't raise or clear an alarm that needs <tt class="docutils literal">minViolations</tt> or
+<tt class="docutils literal">minConformance</tt> samples in a row, and a change range looks back
+past it; under <tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> its alarm is evaluated
+and counted as usual. When the condition can't be told, for an absent
+value it reads, the alarm is evaluated as usual.</p>
 <p>The demo's <tt class="docutils literal">AlTemp</tt> is valid only when <tt class="docutils literal">AlOpt</tt>, which may be
 absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> isn't 0; the
 test tools print <tt class="docutils literal">... | validity: al_temp=invalid</tt> after the alarms.</p>
@@ -6839,6 +6849,31 @@ the terminator relies on the point, which the default refuses when it
 comes.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="118">
+<li><p id="reading-undefined-118"><strong>Spline points out of raw order, or two at one raw value</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a>). By default tcs-xtce refuses as unsupported a
+<tt class="docutils literal">SplineCalibrator</tt> whose points aren't in increasing order of raw
+value as the document gives them, naming the calibrator and the two
+points where the order breaks (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:reject</span></tt>). Under <tt class="docutils literal"><span class="pre">spline-point-order:sort</span></tt>,
+tcs-xtce 0's reading, the points are sorted by raw value, each
+point's own <tt class="docutils literal">order</tt> moving with it, and two points at one raw
+value are refused as unsupported, naming <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt>;
+<tt class="docutils literal"><span class="pre">spline-point-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+Under <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> the points are sorted so, and of
+two at one raw value, the later in the document applies from that
+raw value on: points (0, 0), (10, 5), (10, 20) and (20, 30) of order
+1 give raw 9 the value 4.5 and raw 10 the value 20. Such a spline
+can't be inverted, so encoding a value through it fails with
+<tt class="docutils literal">NotInvertible</tt>. <tt class="docutils literal">step</tt> reads such a step only in a spline whose
+segments are all of order 0 or all of order 1, and not at an end of
+the points where a raw value outside them has a value
+(<tt class="docutils literal">extrapolate</tt>, or <tt class="docutils literal"><span class="pre">spline-outside:clamp</span></tt>), as nothing says
+which of the two points that end is; those are refused as
+unsupported. Both readings are tcs-xtce's own, applied alike in the
+generated Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
@@ -8183,6 +8218,25 @@ inputs by name, so a name must tell them apart, and no reading of
 two inputs of one name is reasonable. Give one of them an
 <tt class="docutils literal">inputName</tt> of its own, or a <tt class="docutils literal">Constant</tt> another
 <tt class="docutils literal">constantName</tt>.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="119">
+<li><p id="reading-undefined-119"><strong>What a false</strong> <tt class="docutils literal">ValidityCondition</tt> <strong>does</strong> (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).
+By default tcs-xtce refuses as unsupported a <tt class="docutils literal">ValidityCondition</tt>
+on a parameter that has an alarm, naming the parameter
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-effect:reject</span></tt>); with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, as one a
+packet can't evaluate is (see Validity conditions under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Under <tt class="docutils literal"><span class="pre">validity-effect:no-alarm</span></tt>, tcs-xtce 0's
+reading, a value whose condition doesn't hold has no alarm level,
+and the alarm monitor neither counts nor records that sample;
+<tt class="docutils literal"><span class="pre">validity-effect:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+Under <tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> the value is only reported
+invalid by <tt class="docutils literal">validity()</tt>, and its alarm is evaluated and counted as
+any other. Under both, an algorithm or a condition that reads the
+value uses it as usual; a reading that withholds it from them is
+planned. Both readings are tcs-xtce's own, applied alike in the
+generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
 </div>
@@ -12364,6 +12418,26 @@ Source: tcs-xtce's own.</td>
 <td>Such a raw value takes the calibrated value of the nearer end
 point. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A spline calibrator whose points aren't in increasing order of raw
+value, as the document gives them, is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">sort</tt></td>
+<td>The points are sorted by raw value, each point's <tt class="docutils literal">order</tt> moving
+with it; two at one raw value are refused as unsupported. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's
+own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">step</tt></td>
+<td>The points are sorted so, and of two at one raw value the later in
+the document applies from that value on, in a spline of order 0 or
+1 throughout, not at an end where a value outside the points is
+given. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An array type with a dimension whose <tt class="docutils literal">StartingIndex</tt> isn't a
@@ -12737,6 +12811,23 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td><tt class="docutils literal">prepend</tt></td>
 <td>Its ranges come before its base type's, and a value in any of them
 is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">validity-effect</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ValidityCondition</tt> on a parameter that has an alarm is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">mark-only</span></tt></td>
+<td>A value whose condition doesn't hold is reported invalid, and
+nothing else changes: its alarm is evaluated and counted. Source:
+the schema, which says only that the parameter isn't valid.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-alarm</span></tt></td>
+<td>Such a value also has no alarm level, and the alarm monitor
+neither counts nor records it. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

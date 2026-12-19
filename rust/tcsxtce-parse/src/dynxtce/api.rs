@@ -3266,7 +3266,8 @@ impl Mission {
     /// Each field, member and element with an alarm gives one: a value in
     /// no array always one, an array's elements one each for those
     /// decoded, and none when the array is absent. A value whose
-    /// parameter's ValidityCondition doesn't hold has no level.
+    /// parameter's ValidityCondition doesn't hold has no level, except
+    /// under `--resolve-open validity-effect:mark-only`.
     ///
     /// # Arguments
     ///
@@ -3307,8 +3308,9 @@ impl Mission {
     /// a scratch, as [`Mission::alarms`] does but counting the earlier
     /// samples an alarm monitor keeps, and recording this one there: each
     /// member and element has its own. A sample whose ValidityCondition
-    /// doesn't hold is neither counted nor recorded, nor is an element
-    /// not decoded.
+    /// doesn't hold is neither counted nor recorded, except under
+    /// `--resolve-open validity-effect:mark-only`, nor is an element not
+    /// decoded.
     ///
     /// # Arguments
     ///
