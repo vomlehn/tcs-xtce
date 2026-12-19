@@ -4,8 +4,8 @@
 
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{
-    AlgorithmInput, Condition, Mission, NodeId, Operand, Options, ParamRef,
-    Percent, Postfix, SetValue, Window,
+    AlgorithmInput, Condition, Duration, Mission, NodeId, Operand, Options,
+    ParamRef, Percent, Postfix, SetValue, Window,
 };
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::Spelling;
@@ -268,13 +268,27 @@ fn each_kind_of_verifier_is_reported_as_data() {
     );
     assert!(v.iter().all(|v| v.by == "/Sat/Sub/Cmd"));
     assert_eq!(v[0].condition, Condition::Container("/Sat/Ack".into()));
+    let Window::Times {
+        start,
+        stop,
+        relative_to,
+    } = &v[0].window
+    else {
+        panic!("{:?}", v[0].window);
+    };
     assert_eq!(
-        v[0].window,
-        Window::Times {
-            start: Some("PT1S".into()),
-            stop: "PT5S".into(),
-            relative_to: "timeLastVerifierPassed".into(),
-        }
+        (
+            start.as_ref().and_then(Duration::fixed_nanoseconds),
+            stop.fixed_nanoseconds(),
+            stop.text.as_str(),
+            relative_to.as_str()
+        ),
+        (
+            Some(1_000_000_000),
+            Some(5_000_000_000),
+            "PT5S",
+            "timeLastVerifierPassed"
+        )
     );
     assert_eq!(
         v[1].condition,
@@ -888,7 +902,11 @@ fn the_bridges_fixture_reads_as_they_expect() {
     let c = m.constraints(cmd);
     assert_eq!(c.len(), 2);
     assert_eq!(
-        (c[0].by.as_str(), c[0].time_out.as_deref(), c[0].suspendable),
+        (
+            c[0].by.as_str(),
+            c[0].time_out.as_ref().map(|d| d.text.as_str()),
+            c[0].suspendable
+        ),
         ("/Sat/Sub/Cmd", Some("PT3S"), true)
     );
     assert_eq!(c[0].arguments, [("Op".to_string(), "7".to_string())]);
@@ -897,7 +915,11 @@ fn the_bridges_fixture_reads_as_they_expect() {
     };
     assert_eq!(both.len(), 2);
     assert_eq!(
-        (c[1].by.as_str(), c[1].time_out.as_deref(), c[1].suspendable),
+        (
+            c[1].by.as_str(),
+            c[1].time_out.as_ref().map(|d| d.text.as_str()),
+            c[1].suspendable
+        ),
         ("/Sat/Base", None, false)
     );
     let il = m.interlock(cmd).unwrap();
@@ -933,7 +955,13 @@ fn the_bridges_fixture_reads_as_they_expect() {
     let got: Vec<_> = m
         .alarm_suspensions(cmd)
         .iter()
-        .map(|a| (a.parameter.clone(), a.time.as_str(), a.trigger_on.as_str()))
+        .map(|a| {
+            (
+                a.parameter.clone(),
+                a.time.text.as_str(),
+                a.trigger_on.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         got,
@@ -1020,7 +1048,7 @@ fn transmission_constraints_are_listed_its_own_first() {
         .map(|k| {
             (
                 k.by.as_str(),
-                k.time_out.as_deref(),
+                k.time_out.as_ref().map(|d| d.text.as_str()),
                 k.suspendable,
                 k.arguments.clone(),
             )
@@ -1169,7 +1197,13 @@ fn alarm_suspensions_replace_the_bases_for_a_parameter() {
     let got: Vec<_> = m
         .alarm_suspensions(c)
         .iter()
-        .map(|a| (a.parameter.clone(), a.time.as_str(), a.trigger_on.as_str()))
+        .map(|a| {
+            (
+                a.parameter.clone(),
+                a.time.text.as_str(),
+                a.trigger_on.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         got,
@@ -1305,4 +1339,122 @@ fn verifier_algorithm_inputs_have_names_of_their_own() {
         assert!(e.contains("Give one of them a name of its own"), "{e}");
         read(&doc("", &build(named)), &[]).unwrap();
     }
+}
+
+/// Reads a document whose `Cmd` gives a verifier's CheckWindow, a
+/// transmission constraint's timeOut and an alarm suspension's
+/// suspenseTime, each as given.
+///
+/// # Arguments
+///
+/// * `start`    - The CheckWindow's timeToStartChecking.
+/// * `stop`     - Its timeToStopChecking.
+/// * `time_out` - The constraint's timeOut.
+/// * `suspend`  - The suspension's suspenseTime.
+///
+/// # Returns
+///
+/// The CheckWindow's start and stop, the timeOut and the suspenseTime.
+///
+/// # Errors
+///
+/// The error's text, if the document is refused.
+fn durations(
+    start: &str,
+    stop: &str,
+    time_out: &str,
+    suspend: &str,
+) -> Result<[Duration; 4], String> {
+    let cmd = format!(
+        r#"<TransmissionConstraintList>
+          <TransmissionConstraint timeOut="{time_out}">
+            <Comparison parameterRef="/Sat/On" value="true"/>
+          </TransmissionConstraint></TransmissionConstraintList>
+        <VerifierSet><AcceptedVerifier>
+          <Comparison parameterRef="/Sat/T" value="1"/>
+          <CheckWindow timeToStartChecking="{start}"
+              timeToStopChecking="{stop}"/>
+        </AcceptedVerifier></VerifierSet>
+        <ParametersToSuspendAlarmsOnSet>
+          <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+              suspenseTime="{suspend}"/>
+        </ParametersToSuspendAlarmsOnSet>"#
+    );
+    let (m, c) = read(&doc("", &cmd), &[])?;
+    let Window::Times { start, stop, .. } = &m.verifiers(c)[0].window else {
+        panic!("not a CheckWindow");
+    };
+    Ok([
+        start.clone().unwrap(),
+        stop.clone(),
+        m.constraints(c)[0].time_out.clone().unwrap(),
+        m.alarm_suspensions(c)[0].time.clone(),
+    ])
+}
+
+/// A CheckWindow's times, a timeOut and a suspenseTime are read into
+/// their parts, exactly, and give their length where it is fixed.
+#[test]
+fn durations_are_read() {
+    let [start, stop, time_out, suspend] =
+        durations("PT1.5S", "-PT2H3M4.000000005S", "P1Y2M3DT4S", "PT10S")
+            .unwrap();
+    assert_eq!(start.fixed_nanoseconds(), Some(1_500_000_000));
+    assert_eq!(
+        (stop.negative, stop.hours, stop.minutes, stop.seconds),
+        (true, 2, 3, 4)
+    );
+    assert_eq!(stop.nanoseconds, 5);
+    assert_eq!(
+        stop.fixed_nanoseconds(),
+        Some(-((2 * 3600 + 3 * 60 + 4) * 1_000_000_000 + 5))
+    );
+    assert_eq!(
+        (
+            time_out.years,
+            time_out.months,
+            time_out.days,
+            time_out.seconds
+        ),
+        (1, 2, 3, 4)
+    );
+    // Years, months and days have no fixed length (incomplete 4).
+    assert_eq!(time_out.fixed_nanoseconds(), None);
+    assert_eq!(time_out.text, "P1Y2M3DT4S");
+    assert_eq!(suspend.fixed_nanoseconds(), Some(10_000_000_000));
+    // Zeros past the ninth decimal place lose nothing.
+    let [start, ..] =
+        durations("PT0.1000000000S", "PT1S", "PT1S", "PT1S").unwrap();
+    assert_eq!(start.nanoseconds, 100_000_000);
+}
+
+/// A duration not in xs:duration's form is refused, naming the attribute
+/// that gives it: a timeOut and a suspenseTime were once called a
+/// CheckWindow time.
+#[test]
+fn durations_not_in_form_are_refused() {
+    for (args, attr) in [
+        (["1S", "PT1S", "PT1S", "PT1S"], "timeToStartChecking"),
+        (["PT1S", "PT", "PT1S", "PT1S"], "timeToStopChecking"),
+        (["PT1S", "PT1S", "PT1H2D", "PT1S"], "timeOut"),
+        (["PT1S", "PT1S", "PT1S", "P1S"], "suspenseTime"),
+    ] {
+        let e = durations(args[0], args[1], args[2], args[3]).unwrap_err();
+        assert!(e.contains(&format!("{attr} ")), "{e}");
+        assert!(e.contains("is not an xs:duration"), "{e}");
+        assert!(!e.contains("CheckWindow time"), "{e}");
+    }
+}
+
+/// A duration beyond what tcs-xtce counts is refused, not rounded.
+#[test]
+fn durations_beyond_limits_are_refused() {
+    let e = durations("PT0.0000000001S", "PT1S", "PT1S", "PT1S").unwrap_err();
+    assert!(e.contains("more than nine decimal places"), "{e}");
+    let e = durations("PT1S", "P18446744073709551616D", "PT1S", "PT1S")
+        .unwrap_err();
+    assert!(e.contains("18446744073709551616 days"), "{e}");
+    let e =
+        durations("PT1S", "PT1S", "PT2562047788015216H", "PT1S").unwrap_err();
+    assert!(e.contains("below 2^63 seconds"), "{e}");
 }

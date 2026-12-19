@@ -1376,6 +1376,20 @@ def value(v: str) -> dict:
     return {"kind": "value", "value": v}
 
 
+def seconds(n: int) -> dict:
+    """Builds a duration of whole seconds, as the codec gives one.
+
+    Args:
+        n: The seconds.
+
+    Returns:
+        The duration's dict.
+    """
+    return {"negative": False, "years": 0, "months": 0, "days": 0, "hours": 0,
+            "minutes": 0, "seconds": n, "nanoseconds": 0,
+            "fixed_nanoseconds": n * 10**9}
+
+
 class CommandingTest(unittest.TestCase):
     """A meta-command's verifiers, significances, transmission constraints,
     Interlock, parameters to set and alarm suspensions, as data, from
@@ -1397,11 +1411,17 @@ class CommandingTest(unittest.TestCase):
                          {"kind": "container", "name": "/Sat/Ack"})
         self.assertEqual(v[0]["window"],
                          {"kind": "times", "start": "PT1S", "stop": "PT5S",
-                          "relative_to": "timeLastVerifierPassed"})
+                          "relative_to": "timeLastVerifierPassed",
+                          "start_duration": seconds(1),
+                          "stop_duration": seconds(5)})
         self.assertEqual(v[1]["condition"],
                          {"kind": "change", "parameter": param("F"),
                           "delta": 2.5})
         self.assertEqual(v[1]["window"]["start"], None)
+        self.assertEqual(v[1]["window"]["start_duration"], None)
+        self.assertEqual(v[1]["window"]["stop_duration"],
+                         dict(seconds(0), minutes=1,
+                              fixed_nanoseconds=60 * 10**9))
         self.assertEqual(v[1]["percent"],
                          {"kind": "parameter", "parameter": param("T"),
                           "slope": 0.5, "intercept": 0.0})
@@ -1472,10 +1492,11 @@ class CommandingTest(unittest.TestCase):
                   "conditions": [compare(param("Mode"), "==", value("On")),
                                  compare(param("T"), "<", value("2"))]},
               "arguments": [("Op", "7")], "time_out": "PT3S",
-              "suspendable": True},
+              "suspendable": True, "time_out_duration": seconds(3)},
              {"by": "/Sat/Base",
               "condition": compare(param("On"), "==", value("true")),
-              "arguments": [], "time_out": None, "suspendable": False}])
+              "arguments": [], "time_out": None, "suspendable": False,
+              "time_out_duration": None}])
 
     def test_the_interlock(self):
         self.assertEqual(self.m.interlock(self.cmd),
@@ -1503,11 +1524,12 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(len(s), 2)
 
     def test_alarm_suspensions(self):
-        self.assertEqual(self.m.alarm_suspensions(self.cmd),
-                         [{"by": "/Sat/Sub/Cmd", "parameter": param("T"),
-                           "time": "PT10S", "trigger_on": "complete"},
-                          {"by": "/Sat/Sub/Cmd", "parameter": param("F"),
-                           "time": "PT1S", "trigger_on": "release"}])
+        self.assertEqual(
+            self.m.alarm_suspensions(self.cmd),
+            [{"by": "/Sat/Sub/Cmd", "parameter": param("T"), "time": "PT10S",
+              "trigger_on": "complete", "time_duration": seconds(10)},
+             {"by": "/Sat/Sub/Cmd", "parameter": param("F"), "time": "PT1S",
+              "trigger_on": "release", "time_duration": seconds(1)}])
 
     def test_a_meta_command_by_the_name_a_reference_gives(self):
         self.assertEqual(self.m.meta_command(self.m.top, "/Sat/Sub/Ping"),

@@ -33,19 +33,20 @@
 
 use safer_ffi::prelude::*;
 use tcsxtce_parse::dynxtce::{
-    AlarmSuspension, AlgorithmInput, Condition, Constraint, Interlock, Mission,
-    NodeId, Operand, ParamRef, ParameterToSet, Percent, Postfix, SetValue,
-    Significance, Verifier, Window,
+    AlarmSuspension, AlgorithmInput, Condition, Constraint, Duration,
+    Interlock, Mission, NodeId, Operand, ParamRef, ParameterToSet, Percent,
+    Postfix, SetValue, Significance, Verifier, Window,
 };
 
 use super::{
     fail, node, place, tell_bytes, xtce_dyn_mission, xtce_dyn_node,
     xtce_dyn_result, Told, FOREIGN, OK, XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
     XTCE_DYN_ERROR_NO_CONDITION, XTCE_DYN_ERROR_NO_CONSTRAINT,
-    XTCE_DYN_ERROR_NO_INTERLOCK, XTCE_DYN_ERROR_NO_PARAMETER_TO_SET,
-    XTCE_DYN_ERROR_NO_POSTFIX, XTCE_DYN_ERROR_NO_RESTRICTION,
-    XTCE_DYN_ERROR_NO_SIGNIFICANCE, XTCE_DYN_ERROR_NO_SUSPENSION,
-    XTCE_DYN_ERROR_NO_TEXT, XTCE_DYN_ERROR_NO_VERIFIER, XTCE_DYN_ERROR_UNKNOWN,
+    XTCE_DYN_ERROR_NO_DURATION, XTCE_DYN_ERROR_NO_INTERLOCK,
+    XTCE_DYN_ERROR_NO_PARAMETER_TO_SET, XTCE_DYN_ERROR_NO_POSTFIX,
+    XTCE_DYN_ERROR_NO_RESTRICTION, XTCE_DYN_ERROR_NO_SIGNIFICANCE,
+    XTCE_DYN_ERROR_NO_SUSPENSION, XTCE_DYN_ERROR_NO_TEXT,
+    XTCE_DYN_ERROR_NO_VERIFIER, XTCE_DYN_ERROR_UNKNOWN,
     XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_STATUS_INTERNAL,
 };
 
@@ -92,13 +93,16 @@ pub const XTCE_DYN_WINDOW_TIMES: xtce_dyn_window = 0;
 /// and stops, their names and their inputs.
 pub const XTCE_DYN_WINDOW_ALGORITHMS: xtce_dyn_window = 1;
 
-/// Which of a CheckWindowAlgorithms' algorithms: one of the
-/// `XTCE_DYN_CHECK_` constants, in the schema's order of its elements.
+/// Which end of a verifier's window: one of the `XTCE_DYN_CHECK_`
+/// constants, in the schema's order of CheckWindowAlgorithms' elements,
+/// which CheckWindow's attributes follow too.
 pub type xtce_dyn_check = i32;
 
-/// StartCheck, which gives when checking starts.
+/// StartCheck, which gives when checking starts, or a CheckWindow's
+/// timeToStartChecking.
 pub const XTCE_DYN_CHECK_START: xtce_dyn_check = 0;
-/// StopTime, which gives when it stops.
+/// StopTime, which gives when it stops, or a CheckWindow's
+/// timeToStopChecking.
 pub const XTCE_DYN_CHECK_STOP: xtce_dyn_check = 1;
 
 /// What an input of a custom algorithm is, as its InputSet gives it: one
@@ -555,6 +559,76 @@ pub struct xtce_dyn_suspension_info {
     pub trigger_on: xtce_dyn_verification,
 }
 
+/// A length of time an XTCE document gives as an xs:duration: a
+/// CheckWindow's times, a transmission constraint's timeOut or an alarm
+/// suspension's suspenseTime, read into its parts exactly. Its text, as
+/// written, is the owner's text: `XTCE_DYN_TEXT_START`, `_STOP`,
+/// `_TIME_OUT` or `_TIME`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct xtce_dyn_duration {
+    /// Whether it is negative: written with a leading `-`.
+    pub negative: bool,
+    /// Its years, 0 when not given.
+    pub years: u64,
+    /// Its months, 0 when not given.
+    pub months: u64,
+    /// Its days, 0 when not given.
+    pub days: u64,
+    /// Its hours, 0 when not given.
+    pub hours: u64,
+    /// Its minutes, 0 when not given.
+    pub minutes: u64,
+    /// Its whole seconds, 0 when not given.
+    pub seconds: u64,
+    /// The fraction of its seconds, in nanoseconds, below 1,000,000,000.
+    pub nanoseconds: u32,
+    /// Whether its length is fixed: it has no years, months or days,
+    /// whose length XTCE leaves to the system (incomplete 4).
+    pub fixed: bool,
+    /// Its length's whole seconds, where `fixed`; 0 otherwise. Negative
+    /// for a negative duration.
+    pub fixed_seconds: i64,
+    /// Its length's nanoseconds past those, where `fixed`, with the sign
+    /// of `fixed_seconds`, as protobuf's Duration has them; 0 otherwise.
+    pub fixed_nanoseconds: i32,
+}
+
+/// Gives a duration's numbers.
+///
+/// # Arguments
+///
+/// * `d` - The duration.
+///
+/// # Returns
+///
+/// Its numbers.
+fn c_duration(d: &Duration) -> xtce_dyn_duration {
+    let fixed = d.fixed_nanoseconds();
+    let ns = fixed.unwrap_or(0);
+    xtce_dyn_duration {
+        negative: d.negative,
+        years: d.years,
+        months: d.months,
+        days: d.days,
+        hours: d.hours,
+        minutes: d.minutes,
+        seconds: d.seconds,
+        nanoseconds: d.nanoseconds,
+        fixed: fixed.is_some(),
+        // Reading the duration kept it below 2^63 seconds.
+        fixed_seconds: i64::try_from(ns / 1_000_000_000)
+            .expect("below 2^63 seconds"),
+        fixed_nanoseconds: i32::try_from(ns % 1_000_000_000)
+            .expect("below a second"),
+    }
+}
+
+/// A duration that what was asked about doesn't have.
+const NO_DURATION: xtce_dyn_result =
+    fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_DURATION);
+
 /// The numbers of no parameter, for a field that names none.
 const NO_PARAM: xtce_dyn_param_ref = xtce_dyn_param_ref {
     instance: 0,
@@ -981,9 +1055,10 @@ fn verifier_text(
     which: xtce_dyn_text,
 ) -> Result<&str, xtce_dyn_result> {
     let (start, stop) = match &v.window {
-        Window::Times { start, stop, .. } => {
-            (start.as_deref().unwrap_or(""), stop.as_str())
-        }
+        Window::Times { start, stop, .. } => (
+            start.as_ref().map_or("", |d| d.text.as_str()),
+            stop.text.as_str(),
+        ),
         Window::Algorithms { start, stop, .. } => {
             (start.as_str(), stop.as_str())
         }
@@ -2120,7 +2195,9 @@ fn constraint_text(
 ) -> Result<&str, xtce_dyn_result> {
     Ok(match which {
         XTCE_DYN_TEXT_BY => &c.by,
-        XTCE_DYN_TEXT_TIME_OUT => c.time_out.as_deref().unwrap_or(""),
+        XTCE_DYN_TEXT_TIME_OUT => {
+            c.time_out.as_ref().map_or("", |d| d.text.as_str())
+        }
         _ => return Err(NO_TEXT),
     })
 }
@@ -2257,7 +2334,7 @@ fn suspension_text(
         XTCE_DYN_TEXT_BY => &a.by,
         XTCE_DYN_TEXT_PARAMETER => &a.parameter.parameter,
         XTCE_DYN_TEXT_PATH => &a.parameter.path,
-        XTCE_DYN_TEXT_TIME => &a.time,
+        XTCE_DYN_TEXT_TIME => &a.time.text,
         _ => return Err(NO_TEXT),
     })
 }
@@ -2874,4 +2951,95 @@ pub fn xtce_dyn_alarm_suspension_text(
         buf,
         len,
     )
+}
+
+/// Gives the numbers of one end of the CheckWindow of one of a
+/// meta-command's verifiers: when checking starts or stops.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The verifier's place.
+/// * `check` - Which end: `XTCE_DYN_CHECK_START` or `_STOP`.
+/// * `out`   - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_VERIFIER`, or `XTCE_DYN_ERROR_NO_DURATION` for a
+/// window given by algorithms, a start not given, or a `check` that
+/// isn't known.
+#[ffi_export]
+pub fn xtce_dyn_verifier_duration(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    check: xtce_dyn_check,
+    out: Option<&mut xtce_dyn_duration>,
+) -> xtce_dyn_result {
+    answer(verifier_at(m, h, i).and_then(|v| {
+        let d = match (&v.window, check) {
+            (Window::Times { start, .. }, XTCE_DYN_CHECK_START) => {
+                start.as_ref()
+            }
+            (Window::Times { stop, .. }, XTCE_DYN_CHECK_STOP) => Some(stop),
+            _ => None,
+        };
+        d.map(|d| give(out, c_duration(d))).ok_or(NO_DURATION)
+    }))
+}
+
+/// Gives the numbers of the timeOut of one of a meta-command's
+/// transmission constraints.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The constraint's place.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT`, or `XTCE_DYN_ERROR_NO_DURATION` for a
+/// constraint with no timeOut.
+#[ffi_export]
+pub fn xtce_dyn_constraint_time_out(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    out: Option<&mut xtce_dyn_duration>,
+) -> xtce_dyn_result {
+    answer(constraint_at(m, h, i).and_then(|c| {
+        c.time_out
+            .as_ref()
+            .map(|d| give(out, c_duration(d)))
+            .ok_or(NO_DURATION)
+    }))
+}
+
+/// Gives the numbers of the suspenseTime of one of a meta-command's
+/// alarm suspensions.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The suspension's place.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` or
+/// `XTCE_DYN_ERROR_NO_SUSPENSION`.
+#[ffi_export]
+pub fn xtce_dyn_alarm_suspension_time(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    out: Option<&mut xtce_dyn_duration>,
+) -> xtce_dyn_result {
+    answer(suspension_at(m, h, i).map(|a| give(out, c_duration(&a.time))))
 }
