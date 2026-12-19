@@ -4837,7 +4837,7 @@ for a span above 1 as <tt class="docutils literal"><span class="pre">--resolve-o
 default) per second between the two samples' times, and with
 <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> as a percentage of the earlier
 or the later sample, as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent</span></tt> says (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>); a
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent</span></tt> says (<a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous 28</a>); a
 percentage of a sample of 0 fails the monitor with
 <tt class="docutils literal">PercentOfZero</tt>. Until there is such a sample, the value's level is
 as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-9">incomplete 9</a>): the
@@ -8462,9 +8462,9 @@ names. <tt class="docutils literal"><span class="pre">--resolve-open</span> <spa
 alone, as the external algorithms are for other ground systems.</p>
 </li>
 </ol>
-<ol class="arabic" start="26">
-<li><p id="reading-ambiguous-26"><strong>Which sample a change alarm's percentage is of</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous
-26</a>). By default tcs-xtce refuses, as unsupported, a
+<ol class="arabic" start="28">
+<li><p id="reading-ambiguous-28"><strong>Which sample a change alarm's percentage is of</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous
+28</a>). By default tcs-xtce refuses, as unsupported, a
 <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>, naming
 it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent:reject</span></tt>), as the readings give
 different changes whenever two samples differ. <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -10360,7 +10360,7 @@ calibrator computes it. It was the default before 1.0;
 <tr><td><tt class="docutils literal"><span class="pre">change-percent</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>).</td>
+refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous 28</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">of-earlier</span></tt></td>

@@ -113,7 +113,7 @@ pub enum PacketError {
     },
     /// An alarm monitor can't judge `field`'s ChangeAlarmRanges, whose
     /// change is a percentage, as a sample it takes the percentage with
-    /// is 0 (ambiguous 26).
+    /// is 0 (ambiguous 28).
     PercentOfZero { field: &'static str },
 }
 

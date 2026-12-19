@@ -725,10 +725,10 @@ number leads to the issue itself.
      - What a float type's ``sizeInBits`` means
      - Types and encodings
      - `reading <tcs-xtce.html#reading-ambiguous-25>`__
-   * - `26 <ambiguous 26_>`__
+   * - `28 <ambiguous 28_>`__
      - Which sample a change alarm's percentage is of
      - Alarms, algorithms and names
-     - `reading <tcs-xtce.html#reading-ambiguous-26>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-28>`__
    * - `27 <ambiguous 27_>`__
      - Whether a ``BlockMetaCommand`` is one packet or one per step
      - Commands
@@ -6476,9 +6476,9 @@ Locations:
 tcs-xtce's reading: `ambiguous 17 in the manual
 <tcs-xtce.html#reading-ambiguous-17>`__.
 
-.. _ambiguous 26:
+.. _ambiguous 28:
 
-Ambiguous 26: Which sample a change alarm's percentage is of
+Ambiguous 28: Which sample a change alarm's percentage is of
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` judges
@@ -6509,8 +6509,8 @@ Locations:
   is a percentage without saying of what.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 26 in the manual
-<tcs-xtce.html#reading-ambiguous-26>`__.
+tcs-xtce's reading: `ambiguous 28 in the manual
+<tcs-xtce.html#reading-ambiguous-28>`__.
 
 Contradictory
 =============

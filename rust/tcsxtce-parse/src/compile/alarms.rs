@@ -1210,7 +1210,7 @@ fn symmetric(r: &x::FloatRangeType) -> bool {
 
 /// Reads which sample a ChangeAlarmRanges' percentage change is a
 /// percentage of, as `--resolve-open change-percent` says (ambiguous
-/// 26): XTCE says only that it is "the percentage change between
+/// 28): XTCE says only that it is "the percentage change between
 /// samples".
 ///
 /// # Arguments
@@ -1234,7 +1234,7 @@ fn change_percent(res: &Resolutions, where_: &str) -> Result<bool> {
             "its ChangeAlarmRanges takes the change as a percentage \
              (changeBasis percentageChange), and XTCE doesn't say whether \
              it is a percentage of the earlier sample or of the later one \
-             (ambiguous 26)",
+             (ambiguous 28)",
         ),
         r => Ok(r == "of-later"),
     }

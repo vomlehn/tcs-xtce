@@ -69,7 +69,7 @@ pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 pub const XTCE_PK_EXCLUDED: c_int = 21;
 /// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
 /// is a percentage, as a sample it takes the percentage with is 0.
-pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 22;
+pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 26;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.

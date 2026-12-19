@@ -504,7 +504,7 @@ enum {
 	/* An alarm monitor can't judge a value's ChangeAlarmRanges, whose
 	 * change is a percentage, as a sample it takes the percentage with
 	 * is 0. */
-	XTCE_PK_PERCENT_OF_ZERO = 22,
+	XTCE_PK_PERCENT_OF_ZERO = 26,
 };
 
 /* An error: what went wrong, and where. */
@@ -12721,7 +12721,7 @@ typedef struct xtce_dyn_result {
  * argument: `at` is the block, as its xtce_dyn_block's `index`, `n` the
  * step and `member` the value's place among those the step gives, each
  * from 0, as xtce_dyn_block_step_argument numbers them. */
-#define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 55
+#define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 58
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */

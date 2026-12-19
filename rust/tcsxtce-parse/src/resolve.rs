@@ -319,7 +319,7 @@ pub const ISSUES: [Issue; 188] = [
     // read it; the calibrated value would be circular.
     was("calibrator-this", &["reject", "raw"], &["raw"]),
     // Which sample a ChangeAlarmRanges' percentageChange is a percentage
-    // of (ambiguous 26): refused, the earlier, as tcs-xtce 0 read it, or
+    // of (ambiguous 28): refused, the earlier, as tcs-xtce 0 read it, or
     // the later. A sample of 0 that a percentage would be of is refused at
     // run time under both, which tcs-xtce 0 let raise nothing.
     was(

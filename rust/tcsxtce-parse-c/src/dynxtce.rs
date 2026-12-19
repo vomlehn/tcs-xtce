@@ -556,7 +556,7 @@ pub const XTCE_DYN_ERROR_RAW_INPUT: i32 = 54;
 /// argument: `at` is the block, as its `xtce_dyn_block`'s `index`, `n` the
 /// step and `member` the value's place among those the step gives, each
 /// from 0, as `xtce_dyn_block_step_argument` numbers them.
-pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 55;
+pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 58;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.

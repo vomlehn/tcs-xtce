@@ -4545,7 +4545,7 @@ Alarms
      default) per second between the two samples' times, and with
      ``changeBasis="percentageChange"`` as a percentage of the earlier
      or the later sample, as
-     ``--resolve-open change-percent`` says (`ambiguous 26`_); a
+     ``--resolve-open change-percent`` says (`ambiguous 28`_); a
      percentage of a sample of 0 fails the monitor with
      ``PercentOfZero``. Until there is such a sample, the value's level is
      as ``--resolve-open change-too-few`` says (`incomplete 9`_): the
@@ -8351,10 +8351,10 @@ Alarms, algorithms and names
     names. ``--resolve-open external-algorithms:name`` goes by the name
     alone, as the external algorithms are for other ground systems.
 
-26. .. _reading-ambiguous-26:
+28. .. _reading-ambiguous-28:
 
     **Which sample a change alarm's percentage is of** (`ambiguous
-    26`_). By default tcs-xtce refuses, as unsupported, a
+    28`_). By default tcs-xtce refuses, as unsupported, a
     ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"``, naming
     it (``--resolve-open change-percent:reject``), as the readings give
     different changes whenever two samples differ. ``--resolve-open
@@ -9770,7 +9770,7 @@ Alarms, algorithms and names
 .. _ambiguous 23: xtce-issues.html#ambiguous-23
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
-.. _ambiguous 26: xtce-issues.html#ambiguous-26
+.. _ambiguous 28: xtce-issues.html#ambiguous-28
 .. _ambiguous 27: xtce-issues.html#ambiguous-27
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
@@ -10479,7 +10479,7 @@ The issues, each with its resolutions, the default first:
    * - ``change-percent``
      - ``reject``
      - A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` is
-       refused as unsupported (`ambiguous 26`_).
+       refused as unsupported (`ambiguous 28`_).
    * -
      - ``of-earlier``
      - The change is a percentage of the earlier sample; one of 0 fails
