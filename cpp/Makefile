@@ -307,24 +307,24 @@ $(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
 		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
 
 # The codecs of tests/mission/undefined-arithmetic.xtce, generated two
-# ways (undefined 47): UA_FAIL and UA_FLOAT choose the header.
-UA_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
-UA_SRC  := tests/undefined_arithmetic_test.c
-UA_H    := tests/mission/undefined_arithmetic
+# ways (undefined 47): UAR_FAIL and UAR_FLOAT choose the header.
+UAR_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UAR_SRC  := tests/undefined_arithmetic_test.c
+UAR_H    := tests/mission/undefined_arithmetic
 
-$(BUILD)/ua_fail_test: $(UA_SRC) $(UA_H)_fail.h $(UA_DEPS) | $(BUILD)
+$(BUILD)/ua_fail_test: $(UAR_SRC) $(UAR_H)_fail.h $(UAR_DEPS) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL $< \
 		$(RT_LIBS) -o $@
 
-$(BUILD)/ua_fail_test_cxx: $(UA_SRC) $(UA_H)_fail.h $(UA_DEPS) | $(BUILD)
+$(BUILD)/ua_fail_test_cxx: $(UAR_SRC) $(UAR_H)_fail.h $(UAR_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL \
 		-x c++ $< -x none $(RT_LIBS) -o $@
 
-$(BUILD)/ua_float_test: $(UA_SRC) $(UA_H)_float.h $(UA_DEPS) | $(BUILD)
+$(BUILD)/ua_float_test: $(UAR_SRC) $(UAR_H)_float.h $(UAR_DEPS) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT $< \
 		$(RT_LIBS) -o $@
 
-$(BUILD)/ua_float_test_cxx: $(UA_SRC) $(UA_H)_float.h $(UA_DEPS) | $(BUILD)
+$(BUILD)/ua_float_test_cxx: $(UAR_SRC) $(UAR_H)_float.h $(UAR_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT \
 		-x c++ $< -x none $(RT_LIBS) -o $@
 

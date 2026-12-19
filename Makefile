@@ -234,15 +234,15 @@ AOV_GEN  := rust/tests/mission/algorithm_output_value_typed_raw.rs \
 # rust/tests/undefined_arithmetic.rs and
 # cpp/tests/undefined_arithmetic_test.c to run; the Rust test generates its
 # Python itself.
-UA       := tests/mission/undefined-arithmetic.xtce
-UA_LIBM  := calibration-precision:libm,calibrator-this:raw
-UA_RES   := $(UA_LIBM),calibrated-rounding:half-away
-UA_FAIL  := undefined-arithmetic:runtime-error
-UA_FLOAT := undefined-arithmetic:float-result
-UA_GEN   := rust/tests/mission/undefined_arithmetic_fail.rs \
-            rust/tests/mission/undefined_arithmetic_float.rs \
-            cpp/tests/mission/undefined_arithmetic_fail.h \
-            cpp/tests/mission/undefined_arithmetic_float.h
+UAR       := tests/mission/undefined-arithmetic.xtce
+UAR_LIBM  := calibration-precision:libm,calibrator-this:raw
+UAR_RES   := $(UAR_LIBM),calibrated-rounding:half-away
+UAR_FAIL  := undefined-arithmetic:runtime-error
+UAR_FLOAT := undefined-arithmetic:float-result
+UAR_GEN   := rust/tests/mission/undefined_arithmetic_fail.rs \
+             rust/tests/mission/undefined_arithmetic_float.rs \
+             cpp/tests/mission/undefined_arithmetic_fail.h \
+             cpp/tests/mission/undefined_arithmetic_float.h
 # The Green Book's pattern with dynamic secondary header matching, read
 # with --resolve-open dynamic-match:overlay and derived-match:first. Its
 # C and Python are generated in rust/tests/dynamic_overlay.rs.
@@ -354,7 +354,7 @@ $(XSD):
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN) $(BA_GEN) $(UA_GEN)
+          $(MRI_GEN) $(BA_GEN) $(UAR_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -480,20 +480,20 @@ $(AOV_GEN) &: $(AOV) $(TCS_XTCE)
 	done
 	@touch $(AOV_GEN)
 
-$(UA_GEN) &: $(UA) $(TCS_XTCE)
+$(UAR_GEN) &: $(UAR) $(TCS_XTCE)
 	for lang in rust c; do \
 		ext=rs; dir=rust/tests/mission; \
 		if [ $$lang = c ]; then ext=h; dir=cpp/tests/mission; fi; \
-		$(TCS_XTCE) $(UA) --source-name $(UA) \
+		$(TCS_XTCE) $(UAR) --source-name $(UAR) \
 			$$dir/undefined_arithmetic_fail.$$ext --lang $$lang \
-			--resolve-open $(UA_RES),$(UA_FAIL) \
+			--resolve-open $(UAR_RES),$(UAR_FAIL) \
 			&& \
-		$(TCS_XTCE) $(UA) --source-name $(UA) \
+		$(TCS_XTCE) $(UAR) --source-name $(UAR) \
 			$$dir/undefined_arithmetic_float.$$ext --lang $$lang \
-			--resolve-open $(UA_RES),$(UA_FLOAT) \
+			--resolve-open $(UAR_RES),$(UAR_FLOAT) \
 			|| exit 1; \
 	done
-	@touch $(UA_GEN)
+	@touch $(UAR_GEN)
 
 $(OVER_GEN): $(OVER) $(TCS_XTCE)
 	$(TCS_XTCE) $(OVER) --source-name $(OVER) $@ --lang rust \
@@ -576,19 +576,19 @@ $(BA_GEN) &: $(BA) $(TCS_XTCE)
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
          $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(UA_GEN)
+         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(UAR_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
       $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(UA_GEN) fmt-check
+      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(UAR_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(UA_GEN)
+     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(UAR_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -1029,7 +1029,7 @@ fmt: $(TCS_XTCE) pyalign
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
            $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           $(BA_GEN) $(UA_GEN) pyalign
+           $(BA_GEN) $(UAR_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
