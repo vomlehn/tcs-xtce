@@ -1826,7 +1826,13 @@ impl Store {
         let rt = self.raw_types[i].clone();
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
-            self.raws.restore(i as i64, x);
+            // A raw value set before stays, as a refused set leaves the
+            // value set before.
+            if self.raws.val(i as i64).is_some() {
+                self.raws.put(i as i64, x);
+            } else {
+                self.raws.restore(i as i64, x);
+            }
             return Err(e);
         }
         self.raws.put(i as i64, x);

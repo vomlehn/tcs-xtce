@@ -480,22 +480,6 @@ fn num_c(n: &Num, signed: bool) -> String {
     lit_c(&num_lit(n), signed)
 }
 
-/// Writes a double literal, infinities included.
-///
-/// # Arguments
-///
-/// * `x` - The value.
-///
-/// # Returns
-///
-/// The literal, or `HUGE_VAL` or `-HUGE_VAL`.
-fn cflt(x: f64) -> String {
-    if x.is_infinite() {
-        return if x > 0.0 { "HUGE_VAL" } else { "-HUGE_VAL" }.into();
-    }
-    flt(x)
-}
-
 /// Builds the expression for a member or element inside a value.
 ///
 /// # Arguments
@@ -757,7 +741,7 @@ impl<'m> Cx<'m> {
         }
         match k {
             "int" => lit_c(v, vt.signed()),
-            "float" => flt(lit_f64(v)),
+            "float" => flt(Lang::C, lit_f64(v)),
             "enum" => lit_c(v, true),
             "bool" => tf(lit_truth(v)).into(),
             _ => cstr(lit_bytes(v)),
@@ -990,7 +974,7 @@ impl<'m> Cx<'m> {
         let args: String = inputs
             .iter()
             .map(|i| match i {
-                Input::Const(x) => format!(", {}", flt(lit_f64(x))),
+                Input::Const(x) => format!(", {}", flt(Lang::C, lit_f64(x))),
                 Input::Value(lc, path, vt) => format!(
                     ", (double){}",
                     math_value(vt, &access(&place(lc).expr, path), Lang::C)
@@ -1133,7 +1117,7 @@ impl<'m> Cx<'m> {
             _ => {
                 let bound = |v: &Option<Num>| match v {
                     None => "false, 0.0".to_string(),
-                    Some(v) => format!("true, {}", cflt(v.as_f64())),
+                    Some(v) => format!("true, {}", flt(Lang::C, v.as_f64())),
                 };
                 (
                     format!(
@@ -1580,7 +1564,7 @@ impl<'m> CEmitter<'m> {
                     let terms: Vec<String> = poly
                         .terms
                         .iter()
-                        .map(|(c, e)| format!("{{{}, {e}}}", flt(*c)))
+                        .map(|(c, e)| format!("{{{}, {e}}}", flt(Lang::C, *c)))
                         .collect();
                     self.tables[k].count = poly.terms.len();
                     self.line(
@@ -1598,7 +1582,13 @@ impl<'m> CEmitter<'m> {
                     let pts: Vec<String> = s
                         .points
                         .iter()
-                        .map(|(a, b)| format!("{{{}, {}}}", flt(*a), flt(*b)))
+                        .map(|(a, b)| {
+                            format!(
+                                "{{{}, {}}}",
+                                flt(Lang::C, *a),
+                                flt(Lang::C, *b)
+                            )
+                        })
                         .collect();
                     self.tables[k].count = s.points.len();
                     self.line(
@@ -1916,8 +1906,8 @@ impl<'m> CEmitter<'m> {
             Calibrator::Poly(p) => self.line(
                 &format!(
                     "{dst} = xtce_pk_polynomial_inverse({y}, {}, {});",
-                    flt(p.intercept()),
-                    flt(p.slope())
+                    flt(Lang::C, p.intercept()),
+                    flt(Lang::C, p.slope())
                 ),
                 depth,
             ),
@@ -2010,8 +2000,8 @@ impl<'m> CEmitter<'m> {
         };
         let args = format!(
             "{x}, {}, {}, {}, {}, {f}, {err}, &{out}",
-            flt(d.slope),
-            flt(d.intercept),
+            flt(Lang::C, d.slope),
+            flt(Lang::C, d.intercept),
             d.unit,
             d.max
         );
@@ -2214,7 +2204,7 @@ impl<'m> CEmitter<'m> {
         r: CRef<'_>,
     ) {
         let cx = self.cx;
-        let (lo, lim) = eng_bounds(vt);
+        let (lo, lim) = eng_bounds(Lang::C, vt);
         self.line("double y, v;", depth);
         self.calibrate(vt, x, "y", f, depth, r);
         self.line(
@@ -4925,8 +4915,10 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             }
-            let args =
-                format!("{sized}.len, {}, {cname}, w->err, &{s}", size_args(d));
+            let args = format!(
+                "{sized}.len, {}, {cname}, w->err, &{s}",
+                size_args(Lang::C, d)
+            );
             self.line(&format!("XTCE_PK_TRY(xtce_pk_size_source({args}));"), 1);
             let (lo, hi) = field_range(l.vt());
             let mut checks = Vec::new();

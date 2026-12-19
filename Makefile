@@ -134,6 +134,13 @@ ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py
+# A binary parameter with an alarm, whose generated Rust once moved the
+# value out of the packet to find its level. Its Rust is generated with
+# and without dynamic allocations, for rust/tests/binary_alarm.rs, which
+# generates its C and Python itself.
+BA       := tests/mission/binary-alarm.xtce
+BA_GEN   := rust/tests/mission/binary_alarm.rs \
+            rust/tests/mission/binary_alarm_fixed.rs
 RUST_PKT_TOOL := rust/target/release/examples/packet_tool
 RUST_FIXED_PKT_TOOL := rust/target/release/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -159,7 +166,7 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN)
+          $(ASG_GEN) $(BA_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -235,13 +242,21 @@ $(ASG_GEN) &: $(ASG) $(TCS_XTCE)
 	$(ASG_PKT) python/tests/mission/demo_assigned.py --lang python
 	@touch $(ASG_GEN)
 
+$(BA_GEN) &: $(BA) $(TCS_XTCE)
+	$(TCS_XTCE) $(BA) --source-name $(BA) \
+		rust/tests/mission/binary_alarm.rs --lang rust
+	$(TCS_XTCE) $(BA) --source-name $(BA) \
+		rust/tests/mission/binary_alarm_fixed.rs --lang rust \
+		--dynamic-allocations false
+	@touch $(BA_GEN)
+
 .PHONY: packets
-packets: $(PKT_GEN) $(ASG_GEN)
+packets: $(PKT_GEN) $(ASG_GEN) $(BA_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
-rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) fmt-check
+rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(BA_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
@@ -662,7 +677,7 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) pyalign
+           $(ASG_GEN) $(BA_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

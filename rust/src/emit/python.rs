@@ -195,7 +195,7 @@ fn default(vt: &VType, initial: Option<&Lit>) -> String {
 /// where the Python fails too.
 fn literal(vt: &VType, v: &Lit) -> String {
     match vt.kind.as_str() {
-        "float" => flt(lit_f64(v)),
+        "float" => flt(Lang::Python, lit_f64(v)),
         "enum" => format!("pk.enum_value({}, {})", ident(vt), py_str(v)),
         "bool" => pb(lit_truth(v)).into(),
         "string" => match v {
@@ -982,7 +982,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(vt);
+                let (lo, lim) = eng_bounds(Lang::Python, vt);
                 format!(
                     "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
                     self.round_mode(vt)
@@ -1379,7 +1379,7 @@ impl ValueExprs for Cx<'_> {
     }
 
     fn double(&self, x: f64) -> String {
-        flt(x)
+        flt(Lang::Python, x)
     }
 
     fn int64(&self, n: i64) -> String {
@@ -2568,7 +2568,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "d{id} = pk.size_source({sized}, {}, {cname})",
-                    size_args(d)
+                    size_args(Lang::Python, d)
                 ),
                 2,
             );

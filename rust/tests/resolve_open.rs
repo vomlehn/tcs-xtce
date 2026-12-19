@@ -1359,3 +1359,61 @@ fn calibration_precision() {
         }
     }
 }
+
+/// Builds a document whose packet P holds R, an 8-bit raw value that a
+/// polynomial calibrator multiplies by a coefficient, and then G, an 8-bit
+/// integer there only when R equals a value.
+///
+/// # Arguments
+///
+/// * `coefficient` - The coefficient, as written.
+/// * `value`       - The value R is compared with, as written.
+///
+/// # Returns
+///
+/// The document.
+fn infinite_constants(coefficient: &str, value: &str) -> String {
+    container(
+        &format!(
+            r#"<FloatParameterType name="F"><IntegerDataEncoding
+            sizeInBits="8"><DefaultCalibrator><PolynomialCalibrator><Term
+            coefficient="{coefficient}" exponent="1"/></PolynomialCalibrator>
+            </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>
+            {}"#,
+            u(8)
+        ),
+        r#"<Parameter name="R" parameterTypeRef="F"/>
+        <Parameter name="G" parameterTypeRef="U8"/>"#,
+        &format!(
+            r#"<ParameterRefEntry parameterRef="R"/>
+            <ParameterRefEntry parameterRef="G"><IncludeCondition><Comparison
+            parameterRef="R" value="{value}"/></IncludeCondition>
+            </ParameterRefEntry>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn infinite_constants_are_named_in_generated_code() {
+    // A constant written INF or -INF, which xs:double allows, was a panic,
+    // "non-finite constant inf", rather than code.
+    for (text, inf) in [("INF", f64::INFINITY), ("-INF", f64::NEG_INFINITY)] {
+        let doc = infinite_constants(text, text);
+        let m = compile_with(&[&doc], &Options::default());
+        rust::emit(&m, "test.xtce", true);
+        rust::emit(&m, "test.xtce", false);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+        let code = python::emit(&m, "test.xtce").unwrap();
+        let script = "print(vals(sat.P.decode(bytes([1, 5]))))\n";
+        let out = support::run_python(&code, &format!("{PRELUDE}{script}"));
+        if let Some(out) = out {
+            let want =
+                format!("[{}, 5]", if inf > 0.0 { "inf" } else { "-inf" });
+            assert_eq!(out.trim_end(), want, "{text}");
+        }
+    }
+}
