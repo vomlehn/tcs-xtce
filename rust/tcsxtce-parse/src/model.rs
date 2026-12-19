@@ -2755,11 +2755,8 @@ pub struct Change {
     pub bands: Vec<Band>,
     /// Whether the change is per second.
     pub per_second: bool,
-    /// Whether it is a percentage of one of the samples.
+    /// Whether it is a percentage of the earlier sample.
     pub percent: bool,
-    /// Whether that percentage is of the later sample, as `--resolve-open
-    /// change-percent:of-later` reads it, rather than the earlier.
-    pub of_later: bool,
     /// The samples back the earlier value is.
     pub samples: i64,
     /// Whether the bands are compared with the change's absolute value,
@@ -2770,16 +2767,20 @@ pub struct Change {
     /// level at all, as `--resolve-open change-too-few:no-level` reads
     /// it, rather than the change ranges raising nothing.
     pub no_level: bool,
+    /// Whether each sample's change since the one `samples` before it is
+    /// divided by `samples`, as `--resolve-open
+    /// change-sample-span:per-sample` reads a spanOfInterestInSamples
+    /// above 1, rather than taken whole.
+    pub per_sample: bool,
     /// Whether only every `samples`th sample is judged, as
-    /// `--resolve-open change-span:alternate-samples` reads a
-    /// spanOfInterestInSamples above 1, rather than each sample being
-    /// compared with the one `samples` before it.
-    pub alternate: bool,
-    /// Under `alternate`, whether a sample between those judged has no
+    /// `--resolve-open change-sample-span:decimate` reads a
+    /// spanOfInterestInSamples above 1, rather than each sample.
+    pub decimate: bool,
+    /// Under `decimate`, whether a sample between those judged has no
     /// level at all, as `--resolve-open change-unjudged:no-level` reads
     /// it.
     pub unjudged_none: bool,
-    /// Under `alternate`, whether a sample between those judged keeps
+    /// Under `decimate`, whether a sample between those judged keeps
     /// the level last reported, as `--resolve-open
     /// change-unjudged:carry-previous` reads it. Neither this nor
     /// `unjudged_none` is `change-unjudged:normal`: the change ranges
@@ -2793,11 +2794,11 @@ value_record!(
         bands,
         per_second,
         percent,
-        of_later,
         samples,
         absolute,
         no_level,
-        alternate,
+        per_sample,
+        decimate,
         unjudged_none,
         unjudged_carry
     ]
@@ -2819,14 +2820,13 @@ impl Change {
             f |= al::CHANGE_PER_SECOND;
         }
         if self.percent {
-            f |= if self.of_later {
-                al::CHANGE_OF_LATER
-            } else {
-                al::CHANGE_OF_EARLIER
-            };
+            f |= al::CHANGE_PERCENT;
         }
-        if self.alternate {
-            f |= al::CHANGE_ALTERNATE;
+        if self.per_sample {
+            f |= al::CHANGE_PER_SAMPLE;
+        }
+        if self.decimate {
+            f |= al::CHANGE_DECIMATE;
         }
         f
     }

@@ -2,10 +2,12 @@
 //! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`),
 //! minViolations and minConformance when the level changes
 //! (`alarm-level-change`), the sign of a change alarm's change
-//! (`change-sign`), which sample its percentage is of (`change-percent`)
-//! and whether a string alarm's pattern matches the whole string
-//! (`alarm-match`): each default refusal, and each other reading's effect
-//! on the run-time codec.
+//! (`change-sign`), what a change alarm gives its first samples
+//! (`change-too-few`), how it uses a span above 1
+//! (`change-sample-span`) and what level the samples between those it
+//! judges have (`change-unjudged`), and whether a string alarm's pattern
+//! matches the whole string (`alarm-match`): each default refusal, and
+//! each other reading's effect on the run-time codec.
 
 mod xtce;
 
@@ -264,52 +266,31 @@ fn levels_or_error(m: &Mission, samples: &[u8]) -> Vec<String> {
 }
 
 #[test]
-fn percentage_change_alarms_follow_change_percent() {
-    // Ambiguous 28: nothing says which sample the percentage is of.
-    let text = alarmed("", PERCENT_WARNING);
-    let absolute = alarmed("", &change(r#"minInclusive="5""#));
-    assert_rejects(&text, &absolute, "change-percent:reject");
-    let got = resolved(&text, "change-percent:reject").unwrap_err();
-    assert!(got.contains("percentageChange"), "{got}");
-    assert!(got.contains("(ambiguous 28)"), "{got}");
-    assert!(got.contains("of-earlier, of-later"), "{got}");
-    // A rise from 10 to 14 is 40% of the earlier sample and 28.6% of the
-    // later one; from 14 to 20, 42.9% and 30%.
-    let earlier = runtime(&text, "change-percent:of-earlier");
+fn a_percentage_change_is_of_the_earlier_sample() {
+    // The change from Q to the later R is (R - Q) / Q: a rise from 10 to
+    // 14 is 40%, from 14 to 20 42.9%; from 20 to 28, 40%.
+    let m = runtime(&alarmed("", PERCENT_WARNING), "");
     let want = ["Some(Normal)", "Some(Warning)", "Some(Warning)"];
-    assert_eq!(levels(&earlier, &[10, 14, 20]), want);
-    let later = runtime(&text, "change-percent:of-later");
-    let want = ["Some(Normal)", "Some(Normal)", "Some(Normal)"];
-    assert_eq!(levels(&later, &[10, 14, 20]), want);
-    // A rise from 10 to 17 is 70% and 41%: in alarm under both.
-    for m in [&earlier, &later] {
-        let want = ["Some(Normal)", "Some(Warning)"];
-        assert_eq!(levels(m, &[10, 17]), want);
-    }
+    assert_eq!(levels(&m, &[10, 14, 20]), want);
+    let want = ["Some(Normal)", "Some(Warning)"];
+    assert_eq!(levels(&m, &[20, 28]), want);
+    // A rise from 20 to 27 is 35%: no warning.
+    let want = ["Some(Normal)", "Some(Normal)"];
+    assert_eq!(levels(&m, &[20, 27]), want);
 }
 
 #[test]
-fn a_percentage_of_a_sample_of_0_fails_the_monitor() {
-    // Ambiguous 28: a change from 0 has no percentage under either
-    // reading, and one to 0 none of the later sample; tcs-xtce 0 let it
-    // raise nothing.
-    let text = alarmed("", PERCENT_WARNING);
-    for reading in ["change-percent:of-earlier", "change-percent:of-later"] {
-        let m = runtime(&text, reading);
-        let got = levels_or_error(&m, &[0, 5]);
-        assert_eq!(got[0], "Some(Normal)", "{reading}");
-        assert!(got[1].contains("the alarm of X can't be judged"), "{got:?}");
-        assert!(got[1].contains("a sample it takes"), "{got:?}");
-        assert!(got[1].contains("absoluteChange"), "{got:?}");
-    }
-    // A fall to 0 is -100% of the earlier sample, and nothing of the
-    // later.
-    let earlier = runtime(&text, "change-percent:of-earlier");
+fn a_percentage_of_an_earlier_sample_of_0_fails_the_monitor() {
+    // A change from 0 has no percentage; tcs-xtce 0 let it raise nothing.
+    let m = runtime(&alarmed("", PERCENT_WARNING), "");
+    let got = levels_or_error(&m, &[0, 5]);
+    assert_eq!(got[0], "Some(Normal)");
+    assert!(got[1].contains("the alarm of X can't be judged"), "{got:?}");
+    assert!(got[1].contains("of the earlier sample"), "{got:?}");
+    assert!(got[1].contains("absoluteChange"), "{got:?}");
+    // A fall to 0 is -100% of the earlier sample.
     let want = ["Some(Normal)", "Some(Normal)"];
-    assert_eq!(levels_or_error(&earlier, &[5, 0]), want);
-    let later = runtime(&text, "change-percent:of-later");
-    let got = levels_or_error(&later, &[5, 0]);
-    assert!(got[1].contains("can't be judged"), "{got:?}");
+    assert_eq!(levels_or_error(&m, &[5, 0]), want);
 }
 
 #[test]
@@ -346,9 +327,9 @@ fn change_alarms_before_enough_samples_follow_change_too_few() {
 }
 
 #[test]
-fn change_spans_above_1_follow_change_span() {
-    // Contradictory 88: the schema compares each sample with the one
-    // spanOfInterestInSamples before it, the Element Description judges
+fn change_spans_above_1_follow_change_sample_span() {
+    // Contradictory 88: the schema takes the change over
+    // spanOfInterestInSamples samples, the Element Description judges
     // only one sample in every that many. A change of 1 or less either
     // way is a warning.
     let span = |n: u32| {
@@ -360,24 +341,31 @@ fn change_spans_above_1_follow_change_span() {
         )
     };
     let two = alarmed("", &span(2));
-    assert_rejects(&two, &alarmed("", &span(1)), "change-span:reject");
-    let got = resolved(&two, "change-span:reject").unwrap_err();
+    let one = alarmed("", &span(1));
+    assert_rejects(&two, &one, "change-sample-span:reject");
+    let got = resolved(&two, "change-sample-span:reject").unwrap_err();
     assert!(got.contains("spanOfInterestInSamples of 2"), "{got}");
     assert!(got.contains("(contradictory 88)"), "{got}");
-    assert!(got.contains("each-sample, alternate-samples"), "{got}");
+    assert!(got.contains("total, per-sample, decimate"), "{got}");
     // The fourth sample, 21, is 1 from the second, 20: judged under
-    // each-sample, but between the samples judged under alternate-samples.
-    let samples = [10, 20, 10, 21, 40];
-    let each = runtime(&two, "change-span:each-sample");
+    // total, but between the samples judged under decimate. The fifth,
+    // 12, is 2 from the third, 10: 1 a sample under per-sample.
+    let samples = [10, 20, 10, 21, 12];
+    let total = runtime(&two, "change-sample-span:total");
     let n = "Some(Normal)";
     let w = "Some(Warning)";
-    assert_eq!(levels(&each, &samples), [n, n, w, w, n]);
-    let alternate =
-        runtime(&two, "change-span:alternate-samples,change-unjudged:normal");
-    assert_eq!(levels(&alternate, &samples), [n, n, w, n, n]);
+    assert_eq!(levels(&total, &samples), [n, n, w, w, n]);
+    let per_sample = runtime(&two, "change-sample-span:per-sample");
+    assert_eq!(levels(&per_sample, &samples), [n, n, w, w, w]);
+    // tcs-xtce 0 took the whole change.
+    let old = runtime(&two, "");
+    assert_eq!(levels(&old, &samples), [n, n, w, w, n]);
+    let decimate =
+        runtime(&two, "change-sample-span:decimate,change-unjudged:normal");
+    assert_eq!(levels(&decimate, &samples), [n, n, w, n, n]);
     let no_level = runtime(
         &two,
-        "change-span:alternate-samples,change-too-few:no-level,\
+        "change-sample-span:decimate,change-too-few:no-level,\
          change-unjudged:no-level",
     );
     let got = levels(&no_level, &samples);
@@ -386,7 +374,7 @@ fn change_spans_above_1_follow_change_span() {
 
 #[test]
 fn samples_between_those_judged_follow_change_unjudged() {
-    // Incomplete 19: under change-span:alternate-samples, XTCE doesn't say
+    // Incomplete 19: under change-sample-span:decimate, XTCE doesn't say
     // what level a sample between those judged has. A change of 1 or less
     // either way is a warning, over a span of 2.
     let two = alarmed(
@@ -396,14 +384,18 @@ fn samples_between_those_judged_follow_change_unjudged() {
              <WarningRange minInclusive="-1" maxInclusive="1"/>
              </ChangeAlarmRanges>"#,
     );
-    let alternate = "change-span:alternate-samples";
-    // Only alternate-samples meets such a sample, so only it is refused.
-    let each = "change-span:each-sample,change-too-few:normal,\
-                change-unjudged:reject";
-    assert_eq!(resolved(&two, each), Ok(()));
+    let alternate = "change-sample-span:decimate";
+    // Only decimate meets such a sample, so only it is refused.
+    for other in ["total", "per-sample"] {
+        let flags = format!(
+            "change-sample-span:{other},change-too-few:normal,\
+             change-unjudged:reject"
+        );
+        assert_eq!(resolved(&two, &flags), Ok(()), "{other}");
+    }
     let got = resolved(
         &two,
-        "change-span:alternate-samples,change-too-few:normal,\
+        "change-sample-span:decimate,change-too-few:normal,\
          change-unjudged:reject",
     )
     .unwrap_err();

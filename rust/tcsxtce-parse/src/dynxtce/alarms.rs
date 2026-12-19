@@ -345,7 +345,7 @@ fn alarm_def(
                 // change-too-few:no-level.
                 Delta::Wait if c.no_level => l.wait = true,
                 // Between the samples judged under
-                // change-span:alternate-samples: no level, or the last
+                // change-sample-span:decimate: no level, or the last
                 // one, as change-unjudged says.
                 Delta::Skip if c.unjudged_none => l.wait = true,
                 Delta::Skip if c.unjudged_carry => l.carry = true,

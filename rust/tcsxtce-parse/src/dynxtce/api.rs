@@ -3339,9 +3339,9 @@ impl Mission {
     ///
     /// Foreign, if the scratch or monitor is another mission's; Packet,
     /// with the error `PercentOfZero` naming the value, when a change
-    /// range's change is a percentage of a sample of 0, which can't be
-    /// judged (see `--resolve-open change-percent`): that sample isn't
-    /// recorded, and the values after it aren't evaluated.
+    /// range's change is a percentage of an earlier sample of 0, which
+    /// can't be judged: that sample isn't recorded, and the values after
+    /// it aren't evaluated.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,

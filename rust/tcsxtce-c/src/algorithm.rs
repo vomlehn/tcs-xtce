@@ -110,7 +110,7 @@ pub struct xtce_pk_alarm_state {
     /// The slot the next sample goes in.
     pub next: usize,
     /// How many samples have been recorded, for `--resolve-open
-    /// change-span:alternate-samples`, which judges every `span`th.
+    /// change-sample-span:decimate`, which judges every `span`th.
     pub seen: u64,
 }
 
@@ -185,18 +185,19 @@ pub fn xtce_pk_alarm_update(
 /// A change range's flag: the change is per second, not per sample.
 pub const XTCE_PK_CHANGE_PER_SECOND: u32 = algorithm::CHANGE_PER_SECOND;
 /// A change range's flag: the change is a percentage of the earlier
-/// sample (`--resolve-open change-percent:of-earlier`).
-pub const XTCE_PK_CHANGE_OF_EARLIER: u32 = algorithm::CHANGE_OF_EARLIER;
-/// A change range's flag: the change is a percentage of the later sample
-/// (`--resolve-open change-percent:of-later`).
-pub const XTCE_PK_CHANGE_OF_LATER: u32 = algorithm::CHANGE_OF_LATER;
+/// sample.
+pub const XTCE_PK_CHANGE_PERCENT: u32 = algorithm::CHANGE_PERCENT;
+/// A change range's flag: the change over the `k` samples is divided by
+/// `k` (`--resolve-open change-sample-span:per-sample`).
+pub const XTCE_PK_CHANGE_PER_SAMPLE: u32 = algorithm::CHANGE_PER_SAMPLE;
 /// A change range's flag: only every `k`th sample is judged
-/// (`--resolve-open change-span:alternate-samples`).
-pub const XTCE_PK_CHANGE_ALTERNATE: u32 = algorithm::CHANGE_ALTERNATE;
+/// (`--resolve-open change-sample-span:decimate`); it outweighs
+/// `XTCE_PK_CHANGE_PER_SAMPLE`.
+pub const XTCE_PK_CHANGE_DECIMATE: u32 = algorithm::CHANGE_DECIMATE;
 
 /// Works out how much a value changed since an earlier sample, as a
-/// change range's flags say: as a percentage of one of the samples, then
-/// per second.
+/// change range's flags say: as a percentage of the earlier sample, then
+/// per sample or per second.
 ///
 /// # Arguments
 ///
@@ -216,7 +217,7 @@ pub const XTCE_PK_CHANGE_ALTERNATE: u32 = algorithm::CHANGE_ALTERNATE;
 /// `XTCE_PK_DELTA_WAIT` (2), not enough earlier samples yet;
 /// `XTCE_PK_DELTA_PERCENT_OF_ZERO` (3), a percentage of a sample of 0;
 /// or `XTCE_PK_DELTA_SKIP` (4), a sample between those judged under
-/// `XTCE_PK_CHANGE_ALTERNATE`.
+/// `XTCE_PK_CHANGE_DECIMATE`.
 /// The codes are the header's.
 #[ffi_export]
 #[allow(clippy::too_many_arguments)] // a C function's arguments, flat

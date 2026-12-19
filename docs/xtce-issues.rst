@@ -758,10 +758,6 @@ number leads to the issue itself.
      - Whether a ``BlockMetaCommand`` is one packet or one per step
      - Commands
      - `reading <tcs-xtce.html#reading-ambiguous-110>`__
-   * - `28 <ambiguous 28_>`__
-     - Which sample a change alarm's percentage is of
-     - Alarms, algorithms and names
-     - `reading <tcs-xtce.html#reading-ambiguous-28>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -7049,42 +7045,6 @@ Locations:
 tcs-xtce's reading: `ambiguous 26 in the manual
 <tcs-xtce.html#reading-ambiguous-26>`__.
 
-.. _ambiguous 28:
-
-Ambiguous 28: Which sample a change alarm's percentage is of
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` judges
-the change between two samples as a percentage. The documents call it
-the percentage change between samples, or a relative change, without
-saying which sample it is a percentage of: the earlier one, as a rise
-from 10 to 15 is 50%, or the later one, as the same rise is 33%. The
-two give different changes whenever the samples differ, and neither
-says what a percentage of a sample of 0 is.
-
-Locations:
-
-* XTCE 1.3 specification: not addressed.
-* XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), its
-  annotation (line 5920): "The change may also be ether relative (as a
-  percentage change) or absolute"; ``ChangeBasisType`` (line 5932), its
-  annotation, which defines ``percentageChange`` by name only.
-* XTCE 1.2 specification: not addressed.
-* XTCE 1.2 schema: the same, ``ChangeAlarmRangesType`` (lines 5524 and
-  5526).
-* XTCE 1.1 specification: not addressed.
-* XTCE 1.1 schema: ``ChangeAlarmRanges`` (line 3113), its annotation
-  (line 3115), and its ``changeBasis``, ``percentageChange`` among its
-  values.
-* 660.1-G-2: 4.3.2.3.7.3.3, "changeBasis Attribute", p. 4-61: "the
-  percentage change between samples is calculated"; 4.3.2.3.7.5,
-  "ChangeAlarmRanges--Rate of Change", pp. 4-61 and 4-62, whose example
-  is a percentage without saying of what.
-* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
-
-tcs-xtce's reading: `ambiguous 28 in the manual
-<tcs-xtce.html#reading-ambiguous-28>`__.
-
 Contradictory
 =============
 
@@ -10837,7 +10797,8 @@ Contradictory 88: ``spanOfInterestInSamples`` above 1
 
 The schema says a change alarm's change "is calculated over the number
 of samples specified in spanOfInterestInSamples": with a span of 2,
-each sample is compared with the one two before it. The Element
+each sample is compared with the one two before it, the change taken
+whole or, as the words also allow, per sample over the span. The Element
 Description says a span of 2 means "every other sample is used in the
 calculation": only every second sample is judged, against the one
 judged before it, and the samples between are left out. For a span of

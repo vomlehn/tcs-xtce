@@ -518,8 +518,8 @@ enum {
 	 * error's detail says why. */
 	XTCE_PK_UNFORMATTABLE = 24,
 	/* An alarm monitor can't judge a value's ChangeAlarmRanges, whose
-	 * change is a percentage, as a sample it takes the percentage with
-	 * is 0. */
+	 * change is a percentage of the earlier sample, as that sample is
+	 * 0. */
 	XTCE_PK_PERCENT_OF_ZERO = 26,
 };
 
@@ -3542,7 +3542,7 @@ typedef struct xtce_pk_alarm_state {
 	/* The slot the next sample goes in. */
 	size_t next;
 	/* How many samples have been recorded, for --resolve-open
-	 * change-span:alternate-samples, which judges every `k`th. */
+	 * change-sample-span:decimate, which judges every `k`th. */
 	uint64_t seen;
 } xtce_pk_alarm_state;
 
@@ -3564,15 +3564,15 @@ int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 enum {
 	/* The change is per second, not per sample. */
 	XTCE_PK_CHANGE_PER_SECOND = 1,
-	/* The change is a percentage of the earlier sample (--resolve-open
-	 * change-percent:of-earlier). */
-	XTCE_PK_CHANGE_OF_EARLIER = 2,
-	/* The change is a percentage of the later sample (--resolve-open
-	 * change-percent:of-later). */
-	XTCE_PK_CHANGE_OF_LATER = 4,
+	/* The change is a percentage of the earlier sample. */
+	XTCE_PK_CHANGE_PERCENT = 2,
+	/* The change over the `k` samples is divided by `k` (--resolve-open
+	 * change-sample-span:per-sample). */
+	XTCE_PK_CHANGE_PER_SAMPLE = 4,
 	/* Only every `k`th sample is judged (--resolve-open
-	 * change-span:alternate-samples). */
-	XTCE_PK_CHANGE_ALTERNATE = 8,
+	 * change-sample-span:decimate); it outweighs
+	 * XTCE_PK_CHANGE_PER_SAMPLE. */
+	XTCE_PK_CHANGE_DECIMATE = 8,
 };
 
 /* What xtce_pk_alarm_change gives. */
@@ -3589,14 +3589,14 @@ enum {
 	 * none: an error. */
 	XTCE_PK_DELTA_PERCENT_OF_ZERO = 3,
 	/* The sample isn't judged, as it falls between the samples judged
-	 * under XTCE_PK_CHANGE_ALTERNATE. */
+	 * under XTCE_PK_CHANGE_DECIMATE. */
 	XTCE_PK_DELTA_SKIP = 4,
 };
 
 /** Works out how much a value changed since an earlier sample, as a
- * change range's flags say: as a percentage of one of the samples, then
- * per second; called as (s, values, times, cap, x, t, k, flags, out),
- * where `values` and `times` have `cap` slots.
+ * change range's flags say: as a percentage of the earlier sample, then
+ * per sample or per second; called as (s, values, times, cap, x, t, k,
+ * flags, out), where `values` and `times` have `cap` slots.
  *
  * @param s       The parameter's monitor state.
  * @param values  The samples it keeps.

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Change alarms over a span of two samples, for what level a sample
-     between those judged has under change-span:alternate-samples
+     between those judged has under change-sample-span:decimate
      (incomplete 19). The Makefile generates its Rust and C with
      change-unjudged:normal, change-unjudged:no-level and
      change-unjudged:carry-previous; rust/tests/change_unjudged.rs tests

@@ -27,7 +27,7 @@ use tcsxtce_parse::model::{
     NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
-use tcsxtce_parse::packet::Percent;
+use tcsxtce_parse::packet::SpanUse;
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -7957,17 +7957,17 @@ impl<'m> CEmitter<'m> {
                     if rule.per_second {
                         flags.push("XTCE_PK_CHANGE_PER_SECOND");
                     }
-                    match rule.percent {
-                        Percent::OfEarlier => {
-                            flags.push("XTCE_PK_CHANGE_OF_EARLIER")
+                    if rule.percent {
+                        flags.push("XTCE_PK_CHANGE_PERCENT");
+                    }
+                    match rule.span_use {
+                        SpanUse::PerSample => {
+                            flags.push("XTCE_PK_CHANGE_PER_SAMPLE")
                         }
-                        Percent::OfLater => {
-                            flags.push("XTCE_PK_CHANGE_OF_LATER")
+                        SpanUse::Decimate => {
+                            flags.push("XTCE_PK_CHANGE_DECIMATE")
                         }
                         _ => {}
-                    }
-                    if rule.alternate {
-                        flags.push("XTCE_PK_CHANGE_ALTERNATE");
                     }
                     let flags = if flags.is_empty() {
                         "0".to_string()

@@ -5208,19 +5208,25 @@ level, up or down (<a class="reference external" href="xtce-issues.html#undefine
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:immediate</span></tt>.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt>: the ranges apply to how much the value
 changed since the sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it, or
-for a span above 1 as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span</span></tt> says
+for a span above 1 as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span</span></tt> says
 (<a class="reference external" href="xtce-issues.html#contradictory-88">contradictory 88</a>), per sample or (<tt class="docutils literal">changePerSecond</tt>, the
 default) per second between the two samples' times, and with
 <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> as a percentage of the earlier
-or the later sample, as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent</span></tt> says (<a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous 28</a>); a
-percentage of a sample of 0 fails the monitor with
-<tt class="docutils literal">PercentOfZero</tt>. Until there is such a sample, the value's level is
-as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-18">incomplete 18</a>): the
-change raises nothing, or the value has no level; between the
-samples judged under <tt class="docutils literal"><span class="pre">change-span:alternate-samples</span></tt>, as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-unjudged</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-19">incomplete 19</a>); when the
-times are equal, the change raises nothing. A range that isn't symmetric about
+sample's size: a change from Q to the later R is (R - Q) / Q, so
+that a rise from 10 to 15 is 50% and a fall is negative. A
+percentage of an earlier sample of 0 can't be judged: the alarm
+monitor fails, naming the value, with the error <tt class="docutils literal">PercentOfZero</tt>
+(<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the generated code's
+<tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their C and Python
+forms; that sample isn't recorded, and the values after it in the
+packet aren't evaluated. Before, tcs-xtce let a change from 0 raise
+nothing, which hid the sample's alarm. Until there is an earlier
+sample, the value's level is as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt>
+says (<a class="reference external" href="xtce-issues.html#incomplete-18">incomplete 18</a>): the change raises nothing, or the value has
+no level; between the samples judged under
+<tt class="docutils literal"><span class="pre">change-sample-span:decimate</span></tt>, as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-unjudged</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-19">incomplete 19</a>); when the times are equal,
+the change raises nothing. A range that isn't symmetric about
 zero is refused by default, as the schema compares the change's
 absolute value with it and the Element Description's examples the
 signed change
@@ -8804,17 +8810,18 @@ monitor reports it as it reports an absent value (<tt class="docutils literal">N
 leaves the runs that <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> count
 as they were. A monitor's first sample, and each sample until
 <tt class="docutils literal">spanOfInterestInSamples</tt> are kept, has too few. Under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:alternate-samples</span></tt>, these are the
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span:decimate</span></tt>, these are the
 samples before the first one judged; a sample between those judged
 after it is <a class="reference internal" href="#reading-incomplete-19">reading-incomplete-19</a>'s.</p>
 </li>
 <li><p id="reading-incomplete-19"><strong>A sample between those a change alarm judges</strong> (<a class="reference external" href="xtce-issues.html#incomplete-19">incomplete
-19</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:alternate-samples</span></tt>, by
+19</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span:decimate</span></tt>, by
 default tcs-xtce refuses, as unsupported, every <tt class="docutils literal">ChangeAlarmRanges</tt>
 of a change per sample whose <tt class="docutils literal">spanOfInterestInSamples</tt> is above 1,
 naming the alarm (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-unjudged:reject</span></tt>), as each
 meets samples between those it judges. Under the other readings of
-<tt class="docutils literal"><span class="pre">change-span</span></tt> no sample falls between, and nothing is refused.
+<tt class="docutils literal"><span class="pre">change-sample-span</span></tt> no sample falls between, and nothing is
+refused.
 <tt class="docutils literal"><span class="pre">change-unjudged:normal</span></tt> lets the change ranges raise nothing on
 such a sample, so that the value's level is normal unless another
 part of its alarm raises one. <tt class="docutils literal"><span class="pre">change-unjudged:no-level</span></tt> gives the
@@ -9296,30 +9303,6 @@ range, which the schema calls non-normal, at the level
 tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">multi-range-inside:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. Under it, <tt class="docutils literal"><span class="pre">multi-range-outside:reject</span></tt>
 refuses the document instead.</p>
-</li>
-</ol>
-<ol class="arabic" start="28">
-<li><p id="reading-ambiguous-28"><strong>Which sample a change alarm's percentage is of</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous
-28</a>). By default tcs-xtce refuses, as unsupported, a
-<tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>, naming
-it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-percent:reject</span></tt>), as the readings give
-different changes whenever two samples differ. <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">change-percent:of-earlier</span></tt> takes the change as a percentage of the
-earlier sample, the one <tt class="docutils literal">spanOfInterestInSamples</tt> back, so that a
-rise from 10 to 15 is 50%, as tcs-xtce always has; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">change-percent:of-later</span></tt> takes it as
-a percentage of the later sample, the one just taken, so that the
-same rise is 33%. A percentage is of the sample's size, so a fall is
-negative under both.</p>
-<p>Under both, a percentage that would be of a sample of 0 can't be
-judged: the alarm monitor fails, naming the value, with the error
-<tt class="docutils literal">PercentOfZero</tt> (<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the
-generated code's <tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their C
-and Python forms; that sample isn't recorded, and the values after it
-in the packet aren't evaluated. The earlier sample of 0 is refused
-under both readings; under <tt class="docutils literal"><span class="pre">of-later</span></tt> a later sample of 0 is too,
-as nothing is a percentage of it. Before, tcs-xtce let a change from
-0 raise nothing, which hid the sample's alarm.</p>
 </li>
 </ol>
 </div>
@@ -10394,28 +10377,37 @@ of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">change-rate-span
 <tt class="docutils literal"><span class="pre">change-rate-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="88">
+<ol class="arabic" start="88">
 <li><p id="reading-contradictory-88"><tt class="docutils literal">spanOfInterestInSamples</tt> <strong>above 1</strong> (<a class="reference external" href="xtce-issues.html#contradictory-88">contradictory 88</a>). By
 default tcs-xtce refuses, as unsupported, a <tt class="docutils literal">ChangeAlarmRanges</tt> of
 a change per sample (<tt class="docutils literal"><span class="pre">changeType=&quot;changePerSample&quot;</span></tt>) whose
 <tt class="docutils literal">spanOfInterestInSamples</tt> is above 1, naming it (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">change-span:reject</span></tt>); at 1 the readings agree. A change per second's
-span is <a class="reference internal" href="#reading-contradictory-71">reading-contradictory-71</a>'s.
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-span:each-sample</span></tt> follows the schema, &quot;the
-change is calculated over the number of samples specified in
+<span class="pre">change-sample-span:reject</span></tt>); at 1 the readings agree. A change per
+second's span is <a class="reference internal" href="#reading-contradictory-71">reading-contradictory-71</a>'s. With a span of N:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span:total</span></tt> follows the schema,
+&quot;the change is calculated over the number of samples specified in
 spanOfInterestInSamples&quot; (XTCE 1.3 schema, <tt class="docutils literal">ChangeAlarmRangesType</tt>,
-line 5920): each sample is compared with the one that many before
-it, as tcs-xtce always has; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
-it too. <tt class="docutils literal"><span class="pre">change-span:alternate-samples</span></tt> follows the Element
-Description, for which a span of two means &quot;every other sample is used
-in the calculation&quot; (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61): with a span
-of N, only one sample in every N that a monitor records is judged,
-the first being sample N, counted from 0, each against the one N
-before it, which was judged before; the samples between are recorded
-but not judged; what level they have is <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">change-unjudged</span></tt>'s (see <a class="reference internal" href="#reading-incomplete-19">reading-incomplete-19</a>), and the samples
-before the first one judged are <tt class="docutils literal"><span class="pre">change-too-few</span></tt>'s (see
-<a class="reference internal" href="#reading-incomplete-18">reading-incomplete-18</a>).
+line 5920), as the whole change over the span: each sample is
+judged by its change since the one N before it, as tcs-xtce always
+has; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.</li>
+<li><tt class="docutils literal"><span class="pre">change-sample-span:per-sample</span></tt> reads the same words as the
+change per sample over the span: each sample's change since the one
+N before it, divided by N, so that a rise of 6 over a span of 3 is
+2 a sample.</li>
+<li><tt class="docutils literal"><span class="pre">change-sample-span:decimate</span></tt> follows the Element Description,
+for which a span of two means &quot;every other sample is used in the
+calculation&quot; (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61): only one sample in
+every N that a monitor records is judged, the first being sample N,
+counted from 0, each against the one N before it, which was judged
+before; the samples between are recorded but not judged; what level
+they have is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-unjudged</span></tt>'s (see
+<a class="reference internal" href="#reading-incomplete-19">reading-incomplete-19</a>).</li>
+</ul>
+<p>Under each, the samples before the first one judged are
+<tt class="docutils literal"><span class="pre">change-too-few</span></tt>'s (see <a class="reference internal" href="#reading-incomplete-18">reading-incomplete-18</a>). With
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>, the percentage is taken of the
+sample N before, and <tt class="docutils literal"><span class="pre">per-sample</span></tt> divides it by N.
 A sample whose ValidityCondition doesn't hold isn't recorded, and so
 isn't counted.</p>
 </li>
@@ -11276,25 +11268,6 @@ calibrator computes it. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the schema's
 &quot;the calibrator's value only&quot; names neither value.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">change-percent</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-28">ambiguous 28</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">of-earlier</span></tt></td>
-<td>The change is a percentage of the earlier sample; one of 0 fails
-the monitor with <tt class="docutils literal">PercentOfZero</tt>. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, though tcs-xtce 0 let a change from 0
-raise nothing. Source: tcs-xtce's own, as the documents name
-neither sample.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">of-later</span></tt></td>
-<td>The change is a percentage of the later sample, the one just
-taken; an earlier or a later sample of 0 fails the monitor with
-<tt class="docutils literal">PercentOfZero</tt>. Source: tcs-xtce's own.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-rate-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per second is refused as
@@ -11316,6 +11289,33 @@ Source: the schema.</td>
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>). It is the only resolution, as a reading
 would cost too much (see <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-sample-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per sample whose
+<tt class="docutils literal">spanOfInterestInSamples</tt> is above 1 is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-88">contradictory 88</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">total</tt></td>
+<td>Each sample is judged by its change since the one
+<tt class="docutils literal">spanOfInterestInSamples</tt> before it. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema's
+<tt class="docutils literal">ChangeAlarmRangesType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">per-sample</span></tt></td>
+<td>Each sample is judged by its change since the one
+<tt class="docutils literal">spanOfInterestInSamples</tt> before it, divided by
+<tt class="docutils literal">spanOfInterestInSamples</tt>. Source: the schema's
+<tt class="docutils literal">ChangeAlarmRangesType</tt>, read as a change per sample.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">decimate</tt></td>
+<td>Only one sample in every <tt class="docutils literal">spanOfInterestInSamples</tt> is judged,
+against the one that many before it; those between are given what
+<tt class="docutils literal"><span class="pre">change-unjudged</span></tt> gives. Source: the Element Description
+(4.3.2.3.7.3.4, p. 4-61).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-sign</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ChangeAlarmRanges</tt> range that isn't symmetric about zero is
@@ -11333,25 +11333,6 @@ p. 4-62).</td>
 <td>The change's absolute value is compared with the ranges; a range
 with a negative bound that isn't symmetric about zero is refused
 as unsupported. Source: the schema's <tt class="docutils literal">ChangeAlarmRangesType</tt>.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">change-span</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per sample whose
-<tt class="docutils literal">spanOfInterestInSamples</tt> is above 1 is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-88">contradictory 88</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">each-sample</span></tt></td>
-<td>Each sample is compared with the one <tt class="docutils literal">spanOfInterestInSamples</tt>
-before it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
-Source: the schema's <tt class="docutils literal">ChangeAlarmRangesType</tt>.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">alternate-samples</span></tt></td>
-<td>Only one sample in every <tt class="docutils literal">spanOfInterestInSamples</tt> is judged,
-against the one that many before it; those between are given what
-<tt class="docutils literal"><span class="pre">change-unjudged</span></tt> gives. Source: the Element Description
-(4.3.2.3.7.3.4, p. 4-61).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-too-few</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -11373,7 +11354,7 @@ has none; it is recorded, but not counted. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-unjudged</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>Under <tt class="docutils literal"><span class="pre">change-span:alternate-samples</span></tt>, every
+<td>Under <tt class="docutils literal"><span class="pre">change-sample-span:decimate</span></tt>, every
 <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per sample whose
 <tt class="docutils literal">spanOfInterestInSamples</tt> is above 1 is refused as unsupported,
 as each meets samples between those it judges

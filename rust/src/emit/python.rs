@@ -14,7 +14,7 @@ use tcsxtce_parse::model::{
     PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
     TailSeek, Term, Transform, VType,
 };
-use tcsxtce_parse::packet::Percent;
+use tcsxtce_parse::packet::SpanUse;
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
@@ -4504,15 +4504,15 @@ impl<'m> PythonEmitter<'m> {
                     if rule.per_second {
                         flags.push("pk.CHANGE_PER_SECOND");
                     }
-                    match rule.percent {
-                        Percent::OfEarlier => {
-                            flags.push("pk.CHANGE_OF_EARLIER")
-                        }
-                        Percent::OfLater => flags.push("pk.CHANGE_OF_LATER"),
-                        _ => {}
+                    if rule.percent {
+                        flags.push("pk.CHANGE_PERCENT");
                     }
-                    if rule.alternate {
-                        flags.push("pk.CHANGE_ALTERNATE");
+                    match rule.span_use {
+                        SpanUse::PerSample => {
+                            flags.push("pk.CHANGE_PER_SAMPLE")
+                        }
+                        SpanUse::Decimate => flags.push("pk.CHANGE_DECIMATE"),
+                        _ => {}
                     }
                     let flags = if flags.is_empty() {
                         "0".to_string()

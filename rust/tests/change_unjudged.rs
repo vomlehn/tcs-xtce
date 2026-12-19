@@ -1,7 +1,7 @@
 //! Tests of `--resolve-open change-unjudged` (incomplete 19) in the
 //! generated Rust of `tests/mission/change-unjudged.xtce`: what level a
 //! sample between those a change alarm judges has, under
-//! `change-span:alternate-samples`. The Makefile generates the Rust with
+//! `change-sample-span:decimate`. The Makefile generates the Rust with
 //! each reading, and the C too, for cpp/tests/change_unjudged_test.c;
 //! tcsxtce-parse/tests/alarm_readings.rs checks the run-time codec, and
 //! resolve_open.rs the Python.

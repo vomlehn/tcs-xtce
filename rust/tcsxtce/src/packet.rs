@@ -21,7 +21,7 @@
 #[cfg(feature = "alloc")]
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
-pub use crate::flat::algorithm::{ChangeRule, Delta, Percent};
+pub use crate::flat::algorithm::{ChangeRule, Delta, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
@@ -147,8 +147,8 @@ pub enum PacketError {
         reason: &'static str,
     },
     /// An alarm monitor can't judge `field`'s ChangeAlarmRanges, whose
-    /// change is a percentage, as a sample it takes the percentage with
-    /// is 0 (ambiguous 28).
+    /// change is a percentage of the earlier sample, as that sample is 0,
+    /// which has no percentage.
     PercentOfZero { field: &'static str },
 }
 
@@ -432,7 +432,7 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             f,
             "the alarm of {n} can't be judged: its ChangeAlarmRanges \
              takes the change as a percentage (changeBasis \
-             percentageChange), but a sample it takes the percentage with \
+             percentageChange) of the earlier sample, but that sample \
              is 0, which has no percentage; give the alarm changeBasis \
              absoluteChange if {n} may be 0"
         ),

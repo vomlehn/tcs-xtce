@@ -741,9 +741,9 @@ fn describe_enum(
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<AlarmState>()?;
     m.add("CHANGE_PER_SECOND", algorithm::CHANGE_PER_SECOND)?;
-    m.add("CHANGE_OF_EARLIER", algorithm::CHANGE_OF_EARLIER)?;
-    m.add("CHANGE_OF_LATER", algorithm::CHANGE_OF_LATER)?;
-    m.add("CHANGE_ALTERNATE", algorithm::CHANGE_ALTERNATE)?;
+    m.add("CHANGE_PERCENT", algorithm::CHANGE_PERCENT)?;
+    m.add("CHANGE_PER_SAMPLE", algorithm::CHANGE_PER_SAMPLE)?;
+    m.add("CHANGE_DECIMATE", algorithm::CHANGE_DECIMATE)?;
     m.add("DELTA_CHANGE", algorithm::DELTA_CHANGE)?;
     m.add("DELTA_UNKNOWN", algorithm::DELTA_UNKNOWN)?;
     m.add("DELTA_WAIT", algorithm::DELTA_WAIT)?;

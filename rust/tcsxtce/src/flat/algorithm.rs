@@ -35,19 +35,23 @@ pub fn alarm_name(level: i32) -> &'static CStr {
     }
 }
 
-/// Which sample a change range's percentage is of, as `--resolve-open
-/// change-percent` reads ChangeAlarmRanges' `percentageChange`.
+/// How a change range of a change per sample uses a
+/// `spanOfInterestInSamples` above 1, as `--resolve-open
+/// change-sample-span` reads it (contradictory 88).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum Percent {
-    /// The change isn't a percentage: `absoluteChange`.
+pub enum SpanUse {
+    /// Each sample is judged by its change since the sample `span`
+    /// before it (`change-sample-span:total`).
     #[default]
-    None,
-    /// A percentage of the earlier sample (`change-percent:of-earlier`).
-    OfEarlier,
-    /// A percentage of the later sample, the one just taken
-    /// (`change-percent:of-later`).
-    OfLater,
+    Total,
+    /// Each sample is judged by its change since the sample `span`
+    /// before it, divided by `span`: the change per sample over the span
+    /// (`change-sample-span:per-sample`).
+    PerSample,
+    /// Only every `span`th sample is judged, by its change since the
+    /// sample `span` before it (`change-sample-span:decimate`).
+    Decimate,
 }
 
 /// How a change range works out the change of a sample, from its
@@ -60,12 +64,11 @@ pub struct ChangeRule {
     pub span: usize,
     /// Whether the change is per second rather than per sample.
     pub per_second: bool,
-    /// Whether, and of which sample, the change is a percentage.
-    pub percent: Percent,
-    /// Whether only every `span`th sample is judged, as
-    /// `--resolve-open change-span:alternate-samples` reads a span above
-    /// 1, rather than each one.
-    pub alternate: bool,
+    /// Whether the change is a percentage of the earlier sample.
+    pub percent: bool,
+    /// How a span above 1 is used, for a change per sample; a change per
+    /// second ignores it.
+    pub span_use: SpanUse,
 }
 
 /// A change range's flag, as C and Python give a [`ChangeRule`]: the
@@ -73,13 +76,13 @@ pub struct ChangeRule {
 pub const CHANGE_PER_SECOND: u32 = 1;
 /// A change range's flag: the change is a percentage of the earlier
 /// sample.
-pub const CHANGE_OF_EARLIER: u32 = 2;
-/// A change range's flag: the change is a percentage of the later
-/// sample; it outweighs [`CHANGE_OF_EARLIER`].
-pub const CHANGE_OF_LATER: u32 = 4;
+pub const CHANGE_PERCENT: u32 = 2;
+/// A change range's flag: the change over the span is divided by the
+/// span (`change-sample-span:per-sample`).
+pub const CHANGE_PER_SAMPLE: u32 = 4;
 /// A change range's flag: only every `span`th sample is judged
-/// (`change-span:alternate-samples`).
-pub const CHANGE_ALTERNATE: u32 = 8;
+/// (`change-sample-span:decimate`); it outweighs [`CHANGE_PER_SAMPLE`].
+pub const CHANGE_DECIMATE: u32 = 8;
 
 impl ChangeRule {
     /// Makes a rule from the flags C and Python give it.
@@ -93,18 +96,18 @@ impl ChangeRule {
     ///
     /// The rule.
     pub fn from_flags(span: usize, flags: u32) -> Self {
-        let percent = if flags & CHANGE_OF_LATER != 0 {
-            Percent::OfLater
-        } else if flags & CHANGE_OF_EARLIER != 0 {
-            Percent::OfEarlier
+        let span_use = if flags & CHANGE_DECIMATE != 0 {
+            SpanUse::Decimate
+        } else if flags & CHANGE_PER_SAMPLE != 0 {
+            SpanUse::PerSample
         } else {
-            Percent::None
+            SpanUse::Total
         };
         ChangeRule {
             span,
             per_second: flags & CHANGE_PER_SECOND != 0,
-            percent,
-            alternate: flags & CHANGE_ALTERNATE != 0,
+            percent: flags & CHANGE_PERCENT != 0,
+            span_use,
         }
     }
 }
@@ -135,7 +138,7 @@ pub enum Delta {
     /// error, naming the value.
     PercentOfZero,
     /// The sample isn't judged, as it falls between the samples judged
-    /// under `change-span:alternate-samples`; what level it has is
+    /// under `change-sample-span:decimate`; what level it has is
     /// `change-unjudged`'s.
     Skip,
 }
@@ -174,7 +177,7 @@ pub struct AlarmState {
     /// The slot the next sample goes in.
     pub next: usize,
     /// How many samples have been recorded, for
-    /// `change-span:alternate-samples`, which judges every `span`th.
+    /// `change-sample-span:decimate`, which judges every `span`th.
     pub seen: u64,
 }
 
@@ -217,8 +220,8 @@ impl AlarmState {
     }
 
     /// Works out how much a value changed since an earlier sample, as a
-    /// change range's rule says: as a percentage of one of the samples
-    /// when it asks, then per second when it asks.
+    /// change range's rule says: as a percentage of the earlier sample
+    /// when it asks, then per sample or per second when it asks.
     ///
     /// # Arguments
     ///
@@ -231,9 +234,10 @@ impl AlarmState {
     /// # Returns
     ///
     /// The change; or why there is none: [`Delta::Wait`] when there is no
-    /// such sample yet; [`Delta::Skip`] under `alternate` when the sample
-    /// isn't one of those judged (the `span`th recorded, counted from 0,
-    /// and each `span`th after it); [`Delta::Unknown`] when there is no
+    /// such sample yet; [`Delta::Skip`] under [`SpanUse::Decimate`] when
+    /// the sample isn't one of those judged (the `span`th recorded,
+    /// counted from 0, and each `span`th after it); [`Delta::Unknown`]
+    /// when there is no
     /// time between them; [`Delta::PercentOfZero`] when a percentage
     /// would be of 0.
     pub fn change(
@@ -248,7 +252,11 @@ impl AlarmState {
         if k == 0 || self.len < k || cap == 0 {
             return Delta::Wait;
         }
-        if rule.alternate && !self.seen.is_multiple_of(k as u64) {
+        let per_sample = !rule.per_second;
+        if per_sample
+            && rule.span_use == SpanUse::Decimate
+            && !self.seen.is_multiple_of(k as u64)
+        {
             return Delta::Skip;
         }
         let i = self.next.wrapping_add(cap).wrapping_sub(k) % cap;
@@ -256,18 +264,17 @@ impl AlarmState {
             return Delta::Wait;
         };
         let mut d = x - then;
-        if rule.percent != Percent::None {
-            let base = match rule.percent {
-                Percent::OfLater => x,
-                _ => then,
-            };
-            // An earlier sample of 0 is refused under both readings of
-            // the percentage's base, as the user decided; a later one of
-            // 0 has no percentage of it.
-            if then == 0.0 || base == 0.0 {
+        if rule.percent {
+            // The percentage is of the earlier sample, (R - Q) / Q with Q
+            // the earlier; one of 0 has no percentage of it, and is
+            // refused, as the user decided.
+            if then == 0.0 {
                 return Delta::PercentOfZero;
             }
-            d = d / base.abs() * 100.0;
+            d = d / then.abs() * 100.0;
+        }
+        if per_sample && rule.span_use == SpanUse::PerSample {
+            d /= k as f64;
         }
         if rule.per_second {
             let dt = t - t_then;
@@ -362,77 +369,81 @@ mod tests {
             span,
             per_second,
             percent,
-            alternate: false,
+            span_use: SpanUse::Total,
         };
-        let plain = rule(1, false, Percent::None);
-        let rate = rule(1, true, Percent::None);
+        let plain = rule(1, false, false);
+        let rate = rule(1, true, false);
         assert_eq!(s.change(&v, &t, 1.0, 1.0, plain), Delta::Wait);
         s.push(&mut v, &mut t, 10.0, 1.0);
         assert_eq!(s.change(&v, &t, 15.0, 3.0, rate), Delta::Change(2.5));
-        let of_earlier = rule(1, false, Percent::OfEarlier);
-        let of_later = rule(1, false, Percent::OfLater);
-        assert_eq!(
-            s.change(&v, &t, 15.0, 3.0, of_earlier),
-            Delta::Change(50.0)
-        );
-        assert_eq!(s.change(&v, &t, 5.0, 3.0, of_later), Delta::Change(-100.0));
-        assert_eq!(s.change(&v, &t, 0.0, 3.0, of_later), Delta::PercentOfZero);
-        assert_eq!(
-            s.change(&v, &t, 0.0, 3.0, of_earlier),
-            Delta::Change(-100.0)
-        );
+        // A percentage of the earlier sample: (R - Q) / Q.
+        let percent = rule(1, false, true);
+        assert_eq!(s.change(&v, &t, 15.0, 3.0, percent), Delta::Change(50.0));
+        assert_eq!(s.change(&v, &t, 0.0, 3.0, percent), Delta::Change(-100.0));
         assert_eq!(s.change(&v, &t, 15.0, 1.0, rate), Delta::Unknown);
         s.push(&mut v, &mut t, 20.0, 2.0);
         s.push(&mut v, &mut t, 30.0, 3.0);
         assert_eq!((s.len, s.next), (2, 1));
-        let two = rule(2, false, Percent::None);
+        let two = rule(2, false, false);
         assert_eq!(s.change(&v, &t, 40.0, 4.0, two), Delta::Change(20.0));
-        let three = rule(3, false, Percent::None);
+        let three = rule(3, false, false);
         assert_eq!(s.change(&v, &t, 40.0, 4.0, three), Delta::Wait);
     }
 
     #[test]
     fn a_percentage_of_an_earlier_sample_of_0_is_refused() {
-        // Under both readings of the percentage's base (ambiguous 28).
         let mut s = AlarmState::default();
         let (mut v, mut t) = ([0.0; 1], [0.0; 1]);
         s.push(&mut v, &mut t, 0.0, 1.0);
-        for percent in [Percent::OfEarlier, Percent::OfLater] {
-            let rule = ChangeRule {
-                span: 1,
-                per_second: false,
-                percent,
-                alternate: false,
-            };
-            assert_eq!(s.change(&v, &t, 5.0, 2.0, rule), Delta::PercentOfZero);
-        }
+        let rule = ChangeRule {
+            span: 1,
+            per_second: false,
+            percent: true,
+            span_use: SpanUse::Total,
+        };
+        assert_eq!(s.change(&v, &t, 5.0, 2.0, rule), Delta::PercentOfZero);
     }
 
     #[test]
-    fn alternate_samples_judge_one_sample_in_every_span() {
-        // Contradictory 88: with a span of 2, the Element Description
-        // judges samples 2, 4, ..., each against the one 2 before it; the
-        // schema judges each sample from 2 on.
+    fn each_reading_of_a_span_above_1_works_out_its_change() {
+        // Contradictory 88, with a span of 2: total judges each sample
+        // from 2 on by its change over the span; per-sample by that
+        // change divided by 2; decimate judges samples 2, 4, ..., each
+        // against the one 2 before it.
         let (mut v, mut t) = ([0.0; 2], [0.0; 2]);
-        let rule = |alternate| ChangeRule {
+        let rule = |span_use| ChangeRule {
             span: 2,
             per_second: false,
-            percent: Percent::None,
-            alternate,
+            percent: false,
+            span_use,
         };
         let mut s = AlarmState::default();
-        let mut each = Vec::new();
-        let mut alternate = Vec::new();
+        let (mut total, mut per_sample, mut decimate) =
+            (Vec::new(), Vec::new(), Vec::new());
         for (i, x) in [1.0, 2.0, 4.0, 8.0, 16.0].into_iter().enumerate() {
-            each.push(s.change(&v, &t, x, i as f64, rule(false)));
-            alternate.push(s.change(&v, &t, x, i as f64, rule(true)));
-            s.push(&mut v, &mut t, x, i as f64);
+            let at = i as f64;
+            total.push(s.change(&v, &t, x, at, rule(SpanUse::Total)));
+            per_sample.push(s.change(&v, &t, x, at, rule(SpanUse::PerSample)));
+            decimate.push(s.change(&v, &t, x, at, rule(SpanUse::Decimate)));
+            s.push(&mut v, &mut t, x, at);
         }
         let (c, w) = (Delta::Change, Delta::Wait);
-        assert_eq!(each, [w, w, c(3.0), c(6.0), c(12.0)]);
+        assert_eq!(total, [w, w, c(3.0), c(6.0), c(12.0)]);
+        assert_eq!(per_sample, [w, w, c(1.5), c(3.0), c(6.0)]);
         // The fourth falls between those judged: change-unjudged's.
-        assert_eq!(alternate, [w, w, c(3.0), Delta::Skip, c(12.0)]);
+        assert_eq!(decimate, [w, w, c(3.0), Delta::Skip, c(12.0)]);
         assert_eq!(s.seen, 5);
+    }
+
+    #[test]
+    fn the_span_flags_give_their_readings() {
+        let span_use = |f| ChangeRule::from_flags(2, f).span_use;
+        assert_eq!(span_use(0), SpanUse::Total);
+        assert_eq!(span_use(CHANGE_PER_SAMPLE), SpanUse::PerSample);
+        assert_eq!(span_use(CHANGE_DECIMATE), SpanUse::Decimate);
+        let both =
+            ChangeRule::from_flags(2, CHANGE_PERCENT | CHANGE_PER_SECOND);
+        assert!(both.percent && both.per_second);
     }
 
     #[test]

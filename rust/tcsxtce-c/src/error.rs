@@ -83,7 +83,7 @@ pub const XTCE_PK_UNDECODABLE: c_int = 23;
 /// yet, or for a fraction in a base other than 10.
 pub const XTCE_PK_UNFORMATTABLE: c_int = 24;
 /// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
-/// is a percentage, as a sample it takes the percentage with is 0.
+/// is a percentage of the earlier sample, as that sample is 0.
 pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 26;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out

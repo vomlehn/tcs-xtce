@@ -1329,11 +1329,6 @@ normal</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-110">reading</a></td>
 </tr>
-<tr><td><a class="reference internal" href="#ambiguous-28">28</a></td>
-<td>Which sample a change alarm's percentage is of</td>
-<td>Alarms, algorithms and names</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-28">reading</a></td>
-</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -6912,37 +6907,6 @@ maximum, and nothing is said of the values between them; 4.3.2.3.8,
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">ambiguous 26 in the manual</a>.</p>
 </div>
-<div class="section" id="ambiguous-28-which-sample-a-change-alarm-s-percentage-is-of">
-<span id="ambiguous-28"></span><h3>Ambiguous 28: Which sample a change alarm's percentage is of</h3>
-<p>A <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> judges
-the change between two samples as a percentage. The documents call it
-the percentage change between samples, or a relative change, without
-saying which sample it is a percentage of: the earlier one, as a rise
-from 10 to 15 is 50%, or the later one, as the same rise is 33%. The
-two give different changes whenever the samples differ, and neither
-says what a percentage of a sample of 0 is.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: not addressed.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">ChangeAlarmRangesType</tt> (line 5918), its
-annotation (line 5920): &quot;The change may also be ether relative (as a
-percentage change) or absolute&quot;; <tt class="docutils literal">ChangeBasisType</tt> (line 5932), its
-annotation, which defines <tt class="docutils literal">percentageChange</tt> by name only.</li>
-<li>XTCE 1.2 specification: not addressed.</li>
-<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ChangeAlarmRangesType</tt> (lines 5524 and
-5526).</li>
-<li>XTCE 1.1 specification: not addressed.</li>
-<li>XTCE 1.1 schema: <tt class="docutils literal">ChangeAlarmRanges</tt> (line 3113), its annotation
-(line 3115), and its <tt class="docutils literal">changeBasis</tt>, <tt class="docutils literal">percentageChange</tt> among its
-values.</li>
-<li>660.1-G-2: 4.3.2.3.7.3.3, &quot;changeBasis Attribute&quot;, p. 4-61: &quot;the
-percentage change between samples is calculated&quot;; 4.3.2.3.7.5,
-&quot;ChangeAlarmRanges--Rate of Change&quot;, pp. 4-61 and 4-62, whose example
-is a percentage without saying of what.</li>
-<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-</ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-28">ambiguous 28 in the manual</a>.</p>
-</div>
 </div>
 </div>
 <div class="section" id="contradictory">
@@ -10106,7 +10070,8 @@ samples and seconds&quot;.</li>
 <span id="contradictory-88"></span><h3>Contradictory 88: <tt class="docutils literal">spanOfInterestInSamples</tt> above 1</h3>
 <p>The schema says a change alarm's change &quot;is calculated over the number
 of samples specified in spanOfInterestInSamples&quot;: with a span of 2,
-each sample is compared with the one two before it. The Element
+each sample is compared with the one two before it, the change taken
+whole or, as the words also allow, per sample over the span. The Element
 Description says a span of 2 means &quot;every other sample is used in the
 calculation&quot;: only every second sample is judged, against the one
 judged before it, and the samples between are left out. For a span of

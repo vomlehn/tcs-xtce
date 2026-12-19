@@ -4926,19 +4926,25 @@ Alarms
      ``--resolve-open alarm-level-change:immediate``.
    * ``ChangeAlarmRanges``: the ranges apply to how much the value
      changed since the sample ``spanOfInterestInSamples`` before it, or
-     for a span above 1 as ``--resolve-open change-span`` says
+     for a span above 1 as ``--resolve-open change-sample-span`` says
      (`contradictory 88`_), per sample or (``changePerSecond``, the
      default) per second between the two samples' times, and with
      ``changeBasis="percentageChange"`` as a percentage of the earlier
-     or the later sample, as
-     ``--resolve-open change-percent`` says (`ambiguous 28`_); a
-     percentage of a sample of 0 fails the monitor with
-     ``PercentOfZero``. Until there is such a sample, the value's level is
-     as ``--resolve-open change-too-few`` says (`incomplete 18`_): the
-     change raises nothing, or the value has no level; between the
-     samples judged under ``change-span:alternate-samples``, as
-     ``--resolve-open change-unjudged`` says (`incomplete 19`_); when the
-     times are equal, the change raises nothing. A range that isn't symmetric about
+     sample's size: a change from Q to the later R is (R - Q) / Q, so
+     that a rise from 10 to 15 is 50% and a fall is negative. A
+     percentage of an earlier sample of 0 can't be judged: the alarm
+     monitor fails, naming the value, with the error ``PercentOfZero``
+     (``XTCE_PK_PERCENT_OF_ZERO`` in C), from the generated code's
+     ``monitor``, ``Mission::monitor_alarms`` and their C and Python
+     forms; that sample isn't recorded, and the values after it in the
+     packet aren't evaluated. Before, tcs-xtce let a change from 0 raise
+     nothing, which hid the sample's alarm. Until there is an earlier
+     sample, the value's level is as ``--resolve-open change-too-few``
+     says (`incomplete 18`_): the change raises nothing, or the value has
+     no level; between the samples judged under
+     ``change-sample-span:decimate``, as ``--resolve-open
+     change-unjudged`` says (`incomplete 19`_); when the times are equal,
+     the change raises nothing. A range that isn't symmetric about
      zero is refused by default, as the schema compares the change's
      absolute value with it and the Element Description's examples the
      signed change
@@ -8688,19 +8694,20 @@ Alarms, algorithms and names
     leaves the runs that ``minViolations`` and ``minConformance`` count
     as they were. A monitor's first sample, and each sample until
     ``spanOfInterestInSamples`` are kept, has too few. Under
-    ``--resolve-open change-span:alternate-samples``, these are the
+    ``--resolve-open change-sample-span:decimate``, these are the
     samples before the first one judged; a sample between those judged
     after it is `reading-incomplete-19`_'s.
 
 19. .. _reading-incomplete-19:
 
     **A sample between those a change alarm judges** (`incomplete
-    19`_). Under ``--resolve-open change-span:alternate-samples``, by
+    19`_). Under ``--resolve-open change-sample-span:decimate``, by
     default tcs-xtce refuses, as unsupported, every ``ChangeAlarmRanges``
     of a change per sample whose ``spanOfInterestInSamples`` is above 1,
     naming the alarm (``--resolve-open change-unjudged:reject``), as each
     meets samples between those it judges. Under the other readings of
-    ``change-span`` no sample falls between, and nothing is refused.
+    ``change-sample-span`` no sample falls between, and nothing is
+    refused.
     ``change-unjudged:normal`` lets the change ranges raise nothing on
     such a sample, so that the value's level is normal unless another
     part of its alarm raises one. ``change-unjudged:no-level`` gives the
@@ -9209,31 +9216,6 @@ Alarms, algorithms and names
     tcs-xtce 0 read it; ``multi-range-inside:tcsxtce-0`` and
     ``all:tcsxtce-0`` give it too. Under it, ``multi-range-outside:reject``
     refuses the document instead.
-
-28. .. _reading-ambiguous-28:
-
-    **Which sample a change alarm's percentage is of** (`ambiguous
-    28`_). By default tcs-xtce refuses, as unsupported, a
-    ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"``, naming
-    it (``--resolve-open change-percent:reject``), as the readings give
-    different changes whenever two samples differ. ``--resolve-open
-    change-percent:of-earlier`` takes the change as a percentage of the
-    earlier sample, the one ``spanOfInterestInSamples`` back, so that a
-    rise from 10 to 15 is 50%, as tcs-xtce always has; ``tcsxtce-0`` and
-    ``all:tcsxtce-0`` give it too. ``change-percent:of-later`` takes it as
-    a percentage of the later sample, the one just taken, so that the
-    same rise is 33%. A percentage is of the sample's size, so a fall is
-    negative under both.
-
-    Under both, a percentage that would be of a sample of 0 can't be
-    judged: the alarm monitor fails, naming the value, with the error
-    ``PercentOfZero`` (``XTCE_PK_PERCENT_OF_ZERO`` in C), from the
-    generated code's ``monitor``, ``Mission::monitor_alarms`` and their C
-    and Python forms; that sample isn't recorded, and the values after it
-    in the packet aren't evaluated. The earlier sample of 0 is refused
-    under both readings; under ``of-later`` a later sample of 0 is too,
-    as nothing is a percentage of it. Before, tcs-xtce let a change from
-    0 raise nothing, which hid the sample's alarm.
 
 Contradictory
 -------------
@@ -10418,23 +10400,32 @@ Alarms, algorithms and names
     default tcs-xtce refuses, as unsupported, a ``ChangeAlarmRanges`` of
     a change per sample (``changeType="changePerSample"``) whose
     ``spanOfInterestInSamples`` is above 1, naming it (``--resolve-open
-    change-span:reject``); at 1 the readings agree. A change per second's
-    span is `reading-contradictory-71`_'s.
-    ``--resolve-open change-span:each-sample`` follows the schema, "the
-    change is calculated over the number of samples specified in
-    spanOfInterestInSamples" (XTCE 1.3 schema, ``ChangeAlarmRangesType``,
-    line 5920): each sample is compared with the one that many before
-    it, as tcs-xtce always has; ``tcsxtce-0`` and ``all:tcsxtce-0`` give
-    it too. ``change-span:alternate-samples`` follows the Element
-    Description, for which a span of two means "every other sample is used
-    in the calculation" (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61): with a span
-    of N, only one sample in every N that a monitor records is judged,
-    the first being sample N, counted from 0, each against the one N
-    before it, which was judged before; the samples between are recorded
-    but not judged; what level they have is ``--resolve-open
-    change-unjudged``'s (see `reading-incomplete-19`_), and the samples
-    before the first one judged are ``change-too-few``'s (see
-    `reading-incomplete-18`_).
+    change-sample-span:reject``); at 1 the readings agree. A change per
+    second's span is `reading-contradictory-71`_'s. With a span of N:
+
+    * ``--resolve-open change-sample-span:total`` follows the schema,
+      "the change is calculated over the number of samples specified in
+      spanOfInterestInSamples" (XTCE 1.3 schema, ``ChangeAlarmRangesType``,
+      line 5920), as the whole change over the span: each sample is
+      judged by its change since the one N before it, as tcs-xtce always
+      has; ``tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+    * ``change-sample-span:per-sample`` reads the same words as the
+      change per sample over the span: each sample's change since the one
+      N before it, divided by N, so that a rise of 6 over a span of 3 is
+      2 a sample.
+    * ``change-sample-span:decimate`` follows the Element Description,
+      for which a span of two means "every other sample is used in the
+      calculation" (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61): only one sample in
+      every N that a monitor records is judged, the first being sample N,
+      counted from 0, each against the one N before it, which was judged
+      before; the samples between are recorded but not judged; what level
+      they have is ``--resolve-open change-unjudged``'s (see
+      `reading-incomplete-19`_).
+
+    Under each, the samples before the first one judged are
+    ``change-too-few``'s (see `reading-incomplete-18`_). With
+    ``changeBasis="percentageChange"``, the percentage is taken of the
+    sample N before, and ``per-sample`` divides it by N.
     A sample whose ValidityCondition doesn't hold isn't recorded, and so
     isn't counted.
 
@@ -10668,7 +10659,6 @@ Alarms, algorithms and names
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _ambiguous 110: xtce-issues.html#ambiguous-110
-.. _ambiguous 28: xtce-issues.html#ambiguous-28
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11421,22 +11411,6 @@ The issues, each with its resolutions, the default first:
        calibrator computes it. It was the default before 1.0;
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as the schema's
        "the calibrator's value only" names neither value.
-   * - ``change-percent``
-     - ``reject``
-     - A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` is
-       refused as unsupported (`ambiguous 28`_).
-   * -
-     - ``of-earlier``
-     - The change is a percentage of the earlier sample; one of 0 fails
-       the monitor with ``PercentOfZero``. It was the default before 1.0;
-       ``tcsxtce-0`` takes it, though tcs-xtce 0 let a change from 0
-       raise nothing. Source: tcs-xtce's own, as the documents name
-       neither sample.
-   * -
-     - ``of-later``
-     - The change is a percentage of the later sample, the one just
-       taken; an earlier or a later sample of 0 fails the monitor with
-       ``PercentOfZero``. Source: tcs-xtce's own.
    * - ``change-rate-span``
      - ``reject``
      - A ``ChangeAlarmRanges`` of a change per second is refused as
@@ -11455,6 +11429,29 @@ The issues, each with its resolutions, the default first:
      - ``ChangePerSecondAlarmRanges`` on a time held as text is refused as
        unsupported (`undefined 19`_). It is the only resolution, as a reading
        would cost too much (see `reading-undefined-19`_).
+   * - ``change-sample-span``
+     - ``reject``
+     - A ``ChangeAlarmRanges`` of a change per sample whose
+       ``spanOfInterestInSamples`` is above 1 is refused as unsupported
+       (`contradictory 88`_).
+   * -
+     - ``total``
+     - Each sample is judged by its change since the one
+       ``spanOfInterestInSamples`` before it. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: the schema's
+       ``ChangeAlarmRangesType``.
+   * -
+     - ``per-sample``
+     - Each sample is judged by its change since the one
+       ``spanOfInterestInSamples`` before it, divided by
+       ``spanOfInterestInSamples``. Source: the schema's
+       ``ChangeAlarmRangesType``, read as a change per sample.
+   * -
+     - ``decimate``
+     - Only one sample in every ``spanOfInterestInSamples`` is judged,
+       against the one that many before it; those between are given what
+       ``change-unjudged`` gives. Source: the Element Description
+       (4.3.2.3.7.3.4, p. 4-61).
    * - ``change-sign``
      - ``reject``
      - A ``ChangeAlarmRanges`` range that isn't symmetric about zero is
@@ -11470,22 +11467,6 @@ The issues, each with its resolutions, the default first:
      - The change's absolute value is compared with the ranges; a range
        with a negative bound that isn't symmetric about zero is refused
        as unsupported. Source: the schema's ``ChangeAlarmRangesType``.
-   * - ``change-span``
-     - ``reject``
-     - A ``ChangeAlarmRanges`` of a change per sample whose
-       ``spanOfInterestInSamples`` is above 1 is refused as unsupported
-       (`contradictory 88`_).
-   * -
-     - ``each-sample``
-     - Each sample is compared with the one ``spanOfInterestInSamples``
-       before it. It was the default before 1.0; ``tcsxtce-0`` takes it.
-       Source: the schema's ``ChangeAlarmRangesType``.
-   * -
-     - ``alternate-samples``
-     - Only one sample in every ``spanOfInterestInSamples`` is judged,
-       against the one that many before it; those between are given what
-       ``change-unjudged`` gives. Source: the Element Description
-       (4.3.2.3.7.3.4, p. 4-61).
    * - ``change-too-few``
      - ``reject``
      - Every ``ChangeAlarmRanges`` and ``ChangePerSecondAlarmRanges`` is
@@ -11503,7 +11484,7 @@ The issues, each with its resolutions, the default first:
        has none; it is recorded, but not counted. Source: tcs-xtce's own.
    * - ``change-unjudged``
      - ``reject``
-     - Under ``change-span:alternate-samples``, every
+     - Under ``change-sample-span:decimate``, every
        ``ChangeAlarmRanges`` of a change per sample whose
        ``spanOfInterestInSamples`` is above 1 is refused as unsupported,
        as each meets samples between those it judges

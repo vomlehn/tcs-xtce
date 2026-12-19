@@ -353,15 +353,6 @@ pub const ISSUES: &[Issue] = &[
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.
     was("calibrator-this", &["reject", "raw"], &["raw"]),
-    // Which sample a ChangeAlarmRanges' percentageChange is a percentage
-    // of (ambiguous 28): refused, the earlier, as tcs-xtce 0 read it, or
-    // the later. A sample of 0 that a percentage would be of is refused at
-    // run time under both, which tcs-xtce 0 let raise nothing.
-    was(
-        "change-percent",
-        &["reject", "of-earlier", "of-later"],
-        &["of-earlier"],
-    ),
     // A change per second's spanOfInterestInSamples (contradictory 71):
     // refused, or waited for, as the schema says and tcs-xtce 0 read it.
     // The Element Description's reading, which ignores it, needs
@@ -370,6 +361,17 @@ pub const ISSUES: &[Issue] = &[
     // ChangePerSecondAlarmRanges on a time held as text (undefined
     // 19): refused, the only reading.
     issue("change-rate-text", &["reject"]),
+    // A ChangeAlarmRanges of a change per sample with a
+    // spanOfInterestInSamples above 1 (contradictory 88): refused, each
+    // sample judged by its change since the one that many before it, as
+    // the schema says and tcs-xtce 0 read it, that change divided by the
+    // span, or only one sample in every that many judged, as the Element
+    // Description says.
+    was(
+        "change-sample-span",
+        &["reject", "total", "per-sample", "decimate"],
+        &["total"],
+    ),
     // Whether a ChangeAlarmRanges compares the signed change or its
     // absolute value (contradictory 27): refused unless every range is
     // symmetric about zero, the signed change, as tcs-xtce 0 read it, or
@@ -378,16 +380,6 @@ pub const ISSUES: &[Issue] = &[
         "change-sign",
         &["reject", "signed", "absolute"],
         &["signed"],
-    ),
-    // A ChangeAlarmRanges of a change per sample with a
-    // spanOfInterestInSamples above 1 (contradictory 88): refused, each
-    // sample compared with the one that many before it, as the schema
-    // says and tcs-xtce 0 read it, or only one sample in every that many
-    // judged, as the Element Description says.
-    was(
-        "change-span",
-        &["reject", "each-sample", "alternate-samples"],
-        &["each-sample"],
     ),
     // What a change alarm gives a sample with fewer than
     // spanOfInterestInSamples samples before it (incomplete 18): refused,
@@ -398,7 +390,7 @@ pub const ISSUES: &[Issue] = &[
         &["normal"],
     ),
     // What level a change alarm gives a sample between those judged under
-    // change-span:alternate-samples (incomplete 19): refused, normal,
+    // change-sample-span:decimate (incomplete 19): refused, normal,
     // no level at all, or the level last reported.
     issue(
         "change-unjudged",
@@ -2272,10 +2264,9 @@ mod tests {
         ("calibrated-rounding", "half-up"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
-        ("change-percent", "of-earlier"),
         ("change-rate-span", "samples"),
+        ("change-sample-span", "total"),
         ("change-sign", "signed"),
-        ("change-span", "each-sample"),
         ("change-too-few", "normal"),
         ("charset-byte-order", "charset-wins"),
         ("check-location", "ignore"),

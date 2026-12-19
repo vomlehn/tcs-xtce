@@ -16,7 +16,7 @@ use tcsxtce_parse::model::{
     Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
     NARROW_MAX_BYTES,
 };
-use tcsxtce_parse::packet::Percent;
+use tcsxtce_parse::packet::SpanUse;
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -6033,20 +6033,20 @@ impl<'m> RustEmitter<'m> {
             match r {
                 Raise::Change(c) => {
                     let rule = c.rule();
-                    let percent = match rule.percent {
-                        Percent::OfLater => "OfLater",
-                        Percent::OfEarlier => "OfEarlier",
-                        _ => "None",
+                    let span_use = match rule.span_use {
+                        SpanUse::PerSample => "PerSample",
+                        SpanUse::Decimate => "Decimate",
+                        _ => "Total",
                     };
                     self.line(
                         &format!(
                             "match s.change({}, t, pk::ChangeRule {{ span: \
-                             {}, per_second: {}, percent: pk::Percent::\
-                             {percent}, alternate: {} }}) {{",
+                             {}, per_second: {}, percent: {}, span_use: \
+                             pk::SpanUse::{span_use} }}) {{",
                             math_value(vt, "x", Lang::Rust),
                             rule.span,
                             tf(rule.per_second),
-                            tf(rule.alternate),
+                            tf(rule.percent),
                         ),
                         depth,
                     );

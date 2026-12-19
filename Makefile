@@ -267,13 +267,13 @@ TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 # Change alarms over a span of two samples, read with --resolve-open
-# change-span:alternate-samples, so that samples fall between those judged
+# change-sample-span:decimate, so that samples fall between those judged
 # (incomplete 19). Its Rust and C are generated with change-unjudged:normal,
 # no-level and carry-previous, for rust/tests/change_unjudged.rs and
 # cpp/tests/change_unjudged_test.c.
 UJ       := tests/mission/change-unjudged.xtce
 UJ_TOOL  := $(TCS_XTCE) $(UJ) --source-name $(UJ)
-UJ_RES   := change-span:alternate-samples,change-too-few:normal
+UJ_RES   := change-sample-span:decimate,change-too-few:normal
 UJ_GEN   := rust/tests/mission/change_unjudged_normal.rs \
             rust/tests/mission/change_unjudged_no_level.rs \
             rust/tests/mission/change_unjudged_carry.rs \

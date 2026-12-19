@@ -1,5 +1,5 @@
 /* Tests of the codecs generated from tests/mission/change-unjudged.xtce
- * with --resolve-open change-span:alternate-samples (incomplete 19): the
+ * with --resolve-open change-sample-span:decimate (incomplete 19): the
  * level each _monitor gives X and Y on a run of five packets, the fourth
  * of which falls between the samples judged, as
  * rust/tests/change_unjudged.rs checks the Rust.  The Makefile builds
