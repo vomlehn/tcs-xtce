@@ -2382,7 +2382,10 @@ impl ToTree for Item {
 pub struct Algorithm {
     /// Its output parameter's qualified name.
     pub key: String,
-    /// Its output's name.
+    /// The identifier generated code gives its output: the parameter's
+    /// name in snake case, kept clear of reserved words and of the
+    /// packet's other outputs. Never reported as the output's name, which
+    /// [`Algorithm::output_name`] gives.
     pub name: String,
     /// A MathAlgorithm's expression, bound to the packet's values.
     pub expr: Option<Expr>,
@@ -2398,6 +2401,19 @@ value_record!(
     "Algorithm",
     [key, name, expr, hook, inputs, index]
 );
+
+impl Algorithm {
+    /// Gives its output parameter's name, as the document gives it: the
+    /// last step of `key`, the name the run-time codec reports the output
+    /// by, as it reports alarms and validity by their fields' XTCE names.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn output_name(&self) -> &str {
+        self.key.rsplit('/').next().unwrap_or(&self.key)
+    }
+}
 
 /// A sequence container or meta-command, with its inheritance links.
 #[derive(Debug, Default)]

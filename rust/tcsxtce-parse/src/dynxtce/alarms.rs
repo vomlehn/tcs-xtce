@@ -322,15 +322,18 @@ fn field_validity(l: &Local, terms: &[Term], vals: &dyn Look) -> Option<bool> {
 ///
 /// * `n`    - The packet's node.
 /// * `vals` - Its values.
-/// * `f`    - Called with each field's name and validity: `None` when the
-///            field or a value the condition reads is absent.
+/// * `f`    - Called with each field's XTCE name and validity: `None` when
+///            the field or a value the condition reads is absent.
 pub(crate) fn validity(
     n: &Node,
     vals: &dyn Look,
     f: &mut dyn FnMut(&str, Option<bool>),
 ) {
-    for (name, l, terms) in &n.validity {
-        f(name, field_validity(&l.get(vals.recs()), terms, vals));
+    // Each is reported by its field's XTCE name, not the identifier
+    // generated code gives the field.
+    for (_, l, terms) in &n.validity {
+        let l = l.get(vals.recs());
+        f(&l.name, field_validity(l, terms, vals));
     }
 }
 
@@ -729,9 +732,9 @@ const OUTPUTS: usize = 32;
 ///
 /// * `n`    - The packet's node.
 /// * `vals` - Its values.
-/// * `f`    - Called with each output's name and value, `None` when an
-///            input is absent or a custom algorithm's function isn't set or
-///            gives none.
+/// * `f`    - Called with each output parameter's XTCE name and value,
+///            `None` when an input is absent or a custom algorithm's
+///            function isn't set or gives none.
 pub(crate) fn outputs(
     n: &Node,
     vals: &dyn Look,
@@ -768,6 +771,9 @@ pub(crate) fn outputs(
             (None, Some(e)) => interp::math(e, 0.0, vals).ok(),
             (None, None) => None,
         };
-        f(&alg.name, v);
+        // The output parameter's XTCE name, not the identifier generated
+        // code gives it, which differs where the name is reserved there
+        // or isn't in snake case.
+        f(alg.output_name(), v);
     }
 }

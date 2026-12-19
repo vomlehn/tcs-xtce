@@ -1696,8 +1696,9 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each field's name and whether its condition holds, `None` when the
-    /// field or a value the condition reads is absent.
+    /// Each field's XTCE name (not generated code's identifier) and
+    /// whether its condition holds, `None` when the field or a value the
+    /// condition reads is absent.
     ///
     /// # Errors
     ///
@@ -1723,7 +1724,8 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each output's name and value, `None` when it has none.
+    /// Each output parameter's XTCE name (not generated code's
+    /// identifier) and value, `None` when it has none.
     ///
     /// # Errors
     ///

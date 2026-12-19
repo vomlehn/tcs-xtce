@@ -3735,8 +3735,9 @@ pub type xtce_dyn_level_fn = extern "C" fn(
     level: c_int,
 );
 
-/// Called with each output of an algorithm: its name, `len` bytes
-/// without a NUL, whether it has a value, and the value.
+/// Called with each output of an algorithm: its output parameter's XTCE
+/// name (not generated code's identifier), `len` bytes without a NUL,
+/// whether it has a value, and the value.
 pub type xtce_dyn_output_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,
@@ -3745,9 +3746,10 @@ pub type xtce_dyn_output_fn = extern "C" fn(
     value: f64,
 );
 
-/// Called with each field's validity: the field's name, `len` bytes
-/// without a NUL, and 1 if its ValidityCondition holds, 0 if it doesn't,
-/// or -1 when the field or a value the condition reads is absent.
+/// Called with each field's validity: the field's XTCE name (not generated
+/// code's identifier), `len` bytes without a NUL, and 1 if its
+/// ValidityCondition holds, 0 if it doesn't, or -1 when the field or a
+/// value the condition reads is absent.
 pub type xtce_dyn_valid_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,

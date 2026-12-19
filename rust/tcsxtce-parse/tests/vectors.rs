@@ -73,14 +73,17 @@ fn line(
 }
 
 /// Describes the alarms and derived values of the packet last unpacked,
-/// as `examples/packet_tool.rs` does: the codec names alarms by XTCE
-/// names, which `names` turns into the generated code's.
+/// as `examples/packet_tool.rs` does: the codec names alarms, validity
+/// and derived values by XTCE names, which `names` and `idents` turn into
+/// the generated code's.
 ///
 /// # Arguments
 ///
 /// * `m`       - The mission.
 /// * `names`   - Each alarm's pattern of XTCE names, and the generated
 ///               code's.
+/// * `idents`  - Each field's and output's XTCE name, and the generated
+///               code's identifier.
 /// * `scratch` - What unpacking gave.
 /// * `mon`     - The alarm monitor kept across the vectors.
 /// * `t`       - The packet's time.
@@ -93,6 +96,7 @@ fn line(
 fn alarm_text(
     m: &Mission,
     names: &HashMap<String, String>,
+    idents: &HashMap<String, String>,
     scratch: &tcsxtce_parse::dynxtce::Scratch,
     mon: &mut tcsxtce_parse::dynxtce::Monitor,
     t: f64,
@@ -119,6 +123,7 @@ fn alarm_text(
         if !v.is_empty() {
             v.push_str(", ");
         }
+        let n = &idents[n];
         v.push_str(&format!("{n}={}", tcsxtce_parse::packet::validity_name(x)));
     })
     .unwrap();
@@ -126,7 +131,7 @@ fn alarm_text(
         if !d.is_empty() {
             d.push_str(", ");
         }
-        d.push_str(n);
+        d.push_str(&idents[n]);
         d.push('=');
         match v {
             Some(v) => tcsxtce_parse::packet::describe_f64(v, &mut d).unwrap(),
@@ -164,6 +169,18 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
         .flat_map(|n| n.get(&model.recs).alarms.iter())
         .map(|a| (a.xtce.clone(), a.pattern.clone()))
         .collect();
+    // The codec names outputs and fields by XTCE names, the generated
+    // code by its identifiers.
+    let mut idents = HashMap::new();
+    for n in &model.nodes {
+        let n = n.get(&model.recs);
+        for a in &n.algorithms {
+            idents.insert(a.output_name().to_string(), a.name.clone());
+        }
+        for (ident, l, _) in &n.validity {
+            idents.insert(l.get(&model.recs).name.clone(), ident.clone());
+        }
+    }
     let mut ws = Workspace::new(plan);
     let root = |key: &str| {
         model
@@ -214,7 +231,7 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
             _ => handles[2],
         };
         let extra = match m.unpack(node, &data, &mut scratch) {
-            Ok(_) => alarm_text(&m, &names, &scratch, &mut mon, t),
+            Ok(_) => alarm_text(&m, &names, &idents, &scratch, &mut mon, t),
             Err(_) => String::new(),
         };
         let got = match kind {

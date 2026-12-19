@@ -474,7 +474,7 @@ void run_interface(const tcsxtce::Mission& m) {
                 expect(tcsxtce::validity(m, *scratch,
                                          [&](std::string_view n,
                                              std::optional<bool> v) {
-                                                 if (n == "al_temp") valid = v;
+                                                 if (n == "AlTemp") valid = v;
                                          }),
                        "validity", &m);
                 int second = 99;
