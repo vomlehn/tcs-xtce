@@ -158,6 +158,14 @@ Their HTML is committed beside them and served by GitHub Pages. `make` (or
 `make hooks`) sets up a pre-commit hook, from tcs-helpers, that remakes the
 page of each document a commit changes and adds it to the commit, and
 `make html-check` fails where a committed page is behind its source.
+`make xref-check` (part of `make test`) fails where a link between the
+documents leads nowhere or runs one way only: each issue in
+`docs/xtce-issues.rst` and its reading in `docs/tcs-xtce.rst` (an anchor
+`reading-<kind>-<n>`), or its plan under "Not implemented" (an anchor
+`planned-<kind>-<n>`), link to each other, every `--resolve-open` name
+is named in a reading, and a message that names a section of the manual
+or an issue names one that exists. `tests/xref_check.py` lists every
+check.
 
 **Match the code around you.** Rust is formatted with `rustfmt`
 (`make fmt`, checked by `make rust`), C and C++ with `clang-format`, and

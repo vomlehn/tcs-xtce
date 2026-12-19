@@ -174,6 +174,13 @@ each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 (a MetaCommandRef it names followed to the meta-command it imports), and
 ``arguments``, the argument values the step gives of its own, a list of
 ``(argument, value)``.  Sending them is the application's.
+
+``Mission.format(type_or_slot, value)`` shows an int or a float as text,
+as the type's ``ToString`` ``NumberFormat`` asks, with the
+``--resolve-open`` readings the mission was read with (incomplete 11).
+It raises ``ValueError`` for a type without a ``ToString``,
+``TypeError`` for a value that isn't an int or a float, and
+``PacketError`` where the format can't show the value.
 """
 
 from ._native import dynxtce as _dynxtce
