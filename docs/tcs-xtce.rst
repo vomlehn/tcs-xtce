@@ -5177,11 +5177,12 @@ Instances
    packet: -1 is the value decoded before the latest under
    ``--resolve-open instance-past:from-latest``, or the value before
    instance 0 under ``from-instance-zero``; by default a negative
-   ``instance`` is refused where the two differ (`undefined 90`_). A
-   packet that doesn't hold the value that many times before the
-   reference, or a
-   positive ``instance`` (a value yet to come), is not supported, since
-   that value would come from another packet. Instance 0 is the last
+   ``instance`` is refused where the two differ (`undefined 90`_). An
+   ``instance`` further back than the packet's layout holds the value
+   before the reference, or a positive ``instance`` (a value yet to
+   come), is not supported, since that value would come from another
+   packet; the document is refused as it is read, as its entries set
+   the most values a packet can hold before the reference. Instance 0 is the last
    value decoded, as the Element Description says (3.4.4: "An instance of
    zero means the last decommutated value"); ``--resolve-open
    instance-zero:first-in-packet`` makes it the first in the packet, as the
@@ -7013,25 +7014,25 @@ Containers and streams
     * a meta-command that includes another's container can't assign the
       included container's arguments.
 
-    Then, by default (``--resolve-open included-assignment:checked``),
-    a plain copy's assigned values are written by the codec, as the
-    command's own are; a conditional or repeated copy's are values the
-    application sets, which decoding and encoding check, and which the
-    run-time codec gives slots of their own, named through the includes
-    as docs/runtime-codec-design.rst describes. With
+    Then, with ``--resolve-open included-assignment:checked``, a plain
+    copy's assigned values are written by the codec, as the command's
+    own are; a conditional or repeated copy's are values the application
+    sets, which decoding and encoding check, and which the run-time codec
+    gives slots of their own, named through the includes as
+    docs/runtime-codec-design.rst describes. With
     ``--resolve-open included-assignment:fixed``, every copy's are
     written by the codec and checked when decoding, and are no fields:
     a conditional copy's when its condition holds, each repeated copy's
     in every copy. A repeated copy that holds nothing but what it is
     fixed at has nothing to set, and the run-time codec writes as many
     copies as its count says. Both cover argument assignments and ``==``
-    restriction criteria with a constant alike. Under ``fixed``, a value whose size
-    or count a fixed value gives has the size that value gives, the same
-    in every copy: an array a fixed count, a string or binary value a
-    fixed size. A fixed value that gives no size the value allows -- not
-    a whole, non-negative number of its units, or more than its largest
-    -- is refused, naming both values, with or without
-    ``--skip-unsupported`` (see `Issues in the documents`_).
+    restriction criteria with a constant alike. Under ``fixed``, a value
+    whose size or count a fixed value gives has the size that value
+    gives, the same in every copy: an array a fixed count, a string or
+    binary value a fixed size. A fixed value that gives no size the
+    value allows -- not a whole, non-negative number of its units, or
+    more than its largest -- is refused, naming both values, with or
+    without ``--skip-unsupported`` (see `Issues in the documents`_).
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open included-assignment:reject``); the reading
@@ -7871,8 +7872,14 @@ Alarms, algorithms and names
       ``instance-zero:reject``, a packet that holds the value more than
       once before the reference is refused, as instance 0 is.
 
-    Under either, a packet that doesn't hold the value that many times
-    before the reference is refused as unsupported.
+    Under either, a reference to an ``instance`` further back than the
+    packet's layout holds the value before it, such as
+    -9223372036854775808, is refused as unsupported when the document is
+    read, not when a packet is encoded or decoded: the document's entries
+    before the reference set the most values of it a packet can hold
+    there, so no packet could hold that many (with
+    ``--skip-unsupported``, the packet is marked unsupported as it is
+    read).
 
     By default (``--resolve-open instance-past:reject``) tcs-xtce refuses
     a negative ``instance`` as unsupported where the two readings pick
