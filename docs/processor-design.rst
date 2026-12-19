@@ -99,7 +99,7 @@ Batch 2: time, generated code, naming and order (decided)
 Batch 3: the UAC points (14 decided, the rest open)
 ---------------------------------------------------
 
-11. **The 45 new UAC points** of `UAC points`_, in seven batches, each
+11. **The 46 new UAC points** of `UAC points`_, in seven batches, each
     with readings, sources and a recommendation. Batch U-1 (U1-U6) was
     decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
     same day with the review session's batches 4 and 5; the rest are
@@ -318,7 +318,7 @@ Not in scope here
 Stream synchronization and lock (group G but for R12) is being built on
 the ``dyn-streams`` branch (gap 13), durations as values rather than
 ``xs:duration`` text on ``dyn-durations`` (gap 2), and the positive
-``instance`` is that agent's analysis (gap 15). This design uses their
+``instance`` was that agent's analysis (gap 15; now `U46`_). This uses their
 results and doesn't repeat them. A ``CustomAlgorithm`` verifier, a
 ``CheckWindowAlgorithms`` and a ``CustomAlarm`` run the program's own
 functions, as custom algorithms do today.
@@ -386,7 +386,7 @@ cited):
      - see `(d) Generated code`_
    * - 15
      - Positive ``instance`` refused.
-     - ``dyn-streams`` agent's analysis
+     - analyzed by the ``dyn-streams`` agent; `U46`_
 
 What the processor builds on: ``Store`` already has a slot for every
 parameter, including those in no packet (``dynxtce/mod.rs``
@@ -838,7 +838,7 @@ That is 27 issues, five of them (marked \*) needing a new reading.
 New points
 ----------
 
-45 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
+46 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
 reserved issue numbers; none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
@@ -1004,6 +1004,8 @@ U14. A value from another packet never received -- a context alarm's,
      (no context matches; validity unknown; the calibrator fails); (b)
      its ``initialValue``, absent without one; (c) the packet refused.
      Recommendation: (a) default; offer (b).
+     Yamcs 5.14.2 ignores a ``ValidityCondition`` entirely
+     (``XtceStaxReader.java`` line 2166), so it gives no evidence here.
 
 .. _U15:
 
@@ -1132,6 +1134,11 @@ U25. A window that closes without a pass (suite's end-on-timeout).
      default; ``ends-all``, the rest cancelled; ``continue``, the others
      go on. The suite's failed-ends-checks candidate is folded in. Built
      in phase 4.
+     Yamcs 5.14.2 gives no ``CommandComplete`` after a timeout unless
+     its ``yamcs.onTimeout`` ancillary data is set, and cancels the
+     verifiers still pending when a command completes; the review
+     session's candidate pending-at-completion, not yet put to the user,
+     asks what this processor does with them.
 
 .. _U26:
 
@@ -1160,6 +1167,16 @@ U27. ``timeLastVerifierPassed`` when several have passed, or out of
      122, ``window-origin``: reading (a), named ``last-any``, offered;
      (b), the previous stage only, dropped. A later stage passing before
      an earlier one is `U45`_.
+     Yamcs 5.14.2 reads the window origin as the previous verifier in
+     document order once it has passed, the first counting from
+     release, and never schedules the next verifier when that one times
+     out: the previous-only reading dropped here, and a lost outcome
+     that is not to be copied. Whether ``--match-implementation yamcs``
+     brings that reading back for Yamcs alone is for the user (the
+     review session is asking). Yamcs also keeps only one verifier per
+     stage name (``CommandVerificationHandler.java`` lines 143-150): the
+     review session's pending candidates several-verifiers-per-stage
+     and derived-verifier-override.
 
 .. _U28:
 
@@ -1173,6 +1190,10 @@ U28. A window's bounds (suite's window-bounds). Whether
      from the origin, closed; (b) stop from start; (c) half-open.
      Recommendation: reject a window with a start where (a) and (b)
      differ; offer (a) and (b); closed bounds by default.
+     The review session's pending candidates window-bounds and
+     checkwindow-start-default (a window with no
+     ``timeToStartChecking``) bear on this point, with Yamcs 5.14.2
+     evidence; not yet put to the user.
 
 .. _U29:
 
@@ -1180,6 +1201,8 @@ U29. A condition already true when its window opens (suite's
      window-start-value). Readings: (a) passes at once, on the latest
      value; (b) passes only on a sample arriving in the window.
      Recommendation: (b) default, as the stricter; offer (a).
+     The review session's pending candidate window-start-value, with
+     Yamcs 5.14.2 evidence, is this point; not yet put to the user.
 
 Batch U-6: verifier conditions (U30-U35)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1198,6 +1221,8 @@ U31. A Failed verifier and a Complete verifier both passing. Readings:
      (a) the first in time ends verification; (b) failure wins; (c)
      completion wins. Recommendation: (b) default, as the safer; offer
      (a).
+     Yamcs 5.14.2 cancels verifiers still pending once a command
+     completes (pending candidate pending-at-completion).
 
 .. _U32:
 
@@ -1229,7 +1254,7 @@ U35. When a ``ContextSignificance`` is evaluated (suite's C2): at issue,
      issue; (b) at release; (c) both, confirmation asked again when
      they differ. Recommendation: (c) default; offer (a).
 
-Batch U-7: sending and setting (U36-U45)
+Batch U-7: sending and setting (U36-U46)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. _U36:
@@ -1238,6 +1263,11 @@ U36. A transmission constraint with no ``timeOut`` (suite's
      constraint-no-timeout). The schema's default was removed (comment
      at line 2382). Readings: (a) fail at once if it holds; (b) wait
      indefinitely. Recommendation: (a) default; offer (b).
+     Yamcs 5.14.2 reads a missing ``timeOut`` as 0, failing at once,
+     which is (a); the review session's pending candidate
+     constraint-no-timeout is this point, and its constraint-order
+     (Yamcs checks a base's constraints first, against undefined 57's
+     order in R20) is pending too.
 
 .. _U37:
 
@@ -1287,6 +1317,7 @@ U42. When a parameter is set. Three sources differ: the
      ``setOnVerification`` names a stage other than ``complete``; offer
      (a). (Raised by the review session, checked here against the
      schema.)
+     Yamcs 5.14.2 ignores ``ParameterToSet``, so it gives no evidence.
 
 .. _U43:
 
@@ -1322,6 +1353,7 @@ U44. How far an ``Interlock`` reaches: only the next command, or every
      contradictory 87, ``--resolve-open interlock-extent``. Readings:
      ``reject``, the default; ``next-only``; ``until-released``. Built
      in phase 5.
+     Yamcs 5.14.2 ignores ``Interlock``, so it gives no evidence.
 
 .. _U45:
 
@@ -1333,6 +1365,29 @@ U45. Stage order: a Complete verifier's condition true before Accepted
      ``reject``, the default; ``independent``, each stage in its own
      window; ``in-order``, a later stage counts only after the earlier
      passes. Built in phase 4.
+
+.. _U46:
+
+U46. A positive ``instance``, a value yet to come (gap 15; extends
+     undefined 90, which refuses it under every reading). The schema's
+     ``ParameterInstanceRefType`` (line 1035) makes a positive instance
+     forward in time; the Green Book allows it without recommending it
+     (3.4.4, p. 3-18) and gives an unexplained ``instance="1"`` in a
+     comparison example (3.4.3.2.5); the specification's text is
+     silent. Unsaid: forward from what (the packet, a window's start, an
+     algorithm's trigger), for how long to wait, what happens when the
+     value never comes, whether a trigger is held meanwhile, and how it
+     relates to a ``CheckWindow``. Readings: (1) refuse, as now; (2) for
+     algorithms and verifiers only, wait for the n-th later update after
+     a reference point, in a table of pending waits sized at setup,
+     timing out on the program's clock, the reference point a separate
+     UAC choice; (3) later in the same packet under ``instance-zero:
+     first-in-packet`` (contradictory 28), only for evaluation after
+     decoding. Other implementations not checked. Recommendation (the
+     dyn-streams agent's): keep refusing; reading (2) is the processor's
+     to decide, here, with its reference point decided apart; note the
+     Green Book example in undefined 90; list reading (3) rather than
+     build it. **Undecided.**
 
 Testing
 =======

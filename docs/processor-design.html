@@ -505,7 +505,7 @@ first phase's pull request).</li>
 <div class="section" id="batch-3-the-uac-points-14-decided-the-rest-open">
 <h2><a class="toc-backref" href="#toc-entry-4">Batch 3: the UAC points (14 decided, the rest open)</a></h2>
 <ol class="arabic simple" start="11">
-<li><strong>The 45 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in seven batches, each
+<li><strong>The 46 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in seven batches, each
 with readings, sources and a recommendation. Batch U-1 (U1-U6) was
 decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
 same day with the review session's batches 4 and 5; the rest are
@@ -705,7 +705,7 @@ Book 4.4.5.3.8). Gap 9.</dd>
 <p>Stream synchronization and lock (group G but for R12) is being built on
 the <tt class="docutils literal"><span class="pre">dyn-streams</span></tt> branch (gap 13), durations as values rather than
 <tt class="docutils literal">xs:duration</tt> text on <tt class="docutils literal"><span class="pre">dyn-durations</span></tt> (gap 2), and the positive
-<tt class="docutils literal">instance</tt> is that agent's analysis (gap 15). This design uses their
+<tt class="docutils literal">instance</tt> was that agent's analysis (gap 15; now <a class="reference internal" href="#u46">U46</a>). This uses their
 results and doesn't repeat them. A <tt class="docutils literal">CustomAlgorithm</tt> verifier, a
 <tt class="docutils literal">CheckWindowAlgorithms</tt> and a <tt class="docutils literal">CustomAlarm</tt> run the program's own
 functions, as custom algorithms do today.</p>
@@ -792,7 +792,7 @@ stored; <tt class="docutils literal">ThisParameterOperand</tt> refused.</td>
 </tr>
 <tr><td>15</td>
 <td>Positive <tt class="docutils literal">instance</tt> refused.</td>
-<td><tt class="docutils literal"><span class="pre">dyn-streams</span></tt> agent's analysis</td>
+<td>analyzed by the <tt class="docutils literal"><span class="pre">dyn-streams</span></tt> agent; <a class="reference internal" href="#u46">U46</a></td>
 </tr>
 </tbody>
 </table>
@@ -1240,7 +1240,7 @@ or engineering, <tt class="docutils literal">ThisParameterOperand</tt>; with <a 
 </div>
 <div class="section" id="new-points">
 <h2><a class="toc-backref" href="#toc-entry-29">New points</a></h2>
-<p>45 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
+<p>46 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
 reserved issue numbers; none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
@@ -1389,7 +1389,9 @@ Recommendation: reject; offer (a) and (b).</dd>
 Readings: (a) absent, as an absent value in the packet is today
 (no context matches; validity unknown; the calibrator fails); (b)
 its <tt class="docutils literal">initialValue</tt>, absent without one; (c) the packet refused.
-Recommendation: (a) default; offer (b).</dd>
+Recommendation: (a) default; offer (b).
+Yamcs 5.14.2 ignores a <tt class="docutils literal">ValidityCondition</tt> entirely
+(<tt class="docutils literal">XtceStaxReader.java</tt> line 2166), so it gives no evidence here.</dd>
 </dl>
 <dl class="docutils" id="u15">
 <dt>U15. Which value a packet reads of a parameter it also holds, before</dt>
@@ -1506,7 +1508,12 @@ command after its last stage. <tt class="docutils literal"><span class="pre">fai
 passing (schema lines 2216-2218; see also <a class="reference internal" href="#u31">U31</a>): <tt class="docutils literal">reject</tt>, the
 default; <tt class="docutils literal"><span class="pre">ends-all</span></tt>, the rest cancelled; <tt class="docutils literal">continue</tt>, the others
 go on. The suite's failed-ends-checks candidate is folded in. Built
-in phase 4.</dd>
+in phase 4.
+Yamcs 5.14.2 gives no <tt class="docutils literal">CommandComplete</tt> after a timeout unless
+its <tt class="docutils literal">yamcs.onTimeout</tt> ancillary data is set, and cancels the
+verifiers still pending when a command completes; the review
+session's candidate pending-at-completion, not yet put to the user,
+asks what this processor does with them.</dd>
 </dl>
 <dl class="docutils" id="u26">
 <dt>U26. <tt class="docutils literal">timeLastVerifierPassed</tt> before any verifier has passed: the</dt>
@@ -1532,7 +1539,17 @@ stage before in stage order. Recommendation: reject where they
 differ; offer (b). <strong>Decided 2026-12-18</strong> with <a class="reference internal" href="#u26">U26</a> as undefined
 122, <tt class="docutils literal"><span class="pre">window-origin</span></tt>: reading (a), named <tt class="docutils literal"><span class="pre">last-any</span></tt>, offered;
 (b), the previous stage only, dropped. A later stage passing before
-an earlier one is <a class="reference internal" href="#u45">U45</a>.</dd>
+an earlier one is <a class="reference internal" href="#u45">U45</a>.
+Yamcs 5.14.2 reads the window origin as the previous verifier in
+document order once it has passed, the first counting from
+release, and never schedules the next verifier when that one times
+out: the previous-only reading dropped here, and a lost outcome
+that is not to be copied. Whether <tt class="docutils literal"><span class="pre">--match-implementation</span> yamcs</tt>
+brings that reading back for Yamcs alone is for the user (the
+review session is asking). Yamcs also keeps only one verifier per
+stage name (<tt class="docutils literal">CommandVerificationHandler.java</tt> lines 143-150): the
+review session's pending candidates several-verifiers-per-stage
+and derived-verifier-override.</dd>
 </dl>
 <dl class="docutils" id="u28">
 <dt>U28. A window's bounds (suite's window-bounds). Whether</dt>
@@ -1544,13 +1561,19 @@ stop PT10S, which reads as a stop 11 s after release; the names
 suggest 10 s. And whether each end is inclusive. Readings: (a) both
 from the origin, closed; (b) stop from start; (c) half-open.
 Recommendation: reject a window with a start where (a) and (b)
-differ; offer (a) and (b); closed bounds by default.</dd>
+differ; offer (a) and (b); closed bounds by default.
+The review session's pending candidates window-bounds and
+checkwindow-start-default (a window with no
+<tt class="docutils literal">timeToStartChecking</tt>) bear on this point, with Yamcs 5.14.2
+evidence; not yet put to the user.</dd>
 </dl>
 <dl class="docutils" id="u29">
 <dt>U29. A condition already true when its window opens (suite's</dt>
 <dd>window-start-value). Readings: (a) passes at once, on the latest
 value; (b) passes only on a sample arriving in the window.
-Recommendation: (b) default, as the stricter; offer (a).</dd>
+Recommendation: (b) default, as the stricter; offer (a).
+The review session's pending candidate window-start-value, with
+Yamcs 5.14.2 evidence, is this point; not yet put to the user.</dd>
 </dl>
 </div>
 <div class="section" id="batch-u-6-verifier-conditions-u30-u35">
@@ -1566,7 +1589,9 @@ offer (b).</dd>
 <dt>U31. A Failed verifier and a Complete verifier both passing. Readings:</dt>
 <dd>(a) the first in time ends verification; (b) failure wins; (c)
 completion wins. Recommendation: (b) default, as the safer; offer
-(a).</dd>
+(a).
+Yamcs 5.14.2 cancels verifiers still pending once a command
+completes (pending candidate pending-at-completion).</dd>
 </dl>
 <dl class="docutils" id="u32">
 <dt>U32. <tt class="docutils literal">ParameterValueChange</tt>'s baseline (gap 4). The Green Book</dt>
@@ -1595,13 +1620,18 @@ issue; (b) at release; (c) both, confirmation asked again when
 they differ. Recommendation: (c) default; offer (a).</dd>
 </dl>
 </div>
-<div class="section" id="batch-u-7-sending-and-setting-u36-u45">
-<h3>Batch U-7: sending and setting (U36-U45)</h3>
+<div class="section" id="batch-u-7-sending-and-setting-u36-u46">
+<h3>Batch U-7: sending and setting (U36-U46)</h3>
 <dl class="docutils" id="u36">
 <dt>U36. A transmission constraint with no <tt class="docutils literal">timeOut</tt> (suite's</dt>
 <dd>constraint-no-timeout). The schema's default was removed (comment
 at line 2382). Readings: (a) fail at once if it holds; (b) wait
-indefinitely. Recommendation: (a) default; offer (b).</dd>
+indefinitely. Recommendation: (a) default; offer (b).
+Yamcs 5.14.2 reads a missing <tt class="docutils literal">timeOut</tt> as 0, failing at once,
+which is (a); the review session's pending candidate
+constraint-no-timeout is this point, and its constraint-order
+(Yamcs checks a base's constraints first, against undefined 57's
+order in R20) is pending too.</dd>
 </dl>
 <dl class="docutils" id="u37">
 <dt>U37. A <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>: which values it reads (those</dt>
@@ -1644,7 +1674,8 @@ has been sent&quot; (line 2280); <tt class="docutils literal">setOnVerification<
 verifier has passed; (c) when sent. Recommendation: reject where
 <tt class="docutils literal">setOnVerification</tt> names a stage other than <tt class="docutils literal">complete</tt>; offer
 (a). (Raised by the review session, checked here against the
-schema.)</dd>
+schema.)
+Yamcs 5.14.2 ignores <tt class="docutils literal">ParameterToSet</tt>, so it gives no evidence.</dd>
 </dl>
 <dl class="docutils" id="u43">
 <dt>U43. What an <tt class="docutils literal">ArgumentRestrictionList</tt> does. A verifier's and a</dt>
@@ -1677,7 +1708,8 @@ Book (4.4.5.3.5, p. 4-173), whose example blocks all commands.
 <strong>Decided 2026-12-18</strong> (the review session's batch 4): reserved as
 contradictory 87, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-extent</span></tt>. Readings:
 <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">next-only</span></tt>; <tt class="docutils literal"><span class="pre">until-released</span></tt>. Built
-in phase 5.</dd>
+in phase 5.
+Yamcs 5.14.2 ignores <tt class="docutils literal">Interlock</tt>, so it gives no evidence.</dd>
 </dl>
 <dl class="docutils" id="u45">
 <dt>U45. Stage order: a Complete verifier's condition true before Accepted</dt>
@@ -1688,6 +1720,28 @@ undefined 123, <tt class="docutils literal"><span class="pre">--resolve-open</sp
 <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">independent</tt>, each stage in its own
 window; <tt class="docutils literal"><span class="pre">in-order</span></tt>, a later stage counts only after the earlier
 passes. Built in phase 4.</dd>
+</dl>
+<dl class="docutils" id="u46">
+<dt>U46. A positive <tt class="docutils literal">instance</tt>, a value yet to come (gap 15; extends</dt>
+<dd>undefined 90, which refuses it under every reading). The schema's
+<tt class="docutils literal">ParameterInstanceRefType</tt> (line 1035) makes a positive instance
+forward in time; the Green Book allows it without recommending it
+(3.4.4, p. 3-18) and gives an unexplained <tt class="docutils literal"><span class="pre">instance=&quot;1&quot;</span></tt> in a
+comparison example (3.4.3.2.5); the specification's text is
+silent. Unsaid: forward from what (the packet, a window's start, an
+algorithm's trigger), for how long to wait, what happens when the
+value never comes, whether a trigger is held meanwhile, and how it
+relates to a <tt class="docutils literal">CheckWindow</tt>. Readings: (1) refuse, as now; (2) for
+algorithms and verifiers only, wait for the n-th later update after
+a reference point, in a table of pending waits sized at setup,
+timing out on the program's clock, the reference point a separate
+UAC choice; (3) later in the same packet under <tt class="docutils literal"><span class="pre">instance-zero:</span>
+<span class="pre">first-in-packet</span></tt> (contradictory 28), only for evaluation after
+decoding. Other implementations not checked. Recommendation (the
+dyn-streams agent's): keep refusing; reading (2) is the processor's
+to decide, here, with its reference point decided apart; note the
+Green Book example in undefined 90; list reading (3) rather than
+build it. <strong>Undecided.</strong></dd>
 </dl>
 </div>
 </div>
