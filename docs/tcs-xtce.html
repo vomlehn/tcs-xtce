@@ -3713,7 +3713,12 @@ runs from the engineering value to the raw value, so encoding
 evaluates it, whatever its kind, and decoding inverts it, which works
 for the calibrators above and fails with <tt class="docutils literal">NotInvertible</tt> for others.
 The assigned demo's <tt class="docutils literal">SetScaled</tt> is read so.</p>
-<p>A spline of order above 1, or whose points' orders differ, is refused
+<p>A spline whose points aren't given in increasing order of raw value
+is refused by default, as XTCE doesn't say how it is read
+(<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-point-order:sort</span></tt>
+sorts its points, and <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> reads two at one raw
+value as a step. A spline of order above 1, or whose points' orders
+differ, is refused
 by default, as XTCE doesn't say how such a curve is drawn
 (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:per-segment</span></tt>, a
 spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
@@ -3993,6 +3998,22 @@ and they are refused by default (see <a class="reference internal" href="#readin
 invertible calibrator, as for other values. A time's value is a double,
 so an integer encoding of more than 53 bits, such as a 64-bit count of
 nanoseconds, loses its low bits.</p>
+<p>Such a time's raw value is the count its encoding holds, before any
+calibrator and before its <tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt>: an
+integer for an <tt class="docutils literal">IntegerDataEncoding</tt> and a float for a
+<tt class="docutils literal">FloatDataEncoding</tt>, all 64 bits of a 64-bit count kept. In the
+run-time codec, <tt class="docutils literal">Store.get_raw</tt> gives it once a packet is unpacked
+(Rust's <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>, <tt class="docutils literal"><span class="pre">Mission::get_field</span></tt> with <tt class="docutils literal"><span class="pre">Form::Raw</span></tt>,
+C's <tt class="docutils literal">xtce_dyn_store_get_raw</tt> and Python's <tt class="docutils literal">Store.get_raw</tt>), as
+<tt class="docutils literal"><span class="pre">Datum::Int</span></tt> or <tt class="docutils literal"><span class="pre">Datum::Float</span></tt> rather than <tt class="docutils literal"><span class="pre">Datum::Time</span></tt>, and
+<tt class="docutils literal">Store.set_raw</tt> takes it, refusing seconds; <tt class="docutils literal">Store.get</tt> gives the
+seconds. A value set with <tt class="docutils literal">Store.set</tt> has no raw value until it is
+packed and unpacked, so <tt class="docutils literal">get_raw</tt> gives its seconds, as it gives a
+calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
+a time with no <tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt>, <tt class="docutils literal">offset</tt> or calibrator its
+seconds as its raw value. Generated code keeps no time's raw value,
+as it keeps no other's, beyond those that alarms and validity
+conditions compare (see Criteria, below).</p>
 <p>A time with a <tt class="docutils literal">StringDataEncoding</tt> holds its text, and one with a
 <tt class="docutils literal">BinaryDataEncoding</tt> its bytes, unconverted, unless that encoding
 has transform algorithms, which give the time in seconds (see
@@ -5000,12 +5021,17 @@ packet uses it all the same too: an algorithm with an invalid input
 is computed, and an alarm context or another validity condition that
 reads an invalid value compares it as usual (a field's validity
 doesn't depend on the validity of the values its condition reads).</p>
-<p>A field whose condition doesn't hold has no alarm level, in
-<tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt> alike, and the monitor neither counts
-nor records that sample: it doesn't raise or clear an alarm that
-needs <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> samples in a row, and a
-change range looks back past it. When the condition can't be told,
-for an absent value it reads, the alarm is evaluated as usual.</p>
+<p>What a condition that doesn't hold does to the field's alarm XTCE
+doesn't say (<a class="reference internal" href="#reading-undefined-119">reading-undefined-119</a>): by default a condition on a
+parameter with an alarm is refused as unsupported. Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-effect:no-alarm</span></tt> a field whose condition
+doesn't hold has no alarm level, in <tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt>
+alike, and the monitor neither counts nor records that sample: it
+doesn't raise or clear an alarm that needs <tt class="docutils literal">minViolations</tt> or
+<tt class="docutils literal">minConformance</tt> samples in a row, and a change range looks back
+past it; under <tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> its alarm is evaluated
+and counted as usual. When the condition can't be told, for an absent
+value it reads, the alarm is evaluated as usual.</p>
 <p>The demo's <tt class="docutils literal">AlTemp</tt> is valid only when <tt class="docutils literal">AlOpt</tt>, which may be
 absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> isn't 0; the
 test tools print <tt class="docutils literal">... | validity: al_temp=invalid</tt> after the alarms.</p>
@@ -5486,11 +5512,12 @@ calibrator) names the value of a parameter decoded last before it, its
 packet: -1 is the value decoded before the latest under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:from-latest</span></tt>, or the value before
 instance 0 under <tt class="docutils literal"><span class="pre">from-instance-zero</span></tt>; by default a negative
-<tt class="docutils literal">instance</tt> is refused where the two differ (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). A
-packet that doesn't hold the value that many times before the
-reference, or a
-positive <tt class="docutils literal">instance</tt> (a value yet to come), is not supported, since
-that value would come from another packet. Instance 0 is the last
+<tt class="docutils literal">instance</tt> is refused where the two differ (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). An
+<tt class="docutils literal">instance</tt> further back than the packet's layout holds the value
+before the reference, or a positive <tt class="docutils literal">instance</tt> (a value yet to
+come), is not supported, since that value would come from another
+packet; the document is refused as it is read, as its entries set
+the most values a packet can hold before the reference. Instance 0 is the last
 value decoded, as the Element Description says (3.4.4: &quot;An instance of
 zero means the last decommutated value&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">instance-zero:first-in-packet</span></tt> makes it the first in the packet, as the
@@ -6845,6 +6872,31 @@ the terminator relies on the point, which the default refuses when it
 comes.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="118">
+<li><p id="reading-undefined-118"><strong>Spline points out of raw order, or two at one raw value</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a>). By default tcs-xtce refuses as unsupported a
+<tt class="docutils literal">SplineCalibrator</tt> whose points aren't in increasing order of raw
+value as the document gives them, naming the calibrator and the two
+points where the order breaks (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:reject</span></tt>). Under <tt class="docutils literal"><span class="pre">spline-point-order:sort</span></tt>,
+tcs-xtce 0's reading, the points are sorted by raw value, each
+point's own <tt class="docutils literal">order</tt> moving with it, and two points at one raw
+value are refused as unsupported, naming <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt>;
+<tt class="docutils literal"><span class="pre">spline-point-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+Under <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> the points are sorted so, and of
+two at one raw value, the later in the document applies from that
+raw value on: points (0, 0), (10, 5), (10, 20) and (20, 30) of order
+1 give raw 9 the value 4.5 and raw 10 the value 20. Such a spline
+can't be inverted, so encoding a value through it fails with
+<tt class="docutils literal">NotInvertible</tt>. <tt class="docutils literal">step</tt> reads such a step only in a spline whose
+segments are all of order 0 or all of order 1, and not at an end of
+the points where a raw value outside them has a value
+(<tt class="docutils literal">extrapolate</tt>, or <tt class="docutils literal"><span class="pre">spline-outside:clamp</span></tt>), as nothing says
+which of the two points that end is; those are refused as
+unsupported. Both readings are tcs-xtce's own, applied alike in the
+generated Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
@@ -7240,25 +7292,25 @@ supplies the assignments, the most derived winning;</li>
 <li>a meta-command that includes another's container can't assign the
 included container's arguments.</li>
 </ul>
-<p>Then, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:checked</span></tt>),
-a plain copy's assigned values are written by the codec, as the
-command's own are; a conditional or repeated copy's are values the
-application sets, which decoding and encoding check, and which the
-run-time codec gives slots of their own, named through the includes
-as docs/runtime-codec-design.rst describes. With
+<p>Then, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:checked</span></tt>, a plain
+copy's assigned values are written by the codec, as the command's
+own are; a conditional or repeated copy's are values the application
+sets, which decoding and encoding check, and which the run-time codec
+gives slots of their own, named through the includes as
+docs/runtime-codec-design.rst describes. With
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:fixed</span></tt>, every copy's are
 written by the codec and checked when decoding, and are no fields:
 a conditional copy's when its condition holds, each repeated copy's
 in every copy. A repeated copy that holds nothing but what it is
 fixed at has nothing to set, and the run-time codec writes as many
 copies as its count says. Both cover argument assignments and <tt class="docutils literal">==</tt>
-restriction criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value whose size
-or count a fixed value gives has the size that value gives, the same
-in every copy: an array a fixed count, a string or binary value a
-fixed size. A fixed value that gives no size the value allows -- not
-a whole, non-negative number of its units, or more than its largest
--- is refused, naming both values, with or without
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> (see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>).</p>
+restriction criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value
+whose size or count a fixed value gives has the size that value
+gives, the same in every copy: an array a fixed count, a string or
+binary value a fixed size. A fixed value that gives no size the
+value allows -- not a whole, non-negative number of its units, or
+more than its largest -- is refused, naming both values, with or
+without <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> (see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">included-assignment:checked</span></tt>, which
@@ -8045,8 +8097,14 @@ nothing in the packet comes before instance 0; and under
 <tt class="docutils literal"><span class="pre">instance-zero:reject</span></tt>, a packet that holds the value more than
 once before the reference is refused, as instance 0 is.</li>
 </ul>
-<p>Under either, a packet that doesn't hold the value that many times
-before the reference is refused as unsupported.</p>
+<p>Under either, a reference to an <tt class="docutils literal">instance</tt> further back than the
+packet's layout holds the value before it, such as
+-9223372036854775808, is refused as unsupported when the document is
+read, not when a packet is encoded or decoded: the document's entries
+before the reference set the most values of it a packet can hold
+there, so no packet could hold that many (with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, the packet is marked unsupported as it is
+read).</p>
 <p>By default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:reject</span></tt>) tcs-xtce refuses
 a negative <tt class="docutils literal">instance</tt> as unsupported where the two readings pick
 different values: where <tt class="docutils literal"><span class="pre">instance-zero</span></tt> doesn't put instance 0 at
@@ -8183,6 +8241,25 @@ inputs by name, so a name must tell them apart, and no reading of
 two inputs of one name is reasonable. Give one of them an
 <tt class="docutils literal">inputName</tt> of its own, or a <tt class="docutils literal">Constant</tt> another
 <tt class="docutils literal">constantName</tt>.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="119">
+<li><p id="reading-undefined-119"><strong>What a false</strong> <tt class="docutils literal">ValidityCondition</tt> <strong>does</strong> (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).
+By default tcs-xtce refuses as unsupported a <tt class="docutils literal">ValidityCondition</tt>
+on a parameter that has an alarm, naming the parameter
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-effect:reject</span></tt>); with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, as one a
+packet can't evaluate is (see Validity conditions under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Under <tt class="docutils literal"><span class="pre">validity-effect:no-alarm</span></tt>, tcs-xtce 0's
+reading, a value whose condition doesn't hold has no alarm level,
+and the alarm monitor neither counts nor records that sample;
+<tt class="docutils literal"><span class="pre">validity-effect:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+Under <tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> the value is only reported
+invalid by <tt class="docutils literal">validity()</tt>, and its alarm is evaluated and counted as
+any other. Under both, an algorithm or a condition that reads the
+value uses it as usual; a reading that withholds it from them is
+planned. Both readings are tcs-xtce's own, applied alike in the
+generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
 </div>
@@ -12364,6 +12441,26 @@ Source: tcs-xtce's own.</td>
 <td>Such a raw value takes the calibrated value of the nearer end
 point. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A spline calibrator whose points aren't in increasing order of raw
+value, as the document gives them, is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">sort</tt></td>
+<td>The points are sorted by raw value, each point's <tt class="docutils literal">order</tt> moving
+with it; two at one raw value are refused as unsupported. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's
+own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">step</tt></td>
+<td>The points are sorted so, and of two at one raw value the later in
+the document applies from that value on, in a spline of order 0 or
+1 throughout, not at an end where a value outside the points is
+given. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An array type with a dimension whose <tt class="docutils literal">StartingIndex</tt> isn't a
@@ -12737,6 +12834,23 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td><tt class="docutils literal">prepend</tt></td>
 <td>Its ranges come before its base type's, and a value in any of them
 is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">validity-effect</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ValidityCondition</tt> on a parameter that has an alarm is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">mark-only</span></tt></td>
+<td>A value whose condition doesn't hold is reported invalid, and
+nothing else changes: its alarm is evaluated and counted. Source:
+the schema, which says only that the parameter isn't valid.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-alarm</span></tt></td>
+<td>Such a value also has no alarm level, and the alarm monitor
+neither counts nor records it. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

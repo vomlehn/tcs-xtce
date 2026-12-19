@@ -582,6 +582,14 @@ number leads to the issue itself.
      - An error check that names no field for its value
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-104>`__
+   * - `118 <undefined 118_>`__
+     - Spline points out of raw order, or two at one raw value
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-118>`__
+   * - `119 <undefined 119_>`__
+     - What a false ``ValidityCondition`` does
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-119>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -2611,6 +2619,47 @@ Locations:
 
 tcs-xtce's reading: `undefined 102 in the manual
 <tcs-xtce.html#reading-undefined-102>`__.
+
+.. _undefined 118:
+
+Undefined 118: Spline points out of raw order, or two at one raw value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A spline calibrator lists its points one by one, each with a raw value,
+a calibrated value and an optional ``order`` of its own. Nothing asks
+for the points to be given in increasing order of raw value, nor
+forbids two at one raw value. A spline written out of order may be
+sorted first, but then nothing says whether a point's own ``order``
+goes with it or stays with the segment at its place in the list; and
+two points at one raw value give that raw value two calibrated values,
+which may be read as a step, the later point applying from there on,
+or as no reading at all.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SplineCalibratorType`` (line 2900), whose
+  ``SplinePoint`` (line 2907) is a list of at least two with no
+  constraint on its order or its raw values; ``SplinePointType`` (line
+  5591), its ``order`` (line 5595), which "may be used to override the
+  interpolation order for this point", and its ``raw`` (line 5600), a
+  ``double``.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``SplineCalibratorType`` (lines 2757 and
+  2764) and ``SplinePointType`` (lines 5236, 5240 and 5245).
+* XTCE 1.1 specification: not addressed; A.2, "Schema Text", pp. 50 and
+  73, reprints the 1.1 schema's elements.
+* XTCE 1.1 schema: ``SplineCalibrator``'s ``SplinePoint`` (line 1587),
+  at least two, and ``SplinePointType`` (line 2937), its ``raw``
+  (line 2942), with no constraint on either.
+* 660.1-G-2: 4.3.2.2.6.2.6.1, "SplinePoint", pp. 4-41 and 4-42: each
+  point maps a raw value to a calibrated value, its examples in
+  increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
+  "SplinePoint--order Attribute", p. 4-42.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 118 in the manual
+<tcs-xtce.html#reading-undefined-118>`__.
 
 Containers and streams
 ----------------------
@@ -5269,6 +5318,39 @@ Locations:
 
 tcs-xtce's reading: `undefined 103 in the manual
 <tcs-xtce.html#reading-undefined-103>`__.
+
+.. _undefined 119:
+
+Undefined 119: What a false ``ValidityCondition`` does
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A parameter's ``ValidityCondition`` must hold for the parameter to be
+valid, and while it doesn't, the Element Description calls the values
+invalid. Neither says what an invalid value does to anything else: to
+its own alarm, which may still be evaluated or may have no level, and
+be counted towards ``minViolations`` or not; or to the algorithms and
+conditions that read it, which may use it as usual or see it as absent.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ParameterPropertiesType`` (line 1044), its
+  ``ValidityCondition`` (line 1054), annotation (line 1056): "Optional
+  condition that must be true for this Parameter to be valid."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``ParameterPropertiesType`` (line 1007),
+  its ``ValidityCondition`` (line 1017).
+* XTCE 1.1 specification: not addressed; its schema text, pp. 31 and
+  32, reprints the element.
+* XTCE 1.1 schema: ``ParameterPropertiesType`` (line 594), its
+  ``ValidityCondition`` (line 604), with the same annotation.
+* 660.1-G-2: 4.3.3.10, "ValidityCondition Element", p. 4-128: while the
+  condition doesn't hold, the second parameter's values "are invalid",
+  nothing on what follows.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 119 in the manual
+<tcs-xtce.html#reading-undefined-119>`__.
 
 Incomplete
 ==========

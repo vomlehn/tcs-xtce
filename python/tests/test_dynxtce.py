@@ -342,6 +342,44 @@ class DynamicTest(unittest.TestCase):
                                     r"holds: .* holds 0 to 255"):
             store.set(y, 300)
 
+    def test_a_times_raw_value_is_its_count(self):
+        # At is scaled by 0.5 and offset by 10, For is plain seconds: each
+        # one's raw value is the count the packet held, not its seconds.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<AbsoluteTimeParameterType name="Stamp">'
+               b'<Encoding scale="0.5" offset="10">'
+               b'<IntegerDataEncoding sizeInBits="16"/></Encoding>'
+               b"<ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>"
+               b"</AbsoluteTimeParameterType>"
+               b'<RelativeTimeParameterType name="Span"><Encoding>'
+               b'<IntegerDataEncoding sizeInBits="16"/></Encoding>'
+               b"</RelativeTimeParameterType></ParameterTypeSet>"
+               b'<ParameterSet><Parameter name="At" parameterTypeRef="Stamp"/>'
+               b'<Parameter name="For" parameterTypeRef="Span"/>'
+               b'</ParameterSet><ContainerSet><SequenceContainer name="P">'
+               b'<EntryList><ParameterRefEntry parameterRef="At"/>'
+               b'<ParameterRefEntry parameterRef="For"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["all:tcsxtce-0"])
+        node = m.container(m.top, "/Sat/P")
+        at = m.parameter(m.top, "/Sat/At")
+        for_ = m.parameter(m.top, "/Sat/For")
+        packet = bytes([0, 4, 0, 7])
+        scratch, store = m.scratch(), m.store()
+        m.unpack(node, packet, scratch)
+        store.commit(scratch)
+        for slot, count, seconds in ((at, 4, 12.0), (for_, 7, 7.0)):
+            raw = store.get_raw(slot)
+            self.assertIsInstance(raw, int)
+            self.assertEqual(raw, count)
+            self.assertEqual(store.get(slot), seconds)
+        store = m.store()
+        store.set_raw(at, 4)
+        store.set_raw(for_, 7)
+        self.assertEqual(m.pack(node, store), packet)
+
     def test_an_issue_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'

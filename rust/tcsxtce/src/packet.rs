@@ -4745,7 +4745,10 @@ pub fn spline(
 /// # Arguments
 ///
 /// * `x`           - The raw value.
-/// * `pts`         - The points, at least two, by increasing raw value.
+/// * `pts`         - The points, at least two, by increasing raw value;
+///                   of two at one raw value, the later applies from that
+///                   value on (`--resolve-open spline-point-order:step`),
+///                   but not at an end when `extrapolate` is true.
 /// * `point`       - Gives a point's raw and calibrated values.
 /// * `order`       - The spline's order, 0 or 1.
 /// * `extrapolate` - Whether to extrapolate beyond the points.

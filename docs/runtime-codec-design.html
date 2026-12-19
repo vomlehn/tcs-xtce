@@ -591,7 +591,8 @@ the field's own criteria check it. Unpacking keeps such a value as it
 keeps a field's: once the scratch is committed, Housekeeping's APID
 gives 100 through <tt class="docutils literal"><span class="pre">Store::get</span></tt>, and the raw value the packet held
 through <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>, which for a calibrated value is the one
-before its calibrator.</li>
+before its calibrator, and for a time held in an integer or float
+encoding the count it held, before its units, scale and offset.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::required</span></tt> gives the value a node requires a slot to hold,
 whether packing writes it or checks it: SetMode's APID gives 300, each
 copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes

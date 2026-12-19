@@ -15640,8 +15640,9 @@ xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
 				   xtce_dyn_store* s, xtce_dyn_slot h,
 				   xtce_dyn_datum* out, bool* has);
 
-/** Gives a slot's raw value: what its encoding holds, before calibration;
- * its engineering value if it has no other.
+/** Gives a slot's raw value: what its encoding holds, before calibration,
+ * or for a time held in an integer or float encoding the count it holds,
+ * an integer or a float; its engineering value if it has no other.
  *
  * @param m    The mission.
  * @param s    The store.
