@@ -892,6 +892,111 @@ fn excluded_value() {
     );
 }
 
+/// A command Base of one argument, Op, with an initialValue of 5; Set,
+/// which extends it, assigning Op 5; and Maybe, of an argument Go, whose
+/// container includes Set's where Go is 1.
+const MAYBE_SET: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xtce:SpaceSystem xmlns:xtce="http://www.omg.org/spec/XTCE/20250214"
+    name="Sat">
+ <xtce:CommandMetaData>
+  <xtce:ArgumentTypeSet>
+   <xtce:IntegerArgumentType name="U8" signed="false" sizeInBits="8">
+    <xtce:IntegerDataEncoding sizeInBits="8"/>
+   </xtce:IntegerArgumentType>
+  </xtce:ArgumentTypeSet>
+  <xtce:MetaCommandSet>
+   <xtce:MetaCommand name="Base">
+    <xtce:ArgumentList>
+     <xtce:Argument name="Op" argumentTypeRef="U8" initialValue="5"/>
+    </xtce:ArgumentList>
+    <xtce:CommandContainer name="BasePacket">
+     <xtce:EntryList>
+      <xtce:ArgumentRefEntry argumentRef="Op"/>
+     </xtce:EntryList>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+   <xtce:MetaCommand name="Set">
+    <xtce:BaseMetaCommand metaCommandRef="Base">
+     <xtce:ArgumentAssignmentList>
+      <xtce:ArgumentAssignment argumentName="Op" argumentValue="5"/>
+     </xtce:ArgumentAssignmentList>
+    </xtce:BaseMetaCommand>
+    <xtce:CommandContainer name="SetPacket">
+     <xtce:EntryList/>
+     <xtce:BaseContainer containerRef="BasePacket"/>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+   <xtce:MetaCommand name="Maybe">
+    <xtce:ArgumentList>
+     <xtce:Argument name="Go" argumentTypeRef="U8" initialValue="0"/>
+    </xtce:ArgumentList>
+    <xtce:CommandContainer name="MaybePacket">
+     <xtce:EntryList>
+      <xtce:ArgumentRefEntry argumentRef="Go"/>
+      <xtce:ContainerRefEntry containerRef="SetPacket">
+       <xtce:IncludeCondition>
+        <xtce:Comparison value="1">
+         <xtce:ArgumentInstanceRef argumentRef="Go"/>
+        </xtce:Comparison>
+       </xtce:IncludeCondition>
+      </xtce:ContainerRefEntry>
+     </xtce:EntryList>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+  </xtce:MetaCommandSet>
+ </xtce:CommandMetaData>
+</xtce:SpaceSystem>
+"#;
+
+#[test]
+fn excluded_value_counts_no_initial_value() {
+    // Where Go is 0, Set's copy is left out, Op with it. Op's
+    // initialValue is no value the program gave, and isn't refused as one
+    // left out (undefined 97): in the run-time codec, the generated
+    // Python run and the generated C run.
+    let r = "included-assignment:checked,excluded-value:runtime-error";
+    let m = runtime(MAYBE_SET, r);
+    let maybe = m.meta_command(m.top(), "/Sat/Maybe").unwrap();
+    let go = m.argument_slots(maybe, "Go").unwrap().get(0).unwrap();
+    let mut store = m.store();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    let got = m.pack(maybe, &store, &mut out).map_err(|e| m.describe(&e));
+    assert_eq!(got.map(<[u8]>::to_vec), Ok(vec![0]));
+    store.set(go, Datum::Int(1)).unwrap();
+    let got = m.pack(maybe, &store, &mut out).map_err(|e| m.describe(&e));
+    assert_eq!(got.map(<[u8]>::to_vec), Ok(vec![1, 5]));
+    let script = r#"for p in (sat.Maybe(), sat.Maybe(go=1, op=5),
+          sat.Maybe(go=0, op=5)):
+    print(attempt(lambda: p.to_bytes().hex()))
+"#;
+    if let Some(got) = in_python(MAYBE_SET, r, script) {
+        assert_eq!(got, ["00", "0105", "error Excluded"]);
+    }
+    let g = generated(MAYBE_SET, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("} else if self.op.is_some() {"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let main = r#"int main(void)
+{
+	uint8_t out[sat_Maybe_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	sat_Maybe p;
+	sat_Maybe_init(&p);
+	int rc = sat_Maybe_encode(&p, out, sizeof out, &len, &err);
+	printf("%d %zu %02x\n", rc, len, out[0]);
+	p.has_op = true;
+	p.op = 5;
+	rc = sat_Maybe_encode(&p, out, sizeof out, &len, &err);
+	printf("%d\n", rc == XTCE_PK_EXCLUDED);
+	return 0;
+}
+"#;
+    if let Some(got) = run_c(&cs, main) {
+        assert_eq!(got, "0 1 00\n1\n");
+    }
+}
+
 #[test]
 fn check_location() {
     // P holds X and S with a Checksum that names no field for its value
@@ -6405,7 +6510,8 @@ fn unlisted_boolean_values() {
         store.set(slot, Datum::Int(7)).unwrap();
         assert_eq!(store.get(slot), Some(Datum::Int(7)), "{bits}");
         assert!(store.set(slot, Datum::Int(-1)).is_err(), "{bits}");
-        // The generators refuse it, naming the flags.
+        // The generators refuse it, naming the flags, in the stable form
+        // a tool may match, in each front end's terms.
         for lang in ["rust", "c", "python"] {
             let e = tcs_xtce::emit::generate(
                 &generated(&doc, flags),
@@ -6414,10 +6520,12 @@ fn unlisted_boolean_values() {
                 false,
                 None,
             )
-            .unwrap_err()
-            .to_string();
-            assert!(e.contains("unlisted-enum:accept"), "{lang}: {e}");
-            assert!(e.contains("give unlisted-enum:runtime-error"), "{e}");
+            .unwrap_err();
+            assert_generated_refusal(
+                &e,
+                "unlisted-enum:accept",
+                "unlisted-enum:runtime-error",
+            );
         }
     }
     let m = runtime(&boolean_doc(8), flags);
@@ -6438,6 +6546,44 @@ fn unlisted_boolean_values() {
     let cs = c::emit(&g, "test.xtce", None).unwrap();
     assert!(cs.contains("raw.hi != 0 || raw.lo > 1u"));
     assert!(rust::emit(&g, "test.xtce", true).contains("1 => true"));
+}
+
+/// Checks that a generator's refusal of a reading only the run-time
+/// codec reads has the stable form the manual gives, in the program's
+/// terms and the library's.
+///
+/// # Arguments
+///
+/// * `e`       - The refusal.
+/// * `reading` - The reading in force that the generated code doesn't
+///               hold, as `P:R`.
+/// * `relaxes` - The reading the refusal offers instead.
+fn assert_generated_refusal(
+    e: &tcs_xtce::emit::Error,
+    reading: &str,
+    relaxes: &str,
+) {
+    // The phrase is spelled out, not taken from the generator, as tools
+    // match these words: changing them breaks this test.
+    let cli = e.render(Spelling::CommandLine);
+    let want =
+        format!("--resolve-open {reading} isn't supported in generated code");
+    assert!(cli.contains(&want), "{cli}");
+    assert!(
+        cli.contains(&format!("give --resolve-open {relaxes}")),
+        "{cli}"
+    );
+    let lib = e.to_string();
+    assert_eq!(lib, e.render(Spelling::Library));
+    let want = format!(
+        "Resolutions::parse([\"{reading}\"]) isn't supported in generated \
+         code"
+    );
+    assert!(lib.contains(&want), "{lib}");
+    assert!(
+        lib.contains(&format!("give Resolutions::parse([\"{relaxes}\"])")),
+        "{lib}"
+    );
 }
 
 #[test]
@@ -6495,8 +6641,11 @@ fn boolean_value() {
             let e = m.describe(&e);
             assert!(e.contains("boolean-value:boolean"), "{e}");
             // Nor do the generators write it yet.
-            let e = generated_ok.unwrap_err().to_string();
-            assert!(e.contains("give boolean-value:boolean"), "{e}");
+            assert_generated_refusal(
+                &generated_ok.unwrap_err(),
+                "boolean-value:string",
+                "boolean-value:boolean",
+            );
         } else {
             assert!(generated_ok.is_ok(), "{flags}");
         }
@@ -6615,6 +6764,36 @@ fn says_overflow(got: &str, text: &str) {
     );
 }
 
+/// Generates a document's code in every language, with resolutions,
+/// and checks that the C compiles as C and C++, and the Python runs a
+/// script; the generators once panicked on an infinite constant
+/// ("non-finite constant inf") rather than naming it.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - A `--resolve-open` value.
+/// * `script` - What the Python runs after the prelude.
+///
+/// # Returns
+///
+/// What the script printed, a line an item, or `None` if there is no
+/// Python to run it.
+fn emitted_everywhere(
+    text: &str,
+    flags: &'static str,
+    script: &str,
+) -> Option<Vec<String>> {
+    let m = generated(text, flags);
+    rust::emit(&m, "test.xtce", true);
+    rust::emit(&m, "test.xtce", false);
+    let code = c::emit(&m, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
+    }
+    in_python(text, flags, script)
+}
+
 #[test]
 fn double_overflow_in_an_attribute() {
     let names = ["/Sat/R".to_string()];
@@ -6633,7 +6812,11 @@ fn double_overflow_in_an_attribute() {
         let rm = runtime(&doc, "double-overflow:infinity");
         let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
         assert_eq!(got, [debug(&Datum::Float(inf))], "{text}");
-        generated(&doc, "double-overflow:infinity");
+        let script = "print(sat.P.decode(bytes([1])).r_)\n";
+        let got = emitted_everywhere(&doc, "double-overflow:infinity", script);
+        if let Some(got) = got {
+            assert_eq!(got, [format!("{inf}")], "{text}");
+        }
     }
     for (text, x) in NOT_OVERFLOWING {
         let doc = overflow_attribute(text);
@@ -6641,7 +6824,7 @@ fn double_overflow_in_an_attribute() {
             let rm = runtime(&doc, flags);
             let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
             assert_eq!(got, [debug(&Datum::Float(x))], "{text} {flags}");
-            generated(&doc, flags);
+            emitted_everywhere(&doc, flags, "");
         }
     }
 }
@@ -6661,7 +6844,14 @@ fn double_overflow_in_a_comparison() {
         packet.push(5);
         let got = unpacked(&rm, "/Sat/P", &packet, &names, debug).unwrap();
         assert_eq!(got, [debug(&Datum::Int(5))], "{text}");
-        generated(&doc, "double-overflow:infinity");
+        let script = format!(
+            "print(sat.P.decode(bytes.fromhex(\"{}05\")).g)\n",
+            hex(&inf.to_be_bytes())
+        );
+        let got = emitted_everywhere(&doc, "double-overflow:infinity", &script);
+        if let Some(got) = got {
+            assert_eq!(got, ["5"], "{text}");
+        }
     }
     for (text, x) in NOT_OVERFLOWING {
         let doc = overflow_literal(text);
@@ -6671,7 +6861,7 @@ fn double_overflow_in_a_comparison() {
             packet.push(5);
             let got = unpacked(&rm, "/Sat/P", &packet, &names, debug);
             assert_eq!(got.unwrap(), [debug(&Datum::Int(5))], "{text}");
-            generated(&doc, flags);
+            emitted_everywhere(&doc, flags, "");
         }
     }
 }
@@ -6783,4 +6973,372 @@ fn unused_bits_takes_whole_byte_repeats_as_aligned() {
     // With repeats 4 bits apart, bits may follow the last in its byte.
     let got = refused(&repeated_fixed(), "unused-bits:reject");
     assert!(got.contains("unused-bits"), "{got}");
+}
+
+/// Builds a document whose container P holds V, an 8-bit raw value
+/// calibrated by a spline whose points are given as written.
+///
+/// # Arguments
+///
+/// * `attrs`  - The SplineCalibrator's attributes, such as `order="0"`.
+/// * `points` - Each point's (raw, calibrated), in document order.
+///
+/// # Returns
+///
+/// The document.
+fn point_order_doc(attrs: &str, points: &[(i32, i32)]) -> String {
+    let pts: String = points
+        .iter()
+        .map(|(r, c)| format!(r#"<SplinePoint raw="{r}" calibrated="{c}"/>"#))
+        .collect();
+    container(
+        &format!(
+            r#"<FloatParameterType name="T" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><SplineCalibrator {attrs}>{pts}
+            </SplineCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        r#"<Parameter name="V" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="V"/>"#,
+        "",
+    )
+}
+
+/// Decodes one-byte packets of a [`point_order_doc`] with the run-time
+/// codec, the generated Python run and the generated C run, and checks
+/// that all give the values wanted.
+///
+/// # Arguments
+///
+/// * `doc`   - The document.
+/// * `flags` - A `--resolve-open` value.
+/// * `raws`  - The raw values decoded.
+/// * `want`  - The engineering value of each, as Python prints it.
+fn spline_values(doc: &str, flags: &'static str, raws: &[u8], want: &[&str]) {
+    let m = runtime(doc, flags);
+    let ps = ["/Sat/V".to_string()];
+    for (r, w) in raws.iter().zip(want) {
+        let got = unpacked(&m, "/Sat/P", &[*r], &ps, debug).unwrap();
+        assert_eq!(got, [format!("Float({w})")], "{flags}: raw {r}");
+    }
+    let script = format!(
+        "for r in {raws:?}:\n    print(attempt(lambda: \
+         sat.P.decode(bytes([r])).v))\n"
+    );
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, want, "{flags}");
+    }
+    let g = generated(doc, flags);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let list: Vec<String> = raws.iter().map(u8::to_string).collect();
+    let main = format!(
+        "int main(void) {{\n\tstatic const uint8_t r[] = {{{}}};\n\
+         \tfor (size_t i = 0; i < sizeof r; ++i) {{\n\t\tsat_P p;\n\
+         \t\tif (sat_P_decode(&p, &r[i], 1, NULL) != 0)\n\t\t\treturn 1;\n\
+         \t\tprintf(\"%.1f\\n\", p.v);\n\t}}\n\treturn 0;\n}}\n",
+        list.join(", ")
+    );
+    if let Some(got) = run_c(&cs, &main) {
+        let got: Vec<&str> = got.lines().collect();
+        assert_eq!(got, want, "{flags}");
+    }
+    rust::emit(&g, "test.xtce", true);
+}
+
+#[test]
+fn spline_point_order() {
+    // Undefined 118: points out of increasing raw order, or two at one
+    // raw value. Out of order alone, sort and step agree, and reject
+    // refuses.
+    let back = point_order_doc("", &[(10, 20), (0, 0)]);
+    let why = refused(&back, "spline-point-order:reject");
+    assert!(why.contains("SplinePoint 2 (raw value 0)"), "{why}");
+    assert!(why.contains("(undefined 118)"), "{why}");
+    assert!(why.contains("sort, step"), "{why}");
+    assert_default_rejects(&back, "spline-point-order");
+    for flags in ["spline-point-order:sort", "spline-point-order:step"] {
+        spline_values(&back, flags, &[0, 5, 10], &["0.0", "10.0", "20.0"]);
+    }
+    // In order, every reading agrees, reject too.
+    let fwd = point_order_doc("", &[(0, 0), (10, 20)]);
+    spline_values(&fwd, "spline-point-order:reject", &[5], &["10.0"]);
+    // Two points at raw value 10: refused by reject, and by sort, which
+    // names step; step takes the later from 10 on, linear and flat.
+    let pts = [(0, 0), (10, 5), (10, 20), (20, 30)];
+    let step = point_order_doc("", &pts);
+    let why = refused(&step, "spline-point-order:reject");
+    assert!(why.contains("SplinePoints 2 and 3 are both at raw value 10"));
+    // The default, outside the tcs-xtce 0 pins these tests start from.
+    match try_compile_with(&[&step], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let why = m.render(Spelling::CommandLine);
+            assert!(why.contains("spline-point-order:reject rejects it"));
+        }
+        other => panic!("by default {:?}", other.err()),
+    }
+    let why = refused(&step, "spline-point-order:sort");
+    assert!(why.contains("spline-point-order:step"), "{why}");
+    let why = refused(&step, "spline-point-order:tcsxtce-0");
+    assert!(why.contains("spline-point-order:step"), "{why}");
+    let flags = "spline-point-order:step";
+    spline_values(
+        &step,
+        flags,
+        &[5, 9, 10, 15, 20],
+        &["2.5", "4.5", "20.0", "25.0", "30.0"],
+    );
+    let flat = point_order_doc(r#"order="0""#, &pts);
+    spline_values(
+        &flat,
+        flags,
+        &[5, 10, 15, 20],
+        &["0.0", "20.0", "20.0", "30.0"],
+    );
+    // The later in the document, even when the points are out of order
+    // too.
+    let mixed = point_order_doc("", &[(10, 20), (0, 0), (10, 5), (20, 30)]);
+    spline_values(&mixed, flags, &[5, 10, 15], &["10.0", "5.0", "17.5"]);
+    // A step can't be inverted, so encoding is refused.
+    let script = "print(attempt(lambda: sat.P(v=25.0).to_bytes().hex()))\n";
+    if let Some(got) = in_python(&step, flags, script) {
+        assert_eq!(got, ["error NotInvertible"]);
+    }
+    // What step doesn't read: a step in a spline whose segments' orders
+    // differ, and one at an end with a value outside the points.
+    let orders = step.replace(
+        r#"raw="10" calibrated="20""#,
+        r#"raw="10" calibrated="20" order="0""#,
+    );
+    let why =
+        refused(&orders, "spline-point-order:step,spline-order:per-segment");
+    assert!(why.contains("all of order 0 or all of order 1"), "{why}");
+    let end =
+        point_order_doc(r#"extrapolate="true""#, &[(0, 0), (10, 5), (10, 20)]);
+    for more in [
+        "spline-point-order:step,spline-extrapolate:end-segment",
+        "spline-point-order:step,spline-extrapolate:clamp",
+    ] {
+        let why = refused(&end, more);
+        assert!(why.contains("at an end of the spline"), "{more}: {why}");
+    }
+    let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
+    let why = refused(&end, "spline-point-order:step,spline-outside:clamp");
+    assert!(why.contains("at an end of the spline"), "{why}");
+    spline_values(&end, flags, &[5, 10], &["2.5", "20.0"]);
+    let script = "print(attempt(lambda: sat.P.decode(bytes([11])).v))\n";
+    if let Some(got) = in_python(&end, flags, script) {
+        assert_eq!(got, ["error Calibration"]);
+    }
+}
+
+/// Builds a document whose container P holds M, an 8-bit unsigned
+/// integer, then X, a float with a warning range of -5 to 5 that is
+/// valid only while M is 1.
+///
+/// # Returns
+///
+/// The document.
+fn validity_doc() -> String {
+    container(
+        &format!(
+            r#"{}<FloatParameterType name="F">
+            <FloatDataEncoding sizeInBits="32"/>
+            <DefaultAlarm><StaticAlarmRanges><WarningRange
+            minInclusive="-5" maxInclusive="5"/></StaticAlarmRanges>
+            </DefaultAlarm></FloatParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="M" parameterTypeRef="U8"/>
+            <Parameter name="X" parameterTypeRef="F"><ParameterProperties>
+            <ValidityCondition><Comparison parameterRef="M" value="1"/>
+            </ValidityCondition></ParameterProperties></Parameter>"#,
+        r#"<ParameterRefEntry parameterRef="M"/>
+            <ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn validity_effect() {
+    // Undefined 119: X is 10, outside its warning range; with M 0 its
+    // ValidityCondition doesn't hold. Refused by default, as X has an
+    // alarm; no level under no-alarm, a warning under mark-only.
+    let doc = validity_doc();
+    let why = refused(&doc, "validity-effect:reject");
+    assert!(why.contains("(undefined 119)"), "{why}");
+    assert!(why.contains("parameter X, which has an alarm"), "{why}");
+    assert!(why.contains("mark-only, no-alarm"), "{why}");
+    assert_default_rejects(&doc, "validity-effect");
+    let packets = ["0141200000", "0041200000"];
+    let script = format!(
+        "for h in {packets:?}:\n    (_, l), = \
+         sat.P.decode(bytes.fromhex(h)).alarms()\n    print(l.name if l \
+         else None)\n"
+    );
+    let main = r#"int main(void) {
+	static const uint8_t a[] = {1, 0x41, 0x20, 0, 0};
+	static const uint8_t b[] = {0, 0x41, 0x20, 0, 0};
+	const uint8_t* ps[] = {a, b};
+	for (int i = 0; i < 2; ++i) {
+		sat_P p;
+		xtce_pk_alarm out[sat_P_ALARMS];
+		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
+			return 1;
+		if (sat_P_alarms(&p, out) != 1)
+			return 2;
+		int none = out[0].level == XTCE_PK_ABSENT;
+		printf("%s\n", none ? "none" : "level");
+	}
+	return 0;
+}
+"#;
+    for (flags, second, c_second) in [
+        ("validity-effect:no-alarm", "None", "none"),
+        ("validity-effect:tcsxtce-0", "None", "none"),
+        ("validity-effect:mark-only", "WARNING", "level"),
+    ] {
+        let m = runtime(&doc, flags);
+        for (h, want) in packets.iter().zip(["WARNING", second]) {
+            let node = m.container(m.top(), "/Sat/P").unwrap();
+            let mut scratch = m.scratch();
+            m.unpack(node, &unhex(h), &mut scratch).unwrap();
+            let mut got = Vec::new();
+            m.alarms(&scratch, |_, _, l| got.push(format!("{l:?}")))
+                .unwrap();
+            let want = if want == "None" {
+                "None".to_string()
+            } else {
+                "Some(Warning)".to_string()
+            };
+            assert_eq!(got, [want], "{flags}: {h}");
+        }
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, ["WARNING", second], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        if let Some(got) = run_c(&cs, main) {
+            assert_eq!(got, format!("level\n{c_second}\n"), "{flags}");
+        }
+        let rs = rust::emit(&g, "test.xtce", true);
+        let checks = rs.contains("let valid = self.valid_x() != Some(false);");
+        assert_eq!(checks, second == "None", "{flags}");
+    }
+    // Without an alarm on X, the readings agree, and reject reads it.
+    let plain = doc.replace(
+        r#"<DefaultAlarm><StaticAlarmRanges><WarningRange
+            minInclusive="-5" maxInclusive="5"/></StaticAlarmRanges>
+            </DefaultAlarm>"#,
+        "",
+    );
+    assert_ne!(plain, doc);
+    generated(&plain, "validity-effect:reject");
+}
+
+/// A command Go whose container includes the shared command container
+/// Pair twice, by a ContainerRefEntry with a Count of 2: Pair holds A,
+/// starting at 5, and B, whose type starts it at 6.
+///
+/// # Returns
+///
+/// The document.
+fn repeat_included_doc() -> String {
+    mission(
+        "",
+        r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+             <IntegerParameterType name="S6" signed="false"
+               initialValue="6"><IntegerDataEncoding sizeInBits="8"/>
+             </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet>
+             <Parameter name="A" parameterTypeRef="U8" initialValue="5"/>
+             <Parameter name="B" parameterTypeRef="S6"/></ParameterSet>
+           <MetaCommandSet><MetaCommand name="Go">
+             <CommandContainer name="GoC"><EntryList>
+               <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+               <FixedValue>2</FixedValue></Count></RepeatEntry>
+               </ContainerRefEntry></EntryList></CommandContainer>
+           </MetaCommand></MetaCommandSet>
+           <CommandContainerSet><CommandContainer name="Pair"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="B"/></EntryList>
+           </CommandContainer></CommandContainerSet>"#,
+    )
+}
+
+/// A C program that encodes command Go of [`repeat_included_doc`] as it
+/// starts, and with copy 1's A set to 9, and prints each in hex.
+const REPEAT_INCLUDED_MAIN: &str = r#"int main(void) {
+	for (int set = 0; set < 2; ++set) {
+		sat_Go g;
+		uint8_t out[8];
+		size_t len = 0;
+		sat_Go_init(&g);
+		if (set)
+			g.pair.data[1].a = 9;
+		if (sat_Go_encode(&g, out, sizeof out, &len, NULL) != 0)
+			return 1;
+		for (size_t i = 0; i < len; ++i)
+			printf("%02x", out[i]);
+		printf("\n");
+	}
+	return 0;
+}
+"#;
+
+#[test]
+fn repeat_initial_included_container() {
+    // XTCE doesn't say what the copies of a repeated included container
+    // start with either (undefined 64). Every language's copies started
+    // empty, so encoding Go with none of a copy's values set failed with
+    // "invalid size or count for field" under every reading.
+    let doc = repeat_included_doc();
+    let got = refused(&doc, "");
+    assert!(
+        got.contains("ContainerRefEntry to container /Sat/Pair"),
+        "{got}"
+    );
+    assert!(got.contains("repeat-initial:reject rejects it"), "{got}");
+    assert!(got.contains("other resolution, each"), "{got}");
+    // The run-time codec refuses it too, with tcs-xtce 0's readings,
+    // which leave this one as it is.
+    let r = Resolutions::parse([xtce::TCSXTCE_0]).unwrap();
+    match dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r) {
+        Err(e) => assert!(
+            e.render(Spelling::CommandLine)
+                .contains("repeat-initial:reject rejects it"),
+            "{e}"
+        ),
+        Ok(_) => panic!("the run-time codec read it"),
+    }
+    // Under each, each copy starts with A 5 and B 6; a value the program
+    // sets replaces its copy's.
+    let flags = "repeat-initial:each";
+    let want = ["05060506", "05060906"];
+    let rm = runtime(&doc, flags);
+    let go = rm.meta_command(rm.top(), "/Sat/Go").unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    let mut store = rm.store();
+    assert_eq!(rm.pack(go, &store, &mut out).unwrap(), unhex(want[0]));
+    let a1 = rm.entry(go, "Pair[1].A").unwrap();
+    store.set(a1, Datum::Int(9)).unwrap();
+    assert_eq!(rm.pack(go, &store, &mut out).unwrap(), unhex(want[1]));
+    let script = r#"g = sat.Go()
+print(g.to_bytes().hex())
+g.pair[1].a = 9
+print(g.to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, want);
+    }
+    let m = generated(&doc, flags);
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("a: 5"), "{rs}");
+    assert!(rs.contains("b: 6"), "{rs}");
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    if let Some(got) = run_c(&cs, REPEAT_INCLUDED_MAIN) {
+        assert_eq!(got.lines().collect::<Vec<_>>(), want);
+    }
 }

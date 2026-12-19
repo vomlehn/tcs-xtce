@@ -23,9 +23,9 @@ mod values;
 mod wide;
 pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
-    Constraint, DocumentName, Interlock, Issue, Location, Operand, ParamRef,
-    ParameterToSet, Percent, Position, Postfix, Reason, SetValue, Significance,
-    Verifier, Window,
+    Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
+    ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
+    Significance, Verifier, Window,
 };
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
@@ -852,8 +852,11 @@ fn entry_owners(
                             n.path, l.name
                         ))
                     } else {
+                        // They start with their values' initial values,
+                        // under --resolve-open repeat-initial:each.
+                        let init = l.initial.as_ref();
                         let mut more = Vec::new();
-                        expand(&path, &[], l.vt(), None, false, &mut more)
+                        expand(&path, &[], l.vt(), init, false, &mut more)
                             .map(|()| more)
                     };
                     (path, got)

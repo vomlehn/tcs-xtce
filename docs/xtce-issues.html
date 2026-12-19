@@ -1095,6 +1095,16 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-104">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-118">118</a></td>
+<td>Spline points out of raw order, or two at one raw value</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-118">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-119">119</a></td>
+<td>What a false <tt class="docutils literal">ValidityCondition</tt> does</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-119">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -3060,6 +3070,42 @@ is given, nothing on an allocation without a terminator.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-102">undefined 102 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-118-spline-points-out-of-raw-order-or-two-at-one-raw-value">
+<span id="undefined-118"></span><h3>Undefined 118: Spline points out of raw order, or two at one raw value</h3>
+<p>A spline calibrator lists its points one by one, each with a raw value,
+a calibrated value and an optional <tt class="docutils literal">order</tt> of its own. Nothing asks
+for the points to be given in increasing order of raw value, nor
+forbids two at one raw value. A spline written out of order may be
+sorted first, but then nothing says whether a point's own <tt class="docutils literal">order</tt>
+goes with it or stays with the segment at its place in the list; and
+two points at one raw value give that raw value two calibrated values,
+which may be read as a step, the later point applying from there on,
+or as no reading at all.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SplineCalibratorType</tt> (line 2900), whose
+<tt class="docutils literal">SplinePoint</tt> (line 2907) is a list of at least two with no
+constraint on its order or its raw values; <tt class="docutils literal">SplinePointType</tt> (line
+5591), its <tt class="docutils literal">order</tt> (line 5595), which &quot;may be used to override the
+interpolation order for this point&quot;, and its <tt class="docutils literal">raw</tt> (line 5600), a
+<tt class="docutils literal">double</tt>.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">SplineCalibratorType</tt> (lines 2757 and
+2764) and <tt class="docutils literal">SplinePointType</tt> (lines 5236, 5240 and 5245).</li>
+<li>XTCE 1.1 specification: not addressed; A.2, &quot;Schema Text&quot;, pp. 50 and
+73, reprints the 1.1 schema's elements.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SplineCalibrator</tt>'s <tt class="docutils literal">SplinePoint</tt> (line 1587),
+at least two, and <tt class="docutils literal">SplinePointType</tt> (line 2937), its <tt class="docutils literal">raw</tt>
+(line 2942), with no constraint on either.</li>
+<li>660.1-G-2: 4.3.2.2.6.2.6.1, &quot;SplinePoint&quot;, pp. 4-41 and 4-42: each
+point maps a raw value to a calibrated value, its examples in
+increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
+&quot;SplinePoint--order Attribute&quot;, p. 4-42.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-118">undefined 118 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams">
 <h2><a class="toc-backref" href="#toc-entry-10">Containers and streams</a></h2>
@@ -3679,6 +3725,12 @@ there are before that value is decoded. The <tt class="docutils literal">RepeatE
 says the copies have &quot;the same physical meaning&quot; but are not to be
 &quot;construed to be equivalent to arrays&quot;, while the <tt class="docutils literal">initialValue</tt> is
 given for one value of the type.</p>
+<p>The same holds of a <tt class="docutils literal">ContainerRefEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt>: the
+container it names is included several times, and the parameters or
+arguments of its entries may have <tt class="docutils literal">initialValue</tt> attributes. Nothing
+says whether every copy of the container starts with them, only the
+first, or none, so a command that includes such a container repeatedly
+has no stated starting value for the copies its program leaves unset.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -3692,7 +3744,12 @@ identically repeated&quot;, and its <tt class="docutils literal">Count</tt> (lin
 fixed or dynamic&quot;; <tt class="docutils literal">ArgumentRepeatType</tt> (line 5566).
 <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and 1106) and
 <tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691), which give one value of the
-type and say nothing of repeats.</li>
+type and say nothing of repeats. <tt class="docutils literal">ContainerRefEntryType</tt> (line 496)
+extends <tt class="docutils literal">SequenceEntryType</tt>, and <tt class="docutils literal">ArgumentContainerRefEntryType</tt>
+(line 311), a command container's <tt class="docutils literal">ContainerRefEntry</tt> (line 1819),
+extends <tt class="docutils literal">ArgumentSequenceEntryType</tt>: both take the same
+<tt class="docutils literal">RepeatEntry</tt>, and say nothing of the included entries' initial
+values.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same <tt class="docutils literal">RepeatEntry</tt> annotations (lines 645 and
 647, 682 and 684); <tt class="docutils literal">RepeatType</tt> (lines 5194 and 5196);
@@ -5351,6 +5408,34 @@ constants&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-103">undefined 103 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-119-what-a-false-validitycondition-does">
+<span id="undefined-119"></span><h3>Undefined 119: What a false <tt class="docutils literal">ValidityCondition</tt> does</h3>
+<p>A parameter's <tt class="docutils literal">ValidityCondition</tt> must hold for the parameter to be
+valid, and while it doesn't, the Element Description calls the values
+invalid. Neither says what an invalid value does to anything else: to
+its own alarm, which may still be evaluated or may have no level, and
+be counted towards <tt class="docutils literal">minViolations</tt> or not; or to the algorithms and
+conditions that read it, which may use it as usual or see it as absent.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 1044), its
+<tt class="docutils literal">ValidityCondition</tt> (line 1054), annotation (line 1056): &quot;Optional
+condition that must be true for this Parameter to be valid.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">ParameterPropertiesType</tt> (line 1007),
+its <tt class="docutils literal">ValidityCondition</tt> (line 1017).</li>
+<li>XTCE 1.1 specification: not addressed; its schema text, pp. 31 and
+32, reprints the element.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 594), its
+<tt class="docutils literal">ValidityCondition</tt> (line 604), with the same annotation.</li>
+<li>660.1-G-2: 4.3.3.10, &quot;ValidityCondition Element&quot;, p. 4-128: while the
+condition doesn't hold, the second parameter's values &quot;are invalid&quot;,
+nothing on what follows.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-119">undefined 119 in the manual</a>.</p>
 </div>
 </div>
 </div>

@@ -437,6 +437,49 @@ static void test_gated_checksums(void) {
 	}
 }
 
+/** Counts the frames a stream gives.
+ *
+ * @param ctx    The count, an int.
+ * @param frame  The frame's bytes, unused.
+ * @param len    How many there are, unused. */
+static void count_frame(void* ctx, const uint8_t* frame, size_t len) {
+	(void)frame;
+	(void)len;
+	++*(int*)ctx;
+}
+
+/** Checks that a generated stream's synchronizer gives its status: two
+ * Downlink frames and the next one's sync marker lock it
+ * (verifyToLockGoodFrames is 2), and three frames' worth of zeros, with no
+ * markers, send it through Check back to Search, where AutoInvert
+ * (badFramesToAutoInvert is 3) inverts it. */
+static void test_stream_status(void) {
+	static demo_DownlinkStream dl;
+	uint8_t lock[36], loss[48] = {0};
+	static const uint8_t marker[4] = {0x1a, 0xcf, 0xfc, 0x1d};
+	xtce_pk_sync_status st;
+	int frames = 0;
+
+	memcpy(lock, marker, 4);
+	memset(lock + 4, 0x11, 12);
+	memcpy(lock + 16, marker, 4);
+	memset(lock + 20, 0x22, 12);
+	memcpy(lock + 32, marker, 4);
+	demo_DownlinkStream_init(&dl);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_LOCK] == 0);
+	demo_DownlinkStream_push(&dl, lock, sizeof lock, count_frame, &frames);
+	CHECK(frames == 1);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_LOCK && st.entered[XTCE_PK_VERIFY] == 1
+	      && st.entered[XTCE_PK_LOCK] == 1
+	      && st.entered[XTCE_PK_CHECK] == 0);
+	demo_DownlinkStream_push(&dl, loss, sizeof loss, count_frame, &frames);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_SEARCH] == 1
+	      && st.entered[XTCE_PK_CHECK] == 1 && st.inverted);
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -460,6 +503,7 @@ int main(void) {
 	test_raw_comparisons();
 	test_gated_checksums();
 	test_gap_filled_later();
+	test_stream_status();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
 	demo_Housekeeping_init(&hk2);

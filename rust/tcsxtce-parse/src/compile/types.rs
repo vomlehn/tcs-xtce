@@ -971,6 +971,87 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
     rejected("spline-order", where_, &what)
 }
 
+/// Rejects, as `spline-point-order:reject` asks, a spline whose points
+/// aren't in increasing order of raw value as the document gives them:
+/// one out of order, or two at one raw value, where the readings of
+/// undefined 118 may differ.
+///
+/// # Arguments
+///
+/// * `pts`    - Each point's raw value, calibrated value and order, in
+///              the order the document gives them.
+/// * `where_` - What the spline belongs to, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
+    let Some(i) = pts.windows(2).position(|w| w[0].0 >= w[1].0) else {
+        return Ok(());
+    };
+    let (a, b) = (pts[i].0, pts[i + 1].0);
+    let what = if a == b {
+        format!(
+            "a SplineCalibrator whose SplinePoints {} and {} are both at \
+             raw value {}, and XTCE doesn't say which applies there \
+             (undefined 118)",
+            i + 1,
+            i + 2,
+            g(a)
+        )
+    } else {
+        format!(
+            "a SplineCalibrator whose SplinePoint {} (raw value {}) comes \
+             after SplinePoint {} (raw value {}), out of increasing raw \
+             order, and XTCE doesn't say whether the points are sorted or \
+             which segments their orders then cover (undefined 118)",
+            i + 2,
+            g(b),
+            i + 1,
+            g(a)
+        )
+    };
+    rejected("spline-point-order", where_, &what)
+}
+
+/// Checks that a spline with two points at one raw value, read under
+/// `spline-point-order:step`, is one whose curve that reading fully
+/// gives: of order 0 or 1 throughout, as interpolating through several
+/// points across a step has no meaning, and with no value outside its
+/// points taken from an end where two points share a raw value, as
+/// nothing says which of them that end is.
+///
+/// # Arguments
+///
+/// * `pts`     - The points, sorted stably by raw value.
+/// * `uniform` - Whether every segment has order 0, or every one order 1.
+/// * `outside` - Whether a raw value outside the points has a value,
+///               by extrapolation or clamping.
+///
+/// # Errors
+///
+/// Why the spline isn't read, for the message.
+fn step_limits(
+    pts: &[(f64, f64, i64)],
+    uniform: bool,
+    outside: bool,
+) -> std::result::Result<(), &'static str> {
+    if !uniform {
+        return Err("read under spline-point-order:step only in a spline \
+                    whose segments are all of order 0 or all of order 1, \
+                    as a curve through several points across the step has \
+                    no meaning");
+    }
+    let n = pts.len();
+    if outside && (pts[0].0 == pts[1].0 || pts[n - 2].0 == pts[n - 1].0) {
+        return Err("one of them at an end of the spline, which \
+                    spline-point-order:step doesn't read with a value \
+                    outside the points (extrapolate, or clamp), as nothing \
+                    says which of the two that end is");
+    }
+    Ok(())
+}
+
 /// Composes a calibrator with an affine function.
 ///
 /// # Arguments
@@ -4647,11 +4728,14 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a spline has fewer than two points or two at the same
-    /// raw value, or a math operation is invalid; unsupported, under
-    /// `calibrator-this:reject`, if a math operation uses a
-    /// ThisParameterOperand, and under `spline-order:reject`, if a
-    /// spline's order is above 1 or its points' orders differ.
+    /// Invalid, if a spline has fewer than two points, or a math operation
+    /// is invalid; unsupported, under `calibrator-this:reject`, if a math
+    /// operation uses a ThisParameterOperand, under `spline-order:reject`,
+    /// if a spline's order is above 1 or its points' orders differ, under
+    /// `spline-point-order:reject`, if its points aren't in increasing
+    /// order of raw value, under `spline-point-order:sort`, if two are at
+    /// one raw value, and under `spline-point-order:step`, if two at one
+    /// raw value are in a spline that reading doesn't read.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -4689,17 +4773,30 @@ impl Compiler<'_> {
                     .iter()
                     .map(|p| (p.raw, p.calibrated, p.order.unwrap_or(order)))
                     .collect();
-                pts.sort_by(|a, b| {
-                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
-                });
                 if pts.len() < 2 {
                     return invalid(format!(
                         "{where_}: spline with fewer than two points"
                     ));
                 }
-                if let Some(w) = pts.windows(2).find(|w| w[0].0 == w[1].0) {
-                    return invalid(format!(
-                        "{where_}: spline with two points at raw value {}",
+                let reading = self.resolve.get("spline-point-order");
+                if reading == "reject" {
+                    reject_spline_points(&pts, where_)?;
+                }
+                // Sorted stably, so that of two points at one raw value the
+                // later in the document stays the later (undefined 118).
+                pts.sort_by(|a, b| {
+                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+                });
+                let repeated = pts.windows(2).find(|w| w[0].0 == w[1].0);
+                if let (Some(w), "sort") = (repeated, reading) {
+                    return unsupported(format!(
+                        "{where_}: a SplineCalibrator with two SplinePoints \
+                         at raw value {}, which \x02--resolve-open \
+                         spline-point-order:sort doesn't read, as XTCE \
+                         doesn't say which applies there (undefined 118): \
+                         change the document, or give \x01--resolve-open \
+                         spline-point-order:step, under which the later \
+                         point applies from that raw value on",
                         g(w[0].0)
                     ));
                 }
@@ -4719,6 +4816,18 @@ impl Compiler<'_> {
                 // spline-outside:clamp.
                 let clamp = clamp
                     || (!written && self.resolve.is("spline-outside", "clamp"));
+                if let Some(w) = repeated {
+                    if let Err(why) =
+                        step_limits(&pts, uniform, extrapolate || clamp)
+                    {
+                        return unsupported(format!(
+                            "{where_}: a SplineCalibrator with two \
+                             SplinePoints at raw value {}, {why} (undefined \
+                             118): change the document",
+                            g(w[0].0)
+                        ));
+                    }
+                }
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
                     order: orders[0],

@@ -2057,6 +2057,9 @@ impl<'a> Compiler<'a> {
                     rank: f.rank,
                     room: f.room,
                     alarm,
+                    mute_invalid: !self
+                        .resolve
+                        .is("validity-effect", "mark-only"),
                 });
             }
         }
@@ -2320,6 +2323,24 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             let where_ = format!("{nkey}: validity condition of {lname}");
+            // What a false condition does to the value's alarm is
+            // undefined (undefined 119): refused where it has one.
+            let alarmed =
+                n.get(&self.recs).alarms.iter().any(|a| a.local == *lc);
+            if alarmed && self.resolve.is("validity-effect", "reject") {
+                let why = crate::resolve::rejection(
+                    "validity-effect",
+                    &where_,
+                    &format!(
+                        "a ValidityCondition on parameter {lname}, which \
+                         has an alarm, and XTCE says only that the value is \
+                         invalid when the condition is false, not whether \
+                         it then still has an alarm level (undefined 119)"
+                    ),
+                );
+                self.drop_criteria(n, why);
+                continue;
+            }
             if let Some(terms) = self.terms_or_drop(
                 n,
                 CritRef::match_criteria(mc),

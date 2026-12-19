@@ -65,6 +65,7 @@ __pycache__/
 /rust/tests/mission/forward_given.rs
 /rust/tests/mission/number_format.rs
 /rust/tests/mission/multi_range_inside.rs
+/rust/tests/mission/binary_alarm*.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/type_width.h

@@ -10,6 +10,11 @@ ValidityConditions, then `` | derived: <output=value, ...>`` for a packet
 that triggers MathAlgorithms.  The Rust and C/C++ versions of this tool
 print identical output.
 
+It also reads each decoded packet back from its description with
+``parse``, and exits with status 1, naming the packet on standard error,
+unless that gives a packet equal to it, as describe leaves nothing out
+but the raw values decoding keeps.
+
 Usage: python3 packet_tool.py VECTORS
 """
 
@@ -22,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "mission"))
 
 import demo  # noqa: E402
 from tcsxtce.packet import (  # noqa: E402
-    Codec, PacketError, describe_alarms, describe_outputs, describe_validity)
+    Codec, PacketError, ScanError, describe_alarms, describe_outputs,
+    describe_validity)
 
 DECODERS = {"tm": demo.CCSDSPacketKind, "tc": demo.CCSDSCommandKind,
             "hk": demo.Housekeeping}
@@ -142,6 +148,36 @@ demo.HOOKS.update(stuff=lambda b: bytes([len(b)]) + bytes(b) if len(b) < 256
                   var_to=var_to)
 
 
+# Set once a packet doesn't read back from its description.
+UNPARSED = []
+
+
+def check_parse(cls, packet) -> None:
+    """Reads a packet back from its description, and records a failure
+    unless that gives the same packet, but for the raw values decoding
+    keeps, which describe leaves out.
+
+    Args:
+        cls:    The class it was decoded with, a packet's or a kind's.
+        packet: The packet.
+    """
+    text = packet.describe()
+    try:
+        again = cls.parse(text)
+    except ScanError as e:
+        print(f"parse: {text}\n  {e}", file=sys.stderr)
+        UNPARSED.append(text)
+        return
+    if hasattr(packet, "raw_values"):
+        again.raw_values = packet.raw_values
+    # NaN is never equal to itself, so a packet holding one is compared by
+    # its description alone.
+    if again.describe() != text or (again != packet and "NaN" not in text):
+        print(f"parse: {text}\n  reads back as: {again.describe()}",
+              file=sys.stderr)
+        UNPARSED.append(text)
+
+
 def run(kind: str, data: bytes, t: float) -> str:
     """Decodes one vector, re-encodes it and describes the result.
 
@@ -161,6 +197,7 @@ def run(kind: str, data: bytes, t: float) -> str:
         packet = codec.decode(cls)
     except PacketError as e:
         return f"error:{e.kind} | -"
+    check_parse(cls, packet)
     try:
         with codec.encode(packet) as out:
             again = out.hex()
@@ -192,6 +229,8 @@ def main() -> None:
         if line:
             print(run(line[0], bytes.fromhex(line[1]), float(index)))
             index += 1
+    if UNPARSED:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

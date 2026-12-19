@@ -25,22 +25,24 @@ from typing import Optional
 from ._buffer import ManagedBuffer
 from ._native import (
     BATCH_LENGTH_BYTES, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
-    ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
-    alarm_index, alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string,
-    check_size, checksum, code_unit, decode_text, derive_bool,
-    derive_calibrated, derive_enum, derive_float, derive_int, describe_alarms,
-    describe_bytes, describe_enum, describe_outputs, describe_validity,
-    describe_str, dfa_match, dynamic_size, element, element_at, encode_text,
-    enum_alarm, find_label, float_decode, float_encode, float_fit,
-    float_from_raw, float_from_text, float_to_int, float_to_raw, float_to_text,
-    float_to_wide, from_signed, from_unsigned, in_band, int_float,
-    int_from_text, int_to_float, int_to_text, math_op, pattern_alarm,
-    polynomial, polynomial_inverse, positive, read_string, round_to_int,
-    rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
-    span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
-    to_signed, write_binary, write_binary_bits, write_rest, write_string)
+    ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat, alarm_index,
+    alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string, check_size,
+    checksum, code_unit, decode_text, derive_bool, derive_calibrated,
+    derive_enum, derive_float, derive_int, describe_alarms, describe_bytes,
+    describe_enum, describe_outputs, describe_validity, describe_str, dfa_match,
+    dynamic_size, element, element_at, encode_text, enum_alarm, find_label,
+    float_decode, float_encode, float_fit, float_from_raw, float_from_text,
+    float_to_int, float_to_raw, float_to_text, float_to_wide, from_signed,
+    from_unsigned, in_band, int_float, int_from_text, int_to_float, int_to_text,
+    math_op, pattern_alarm, polynomial, polynomial_inverse, positive,
+    read_string, round_to_int, rounded, segment_bits, segment_reader,
+    segment_writer, size_source, sized, span_bits, spline, spline_inverse,
+    spline_orders, string_from_bytes, to_signed, write_binary,
+    write_binary_bits, write_rest, write_string)
+from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
+from ._native import SyncStatus
 from ._native import f_double as describe_float
 from ._native import packet_messages as _packet_messages
 from . import _native
@@ -70,7 +72,7 @@ def require_correctly_rounded() -> None:
                           "maturin's --features coremath-c")
 
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
-           "NumberFormat", "Packet", "PacketError", "PacketKind"]
+           "NumberFormat", "Packet", "PacketError", "PacketKind", "ScanError", "SyncStatus"]
 
 # The names imported from tcsxtce._native above are the rest of the module's
 # API: what generated code calls.
@@ -161,9 +163,29 @@ class Packet:
         """The packet as every runtime describes it."""
         return self.describe()
 
+    @classmethod
+    def parse(cls, text: str):
+        """Reads a packet back from the text :meth:`describe` writes.
+
+        The raw values a decoded packet keeps, which describe leaves out,
+        are None.
+
+        Args:
+            text: The text: all of it, exactly as describe writes it.
+
+        Returns:
+            The packet.
+
+        Raises:
+            ScanError: Where the text is not exactly what describe writes,
+                saying what was expected, where, and what was found.
+        """
+        return parse(cls, text)
+
 
 class PacketKind:
-    """Base of generated dispatch classes; ``decode`` returns a member."""
+    """Base of generated dispatch classes; ``decode`` and ``parse`` return
+    a member."""
 
     NAME = ""
     MAX_BYTES = 0
@@ -174,6 +196,81 @@ class PacketKind:
         """Decode a packet that starts at the first byte of ``data`` as the
         member whose criteria match."""
         return cls.decode_prefix(data)[0]
+
+    @classmethod
+    def parse(cls, text: str):
+        """Reads a packet back from the text its member's describe writes.
+
+        Args:
+            text: The text: all of it, exactly as describe writes it.
+
+        Returns:
+            The packet, an instance of the member its name names.
+
+        Raises:
+            ScanError: Where the text is not exactly what describe writes,
+                saying what was expected, where, and what was found.
+        """
+        return parse(cls, text)
+
+    @classmethod
+    def _scan(cls, s: Scanner):
+        """Reads a packet of one of the members, which the name before
+        its ``{`` names, from the scanner.
+
+        Args:
+            s: The scanner, at the packet's name.
+
+        Returns:
+            The packet.
+
+        Raises:
+            ScanError: Where the text is not exactly what describe writes.
+        """
+        names = [m.__name__ for m in cls.MEMBERS]
+        return cls.MEMBERS[s.packet(cls.__name__, names)]._scan(s)
+
+
+def parse(cls, text: str):
+    """Reads a value of a generated class back from the whole text its
+    describe writes.
+
+    Args:
+        cls:  The class: a packet, a kind or an aggregate.
+        text: The text.
+
+    Returns:
+        The value.
+
+    Raises:
+        ScanError: Where the text is not exactly what describe writes.
+    """
+    s = Scanner(text)
+    v = cls._scan(s)
+    s.finish()
+    return v
+
+
+def scan_list(s: Scanner, field: str, elem) -> list:
+    """Reads an array as describe writes it: ``[``, each element
+    separated by ``, ``, then ``]``.
+
+    Args:
+        s:     The scanner, at the ``[``.
+        field: The field, for the error.
+        elem:  Reads one element from the scanner.
+
+    Returns:
+        The elements.
+
+    Raises:
+        ScanError: Where the text is not exactly what describe writes.
+    """
+    s.lit("[", field)
+    out: list = []
+    while s.next(len(out), field):
+        out.append(elem())
+    return out
 
 
 class Codec:
@@ -461,6 +558,17 @@ class FrameSync:
             The frames, each as bytes (its bits padded with zeros).
         """
         return self._sync.push(data, self.invert)
+
+    def status(self) -> SyncStatus:
+        """Gives where the synchronizer stands.
+
+        Returns:
+            Its state (``"Search"``, ``"Verify"``, ``"Lock"`` or
+            ``"Check"``), how far Verify or Check has got, whether AutoInvert
+            has inverted the stream, and how many times it has entered each
+            state (Search, Verify, Lock and Check, in that order).
+        """
+        return self._sync.status()
 
 
 class FlagSync:
