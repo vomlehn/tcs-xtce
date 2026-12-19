@@ -3785,16 +3785,22 @@ Rounding to an integer
    through the inverse calibrator into an integer encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
    -2, -0.5 is 0); a time's units, ``scale`` and ``offset`` count as a
-   calibrator here. A calibrated value decoded into an unsigned integer
-   type that rounds below 0 becomes 0, as Yamcs's ``NumericCalibratorProc``
-   does. A raw value that the inverse calibrator gives and that rounds
-   below 0 is not written as 0, though: encoding it in an unsigned integer
-   encoding fails with ``OutOfRange``, as under every other reading, since
-   0 would be another value than the one given. With a 16-bit unsigned
-   encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
-   and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
-   is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
-   refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+   calibrator here. tcs-xtce departs from Yamcs in one place: a value
+   that rounds below 0 for an unsigned integer is refused with
+   ``OutOfRange``, as under every other reading, and never made 0, since
+   0 would be another value than the one decoded or given. Decoding a
+   calibrated value into an unsigned integer type refuses one that rounds
+   below 0: with an 8-bit raw value in tenths, raw -35 is -3.5, which
+   rounds half up to -3, and is refused; raw -3 is -0.3, which rounds to
+   0, and is decoded as 0. Encoding a raw value that the inverse
+   calibrator gives in an unsigned integer encoding refuses one that
+   rounds below 0 likewise: with a 16-bit unsigned encoding and a
+   calibrator of volts = counts x 0.01, -0.3 V is raw -30, and is
+   refused; -0.003 V is raw -0.3, which rounds half up to 0, and is
+   written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+   refused. So does the check of a raw value against its type's
+   ``ValidRange`` under ``--resolve-open valid-range-domain:raw``.
+   tcs-xtce 0.8.1 and earlier made such a value 0, decoded or encoded. A
    float, or a time in seconds, encoded in an integer encoding without a
    calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
    Yamcs's ``ArgumentTypeProcessor`` does.
@@ -6570,10 +6576,10 @@ Types and encodings
 
     **Rounding to an integer** (`undefined 14`_). tcs-xtce (see "Rounding to
     an integer" under `Supported XTCE`_): through a calibrator, half up, as
-    Java's ``Math.round``, with a decoded value that rounds below 0 made 0
-    for an unsigned integer type (an encoded raw value that rounds below 0
-    is out of range for an unsigned encoding, as under the other readings);
-    without one, truncated, as a Java cast to ``long``. ``--resolve-open
+    Java's ``Math.round``; without one, truncated, as a Java cast to
+    ``long``. Under every reading, a value that rounds below 0 for an
+    unsigned integer, decoded or encoded, is refused with ``OutOfRange``;
+    in that refusal ``half-up`` departs from Yamcs. ``--resolve-open
     calibrated-rounding:half-away`` rounds every one half away from zero;
     ``calibrated-rounding:half-even`` half to even, IEEE 754's default
     rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
@@ -11245,13 +11251,13 @@ The issues, each with its resolutions, the default first:
        ``--resolve-open algorithm-output:typed``.
    * -
      - ``half-up``
-     - A value through a calibrator is rounded half up, with a decoded value
-       below 0 made 0 for an unsigned integer type, and a float without one
-       truncated, as Yamcs does (`undefined 14`_; see "Rounding to an
-       integer" under `Supported XTCE`_). A raw value encoded that rounds
-       below 0 is out of range for an unsigned encoding, as under the other
-       readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
-       default before 1.0; ``tcsxtce-0`` takes it.
+     - A value through a calibrator is rounded half up, and a float without
+       one truncated, as Yamcs does (`undefined 14`_; see "Rounding to an
+       integer" under `Supported XTCE`_), except that a value that rounds
+       below 0 for an unsigned integer, decoded or encoded, is refused with
+       ``OutOfRange``, as under the other readings: there tcs-xtce departs
+       from Yamcs. tcs-xtce 0.8.1 and earlier made it 0. It was the default before
+       1.0; ``tcsxtce-0`` takes it.
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
