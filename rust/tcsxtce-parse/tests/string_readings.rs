@@ -290,7 +290,7 @@ fn strip_nul_ends_at_the_first_zero_code_unit() {
 #[test]
 fn strip_nul_in_utf16_and_utf32_is_rejected_by_default() {
     // XTCE's NUL is the one byte 00, which in UTF-16 and UTF-32 may be a
-    // zero byte or a whole zero character (ambiguous 101).
+    // zero byte or a whole zero character (ambiguous 30).
     let r = "string-fixed-padding:strip-nul,nul-width:reject";
     for (charset, bits) in [
         ("UTF-16", 48),
@@ -304,7 +304,7 @@ fn strip_nul_in_utf16_and_utf32_is_rejected_by_default() {
         let got = resolved(&text, r).unwrap_err();
         assert!(got.contains("nul-width:reject rejects it"), "{got}");
         assert!(got.contains("whole-character"), "{got}");
-        assert!(got.contains("ambiguous 101"), "{got}");
+        assert!(got.contains("ambiguous 30"), "{got}");
         assert!(got.contains(charset), "{got}");
         assert_strip_nul_refused_now(&text);
     }

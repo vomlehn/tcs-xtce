@@ -3992,7 +3992,7 @@ impl Compiler<'_> {
                     "strip-nul" => {
                         // In UTF-16 and UTF-32 the NUL the schema's
                         // one-byte default stands for may be a zero byte
-                        // or a whole zero character (ambiguous 101).
+                        // or a whole zero character (ambiguous 30).
                         if code_unit(&cs) > 1
                             && !self.resolve.is("nul-width", "whole-character")
                         {
@@ -4006,7 +4006,7 @@ impl Compiler<'_> {
                                      XTCE's NUL is the one byte 00, which in \
                                      {cs} may be a single zero byte or a \
                                      whole zero character of {} bytes \
-                                     (ambiguous 101)",
+                                     (ambiguous 30)",
                                     code_unit(&cs)
                                 ),
                             );

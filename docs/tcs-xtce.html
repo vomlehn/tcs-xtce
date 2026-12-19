@@ -3851,7 +3851,7 @@ the field, zeros too, and encoding fails with <tt class="docutils literal">OutOf
 shorter string; under <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> it ends at
 its first NUL character, and a shorter one is written followed by a
 NUL character and zeros. In UTF-16 and UTF-32 such a string is
-refused by default (<a class="reference internal" href="#reading-ambiguous-101">reading-ambiguous-101</a>); under
+refused by default (<a class="reference internal" href="#reading-ambiguous-30">reading-ambiguous-30</a>); under
 <tt class="docutils literal"><span class="pre">nul-width:whole-character</span></tt> its NUL is a zero code unit (two bytes
 in UTF-16, four in UTF-32). Under either, a longer one fails with
 <tt class="docutils literal">TooLong</tt>. A boolean's two strings must fill the field, since
@@ -8158,8 +8158,8 @@ too much. With <tt class="docutils literal"><span class="pre">useCalibratedValue
 raw value, the value being calibrated, and this point doesn't arise.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="101">
-<li><p id="reading-ambiguous-101"><strong>What a NUL is in UTF-16 and UTF-32</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-101">ambiguous 101</a>). By default
+<ol class="arabic simple" start="30">
+<li><p id="reading-ambiguous-30"><strong>What a NUL is in UTF-16 and UTF-32</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-30">ambiguous 30</a>). By default
 tcs-xtce refuses as unsupported a fixed-size UTF-16 or UTF-32 string
 that <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> would end at its first NUL
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">nul-width:reject</span></tt>), as XTCE gives that NUL as the
@@ -9421,7 +9421,7 @@ NUL character, a zero code unit of its character set, as the schema's
 default <tt class="docutils literal">TerminationChar</tt> would make it, or at the field's end, and
 a shorter string is written followed by a NUL character and zeros to
 the field's end; what a NUL character is in UTF-16 and UTF-32 is
-<a class="reference internal" href="#reading-ambiguous-101">reading-ambiguous-101</a>. Each reading acts the same in
+<a class="reference internal" href="#reading-ambiguous-30">reading-ambiguous-30</a>. Each reading acts the same in
 both directions: tcs-xtce 0 decoded the whole field, as
 <tt class="docutils literal"><span class="pre">keep-padding</span></tt> does, but wrote a shorter string followed by zeros,
 as <tt class="docutils literal"><span class="pre">strip-nul</span></tt> does; <tt class="docutils literal"><span class="pre">string-fixed-padding:tcsxtce-0</span></tt> and
@@ -11234,7 +11234,7 @@ isn't abstract. Source: Yamcs.</td>
 <td>A fixed-size UTF-16 or UTF-32 string that
 <tt class="docutils literal"><span class="pre">string-fixed-padding:strip-nul</span></tt> ends at its first NUL is refused
 as unsupported, as XTCE's NUL, <tt class="docutils literal">00</tt>, may there be a zero byte or
-a whole zero character (<a class="reference external" href="xtce-issues.html#ambiguous-101">ambiguous 101</a>).</td>
+a whole zero character (<a class="reference external" href="xtce-issues.html#ambiguous-30">ambiguous 30</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">whole-character</span></tt></td>

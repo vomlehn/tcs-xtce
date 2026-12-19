@@ -257,7 +257,7 @@ TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 # Fixed-size UTF-16 and UTF-32 strings ended at their first NUL, for what
-# a NUL is in them (ambiguous 101). Its Rust and C are generated with
+# a NUL is in them (ambiguous 30). Its Rust and C are generated with
 # string-fixed-padding:strip-nul and nul-width:whole-character, for
 # rust/tests/nul_width.rs and cpp/tests/nul_width_test.c; the Rust test
 # generates its Python itself.

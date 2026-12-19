@@ -5733,10 +5733,10 @@ Locations:
 tcs-xtce's reading: `ambiguous 23 in the manual
 <tcs-xtce.html#reading-ambiguous-23>`__.
 
-.. _ambiguous 101:
+.. _ambiguous 30:
 
-Ambiguous 101: What a NUL is in UTF-16 and UTF-32
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ambiguous 30: What a NUL is in UTF-16 and UTF-32
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Where a fixed-size string ends at its first NUL, as the schema's
 default ``TerminationChar`` would make it (`contradictory 73`_), the
@@ -5785,8 +5785,8 @@ Locations:
   character set.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 101 in the manual
-<tcs-xtce.html#reading-ambiguous-101>`__.
+tcs-xtce's reading: `ambiguous 30 in the manual
+<tcs-xtce.html#reading-ambiguous-30>`__.
 
 Containers and streams
 ----------------------
