@@ -83,6 +83,20 @@ fn an_uncalibrated_raw_value_outside_its_range_is_refused_when_set() {
 }
 
 #[test]
+fn a_raw_value_its_range_refuses_leaves_the_one_set_before() {
+    // A refused set leaves the value set before, the range's refusal as
+    // much as the encoding's.
+    let m = runtime(&ranged(""), "");
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut store = m.store();
+    store.set_raw(x, Datum::Int(50)).unwrap();
+    let e = store.set_raw(x, Datum::Int(101)).unwrap_err();
+    assert!(matches!(e, SetError::OutOfRange), "{e:?}");
+    assert_eq!(store.get_raw(x), Some(Datum::Int(50)));
+    assert_eq!(pack(&m, &store), Ok(vec![50]));
+}
+
+#[test]
 fn skipping_the_check_sends_a_raw_value_outside_its_range() {
     let m = runtime(&ranged(""), "");
     let x = m.parameter(m.top(), "/Sat/X").unwrap();
