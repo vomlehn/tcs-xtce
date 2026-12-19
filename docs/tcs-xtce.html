@@ -4057,11 +4057,12 @@ entries must fit it too.</p>
 sequence container, whether a packet, a base container or an included
 one, or of a command container): every <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt>
 and <tt class="docutils literal">Parity</tt> whose <tt class="docutils literal">parameterRef</tt> names the field that holds its
-value. One without a <tt class="docutils literal">parameterRef</tt> is refused as unsupported: no
-XTCE document says which field then holds its value, so tcs-xtce could
-neither make nor check it, and it would otherwise be skipped unnoticed
-(tcs-xtce 0.8.1 and earlier ignored it). A document converted from
-XTCE 1.1 or 1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added. The
+value. One without a <tt class="docutils literal">parameterRef</tt> is refused as unsupported by
+default, as no XTCE document says which field then holds its value
+(<a class="reference internal" href="#reading-undefined-104">reading-undefined-104</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-location:ignore</span></tt>
+leaves it out, with a warning. A document converted from XTCE 1.1 or
+1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added for the check to be
+made. The
 field is not a field of the generated struct: encoding computes it once
 the packet is written, and decoding computes it and fails with
 <tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
@@ -7432,6 +7433,32 @@ refuse every <tt class="docutils literal">IncludeCondition</tt>. The default ref
 it comes.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="104">
+<li><p id="reading-undefined-104"><strong>An error check that names no field for its value</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>). A container's <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt> or
+<tt class="docutils literal">Parity</tt> with no <tt class="docutils literal">parameterRef</tt> says how a check is computed and
+over which bits, but not which field holds its value. By default
+tcs-xtce refuses the container as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-location:reject</span></tt>), naming the check, the container and the
+issue, in telemetry packets, base and included containers, command
+containers and a command's base containers alike. Under
+<tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> the packet is read and written without the
+check: decoding verifies nothing and encoding computes nothing for
+it, alike in the generated Rust, C and Python and in the run-time
+codec, and tcs-xtce warns of each such check, naming it and its
+container, when it reads the document; the generated code, which
+can't warn, is the code of the container without the check. The
+XTCE 1.3 schema's note on <tt class="docutils literal">parameterRef</tt>, that it is optional
+because some implementations make and verify these fields by other
+means than their XTCE definition, is the source of that reading.
+tcs-xtce 0 left such a check out too, but with no warning, which
+lost the check unnoticed; <tt class="docutils literal"><span class="pre">check-location:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> take <tt class="docutils literal">ignore</tt>, with the warning. Placing the
+value by a guess, such as in the bits the check covers or the
+container's last bits, isn't offered: no document gives a placement,
+and a wrong one would make wrong packets without a word.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -10704,6 +10731,21 @@ aside, and the field's value is those bits.</td>
 it, whose bits run or may run into the container is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-74">undefined 74</a>). It is the only resolution (see
 <a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a> for why).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-location</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container's <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt> or <tt class="docutils literal">Parity</tt> with no
+<tt class="docutils literal">parameterRef</tt> is refused as unsupported, as XTCE doesn't say
+which field holds its value (<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>The packet is read and written without the check, which is
+neither computed nor verified, with a warning. Source: the XTCE 1.3
+schema's note that <tt class="docutils literal">parameterRef</tt> is optional because some
+implementations don't use XTCE to make or verify such fields. It
+was the default before 1.0, though tcs-xtce 0 gave no warning;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, with the warning.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
