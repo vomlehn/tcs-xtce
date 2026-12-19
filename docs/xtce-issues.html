@@ -5419,6 +5419,16 @@ invalid. Neither says what an invalid value does to anything else: to
 its own alarm, which may still be evaluated or may have no level, and
 be counted towards <tt class="docutils literal">minViolations</tt> or not; or to the algorithms and
 conditions that read it, which may use it as usual or see it as absent.</p>
+<p>Seeing it as absent raises two more open points. One is where: in the
+conditions evaluated once the packet is decoded (algorithms, alarm
+contexts, other parameters' validity), and perhaps in a context
+calibrator's match as well. The other is what an algorithm given an
+absent input does: run without it, or not run. A reading that also
+withholds the value from what shapes decoding (<tt class="docutils literal">IncludeCondition</tt>,
+<tt class="docutils literal">RestrictionCriteria</tt>, dynamic sizes and repeat counts) is not
+reasonable: the layout would then depend on a validity that may be
+settled only by values later in the same packet, so the result would
+depend on an order of evaluation that XTCE never defines.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
