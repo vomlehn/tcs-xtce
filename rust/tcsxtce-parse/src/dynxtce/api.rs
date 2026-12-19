@@ -2357,7 +2357,10 @@ impl Store {
     }
 
     /// Gives a slot's raw value: what the packet held, before its
-    /// calibrator, for a calibrated slot; its value for any other.
+    /// calibrator, for a calibrated slot, or before its units, scale and
+    /// offset, for a time held in an integer or float encoding (an
+    /// integer or a float, not a time); what `set_raw` gave; or, where it
+    /// has neither, such as a slot given a value by `set`, its value.
     ///
     /// # Arguments
     ///
@@ -2386,7 +2389,8 @@ impl Store {
     ///
     /// * `slot`  - The slot.
     /// * `value` - The raw value: an integer for an integer encoding, a
-    ///             float for a float encoding.
+    ///             float for a float encoding, a time's among them (its
+    ///             count, not its seconds).
     ///
     /// # Errors
     ///

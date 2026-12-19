@@ -2937,7 +2937,8 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: before its calibrator, and an
+    /// Gives a slot's raw value: before its calibrator, a time's as the
+    /// count its integer or float encoding holds, not its seconds, and an
     /// enumeration's as its number, not its label.
     ///
     /// # Arguments
@@ -2996,7 +2997,7 @@ impl Store {
     ///
     /// * `slot`  - The slot.
     /// * `value` - The raw value: an int, or a float for a float
-    ///             encoding.
+    ///             encoding; a time's count, not its seconds.
     ///
     /// # Errors
     ///

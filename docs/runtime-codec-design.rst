@@ -229,7 +229,8 @@ these differences:
   keeps a field's: once the scratch is committed, Housekeeping's APID
   gives 100 through ``Store::get``, and the raw value the packet held
   through ``Store::get_raw``, which for a calibrated value is the one
-  before its calibrator.
+  before its calibrator, and for a time held in an integer or float
+  encoding the count it held, before its units, scale and offset.
 - ``Mission::required`` gives the value a node requires a slot to hold,
   whether packing writes it or checks it: SetMode's APID gives 300, each
   copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes

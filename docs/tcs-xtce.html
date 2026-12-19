@@ -3993,6 +3993,22 @@ and they are refused by default (see <a class="reference internal" href="#readin
 invertible calibrator, as for other values. A time's value is a double,
 so an integer encoding of more than 53 bits, such as a 64-bit count of
 nanoseconds, loses its low bits.</p>
+<p>Such a time's raw value is the count its encoding holds, before any
+calibrator and before its <tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt>: an
+integer for an <tt class="docutils literal">IntegerDataEncoding</tt> and a float for a
+<tt class="docutils literal">FloatDataEncoding</tt>, all 64 bits of a 64-bit count kept. In the
+run-time codec, <tt class="docutils literal">Store.get_raw</tt> gives it once a packet is unpacked
+(Rust's <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>, <tt class="docutils literal"><span class="pre">Mission::get_field</span></tt> with <tt class="docutils literal"><span class="pre">Form::Raw</span></tt>,
+C's <tt class="docutils literal">xtce_dyn_store_get_raw</tt> and Python's <tt class="docutils literal">Store.get_raw</tt>), as
+<tt class="docutils literal"><span class="pre">Datum::Int</span></tt> or <tt class="docutils literal"><span class="pre">Datum::Float</span></tt> rather than <tt class="docutils literal"><span class="pre">Datum::Time</span></tt>, and
+<tt class="docutils literal">Store.set_raw</tt> takes it, refusing seconds; <tt class="docutils literal">Store.get</tt> gives the
+seconds. A value set with <tt class="docutils literal">Store.set</tt> has no raw value until it is
+packed and unpacked, so <tt class="docutils literal">get_raw</tt> gives its seconds, as it gives a
+calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
+a time with no <tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt>, <tt class="docutils literal">offset</tt> or calibrator its
+seconds as its raw value. Generated code keeps no time's raw value,
+as it keeps no other's, beyond those that alarms and validity
+conditions compare (see Criteria, below).</p>
 <p>A time with a <tt class="docutils literal">StringDataEncoding</tt> holds its text, and one with a
 <tt class="docutils literal">BinaryDataEncoding</tt> its bytes, unconverted, unless that encoding
 has transform algorithms, which give the time in seconds (see

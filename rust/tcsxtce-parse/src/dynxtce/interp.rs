@@ -4318,10 +4318,10 @@ impl Plan {
                     self.register(&e.elem.key);
                     self.register_items(&body.items, recs);
                 }
-                // A raw value a comparison reads is read too.
-                if calibrated(vt)
-                    || l.raw.is_some()
-                    || !l.raw_members.is_empty()
+                // A raw value a comparison reads is read too, as is one
+                // that differs from the value: a calibrated value's, or a
+                // time's count.
+                if keeps_raw(vt) || l.raw.is_some() || !l.raw_members.is_empty()
                 {
                     let rt = Arc::new(raw_type(vt));
                     self.raw_templates[id] = template(&rt);
@@ -6548,7 +6548,13 @@ fn write_raw(
     }
 }
 
-/// Says whether a type, or one inside it, has a calibrator.
+/// Says whether a type, or one inside it, has a raw value that decoding
+/// keeps apart from its value: a calibrated type, whose raw value is what
+/// its encoding held before its calibrator, or an absolute or relative
+/// time held in an integer or float encoding, whose raw value is the
+/// count that encoding held, an integer or a float, rather than the
+/// seconds that are its value (a time whose units, scale or offset adjust
+/// that count has them as its calibrator).
 ///
 /// # Arguments
 ///
@@ -6557,13 +6563,15 @@ fn write_raw(
 /// # Returns
 ///
 /// Whether it has.
-pub fn calibrated(vt: &VType) -> bool {
+pub fn keeps_raw(vt: &VType) -> bool {
+    let time = vt.absolute_time || vt.relative_time;
     vt.calibrator.is_some()
+        || (time && matches!(vt.enc, Encoding::Int(_) | Encoding::Float(_)))
         || match &vt.enc {
             Encoding::Aggregate(e) => {
-                e.members.iter().any(|m| calibrated(&m.vtype))
+                e.members.iter().any(|m| keeps_raw(&m.vtype))
             }
-            Encoding::Array(e) => calibrated(&e.elem),
+            Encoding::Array(e) => keeps_raw(&e.elem),
             _ => false,
         }
 }
