@@ -24,7 +24,7 @@ regex = "1.11"
 # XInclude's namespace, whose elements a document may hold beside XTCE's.
 [dependencies.tcsxtce-parse]
 path = "../tcsxtce-parse"
-version = "=0.8.1"
+version = "=0.8.2"
 default-features = false
 
 [dev-dependencies]

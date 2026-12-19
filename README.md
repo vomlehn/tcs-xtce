@@ -527,7 +527,8 @@ dual licensed as above, without any additional terms or conditions.
     the digest. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `tcsxtce`, the same version: crates.io; Cargo fetches it.
+    - `tcsxtce`, the version it names exactly: crates.io; Cargo fetches
+      it.
     - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
       crates.io; Cargo fetches them.
   - [`tcs-xtce-format`](https://crates.io/crates/tcs-xtce-format), which
@@ -544,8 +545,8 @@ dual licensed as above, without any additional terms or conditions.
     definitions, and `xtce-digest`. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the same
-      version: crates.io; Cargo fetches them.
+    - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the versions it
+      names exactly: crates.io; Cargo fetches them.
     - `clap`, `num-bigint` and `num-traits`: crates.io; Cargo fetches
       them.
     - rustfmt, for `--lang rust`: [rustup](https://rustup.rs) or the
