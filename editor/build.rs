@@ -1,5 +1,6 @@
 //! Compiles the editor's windows.  The XTCE schemas are not built in: the
-//! editor finds or downloads them when it runs (see `src/fetch.rs`).
+//! editor finds or downloads them when it runs (see `fetch` in
+//! `rust/tcs-xtce-schema`).
 
 /// Compiles the windows.
 ///

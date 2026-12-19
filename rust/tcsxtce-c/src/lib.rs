@@ -50,6 +50,7 @@ pub mod error;
 pub mod int128;
 pub mod number;
 pub mod reader;
+pub mod scan;
 pub mod stream;
 pub mod string;
 pub mod text;
