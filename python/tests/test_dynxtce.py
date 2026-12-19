@@ -637,6 +637,52 @@ class DynamicTest(unittest.TestCase):
                 PacketError, "^/Demo/Pairs#Pair\\[2\\].PairB has no value"):
             m.pack(node, store)
 
+    # Command Go includes the command container Pair twice, by a
+    # ContainerRefEntry with a Count of 2; Pair holds A, starting at 5,
+    # and B, whose type starts it at 6.
+    REPEATED_PAIR = (
+        b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+        b' name="Sat"><CommandMetaData><ParameterTypeSet>'
+        b'<IntegerParameterType name="U8" signed="false">'
+        b'<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>'
+        b'<IntegerParameterType name="S6" signed="false" initialValue="6">'
+        b'<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>'
+        b"</ParameterTypeSet><ParameterSet>"
+        b'<Parameter name="A" parameterTypeRef="U8" initialValue="5"/>'
+        b'<Parameter name="B" parameterTypeRef="S6"/></ParameterSet>'
+        b'<MetaCommandSet><MetaCommand name="Go"><CommandContainer'
+        b' name="GoC"><EntryList><ContainerRefEntry containerRef="Pair">'
+        b"<RepeatEntry><Count><FixedValue>2</FixedValue></Count>"
+        b"</RepeatEntry></ContainerRefEntry></EntryList></CommandContainer>"
+        b"</MetaCommand></MetaCommandSet><CommandContainerSet>"
+        b'<CommandContainer name="Pair"><EntryList>'
+        b'<ParameterRefEntry parameterRef="A"/>'
+        b'<ParameterRefEntry parameterRef="B"/></EntryList>'
+        b"</CommandContainer></CommandContainerSet></CommandMetaData>"
+        b"</SpaceSystem>")
+
+    def test_a_repeated_container_with_initial_values_is_refused(self):
+        # XTCE doesn't say what the copies start with (undefined 64); they
+        # used to start empty, and packing Go failed.
+        with self.assertRaisesRegex(
+                ValueError,
+                "ContainerRefEntry to container /Sat/Pair, each copy of "
+                r"which holds values .*\(/Sat/A, /Sat/B\).*"
+                r'resolve_open=\["repeat-initial:reject"\] rejects it'):
+            Mission([self.REPEATED_PAIR],
+                    resolve_open=["repeat-count:count-all"])
+
+    def test_each_copy_starts_with_its_initial_values(self):
+        m = Mission([self.REPEATED_PAIR],
+                    resolve_open=["repeat-count:count-all",
+                                  "repeat-initial:each"])
+        go = m.meta_command(m.top, "/Sat/Go")
+        store = m.store()
+        self.assertEqual(m.pack(go, store).hex(), "05060506")
+        # A value the program sets replaces its copy's.
+        store.set(m.entry(go, "Pair[1].A"), 9)
+        self.assertEqual(m.pack(go, store).hex(), "05060906")
+
     def test_a_copy_that_breaks_its_criteria_is_named(self):
         m = self.m
         root = m.meta_command(m.top, "/Demo/CCSDSCommand")

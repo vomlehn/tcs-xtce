@@ -387,6 +387,13 @@ pub const ISSUES: &[Issue] = &[
     // that covers the container's bytes (undefined 74): refused, the only
     // reading so far.
     issue("check-into-transform", &["reject"]),
+    // A container's error check with no parameterRef, so that nothing says
+    // which field holds its value (undefined 104): refused, or the packet
+    // read and written without the check, with a warning, as the XTCE 1.3
+    // schema's note on implementations that don't place a check through
+    // XTCE allows. tcs-xtce 0 dropped the check without a warning; its pin
+    // drops it with one.
+    was("check-location", &["reject", "ignore"], &["ignore"]),
     was("check-size", &["reject", "low-bits"], &["low-bits"]),
     // Where an error check's bits stop (undefined 25): refused where
     // bits may follow its field in what it covers, or, from the end,
@@ -827,8 +834,9 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "count-all", "count-extra"],
         &["count-all"],
     ),
-    // A repeated parameter's or argument's initialValue (undefined 64):
-    // refused, or every copy starting with it.
+    // A repeated parameter's or argument's initialValue, or those of a
+    // repeated included container's values (undefined 64): refused, or
+    // every copy starting with them.
     issue("repeat-initial", &["reject", "each"]),
     // A check in a repeated container (undefined 31): refused, or each
     // copy's check covering that copy.
@@ -2193,6 +2201,7 @@ mod tests {
         ("change-rate-span", "samples"),
         ("change-sign", "signed"),
         ("charset-byte-order", "charset-wins"),
+        ("check-location", "ignore"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
         ("command-calibrator", "invert"),

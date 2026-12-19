@@ -4057,11 +4057,12 @@ entries must fit it too.</p>
 sequence container, whether a packet, a base container or an included
 one, or of a command container): every <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt>
 and <tt class="docutils literal">Parity</tt> whose <tt class="docutils literal">parameterRef</tt> names the field that holds its
-value. One without a <tt class="docutils literal">parameterRef</tt> is refused as unsupported: no
-XTCE document says which field then holds its value, so tcs-xtce could
-neither make nor check it, and it would otherwise be skipped unnoticed
-(tcs-xtce 0.8.1 and earlier ignored it). A document converted from
-XTCE 1.1 or 1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added. The
+value. One without a <tt class="docutils literal">parameterRef</tt> is refused as unsupported by
+default, as no XTCE document says which field then holds its value
+(<a class="reference internal" href="#reading-undefined-104">reading-undefined-104</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-location:ignore</span></tt>
+leaves it out, with a warning. A document converted from XTCE 1.1 or
+1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added for the check to be
+made. The
 field is not a field of the generated struct: encoding computes it once
 the packet is written, and decoding computes it and fails with
 <tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
@@ -5561,7 +5562,8 @@ encoding computes that other value from the data's length, the
 and <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>).</p>
 <p>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
 <tt class="docutils literal">initialValue</tt> is refused by default, as XTCE doesn't say what the
-copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>), as is a repeated
+<tt class="docutils literal">ContainerRefEntry</tt> whose container holds one; <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">repeat-initial:each</span></tt> starts every copy with it (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>). One whose <tt class="docutils literal">DimensionList</tt> gives part of
 the array is refused by default, as XTCE doesn't say which elements
@@ -5974,22 +5976,26 @@ as invalid, as the XTCE schema doesn't allow it.</li>
 </div>
 <div class="section" id="known-limitations">
 <h2><a class="toc-backref" href="#toc-entry-43">Known limitations</a></h2>
-<ul class="simple">
-<li>A packet length field is an ordinary field: the application sets it
+<ul>
+<li><p class="first">A packet length field is an ordinary field: the application sets it
 before encoding, and decoding neither uses nor checks it (see Packet
 length fields under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>). Where a standard
 construct sizes an entry from it, encoding works it out from that
-entry.</li>
-<li>Decoding ignores bytes after the packet (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>; a reading
+entry.</p>
+</li>
+<li><p class="first">Decoding ignores bytes after the packet (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>; a reading
 is planned, see <a class="reference internal" href="#not-implemented">Not implemented</a>). Spare bits and gaps are written
-as zeros, so re-encoding a decoded packet can change them.</li>
-<li>Binary fields default to empty and must be set to their exact size
+as zeros, so re-encoding a decoded packet can change them.</p>
+</li>
+<li><p class="first">Binary fields default to empty and must be set to their exact size
 before encoding. Arrays default to empty, and must have the number of
-elements their type gives, even when it is fixed.</li>
-<li>A field that gives a size or count is computed when encoding only in
+elements their type gives, even when it is fixed.</p>
+</li>
+<li><p class="first">A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
-field and the data to agree.</li>
-<li>The run-time codec packs no abstract container, as no packet is one,
+field and the data to agree.</p>
+</li>
+<li><p class="first">The run-time codec packs no abstract container, as no packet is one,
 unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> makes it one (see
 <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
 It can't decode or encode alone a type whose size or count another
@@ -5998,18 +6004,39 @@ codec either. A parameter whose array's size another value gives,
 which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
-through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
-<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt>, a
+through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</p>
+</li>
+<li><p class="first">Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt>, a
 <tt class="docutils literal">CommandContainerSet</tt> container that extends a meta-command's
 <tt class="docutils literal">CommandContainer</tt> is refused as unsupported where a command repeats
 it: tcs-xtce doesn't yet place that container's arguments in each
-copy.</li>
-<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a command's time
+copy.</p>
+</li>
+<li><p class="first">Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a command's time
 type, an argument type or a <tt class="docutils literal">CommandMetaData</tt>'s parameter type, with
 a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
 and <tt class="docutils literal">offset</tt> follow the calibrator, and tcs-xtce can't yet combine
 them with a calibrator read from the engineering value to the raw
-value. A calibrator that is its own inverse is read either way.</li>
+value. A calibrator that is its own inverse is read either way.</p>
+</li>
+<li><p class="first">Some readings are read by the run-time codec but not yet held by the
+generated code, and generating code for a mission that relies on one
+is refused: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-value:string</span></tt> for any boolean
+(<a class="reference internal" href="#reading-ambiguous-22">reading-ambiguous-22</a>), and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>
+for a boolean held in more than one bit (<a class="reference internal" href="#reading-undefined-13">reading-undefined-13</a>).
+Each such refusal keeps its plain explanation and holds, as a stable
+phrase that tools, such as a conformance suite marking a case
+untestable in generated code, may match:</p>
+<pre class="literal-block">
+--resolve-open P:R isn't supported in generated code
+</pre>
+<p>where <tt class="docutils literal">P:R</tt> is the issue's tag and the reading. A refusal of a
+feature, rather than a reading, that only the run-time codec reads
+would name the feature before <tt class="docutils literal">isn't supported in generated code</tt>;
+there is none yet. The library's error gives the setting in its own
+terms, such as <tt class="docutils literal"><span class="pre">Resolutions::parse([&quot;P:R&quot;])</span> isn't supported in
+generated code</tt>, and <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> gives the form above.</p>
+</li>
 </ul>
 </div>
 <div class="section" id="xtce-extensions">
@@ -7266,7 +7293,7 @@ it whatever its size, so both readings read it alike and none is
 refused.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="64">
+<ol class="arabic" start="64">
 <li><p id="reading-undefined-64"><strong>The</strong> <tt class="docutils literal">initialValue</tt> <strong>of a repeated parameter or argument</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>). By default, tcs-xtce refuses an entry with a
 <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an <tt class="docutils literal">initialValue</tt>,
@@ -7279,6 +7306,19 @@ the <tt class="docutils literal">Count</tt>, the copies follow <tt class="docuti
 its <tt class="docutils literal">current</tt> as many as that value's own <tt class="docutils literal">initialValue</tt> gives,
 even where encoding computes the count from the copies, each the
 repeated <tt class="docutils literal">initialValue</tt> rather than its type's.</p>
+<p>The same holds of a <tt class="docutils literal">ContainerRefEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt>
+whose container's entries hold parameters or arguments with an
+<tt class="docutils literal">initialValue</tt>, their own or their types'. By default the document
+is refused, naming the container and the values each copy holds that
+have one; it used to be read, and its copies started empty, so
+encoding a packet or command whose program set none of a copy's
+values failed with <tt class="docutils literal">BadSize</tt>. Under <tt class="docutils literal"><span class="pre">repeat-initial:each</span></tt> every
+copy starts with those values' <tt class="docutils literal">initialValue</tt>s, and those with
+none start unset, as do those an <tt class="docutils literal">IncludeCondition</tt> makes optional
+and those an assignment fixes; a value the program sets replaces the
+one a copy starts with. A <tt class="docutils literal">Count</tt> of 1 is no repetition: the one
+copy starts with them under either reading. This applies alike in the
+run-time codec and in the generated Rust, C and Python.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="66">
@@ -7453,6 +7493,32 @@ restrictive reading is the default: only a value a program gives
 relies on the point, never the document, and refusing it there would
 refuse every <tt class="docutils literal">IncludeCondition</tt>. The default refuses the value when
 it comes.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="104">
+<li><p id="reading-undefined-104"><strong>An error check that names no field for its value</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>). A container's <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt> or
+<tt class="docutils literal">Parity</tt> with no <tt class="docutils literal">parameterRef</tt> says how a check is computed and
+over which bits, but not which field holds its value. By default
+tcs-xtce refuses the container as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-location:reject</span></tt>), naming the check, the container and the
+issue, in telemetry packets, base and included containers, command
+containers and a command's base containers alike. Under
+<tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> the packet is read and written without the
+check: decoding verifies nothing and encoding computes nothing for
+it, alike in the generated Rust, C and Python and in the run-time
+codec, and tcs-xtce warns of each such check, naming it and its
+container, when it reads the document; the generated code, which
+can't warn, is the code of the container without the check. The
+XTCE 1.3 schema's note on <tt class="docutils literal">parameterRef</tt>, that it is optional
+because some implementations make and verify these fields by other
+means than their XTCE definition, is the source of that reading.
+tcs-xtce 0 left such a check out too, but with no warning, which
+lost the check unnoticed; <tt class="docutils literal"><span class="pre">check-location:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> take <tt class="docutils literal">ignore</tt>, with the warning. Placing the
+value by a guess, such as in the bits the check covers or the
+container's last bits, isn't offered: no document gives a placement,
+and a wrong one would make wrong packets without a word.</p>
 </li>
 </ol>
 </div>
@@ -10728,6 +10794,21 @@ it, whose bits run or may run into the container is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-74">undefined 74</a>). It is the only resolution (see
 <a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a> for why).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-location</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container's <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">XOR</tt> or <tt class="docutils literal">Parity</tt> with no
+<tt class="docutils literal">parameterRef</tt> is refused as unsupported, as XTCE doesn't say
+which field holds its value (<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>The packet is read and written without the check, which is
+neither computed nor verified, with a warning. Source: the XTCE 1.3
+schema's note that <tt class="docutils literal">parameterRef</tt> is optional because some
+implementations don't use XTCE to make or verify such fields. It
+was the default before 1.0, though tcs-xtce 0 gave no warning;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, with the warning.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A CRC's or checksum's field larger or smaller than its value is
@@ -11974,13 +12055,15 @@ count.</td>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
-<tt class="docutils literal">initialValue</tt> is rejected, as XTCE doesn't say what the copies
-start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>).</td>
+<tt class="docutils literal">initialValue</tt>, or a repeated <tt class="docutils literal">ContainerRefEntry</tt> whose
+container holds one, is rejected, as XTCE doesn't say what the
+copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">each</tt></td>
-<td>Every copy starts with the <tt class="docutils literal">initialValue</tt>; where another value
-gives the count, as many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
+<td>Every copy starts with the <tt class="docutils literal">initialValue</tt>, or a container's copy
+with those of its values; where another value gives the count, as
+many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeated-check</span></tt></td>
