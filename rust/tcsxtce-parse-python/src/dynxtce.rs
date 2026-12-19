@@ -16,6 +16,7 @@ use pyo3::sync::MutexExt;
 use pyo3::types::{PyBytes, PyDict, PyList};
 
 use tcsxtce_parse::dynxtce as xd;
+use tcsxtce_parse::setting::{render, Mention, Role, Setting, Spelling};
 use xd::{Algorithm, Datum};
 
 mod commanding;
@@ -213,7 +214,7 @@ fn set_error(e: xd::SetError) -> PyErr {
 ///
 /// A `LookupError`.
 fn lookup_error(e: xd::LookupError) -> PyErr {
-    PyLookupError::new_err(e.to_string())
+    PyLookupError::new_err(e.render(Spelling::Python))
 }
 
 /// One thing reading a mission found wrong, and where it is: an item of
@@ -236,9 +237,18 @@ pub struct Issue {
     /// isn't on a line.
     #[pyo3(get)]
     column: Option<usize>,
-    /// What is wrong, without where.
+    /// What is wrong, without where, naming each setting by this
+    /// bridge's argument, such as `resolve_open=["xinclude:xml"]`.
     #[pyo3(get)]
     message: String,
+    /// The settings the message names, in its order, each a tuple:
+    /// `"relaxes"` for one that would relax the refusal, or `"in-force"`
+    /// for one whose reading led to it; the setting, as `Mission`'s
+    /// argument (`resolve_open`, `match_implementation`, `leap_seconds`)
+    /// or the Rust library's (`allow_behaviour`); and its value, such as
+    /// `"xinclude:xml"`, or `None` where the message gives none.
+    #[pyo3(get)]
+    settings: Vec<(&'static str, &'static str, Option<String>)>,
     /// What it says, with where: `NAME: LINE:COLUMN: MESSAGE`.
     text: String,
 }
@@ -304,9 +314,49 @@ fn py_issue(i: &xd::Issue) -> Issue {
         name: at.map(|l| l.name.as_str().to_string()),
         line: pos.map(|p| p.line),
         column: pos.map(|p| p.column),
-        message: i.message.clone(),
-        text: i.to_string(),
+        message: render(&i.message, Spelling::Python),
+        settings: i.settings().map(py_setting).collect(),
+        text: i.render(Spelling::Python),
     }
+}
+
+/// Gives a setting an issue names to Python, as [`Issue`]'s `settings`
+/// holds it.
+///
+/// # Arguments
+///
+/// * `m` - The setting, and what part it has.
+///
+/// # Returns
+///
+/// Its part, its name and its value.
+fn py_setting(m: Mention<'_>) -> (&'static str, &'static str, Option<String>) {
+    let role = match m.role {
+        Role::Relaxes => "relaxes",
+        _ => "in-force",
+    };
+    let (name, value) = match m.setting {
+        Setting::AllowBehaviour { kind } => {
+            ("allow_behaviour", kind.map(|k| k.name().to_string()))
+        }
+        Setting::LeapSeconds => ("leap_seconds", None),
+        Setting::MatchImplementation {
+            departure,
+            implementation,
+        } => (
+            "match_implementation",
+            departure
+                .zip(implementation)
+                .map(|(d, i)| format!("{d}:{i}")),
+        ),
+        Setting::ResolveOpen { issue, reading } => (
+            "resolve_open",
+            issue.zip(reading).map(|(i, r)| format!("{i}:{r}")),
+        ),
+        // A setting added later, which this bridge doesn't name yet.
+        _ => ("unknown", None),
+    };
+    (role, name, value)
 }
 
 /// Raises why a mission can't be read, with where: `InvalidError` for an
@@ -324,8 +374,10 @@ fn py_issue(i: &xd::Issue) -> Issue {
 /// The exception, to raise.
 fn read_error(py: Python<'_>, e: &xd::Error) -> PyErr {
     let err = match e {
-        xd::Error::Invalid(_) => InvalidError::new_err(e.to_string()),
-        _ => PyValueError::new_err(e.to_string()),
+        xd::Error::Invalid(_) => {
+            InvalidError::new_err(e.render(Spelling::Python))
+        }
+        _ => PyValueError::new_err(e.render(Spelling::Python)),
     };
     let issues: Vec<Issue> = e.issues().iter().map(py_issue).collect();
     let first = issues.first().cloned();
@@ -1117,6 +1169,77 @@ pub struct Monitor {
     m: xd::Monitor,
 }
 
+/// Where a FixedFrameStream's synchronizer stands between the bytes
+/// pushed to it, as `Deframer.status` gives it: the runtime's
+/// `SyncStatus`, as `tcsxtce.packet.SyncStatus` gives it too.
+#[pyclass(frozen, module = "tcsxtce_parse.dynxtce")]
+pub struct SyncStatus {
+    /// The status.
+    s: tcsxtce_parse::packet::SyncStatus,
+}
+
+#[pymethods]
+impl SyncStatus {
+    /// Gives the state it is in, as XTCE's `SyncStrategyType` names it.
+    ///
+    /// # Returns
+    ///
+    /// `"Search"`, `"Verify"`, `"Lock"` or `"Check"`.
+    #[getter]
+    fn state(&self) -> &'static str {
+        self.s.state.name()
+    }
+
+    /// Gives, in Verify or Check, the good patterns in a row found so
+    /// far, the one that started Verify counting.
+    ///
+    /// # Returns
+    ///
+    /// The count; 0 in Search and Lock.
+    #[getter]
+    fn good(&self) -> u32 {
+        self.s.good
+    }
+
+    /// Gives whether AutoInvert has inverted the stream.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has.
+    #[getter]
+    fn inverted(&self) -> bool {
+        self.s.inverted
+    }
+
+    /// Gives how many times it has entered each state; starting in
+    /// Search isn't counted.
+    ///
+    /// # Returns
+    ///
+    /// The counts for Search, Verify, Lock and Check, in that order.
+    #[getter]
+    fn entered(&self) -> (u64, u64, u64, u64) {
+        let [a, b, c, d] = self.s.entered;
+        (a, b, c, d)
+    }
+
+    /// Gives the status as text.
+    ///
+    /// # Returns
+    ///
+    /// Its fields, as a constructor's call would give them.
+    fn __repr__(&self) -> String {
+        let s = &self.s;
+        format!(
+            "SyncStatus(state='{}', good={}, inverted={}, entered={:?})",
+            s.state.name(),
+            s.good,
+            if s.inverted { "True" } else { "False" },
+            self.entered()
+        )
+    }
+}
+
 /// A stream's frame synchronizer, which keeps its mission alive.
 #[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Deframer {
@@ -1191,6 +1314,25 @@ impl Deframer {
         }
         Ok(list)
     }
+
+    /// Gives where the synchronizer of the stream, or of one its input
+    /// comes from, stands: its state, how far Verify or Check has got,
+    /// whether AutoInvert has inverted the stream, and how many times it
+    /// has entered each state.
+    ///
+    /// # Arguments
+    ///
+    /// * `depth` - Which stream: 0 for this one, 1 for the one its input
+    ///             comes from, 2 for that one's, and so on.
+    ///
+    /// # Returns
+    ///
+    /// The status, or None where there is no stream that deep or it has
+    /// no sync states (a VariableFrameStream or a CustomStream).
+    #[pyo3(signature = (depth = 0))]
+    fn status(&self, depth: usize) -> Option<SyncStatus> {
+        self.d.sync_status(depth).map(|s| SyncStatus { s })
+    }
 }
 
 #[pymethods]
@@ -1254,12 +1396,12 @@ impl Mission {
         let mut resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
         )
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
         resolve
             .match_implementations(
                 match_implementation.iter().flatten().map(String::as_str),
             )
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for d in &docs {
             if let Ok(s) = d.extract::<String>() {
@@ -2628,8 +2770,9 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each field's name and whether its condition holds, `None` when the
-    /// field or a value the condition reads is absent.
+    /// Each field's XTCE name (not generated code's identifier) and
+    /// whether its condition holds, `None` when the field or a value the
+    /// condition reads is absent.
     ///
     /// # Errors
     ///
@@ -2656,7 +2799,8 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each output's name and value: None when it has none; a float; or,
+    /// Each output parameter's XTCE name (not generated code's
+    /// identifier) and value: None when it has none; a float; or,
     /// under `--resolve-open algorithm-output:typed`, an int, an
     /// enumeration's label, a bool, or the `PacketError` that says why the
     /// algorithm's value isn't one of its parameter's type, returned, not
@@ -2885,7 +3029,8 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: before its calibrator, and an
+    /// Gives a slot's raw value: before its calibrator, a time's as the
+    /// count its integer or float encoding holds, not its seconds, and an
     /// enumeration's as its number, not its label.
     ///
     /// # Arguments
@@ -2944,7 +3089,7 @@ impl Store {
     ///
     /// * `slot`  - The slot.
     /// * `value` - The raw value: an int, or a float for a float
-    ///             encoding.
+    ///             encoding; a time's count, not its seconds.
     ///
     /// # Errors
     ///
@@ -3016,6 +3161,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Scratch>()?;
     m.add_class::<Monitor>()?;
     m.add_class::<Deframer>()?;
+    m.add_class::<SyncStatus>()?;
     m.add_class::<ValueSpace>()?;
     m.add_class::<Space>()?;
     m.add_class::<Node>()?;

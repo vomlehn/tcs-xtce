@@ -394,7 +394,10 @@ pub fn xtce_pk_int_to_double(raw: u64, bits: c_uint, enc: c_int) -> f64 {
 ///
 /// * `x`         - The value.
 /// * `mode`      - How: an `XTCE_PK_ROUND_*` mode.
-/// * `unsigned_` - Whether the integer is unsigned.
+/// * `unsigned_` - Whether the integer is unsigned, which makes a negative
+///                 value 0 with `XTCE_PK_ROUND_HALF_UP`: true only where a
+///                 decoded value is rounded, never where a raw value is
+///                 encoded.
 ///
 /// # Returns
 ///
@@ -418,7 +421,8 @@ pub fn xtce_pk_rounded(x: f64, mode: c_int, unsigned_: bool) -> f64 {
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_OUT_OF_RANGE` unless the field holds the rounded value.
+/// 0, or `XTCE_PK_OUT_OF_RANGE` unless the field holds the rounded value;
+/// for an unsigned field, under every rounding, if it rounds below 0.
 #[ffi_export]
 pub fn xtce_pk_double_to_int(
     x: f64,
@@ -980,7 +984,9 @@ pub fn xtce_pk_ti_encode(
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_INVALID_VALUE` for a DEC reserved operand.
+/// 0, `XTCE_PK_INVALID_VALUE` for a DEC reserved operand, or
+/// `XTCE_PK_OUT_OF_RANGE` for a finite 80- or 128-bit IEEE value beyond a
+/// double's range.
 #[ffi_export]
 pub fn xtce_pk_float_decode(
     fmt: c_int,

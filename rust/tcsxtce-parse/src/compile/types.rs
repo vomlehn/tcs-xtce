@@ -971,6 +971,87 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
     rejected("spline-order", where_, &what)
 }
 
+/// Rejects, as `spline-point-order:reject` asks, a spline whose points
+/// aren't in increasing order of raw value as the document gives them:
+/// one out of order, or two at one raw value, where the readings of
+/// undefined 118 may differ.
+///
+/// # Arguments
+///
+/// * `pts`    - Each point's raw value, calibrated value and order, in
+///              the order the document gives them.
+/// * `where_` - What the spline belongs to, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
+    let Some(i) = pts.windows(2).position(|w| w[0].0 >= w[1].0) else {
+        return Ok(());
+    };
+    let (a, b) = (pts[i].0, pts[i + 1].0);
+    let what = if a == b {
+        format!(
+            "a SplineCalibrator whose SplinePoints {} and {} are both at \
+             raw value {}, and XTCE doesn't say which applies there \
+             (undefined 118)",
+            i + 1,
+            i + 2,
+            g(a)
+        )
+    } else {
+        format!(
+            "a SplineCalibrator whose SplinePoint {} (raw value {}) comes \
+             after SplinePoint {} (raw value {}), out of increasing raw \
+             order, and XTCE doesn't say whether the points are sorted or \
+             which segments their orders then cover (undefined 118)",
+            i + 2,
+            g(b),
+            i + 1,
+            g(a)
+        )
+    };
+    rejected("spline-point-order", where_, &what)
+}
+
+/// Checks that a spline with two points at one raw value, read under
+/// `spline-point-order:step`, is one whose curve that reading fully
+/// gives: of order 0 or 1 throughout, as interpolating through several
+/// points across a step has no meaning, and with no value outside its
+/// points taken from an end where two points share a raw value, as
+/// nothing says which of them that end is.
+///
+/// # Arguments
+///
+/// * `pts`     - The points, sorted stably by raw value.
+/// * `uniform` - Whether every segment has order 0, or every one order 1.
+/// * `outside` - Whether a raw value outside the points has a value,
+///               by extrapolation or clamping.
+///
+/// # Errors
+///
+/// Why the spline isn't read, for the message.
+fn step_limits(
+    pts: &[(f64, f64, i64)],
+    uniform: bool,
+    outside: bool,
+) -> std::result::Result<(), &'static str> {
+    if !uniform {
+        return Err("read under spline-point-order:step only in a spline \
+                    whose segments are all of order 0 or all of order 1, \
+                    as a curve through several points across the step has \
+                    no meaning");
+    }
+    let n = pts.len();
+    if outside && (pts[0].0 == pts[1].0 || pts[n - 2].0 == pts[n - 1].0) {
+        return Err("one of them at an end of the spline, which \
+                    spline-point-order:step doesn't read with a value \
+                    outside the points (extrapolate, or clamp), as nothing \
+                    says which of the two that end is");
+    }
+    Ok(())
+}
+
 /// Composes a calibrator with an affine function.
 ///
 /// # Arguments
@@ -1320,7 +1401,7 @@ impl Compiler<'_> {
                     return unsupported(format!(
                         "{where_}: its ValidRange (or ValidRangeSet) has \
                          validRangeAppliesToCalibrated=\"false\", so it \
-                         applies to the raw value, but --resolve-open \
+                         applies to the raw value, but \x02--resolve-open \
                          valid-range-domain:calibrated checks ranges only \
                          against the calibrated value and would never \
                          check this one; give valid-range-domain:raw, \
@@ -1358,6 +1439,99 @@ impl Compiler<'_> {
             );
         }
         Ok(())
+    }
+
+    /// Reads a float type's written sizeInBits (ambiguous 25), which the
+    /// schema calls a hint and the Element Description says should be at
+    /// least the encoding's size. One the document doesn't write never
+    /// counts, as its default of 32 is a hint. Under `--resolve-open
+    /// float-type-size:reject`, the default, a written size is refused
+    /// where the readings differ: narrower than a float encoding; with an
+    /// uncalibrated integer encoding whose largest magnitude is beyond the
+    /// integers the float holds exactly (2 to the 24th for 32 bits, the
+    /// 53rd for 64); or below 64 with a calibrator or held as text, which
+    /// can give a value beyond any narrower float. Under
+    /// `type-size` a written 32 holds the value at single precision;
+    /// under `encoding-size`, tcs-xtce 0's reading, the size is ignored.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type, a float.
+    /// * `vt`     - The compiled type, with its encoding and calibrator;
+    ///              it gets [`VType::single`].
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `float-type-size:reject`, where the readings
+    /// differ, naming the readings that read it.
+    fn float_type_size(
+        &self,
+        t: &XType,
+        vt: &mut VType,
+        where_: &str,
+    ) -> Result<()> {
+        let Some(size) = t.float_size() else {
+            return Ok(());
+        };
+        match self.resolve.get("float-type-size") {
+            "reject" => {}
+            "type-size" => {
+                vt.single = size == 32;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        }
+        // The significand's bits of a float of the size, which holds every
+        // integer of up to 2 to that power exactly.
+        let exact: u32 = match size {
+            32 => 24,
+            64 => 53,
+            _ => u32::MAX,
+        };
+        // Whether an integer encoding holds a value of larger magnitude.
+        let inexact = |e: &IntEnc| {
+            let (lo, hi) = int_range(e);
+            let most = lo.magnitude().max(hi.magnitude()).clone();
+            exact != u32::MAX && most > num_bigint::BigUint::from(1u8) << exact
+        };
+        let what = match (&vt.enc, vt.calibrator.is_some()) {
+            (_, true) if size < 64 => format!(
+                "a float type with sizeInBits=\"{size}\" and a calibrator, \
+                 which can give a value beyond a {size}-bit float's range \
+                 or precision"
+            ),
+            (Encoding::String(_), _) if size < 64 => format!(
+                "a float type with sizeInBits=\"{size}\" held as text, \
+                 which can give a value beyond a {size}-bit float's range \
+                 or precision"
+            ),
+            (Encoding::Float(e), _) if e.bits > size => format!(
+                "a float type with sizeInBits=\"{size}\" and a {}-bit \
+                 float encoding, whose values a {size}-bit float can't \
+                 all hold",
+                e.bits
+            ),
+            (Encoding::Int(e), false) if inexact(e) => format!(
+                "a float type with sizeInBits=\"{size}\" and a {}-bit {} \
+                 integer encoding, whose values a {size}-bit float can't \
+                 all hold exactly (it holds every integer up to 2 to the \
+                 {exact}th)",
+                e.bits, e.encoding
+            ),
+            _ => return Ok(()),
+        };
+        rejected(
+            "float-type-size",
+            where_,
+            &format!(
+                "{what}. The XTCE schema calls a float type's sizeInBits a \
+                 hint, so that the encoding decides, and the Element \
+                 Description says it should be at least the encoding's \
+                 size (ambiguous 25): give the type a sizeInBits large \
+                 enough, or leave it out"
+            ),
+        )
     }
 
     /// Lists an enumeration's labels, each with the values it names: under
@@ -1405,7 +1579,7 @@ impl Compiler<'_> {
                 if pieces.is_empty() {
                     return invalid(format!(
                         "{where_}: every value of label {}, {} to {}, is \
-                         an earlier label's, so with --resolve-open \
+                         an earlier label's, so with \x02--resolve-open \
                          enum-overlap:first it has none; remove it or \
                          change its range",
                         repr(&ev.label),
@@ -1526,12 +1700,12 @@ impl Compiler<'_> {
             "IntegerParameterType" | "EnumeratedParameterType" => {}
             _ => {
                 return unsupported(format!(
-                    "{where_}: {out}; --resolve-open algorithm-output:typed \
-                     makes the double an algorithm computes a value of a \
-                     float, integer, enumerated or boolean type only, as \
-                     nothing makes a number a value of this one: give the \
-                     parameter one of those types, or take the double as \
-                     it is with algorithm-output:double"
+                    "{where_}: {out}; \x02--resolve-open \
+                     algorithm-output:typed makes the double an algorithm \
+                     computes a value of a float, integer, enumerated or \
+                     boolean type only, as nothing makes a number a value of \
+                     this one: give the parameter one of those types, or \
+                     take the double as it is with algorithm-output:double"
                 ))
             }
         }
@@ -1548,10 +1722,10 @@ impl Compiler<'_> {
                 "calibrated-rounding",
                 where_,
                 &format!(
-                    "{out}, so --resolve-open algorithm-output:typed rounds \
-                     the double the algorithm computes, which the readings \
-                     round apart: 2.5 is 2 towards zero or half to even, \
-                     and 3 half away from zero (undefined 14)"
+                    "{out}, so \x02--resolve-open algorithm-output:typed \
+                     rounds the double the algorithm computes, which the \
+                     readings round apart: 2.5 is 2 towards zero or half to \
+                     even, and 3 half away from zero (undefined 14)"
                 ),
             );
         }
@@ -1573,7 +1747,7 @@ impl Compiler<'_> {
                  algorithm's integer output, a limitation of its own: give \
                  the type a range of its own (a ValidRange) inside -2^127 \
                  to 2^127 - 1, or take the double as it is with \
-                 --resolve-open algorithm-output:double"
+                 \x01--resolve-open algorithm-output:double"
             ));
         }
         Ok((
@@ -1647,11 +1821,11 @@ impl Compiler<'_> {
                 ),
             ),
             "engineering" if is_enum => unsupported(format!(
-                "{where_}: {out}; --resolve-open \
+                "{where_}: {out}; \u{2}--resolve-open \
                  algorithm-output-value:engineering takes the value an \
                  algorithm computes as the engineering value, and no number \
                  is a label: take it as the raw value, which a label lists, \
-                 with algorithm-output-value:raw"
+                 with \u{1}--resolve-open algorithm-output-value:raw"
             )),
             "raw" if !is_enum => {
                 let vt = self.vtype(tkey, TypeTable::Param)?;
@@ -1844,6 +2018,7 @@ impl Compiler<'_> {
                     return unconverted("float", enc_name, &where_);
                 }
                 vt.kind = "float".into();
+                self.float_type_size(&t, &mut vt, &where_)?;
                 vt.valid = valid_bands(&t, &vt, calibrated);
                 self.valid_domain(&t, &mut vt, &where_)?;
             }
@@ -1968,7 +2143,7 @@ impl Compiler<'_> {
                         // with zeros above its bits, a start no text has.
                         return unsupported(format!(
                             "{where_}: a string held as binary data of {} \
-                             bits, not whole bytes; --resolve-open \
+                             bits, not whole bytes; \x02--resolve-open \
                              binary-partial:right-aligned holds such data \
                              in whole bytes, the first with zeros above \
                              its bits, but tcs-xtce reads a string only \
@@ -2171,10 +2346,10 @@ impl Compiler<'_> {
                         return invalid(format!(
                             "{where_}: none of its ValidRangeSet's ranges \
                              overlaps any of its baseType {}'s, so under \
-                             --resolve-open valid-range-inheritance:intersect, \
-                             which bounds its ranges by its base type's, no \
-                             value would be valid; widen a range so that the \
-                             two overlap",
+                             \x02--resolve-open \
+                             valid-range-inheritance:intersect, which bounds \
+                             its ranges by its base type's, no value would be \
+                             valid; widen a range so that the two overlap",
                             qname(&bkey)
                         ));
                     }
@@ -2243,7 +2418,7 @@ impl Compiler<'_> {
                 return invalid(format!(
                     "{where_}: a time type without an Encoding, which the \
                      schema's annotation says a time type must have even \
-                     when it \"is not telemetered\", as --resolve-open \
+                     when it \"is not telemetered\", as \x02--resolve-open \
                      time-no-encoding:invalid reads it (contradictory \
                      12): give the type an Encoding, or give \
                      time-no-encoding:reject to take it where no packet \
@@ -2919,8 +3094,8 @@ impl Compiler<'_> {
                         "member {} is of array type {}, which the schema \
                          allows but MemberType's documentation says is \
                          \"not supported\" (contradictory 77): make the \
-                         member not an array, or give --resolve-open \
-                         aggregate-array:allow or --match-implementation \
+                         member not an array, or give \x01--resolve-open \
+                         aggregate-array:allow or \x01--match-implementation \
                          aggregate-array:yamcs to lay it out packed, as \
                          Yamcs does",
                         m.name,
@@ -3108,14 +3283,9 @@ impl Compiler<'_> {
                  value yet to come"
             ));
         }
-        if let R::P(p) = &r {
-            super::criteria::check_past(
-                instance,
-                p.parameter_ref.trim(),
-                where_,
-                &self.resolve,
-            )?;
-        }
+        // A negative instance is checked when the size is bound to a
+        // value of the packet, where instance-past's readings can be told
+        // apart (see criteria::instance_of).
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {
@@ -3273,7 +3443,7 @@ impl Compiler<'_> {
                                 "{where_}: a {tag}-bit size tag with \
                                  bitOrder leastSignificantBitFirst, not \
                                  whole bytes or read as one value \
-                                 (--resolve-open bit-order-scope:\
+                                 (\x02--resolve-open bit-order-scope:\
                                  whole-value); tcs-xtce reads such a tag in \
                                  at most 128 bits, a limitation of its own \
                                  (see Limitations in the manual): make it \
@@ -3349,7 +3519,7 @@ impl Compiler<'_> {
             "most-significant-first" => Ok(false),
             "as-declared" if tag > 128 => unsupported(format!(
                 "{where_}: a {tag}-bit size tag laid out least significant \
-                 byte first, under --resolve-open \
+                 byte first, under \x02--resolve-open \
                  size-tag-byte-order:as-declared; tcs-xtce reads such a \
                  tag in at most 128 bits, a limitation of its own (see \
                  Limitations in the manual): make it 128 bits or fewer"
@@ -3357,7 +3527,7 @@ impl Compiler<'_> {
             "as-declared" if !lsb && tag % 8 != 0 => unsupported(format!(
                 "{where_}: a {tag}-bit size tag, more than a byte but not \
                  whole bytes, laid out least significant byte first, under \
-                 --resolve-open size-tag-byte-order:as-declared; tcs-xtce \
+                 \x02--resolve-open size-tag-byte-order:as-declared; tcs-xtce \
                  doesn't yet lay out such a tag, which XTCE gives no layout \
                  for as an integer either (undefined 3), a limitation of its \
                  own (see Limitations in the manual): make the tag whole \
@@ -3559,7 +3729,7 @@ impl Compiler<'_> {
                                  4-bit groups, so XTCE gives no digit a \
                                  place in {} of its bits (undefined 11); \
                                  make it a multiple of 8 bits, or of 4 with \
-                                 --resolve-open bcd-size:nibbles",
+                                 \x01--resolve-open bcd-size:nibbles",
                                 bits % 4
                             ),
                         );
@@ -3610,10 +3780,10 @@ impl Compiler<'_> {
                     && !one_bit
                 {
                     let how = if kind == "twosComplement" {
-                        "give --resolve-open signed-one-bit:twos or \
+                        "give \x01--resolve-open signed-one-bit:twos or \
                          signed-one-bit:arithmetic to hold 0 and -1"
                     } else {
-                        "give --resolve-open signed-one-bit:arithmetic to \
+                        "give \x01--resolve-open signed-one-bit:arithmetic to \
                          hold 0, as both of its bit patterns are (+0 and -0)"
                     };
                     let what = format!(
@@ -4105,8 +4275,9 @@ impl Compiler<'_> {
                     "a Variable string has both a size from a DynamicValue \
                  or DiscreteLookupList and a {other}, which the XTCE \
                  Element Description (4.3.2.2.5.5.7) calls an error and \
-                 the schema lets the {other} give the size within that \
-                 bound (contradictory 7); give only one"
+                 the schema lets the {other} end the string within the \
+                 allocation that the value gives (contradictory 7); give \
+                 only one"
                 ),
             );
         }
@@ -4146,6 +4317,26 @@ impl Compiler<'_> {
             "TerminationChar"
         };
         self.string_sizes_count(&cs, &sized, Some(ends), where_)?;
+        if apart && dyn_.is_some() {
+            // The size is the entry's whole allocation, which leaves no
+            // room outside it for what counted-apart puts there.
+            let what = if leading.is_some() {
+                "size tag"
+            } else {
+                "terminator"
+            };
+            return unsupported(format!(
+                "{where_}: a Variable string whose size a DynamicValue or \
+                 DiscreteLookupList gives, ended by a {ends}, under \
+                 \x02--resolve-open string-size-includes:counted-apart; \
+                 that value gives the entry's whole allocation in bits, as \
+                 the XTCE 1.3 schema's VariableStringType says, while \
+                 counted-apart puts the {what} outside the size, so the two \
+                 conflict and no reading fits both: give \x01--resolve-open \
+                 string-size-includes:counted-in, the reading that agrees \
+                 with an allocation"
+            ));
+        }
         if let Some(ls) = leading {
             let tag = ls
                 .size_in_bits_of_size_tag
@@ -4155,18 +4346,25 @@ impl Compiler<'_> {
             if !apart {
                 return Ok(new(None, mx, None, Some(tag), dyn_));
             }
-            let dyn_ = apart_size(dyn_, tag, where_)?;
-            return Ok(new(None, mx + tag, None, Some(tag), dyn_));
+            return Ok(new(None, mx + tag, None, Some(tag), None));
         }
         let t = term(term_char, &cs, where_)?;
         if !apart {
-            return Ok(new(None, mx, Some(t), None, dyn_));
+            // Under missing-terminator:runtime-error the terminator must
+            // lie within a size a DynamicValue or DiscreteLookupList
+            // gives, so the string never fills it (undefined 102); with
+            // maxSizeInBits alone, reading stops at the bound anyway.
+            let within = dyn_.is_some()
+                && self.resolve.is("missing-terminator", "runtime-error");
+            return Ok(StringEnc {
+                always_terminated: within,
+                ..new(None, mx, Some(t), None, dyn_)
+            });
         }
         let bits = 8 * t.len() as i64;
-        let dyn_ = apart_size(dyn_, bits, where_)?;
         Ok(StringEnc {
             always_terminated: true,
-            ..new(None, mx + bits, Some(t), None, dyn_)
+            ..new(None, mx + bits, Some(t), None, None)
         })
     }
 
@@ -4350,7 +4548,7 @@ impl Compiler<'_> {
                 "negative-size",
                 where_,
                 "a binary SizeInBits of -1, which XTCE gives no meaning \
-                 (undefined 52): give it a size, or give --resolve-open \
+                 (undefined 52): give it a size, or give \x01--resolve-open \
                  negative-size:rest-of-packet to read it as Yamcs does, as \
                  the rest of the packet, or what a decoding algorithm takes \
                  of it",
@@ -4525,7 +4723,7 @@ impl Compiler<'_> {
         if time {
             return unsupported(format!(
                 "{where_}: a command's time type with a calibrator, under \
-                 --resolve-open command-calibrator:direct: tcs-xtce can't \
+                 \x02--resolve-open command-calibrator:direct: tcs-xtce can't \
                  yet apply a time's units, scale and offset to a calibrator \
                  read from the engineering value to the raw value; give \
                  command-calibrator:invert, or remove the calibrator"
@@ -4548,11 +4746,14 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a spline has fewer than two points or two at the same
-    /// raw value, or a math operation is invalid; unsupported, under
-    /// `calibrator-this:reject`, if a math operation uses a
-    /// ThisParameterOperand, and under `spline-order:reject`, if a
-    /// spline's order is above 1 or its points' orders differ.
+    /// Invalid, if a spline has fewer than two points, or a math operation
+    /// is invalid; unsupported, under `calibrator-this:reject`, if a math
+    /// operation uses a ThisParameterOperand, under `spline-order:reject`,
+    /// if a spline's order is above 1 or its points' orders differ, under
+    /// `spline-point-order:reject`, if its points aren't in increasing
+    /// order of raw value, under `spline-point-order:sort`, if two are at
+    /// one raw value, and under `spline-point-order:step`, if two at one
+    /// raw value are in a spline that reading doesn't read.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -4590,17 +4791,30 @@ impl Compiler<'_> {
                     .iter()
                     .map(|p| (p.raw, p.calibrated, p.order.unwrap_or(order)))
                     .collect();
-                pts.sort_by(|a, b| {
-                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
-                });
                 if pts.len() < 2 {
                     return invalid(format!(
                         "{where_}: spline with fewer than two points"
                     ));
                 }
-                if let Some(w) = pts.windows(2).find(|w| w[0].0 == w[1].0) {
-                    return invalid(format!(
-                        "{where_}: spline with two points at raw value {}",
+                let reading = self.resolve.get("spline-point-order");
+                if reading == "reject" {
+                    reject_spline_points(&pts, where_)?;
+                }
+                // Sorted stably, so that of two points at one raw value the
+                // later in the document stays the later (undefined 118).
+                pts.sort_by(|a, b| {
+                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+                });
+                let repeated = pts.windows(2).find(|w| w[0].0 == w[1].0);
+                if let (Some(w), "sort") = (repeated, reading) {
+                    return unsupported(format!(
+                        "{where_}: a SplineCalibrator with two SplinePoints \
+                         at raw value {}, which \x02--resolve-open \
+                         spline-point-order:sort doesn't read, as XTCE \
+                         doesn't say which applies there (undefined 118): \
+                         change the document, or give \x01--resolve-open \
+                         spline-point-order:step, under which the later \
+                         point applies from that raw value on",
                         g(w[0].0)
                     ));
                 }
@@ -4620,6 +4834,18 @@ impl Compiler<'_> {
                 // spline-outside:clamp.
                 let clamp = clamp
                     || (!written && self.resolve.is("spline-outside", "clamp"));
+                if let Some(w) = repeated {
+                    if let Err(why) =
+                        step_limits(&pts, uniform, extrapolate || clamp)
+                    {
+                        return unsupported(format!(
+                            "{where_}: a SplineCalibrator with two \
+                             SplinePoints at raw value {}, {why} (undefined \
+                             118): change the document",
+                            g(w[0].0)
+                        ));
+                    }
+                }
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
                     order: orders[0],
@@ -5240,46 +5466,6 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
     }
 }
 
-/// Counts a string's size tag or terminator in the size another value
-/// gives it, which under `--resolve-open string-size-includes:counted-apart`
-/// counts the characters alone.
-///
-/// # Arguments
-///
-/// * `dyn_`   - The size another value gives, if any.
-/// * `bits`   - The bits of the size tag or the terminator.
-/// * `where_` - What the string belongs to, for error messages.
-///
-/// # Returns
-///
-/// The size, with `bits` added to its LinearAdjustment's intercept, so
-/// that it gives the whole field.
-///
-/// # Errors
-///
-/// Unsupported, if `bits` isn't whole bytes, as a size another value
-/// gives is used in whole bytes.
-fn apart_size(
-    dyn_: Option<DynSize>,
-    bits: i64,
-    where_: &str,
-) -> Result<Option<DynSize>> {
-    let Some(mut d) = dyn_ else {
-        return Ok(None);
-    };
-    if bits % 8 != 0 {
-        return unsupported(format!(
-            "{where_}: a string whose size another value gives, with a \
-             {bits}-bit size tag, under --resolve-open \
-             string-size-includes:counted-apart; tcs-xtce lays out such a \
-             string only with a tag of whole bytes, a limitation of its own \
-             (see Limitations in the manual): make the tag whole bytes"
-        ));
-    }
-    d.intercept += bits as f64;
-    Ok(Some(d))
-}
-
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it
 /// but says nothing of converting it to and from (undefined 65), such as
 /// a string held as an integer, or an enumeration held as a float.
@@ -5385,7 +5571,7 @@ fn lsb_first_fill(
     if msb {
         return unsupported(format!(
             "{where_}: a {bits}-bit little-endian value with bitOrder \
-             mostSignificantBitFirst under --resolve-open \
+             mostSignificantBitFirst under \x02--resolve-open \
              partial-byte-order:lsb-first-fill, which numbers the bits of \
              each octet from its least significant end, as C bit fields \
              are on a little-endian machine; an explicit \
@@ -5402,7 +5588,7 @@ fn lsb_first_fill(
         // the least significant end.
         return unsupported(format!(
             "{where_}: a {bits}-bit little-endian value with bitOrder \
-             leastSignificantBitFirst, which both --resolve-open \
+             leastSignificantBitFirst, which both \x02--resolve-open \
              partial-byte-order:lsb-first-fill and partial-bit-order:{other} \
              read, and lay out differently: lsb-first-fill numbers the bits \
              of each octet from its least significant end, while \
@@ -5413,9 +5599,9 @@ fn lsb_first_fill(
     }
     if bits > 64 {
         return unsupported(format!(
-            "{where_}: a {bits}-bit little-endian value under --resolve-open \
-             partial-byte-order:lsb-first-fill, which takes at most 64 \
-             bits: make the value 64 bits or fewer, or give \
+            "{where_}: a {bits}-bit little-endian value under \
+             \x02--resolve-open partial-byte-order:lsb-first-fill, which takes \
+             at most 64 bits: make the value 64 bits or fewer, or give \
              partial-byte-order another of its readings, reject or \
              padded-bytes-reversed"
         ));
@@ -5473,7 +5659,7 @@ pub fn byte_order(
         if bits > 64 {
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with \
-                 --match-implementation partial-byte-order:yamcs, which \
+                 \x02--match-implementation partial-byte-order:yamcs, which \
                  takes at most 64 bits"
             ));
         }
@@ -5494,10 +5680,10 @@ pub fn byte_order(
         if lsb {
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with bitOrder \
-                 leastSignificantBitFirst under --resolve-open \
+                 leastSignificantBitFirst under \x02--resolve-open \
                  partial-byte-order:padded-bytes-reversed, whose layout is \
                  space_packet_parser's, which ignores bitOrder: give \
-                 --match-implementation bit-order:spp too to ignore it \
+                 \x01--match-implementation bit-order:spp too to ignore it \
                  as space_packet_parser does, or make the value whole \
                  bytes"
             ));

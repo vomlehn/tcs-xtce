@@ -8,14 +8,15 @@ use crate::generated as x;
 use crate::pyfmt::repr;
 
 use super::criteria::{
-    input_name, inputs_of, literal, raw_form, raw_is_value, raw_literal,
-    walk_members, xs_duration, CritRef, InputRef, ValueRules,
+    distinct_input_names, input_name, inputs_of, literal, raw_form,
+    raw_is_value, raw_literal, walk_members, xs_duration, CritRef, InputRef,
+    ValueRules,
 };
 use super::types::member_path;
 use super::{prefixed, qname, AlgorithmDef, Compiler, TypeTable};
 use crate::model::{
-    invalid, unsupported, AlgorithmInput, Condition, Key, Operand, ParamRef,
-    Percent, Result, Significance, VType, Verifier, Window,
+    invalid, unsupported, AlgorithmInput, Condition, Duration, Key, Operand,
+    ParamRef, Percent, Result, Significance, VType, Verifier, Window,
 };
 
 /// What a verifier's condition is, whatever its stage's element.
@@ -564,13 +565,19 @@ impl<'a> Compiler<'a> {
             };
             let window = match v.window {
                 WindowView::Times(w) => {
-                    let start = w.time_to_start_checking.clone();
-                    for d in start.iter().chain([&w.time_to_stop_checking]) {
-                        duration(d, &where_)?;
-                    }
+                    let start = match &w.time_to_start_checking {
+                        Some(d) => {
+                            Some(duration(d, "timeToStartChecking", &where_)?)
+                        }
+                        None => None,
+                    };
                     Window::Times {
                         start,
-                        stop: w.time_to_stop_checking.clone(),
+                        stop: duration(
+                            &w.time_to_stop_checking,
+                            "timeToStopChecking",
+                            &where_,
+                        )?,
                         relative_to: w
                             .time_window_is_relative_to
                             .unwrap_or_default()
@@ -889,9 +896,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if an input names no parameter, or under `reject` its
-    /// external algorithms differ from another definition's;
-    /// Unsupported, for an input of an instance yet to come.
+    /// Invalid, if an input names no parameter, two inputs have one name,
+    /// or under `reject` its external algorithms differ from another
+    /// definition's; Unsupported, for an input of an instance yet to
+    /// come.
     fn algorithm_data(
         &mut self,
         a: &x::InputAlgorithmType,
@@ -907,8 +915,14 @@ impl<'a> Compiler<'a> {
             external: a.external_algorithm_set.as_ref(),
             where_,
         })?;
+        let refs = inputs_of(a);
+        distinct_input_names(
+            &refs,
+            &format!("CustomAlgorithm {}", a.name),
+            where_,
+        )?;
         let mut inputs = Vec::new();
-        for i in inputs_of(a) {
+        for i in refs {
             inputs.push(match i {
                 InputRef::Const(c) => AlgorithmInput::Constant {
                     name: c.constant_name.clone(),
@@ -1168,8 +1182,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names nothing, or its instance is positive, a value
-    /// yet to come; unsupported if it is negative, under
-    /// `instance-past:reject`.
+    /// yet to come; unsupported if it is negative, where `instance-past`'s
+    /// readings may differ (see [`super::criteria::check_past`]).
     pub(super) fn param_data(
         &mut self,
         r: &str,
@@ -1229,25 +1243,103 @@ enum Right<'b> {
     Param(&'b x::ParameterInstanceRefType),
 }
 
-/// Checks that a duration is an xs:duration.
+/// Reads an `xs:duration` that an XTCE document gives as a length of
+/// time: a CheckWindow's times, a timeOut or a suspenseTime.
+///
+/// Its parts are read exactly: each must be below 2^64, its seconds'
+/// fraction must end within nine digits (nanoseconds), and its hours,
+/// minutes and seconds together must come to less than 2^63 seconds.
+/// These are limitations of tcs-xtce, not of XML Schema, which sets no
+/// bound on them; a duration beyond them is refused rather than rounded.
 ///
 /// # Arguments
 ///
 /// * `d`      - The duration, as written.
+/// * `attr`   - The attribute that gives it, such as `timeOut`.
 /// * `where_` - Where it is, for error messages.
+///
+/// # Returns
+///
+/// The duration.
 ///
 /// # Errors
 ///
-/// Invalid, if it isn't one.
-pub(super) fn duration(d: &str, where_: &str) -> Result<()> {
-    if xs_duration(d).is_none() {
+/// Invalid, if it isn't an `xs:duration`; unsupported, if it is one
+/// beyond the limits above.
+pub(super) fn duration(d: &str, attr: &str, where_: &str) -> Result<Duration> {
+    let Some((negative, parts, secs)) = xs_duration(d) else {
         return invalid(format!(
-            "{where_}: CheckWindow time {} is not an xs:duration, such as \
-             PT10S or PT1M30.5S",
+            "{where_}: {attr} {} is not an xs:duration, a length of time \
+             such as PT10S or PT1M30.5S: write P, then any of years (Y), \
+             months (M) and days (D), then T and any of hours (H), \
+             minutes (M) and seconds (S), each after its number",
             repr(d)
         ));
+    };
+    let too_large = |what: &str, limit: &str| {
+        unsupported(format!(
+            "{where_}: {attr} {} has {what}, which is too large: tcs-xtce \
+             takes {limit}, a limitation of its own; write a shorter \
+             duration",
+            repr(d)
+        ))
+    };
+    let mut n = [0u64; 6];
+    let names = ["years", "months", "days", "hours", "minutes"];
+    for ((p, v), name) in parts.iter().zip(n.iter_mut()).zip(names) {
+        if let Some(p) = p {
+            let Ok(x) = p.parse::<u64>() else {
+                return too_large(
+                    &format!("{p} {name}"),
+                    "each part of a duration only below 2^64",
+                );
+            };
+            *v = x;
+        }
     }
-    Ok(())
+    let mut nanoseconds = 0u32;
+    if let Some(s) = secs {
+        let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+        if !whole.is_empty() {
+            let Ok(x) = whole.parse::<u64>() else {
+                return too_large(
+                    &format!("{whole} seconds"),
+                    "each part of a duration only below 2^64",
+                );
+            };
+            n[5] = x;
+        }
+        let (ns, rest) = frac.split_at(frac.len().min(9));
+        if rest.bytes().any(|c| c != b'0') {
+            return unsupported(format!(
+                "{where_}: {attr} {} gives its seconds to more than nine \
+                 decimal places: tcs-xtce takes a duration only to the \
+                 nanosecond, a limitation of its own, and doesn't round \
+                 it; give the seconds to nine places or fewer",
+                repr(d)
+            ));
+        }
+        nanoseconds = format!("{ns:0<9}").parse().expect("nine digits");
+    }
+    let fixed =
+        i128::from(n[3]) * 3600 + i128::from(n[4]) * 60 + i128::from(n[5]);
+    if fixed >= 1i128 << 63 {
+        return too_large(
+            &format!("hours, minutes and seconds of {fixed} seconds"),
+            "them only below 2^63 seconds, about 292 billion years",
+        );
+    }
+    Ok(Duration {
+        text: d.to_string(),
+        negative,
+        years: n[0],
+        months: n[1],
+        days: n[2],
+        hours: n[3],
+        minutes: n[4],
+        seconds: n[5],
+        nanoseconds,
+    })
 }
 
 /// Checks that a parameter's value is a number, as a change in it or a

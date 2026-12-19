@@ -8,10 +8,11 @@ use std::sync::Arc;
 use tcsxtce_parse::compile::layout::overlay_bytes;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    copy_parts, walk, walk_copies, AggregateEnc, ArrayEnc, Check, Choice, Cond,
-    CopyBody, CopyField, Count, DerivedPick, Encoding, Fill, Fixed, Index,
-    Item, Lit, Local, Member, Mission, Node, PathStep, Records, Require, Seek,
-    Segment, TailSeek, Term, Transform, TrialError, VType, Value, TRIAL_ERROR,
+    and_text, copy_parts, walk, walk_copies, AggregateEnc, ArrayEnc, Check,
+    Choice, Cond, CopyBody, CopyField, Count, DerivedPick, Encoding, Fill,
+    Fixed, Index, Item, Lit, Local, Member, Mission, Node, PathStep, Records,
+    Require, Seek, Segment, TailSeek, Term, Transform, TrialError, VType,
+    Value, TRIAL_ERROR,
 };
 
 use super::common::{
@@ -469,6 +470,13 @@ pub struct ReadCond<'m> {
     pub items: &'m [Item],
     /// Where it stands among ordered alternatives, if it is one.
     pub alternative: Option<Alternative>,
+    /// For an include condition that compares an argument whose entry
+    /// comes after it in the command, as `--resolve-open
+    /// forward-condition:given-value` reads it (contradictory 79), the
+    /// condition as written: the decoder, which hasn't read that argument
+    /// yet, fails with Undecodable instead of testing the criteria, which
+    /// it mustn't write, as they name a value not declared yet.
+    pub undecodable: Option<String>,
 }
 
 /// Plans how a decoder reads an include condition.
@@ -494,6 +502,7 @@ pub fn read_cond<'m>(
         criteria: &c.criteria,
         items: &c.items,
         alternative: None,
+        undecodable: c.forward.then(|| and_text(&c.criteria, recs)),
     }
 }
 
