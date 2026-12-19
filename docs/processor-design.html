@@ -505,7 +505,7 @@ first phase's pull request).</li>
 <div class="section" id="batch-3-the-uac-points-14-decided-the-rest-open">
 <h2><a class="toc-backref" href="#toc-entry-4">Batch 3: the UAC points (14 decided, the rest open)</a></h2>
 <ol class="arabic simple" start="11">
-<li><strong>The 46 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in seven batches, each
+<li><strong>The 51 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in eight batches, each
 with readings, sources and a recommendation. Batch U-1 (U1-U6) was
 decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
 same day with the review session's batches 4 and 5; the rest are
@@ -693,7 +693,16 @@ where the level calls for it (contradictory 63). Gap 7.</dd>
 <dt>R24. <tt class="docutils literal">ParameterToSet</tt>: once a command reaches <tt class="docutils literal">setOnVerification</tt>,</dt>
 <dd>set the parameter to <tt class="docutils literal">NewValue</tt> or to its <tt class="docutils literal">Derivation</tt>'s result
 (XTCE 1.3 6.1.3.2.9; Green Book 4.4.5.3.7; contradictory 75,
-undefined 56; <a class="reference internal" href="#u42">U42</a>). Gap 8.</dd>
+undefined 56; <a class="reference internal" href="#u42">U42</a>). Gap 8. A <tt class="docutils literal">NewValue</tt> is checked against the
+parameter's type at setup by the check the commanding model already
+makes (<tt class="docutils literal">compile/commanding.rs</tt>, <tt class="docutils literal">check_value</tt>); a
+<tt class="docutils literal">Derivation</tt> is run by the <tt class="docutils literal">MathOperation</tt> evaluator the
+algorithms use, its <tt class="docutils literal">ParameterInstanceRefOperand</tt> with an
+<tt class="docutils literal">instance</tt> of -1 reading the history of R11 (gap 4), its
+<tt class="docutils literal">ThisParameterOperand</tt> and <tt class="docutils literal">ArgumentInstanceRefOperand</tt> as
+<a class="reference internal" href="#u50">U50</a> and <a class="reference internal" href="#u51">U51</a> read them. When to set waits on the verification
+machine of R14 (<a class="reference internal" href="#u38">U38</a> for a stage never reached); the order of
+and between a base command's settings is contradictory 75's.</dd>
 <dt>R25. <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>: once a command reaches</dt>
 <dd><tt class="docutils literal">verifierToTriggerOn</tt>, suspend the parameter's alarms for
 <tt class="docutils literal">suspenseTime</tt> (XTCE 1.3 6.1.3.2.6; schema lines 2284-2296; Green
@@ -964,8 +973,10 @@ precision near a large epoch is microseconds; (2) integer nanoseconds,
 -- exact, so a deadline and an input at the same instant compare equal,
 which the suite's timelines need (its plan uses integer nanoseconds
 from a fixed TAI epoch). Recommended: 2, as a <tt class="docutils literal">Time</tt> type, with a
-variant of <tt class="docutils literal">monitor_alarms</tt> taking it. Durations come from the
-<tt class="docutils literal"><span class="pre">dyn-durations</span></tt> branch's values. Decided 2026-12-18: 2, integer
+variant of <tt class="docutils literal">monitor_alarms</tt> taking it. Durations are
+<tt class="docutils literal"><span class="pre">model::Duration</span></tt> values, which PR #249 (<tt class="docutils literal"><span class="pre">dyn-durations</span></tt>) added in
+place of <tt class="docutils literal">xs:duration</tt> text; its calendar units, signs and empty
+windows are <a class="reference internal" href="#u47">U47</a>-<a class="reference internal" href="#u49">U49</a>. Decided 2026-12-18: 2, integer
 nanoseconds.</p>
 </div>
 </div>
@@ -1240,7 +1251,7 @@ or engineering, <tt class="docutils literal">ThisParameterOperand</tt>; with <a 
 </div>
 <div class="section" id="new-points">
 <h2><a class="toc-backref" href="#toc-entry-29">New points</a></h2>
-<p>46 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
+<p>51 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
 reserved issue numbers; none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
@@ -1742,6 +1753,49 @@ dyn-streams agent's): keep refusing; reading (2) is the processor's
 to decide, here, with its reference point decided apart; note the
 Green Book example in undefined 90; list reading (3) rather than
 build it. <strong>Undecided.</strong></dd>
+</dl>
+</div>
+<div class="section" id="batch-u-8-durations-and-derivations-u47-u51">
+<h3>Batch U-8: durations and derivations (U47-U51)</h3>
+<p>Raised by the dyn-durations agent (PR #249, 2026-12-19); none decided.</p>
+<dl class="docutils" id="u47">
+<dt>U47. Calendar units -- years, months, days -- in a verifier's window, a</dt>
+<dd>constraint's <tt class="docutils literal">timeOut</tt> or a <tt class="docutils literal">suspenseTime</tt>. Incomplete 4 (how
+long a day, a month and a year are) is read today by
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units</span></tt>, <tt class="docutils literal">reject</tt> by default with a
+<tt class="docutils literal">mean</tt> reading, for time types; <tt class="docutils literal"><span class="pre">model::Duration</span></tt> keeps these
+as parts with no length. Readings: (a) apply <tt class="docutils literal"><span class="pre">calendar-units</span></tt>
+here too; (b) keep them as parts with no length, refused where a
+length is needed. Recommendation: (a), with a stricter default for
+windows. Also for review, the agent's own choice: digits past
+nanoseconds that aren't zero are refused, not rounded.</dd>
+</dl>
+<dl class="docutils" id="u48">
+<dt>U48. A negative duration in <tt class="docutils literal">timeToStartChecking</tt>,</dt>
+<dd><tt class="docutils literal">timeToStopChecking</tt>, <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt>:
+<tt class="docutils literal">xs:duration</tt> allows a sign; XTCE doesn't say what a negative
+window or wait means. A new issue. Readings: <tt class="docutils literal">reject</tt>, the
+default; <tt class="docutils literal"><span class="pre">as-given</span></tt>. Recommendation: as the readings.</dd>
+</dl>
+<dl class="docutils" id="u49">
+<dt>U49. An empty window: <tt class="docutils literal">timeToStartChecking</tt> later than</dt>
+<dd><tt class="docutils literal">timeToStopChecking</tt>. Listed with <a class="reference internal" href="#u48">U48</a>. Readings: <tt class="docutils literal">reject</tt>,
+the default; the window never opens, the stage timing out at its
+stop. Recommendation: reject.</dd>
+</dl>
+<dl class="docutils" id="u50">
+<dt>U50. <tt class="docutils literal">ThisParameterOperand</tt> in a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>,</dt>
+<dd>when the parameter has no current value (beyond ambiguous 5 and
+<a class="reference internal" href="#u6">U6</a>, which is the algorithms' case). Readings: (a) refused, the
+setting not made and reported; (b) its <tt class="docutils literal">initialValue</tt>, refused
+without one. Recommendation: reject by default; offer (b), as <a class="reference internal" href="#u6">U6</a>
+chose for algorithms.</dd>
+</dl>
+<dl class="docutils" id="u51">
+<dt>U51. An <tt class="docutils literal">ArgumentInstanceRefOperand</tt> in a <tt class="docutils literal">Derivation</tt>: the</dt>
+<dd>argument's raw or engineering value, which XTCE doesn't say.
+Readings: <tt class="docutils literal">reject</tt>, the default; (a) engineering; (b) raw.
+Recommendation: reject by default; offer both.</dd>
 </dl>
 </div>
 </div>

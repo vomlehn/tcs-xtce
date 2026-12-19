@@ -99,7 +99,7 @@ Batch 2: time, generated code, naming and order (decided)
 Batch 3: the UAC points (14 decided, the rest open)
 ---------------------------------------------------
 
-11. **The 46 new UAC points** of `UAC points`_, in seven batches, each
+11. **The 51 new UAC points** of `UAC points`_, in eight batches, each
     with readings, sources and a recommendation. Batch U-1 (U1-U6) was
     decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
     same day with the review session's batches 4 and 5; the rest are
@@ -305,7 +305,16 @@ D. Parameters to set and alarm suspension
 R24. ``ParameterToSet``: once a command reaches ``setOnVerification``,
      set the parameter to ``NewValue`` or to its ``Derivation``'s result
      (XTCE 1.3 6.1.3.2.9; Green Book 4.4.5.3.7; contradictory 75,
-     undefined 56; `U42`_). Gap 8.
+     undefined 56; `U42`_). Gap 8. A ``NewValue`` is checked against the
+     parameter's type at setup by the check the commanding model already
+     makes (``compile/commanding.rs``, ``check_value``); a
+     ``Derivation`` is run by the ``MathOperation`` evaluator the
+     algorithms use, its ``ParameterInstanceRefOperand`` with an
+     ``instance`` of -1 reading the history of R11 (gap 4), its
+     ``ThisParameterOperand`` and ``ArgumentInstanceRefOperand`` as
+     `U50`_ and `U51`_ read them. When to set waits on the verification
+     machine of R14 (`U38`_ for a stage never reached); the order of
+     and between a base command's settings is contradictory 75's.
 
 R25. ``ParameterToSuspendAlarmsOn``: once a command reaches
      ``verifierToTriggerOn``, suspend the parameter's alarms for
@@ -564,8 +573,10 @@ precision near a large epoch is microseconds; (2) integer nanoseconds,
 -- exact, so a deadline and an input at the same instant compare equal,
 which the suite's timelines need (its plan uses integer nanoseconds
 from a fixed TAI epoch). Recommended: 2, as a ``Time`` type, with a
-variant of ``monitor_alarms`` taking it. Durations come from the
-``dyn-durations`` branch's values. Decided 2026-12-18: 2, integer
+variant of ``monitor_alarms`` taking it. Durations are
+``model::Duration`` values, which PR #249 (``dyn-durations``) added in
+place of ``xs:duration`` text; its calendar units, signs and empty
+windows are `U47`_-`U49`_. Decided 2026-12-18: 2, integer
 nanoseconds.
 
 (d) Generated code
@@ -838,7 +849,7 @@ That is 27 issues, five of them (marked \*) needing a new reading.
 New points
 ----------
 
-46 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
+51 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
 reserved issue numbers; none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
@@ -1388,6 +1399,55 @@ U46. A positive ``instance``, a value yet to come (gap 15; extends
      to decide, here, with its reference point decided apart; note the
      Green Book example in undefined 90; list reading (3) rather than
      build it. **Undecided.**
+
+Batch U-8: durations and derivations (U47-U51)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Raised by the dyn-durations agent (PR #249, 2026-12-19); none decided.
+
+.. _U47:
+
+U47. Calendar units -- years, months, days -- in a verifier's window, a
+     constraint's ``timeOut`` or a ``suspenseTime``. Incomplete 4 (how
+     long a day, a month and a year are) is read today by
+     ``--resolve-open calendar-units``, ``reject`` by default with a
+     ``mean`` reading, for time types; ``model::Duration`` keeps these
+     as parts with no length. Readings: (a) apply ``calendar-units``
+     here too; (b) keep them as parts with no length, refused where a
+     length is needed. Recommendation: (a), with a stricter default for
+     windows. Also for review, the agent's own choice: digits past
+     nanoseconds that aren't zero are refused, not rounded.
+
+.. _U48:
+
+U48. A negative duration in ``timeToStartChecking``,
+     ``timeToStopChecking``, ``timeOut`` or ``suspenseTime``:
+     ``xs:duration`` allows a sign; XTCE doesn't say what a negative
+     window or wait means. A new issue. Readings: ``reject``, the
+     default; ``as-given``. Recommendation: as the readings.
+
+.. _U49:
+
+U49. An empty window: ``timeToStartChecking`` later than
+     ``timeToStopChecking``. Listed with `U48`_. Readings: ``reject``,
+     the default; the window never opens, the stage timing out at its
+     stop. Recommendation: reject.
+
+.. _U50:
+
+U50. ``ThisParameterOperand`` in a ``ParameterToSet``'s ``Derivation``,
+     when the parameter has no current value (beyond ambiguous 5 and
+     `U6`_, which is the algorithms' case). Readings: (a) refused, the
+     setting not made and reported; (b) its ``initialValue``, refused
+     without one. Recommendation: reject by default; offer (b), as `U6`_
+     chose for algorithms.
+
+.. _U51:
+
+U51. An ``ArgumentInstanceRefOperand`` in a ``Derivation``: the
+     argument's raw or engineering value, which XTCE doesn't say.
+     Readings: ``reject``, the default; (a) engineering; (b) raw.
+     Recommendation: reject by default; offer both.
 
 Testing
 =======
