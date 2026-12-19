@@ -809,7 +809,7 @@ void run_interface(const tcsxtce::Mission& m) {
 		expect(tcsxtce::validity(m, *scratch,
 					 [&](std::string_view n,
 					     std::optional<bool> v) {
-						 if (n == "al_temp") valid = v;
+						 if (n == "AlTemp") valid = v;
 					 }),
 		       "validity", &m);
 		int second = 99;
@@ -843,8 +843,8 @@ void run_interface(const tcsxtce::Mission& m) {
 						count++;
 						std::optional<double> v;
 						if (o.present) v = o.value;
-						if (n == "hk_min") lo = v;
-						if (n == "hk_max") hi = v;
+						if (n == "HkMin") lo = v;
+						if (n == "HkMax") hi = v;
 					}),
 		       "derived", &m);
 		check(count == 2 && lo == 3.0 && hi == 100.0,
@@ -860,7 +860,7 @@ void run_interface(const tcsxtce::Mission& m) {
 		       "unpack Typed", &m);
 		std::optional<double> got;
 		auto keep = [&](std::string_view n, const xtce_dyn_output& o) {
-			if (n == "ty_total" && o.present)
+			if (n == "TyTotal" && o.present)
 				got = o.value;
 		};
 		expect(tcsxtce::derived(m, *scratch, keep), "derived", &m);
@@ -962,6 +962,8 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 	if (c->size() == 2) {
 		const auto& own = (*c)[0];
 		check(own.by == "/Sat/Sub/Cmd" && own.time_out == "PT3S" &&
+			      own.time_out_duration &&
+			      own.time_out_duration->fixed_seconds == 3 &&
 			      own.suspendable &&
 			      own.condition.kind == XTCE_DYN_CONDITION_ALL &&
 			      own.condition.children.size() == 2 &&
@@ -972,6 +974,7 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 		      "its own constraint");
 		const auto& base = (*c)[1];
 		check(base.by == "/Sat/Base" && !base.time_out &&
+			      !base.time_out_duration &&
 			      !base.suspendable && base.arguments.empty() &&
 			      base.condition.kind ==
 				      XTCE_DYN_CONDITION_COMPARE &&
@@ -1008,6 +1011,7 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 	if (!expect(a, "the alarm suspensions", &m)) return;
 	check(a->size() == 2 && (*a)[0].parameter.parameter == "/Sat/T" &&
 		      (*a)[0].time == "PT10S" &&
+		      (*a)[0].time_duration.fixed_seconds == 10 &&
 		      (*a)[0].trigger_on == XTCE_DYN_VERIFICATION_COMPLETE &&
 		      (*a)[1].trigger_on == XTCE_DYN_VERIFICATION_RELEASE,
 	      "the alarm suspensions");
@@ -1043,6 +1047,10 @@ void run_commanding(const std::string& dir) {
 	check(accepted.stage == XTCE_DYN_STAGE_ACCEPTED &&
 		      accepted.by == "/Sat/Sub/Cmd" && accepted.name.empty() &&
 		      accepted.start == "PT1S" && accepted.stop == "PT5S" &&
+		      accepted.start_duration &&
+		      accepted.start_duration->fixed_seconds == 1 &&
+		      accepted.stop_duration &&
+		      accepted.stop_duration->fixed_seconds == 5 &&
 		      accepted.relative_to ==
 			      XTCE_DYN_RELATIVE_TIME_LAST_VERIFIER_PASSED &&
 		      accepted.condition.kind ==
@@ -1051,6 +1059,8 @@ void run_commanding(const std::string& dir) {
 	      "the accepted verifier");
 	const auto& going = (*v)[1];
 	check(going.name == "Going" && !going.start &&
+		      !going.start_duration && going.stop_duration &&
+		      going.stop_duration->minutes == 1 &&
 		      going.condition.kind == XTCE_DYN_CONDITION_CHANGE &&
 		      going.condition.left.parameter == "/Sat/F" &&
 		      going.condition.delta == 2.5 &&
@@ -1097,6 +1107,7 @@ void run_commanding(const std::string& dir) {
 	check(done.stage == XTCE_DYN_STAGE_COMPLETE &&
 		      done.window == XTCE_DYN_WINDOW_ALGORITHMS &&
 		      done.start == "StartAt" && done.stop == "StopAt" &&
+		      !done.start_duration && !done.stop_duration &&
 		      done.arguments.size() == 1 &&
 		      done.arguments[0].first == "Op" &&
 		      done.arguments[0].second == "3" && done.returns &&

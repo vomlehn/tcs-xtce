@@ -554,6 +554,11 @@ pub const XTCE_DYN_ERROR_SET_RANGE: i32 = 53;
 /// `got_i` or `got_f` give the raw value, `n` the input's name, as the
 /// mission numbers names, and `packet`, an `XTCE_PK_` code, why.
 pub const XTCE_DYN_ERROR_RAW_INPUT: i32 = 54;
+/// What was asked about has no duration of the kind asked for: a
+/// verifier's window given by algorithms, or with no timeToStartChecking,
+/// a transmission constraint with no timeOut, or an `XTCE_DYN_CHECK_`
+/// code that isn't known.
+pub const XTCE_DYN_ERROR_NO_DURATION: i32 = 55;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -603,7 +608,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 37] = [
+const MESSAGES: [(i32, &str); 38] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -719,6 +724,11 @@ const MESSAGES: [(i32, &str); 37] = [
     (
         XTCE_DYN_ERROR_NO_ISSUE,
         "no issue of the read error at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_DURATION,
+        "no duration of the kind asked for: a window given by algorithms \
+         or with no start, or a constraint with no timeOut",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,
@@ -5354,8 +5364,9 @@ impl xtce_dyn_output {
     }
 }
 
-/// Called with each output of an algorithm: its name, `len` bytes
-/// without a NUL, and its value, which lasts only for the call.
+/// Called with each output of an algorithm: its output parameter's XTCE
+/// name (not generated code's identifier), `len` bytes without a NUL, and
+/// its value, which lasts only for the call.
 pub type xtce_dyn_output_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,
@@ -5363,9 +5374,10 @@ pub type xtce_dyn_output_fn = extern "C" fn(
     o: *const xtce_dyn_output,
 );
 
-/// Called with each field's validity: the field's name, `len` bytes
-/// without a NUL, and 1 if its ValidityCondition holds, 0 if it doesn't,
-/// or -1 when the field or a value the condition reads is absent.
+/// Called with each field's validity: the field's XTCE name (not generated
+/// code's identifier), `len` bytes without a NUL, and 1 if its
+/// ValidityCondition holds, 0 if it doesn't, or -1 when the field or a
+/// value the condition reads is absent.
 pub type xtce_dyn_valid_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,

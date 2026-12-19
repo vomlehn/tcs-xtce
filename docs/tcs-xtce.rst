@@ -4464,7 +4464,7 @@ Verifiers and significance
    significance-inheritance`` reads inheritance (see
    `reading-contradictory-74`_). A comparison's value is given as
    written, after checking that it fits the parameter's type; a
-   duration as its ``xs:duration``. A parameter, container or
+   duration as described in Durations below. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
    positive ``instance`` (a value yet to come), a negative one unless
    ``--resolve-open instance-past:from-latest`` or ``instance-zero:last``
@@ -4509,6 +4509,33 @@ Sending a command
    ``--resolve-open progress-stage:as-given`` (see `contradictory 67`_).
    The C
    and Python bridges give the same.
+
+Durations
+   A ``CheckWindow``'s ``timeToStartChecking`` and
+   ``timeToStopChecking``, a transmission constraint's ``timeOut`` and an
+   alarm suspension's ``suspenseTime`` are ``xs:duration`` values, read
+   exactly into a ``Duration``: its text as written, its sign, and its
+   years, months, days, hours, minutes, whole seconds and nanoseconds,
+   each as written. ``Duration::fixed_nanoseconds`` gives its length,
+   negative for a negative duration, where it has no years, months or
+   days; where it has any, it gives none, as XTCE leaves their length to
+   the system (see `reading-incomplete-4`_), and the parts are left for
+   the application to reckon. A value not in ``xs:duration``'s form is
+   refused, naming the attribute; so, as a limitation of tcs-xtce's own
+   rather than XML Schema's, is one with a part of 2^64 or more, with
+   seconds to more than nine decimal places (beyond a nanosecond) unless
+   the rest are zeros, or whose hours, minutes and seconds come to 2^63
+   seconds or more: such a duration is refused, never rounded. The C
+   bridge gives a duration's parts and length as an
+   ``xtce_dyn_duration`` (its length as ``fixed_seconds`` and
+   ``fixed_nanoseconds``, signed alike, as protobuf's ``Duration`` has
+   them) from ``xtce_dyn_verifier_duration``,
+   ``xtce_dyn_constraint_time_out`` and
+   ``xtce_dyn_alarm_suspension_time``, and its text as before; the C++
+   interface as the ``start_duration``, ``stop_duration``,
+   ``time_out_duration`` and ``time_duration`` members, and the Python
+   one as the keys of those names, a ``dict`` of the parts with
+   ``fixed_nanoseconds``.
 
 Block commands and imported meta-commands
    A ``BlockMetaCommand``, reported as data by the run-time codec:
@@ -8423,9 +8450,10 @@ Types and encodings
    86,401 seconds long. The reading of
    tcs-xtce 0 is ``calendar-units:mean``, which
    ``calendar-units:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A
-   ``CheckWindow``'s times, also ``xs:duration`` values, are only checked
-   and passed on as written, so tcs-xtce takes years, months and days in
-   them under every reading.
+   ``CheckWindow``'s times, a ``timeOut`` and a ``suspenseTime``, also
+   ``xs:duration`` values, are read into their parts and passed on (see
+   Durations), with no length where they have years, months or days, so
+   tcs-xtce takes years, months and days in them under every reading.
 
    Two other readings are possible, and may be added if a document needs
    them: calendar arithmetic, which adds a duration to a date as the

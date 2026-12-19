@@ -4748,7 +4748,7 @@ SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-
 <span class="pre">significance-inheritance</span></tt> reads inheritance (see
 <a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a>). A comparison's value is given as
 written, after checking that it fits the parameter's type; a
-duration as its <tt class="docutils literal">xs:duration</tt>. A parameter, container or
+duration as described in Durations below. A parameter, container or
 SpaceSystem named that doesn't exist, a value that doesn't fit, a
 positive <tt class="docutils literal">instance</tt> (a value yet to come), a negative one unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:from-latest</span></tt> or <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt>
@@ -4792,6 +4792,32 @@ says it doesn't apply to, is reported as given, with a warning, under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:as-given</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
 The C
 and Python bridges give the same.</dd>
+<dt>Durations</dt>
+<dd>A <tt class="docutils literal">CheckWindow</tt>'s <tt class="docutils literal">timeToStartChecking</tt> and
+<tt class="docutils literal">timeToStopChecking</tt>, a transmission constraint's <tt class="docutils literal">timeOut</tt> and an
+alarm suspension's <tt class="docutils literal">suspenseTime</tt> are <tt class="docutils literal">xs:duration</tt> values, read
+exactly into a <tt class="docutils literal">Duration</tt>: its text as written, its sign, and its
+years, months, days, hours, minutes, whole seconds and nanoseconds,
+each as written. <tt class="docutils literal"><span class="pre">Duration::fixed_nanoseconds</span></tt> gives its length,
+negative for a negative duration, where it has no years, months or
+days; where it has any, it gives none, as XTCE leaves their length to
+the system (see <a class="reference internal" href="#reading-incomplete-4">reading-incomplete-4</a>), and the parts are left for
+the application to reckon. A value not in <tt class="docutils literal">xs:duration</tt>'s form is
+refused, naming the attribute; so, as a limitation of tcs-xtce's own
+rather than XML Schema's, is one with a part of 2^64 or more, with
+seconds to more than nine decimal places (beyond a nanosecond) unless
+the rest are zeros, or whose hours, minutes and seconds come to 2^63
+seconds or more: such a duration is refused, never rounded. The C
+bridge gives a duration's parts and length as an
+<tt class="docutils literal">xtce_dyn_duration</tt> (its length as <tt class="docutils literal">fixed_seconds</tt> and
+<tt class="docutils literal">fixed_nanoseconds</tt>, signed alike, as protobuf's <tt class="docutils literal">Duration</tt> has
+them) from <tt class="docutils literal">xtce_dyn_verifier_duration</tt>,
+<tt class="docutils literal">xtce_dyn_constraint_time_out</tt> and
+<tt class="docutils literal">xtce_dyn_alarm_suspension_time</tt>, and its text as before; the C++
+interface as the <tt class="docutils literal">start_duration</tt>, <tt class="docutils literal">stop_duration</tt>,
+<tt class="docutils literal">time_out_duration</tt> and <tt class="docutils literal">time_duration</tt> members, and the Python
+one as the keys of those names, a <tt class="docutils literal">dict</tt> of the parts with
+<tt class="docutils literal">fixed_nanoseconds</tt>.</dd>
 <dt>Block commands and imported meta-commands</dt>
 <dd>A <tt class="docutils literal">BlockMetaCommand</tt>, reported as data by the run-time codec:
 <tt class="docutils literal"><span class="pre">Mission::block</span></tt> finds one by its path, <tt class="docutils literal"><span class="pre">Mission::block_steps</span></tt>
@@ -8548,9 +8574,10 @@ days&quot; (XTCE 1.3 schema, line 5628): a day with a leap second is
 86,401 seconds long. The reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">calendar-units:mean</span></tt>, which
 <tt class="docutils literal"><span class="pre">calendar-units:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A
-<tt class="docutils literal">CheckWindow</tt>'s times, also <tt class="docutils literal">xs:duration</tt> values, are only checked
-and passed on as written, so tcs-xtce takes years, months and days in
-them under every reading.</p>
+<tt class="docutils literal">CheckWindow</tt>'s times, a <tt class="docutils literal">timeOut</tt> and a <tt class="docutils literal">suspenseTime</tt>, also
+<tt class="docutils literal">xs:duration</tt> values, are read into their parts and passed on (see
+Durations), with no length where they have years, months or days, so
+tcs-xtce takes years, months and days in them under every reading.</p>
 <p>Two other readings are possible, and may be added if a document needs
 them: calendar arithmetic, which adds a duration to a date as the
 Green Book's pointer to <tt class="docutils literal">javax.xml.datatype</tt> suggests, and so needs

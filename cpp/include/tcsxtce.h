@@ -13039,6 +13039,11 @@ typedef struct xtce_dyn_result {
  * input's name, as the mission numbers names, and `packet`, an
  * XTCE_PK_ code, why. */
 #define XTCE_DYN_ERROR_RAW_INPUT 54
+/* What was asked about has no duration of the kind asked for: a
+ * verifier's window given by algorithms, or with no timeToStartChecking,
+ * a transmission constraint with no timeOut, or an XTCE_DYN_CHECK_ code
+ * that isn't known. */
+#define XTCE_DYN_ERROR_NO_DURATION 55
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -14167,13 +14172,16 @@ typedef int32_t xtce_dyn_window;
  * and stops, their names and their inputs. */
 #define XTCE_DYN_WINDOW_ALGORITHMS 1
 
-/* Which of a CheckWindowAlgorithms' algorithms: an XTCE_DYN_CHECK_
- * constant, in the schema's order of its elements. */
+/* Which end of a verifier's window: an XTCE_DYN_CHECK_ constant, in the
+ * schema's order of CheckWindowAlgorithms' elements, which CheckWindow's
+ * attributes follow too. */
 typedef int32_t xtce_dyn_check;
 
-/* StartCheck, which gives when checking starts. */
+/* StartCheck, which gives when checking starts, or a CheckWindow's
+ * timeToStartChecking. */
 #define XTCE_DYN_CHECK_START 0
-/* StopTime, which gives when it stops. */
+/* StopTime, which gives when it stops, or a CheckWindow's
+ * timeToStopChecking. */
 #define XTCE_DYN_CHECK_STOP 1
 
 /* What an input of a custom algorithm is, as its InputSet gives it: an
@@ -14574,6 +14582,41 @@ typedef struct xtce_dyn_suspension_info {
 	 * XTCE_DYN_VERIFICATION_RELEASE when not given. */
 	xtce_dyn_verification trigger_on;
 } xtce_dyn_suspension_info;
+
+/* A length of time an XTCE document gives as an xs:duration: a
+ * CheckWindow's times, a transmission constraint's timeOut or an alarm
+ * suspension's suspenseTime, read into its parts exactly.  Its text, as
+ * written, is the owner's text: XTCE_DYN_TEXT_START, _STOP, _TIME_OUT or
+ * _TIME. */
+typedef struct xtce_dyn_duration {
+	/* Whether it is negative: written with a leading -. */
+	bool negative;
+	/* Its years, 0 when not given. */
+	uint64_t years;
+	/* Its months, 0 when not given. */
+	uint64_t months;
+	/* Its days, 0 when not given. */
+	uint64_t days;
+	/* Its hours, 0 when not given. */
+	uint64_t hours;
+	/* Its minutes, 0 when not given. */
+	uint64_t minutes;
+	/* Its whole seconds, 0 when not given. */
+	uint64_t seconds;
+	/* The fraction of its seconds, in nanoseconds, below
+	 * 1,000,000,000. */
+	uint32_t nanoseconds;
+	/* Whether its length is fixed: it has no years, months or days,
+	 * whose length XTCE leaves to the system (incomplete 4). */
+	bool fixed;
+	/* Its length's whole seconds, where fixed; 0 otherwise.  Negative
+	 * for a negative duration. */
+	int64_t fixed_seconds;
+	/* Its length's nanoseconds past those, where fixed, with the sign
+	 * of fixed_seconds, as protobuf's Duration has them; 0
+	 * otherwise. */
+	int32_t fixed_nanoseconds;
+} xtce_dyn_duration;
 
 /** Gives how many verifiers a meta-command has: its bases' combined with
  * its own as --resolve-open verifier-inheritance reads them.
@@ -15288,6 +15331,52 @@ xtce_dyn_result xtce_dyn_alarm_suspension_text(const xtce_dyn_mission* m,
 #define xtce_dyn_alarm_suspension_text(m, h, i, which, buf, cap, len) \
 	xtce_dyn_alarm_suspension_text((m), (h), (i), (which),        \
 				       XTCE_MUTN_(buf, cap), (len))
+
+/** Gives the numbers of one end of the CheckWindow of one of a
+ * meta-command's verifiers: when checking starts or stops.
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The verifier's place.
+ * @param check  Which end: XTCE_DYN_CHECK_START or _STOP.
+ * @param out    Where its numbers go, or NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_VERIFIER, or
+ *               XTCE_DYN_ERROR_NO_DURATION for a window given by
+ *               algorithms, a start not given, or a `check` that isn't
+ *               known. */
+xtce_dyn_result xtce_dyn_verifier_duration(const xtce_dyn_mission* m,
+					   xtce_dyn_node h, size_t i,
+					   xtce_dyn_check check,
+					   xtce_dyn_duration* out);
+
+/** Gives the numbers of the timeOut of one of a meta-command's
+ * transmission constraints.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The constraint's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_CONSTRAINT, or
+ *             XTCE_DYN_ERROR_NO_DURATION for a constraint with no
+ *             timeOut. */
+xtce_dyn_result xtce_dyn_constraint_time_out(const xtce_dyn_mission* m,
+					     xtce_dyn_node h, size_t i,
+					     xtce_dyn_duration* out);
+
+/** Gives the numbers of the suspenseTime of one of a meta-command's alarm
+ * suspensions.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The suspension's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN or XTCE_DYN_ERROR_NO_SUSPENSION. */
+xtce_dyn_result xtce_dyn_alarm_suspension_time(const xtce_dyn_mission* m,
+					       xtce_dyn_node h, size_t i,
+					       xtce_dyn_duration* out);
 
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
@@ -16087,7 +16176,8 @@ typedef struct xtce_dyn_output {
 /** Called with each output of an algorithm.
  *
  * @param ctx   The context.
- * @param name  The output's name, without a NUL.
+ * @param name  Its output parameter's XTCE name, as the document gives
+ *              it (not generated code's identifier), without a NUL.
  * @param len   Its bytes.
  * @param o     Its value, which lasts only for the call. */
 typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
@@ -16096,7 +16186,8 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
 /** Called with each field's validity.
  *
  * @param ctx    The context.
- * @param name   The field's name, without a NUL.
+ * @param name   The field's XTCE name, as the document gives it (not
+ *               generated code's identifier), without a NUL.
  * @param len    Its bytes.
  * @param valid  1 if its ValidityCondition holds, 0 if it doesn't, or -1
  *               when the field or a value the condition reads is absent. */
@@ -17467,6 +17558,12 @@ public:
 		std::vector<AlgorithmInput> start_inputs;
 		/* What its StopTime is given, in order. */
 		std::vector<AlgorithmInput> stop_inputs;
+		/* A CheckWindow's timeToStartChecking, read into its parts;
+		 * nothing if not given or for a window of algorithms. */
+		std::optional<xtce_dyn_duration> start_duration;
+		/* A CheckWindow's timeToStopChecking, read into its parts;
+		 * nothing for a window of algorithms. */
+		std::optional<xtce_dyn_duration> stop_duration;
 	};
 
 	/* One significance of a meta-command, as data. */
@@ -17499,6 +17596,8 @@ public:
 		std::optional<std::string> time_out;
 		/* Whether it may be suspended. */
 		bool suspendable;
+		/* Its timeOut, read into its parts, if given. */
+		std::optional<xtce_dyn_duration> time_out_duration;
 	};
 
 	/* A meta-command's Interlock, as data: it holds back the next
@@ -17563,6 +17662,8 @@ public:
 		/* Its verifierToTriggerOn: an XTCE_DYN_VERIFICATION_
 		 * code. */
 		xtce_dyn_verification trigger_on;
+		/* Its suspenseTime, read into its parts. */
+		xtce_dyn_duration time_duration;
 	};
 
 	/* One step of a BlockMetaCommand, as data. */
@@ -18276,9 +18377,27 @@ private:
 			v.intercept,
 			{},
 			{},
+			std::nullopt,
+			std::nullopt,
 		};
 		if (v.window == XTCE_DYN_WINDOW_ALGORITHMS || v.has_start)
 			out.start = std::move(start);
+		if (v.window == XTCE_DYN_WINDOW_TIMES) {
+			for (xtce_dyn_check check :
+			     { XTCE_DYN_CHECK_START, XTCE_DYN_CHECK_STOP }) {
+				if (check == XTCE_DYN_CHECK_START &&
+				    !v.has_start)
+					continue;
+				xtce_dyn_duration d{};
+				r = xtce_dyn_verifier_duration(get(), h, i,
+							       check, &d);
+				if (r.status != XTCE_DYN_STATUS_OK)
+					return std::unexpected(Error(r));
+				(check == XTCE_DYN_CHECK_STOP
+					 ? out.stop_duration
+					 : out.start_duration) = d;
+			}
+		}
 		for (xtce_dyn_check check :
 		     { XTCE_DYN_CHECK_START, XTCE_DYN_CHECK_STOP }) {
 			bool stop = check == XTCE_DYN_CHECK_STOP;
@@ -18466,8 +18585,15 @@ private:
 			});
 		if (!a) return std::unexpected(a.error());
 		Constraint out{std::move(by), std::move(*c), std::move(*a),
-			       std::nullopt, v.suspendable};
-		if (v.has_time_out) out.time_out = std::move(time_out);
+			       std::nullopt, v.suspendable, std::nullopt};
+		if (v.has_time_out) {
+			out.time_out = std::move(time_out);
+			xtce_dyn_duration d{};
+			r = xtce_dyn_constraint_time_out(get(), h, i, &d);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+			out.time_out_duration = d;
+		}
 		return out;
 	}
 
@@ -18584,12 +18710,17 @@ private:
 			});
 		if (!t) return std::unexpected(t.error());
 		auto& [by, parameter, path, time] = *t;
+		xtce_dyn_duration d{};
+		r = xtce_dyn_alarm_suspension_time(get(), h, i, &d);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
 		return AlarmSuspension{std::move(by),
 				       {std::move(parameter), std::move(path),
 					v.parameter.instance,
 					v.parameter.calibrated},
 				       std::move(time),
-				       v.trigger_on};
+				       v.trigger_on,
+				       d};
 	}
 };
 
@@ -18959,7 +19090,7 @@ Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each field's name and validity, nothing
+ * @param f        Called with each field's XTCE name and validity, nothing
  *                 when the field or a value the condition reads is
  *                 absent.
  * @return         Nothing, or why they couldn't be given. */
@@ -18982,8 +19113,8 @@ Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each output's name and value, which lasts
- *                 only for the call.
+ * @param f        Called with each output parameter's XTCE name and
+ *                 value, which lasts only for the call.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> derived(const Mission& m, const Scratch& scratch, F&& f) {

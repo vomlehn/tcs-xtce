@@ -1403,13 +1403,13 @@ static void count_level(void *ctx, const char *pattern, size_t len,
 struct outputs {
 	/* How many outputs were given. */
 	int count;
-	/* Whether hk_min has a value. */
+	/* Whether HkMin has a value. */
 	bool has_min;
-	/* hk_min's value. */
+	/* HkMin's value. */
 	double min;
-	/* Whether hk_max has a value. */
+	/* Whether HkMax has a value. */
 	bool has_max;
-	/* hk_max's value. */
+	/* HkMax's value. */
 	double max;
 };
 
@@ -1426,10 +1426,10 @@ static void keep_output(void *ctx, const char *name, size_t len,
 	bool present = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 
 	o->count++;
-	if (len == 6 && memcmp(name, "hk_min", 6) == 0) {
+	if (len == 5 && memcmp(name, "HkMin", 5) == 0) {
 		o->has_min = present;
 		o->min = v->value;
-	} else if (len == 6 && memcmp(name, "hk_max", 6) == 0) {
+	} else if (len == 5 && memcmp(name, "HkMax", 5) == 0) {
 		o->has_max = present;
 		o->max = v->value;
 	}
@@ -1447,7 +1447,7 @@ static void keep_total(void *ctx, const char *name, size_t len,
 	struct outputs *o = ctx;
 
 	o->count++;
-	if (len == 8 && memcmp(name, "ty_total", 8) == 0) {
+	if (len == 7 && memcmp(name, "TyTotal", 7) == 0) {
 		o->has_min = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 		o->min = v->value;
 	}
@@ -2100,6 +2100,100 @@ static void run_raw_input_refused(void)
 	xtce_dyn_mission_free(m);
 }
 
+/* What a callback was given, as text: each name and value, after a comma
+ * but the first. */
+struct named_text {
+	/* The text, NUL-terminated. */
+	char text[256];
+	/* Its length. */
+	size_t len;
+};
+
+/** Adds a name and a number to a named_text.
+ *
+ * @param t     The named_text.
+ * @param name  The name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     The number. */
+static void add_named(struct named_text *t, const char *name, size_t len,
+		      double v)
+{
+	int n = snprintf(t->text + t->len, sizeof t->text - t->len,
+			 "%s%.*s=%g", t->len ? "," : "", (int)len, name, v);
+
+	if (n > 0 && (size_t)n < sizeof t->text - t->len)
+		t->len += (size_t)n;
+}
+
+/** Keeps an output's name and value, as xtce_dyn_derived gives them.
+ *
+ * @param ctx   The named_text.
+ * @param name  The output's name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     Its value. */
+static void keep_named_output(void *ctx, const char *name, size_t len,
+			      const xtce_dyn_output *v)
+{
+	add_named(ctx, name, len, v->present ? v->value : -1.0);
+}
+
+/** Keeps a field's name and validity, as xtce_dyn_validity gives them.
+ *
+ * @param ctx    The named_text.
+ * @param name   The field's name, without a NUL.
+ * @param len    Its bytes.
+ * @param valid  Its validity. */
+static void keep_named_validity(void *ctx, const char *name, size_t len,
+				int valid)
+{
+	add_named(ctx, name, len, valid);
+}
+
+/** Checks that algorithm outputs and fields' validity are reported by
+ * their XTCE names, not by the identifiers generated code gives them,
+ * which differ for names reserved there (w, r, value, len) or not in snake
+ * case (seqCount, upTime, W).
+ *
+ * @param dir  The directory of the demo missions' files. */
+static void run_derived_names(const char *dir)
+{
+	static const unsigned char packet[] = {1, 7, 9};
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node p, got;
+	struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+	snprintf(path, sizeof path, "%s/derived-names.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
+	if (ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL,
+	       "read derived-names.xtce")) {
+		ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL), m, "P");
+		ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+		   m, "unpack P");
+		ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+		   m, "derived");
+		ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+		   m, "validity");
+		check(strcmp(outputs.text,
+			     "w=2,r=3,seqCount=4,value=5,W=6") == 0,
+		      outputs.text);
+		check(strcmp(valid.text, "len=1,upTime=1") == 0, valid.text);
+	}
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
@@ -2282,7 +2376,7 @@ static void run_interface(xtce_dyn_mission *m)
 					     XTCE_PK_NORMAL};
 
 		for (int i = 0; i < 3; i++) {
-			struct field_value v = {"al_temp", 99};
+			struct field_value v = {"AlTemp", 99};
 			struct alarm_value l = {"AlTemp", 99};
 			struct alarm_value e = {"AlSamples[1]", 99};
 			size_t k = unhex(alarmed[i], data, sizeof data);
@@ -3321,6 +3415,53 @@ static int same_node(xtce_dyn_node a, xtce_dyn_node b)
 	return a.mission == b.mission && a.index == b.index;
 }
 
+/** Checks the durations commanding.xtce gives: a CheckWindow's times, a
+ * transmission constraint's timeOut and an alarm suspension's
+ * suspenseTime, each read into its parts and length.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_durations(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_duration d;
+
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_START,
+					    &d),
+		 m, "the accepted verifier's start")
+	      && !d.negative && d.seconds == 1 && d.nanoseconds == 0
+	      && d.fixed && d.fixed_seconds == 1 && d.fixed_nanoseconds == 0,
+	      "a window starting at 1 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the accepted verifier's stop")
+	      && d.fixed && d.fixed_seconds == 5,
+	      "a window stopping at 5 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the execution verifier's stop")
+	      && d.minutes == 1 && d.seconds == 0 && d.fixed
+	      && d.fixed_seconds == 60,
+	      "a window stopping at a minute");
+	check(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_START, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a start not given");
+	check(xtce_dyn_verifier_duration(m, cmd, 3, XTCE_DYN_CHECK_STOP, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a window of algorithms");
+	check(xtce_dyn_verifier_duration(m, cmd, 0, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "an end that isn't known");
+	check(ok(xtce_dyn_constraint_time_out(m, cmd, 0, &d), m,
+		 "the constraint's timeOut")
+	      && d.fixed && d.fixed_seconds == 3,
+	      "a timeOut of 3 s");
+	check(xtce_dyn_constraint_time_out(m, cmd, 1, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "a constraint with no timeOut");
+	check(ok(xtce_dyn_alarm_suspension_time(m, cmd, 0, &d), m,
+		 "the suspension's time")
+	      && d.fixed && d.fixed_seconds == 10,
+	      "alarms suspended for 10 s");
+	check(xtce_dyn_alarm_suspension_time(m, cmd, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_SUSPENSION, "past the last suspension");
+}
+
 /** Checks commanding.xtce's BlockMetaCommand Sat/Sub/Seq, which sends
  * Cmd, Ping by the name Sat/Sub's MetaCommandRef gives it, and Cmd again;
  * and that Ping is found by that name.
@@ -3427,6 +3568,7 @@ static void run_commanding(const char *dir)
 		check_interlock(m, cmd);
 		check_parameters_to_set(m, cmd);
 		check_suspensions(m, cmd);
+		check_durations(m, cmd);
 		check_blocks(m, cmd);
 	}
 	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,
@@ -3612,6 +3754,7 @@ int main(int argc, char **argv)
 	run_given(argv[1]);
 	run_raw_u128();
 	run_raw_input_refused();
+	run_derived_names(argv[1]);
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);
