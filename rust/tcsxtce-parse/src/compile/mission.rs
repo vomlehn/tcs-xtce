@@ -29,7 +29,7 @@ use crate::model::{
 use crate::model::{CalCase, Calibrator, Dfa, Key, Member};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{OutForm, PathStep, Records};
-use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
+use crate::names::{camel, snake, upper, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
 
 /// Why `included-assignment:reject` rejects a value an argument
@@ -1189,6 +1189,8 @@ impl<'a> Compiler<'a> {
             .collect();
         let mut used: Vec<Arc<VType>> = Vec::new();
         let mut aggregates: Vec<Arc<VType>> = Vec::new();
+        // The integer and float types with a ToString's NumberFormat.
+        let mut formats: Vec<Arc<VType>> = Vec::new();
         let mut copies: Vec<Arc<VType>> = Vec::new();
         // The automata of the strings' restrictionPatterns, each once.
         let mut patterns: Vec<Arc<Dfa>> = Vec::new();
@@ -1221,6 +1223,9 @@ impl<'a> Compiler<'a> {
                         if !patterns.iter().any(|q| Arc::ptr_eq(q, p)) {
                             patterns.push(p.clone());
                         }
+                    }
+                    if vt.format.is_some() {
+                        add_type(&mut formats, &vt);
                     }
                     if vt.kind == "enum" {
                         add_type(&mut used, &vt);
@@ -1262,6 +1267,12 @@ impl<'a> Compiler<'a> {
             let a = camel(&vt.name);
             let b = a.clone() + "Item";
             let id = names.take(&[&a, &b, &camel(&vt.key)]);
+            vt.ident.set(id).expect("a type is named once");
+        }
+        for vt in &formats {
+            let a = upper(&vt.name) + "_FORMAT";
+            let b = upper(&vt.key) + "_FORMAT";
+            let id = names.take(&[&a, &b]);
             vt.ident.set(id).expect("a type is named once");
         }
         for vt in &copies {
@@ -1335,6 +1346,7 @@ impl<'a> Compiler<'a> {
             source: String::new(),
             types: used,
             aggregates,
+            formats,
             nodes: concrete,
             kinds,
             roots: tree_roots,

@@ -28,17 +28,18 @@ use super::common::{
     self, alarms_return, alarms_summary, algorithms_summary, bound_call,
     bound_check, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
-    field_comment, field_range, fixed_array, flt, header_lines, hook_doc,
-    ident, inputs, int_role, invertible, items_hooks, late_requires, le,
-    lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, member_sources,
-    monitor_summary, notes, num_str, outward, patched_at, pattern_name,
-    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, stream_doc, stream_fn, stream_inputs, string_spec,
-    terms_hooks, unscaled_time, validity_inputs, validity_of, Doc, IntRole,
-    Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
-    Rounding, MONITOR_PARAMS,
+    field_comment, field_range, fixed_array, flt, format_fields, header_lines,
+    hook_doc, ident, inputs, int_role, invertible, items_hooks, late_requires,
+    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    member_sources, monitor_summary, notes, num_str, outward, patched_at,
+    pattern_name, pick_words, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, refuses_excluded, refuses_overflow, region,
+    region_skip, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
+    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
+    validity_inputs, validity_of, Doc, FormatValue, IntRole, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -2262,6 +2263,7 @@ impl<'m> PythonEmitter<'m> {
             .types
             .iter()
             .chain(&m.aggregates)
+            .chain(&m.formats)
             .map(|vt| ident(vt).to_string())
             .chain(["AlarmMonitor".to_string()])
             .chain(m.nodes.iter().map(|n| n.get(recs).ident.clone()))
@@ -2276,6 +2278,9 @@ impl<'m> PythonEmitter<'m> {
         }
         for vt in &m.aggregates {
             self.aggregate_type(vt);
+        }
+        for vt in &m.formats {
+            self.number_format(vt);
         }
         self.hooks();
         self.alarm_monitor();
@@ -2655,6 +2660,42 @@ impl<'m> PythonEmitter<'m> {
         if m.monitored.is_empty() {
             self.line("pass", 2);
         }
+    }
+
+    /// Writes the constant holding an integer or float type's
+    /// NumberFormat, whose `format` shows the type's values.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type, which has a format.
+    fn number_format(&mut self, vt: &VType) {
+        let Some(f) = &vt.format else { return };
+        self.blank();
+        self.blank();
+        self.line(
+            &format!(
+                "# How values of type ``{}`` are shown as text: its \
+                 ToString's",
+                vt.key
+            ),
+            0,
+        );
+        self.line("# NumberFormat.", 0);
+        self.line(&format!("{} = pk.NumberFormat(", ident(vt)), 0);
+        for (field, v) in format_fields(f) {
+            let v = match v {
+                FormatValue::Named { name, .. } => pstr(name),
+                FormatValue::Count(n) => n.to_string(),
+                FormatValue::Most(Some(n)) => n.to_string(),
+                FormatValue::Most(None) => "None".to_string(),
+                FormatValue::Text(t) => pstr(t),
+                FormatValue::Flag(true) => "True".to_string(),
+                FormatValue::Flag(false) => "False".to_string(),
+                FormatValue::Bits(n) => n.to_string(),
+            };
+            self.line(&format!("{field}={v},"), 1);
+        }
+        self.line(")", 0);
     }
 
     /// Writes the class of an enumeration, its labels and its describer.
