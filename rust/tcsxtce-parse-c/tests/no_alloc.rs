@@ -1215,3 +1215,77 @@ fn an_argument_that_isnt_usable_says_why_in_no_document() {
     assert!(text(&e).contains("no-such-issue"), "{}", text(&e));
     xtce_dyn_read_error_free(Some(e));
 }
+
+/// A document whose container `/Sat/P` holds `/Sat/X`, of type `/Sat/T`,
+/// an 8-bit raw value calibrated by 1x + 2 + 3x: two terms of exponent 1
+/// (contradictory 86).
+const TWO_LINEAR_TERMS: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <FloatParameterType name=\"T\"><IntegerDataEncoding sizeInBits=\"8\">\
+    <DefaultCalibrator><PolynomialCalibrator>\
+    <Term coefficient=\"1\" exponent=\"1\"/>\
+    <Term coefficient=\"2\" exponent=\"0\"/>\
+    <Term coefficient=\"3\" exponent=\"1\"/>\
+    </PolynomialCalibrator></DefaultCalibrator>\
+    </IntegerDataEncoding></FloatParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"X\" parameterTypeRef=\"T\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\"><EntryList>\
+    <ParameterRefEntry parameterRef=\"X\"/></EntryList>\
+    </SequenceContainer></ContainerSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn polynomial_terms_of_one_exponent_follow_the_reading() {
+    // Refused by default; float values held as integers round the
+    // inverse calibrator's raw value (undefined 14).
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(TWO_LINEAR_TERMS),
+    }];
+    let mut m = ManuallyDrop::new(None);
+    let mut e = ManuallyDrop::new(None);
+    let r = xtce_dyn_mission_read_resolved(
+        c_slice::Ref::from(&docs[..]),
+        Some(c"calibrated-rounding:half-up".into()),
+        (&mut m).into(),
+        Some((&mut e).into()),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_UNSUPPORTED);
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    let why = text(&e);
+    xtce_dyn_read_error_free(Some(e));
+    assert!(why.contains("both have exponent 1"), "{why}");
+    assert!(why.contains("polynomial-terms"), "{why}");
+    // Raw 2 is 2 + 4 * 2 when the coefficients add, 2 + 3 * 2 when the
+    // last stands.
+    for (reading, want) in [
+        (
+            c"polynomial-terms:exponent-sum,calibrated-rounding:half-up",
+            10.0,
+        ),
+        (
+            c"polynomial-terms:exponent-last,calibrated-rounding:half-up",
+            8.0,
+        ),
+    ] {
+        let mission = read_resolved(TWO_LINEAR_TERMS, reading);
+        let mi = &*mission;
+        let t = parameter_type(mi, c"/Sat/T");
+        let mut space = made(|o| xtce_dyn_value_space_new(mi, t, o));
+        let mut got = [datum(XTCE_DYN_KIND_INT, 0, &[])];
+        let mut used = 0;
+        let r = xtce_dyn_decode(
+            mi,
+            t,
+            &mut space,
+            c_slice::Ref::from(&[2u8][..]),
+            c_slice::Mut::from(&mut got[..]),
+            Some(&mut used),
+        );
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
+        assert_eq!((got[0].kind, got[0].f), (XTCE_DYN_KIND_FLOAT, want));
+    }
+}
