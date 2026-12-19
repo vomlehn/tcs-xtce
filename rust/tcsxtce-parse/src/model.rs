@@ -2375,7 +2375,7 @@ value_record!(EnumLabel, "EnumLabel", [label, ident, value, max_value]);
 
 /// How a value is shown as text: an XTCE NumberFormat, owned, each
 /// attribute with the schema's default where the document leaves it out,
-/// and the readings of what XTCE leaves open about it (incomplete 11).
+/// and the readings of what XTCE leaves open about it.
 /// [`NumberFormat::view`] gives it as the runtime shows values with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NumberFormat {
@@ -2405,9 +2405,29 @@ pub struct NumberFormat {
     pub rounding: crate::packet::FractionRounding,
     /// `--resolve-open number-format-negative`'s reading.
     pub negative: crate::packet::NegativeBase,
-    /// The size of the type's integer encoding, which a two's complement
-    /// is taken at; 0 where it has none.
+    /// `--resolve-open number-format-symbols`'s reading.
+    pub symbols: crate::packet::Symbols,
+    /// `--resolve-open number-format-exponent`'s reading.
+    pub exponent: crate::packet::ExponentForm,
+    /// `--resolve-open number-format-unbounded`'s reading.
+    pub unbounded: crate::packet::UnboundedFraction,
+    /// `--resolve-open number-format-zero`'s reading.
+    pub zero: crate::packet::ZeroSign,
+    /// `--resolve-open number-format-overflow`'s reading.
+    pub overflow: crate::packet::IntegerOverflow,
+    /// `--resolve-open number-format-no-integer`'s reading.
+    pub no_integer: crate::packet::NoInteger,
+    /// `--resolve-open number-format-twos-affixes`'s reading.
+    pub twos_affixes: crate::packet::TwosAffixes,
+    /// The size a two's complement is taken at: the type's integer
+    /// encoding's, or under `--resolve-open
+    /// number-format-twos-size:type-size` the type's own `sizeInBits`;
+    /// 0 where it has none.
     pub size_in_bits: u32,
+    /// The size of the float a value of the type is, whose shortest
+    /// digits `number-format-unbounded:shortest` shows: 32 for a single
+    /// precision value, 64 otherwise.
+    pub float_bits: u32,
 }
 
 impl NumberFormat {
@@ -2431,7 +2451,15 @@ impl NumberFormat {
             notation: self.notation,
             rounding: self.rounding,
             negative: self.negative,
+            symbols: self.symbols,
+            exponent: self.exponent,
+            unbounded: self.unbounded,
+            zero: self.zero,
+            overflow: self.overflow,
+            no_integer: self.no_integer,
+            twos_affixes: self.twos_affixes,
             size_in_bits: self.size_in_bits,
+            float_bits: self.float_bits,
         }
     }
 }
@@ -2528,7 +2556,7 @@ pub struct VType {
     /// dump: the mission's resolutions say so.
     pub single: bool,
     /// How an integer or float type's value is shown as text: its
-    /// ToString's NumberFormat, with the readings of incomplete 11; `None`
+    /// ToString's NumberFormat, with the readings in force; `None`
     /// for a type without one. Not in the dump: it changes no bit of a
     /// packet.
     pub format: Option<NumberFormat>,
