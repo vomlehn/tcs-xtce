@@ -22,8 +22,8 @@ use crate::model::{
 use std::sync::Arc;
 
 /// Lists the ErrorDetectCorrect items of a container's BinaryEncoding
-/// that name the parameter holding their value; [`refuse_unplaced_checks`]
-/// refuses the others.
+/// that name the parameter holding their value;
+/// [`Compiler::check_locations`] handles the others.
 ///
 /// # Arguments
 ///
@@ -53,49 +53,37 @@ pub fn edc_items(
         .collect()
 }
 
-/// Refuses an ErrorDetectCorrect item of a container's BinaryEncoding that
-/// names no parameter to hold its value. No XTCE document says where such
-/// a check's value is, so it can be neither made nor verified; tcs-xtce
-/// once ignored it without a word, and refuses it until a reading is
-/// chosen.
+/// Names each ErrorDetectCorrect item of a container's BinaryEncoding
+/// that names no parameter to hold its value, as messages name it.
 ///
 /// # Arguments
 ///
-/// * `be`     - The container's BinaryEncoding, or `None`.
-/// * `where_` - What the container is, for error messages.
+/// * `be` - The container's BinaryEncoding, or `None`.
 ///
-/// # Errors
+/// # Returns
 ///
-/// Unsupported, naming the first such item.
-pub fn refuse_unplaced_checks(be: Bin<'_>, where_: &str) -> Result<()> {
+/// Each such item's name, such as `16-bit CRC`, in document order.
+fn unplaced_checks(be: Bin<'_>) -> Vec<String> {
     let Some(edc) = be.and_then(|b| b.error_detect_correct.as_ref()) else {
-        return Ok(());
+        return Vec::new();
     };
     use x::ErrorDetectCorrectChoice as E;
-    let unplaced = edc.items.iter().find_map(|ch| match ch {
-        E::Checksum(c) if c.parameter_ref.is_none() => {
-            Some(format!("Checksum {}", c.name))
-        }
-        E::CRC(c) if c.parameter_ref.is_none() => {
-            Some(format!("{}-bit CRC", c.width))
-        }
-        E::XOR(c) if c.parameter_ref.is_none() => Some("XOR".to_string()),
-        E::Parity(c) if c.parameter_ref.is_none() => Some("Parity".to_string()),
-        _ => None,
-    });
-    match unplaced {
-        Some(what) => unsupported(format!(
-            "{where_}: the ErrorDetectCorrect of its BinaryEncoding has a \
-             {what} with no parameterRef, so nothing says which field \
-             holds the value it computes, and tcs-xtce can neither make \
-             nor check it; it doesn't support such a check, rather than \
-             skip it unnoticed (see Error detection in the manual): add a \
-             parameterRef naming the field that holds the value, or remove \
-             the {what} (XTCE 1.1 and 1.2 had no parameterRef, so a \
-             document converted from them needs one added)"
-        )),
-        None => Ok(()),
-    }
+    edc.items
+        .iter()
+        .filter_map(|ch| match ch {
+            E::Checksum(c) if c.parameter_ref.is_none() => {
+                Some(format!("Checksum {}", c.name))
+            }
+            E::CRC(c) if c.parameter_ref.is_none() => {
+                Some(format!("{}-bit CRC", c.width))
+            }
+            E::XOR(c) if c.parameter_ref.is_none() => Some("XOR".to_string()),
+            E::Parity(c) if c.parameter_ref.is_none() => {
+                Some("Parity".to_string())
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Refuses a check from outside a transformed container, on a field
@@ -153,6 +141,51 @@ fn hexnum(h: Option<&str>, mask: u64, where_: &str) -> Result<u64> {
 }
 
 impl<'a> Compiler<'a> {
+    /// Handles each ErrorDetectCorrect item of a container's
+    /// BinaryEncoding that names no parameter to hold its value, as
+    /// `--resolve-open check-location` says (undefined 104): no XTCE
+    /// document says where such a check's value is. Under `reject`, the
+    /// default, the container is refused; under `ignore`, the packet is
+    /// read and written without the check, with a warning that it is
+    /// neither computed nor verified.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`     - The container's BinaryEncoding, or `None`.
+    /// * `where_` - What the container is, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported under `reject`, naming the first such item.
+    pub fn check_locations(&mut self, be: Bin<'_>, where_: &str) -> Result<()> {
+        for what in unplaced_checks(be) {
+            let has = format!(
+                "the ErrorDetectCorrect of its BinaryEncoding has a {what} \
+                 with no parameterRef, so nothing says which field holds \
+                 the value it computes (undefined 104)"
+            );
+            if self.resolve.is("check-location", "reject") {
+                return crate::resolve::rejected(
+                    "check-location",
+                    where_,
+                    &format!(
+                        "{has}; to have it made and checked, add a \
+                         parameterRef naming the field that holds the \
+                         value (XTCE 1.1 and 1.2 had no parameterRef, so a \
+                         document converted from them needs one added)"
+                    ),
+                );
+            }
+            self.warn(format!(
+                "{where_}: {has}; under \x02--resolve-open \
+                 check-location:ignore the packet is read and written \
+                 without it, and the {what} is neither computed nor \
+                 verified"
+            ));
+        }
+        Ok(())
+    }
+
     /// Compiles one ErrorDetectCorrect algorithm, and marks its field as a
     /// checksum.
     ///
