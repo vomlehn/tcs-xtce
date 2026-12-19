@@ -39,8 +39,10 @@ from ._native import (
     segment_writer, size_source, sized, span_bits, spline, spline_inverse,
     spline_orders, string_from_bytes, to_signed, write_binary,
     write_binary_bits, write_rest, write_string)
+from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
+from ._native import SyncStatus
 from ._native import f_double as describe_float
 from ._native import packet_messages as _packet_messages
 from . import _native
@@ -98,7 +100,7 @@ def undefined_output(make):
         return e
 
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
-           "Packet", "PacketError", "PacketKind"]
+           "Packet", "PacketError", "PacketKind", "ScanError", "SyncStatus"]
 
 # The names imported from tcsxtce._native above are the rest of the module's
 # API: what generated code calls.
@@ -112,14 +114,15 @@ class PacketError(ValueError):
     ``InvalidString``, ``TooLong``, ``Calibration``, ``NotInvertible``,
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
-    ``Ambiguous``, ``BadOverlay``, ``Excluded`` or ``Undefined``.  The
-    messages are the Rust runtime's, with ``{0}`` and ``{1}`` for the names
-    in ``what``.
+    ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
+    ``Undecodable`` or ``Undefined``.  The messages are the Rust runtime's,
+    with ``{0}`` and ``{1}`` for the names in ``what``.
 
     Attributes:
         kind: The error's name.
         what: The names its message holds: a field, a container and a
-              criterion, a field and why it is left out, or a field and
+              criterion, a field and why it is left out, a container and
+              the include condition that can't be tested, or a field and
               the undefined operation that gives it.
     """
 
@@ -188,9 +191,29 @@ class Packet:
         """The packet as every runtime describes it."""
         return self.describe()
 
+    @classmethod
+    def parse(cls, text: str):
+        """Reads a packet back from the text :meth:`describe` writes.
+
+        The raw values a decoded packet keeps, which describe leaves out,
+        are None.
+
+        Args:
+            text: The text: all of it, exactly as describe writes it.
+
+        Returns:
+            The packet.
+
+        Raises:
+            ScanError: Where the text is not exactly what describe writes,
+                saying what was expected, where, and what was found.
+        """
+        return parse(cls, text)
+
 
 class PacketKind:
-    """Base of generated dispatch classes; ``decode`` returns a member."""
+    """Base of generated dispatch classes; ``decode`` and ``parse`` return
+    a member."""
 
     NAME = ""
     MAX_BYTES = 0
@@ -201,6 +224,81 @@ class PacketKind:
         """Decode a packet that starts at the first byte of ``data`` as the
         member whose criteria match."""
         return cls.decode_prefix(data)[0]
+
+    @classmethod
+    def parse(cls, text: str):
+        """Reads a packet back from the text its member's describe writes.
+
+        Args:
+            text: The text: all of it, exactly as describe writes it.
+
+        Returns:
+            The packet, an instance of the member its name names.
+
+        Raises:
+            ScanError: Where the text is not exactly what describe writes,
+                saying what was expected, where, and what was found.
+        """
+        return parse(cls, text)
+
+    @classmethod
+    def _scan(cls, s: Scanner):
+        """Reads a packet of one of the members, which the name before
+        its ``{`` names, from the scanner.
+
+        Args:
+            s: The scanner, at the packet's name.
+
+        Returns:
+            The packet.
+
+        Raises:
+            ScanError: Where the text is not exactly what describe writes.
+        """
+        names = [m.__name__ for m in cls.MEMBERS]
+        return cls.MEMBERS[s.packet(cls.__name__, names)]._scan(s)
+
+
+def parse(cls, text: str):
+    """Reads a value of a generated class back from the whole text its
+    describe writes.
+
+    Args:
+        cls:  The class: a packet, a kind or an aggregate.
+        text: The text.
+
+    Returns:
+        The value.
+
+    Raises:
+        ScanError: Where the text is not exactly what describe writes.
+    """
+    s = Scanner(text)
+    v = cls._scan(s)
+    s.finish()
+    return v
+
+
+def scan_list(s: Scanner, field: str, elem) -> list:
+    """Reads an array as describe writes it: ``[``, each element
+    separated by ``, ``, then ``]``.
+
+    Args:
+        s:     The scanner, at the ``[``.
+        field: The field, for the error.
+        elem:  Reads one element from the scanner.
+
+    Returns:
+        The elements.
+
+    Raises:
+        ScanError: Where the text is not exactly what describe writes.
+    """
+    s.lit("[", field)
+    out: list = []
+    while s.next(len(out), field):
+        out.append(elem())
+    return out
 
 
 class Codec:
@@ -488,6 +586,17 @@ class FrameSync:
             The frames, each as bytes (its bits padded with zeros).
         """
         return self._sync.push(data, self.invert)
+
+    def status(self) -> SyncStatus:
+        """Gives where the synchronizer stands.
+
+        Returns:
+            Its state (``"Search"``, ``"Verify"``, ``"Lock"`` or
+            ``"Check"``), how far Verify or Check has got, whether AutoInvert
+            has inverted the stream, and how many times it has entered each
+            state (Search, Verify, Lock and Check, in that order).
+        """
+        return self._sync.status()
 
 
 class FlagSync:

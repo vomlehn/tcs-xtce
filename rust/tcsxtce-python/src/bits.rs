@@ -12,6 +12,13 @@ use crate::buffer::{buffer_of, Buffer};
 use crate::numbers::{int_from_le, low_bits, low_u128, low_u64};
 use crate::{bytes_of, raise, Kept, OrRaise, F};
 
+/// What `BitReader.save` gives and `restore` takes: the packet's length in
+/// bytes, the position, the furthest bit read, whether strings and binary
+/// data are least significant bit first, whether unused bits are checked,
+/// the bits a read past the end wanted, where the reads since the last
+/// move began, and the gaps waiting to be checked as flat pairs.
+type Saved = (usize, usize, usize, bool, bool, usize, usize, Vec<usize>);
+
 /// The order in which a field's groups of 8 bits combine, as generated
 /// code gives it: `"be"`, `"le"` or each byte's significance.
 pub(crate) enum Order {
@@ -283,11 +290,23 @@ impl Reader {
     ///
     /// The packet's length in bytes, the position, the furthest bit read,
     /// whether strings and binary data are least significant bit first,
-    /// whether unused bits are checked, and the bits a read that ran past
-    /// the end wanted.
-    fn save(&self) -> (usize, usize, usize, bool, bool, usize) {
+    /// whether unused bits are checked, the bits a read that ran past
+    /// the end wanted, where the reads since the last move began, and the
+    /// gaps waiting to be checked, as pairs of their first bit and the bit
+    /// after their last.
+    fn save(&self) -> Saved {
         let st = self.st;
-        (self.len, st.pos, st.end, st.lsb, st.check_unused, st.wanted)
+        let gaps = st.gaps[..2 * st.ngaps.min(pk::MAX_GAPS)].to_vec();
+        (
+            self.len,
+            st.pos,
+            st.end,
+            st.lsb,
+            st.check_unused,
+            st.wanted,
+            st.mark,
+            gaps,
+        )
     }
 
     /// Goes back to where [`Reader::save`] said the reader was.
@@ -298,12 +317,20 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// `ValueError` if the length is more than the packet's bytes.
-    fn restore(
-        &mut self,
-        saved: (usize, usize, usize, bool, bool, usize),
-    ) -> PyResult<()> {
-        let (len, pos, end, lsb, check_unused, wanted) = saved;
+    /// `ValueError` if the length is more than the packet's bytes, or the
+    /// gaps aren't pairs of at most `MAX_GAPS`.
+    fn restore(&mut self, saved: Saved) -> PyResult<()> {
+        let (len, pos, end, lsb, check_unused, wanted, mark, kept) = saved;
+        if kept.len() % 2 != 0 || kept.len() > 2 * pk::MAX_GAPS {
+            return Err(PyValueError::new_err(format!(
+                "BitReader.restore: {} gap bounds, where pairs of at most {} \
+                 are kept: give what save() gave",
+                kept.len(),
+                pk::MAX_GAPS
+            )));
+        }
+        let mut gaps = [0; 2 * pk::MAX_GAPS];
+        gaps[..kept.len()].copy_from_slice(&kept);
         if len > self.data.len() {
             return Err(PyValueError::new_err(format!(
                 "BitReader.restore: a length of {len} bytes, which is more \
@@ -318,6 +345,9 @@ impl Reader {
             lsb,
             check_unused,
             wanted,
+            mark,
+            gaps,
+            ngaps: kept.len() / 2,
         };
         Ok(())
     }
@@ -336,6 +366,8 @@ impl Reader {
     #[setter]
     fn set_pos(&mut self, pos: usize) {
         self.st.pos = pos;
+        // A move, not a read: what follows is read from here.
+        self.st.mark = pos;
     }
 
     /// The furthest bit read.

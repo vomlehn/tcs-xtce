@@ -558,7 +558,11 @@ fn json(
             Ok(())
         }
         (Encoding::Array(a), Lit::Array(items)) => {
-            json_array(a, items, vx, out)
+            // A run-time message names settings in the library's terms,
+            // whichever front end reads it.
+            json_array(a, items, vx, out).map_err(|m| {
+                crate::setting::render(&m, crate::setting::Spelling::Library)
+            })
         }
         (_, Lit::Int(x)) if vt.kind == "enum" => {
             // Its label, as a string, where one is exactly its value;
@@ -645,7 +649,7 @@ fn json_array(
         return Err(format!(
             "it is an array of {} dimensions, which XTCE doesn't say whether \
              to write as arrays inside arrays or as one array of every \
-             element (ambiguous 18); --resolve-open json-dimensions:nested \
+             element (ambiguous 18); \x02--resolve-open json-dimensions:nested \
              writes arrays inside arrays",
             shape.len()
         ));

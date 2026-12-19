@@ -8,6 +8,7 @@
 //! model: what a thing is made of, and what it does.
 
 use crate::model::{Error, Location};
+use crate::setting::{Setting, Spelling};
 use crate::xml::{decode, Event, Reader};
 
 /// Whether this build evaluates behaviour: whether it was built with the
@@ -161,7 +162,7 @@ impl Allowed {
                 };
                 Err(Error::Invalid(
                     format!(
-                        "--allow-behaviour: {found} is not a kind of \
+                        "\x02--allow-behaviour: {found} is not a kind of \
                          behaviour; give a comma-separated list of {}, or \
                          all",
                         names.join(", ")
@@ -215,19 +216,61 @@ impl Found {
         ELEMENTS[self.element].1
     }
 
+    /// Gives the setting that relaxes the refusal of the element by a
+    /// build without the `behaviour` feature: its kind, allowed.
+    ///
+    /// # Returns
+    ///
+    /// The setting, `Options::allow_behaviour` with the element's kind.
+    pub fn relaxed_by(self) -> Setting<'static> {
+        Setting::AllowBehaviour {
+            kind: Some(self.kind()),
+        }
+    }
+
     /// Says why a build without the `behaviour` feature refuses the
-    /// element, and how to read the document anyway.
+    /// element, and how to read the document anyway, naming the setting
+    /// that relaxes it in this crate's terms
+    /// ([`Options::allow_behaviour`](crate::dynxtce::Options)).
     ///
     /// # Returns
     ///
     /// What the refusal says, without where.
     pub fn refusal(self) -> String {
+        self.refusal_as(Spelling::Library)
+    }
+
+    /// Says why a build without the `behaviour` feature refuses the
+    /// element, as [`Found::refusal`] does, naming the setting that
+    /// relaxes it in a front end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::CommandLine`] for `--allow-behaviour`.
+    ///
+    /// # Returns
+    ///
+    /// What the refusal says, without where.
+    pub fn refusal_as(self, spelling: Spelling) -> String {
+        crate::setting::render(&self.marked_refusal(), spelling)
+    }
+
+    /// Says why a build without the `behaviour` feature refuses the
+    /// element, as [`Found::refusal`] does, with the setting that relaxes
+    /// it marked, as an [`Issue`](crate::model::Issue)'s message holds it
+    /// (see [`crate::setting`]).
+    ///
+    /// # Returns
+    ///
+    /// What the refusal says, without where.
+    pub fn marked_refusal(self) -> String {
         format!(
             "<{}> holds {}, which this build of tcs-xtce doesn't evaluate: \
              it was built without its behaviour feature, to read only how \
-             data is laid out. Give --allow-behaviour {} (or all) to read \
-             the document with them left unevaluated, or use a build with \
-             the behaviour feature",
+             data is laid out. Give \x01--allow-behaviour {} (or all) to \
+             read the document with them left unevaluated, or use a build \
+             with the behaviour feature",
             self.name(),
             self.kind().name(),
             self.kind().name()
@@ -318,7 +361,7 @@ where
     let issues: Vec<crate::model::Issue> = found
         .into_iter()
         .filter(|(f, _)| !allowed.allows(f.kind()))
-        .map(|(f, at)| crate::model::Issue::at(at, f.refusal()))
+        .map(|(f, at)| crate::model::Issue::at(at, f.marked_refusal()))
         .collect();
     (!issues.is_empty()).then(|| {
         Error::Unsupported(crate::model::Reason::list(

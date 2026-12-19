@@ -168,6 +168,25 @@ pub fn xtce_pk_text_str<'a>(
     t.with(|x| x.quoted(s.as_slice()));
 }
 
+/// Appends an enumeration's label as describe writes it: as it is, or in
+/// double quotes, escaped as `xtce_pk_text_str` escapes, where the label
+/// could be taken for something else (see
+/// `tcsxtce::scan::label_is_bare`).
+///
+/// # Arguments
+///
+/// * `t` - The text.
+/// * `s` - The label.
+#[ffi_export]
+pub fn xtce_pk_text_label<'a>(t: &'a mut xtce_pk_text<'a>, s: char_p::Ref<'_>) {
+    let b = s.to_bytes();
+    if tcsxtce::scan::label_is_bare(b) {
+        t.with(|x| x.put(b));
+    } else {
+        t.with(|x| x.quoted(b));
+    }
+}
+
 /// Appends bytes as "0x" followed by lower-case hex digits.
 ///
 /// # Arguments
