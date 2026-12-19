@@ -172,7 +172,9 @@ of any value:
 The enumeration holds any value its encoding does, so a value with no
 label, such as one a newer probe sends, decodes and encodes again
 unchanged; describing it gives the number (``mode=40``). A range label's
-constant is its first value (``ModeType::TEST`` is 16).
+constant is its first value (``ModeType::TEST`` is 16), and describing a
+value in the range gives the label and the value, so that the text says
+which (``mode=TEST(20)``).
 
 The packets are ``Status`` and ``SafeStatus``, and ``StatusKind`` holds
 either: decoding it reads a ``Status`` and returns a ``SafeStatus`` when
@@ -222,7 +224,7 @@ that they print the same thing:
    decode 024b04d2 -> Status{mode=SCIENCE, battery=75, target=1234, station=none} | alarms: mode=normal
    decode 03460007 -> Status{mode=DOWNLINK, battery=70, target=none, station=7} | alarms: mode=normal
    decode 000901 -> SafeStatus{battery=9, target=none, station=none, reason=LOW_POWER} | alarms: mode=warning
-   decode 1463 -> Status{mode=TEST, battery=99, target=none, station=none} | alarms: mode=watch
+   decode 1463 -> Status{mode=TEST(20), battery=99, target=none, station=none} | alarms: mode=watch
    decode 2850 -> Status{mode=40, battery=80, target=none, station=none} | alarms: mode=normal
    encode Status{mode=SCIENCE, battery=50, target=none, station=none} -> error:Missing (Target has no value, but its include condition requires one)
    enum-labels: Rust, C, C++ and Python output identical

@@ -341,18 +341,33 @@ impl LeapTable {
         self.used.load(Ordering::Relaxed) && i128::from(today) >= end
     }
 
-    /// Gives the warning for a table that was used after it expired.
+    /// Gives the warning for a table that was used after it expired,
+    /// naming the setting that gives a newer one in this crate's terms.
     ///
     /// # Returns
     ///
     /// The message.
     pub fn expiry_warning(&self) -> String {
+        crate::setting::render(
+            &self.marked_expiry_warning(),
+            crate::setting::Spelling::Library,
+        )
+    }
+
+    /// Gives the warning for a table that was used after it expired, as
+    /// [`LeapTable::expiry_warning`] does, with the setting marked, as a
+    /// warning of a compiled mission holds it.
+    ///
+    /// # Returns
+    ///
+    /// The message.
+    pub(crate) fn marked_expiry_warning(&self) -> String {
         let (y, m, d) = self.expires();
         format!(
             "the leap-second table expired on {y:04}-{m:02}-{d:02}, so a \
              leap second announced since may be missing from the times \
              converted with it; give a newer leap-seconds.list, from the \
-             IERS, NIST or IANA, with --leap-seconds"
+             IERS, NIST or IANA, with \x01--leap-seconds"
         )
     }
 }

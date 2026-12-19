@@ -286,8 +286,8 @@ class DynamicTest(unittest.TestCase):
         sub = m.space_system(m.top, "Sat/Sub")
         with self.assertRaisesRegex(LookupError,
                                     "it names /Sat/X in an enclosing "
-                                    "SpaceSystem.*--resolve-open "
-                                    "name-scope:reject rejects it"):
+                                    "SpaceSystem.*resolve_open="
+                                    r'\["name-scope:reject"\] rejects it'):
             m.parameter(sub, "X")
         m = Mission([doc], resolve_open=["name-scope:local"])
         sub = m.space_system(m.top, "Sat/Sub")
@@ -378,6 +378,44 @@ class DynamicTest(unittest.TestCase):
                                     r"holds: .* holds 0 to 255"):
             store.set(y, 300)
 
+    def test_a_times_raw_value_is_its_count(self):
+        # At is scaled by 0.5 and offset by 10, For is plain seconds: each
+        # one's raw value is the count the packet held, not its seconds.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<AbsoluteTimeParameterType name="Stamp">'
+               b'<Encoding scale="0.5" offset="10">'
+               b'<IntegerDataEncoding sizeInBits="16"/></Encoding>'
+               b"<ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>"
+               b"</AbsoluteTimeParameterType>"
+               b'<RelativeTimeParameterType name="Span"><Encoding>'
+               b'<IntegerDataEncoding sizeInBits="16"/></Encoding>'
+               b"</RelativeTimeParameterType></ParameterTypeSet>"
+               b'<ParameterSet><Parameter name="At" parameterTypeRef="Stamp"/>'
+               b'<Parameter name="For" parameterTypeRef="Span"/>'
+               b'</ParameterSet><ContainerSet><SequenceContainer name="P">'
+               b'<EntryList><ParameterRefEntry parameterRef="At"/>'
+               b'<ParameterRefEntry parameterRef="For"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["all:tcsxtce-0"])
+        node = m.container(m.top, "/Sat/P")
+        at = m.parameter(m.top, "/Sat/At")
+        for_ = m.parameter(m.top, "/Sat/For")
+        packet = bytes([0, 4, 0, 7])
+        scratch, store = m.scratch(), m.store()
+        m.unpack(node, packet, scratch)
+        store.commit(scratch)
+        for slot, count, seconds in ((at, 4, 12.0), (for_, 7, 7.0)):
+            raw = store.get_raw(slot)
+            self.assertIsInstance(raw, int)
+            self.assertEqual(raw, count)
+            self.assertEqual(store.get(slot), seconds)
+        store = m.store()
+        store.set_raw(at, 4)
+        store.set_raw(for_, 7)
+        self.assertEqual(m.pack(node, store), packet)
+
     def test_an_issue_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'
@@ -448,6 +486,28 @@ class DynamicTest(unittest.TestCase):
         self.assertNotIn("sat.xtce", first.message)
         self.assertTrue(str(second).startswith("sat.xtce: 6:3: "))
         self.assertIn("\n  sat.xtce: 6:3: ", str(e))
+
+    def test_a_refusal_names_the_setting_as_missions_argument(self):
+        # A document in no namespace is refused unless Yamcs's reading is
+        # copied: the message names Mission's argument, not the tcs-xtce
+        # program's option, and gives the setting as a value too.
+        doc = b'<SpaceSystem name="S"><TelemetryMetaData/></SpaceSystem>'
+        with self.assertRaises(ValueError) as caught:
+            Mission([doc])
+        e = caught.exception
+        want = 'match_implementation=["element-namespace:yamcs"]'
+        self.assertIn(want, str(e))
+        self.assertIn(want, e.issues[0].message)
+        self.assertNotIn("--match-implementation", str(e))
+        self.assertIn(("relaxes", "match_implementation",
+                       "element-namespace:yamcs"), e.issues[0].settings)
+        Mission([doc], match_implementation=["element-namespace:yamcs"])
+
+    def test_a_bad_reading_names_missions_argument(self):
+        with self.assertRaises(ValueError) as caught:
+            Mission([self.TWO_ISSUES], resolve_open=["no-such-issue:x"])
+        self.assertTrue(str(caught.exception).startswith("resolve_open: "),
+                        str(caught.exception))
 
     def test_a_read_error_says_where_it_is_as_attributes(self):
         with self.assertRaises(ValueError) as caught:
@@ -531,12 +591,13 @@ class DynamicTest(unittest.TestCase):
             extra = dict(p.split(": ", 1) for p in parts[2:])
             alarms = m.alarms(scratch)
             monitor = m.monitor_alarms(scratch, mon, float(t - 1))
-            # The codec names alarms by XTCE names, the generated code by
-            # its own identifiers, and Python can't reach the model that
-            # maps one to the other: here the levels, in order, are
-            # compared. The names are compared in full by the Rust vectors
-            # test and by the generated code's packet tools in each
-            # language (make packet-check).
+            # The codec names alarms, validity and algorithm outputs by
+            # XTCE names, the generated code by its own identifiers, and
+            # Python can't reach the model that maps one to the other: here
+            # the levels, validities and values, in order, are compared.
+            # The names are compared in full by the Rust vectors test and
+            # by the generated code's packet tools in each language (make
+            # packet-check).
             got = [lv or "none" for _, lv in alarms]
             if alarms:
                 want_a = levels(extra.get("alarms", ""))
@@ -546,14 +607,14 @@ class DynamicTest(unittest.TestCase):
                                  levels(extra.get("monitor", "")) or want_a, v)
             validity = m.validity(scratch)
             names = {True: "valid", False: "invalid", None: "none"}
-            vtext = ", ".join(f"{n}={names[x]}" for n, x in validity)
-            self.assertEqual(vtext, extra.get("validity", ""), v)
+            want_v = extra.get("validity", "").strip()
+            want_v = [x.split("=")[1] for x in want_v.split(", ") if x]
+            self.assertEqual([names[x] for _, x in validity], want_v, v)
             derived = m.derived(scratch)
             if derived:
-                want_d = dict(x.split("=")
-                              for x in extra["derived"].split(", "))
-                for n, x in derived:
-                    w = want_d[n]
+                want_d = [x.split("=")[1] for x in extra["derived"].split(", ")]
+                self.assertEqual(len(derived), len(want_d), v)
+                for (_, x), w in zip(derived, want_d):
                     if w == "none":
                         self.assertIsNone(x, v)
                     else:
@@ -651,6 +712,52 @@ class DynamicTest(unittest.TestCase):
                 PacketError, "^/Demo/Pairs#Pair\\[2\\].PairB has no value"):
             m.pack(node, store)
 
+    # Command Go includes the command container Pair twice, by a
+    # ContainerRefEntry with a Count of 2; Pair holds A, starting at 5,
+    # and B, whose type starts it at 6.
+    REPEATED_PAIR = (
+        b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+        b' name="Sat"><CommandMetaData><ParameterTypeSet>'
+        b'<IntegerParameterType name="U8" signed="false">'
+        b'<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>'
+        b'<IntegerParameterType name="S6" signed="false" initialValue="6">'
+        b'<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>'
+        b"</ParameterTypeSet><ParameterSet>"
+        b'<Parameter name="A" parameterTypeRef="U8" initialValue="5"/>'
+        b'<Parameter name="B" parameterTypeRef="S6"/></ParameterSet>'
+        b'<MetaCommandSet><MetaCommand name="Go"><CommandContainer'
+        b' name="GoC"><EntryList><ContainerRefEntry containerRef="Pair">'
+        b"<RepeatEntry><Count><FixedValue>2</FixedValue></Count>"
+        b"</RepeatEntry></ContainerRefEntry></EntryList></CommandContainer>"
+        b"</MetaCommand></MetaCommandSet><CommandContainerSet>"
+        b'<CommandContainer name="Pair"><EntryList>'
+        b'<ParameterRefEntry parameterRef="A"/>'
+        b'<ParameterRefEntry parameterRef="B"/></EntryList>'
+        b"</CommandContainer></CommandContainerSet></CommandMetaData>"
+        b"</SpaceSystem>")
+
+    def test_a_repeated_container_with_initial_values_is_refused(self):
+        # XTCE doesn't say what the copies start with (undefined 64); they
+        # used to start empty, and packing Go failed.
+        with self.assertRaisesRegex(
+                ValueError,
+                "ContainerRefEntry to container /Sat/Pair, each copy of "
+                r"which holds values .*\(/Sat/A, /Sat/B\).*"
+                r'resolve_open=\["repeat-initial:reject"\] rejects it'):
+            Mission([self.REPEATED_PAIR],
+                    resolve_open=["repeat-count:count-all"])
+
+    def test_each_copy_starts_with_its_initial_values(self):
+        m = Mission([self.REPEATED_PAIR],
+                    resolve_open=["repeat-count:count-all",
+                                  "repeat-initial:each"])
+        go = m.meta_command(m.top, "/Sat/Go")
+        store = m.store()
+        self.assertEqual(m.pack(go, store).hex(), "05060506")
+        # A value the program sets replaces its copy's.
+        store.set(m.entry(go, "Pair[1].A"), 9)
+        self.assertEqual(m.pack(go, store).hex(), "05060906")
+
     def test_a_copy_that_breaks_its_criteria_is_named(self):
         m = self.m
         root = m.meta_command(m.top, "/Demo/CCSDSCommand")
@@ -682,7 +789,7 @@ class DynamicTest(unittest.TestCase):
         m = self.m
         root = m.container(m.top, "/Demo/CCSDSPacket")
         samples = bytes.fromhex(
-            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+            "08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a")
         scratch, store = m.scratch(), m.store()
         node = m.unpack(root, samples, scratch)
         store.commit(scratch)
@@ -841,18 +948,18 @@ class DynamicTest(unittest.TestCase):
         scratch = m.scratch()
         m.unpack(p, bytes([101]), scratch)
         got = dict(m.derived(scratch))
-        self.assertEqual(got["ao_small"], 48)
-        self.assertIs(type(got["ao_small"]), int)
-        self.assertIsInstance(got["ao_ranged"], PacketError)
-        self.assertRegex(str(got["ao_ranged"]),
-                         r"^algorithm output ao_ranged: .*\(OutOfRange\)$")
-        self.assertIsInstance(got["ao_mode"], PacketError)
-        self.assertRegex(str(got["ao_mode"]), r"\(InvalidValue\)$")
-        self.assertIs(got["ao_flag"], True)
-        self.assertEqual(got["ao_half"], 50.5)
+        self.assertEqual(got["AoSmall"], 48)
+        self.assertIs(type(got["AoSmall"]), int)
+        self.assertIsInstance(got["AoRanged"], PacketError)
+        self.assertRegex(str(got["AoRanged"]),
+                         r"^algorithm output AoRanged: .*\(OutOfRange\)$")
+        self.assertIsInstance(got["AoMode"], PacketError)
+        self.assertRegex(str(got["AoMode"]), r"\(InvalidValue\)$")
+        self.assertIs(got["AoFlag"], True)
+        self.assertEqual(got["AoHalf"], 50.5)
         m.unpack(p, bytes([5]), scratch)
         got = dict(m.derived(scratch))
-        self.assertEqual((got["ao_small"], got["ao_mode"]), (-1, "ON"))
+        self.assertEqual((got["AoSmall"], got["AoMode"]), (-1, "ON"))
         with self.assertRaisesRegex(Exception, "algorithm-output:reject"):
             Mission([doc], resolve_open=["valid-range:runtime-error"])
 
@@ -871,8 +978,21 @@ class DynamicTest(unittest.TestCase):
             scratch = m.scratch()
             m.unpack(p, bytes([101]), scratch)
             got = dict(m.derived(scratch))
-            self.assertEqual((got["ao_small"], got["ao_ranged"]), want,
-                             rounding)
+            self.assertEqual((got["AoSmall"], got["AoRanged"]), want, rounding)
+
+    def test_outputs_and_validity_take_their_xtce_names(self):
+        # Reported by the names the document gives, not the identifiers
+        # generated code gives them: w, r, value and len are reserved
+        # there, and seqCount, upTime and W aren't in snake case.
+        doc = (MISSION / "derived-names.xtce").read_bytes()
+        m = Mission([doc])
+        p = m.container(m.top, "/Sat/P")
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 7, 9]), scratch)
+        self.assertEqual(m.derived(scratch),
+                         [("w", 2.0), ("r", 3.0), ("seqCount", 4.0),
+                          ("value", 5.0), ("W", 6.0)])
+        self.assertEqual(m.validity(scratch), [("len", True), ("upTime", True)])
 
     def test_value_space_is_reused(self):
         m = self.m
@@ -1092,6 +1212,40 @@ class GivenInputsTest(unittest.TestCase):
             frames = stream.push(bytes.fromhex(lines[name]))
             self.assertEqual(" ".join(f.hex() for f in frames), expected[name])
 
+    def test_a_streams_sync_status_follows_its_state_machine(self):
+        # As streams.txt's comments say: Downlink is locked by B's sync,
+        # in Check where F's is missing, and locked again by G's.
+        m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                    resolve_open=DEMO_READINGS)
+        set_algorithms(m, [])
+        downlink = [bytes.fromhex(line.split("#")[0].split()[1])
+                    for line in (MISSION
+                                 / "streams.txt").read_text().splitlines()
+                    if line.startswith("downlink ")]
+        dl = m.stream("/Demo/Downlink")
+        start = dl.status()
+        self.assertEqual((start.state, start.entered), ("Search", (0, 0, 0, 0)))
+        states = []
+        for data in downlink:
+            dl.push(data)
+            states.append(dl.status().state)
+        self.assertEqual(states, ["Lock"] * 4 + ["Check"] + ["Lock"] * 2)
+        end = dl.status()
+        self.assertEqual((end.good, end.inverted, end.entered),
+                         (0, False, (0, 1, 2, 1)))
+        self.assertIn("state='Lock'", repr(end))
+        self.assertIsNone(dl.status(1))
+        # A CustomStream has no sync states; Unveiled locks once Turn
+        # inverts its bits.
+        self.assertIsNone(m.stream("/Demo/Veiled").status())
+        unveiled = m.stream("/Demo/Unveiled")
+        line = next(
+            line for line in (MISSION / "streams.txt").read_text().splitlines()
+            if line.startswith("unveiled "))
+        unveiled.push(bytes.fromhex(line.split()[1]))
+        status = unveiled.status(depth=0)
+        self.assertEqual((status.state, status.inverted), ("Lock", True))
+
     def test_a_raw_value_of_2_127_or_more_is_given_whole(self):
         # U, a float halved from a 128-bit unsigned encoding, has the raw
         # value 2^127 + 5; Peek is given its engineering value, 2^126 as a
@@ -1272,6 +1426,20 @@ def value(v: str) -> dict:
     return {"kind": "value", "value": v}
 
 
+def seconds(n: int) -> dict:
+    """Builds a duration of whole seconds, as the codec gives one.
+
+    Args:
+        n: The seconds.
+
+    Returns:
+        The duration's dict.
+    """
+    return {"negative": False, "years": 0, "months": 0, "days": 0, "hours": 0,
+            "minutes": 0, "seconds": n, "nanoseconds": 0,
+            "fixed_nanoseconds": n * 10**9}
+
+
 class CommandingTest(unittest.TestCase):
     """A meta-command's verifiers, significances, transmission constraints,
     Interlock, parameters to set and alarm suspensions, as data, from
@@ -1293,11 +1461,17 @@ class CommandingTest(unittest.TestCase):
                          {"kind": "container", "name": "/Sat/Ack"})
         self.assertEqual(v[0]["window"],
                          {"kind": "times", "start": "PT1S", "stop": "PT5S",
-                          "relative_to": "timeLastVerifierPassed"})
+                          "relative_to": "timeLastVerifierPassed",
+                          "start_duration": seconds(1),
+                          "stop_duration": seconds(5)})
         self.assertEqual(v[1]["condition"],
                          {"kind": "change", "parameter": param("F"),
                           "delta": 2.5})
         self.assertEqual(v[1]["window"]["start"], None)
+        self.assertEqual(v[1]["window"]["start_duration"], None)
+        self.assertEqual(v[1]["window"]["stop_duration"],
+                         dict(seconds(0), minutes=1,
+                              fixed_nanoseconds=60 * 10**9))
         self.assertEqual(v[1]["percent"],
                          {"kind": "parameter", "parameter": param("T"),
                           "slope": 0.5, "intercept": 0.0})
@@ -1368,10 +1542,11 @@ class CommandingTest(unittest.TestCase):
                   "conditions": [compare(param("Mode"), "==", value("On")),
                                  compare(param("T"), "<", value("2"))]},
               "arguments": [("Op", "7")], "time_out": "PT3S",
-              "suspendable": True},
+              "suspendable": True, "time_out_duration": seconds(3)},
              {"by": "/Sat/Base",
               "condition": compare(param("On"), "==", value("true")),
-              "arguments": [], "time_out": None, "suspendable": False}])
+              "arguments": [], "time_out": None, "suspendable": False,
+              "time_out_duration": None}])
 
     def test_the_interlock(self):
         self.assertEqual(self.m.interlock(self.cmd),
@@ -1399,11 +1574,12 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(len(s), 2)
 
     def test_alarm_suspensions(self):
-        self.assertEqual(self.m.alarm_suspensions(self.cmd),
-                         [{"by": "/Sat/Sub/Cmd", "parameter": param("T"),
-                           "time": "PT10S", "trigger_on": "complete"},
-                          {"by": "/Sat/Sub/Cmd", "parameter": param("F"),
-                           "time": "PT1S", "trigger_on": "release"}])
+        self.assertEqual(
+            self.m.alarm_suspensions(self.cmd),
+            [{"by": "/Sat/Sub/Cmd", "parameter": param("T"), "time": "PT10S",
+              "trigger_on": "complete", "time_duration": seconds(10)},
+             {"by": "/Sat/Sub/Cmd", "parameter": param("F"), "time": "PT1S",
+              "trigger_on": "release", "time_duration": seconds(1)}])
 
     def test_a_meta_command_by_the_name_a_reference_gives(self):
         self.assertEqual(self.m.meta_command(self.m.top, "/Sat/Sub/Ping"),

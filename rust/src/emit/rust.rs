@@ -27,23 +27,23 @@ use super::codec_plan::{
     WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
-    bytes_inputs, check_fields, check_fixed, check_unused, checks_hooks,
-    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
-    field_range, fixed_array, flt, has_inputs, header_lines, hex_items,
-    hook_doc, ident, inputs, inputs_type, int_bytes, int_enc, int_encoding,
-    int_role, int_width, inverter_inputs, invertible, items_hooks,
-    late_requires, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    alarms_return, alarms_summary, algorithms_summary, binary_cap, bound_call,
+    bound_check, bytes_inputs, check_fields, check_fixed, check_unused,
+    checks_hooks, checks_range, checksum_mask, copy_struct, doc_header, empty,
+    eng_bounds, field_comment, field_range, fixed_array, flt, has_inputs,
+    header_lines, hex_items, hook_doc, ident, inputs, inputs_type, int_bytes,
+    int_enc, int_encoding, int_role, int_width, inverter_inputs, invertible,
+    items_hooks, late_requires, lit_f64, lit_int, lit_truth, lsb_bytes, mark,
     mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
     num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
     pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
     refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
-    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    rounding, scaled_time, seek_call, single, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
+    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -83,8 +83,8 @@ fn derive(alg: &Algorithm, x: &str) -> String {
         OutForm::Double => format!("pk::Derived::float({x})"),
         OutForm::Int { lo, hi, rounding } => format!(
             "pk::derive_int({x}, {}, {}, {})",
-            flt(*lo),
-            flt(*hi),
+            flt(Lang::Rust, *lo),
+            flt(Lang::Rust, *hi),
             mode(rounding)
         ),
         OutForm::Enum { labels, rounding } => {
@@ -243,7 +243,7 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
     format!("&[{}]", hex_items(&b))
 }
 
-/// Writes an f64 literal, infinities included.
+/// Writes an f64 literal, infinities and NaN included.
 ///
 /// # Arguments
 ///
@@ -251,17 +251,14 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
 ///
 /// # Returns
 ///
-/// The literal.
+/// The literal, typed `_f64`, or the f64 constant naming an infinity or
+/// NaN.
 fn rflt(x: f64) -> String {
-    if x.is_infinite() {
-        return if x > 0.0 {
-            "f64::INFINITY"
-        } else {
-            "f64::NEG_INFINITY"
-        }
-        .into();
+    if x.is_finite() {
+        flt(Lang::Rust, x) + "_f64"
+    } else {
+        flt(Lang::Rust, x)
     }
-    flt(x) + "_f64"
 }
 
 /// Names the Rust type of a hook's function.
@@ -488,7 +485,7 @@ fn literal(vt: &VType, v: &Lit) -> String {
             Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
             _ => lit_int(v).to_string(),
         },
-        "float" => flt(lit_f64(v)) + "_f64",
+        "float" => rflt(lit_f64(v)),
         "enum" => {
             let i = lit_int(v);
             let x = if vt.wide() {
@@ -1255,6 +1252,79 @@ fn describe(vt: &VType, x: &str) -> String {
     }
 }
 
+/// What a packet's describe leaves out, which its `scan` gives their
+/// defaults: the raw values a decoded packet keeps.
+const LEFT_OUT: &str = "the raw values decoding keeps";
+
+/// Writes the expression reading a value from the canonical text its
+/// describe writes, with the scanner `s`.
+///
+/// # Arguments
+///
+/// * `vt`       - The value's type.
+/// * `alloc`    - Whether the code holds its arrays, strings and binary
+///                values in `Vec` and `String`.
+/// * `field`    - The field, member or element's name, for errors.
+/// * `optional` - Whether the value may be absent, `none`.
+///
+/// # Returns
+///
+/// The expression, of the field's type.
+fn scan(vt: &VType, alloc: bool, field: &str, optional: bool) -> String {
+    let f = rstr(field);
+    if optional {
+        return format!(
+            "if s.none() {{ None }} else {{ Some({}) }}",
+            scan(vt, alloc, field, false)
+        );
+    }
+    match vt.kind.as_str() {
+        "aggregate" => {
+            let Encoding::Aggregate(e) = &vt.enc else {
+                panic!("an aggregate without an AggregateEnc")
+            };
+            let fields = e.members.iter().filter(|m| m.fixed.is_none());
+            let mut parts = Vec::new();
+            for (i, m) in fields.enumerate() {
+                let sep = if i > 0 { ", " } else { "" };
+                parts.push(format!(
+                    "{}: {{ s.lit({}, {}); {} }},",
+                    m.ident,
+                    rstr(&format!("{sep}{}=", m.ident)),
+                    rstr(&m.ident),
+                    scan(&m.vtype, alloc, &m.ident, m.optional)
+                ));
+            }
+            format!(
+                "{{ s.lit(\"{{\", {f}); let a = {} {{ {} }}; \
+                 s.lit(\"}}\", {f}); a }}",
+                ident(vt),
+                parts.join(" ")
+            )
+        }
+        "array" => {
+            let el = scan(vt.elem(), alloc, field, false);
+            if alloc {
+                format!("s.list({f}, |s| {el})")
+            } else {
+                format!("s.fixed_list({f}, |s| {el})")
+            }
+        }
+        "int" => format!("s.int({f})"),
+        "float" => format!("s.float({f})"),
+        "bool" => format!("s.boolean({f})"),
+        "string" if alloc => format!("s.string({f})"),
+        "string" => format!("s.fixed_string({f})"),
+        "binary" if alloc => format!("s.bytes({f})"),
+        "binary" => format!("s.fixed_bytes({f})"),
+        _ => format!(
+            "{t}(s.enumerated({f}, {}, {t}::labels()))",
+            rstr(&vt.key),
+            t = ident(vt)
+        ),
+    }
+}
+
 /// Writes the runtime's Checksum for an ErrorDetectCorrect algorithm.
 ///
 /// # Arguments
@@ -1600,7 +1670,7 @@ impl<'m> Cx<'m> {
             "StringSpec {{ fixed_bits: {fixed}, max_bits: {}, terminator: \
              {term}, size_tag_bits: {}, tag_little: {}, charset: \
              pk::Charset::{}, tag_unit: pk::TagUnit::{:?}, must_fill: {}, \
-             always_terminated: {} }}",
+             always_terminated: {}, sized: false }}",
             s.max,
             s.tag,
             tf(s.tag_little),
@@ -1643,6 +1713,9 @@ impl<'m> Cx<'m> {
             x = format!(
                 "{{ r.set_lsb(true); let v = {x}; r.set_lsb(false); v }}"
             );
+        }
+        if vt.single {
+            x = single(Lang::Rust, &x, f);
         }
         let check = self.value_check(vt, "v", f, false);
         if check.is_empty() {
@@ -1735,6 +1808,7 @@ impl<'m> Cx<'m> {
                 };
                 let x = if e.time {
                     scaled_time(
+                        Lang::Rust,
                         e,
                         &format!("r.time_from{with}({h}, {raw}, {f})?"),
                     )
@@ -1993,7 +2067,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(vt);
+                let (lo, lim) = eng_bounds(Lang::Rust, vt);
                 format!(
                     "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
                     self.round_mode(vt),
@@ -2227,7 +2301,7 @@ impl<'m> Cx<'m> {
             "let s{k}_{id}: {ty} = match {g}.{id} {{ Some(v) => v, None => \
              {ty}::try_from(pk::size_source({len}, {}, {f})?).map_err(|_| \
              PacketError::OutOfRange {{ field: {f} }})? }};",
-            size_args(&fl.size),
+            size_args(Lang::Rust, &fl.size),
             id = m.ident,
         )
     }
@@ -2246,6 +2320,14 @@ impl<'m> Cx<'m> {
     /// The statement; a value outside its type's valid ranges fails with
     /// OutOfRange.
     fn write_stmt(&self, vt: &VType, x: &str, f: &str, r: Ref<'_>) -> String {
+        if vt.single {
+            // Rounded to single precision first, and checked and written
+            // so.
+            let x = single(Lang::Rust, x, f);
+            let check = self.value_check(vt, "single", f, true);
+            let stmt = self.write_value_stmt(vt, "single", f, r);
+            return format!("{{ let single = {x}; {check} {stmt} }}");
+        }
         let stmt = self.write_value_stmt(vt, x, f, r);
         let check = self.value_check(vt, x, f, true);
         if check.is_empty() {
@@ -2493,7 +2575,7 @@ impl<'m> Cx<'m> {
                 };
                 let cap = e.bits() / 8;
                 let s = if e.time {
-                    let x = unscaled_time(e, x);
+                    let x = unscaled_time(Lang::Rust, e, x);
                     format!("w.time_to{with}({h}, {x}, {raw}, {cap}, {f})?;")
                 } else {
                     format!("w.binary_to{with}({h}, &{x}, {raw}, {cap}, {f})?;")
@@ -3794,6 +3876,44 @@ impl<'m> RustEmitter<'m> {
             self.line(&format!("self.feeder.push(data, |x| sync.{one});"), 2);
         }
         self.line("}", 1);
+        if st.fixed {
+            self.blank();
+            self.doc(
+                1,
+                Doc {
+                    summary: &format!(
+                        "Gives where the synchronizer of stream `{}` \
+                         stands: its state, how far Verify or Check has \
+                         got, whether AutoInvert has inverted the stream, \
+                         and how many times it has entered each state.",
+                        st.key
+                    ),
+                    returns: Some("Its status."),
+                    ..Doc::default()
+                },
+            );
+            self.line("pub fn status(&self) -> pk::SyncStatus {", 1);
+            self.line("self.sync.status()", 2);
+            self.line("}", 1);
+        }
+        if let Some(fd) = feeder {
+            self.blank();
+            self.doc(
+                1,
+                Doc {
+                    summary: &format!(
+                        "Gives stream `{}`, which this one's input comes \
+                         from, as this one holds it.",
+                        fd.key
+                    ),
+                    returns: Some("The stream."),
+                    ..Doc::default()
+                },
+            );
+            self.line(&format!("pub fn feeder(&self) -> &{} {{", fd.ident), 1);
+            self.line("&self.feeder", 2);
+            self.line("}", 1);
+        }
         self.line("}", 0);
     }
 
@@ -4086,6 +4206,34 @@ impl<'m> RustEmitter<'m> {
         self.line("_ => None,", 3);
         self.line("}", 2);
         self.line("}", 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Lists the labels of enumeration `{}`, in the order it \
+                     lists them, for describing and parsing its values.",
+                    vt.key
+                ),
+                returns: Some("Each label with the values it names."),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn labels() -> &'static [pk::Label] {", 1);
+        self.line("&[", 2);
+        for lab in &vt.labels {
+            self.line(
+                &format!(
+                    "pk::Label {{ name: {}, lo: {}, hi: {} }},",
+                    rstr(&lab.label),
+                    lab.value,
+                    lab.max_value
+                ),
+                3,
+            );
+        }
+        self.line("]", 2);
+        self.line("}", 1);
         self.line("}", 0);
         self.blank();
         self.line(&format!("impl fmt::Display for {id} {{"), 0);
@@ -4093,10 +4241,7 @@ impl<'m> RustEmitter<'m> {
             "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {",
             1,
         );
-        self.line("match self.label() {", 2);
-        self.line("Some(l) => f.write_str(l),", 3);
-        self.line("None => write!(f, \"{}\", self.0),", 3);
-        self.line("}", 2);
+        self.line("pk::describe_enum(Self::labels(), self.0, f)", 2);
         self.line("}", 1);
         self.line("}", 0);
     }
@@ -4139,7 +4284,13 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("#[derive(Debug, Clone, PartialEq{derived})]"), 0);
         self.line(&format!("pub struct {} {{", ident(vt)), 0);
         for m in e.members.iter().filter(|m| m.fixed.is_none()) {
-            self.line(&format!("/// `{}` ({})", m.name, m.vtype.key), 1);
+            self.line(
+                &format!(
+                    "/// {}",
+                    field_comment(&m.name, "`", &m.vtype, m.optional)
+                ),
+                1,
+            );
             let ty = field_type(&m.vtype, alloc, false);
             // One a copy may lack, which an IncludeCondition holds.
             let ty = if m.optional {
@@ -4769,11 +4920,7 @@ impl<'m> RustEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/// {what} `{}`.", n.key), 0);
-        let fixed = n
-            .fixed
-            .0
-            .iter()
-            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        let fixed = n.fixed.0.iter().map(|(lc, v)| (cx.local(lc), v));
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "`") {
             self.line("///", 0);
             self.line(&format!("/// {text}"), 0);
@@ -4817,17 +4964,10 @@ impl<'m> RustEmitter<'m> {
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
             let vt = l.vt();
-            let doc = if vt.doc.is_empty() {
-                String::new()
-            } else {
-                format!("; {}", vt.doc)
-            };
-            let cond = if l.optional {
-                "; present only when its include condition holds"
-            } else {
-                ""
-            };
-            self.line(&format!("/// `{}` ({}{doc}{cond})", l.key, vt.key), 1);
+            self.line(
+                &format!("/// {}", field_comment(&l.key, "`", vt, l.optional)),
+                1,
+            );
             self.line(
                 &format!("pub {name}: {},", field_type(vt, alloc, l.optional)),
                 1,
@@ -4934,8 +5074,10 @@ impl<'m> RustEmitter<'m> {
             if d.positive {
                 sized = format!("pk::positive({sized}, {cname})?");
             }
-            let x =
-                format!("pk::size_source({sized}, {}, {cname})?", size_args(d));
+            let x = format!(
+                "pk::size_source({sized}, {}, {cname})?",
+                size_args(Lang::Rust, d)
+            );
             self.line(
                 &format!(
                     "let d{} = {}::try_from({x})",
@@ -5082,6 +5224,93 @@ impl<'m> RustEmitter<'m> {
         self.line("f.write_char('}')", 2);
         self.line("}", 1);
         self.line("}", 0);
+        self.blank();
+        self.line(&format!("impl {} {{", n.ident), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Reads a `{}` packet from the text its `Display` \
+                     writes, which `s` is at; the fields describe leaves out \
+                     ({}) are their defaults.",
+                    n.key, LEFT_OUT
+                ),
+                params: &[("s", "The scanner, which keeps the first error.")],
+                returns: Some("The packet; its defaults after an error."),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn scan(s: &mut pk::Scanner<'_, 'static>) -> Self {", 1);
+        self.line("let mut v = Self::default();", 2);
+        self.line(
+            &format!("s.lit({}, \"\");", rstr(&format!("{}{{", n.ident))),
+            2,
+        );
+        for (i, (name, lc)) in n.fields.iter().enumerate() {
+            let sep = if i > 0 { ", " } else { "" };
+            let l = cx.local(lc);
+            self.line(
+                &format!(
+                    "s.lit({}, {});",
+                    rstr(&format!("{sep}{name}=")),
+                    rstr(name)
+                ),
+                2,
+            );
+            self.line(
+                &format!(
+                    "v.{name} = {};",
+                    scan(l.vt(), self.cx.alloc, name, l.optional)
+                ),
+                2,
+            );
+        }
+        self.line("s.lit(\"}\", \"\");", 2);
+        self.line("v", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.write_from_str(&n.ident);
+    }
+
+    /// Writes a packet's or a kind's `FromStr`, which reads the whole text
+    /// with its `scan`.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The type's name.
+    fn write_from_str(&mut self, id: &str) {
+        self.blank();
+        self.line(&format!("impl core::str::FromStr for {id} {{"), 0);
+        self.line("type Err = pk::ScanError<'static>;", 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: "Reads the text `Display` writes, all of it and \
+                          nothing else.",
+                params: &[("text", "The text.")],
+                returns: Some("The value."),
+                errors: Some(
+                    "Where the text is not exactly what `Display` writes: \
+                     what was expected, where, and what was found.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "fn from_str(text: &str) -> core::result::Result<Self, \
+             Self::Err> {",
+            1,
+        );
+        self.line(
+            "let mut s: pk::Scanner<'_, 'static> = \
+             pk::Scanner::new(text.as_bytes());",
+            2,
+        );
+        self.line("let v = Self::scan(&mut s);", 2);
+        self.line("s.finish().map(|()| v)", 2);
+        self.line("}", 1);
+        self.line("}", 0);
     }
 
     // -- dispatch --
@@ -5121,8 +5350,11 @@ impl<'m> RustEmitter<'m> {
             "Emptied, then given the alarms: room for at least `ALARMS`, \
              which compiling checks.",
         );
-        let summary =
-            format!("{} {ALARMS_RETURN}", alarms_summary(Lang::Rust, &n.key));
+        let summary = format!(
+            "{} {}",
+            alarms_summary(Lang::Rust, &n.key),
+            alarms_return(self.cx.m)
+        );
         self.doc(
             1,
             Doc {
@@ -5235,7 +5467,7 @@ impl<'m> RustEmitter<'m> {
                 1,
             );
         }
-        let valid = validity_of(n, &a.local);
+        let valid = validity_of(n, a);
         if let Some(v) = valid {
             self.line(
                 &format!("let valid = self.valid_{v}() != Some(false);"),
@@ -5328,10 +5560,12 @@ impl<'m> RustEmitter<'m> {
             }
         }
         let (vt, d, rank) = (plan.leaf, plan.last, plan.rank);
-        let x = if vt.kind == "string" {
-            format!("v{d}.as_str()")
-        } else {
-            format!("*v{d}")
+        // A string or binary value is lent, as `&str` or `&[u8]`, not
+        // moved out of the record.
+        let x = match vt.kind.as_str() {
+            "string" => format!("v{d}.as_str()"),
+            "binary" => format!("&*v{d}"),
+            _ => format!("*v{d}"),
         };
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
@@ -5387,10 +5621,10 @@ impl<'m> RustEmitter<'m> {
     ) {
         let cx = self.cx;
         let vt = site_plan(cx.vt(&a.local), a).leaf;
-        let ty = if vt.kind == "string" {
-            "&str".to_string()
-        } else {
-            field_type(vt, cx.alloc, false)
+        let ty = match vt.kind.as_str() {
+            "string" => "&str".to_string(),
+            "binary" => "&[u8]".to_string(),
+            _ => field_type(vt, cx.alloc, false),
         };
         let x = ("x", "The value.");
         let s = ("s", "Its state, read and updated.");
@@ -5948,6 +6182,52 @@ impl<'m> RustEmitter<'m> {
         self.line("}", 2);
         self.line("}", 1);
         self.line("}", 0);
+        self.blank();
+        self.line(&format!("impl {} {{", k.ident), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Reads a packet derived from `{}` from the text its \
+                     `Display` writes, which `s` is at: the member its name \
+                     before `{{` names.",
+                    root.key
+                ),
+                params: &[("s", "The scanner, which keeps the first error.")],
+                returns: Some(
+                    "The packet; the first member's default after \
+                               an error.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn scan(s: &mut pk::Scanner<'_, 'static>) -> Self {", 1);
+        let names: Vec<String> = members
+            .iter()
+            .map(|m| format!("{}.as_bytes()", rstr(&m.ident)))
+            .collect();
+        self.line(
+            &format!(
+                "match s.packet({}, [{}]) {{",
+                rstr(&k.ident),
+                names.join(", ")
+            ),
+            2,
+        );
+        for (i, m) in members.iter().enumerate() {
+            self.line(
+                &format!("Some({i}) => Self::{0}({0}::scan(s)),", m.ident),
+                3,
+            );
+        }
+        self.line(
+            &format!("_ => Self::{0}({0}::default()),", members[0].ident),
+            3,
+        );
+        self.line("}", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.write_from_str(&k.ident);
         let most = members
             .iter()
             .map(|m| m.alarms.iter().map(|a| a.room).sum::<i64>())
@@ -6508,10 +6788,21 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("let {} = r.position();", o.start), at.depth);
             self.line(&format!("let mut {} = {};", o.far, o.start), at.depth);
         }
-        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
-            .into_iter()
-            .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
-            .collect();
+        let t: Vec<String> = match &c.undecodable {
+            // A condition on an argument decoding hasn't read yet
+            // (contradictory 79): an error, though not one the compiler
+            // sees always returns, which would leave the rest unreachable.
+            Some(text) => vec![format!(
+                "Err::<bool, PacketError>(PacketError::Undecodable {{ \
+                 container: {}, condition: {} }})?",
+                rstr(at.where_),
+                rstr(text)
+            )],
+            None => Alternative::untaken(a, |f| format!("!{f}"))
+                .into_iter()
+                .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
+                .collect(),
+        };
         self.line(&format!("if {} {{", conjunction(&t)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.line(&x, at.depth + 1);

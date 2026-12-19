@@ -7,6 +7,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{walk, Error, Item, Lit, Mission, Node};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     app_doc, assert_invalid, assert_invalid_all, assert_loop, command,
     command_with, compile, compile_all, compile_with, field_names, field_vt,
@@ -133,11 +134,14 @@ fn paths_name_exactly_what_they_point_to() {
         &[&types_doc(), &header_doc(), &app],
         &Options::current(""),
     ) {
-        Err(Error::Unsupported(m)) => assert!(
-            m.contains("--resolve-open path-scope:reject rejects it")
-                && m.contains("from /app it names nothing"),
-            "{m}"
-        ),
+        Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
+            assert!(
+                m.contains("--resolve-open path-scope:reject rejects it")
+                    && m.contains("from /app it names nothing"),
+                "{m}"
+            )
+        }
         other => panic!("by default: {other:?}"),
     }
 }

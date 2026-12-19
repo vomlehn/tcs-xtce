@@ -113,13 +113,14 @@ these differences:
   ``Mission::monitor_alarms`` counts the earlier samples a ``Monitor``
   keeps, as ``monitor()`` does; ``Mission::validity`` gives
   whether each field's ``ValidityCondition`` holds, as ``validity()``
-  does, and a field whose condition doesn't hold has no alarm level, its
+  does but naming the field by its XTCE name, and a field whose condition doesn't hold has no alarm level, its
   sample neither counted nor recorded by the monitor (in C
   ``xtce_dyn_validity``, in C++ ``tcsxtce::validity``, in Python
   ``Mission.validity``); ``Mission::derived`` gives
   the outputs of the MathAlgorithms and CustomAlgorithms the packet
   triggers, as ``algorithms()`` does, each a ``Derived`` (in C an
-  ``xtce_dyn_output``). Each calls a function with every
+  ``xtce_dyn_output``) named by its output parameter's XTCE name, where
+  ``algorithms()`` names it by generated code's identifier. Each calls a function with every
   result rather than returning a list, so that none of them allocates.
 - A field with no slots -- the copies of a repeated container that has
   none, the raw field the parser makes of the segments of a value an
@@ -244,7 +245,8 @@ these differences:
   keeps a field's: once the scratch is committed, Housekeeping's APID
   gives 100 through ``Store::get``, and the raw value the packet held
   through ``Store::get_raw``, which for a calibrated value is the one
-  before its calibrator.
+  before its calibrator, and for a time held in an integer or float
+  encoding the count it held, before its units, scale and offset.
 - ``Mission::required`` gives the value a node requires a slot to hold,
   whether packing writes it or checks it: SetMode's APID gives 300, each
   copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes
@@ -281,6 +283,10 @@ these differences:
   CustomStream's DecodingAlgorithm and an InvertAlgorithm are set with
   ``set_algorithm`` like any other function. ``Deframer::push`` gives
   each frame, whose container ``Mission::stream_container`` names.
+  ``Deframer::sync_status`` gives where a fixed stream's synchronizer,
+  or that of a stream feeding it, stands: its state, its progress in
+  Verify or Check, whether AutoInvert has inverted the stream and how
+  many times it has entered each state, as a value, without allocating.
 - ``Mission::unbounded`` lists the string and binary slots whose
   documents give them no maximum size. Rather than room that grows, each
   gets the room the maximum field size gives, in every store and
