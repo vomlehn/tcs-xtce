@@ -2802,7 +2802,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// Repeats and binds the value a repeated container is, and adds it to
-    /// the values.
+    /// the values. Its copies start with their values' initial values,
+    /// as `--resolve-open repeat-initial` reads them (undefined 64).
     ///
     /// # Arguments
     ///
@@ -2829,6 +2830,8 @@ impl<'a> Compiler<'a> {
         values: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Item> {
+        let start = self.copy_initial(local.get(&self.recs).vt(), &mut vec![]);
+        local.get_mut(&mut self.recs).initial = start;
         let local = self.repeat(local, rp, path, where_)?;
         let local = self.bind(local, values, where_, arg_key)?;
         values.push(local);

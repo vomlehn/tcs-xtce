@@ -3325,6 +3325,13 @@ says the copies have "the same physical meaning" but are not to be
 "construed to be equivalent to arrays", while the ``initialValue`` is
 given for one value of the type.
 
+The same holds of a ``ContainerRefEntry`` with a ``RepeatEntry``: the
+container it names is included several times, and the parameters or
+arguments of its entries may have ``initialValue`` attributes. Nothing
+says whether every copy of the container starts with them, only the
+first, or none, so a command that includes such a container repeatedly
+has no stated starting value for the copies its program leaves unset.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
@@ -3338,7 +3345,12 @@ Locations:
   fixed or dynamic"; ``ArgumentRepeatType`` (line 5566).
   ``ParameterType``'s ``initialValue`` (lines 1104 and 1106) and
   ``ArgumentType``'s (lines 1689 and 1691), which give one value of the
-  type and say nothing of repeats.
+  type and say nothing of repeats. ``ContainerRefEntryType`` (line 496)
+  extends ``SequenceEntryType``, and ``ArgumentContainerRefEntryType``
+  (line 311), a command container's ``ContainerRefEntry`` (line 1819),
+  extends ``ArgumentSequenceEntryType``: both take the same
+  ``RepeatEntry``, and say nothing of the included entries' initial
+  values.
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same ``RepeatEntry`` annotations (lines 645 and
   647, 682 and 684); ``RepeatType`` (lines 5194 and 5196);

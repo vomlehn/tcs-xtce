@@ -5538,7 +5538,8 @@ encoding computes that other value from the data's length, the
 and <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>).</p>
 <p>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
 <tt class="docutils literal">initialValue</tt> is refused by default, as XTCE doesn't say what the
-copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>), as is a repeated
+<tt class="docutils literal">ContainerRefEntry</tt> whose container holds one; <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">repeat-initial:each</span></tt> starts every copy with it (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>). One whose <tt class="docutils literal">DimensionList</tt> gives part of
 the array is refused by default, as XTCE doesn't say which elements
@@ -7243,7 +7244,7 @@ it whatever its size, so both readings read it alike and none is
 refused.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="64">
+<ol class="arabic" start="64">
 <li><p id="reading-undefined-64"><strong>The</strong> <tt class="docutils literal">initialValue</tt> <strong>of a repeated parameter or argument</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>). By default, tcs-xtce refuses an entry with a
 <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an <tt class="docutils literal">initialValue</tt>,
@@ -7256,6 +7257,19 @@ the <tt class="docutils literal">Count</tt>, the copies follow <tt class="docuti
 its <tt class="docutils literal">current</tt> as many as that value's own <tt class="docutils literal">initialValue</tt> gives,
 even where encoding computes the count from the copies, each the
 repeated <tt class="docutils literal">initialValue</tt> rather than its type's.</p>
+<p>The same holds of a <tt class="docutils literal">ContainerRefEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt>
+whose container's entries hold parameters or arguments with an
+<tt class="docutils literal">initialValue</tt>, their own or their types'. By default the document
+is refused, naming the container and the values each copy holds that
+have one; it used to be read, and its copies started empty, so
+encoding a packet or command whose program set none of a copy's
+values failed with <tt class="docutils literal">BadSize</tt>. Under <tt class="docutils literal"><span class="pre">repeat-initial:each</span></tt> every
+copy starts with those values' <tt class="docutils literal">initialValue</tt>s, and those with
+none start unset, as do those an <tt class="docutils literal">IncludeCondition</tt> makes optional
+and those an assignment fixes; a value the program sets replaces the
+one a copy starts with. A <tt class="docutils literal">Count</tt> of 1 is no repetition: the one
+copy starts with them under either reading. This applies alike in the
+run-time codec and in the generated Rust, C and Python.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="66">
@@ -11951,13 +11965,15 @@ count.</td>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
-<tt class="docutils literal">initialValue</tt> is rejected, as XTCE doesn't say what the copies
-start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>).</td>
+<tt class="docutils literal">initialValue</tt>, or a repeated <tt class="docutils literal">ContainerRefEntry</tt> whose
+container holds one, is rejected, as XTCE doesn't say what the
+copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">each</tt></td>
-<td>Every copy starts with the <tt class="docutils literal">initialValue</tt>; where another value
-gives the count, as many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
+<td>Every copy starts with the <tt class="docutils literal">initialValue</tt>, or a container's copy
+with those of its values; where another value gives the count, as
+many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeated-check</span></tt></td>
