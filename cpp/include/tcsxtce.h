@@ -511,6 +511,12 @@ enum {
 	 * yet: such a command can be built but not decoded (--resolve-open
 	 * forward-condition:given-value). */
 	XTCE_PK_UNDECODABLE = 23,
+	/* A value can't be shown as text as its type's NumberFormat asks:
+	 * under a reject reading of --resolve-open number-format-rounding
+	 * or number-format-negative, at a point of NumberFormat not
+	 * implemented yet, or for a fraction in a base other than 10.  The
+	 * error's detail says why. */
+	XTCE_PK_UNFORMATTABLE = 24,
 };
 
 /* An error: what went wrong, and where. */
@@ -520,8 +526,8 @@ typedef struct xtce_pk_error {
 	/* The field or container involved, a string constant. */
 	const char* field;
 	/* The criterion of a Mismatch, why an Excluded's field is left
-	 * out, or the include condition an Undecodable can't test, a string
-	 * constant. */
+	 * out, the include condition an Undecodable can't test, or why an
+	 * Unformattable's value can't be shown, a string constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -2000,6 +2006,158 @@ int xtce_pk_uint_to_text(uint64_t v, unsigned bits, const char* f,
 size_t xtce_pk_float_to_text(double x, xtce_bytes_mut buf);
 #define xtce_pk_float_to_text(x, buf, cap) \
 	xtce_pk_float_to_text((x), XTCE_MUT((buf), (cap)))
+
+/* numberBase: XTCE's RadixType, in the schema's order. */
+#define XTCE_PK_RADIX_DECIMAL 0
+#define XTCE_PK_RADIX_HEXADECIMAL 1
+#define XTCE_PK_RADIX_OCTAL 2
+#define XTCE_PK_RADIX_BINARY 3
+
+/* notation: XTCE's FloatingPointNotationType; only normal is
+ * implemented. */
+#define XTCE_PK_NOTATION_NORMAL 0
+#define XTCE_PK_NOTATION_SCIENTIFIC 1
+#define XTCE_PK_NOTATION_ENGINEERING 2
+
+/* The readings of --resolve-open number-format-rounding (REJECT,
+ * HALF_EVEN, HALF_UP, TRUNCATE) and number-format-negative (REJECT,
+ * SIGN_MAGNITUDE, TWOS_COMPLEMENT). */
+#define XTCE_PK_FORMAT_REJECT 0
+#define XTCE_PK_FORMAT_HALF_EVEN 1
+#define XTCE_PK_FORMAT_HALF_UP 2
+#define XTCE_PK_FORMAT_TRUNCATE 3
+#define XTCE_PK_FORMAT_SIGN_MAGNITUDE 1
+#define XTCE_PK_FORMAT_TWOS_COMPLEMENT 2
+
+/* A maximumFractionDigits or maximumIntegerDigits the document leaves
+ * out: no upper bound. */
+#define XTCE_PK_NO_MAXIMUM UINT64_MAX
+
+/* How a value is shown as text: an XTCE NumberFormat, with the readings
+ * of what XTCE leaves open about it.  Generated code gives one for each
+ * type whose ToString has one.  It may be read from several threads at
+ * once. */
+typedef struct xtce_pk_number_format {
+	/* numberBase, an XTCE_PK_RADIX_*. */
+	int number_base;
+	/* minimumFractionDigits. */
+	uint64_t minimum_fraction_digits;
+	/* maximumFractionDigits, or XTCE_PK_NO_MAXIMUM. */
+	uint64_t maximum_fraction_digits;
+	/* minimumIntegerDigits. */
+	uint64_t minimum_integer_digits;
+	/* maximumIntegerDigits, or XTCE_PK_NO_MAXIMUM. */
+	uint64_t maximum_integer_digits;
+	/* negativeSuffix, a UTF-8 string, or NULL for none. */
+	const char* negative_suffix;
+	/* positiveSuffix, a UTF-8 string, or NULL for none. */
+	const char* positive_suffix;
+	/* negativePrefix, a UTF-8 string, or NULL for none. */
+	const char* negative_prefix;
+	/* positivePrefix, a UTF-8 string, or NULL for none. */
+	const char* positive_prefix;
+	/* showThousandsGrouping. */
+	bool show_thousands_grouping;
+	/* notation, an XTCE_PK_NOTATION_*. */
+	int notation;
+	/* number-format-rounding: an XTCE_PK_FORMAT_* reading of it. */
+	int rounding;
+	/* number-format-negative: an XTCE_PK_FORMAT_* reading of it. */
+	int negative;
+	/* The size of the type's integer encoding, which a two's complement
+	 * is taken at; 0 for none. */
+	unsigned size_in_bits;
+} xtce_pk_number_format;
+
+/** Shows a signed integer as text, as a NumberFormat asks,
+ * NUL-terminated.  Called as (fmt, v, f, err, buf, cap, len).
+ *
+ * @param fmt   The format.
+ * @param v     The value.
+ * @param f     The parameter or argument, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param buf   Where the text goes, `cap` chars.
+ * @param len   Filled in with the text's length, without the NUL.
+ * @return      0; XTCE_PK_UNFORMATTABLE if the format can't show the
+ *              value (the error's detail says why); XTCE_PK_OUT_OF_RANGE
+ *              for a negative value beyond its two's complement size;
+ *              XTCE_PK_NO_SPACE if `buf` is too small; or
+ *              XTCE_PK_INVALID_VALUE or XTCE_PK_INVALID_STRING for a
+ *              format that isn't valid. */
+int xtce_pk_format_int(const xtce_pk_number_format* fmt, int64_t v,
+		       const char* f, xtce_pk_error* err, xtce_bytes_mut buf,
+		       size_t* len);
+#define xtce_pk_format_int(fmt, v, f, err, buf, cap, len) \
+	xtce_pk_format_int((fmt), (v), (f), (err),        \
+			   XTCE_MUT((buf), (cap)), (len))
+
+/** Shows an unsigned integer as text, as xtce_pk_format_int shows a
+ * signed one.  Called as (fmt, v, f, err, buf, cap, len).
+ *
+ * @param fmt   The format.
+ * @param v     The value.
+ * @param f     The parameter or argument, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param buf   Where the text goes, `cap` chars.
+ * @param len   Filled in with the text's length, without the NUL.
+ * @return      As xtce_pk_format_int. */
+int xtce_pk_format_uint(const xtce_pk_number_format* fmt, uint64_t v,
+			const char* f, xtce_pk_error* err, xtce_bytes_mut buf,
+			size_t* len);
+#define xtce_pk_format_uint(fmt, v, f, err, buf, cap, len) \
+	xtce_pk_format_uint((fmt), (v), (f), (err),        \
+			    XTCE_MUT((buf), (cap)), (len))
+
+/** Shows a signed 128-bit integer as text, as xtce_pk_format_int shows
+ * a 64-bit one.  Called as (fmt, v, f, err, buf, cap, len).
+ *
+ * @param fmt   The format.
+ * @param v     The value.
+ * @param f     The parameter or argument, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param buf   Where the text goes, `cap` chars.
+ * @param len   Filled in with the text's length, without the NUL.
+ * @return      As xtce_pk_format_int. */
+int xtce_pk_format_i128(const xtce_pk_number_format* fmt, xtce_i128 v,
+			const char* f, xtce_pk_error* err, xtce_bytes_mut buf,
+			size_t* len);
+#define xtce_pk_format_i128(fmt, v, f, err, buf, cap, len) \
+	xtce_pk_format_i128((fmt), (v), (f), (err),        \
+			    XTCE_MUT((buf), (cap)), (len))
+
+/** Shows an unsigned 128-bit integer as text, as xtce_pk_format_int
+ * shows a 64-bit one.  Called as (fmt, v, f, err, buf, cap, len).
+ *
+ * @param fmt   The format.
+ * @param v     The value.
+ * @param f     The parameter or argument, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param buf   Where the text goes, `cap` chars.
+ * @param len   Filled in with the text's length, without the NUL.
+ * @return      As xtce_pk_format_int. */
+int xtce_pk_format_u128(const xtce_pk_number_format* fmt, xtce_u128 v,
+			const char* f, xtce_pk_error* err, xtce_bytes_mut buf,
+			size_t* len);
+#define xtce_pk_format_u128(fmt, v, f, err, buf, cap, len) \
+	xtce_pk_format_u128((fmt), (v), (f), (err),        \
+			    XTCE_MUT((buf), (cap)), (len))
+
+/** Shows a float as text, as a NumberFormat asks, NUL-terminated.
+ * Called as (fmt, x, f, err, buf, cap, len).
+ *
+ * @param fmt   The format.
+ * @param x     The value.
+ * @param f     The parameter or argument, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param buf   Where the text goes, `cap` chars.
+ * @param len   Filled in with the text's length, without the NUL.
+ * @return      As xtce_pk_format_int. */
+int xtce_pk_format_float(const xtce_pk_number_format* fmt, double x,
+			 const char* f, xtce_pk_error* err, xtce_bytes_mut buf,
+			 size_t* len);
+#define xtce_pk_format_float(fmt, x, f, err, buf, cap, len) \
+	xtce_pk_format_float((fmt), (x), (f), (err),        \
+			     XTCE_MUT((buf), (cap)), (len))
 
 /** Makes the raw field of an unsigned value.
  *
@@ -13048,6 +13206,15 @@ typedef struct xtce_dyn_result {
  * a transmission constraint with no timeOut, or an XTCE_DYN_CHECK_ code
  * that isn't known. */
 #define XTCE_DYN_ERROR_NO_DURATION 55
+/* The type has no ToString, and so no NumberFormat to show a value with,
+ * or the value given isn't an integer or a float. */
+#define XTCE_DYN_ERROR_NO_FORMAT 56
+/* The value can't be shown as text as its type's NumberFormat asks:
+ * `packet`, an XTCE_PK_ code, says why (XTCE_PK_UNFORMATTABLE,
+ * XTCE_PK_OUT_OF_RANGE or XTCE_PK_NO_SPACE), and for
+ * XTCE_PK_UNFORMATTABLE `n` numbers the reason, which xtce_dyn_describe
+ * gives. */
+#define XTCE_DYN_ERROR_FORMAT 57
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -13696,6 +13863,31 @@ bool xtce_dyn_type_calibrated(const xtce_dyn_mission* m, xtce_dyn_type h);
  * @return     Whether the type has one. */
 bool xtce_dyn_type_valid_range(const xtce_dyn_mission* m, xtce_dyn_type h,
 			       int64_t* min, int64_t* max);
+
+/** Shows a value of a type as text, as the type's ToString's
+ * NumberFormat asks, NUL-terminated; it allocates nothing.  Called as
+ * (m, h, value, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The type.
+ * @param value  The value: an integer (XTCE_DYN_KIND_INT or
+ *               XTCE_DYN_KIND_BIG) or a float (XTCE_DYN_KIND_FLOAT).
+ * @param buf    Where the text goes, `cap` chars; an empty string where
+ *               it fails, if there is room.
+ * @param len    Filled in with the text's length, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_ERROR_NULL for a NULL value;
+ *               XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *               mission's; XTCE_DYN_ERROR_NO_FORMAT for a type without a
+ *               ToString or a value that isn't an integer or a float;
+ *               XTCE_DYN_ERROR_FORMAT where the NumberFormat can't show
+ *               the value or `buf` is too small. */
+xtce_dyn_result xtce_dyn_type_format(const xtce_dyn_mission* m,
+				     xtce_dyn_type h,
+				     const xtce_dyn_datum* value,
+				     xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_type_format(m, h, value, buf, cap, len) \
+	xtce_dyn_type_format((m), (h), (value), XTCE_MUTN_(buf, cap), (len))
 
 /** Gives how many labels an enumerated type has.
  *
@@ -17308,6 +17500,32 @@ public:
 	 * @return   Whether it is. */
 	bool calibrated(xtce_dyn_type h) const noexcept {
 		return xtce_dyn_type_calibrated(get(), h);
+	}
+
+	/** Shows a value of a type as text, as the type's ToString's
+	 * NumberFormat asks.
+	 *
+	 * @param h  The type.
+	 * @param v  The value: an integer or a float.
+	 * @return   The text, or the error xtce_dyn_type_format gives. */
+	Result<std::string> format(xtce_dyn_type h,
+				   const xtce_dyn_datum& v) const {
+		// Room for most values; more where the format asks for many
+		// digits, up to 16 MiB.
+		std::string s(64, '\0');
+		for (;;) {
+			std::size_t n = 0;
+			xtce_dyn_result r = xtce_dyn_type_format(
+				get(), h, &v, s.data(), s.size(), &n);
+			if (r.error == XTCE_DYN_ERROR_FORMAT &&
+			    r.packet == XTCE_PK_NO_SPACE &&
+			    s.size() < (std::size_t{1} << 24)) {
+				s.resize(s.size() * 4);
+				continue;
+			}
+			s.resize(n);
+			return check(r, std::move(s));
+		}
 	}
 
 	/** Gives how many labels an enumerated type has.
