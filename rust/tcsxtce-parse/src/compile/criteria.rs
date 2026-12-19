@@ -251,6 +251,76 @@ pub fn input_name(ch: &InputRef<'_>) -> String {
     }
 }
 
+/// Describes an input of a custom algorithm for a message: its element
+/// and what it reads, with its inputName if it has one, or the value of
+/// a Constant.
+///
+/// # Arguments
+///
+/// * `ch` - The input.
+///
+/// # Returns
+///
+/// The description, such as `InputParameterInstanceRef A/Temp`.
+fn input_text(ch: &InputRef<'_>) -> String {
+    match ch {
+        InputRef::Param(v) => match &v.input_name {
+            Some(n) => format!(
+                "InputParameterInstanceRef {} (inputName {n})",
+                v.parameter_ref
+            ),
+            None => format!("InputParameterInstanceRef {}", v.parameter_ref),
+        },
+        InputRef::Arg(a) => {
+            format!("InputArgumentInstanceRef {}", a.argument_ref)
+        }
+        InputRef::Const(c) => {
+            format!("Constant {} (value {})", c.constant_name, c.value)
+        }
+    }
+}
+
+/// Refuses an InputSet two of whose inputs have one name, as
+/// [`input_name`] gives it: an application is given the inputs by name,
+/// and could not tell them apart. No reading of XTCE is reasonable here,
+/// so this is not an issue `--resolve-open` settles.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs, in the InputSet's order.
+/// * `what`   - What has them, such as `custom algorithm Check`.
+/// * `where_` - Where it is, for the message.
+///
+/// # Errors
+///
+/// Invalid, naming the first two inputs found with one name.
+pub fn distinct_input_names(
+    inputs: &[InputRef<'_>],
+    what: &str,
+    where_: &str,
+) -> Result<()> {
+    let names: Vec<String> = inputs.iter().map(input_name).collect();
+    for (j, name) in names.iter().enumerate() {
+        let Some(i) = names[..j].iter().position(|n| n == name) else {
+            continue;
+        };
+        return invalid(format!(
+            "{where_}: {what} has two inputs named {name}: input {} of its \
+             InputSet, {}, and input {}, {}. An input without an inputName \
+             is named by the last part of what it reads, and an \
+             application is given the inputs by name, so it could not \
+             tell these apart. Give one of them a name of its own: an \
+             inputName on an InputParameterInstanceRef, or another \
+             constantName on a Constant",
+            i + 1,
+            input_text(&inputs[i]),
+            j + 1,
+            input_text(&inputs[j]),
+        ));
+    }
+    Ok(())
+}
+
 /// Lists the inputs of a custom algorithm of telemetry.
 ///
 /// # Arguments
@@ -626,10 +696,13 @@ pub fn walk_members(
     Ok((path, vt))
 }
 
-/// Refuses a reference to a negative instance of a parameter, as
-/// `--resolve-open instance-past:reject` asks (undefined 90): nothing
-/// says what such a recorded value is, an earlier one in the same packet
-/// or one received before.
+/// Checks a reference to a negative instance of a parameter outside any
+/// packet, in a meta-command's verifiers, significances, constraints or
+/// conditions, which tcs-xtce reports as written for the system that runs
+/// them (undefined 90). The readings of `--resolve-open instance-past`
+/// agree there only where `instance-zero:last` puts instance 0 at the
+/// latest value: from it, `from-latest` and `from-instance-zero` count
+/// back alike.
 ///
 /// # Arguments
 ///
@@ -640,31 +713,47 @@ pub fn walk_members(
 ///
 /// # Errors
 ///
-/// Unsupported, if the instance is negative and `instance-past` is
-/// `reject`.
+/// Unsupported, if the instance is negative and neither `instance-past`
+/// is `from-latest` nor `instance-zero` is `last`.
 pub fn check_past(
     instance: i64,
     name: &str,
     where_: &str,
     res: &crate::resolve::Resolutions,
 ) -> Result<()> {
-    if instance < 0 && res.is("instance-past", "reject") {
-        return crate::resolve::rejected(
-            "instance-past",
-            where_,
-            &format!(
-                "instance {instance} of {name}, a recorded value in the \
-                 past, which is an earlier value in the same packet by \
-                 one reading and a value received before by another \
-                 (undefined 90)"
-            ),
-        );
+    if instance >= 0
+        || res.is("instance-past", "from-latest")
+        || res.is("instance-zero", "last")
+    {
+        return Ok(());
     }
-    Ok(())
+    let zero = res.get("instance-zero");
+    let what = format!(
+        "instance {instance} of {name}, a value before the latest by \
+         {n} under --resolve-open instance-past:from-latest, but counted \
+         back from instance 0 under from-instance-zero, and \
+         instance-zero:{zero} doesn't put instance 0 at the latest value \
+         (undefined 90)",
+        n = -instance
+    );
+    if res.is("instance-past", "reject") {
+        return crate::resolve::rejected("instance-past", where_, &what);
+    }
+    unsupported(format!(
+        "{where_}: {what}. Outside a packet, tcs-xtce can't say where \
+         instance 0 is then; give --resolve-open instance-zero:last, which \
+         puts it at the latest value, or instance-past:from-latest"
+    ))
 }
 
-/// Finds the value of a scope that a reference's instance names: 0 is
-/// the one decoded last, -1 the one before it, and so on.
+/// Finds the value of a scope that a reference's instance names. Instance
+/// 0 is where `--resolve-open instance-zero` puts it: the one decoded
+/// last under `last`, the first in the packet under `first-in-packet`
+/// (contradictory 28). A negative instance -n is, as `instance-past`
+/// reads it (undefined 90), the value n before the one decoded last under
+/// `from-latest`, or the value n before instance 0 under
+/// `from-instance-zero`; `reject` refuses it where the two pick different
+/// values.
 ///
 /// # Arguments
 ///
@@ -672,10 +761,7 @@ pub fn check_past(
 /// * `key`      - The qualified name of the parameter or argument.
 /// * `instance` - The instance, 0 or less.
 /// * `where_`   - What refers to it, for error messages.
-/// * `res`      - The resolutions of what XTCE leaves open: with
-///                `instance-zero:first-in-packet`, 0 is the first in the
-///                packet, as the schema says, not the last, as the Element
-///                Description (3.4.4) says.
+/// * `res`      - The resolutions of what XTCE leaves open.
 /// * `recs`     - The records of the model.
 ///
 /// # Returns
@@ -685,7 +771,7 @@ pub fn check_past(
 /// # Errors
 ///
 /// Unsupported, if the instance is positive, or before the first; or
-/// negative, under `instance-past:reject` (see [`check_past`]).
+/// where `instance-zero` or `instance-past` refuses it.
 pub fn instance_of(
     scope: &[Shared<Local>],
     key: &str,
@@ -699,7 +785,7 @@ pub fn instance_of(
             "{where_}: instance {instance} of {key}, a value yet to come"
         ));
     }
-    check_past(instance, key, where_, res)?;
+    // The values of `key`, the one decoded last first.
     let found: Vec<&Shared<Local>> = scope
         .iter()
         .rev()
@@ -708,30 +794,95 @@ pub fn instance_of(
     if found.is_empty() {
         return Ok(None);
     }
-    if -instance >= found.len() as i64 {
-        let n = found.len();
+    let len = found.len();
+    // How far back the instance is, which i64::MIN's would overflow as
+    // an i64, and past the end of `found` refused at once: neither reading
+    // finds a value that far back, so instance-past's readings agree.
+    let back = usize::try_from(instance.unsigned_abs()).unwrap_or(usize::MAX);
+    let times = |n: usize| format!("{n} time{}", if n > 1 { "s" } else { "" });
+    if back >= len {
         return unsupported(format!(
             "{where_}: instance {instance} of {key}, which the packet holds \
-             {n} time{} before it",
-            if n > 1 { "s" } else { "" }
+             {} before it",
+            times(len)
         ));
     }
-    if instance == 0 && found.len() > 1 && res.is("instance-zero", "reject") {
+    // Where instance 0 is in `found`, or why instance-zero refuses it.
+    let zero = if len > 1 && res.is("instance-zero", "reject") {
+        Err(format!(
+            "instance 0 of {key}, which the packet holds {len} times before \
+             it, is the last of them by one reading and the first by \
+             another (contradictory 28)"
+        ))
+    } else if res.is("instance-zero", "first-in-packet") {
+        Ok(len - 1)
+    } else {
+        Ok(0)
+    };
+    if instance == 0 {
+        return match zero {
+            Ok(z) => Ok(Some(*found[z])),
+            Err(what) => {
+                crate::resolve::rejected("instance-zero", where_, &what)
+            }
+        };
+    }
+    // The value each reading of instance-past picks, as an index into
+    // `found`, if the packet holds it.
+    let latest = (back < len).then_some(back);
+    let from_zero = zero
+        .as_ref()
+        .ok()
+        .and_then(|z| z.checked_add(back))
+        .filter(|i| *i < len);
+    if res.is("instance-past", "reject") && latest != from_zero {
+        let zero_is = match &zero {
+            Ok(z) if *z == len - 1 => "the first in the packet".to_string(),
+            Ok(_) => "the latest".to_string(),
+            Err(_) => "unplaced, as instance-zero:reject refuses it".into(),
+        };
         return crate::resolve::rejected(
-            "instance-zero",
+            "instance-past",
             where_,
             &format!(
-                "instance 0 of {key}, which the packet holds {} times \
-                 before it, is the last of them by one reading and the \
-                 first by another (contradictory 28)",
-                found.len()
+                "instance {instance} of {key}, which the packet holds {} \
+                 before it: the value {back} before the latest by one \
+                 reading, and {back} before instance 0, here {zero_is}, by \
+                 another (undefined 90)",
+                times(len)
             ),
         );
     }
-    if instance == 0 && res.is("instance-zero", "first-in-packet") {
-        return Ok(Some(*found[found.len() - 1]));
+    if res.is("instance-past", "from-instance-zero") {
+        let z = match zero {
+            Ok(z) => z,
+            Err(what) => {
+                return crate::resolve::rejected("instance-zero", where_, &what)
+            }
+        };
+        return match from_zero {
+            Some(i) => Ok(Some(*found[i])),
+            None => unsupported(format!(
+                "{where_}: instance {instance} of {key}, {back} before \
+                 instance 0. The packet holds {key} {} before the \
+                 reference, and --resolve-open instance-zero:{} puts \
+                 instance 0 at the {} of them, so none comes {back} before \
+                 it. --resolve-open instance-past:from-latest counts back \
+                 from the latest value instead",
+                times(len),
+                res.get("instance-zero"),
+                if z == 0 { "latest" } else { "first" },
+            )),
+        };
     }
-    Ok(Some(*found[(-instance) as usize]))
+    match latest {
+        Some(i) => Ok(Some(*found[i])),
+        None => unsupported(format!(
+            "{where_}: instance {instance} of {key}, which the packet holds \
+             {} before it",
+            times(len)
+        )),
+    }
 }
 
 /// Reads bytes from hexadecimal as Python's `bytes.fromhex` does: pairs of
@@ -882,7 +1033,7 @@ pub fn literal(
                 return invalid(format!(
                     "{where_}: value {} is not a label of type {}, and XTCE \
                      gives an enumeration's value as one of its labels; \
-                     write the label, or give --resolve-open \
+                     write the label, or give \x01--resolve-open \
                      enum-number:label-first to take a number as a value",
                     repr(text),
                     vt.key
@@ -1395,7 +1546,7 @@ fn c_unescape(
             _ => {
                 return unsupported(format!(
                     "{where_}: value {} has an escape, \\{}, that tcs-xtce \
-                     doesn't read; --resolve-open \
+                     doesn't read; \x02--resolve-open \
                      string-escapes:full-escapes reads C's octal, \
                      hexadecimal and universal-character escapes",
                     repr(text),
@@ -2424,7 +2575,7 @@ fn tai_seconds(
          {y:04}-{m:02}-{d:02}, when the leap-second table expires, so \
          nobody yet knows how many leap seconds it is from TAI; give a \
          newer leap-seconds.list, from the IERS, NIST or IANA, with \
-         --leap-seconds",
+         \x01--leap-seconds",
         repr(text)
     ))
 }
@@ -3161,13 +3312,21 @@ impl Compiler<'_> {
     ) -> Result<Found> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
+        let found = match (found, self.later_args.get(&pkey)) {
+            (None, Some(Some(later))) if r.arg => Some(*later),
+            (None, Some(None)) if r.arg => {
+                return self.later_argument(&r.name, where_);
+            }
+            (found, _) => found,
+        };
         let Some(local) = found else {
             // The Green Book says a condition can't refer forward, and
             // gives an example that does (contradictory 79).
             if !r.arg && self.ahead.contains(&pkey) && self.restricting {
                 // Criteria on its own entries, which decode-then-test
-                // reads (contradictory 17).
-                return crate::resolve::rejected(
+                // reads (contradictory 17); given-value reads command
+                // conditions alone.
+                return crate::resolve::rejected_offering(
                     "forward-condition",
                     where_,
                     &format!(
@@ -3181,6 +3340,7 @@ impl Compiler<'_> {
                          'forward'\" (5.8.4; contradictory 17 and 79): \
                          compare a value of the base instead"
                     ),
+                    &["decode-then-test"],
                 );
             }
             if !r.arg && self.ahead.contains(&pkey) {
@@ -3206,6 +3366,54 @@ impl Compiler<'_> {
         )?;
         let pkey = ref_text(&pkey, &members);
         Ok((local, member, vt, pkey))
+    }
+
+    /// Refuses a command entry's IncludeCondition on an argument whose
+    /// entry comes after it in the command (contradictory 79), as
+    /// `--resolve-open forward-condition:reject` does, offering
+    /// `given-value`; or, under `given-value`, where the later entry is
+    /// repeated or holds part of an array, which it doesn't read.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The argument's name, as the reference writes it.
+    /// * `where_` - What the condition is in, for the message.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported.
+    fn later_argument<T>(&self, name: &str, where_: &str) -> Result<T> {
+        let name = repr(name);
+        if self.resolve.is("forward-condition", "given-value") {
+            return unsupported(format!(
+                "{where_}: an IncludeCondition compares argument {name}, \
+                 whose entry comes after it in the command and is repeated \
+                 or holds only part of an array; \u{2}--resolve-open \
+                 forward-condition:given-value compares the value the \
+                 program gives an argument only where its later entry \
+                 holds it whole and once: compare a value encoded before \
+                 the condition, or give {name} such an entry"
+            ));
+        }
+        crate::resolve::rejected_offering(
+            "forward-condition",
+            where_,
+            &format!(
+                "an IncludeCondition compares argument {name}, whose entry \
+                 comes after it in the command; the Green Book (5.8.4) says \
+                 a condition \"cannot refer 'forward'\", though its own \
+                 example there does (contradictory 79). A program building \
+                 the command gives {name} a value, but a command being \
+                 decoded doesn't hold it yet where the condition is read, \
+                 so given-value tests the value given when the command is \
+                 built, and refuses to decode such a command"
+            ),
+            &["given-value"],
+        )
     }
 
     /// Finds the value that a reference names among those decoded before
@@ -3449,7 +3657,7 @@ impl Compiler<'_> {
                     "{where_}: {op} with label {} of {pkey}, which stands \
                      for more than one raw value, so it has no one place \
                      in their order; compare with == or !=, or give \
-                     --resolve-open enum-order:first-value to order it by \
+                     \x01--resolve-open enum-order:first-value to order it by \
                      the value of its first Enumeration",
                     repr(text)
                 ));
@@ -3545,7 +3753,7 @@ impl Compiler<'_> {
                             "{where_}: value {} is outside what the float \
                              encoding of {pkey} holds, so it can't be \
                              compared at that encoding's precision, as \
-                             --resolve-open float-compare:encoded asks; \
+                             \x02--resolve-open float-compare:encoded asks; \
                              write a value the encoding holds",
                             repr(text)
                         ))
@@ -3588,7 +3796,7 @@ impl Compiler<'_> {
         let ctext = format!("{} {op} {lit}", a.name);
         if op != "==" && op != "!=" {
             return unsupported(format!(
-                "{where_}: {op} on {}, a whole {}, which --resolve-open \
+                "{where_}: {op} on {}, a whole {}, which \x02--resolve-open \
                  compare-whole:json-equal compares only with == and !=",
                 a.name, a.vt.kind
             ));
@@ -3724,8 +3932,10 @@ impl Compiler<'_> {
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
-        let reversed =
-            r.arg && self.resolve.is("argument-calibrated", "flag-inverted");
+        let reversed = r.arg
+            && self
+                .resolve
+                .is("argument-calibrated", "reversed-for-commands");
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {
@@ -3848,8 +4058,8 @@ impl Compiler<'_> {
         {
             return unsupported(format!(
                 "{where_}: comparison {text} of {}, a whole {}, with another \
-                 value; --resolve-open compare-whole:json-equal compares one \
-                 only with a value written as a JSON initialValue is",
+                 value; \x02--resolve-open compare-whole:json-equal compares \
+                 one only with a value written as a JSON initialValue is",
                 w.name, w.vt.kind
             ));
         }
@@ -4179,7 +4389,8 @@ impl Compiler<'_> {
     /// function, its raw value is one tcs-xtce doesn't keep, or the
     /// inputs differ from those of the algorithm's first use, or a value
     /// isn't decoded before, is an array or aggregate passed other than
-    /// whole, or is a raw value tcs-xtce doesn't keep.
+    /// whole, or is a raw value tcs-xtce doesn't keep; Invalid, if two
+    /// inputs have one name ([`distinct_input_names`]).
     #[allow(clippy::too_many_arguments)] // the inputs and their context
     pub fn hook_inputs(
         &mut self,
@@ -4191,6 +4402,8 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         own: Option<&Shared<Local>>,
     ) -> Result<Vec<Input>> {
+        let what = format!("custom algorithm {}", hook.get(&self.recs).name);
+        distinct_input_names(inputs, &what, where_)?;
         let mut out = Vec::new();
         let mut shape = Vec::new();
         for ch in inputs {

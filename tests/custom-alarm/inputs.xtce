@@ -2,7 +2,8 @@
 <!-- CustomAlarm inputs of each kind a hook takes: another parameter that
      may be absent (Other, included only when Flag is 1), a value that isn't
      a number (S), a constant that isn't a number, and many inputs (33 of
-     D). Before typed inputs tcs-xtce refused each of these. -->
+     D, each with an inputName of its own, since two inputs of one name
+     are refused). Before typed inputs tcs-xtce refused each of these. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -60,39 +61,39 @@
           <CustomAlarm>
             <InputAlgorithm name="LevelMany">
               <InputSet>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
-                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d1"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d2"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d3"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d4"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d5"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d6"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d7"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d8"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d9"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d10"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d11"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d12"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d13"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d14"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d15"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d16"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d17"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d18"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d19"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d20"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d21"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d22"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d23"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d24"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d25"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d26"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d27"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d28"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d29"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d30"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d31"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d32"/>
+                <InputParameterInstanceRef parameterRef="D" inputName="d33"/>
               </InputSet>
             </InputAlgorithm>
           </CustomAlarm>

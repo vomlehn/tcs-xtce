@@ -150,3 +150,71 @@ fn owned_streams_outlive_the_missions_they_were_made_from() {
     drop(m);
     check_frames(|i, data, f| streams[i].push(data, f));
 }
+
+/// Gives the bytes of each line of `streams.txt` for one stream.
+///
+/// # Arguments
+///
+/// * `name` - The stream's name in `streams.txt`.
+///
+/// # Returns
+///
+/// Each line's bytes, in order.
+fn lines_of(name: &str) -> Vec<Vec<u8>> {
+    let text = std::fs::read_to_string(mission_file("streams.txt")).unwrap();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or("");
+        let mut words = line.split_whitespace();
+        if words.next() != Some(name) {
+            continue;
+        }
+        let h = words.next().unwrap();
+        out.push(
+            (0..h.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+                .collect(),
+        );
+    }
+    out
+}
+
+#[test]
+fn a_streams_sync_status_follows_its_state_machine() {
+    use tcsxtce_parse::packet::SyncState::{Check, Lock, Search};
+    let m = Arc::new(mission());
+    let mut dl = m.stream("/Demo/Downlink").unwrap();
+    let start = dl.sync_status(0).unwrap();
+    assert_eq!((start.state, start.entered), (Search, [0; 4]));
+    // As streams.txt's comments say: locked by B's sync, Check where F's
+    // is missing, locked again by G's.
+    let want = [Lock, Lock, Lock, Lock, Check, Lock, Lock];
+    let lines = lines_of("downlink");
+    assert_eq!(lines.len(), want.len());
+    for (data, w) in lines.iter().zip(want) {
+        dl.push(data, |_| {});
+        assert_eq!(dl.sync_status(0).unwrap().state, w);
+    }
+    let end = dl.sync_status(0).unwrap();
+    assert_eq!(end.entered, [0, 1, 2, 1]);
+    assert!(!end.inverted);
+    assert_eq!(dl.sync_status(1), None);
+    // An owned stream gives the same.
+    let mut owned = m.owned_stream("/Demo/Downlink").unwrap();
+    for data in &lines {
+        owned.push(data, |_| {});
+    }
+    assert_eq!(owned.sync_status(0), Some(end));
+    // Nested is a VariableFrameStream, fed by Clear's frames, which
+    // AutoInvert finds inverted, fed by the CustomStream Scrambled.
+    let mut nested = m.stream("/Demo/Nested").unwrap();
+    for data in lines_of("nested") {
+        nested.push(&data, |_| {});
+    }
+    assert_eq!(nested.sync_status(0), None);
+    let clear = nested.sync_status(1).unwrap();
+    assert_eq!(clear.state, Lock);
+    assert_eq!(nested.sync_status(2), None);
+    assert_eq!(nested.sync_status(3), None);
+}

@@ -21,8 +21,8 @@ use crate::model::InitialFill;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
-    Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
+    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, CopyField,
+    Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
     InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
     Order, Result, Seek, Span, Term, VType, ValueRef,
 };
@@ -627,32 +627,51 @@ impl Compiler<'_> {
         let Some(v) = &l.initial else {
             return Ok((None, InitialFill::Element));
         };
-        let what = if l.key.contains('#') {
-            "argument"
+        let mut starting = Vec::new();
+        let copy = self.copy_initial(l.vt(), &mut starting).is_some();
+        // What the RepeatEntry is on, for messages: a meta-command's
+        // container is known by the meta-command's key.
+        let what = if !copy {
+            let kind = if l.key.contains('#') {
+                "argument"
+            } else {
+                "parameter"
+            };
+            format!("{kind} {}", l.key)
+        } else if l.key.ends_with(&format!("/{}", l.name)) {
+            format!("the ContainerRefEntry to container {}", l.key)
         } else {
-            "parameter"
+            format!(
+                "the ContainerRefEntry to container {} of meta-command {}",
+                l.name, l.key
+            )
         };
         if self.resolve.is(REPEAT_ISSUE, "reject") {
-            return crate::resolve::rejected(
-                REPEAT_ISSUE,
-                where_,
-                &format!(
-                    "a RepeatEntry on {what} {}, which has an initialValue \
-                     (its own or its type's), where XTCE doesn't say what \
-                     the copies start with (undefined 64)",
-                    l.key
-                ),
-            );
+            let why = if copy {
+                format!(
+                    "a RepeatEntry on {what}, each copy of which holds \
+                     values with an initialValue, their own or their type's \
+                     ({}), where XTCE doesn't say what the copies start with \
+                     (undefined 64)",
+                    starting.join(", ")
+                )
+            } else {
+                format!(
+                    "a RepeatEntry on {what}, which has an initialValue (its \
+                     own or its type's), where XTCE doesn't say what the \
+                     copies start with (undefined 64)"
+                )
+            };
+            return crate::resolve::rejected(REPEAT_ISSUE, where_, &why);
         }
         if l.fill == InitialFill::Within {
             return unsupported(format!(
-                "{where_}: a RepeatEntry on {what} {}, whose DimensionList \
+                "{where_}: a RepeatEntry on {what}, whose DimensionList \
                  holds part of the array, as many elements as another value \
                  gives, and which has an initialValue: tcs-xtce doesn't fit \
                  the initial values of such parts inside repeated copies; \
                  give the DimensionList a FixedValue EndingIndex, or leave \
-                 out the initialValue",
-                l.key
+                 out the initialValue"
             ));
         }
         let each = InitialFill::Copy(v.clone());
@@ -666,12 +685,11 @@ impl Compiler<'_> {
                         super::fit::ARRAY_ISSUE,
                         where_,
                         &format!(
-                            "a RepeatEntry on {what} {}, which has an \
-                             initialValue that each copy starts with \
-                             (--resolve-open {REPEAT_ISSUE}:each), and a \
-                             count {} gives, where XTCE doesn't say what \
-                             count to fit the copies to (undefined 62)",
-                            l.key,
+                            "a RepeatEntry on {what}, whose copies start \
+                             with an initialValue (\x02--resolve-open \
+                             {REPEAT_ISSUE}:each), and a count {} gives, \
+                             where XTCE doesn't say what count to fit the \
+                             copies to (undefined 62)",
                             repr(&d.name)
                         ),
                     );
@@ -680,6 +698,53 @@ impl Compiler<'_> {
                 Ok((Some(Lit::Array(Vec::new())), each))
             }
         }
+    }
+
+    /// Gives the value each copy of a repeated container starts with, as
+    /// `--resolve-open repeat-initial:each` reads it (undefined 64): each
+    /// member the initial value of the parameter or argument it holds,
+    /// none for one an IncludeCondition makes optional or an assignment
+    /// fixes, and an included container's members alike.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`       - The type of one copy: the aggregate of a repeated
+    ///                container's entries.
+    /// * `starting` - Gets the key of each parameter or argument of the
+    ///                copy that has an initial value, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The copy's initial value, an aggregate of its members'; `None` if
+    /// `vt` isn't a copy of a container, or none of its members has an
+    /// initial value.
+    pub fn copy_initial(
+        &self,
+        vt: &VType,
+        starting: &mut Vec<String>,
+    ) -> Option<Lit> {
+        let Encoding::Aggregate(a) = &vt.enc else {
+            return None;
+        };
+        let body = a.body.as_ref()?;
+        let mut any = false;
+        let mut vals = Vec::with_capacity(a.members.len());
+        for (m, f) in a.members.iter().zip(&body.fields) {
+            let v = match f {
+                _ if m.fixed.is_some() || m.optional => None,
+                CopyField::Value(l) => {
+                    let l = l.get(&self.recs);
+                    if l.initial.is_some() {
+                        starting.push(l.key.clone());
+                    }
+                    l.initial.clone()
+                }
+                CopyField::Members(_) => self.copy_initial(&m.vtype, starting),
+            };
+            any |= v.is_some();
+            vals.push(v);
+        }
+        any.then_some(Lit::Aggregate(vals))
     }
 
     /// Turns the value of an array entry with a DimensionList into the
@@ -844,7 +909,7 @@ impl Compiler<'_> {
             return unsupported(format!(
                 "{where_}: a DimensionList on {what} {}, whose array type's \
                  size another value gives, and which has an initialValue \
-                 (--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
+                 (\x02--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
                  take part of the initial value of such an array; give the \
                  array type FixedValue dimensions, or leave out the \
                  initialValue",
@@ -859,7 +924,7 @@ impl Compiler<'_> {
                     &format!(
                         "a DimensionList on {what} {}, which has an \
                          initialValue whose elements the entry's part of the \
-                         array starts with (--resolve-open \
+                         array starts with (\x02--resolve-open \
                          {SUBSET_ISSUE}:indices), and a size {} gives, where \
                          XTCE doesn't say what size to fit the part to \
                          (undefined 62)",
@@ -1744,7 +1809,7 @@ impl Compiler<'_> {
                              absent. XTCE doesn't say what size an absent \
                              value gives (undefined 72), and tcs-xtce \
                              doesn't check for one in a lookup's criteria \
-                             under either reading of --resolve-open \
+                             under either reading of \x02--resolve-open \
                              size-absent (see Limitations in the manual): \
                              compare a value without an IncludeCondition",
                             lc.get(&self.recs).name
@@ -1784,7 +1849,7 @@ impl Compiler<'_> {
                          by ArgumentInstanceRef {}, which names no argument \
                          of the command but a member of an aggregate around \
                          the array. XTCE's ArgumentInstanceRef names an \
-                         argument; give --match-implementation \
+                         argument; give \x01--match-implementation \
                          member-reference:yamcs to read it as the member, as \
                          Yamcs does",
                         d.names_member,
@@ -2186,7 +2251,7 @@ impl Compiler<'_> {
                 return unsupported(format!(
                     "{where_}: an entry located from the next entry for \
                      {name}, whose size only decoding it tells, so that its \
-                     start can't be found from its end (--resolve-open \
+                     start can't be found from its end (\x02--resolve-open \
                      next-self-sized:after-previous reads it after the entry \
                      before it)"
                 ));

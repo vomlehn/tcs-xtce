@@ -304,8 +304,20 @@ class PacketTests(unittest.TestCase):
                          "OutOfRange")
         self.assertEqual(self.kind(dataclasses.replace(s, label_="abcde")),
                          "TooLong")
-        full = dataclasses.replace(s, label_="abcd")
-        self.assertEqual(demo.Samples.decode(full.to_bytes()), full)
+        # A label that fills its size leaves no room for its terminator,
+        # which must lie within it, under --resolve-open
+        # missing-terminator:runtime-error, the default; and a packet whose
+        # label holds none within its size is refused.
+        self.assertEqual(self.kind(dataclasses.replace(s, label_="abcd")),
+                         "TooLong")
+        # Its label is "hello" in a size of 5 bytes.
+        hello = bytes.fromhex(
+            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+        with self.assertRaises(PacketError) as cm:
+            demo.Samples.decode(hello)
+        self.assertEqual(cm.exception.kind, "Unterminated")
+        self.assertEqual(cm.exception.what[0], "Label")
+        self.assertIn("missing-terminator:fill-allocation", str(cm.exception))
         self.assertEqual(self.kind(dataclasses.replace(s, grid=None)),
                          "Missing")
 
@@ -971,6 +983,32 @@ class BatchTests(unittest.TestCase):
             alone = demo.Housekeeping.decode(packet.to_bytes())
             self.assertEqual(received.next(demo.Housekeeping), alone)
 
+
+
+class StreamStatusTests(unittest.TestCase):
+    """A generated stream's synchronizer status."""
+
+    def test_a_generated_stream_gives_its_sync_status(self):
+        # Two Downlink frames and the next one's sync marker lock it
+        # (verifyToLockGoodFrames is 2); three frames' worth of zeros,
+        # with no markers, send it through Check back to Search.
+        lock = (b"".join(bytes.fromhex("1acffc1d") + bytes([b]) * 12
+                         for b in (0x11, 0x22)) + bytes.fromhex("1acffc1d"))
+        dl = demo.DownlinkStream()
+        start = dl.status()
+        self.assertEqual((start.state, start.entered), ("Search", (0, 0, 0, 0)))
+        self.assertEqual(len(dl.push(lock)), 1)
+        status = dl.status()
+        self.assertEqual((status.state, status.entered), ("Lock", (0, 1, 1, 0)))
+        dl.push(bytes(48))
+        status = dl.status()
+        self.assertEqual((status.state, status.entered),
+                         ("Search", (1, 1, 1, 1)))
+        # Searching three frames' worth of bits in vain inverts the stream
+        # (badFramesToAutoInvert is 3).
+        self.assertTrue(status.inverted)
+        nested = demo.NestedStream(lambda d: d, lambda b: b ^ 1)
+        self.assertEqual(nested.feeder.status().state, "Search")
 
 if __name__ == "__main__":
     unittest.main()

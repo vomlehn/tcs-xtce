@@ -647,7 +647,8 @@ pub fn stream_defaults() -> Stream {
 ///
 /// Unsupported, for an InputParameterInstanceRef, which has no value
 /// yet when the algorithm runs (undefined 85, `--resolve-open
-/// hook-input-order:reject`).
+/// hook-input-order:reject`); Invalid, if two Constants have one
+/// `constantName`.
 fn stream_inputs(
     set: Option<&x::InputSetType>,
     element: &str,
@@ -683,6 +684,11 @@ fn stream_inputs(
             }
         }
     }
+    super::criteria::distinct_input_names(
+        &super::criteria::set_inputs(set),
+        &format!("{element} {name}"),
+        where_,
+    )?;
     super::criteria::name_inputs(&mut shape);
     Ok((shape, values))
 }
