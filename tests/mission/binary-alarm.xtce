@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A binary parameter with an alarm, whose generated Rust once failed to
+     compile: the alarm's level was computed from the binary value moved
+     out of the decoded packet, which holds it in a Vec<u8>, rather than
+     lent. The Makefile generates its Rust with dynamic allocations, as a
+     Vec<u8>, and without, as fixed-capacity bytes;
+     rust/tests/binary_alarm.rs runs both.
+
+     Container P holds S, an 8-bit unsigned integer, then B, 16 bits of
+     binary data. B's alarm is at warning where S is 1 and at critical
+     where S is 2, and normal otherwise. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Ba">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="LevelType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <BinaryParameterType name="BlobType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+        <DefaultAlarm>
+          <AlarmConditions>
+            <WarningAlarm>
+              <Comparison parameterRef="S" value="1"/>
+            </WarningAlarm>
+            <CriticalAlarm>
+              <Comparison parameterRef="S" value="2"/>
+            </CriticalAlarm>
+          </AlarmConditions>
+        </DefaultAlarm>
+      </BinaryParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="S" parameterTypeRef="LevelType"/>
+      <Parameter name="B" parameterTypeRef="BlobType"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="B"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
