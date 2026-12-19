@@ -207,7 +207,14 @@ pub struct CodecError {
     /// The number of the field or container it is about, among the names
     /// its mission's plan holds.
     pub field: u32,
+    /// The number of a second name it holds, among the same names: why
+    /// an `Excluded`'s field is left out of the packet; [`NO_DETAIL`] for
+    /// none.
+    pub detail: u32,
 }
+
+/// The [`CodecError::detail`] of an error that holds no second name.
+pub const NO_DETAIL: u32 = u32::MAX;
 
 impl CodecError {
     /// Gives the kind of error, as `PacketError::kind` does.
@@ -245,6 +252,7 @@ fn at<'a>(
     move |error| CodecError {
         error,
         field: plan.name_id(field),
+        detail: NO_DETAIL,
     }
 }
 
@@ -1088,19 +1096,13 @@ fn invert(
     match cal {
         None => Ok(y),
         Some(Calibrator::Poly(p)) => {
-            let slope: f64 =
-                p.terms.iter().filter(|t| t.1 == 1).map(|t| t.0).sum();
-            let intercept: f64 =
-                p.terms.iter().filter(|t| t.1 == 0).map(|t| t.0).sum();
-            if p.terms.iter().any(|t| t.1 > 1) || slope == 0.0 {
+            if !p.invertible() {
                 return Err(PacketError::NotInvertible { field: F });
             }
-            Ok(pk::polynomial_inverse(y, intercept, slope))
+            Ok(pk::polynomial_inverse(y, p.intercept(), p.slope()))
         }
         Some(Calibrator::Spline(s)) => {
-            let inc = s.points.windows(2).all(|w| w[0].1 < w[1].1);
-            let dec = s.points.windows(2).all(|w| w[0].1 > w[1].1);
-            if s.order != 1 || !s.orders.is_empty() || !(inc || dec) {
+            if !s.invertible() {
                 return Err(PacketError::NotInvertible { field: F });
             }
             pk::spline_inverse(y, &s.points, s.extrapolate, F)
@@ -1227,6 +1229,7 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
         tag_unit: e.tag_unit,
         must_fill: e.must_fill,
         always_terminated: e.always_terminated,
+        sized: false,
     }
 }
 
@@ -1757,6 +1760,7 @@ fn read_into(
     } else {
         read_plain(r, vt, dst, vals, inner, bufs)?;
     }
+    single(vt, dst)?;
     check_chars(vt, dst)?;
     let rules = vals.rules();
     if !rules.accept_out_of_range {
@@ -3563,6 +3567,7 @@ fn require_term(
                 criterion: F,
             },
             field: plan.criterion_id(container, i),
+            detail: NO_DETAIL,
         });
     }
     Ok(())
@@ -3596,6 +3601,7 @@ fn require(
                     criterion: F,
                 },
                 field: plan.mismatch_id(container, text),
+                detail: NO_DETAIL,
             });
         }
     }
@@ -3885,11 +3891,21 @@ pub struct Plan {
     /// The numbers of the names of each node's own criteria, in order, as
     /// `container: criterion`, for a Mismatch.
     criteria_ids: HashMap<String, Vec<u32>>,
-    /// The number of the name of each value inside an entry with an
-    /// include condition, as `field: condition`, for an Excluded: by the
-    /// value's Local and the condition's first criterion (see
+    /// The number of the text saying why an entry with an include
+    /// condition is left out, for an Excluded about a value inside it: by
+    /// the value's Local and the condition's first criterion (see
     /// [`term_key`]).
     excluded_ids: HashMap<(i64, (u8, usize)), u32>,
+    /// The number of the text of each include condition that compares an
+    /// argument whose entry comes after it, for an Undecodable: by the
+    /// condition's first criterion (see [`term_key`]).
+    forward_ids: HashMap<(u8, usize), u32>,
+    /// The numbers of the texts saying why a value of a group of
+    /// alternatives, of an IndirectParameterRefEntry or of the containers
+    /// derived from an included abstract one, is left out, for an
+    /// Excluded about it: by the group, the text for each alternative
+    /// taken, in order, then the one for none taken.
+    group_ids: HashMap<i64, Vec<u32>>,
     /// The numbers of the names of each custom algorithm's inputs, as
     /// `input NAME of the algorithm ALGORITHM`, in order, by the index of
     /// its hook among the model's hooks, for a refused input.
@@ -4005,6 +4021,22 @@ fn term_key(t: &Term) -> (u8, usize) {
     }
 }
 
+/// Gives the group of alternatives an item is one of.
+///
+/// # Arguments
+///
+/// * `it` - The item.
+///
+/// # Returns
+///
+/// Its group, or 0 if it is no Cond of a group.
+fn group_of(it: &Item) -> i64 {
+    match it {
+        Item::Cond(c) => c.group,
+        _ => 0,
+    }
+}
+
 impl Plan {
     /// Gives the functions the application has supplied.
     ///
@@ -4068,6 +4100,8 @@ impl Plan {
             mismatch_ids: HashMap::new(),
             criteria_ids: HashMap::new(),
             excluded_ids: HashMap::new(),
+            forward_ids: HashMap::new(),
+            group_ids: HashMap::new(),
             input_ids: HashMap::new(),
             check_unused: false,
             check_fixed: false,
@@ -4276,10 +4310,10 @@ impl Plan {
                     self.register(&e.elem.key);
                     self.register_items(&body.items, recs);
                 }
-                // A raw value a comparison reads is read too.
-                if calibrated(vt)
-                    || l.raw.is_some()
-                    || !l.raw_members.is_empty()
+                // A raw value a comparison reads is read too, as is one
+                // that differs from the value: a calibrated value's, or a
+                // time's count.
+                if keeps_raw(vt) || l.raw.is_some() || !l.raw_members.is_empty()
                 {
                     let rt = Arc::new(raw_type(vt));
                     self.raw_templates[id] = template(&rt);
@@ -4309,9 +4343,10 @@ impl Plan {
         id
     }
 
-    /// Numbers the name of each value inside an entry with an include
-    /// condition, as `field: condition`, for an Excluded about it, through
-    /// the conditions and transforms among some items; the entries of the
+    /// Numbers the texts saying why a value given for an entry is left
+    /// out of the packet, for an Excluded about it: for each entry with an
+    /// include condition, and for each group of alternatives, through the
+    /// conditions and transforms among some items; the entries of the
     /// copies of repeated containers are numbered as `register_items`
     /// reaches them.
     ///
@@ -4320,22 +4355,39 @@ impl Plan {
     /// * `items` - The items.
     /// * `recs`  - The records of the model.
     fn register_excluded(&mut self, items: &[Item], recs: &Records) {
-        for it in items {
+        for (i, it) in items.iter().enumerate() {
             match it {
                 Item::Cond(c) => {
+                    if let (true, Some(t)) = (c.forward, c.criteria.first()) {
+                        let id = self.register(&and_text(&c.criteria, recs));
+                        self.forward_ids.insert(term_key(t), id);
+                    }
                     if let (0, Some(t)) = (c.group, c.criteria.first()) {
-                        let text = and_text(&c.criteria, recs);
+                        let id = self.register(&c.chosen_reason(recs));
                         let key = term_key(t);
+                        let ids = &mut self.excluded_ids;
                         each_value(
                             &c.items,
                             &mut |l| {
-                                let l = l.get(recs);
-                                let name = format!("{}: {text}", l.name);
-                                let id = self.register(&name);
-                                self.excluded_ids.insert((l.id, key), id);
+                                ids.insert((l.get(recs).id, key), id);
                             },
                             recs,
                         );
+                    }
+                    let first = i == 0 || group_of(&items[i - 1]) != c.group;
+                    if c.group != 0 && first {
+                        let mut ids = Vec::new();
+                        for a in items[i..]
+                            .iter()
+                            .take_while(|a| group_of(a) == c.group)
+                        {
+                            let Item::Cond(a) = a else { break };
+                            ids.push(self.register(&a.chosen_reason(recs)));
+                        }
+                        if let Some(r) = c.none_reason() {
+                            ids.push(self.register(&r));
+                        }
+                        self.group_ids.insert(c.group, ids);
                     }
                     self.register_excluded(&c.items, recs);
                 }
@@ -4347,22 +4399,59 @@ impl Plan {
         }
     }
 
-    /// Finds the number of the name of a value inside an entry whose
-    /// include condition doesn't hold, without allocating.
+    /// Finds the number of the text saying why an entry whose include
+    /// condition doesn't hold is left out, without allocating.
     ///
     /// # Arguments
     ///
-    /// * `l`    - The value.
+    /// * `l`    - A value inside the entry.
     /// * `cond` - The include condition's criteria.
     ///
     /// # Returns
     ///
-    /// The number of `field: condition`, or the field's own.
+    /// The number, or [`NO_DETAIL`] if there is none.
     pub fn excluded_id(&self, l: &Local, cond: &[Term]) -> u32 {
         cond.first()
             .and_then(|t| self.excluded_ids.get(&(l.id, term_key(t))))
             .copied()
-            .unwrap_or_else(|| self.name_id(&l.name))
+            .unwrap_or(NO_DETAIL)
+    }
+
+    /// Finds the number of the text of an include condition that compares
+    /// an argument whose entry comes after it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `cond` - The include condition's criteria.
+    ///
+    /// # Returns
+    ///
+    /// The number, or [`NO_DETAIL`] if there is none.
+    pub fn forward_id(&self, cond: &[Term]) -> u32 {
+        cond.first()
+            .and_then(|t| self.forward_ids.get(&term_key(t)))
+            .copied()
+            .unwrap_or(NO_DETAIL)
+    }
+
+    /// Finds the number of the text saying why a value of a group of
+    /// alternatives is left out, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `group` - The group.
+    /// * `taken` - The first alternative taken, from 0, or the number of
+    ///             alternatives if none was.
+    ///
+    /// # Returns
+    ///
+    /// The number, or [`NO_DETAIL`] if there is none.
+    pub fn group_id(&self, group: i64, taken: usize) -> u32 {
+        self.group_ids
+            .get(&group)
+            .and_then(|v| v.get(taken))
+            .copied()
+            .unwrap_or(NO_DETAIL)
     }
 
     /// Gives the number of the name of a custom algorithm's input, as
@@ -4744,14 +4833,17 @@ impl Plan {
 ///
 /// The message.
 pub(crate) fn abstract_refusal(key: &str) -> String {
-    format!(
+    // A run-time message names settings in the library's terms, whichever
+    // front end reads it.
+    let marked = format!(
         "{key} is abstract, and by default tcs-xtce packs no abstract \
          container or meta-command, as the XTCE schema says one is never \
          made a packet of its own, though the Green Book's inheritance \
          example makes one (contradictory 61 in tcs-xtce's XTCE issues): \
-         pack one derived from it instead, or give --resolve-open \
+         pack one derived from it instead, or give \x01--resolve-open \
          abstract-packet:pack to pack it as a packet of its own entries"
-    )
+    );
+    crate::setting::render(&marked, crate::setting::Spelling::Library)
 }
 
 /// Storage that decoding and encoding reuse, made once from a plan: the
@@ -4784,6 +4876,10 @@ pub struct Workspace {
     /// value. Packing sets it, and encoding clears it for a value it
     /// fixes or works out.
     pub given: Vec<bool>,
+    /// The first slot of each of the node's fields, which packing sets,
+    /// so that encoding tells two entries of one parameter or argument
+    /// from two of different ones; `usize::MAX` for a value with no slot.
+    pub slot: Vec<usize>,
     /// Buffers for strings.
     bufs: Bufs,
     /// The data of each transformed container, by the Mark it starts at.
@@ -4952,6 +5048,7 @@ impl Workspace {
             computed: vec![0; p.size],
             derived: vec![false; p.size],
             given: vec![false; p.size],
+            slot: vec![usize::MAX; p.size],
             fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
@@ -5383,6 +5480,19 @@ impl Dec<'_, '_, '_> {
                 // Only the first alternative of an ordered group whose
                 // criteria hold is there.
                 Item::Cond(c) if alts.skipped(c) => {}
+                // A condition on an argument decoding hasn't read yet,
+                // which only building the command knows (contradictory
+                // 79).
+                Item::Cond(c) if c.forward => {
+                    return Err(CodecError {
+                        error: PacketError::Undecodable {
+                            container: F,
+                            condition: F,
+                        },
+                        field: self.plan.name_id(where_),
+                        detail: self.plan.forward_id(&c.criteria),
+                    });
+                }
                 Item::Cond(c) => {
                     let ok = cond_holds(c, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;
@@ -5989,6 +6099,7 @@ fn most_derived(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
         return Ok(Err(CodecError {
             error: PacketError::Ambiguous { container: F },
             field: d.plan.name_id(&n.get(d.plan.recs()).key),
+            detail: NO_DETAIL,
         }));
     }
     let Some(b) = best.node else {
@@ -6068,6 +6179,7 @@ fn first(
             return Ok(Err(CodecError {
                 error: PacketError::Ambiguous { container: F },
                 field: d.plan.name_id(&m.key),
+                detail: NO_DETAIL,
             }));
         }
     }
@@ -6109,6 +6221,7 @@ fn first(
         return Ok(Err(CodecError {
             error: PacketError::NoMatch { container: F },
             field: d.plan.name_id(&m.key),
+            detail: NO_DETAIL,
         }));
     }
     // What it has only as the packet.
@@ -6189,6 +6302,26 @@ pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
         && vt.pattern.as_ref().is_none_or(|d| {
             pk::dfa_accepts(&d.starts, &d.trans, &d.accept, s.as_bytes())
         })
+}
+
+/// Holds a float value at single precision where its type asks it, as
+/// `--resolve-open float-type-size:type-size` reads a written sizeInBits
+/// of 32 (ambiguous 25), as decoding and encoding both do: rounded to the
+/// nearest 32-bit IEEE 754 value, ties to even.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `v`  - The value, rounded in place.
+///
+/// # Errors
+///
+/// OutOfRange, if it is finite and beyond a 32-bit float's range.
+fn single(vt: &VType, v: &mut Val) -> pk::Result<()> {
+    if let (true, Val::Float(x)) = (vt.single, &mut *v) {
+        *x = pk::float_fit(*x, 32, F)? as f32 as f64;
+    }
+    Ok(())
 }
 
 /// Checks a value against its type's valid ranges, as encoding does.
@@ -6279,6 +6412,17 @@ fn write_val(
         // Written as it is, checked against its encoding only.
         return write_raw(w, vt, v, vals.rules());
     }
+    // A float held at single precision is rounded first, and checked as
+    // it is encoded; a float's value is copied without allocating.
+    let held;
+    let v = if vt.single {
+        let mut x = v.clone();
+        single(vt, &mut x)?;
+        held = x;
+        &held
+    } else {
+        v
+    };
     check_valid(vt, v)?;
     check_chars(vt, v)?;
     if !vals.rules().accept_unlisted {
@@ -6396,7 +6540,13 @@ fn write_raw(
     }
 }
 
-/// Says whether a type, or one inside it, has a calibrator.
+/// Says whether a type, or one inside it, has a raw value that decoding
+/// keeps apart from its value: a calibrated type, whose raw value is what
+/// its encoding held before its calibrator, or an absolute or relative
+/// time held in an integer or float encoding, whose raw value is the
+/// count that encoding held, an integer or a float, rather than the
+/// seconds that are its value (a time whose units, scale or offset adjust
+/// that count has them as its calibrator).
 ///
 /// # Arguments
 ///
@@ -6405,13 +6555,15 @@ fn write_raw(
 /// # Returns
 ///
 /// Whether it has.
-pub fn calibrated(vt: &VType) -> bool {
+pub fn keeps_raw(vt: &VType) -> bool {
+    let time = vt.absolute_time || vt.relative_time;
     vt.calibrator.is_some()
+        || (time && matches!(vt.enc, Encoding::Int(_) | Encoding::Float(_)))
         || match &vt.enc {
             Encoding::Aggregate(e) => {
-                e.members.iter().any(|m| calibrated(&m.vtype))
+                e.members.iter().any(|m| keeps_raw(&m.vtype))
             }
-            Encoding::Array(e) => calibrated(&e.elem),
+            Encoding::Array(e) => keeps_raw(&e.elem),
             _ => false,
         }
 }
@@ -7206,6 +7358,8 @@ struct Enc<'w, 'b> {
     /// Whether the program gave the list of copies of a repeated container
     /// being written, so that the values of its entries are ones it gave.
     copy_given: bool,
+    /// The packet being written.
+    node: &'w Node,
 }
 
 impl Enc<'_, '_> {
@@ -7233,39 +7387,296 @@ impl Enc<'_, '_> {
     /// doesn't hold, which is left out of the packet with every entry
     /// inside it (undefined 97).
     ///
+    /// A field that another entry of the packet writes isn't lost, and
+    /// isn't refused.
+    ///
     /// # Arguments
     ///
-    /// * `c` - The entry's condition, which doesn't hold.
+    /// * `item` - The entry: its condition, as an item.
+    /// * `c`    - The entry's condition, which doesn't hold.
     ///
     /// # Errors
     ///
-    /// Excluded, naming the first value given and the condition.
-    fn excluded(&self, c: &Cond) -> CodecResult<()> {
+    /// Excluded, naming the first value given and the condition; as
+    /// `cond_holds` for a criterion that can't be evaluated.
+    fn excluded(&self, item: &Item, c: &Cond) -> CodecResult<()> {
         if c.group != 0 || !self.plan.check_excluded {
             return Ok(());
         }
         let recs = self.plan.recs();
         let mut found = None;
+        let mut err = Ok(());
+        // The entry itself, as an item, to look outside of.
+        let me = std::slice::from_ref(item);
         each_value(
             &c.items,
             &mut |l| {
                 let l = l.get(recs);
-                if found.is_none() && self.given(l) {
-                    found = Some(self.plan.excluded_id(l, &c.criteria));
+                if found.is_some() || err.is_err() || !self.given(l) {
+                    return;
+                }
+                // A field another entry writes isn't lost.
+                match self.written_by_other(l, me) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        found = Some((
+                            self.plan.name_id(&l.name),
+                            self.plan.excluded_id(l, &c.criteria),
+                        ))
+                    }
+                    Err(e) => err = Err(e),
                 }
             },
             recs,
         );
+        err?;
         match found {
-            Some(field) => Err(CodecError {
+            Some((field, detail)) => Err(CodecError {
                 error: PacketError::Excluded {
                     field: F,
                     condition: F,
                 },
                 field,
+                detail,
             }),
             None => Ok(()),
         }
+    }
+
+    /// Says whether two values are one field of the packet: the same
+    /// value, or two entries of one parameter or argument, which the
+    /// program sets in the same slots.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - One value.
+    /// * `b` - The other.
+    ///
+    /// # Returns
+    ///
+    /// Whether they are.
+    fn same_field(&self, a: &Local, b: &Local) -> bool {
+        let slot = |l: &Local| self.ws.slot[l.id as usize];
+        a.id == b.id || (slot(a) != usize::MAX && slot(a) == slot(b))
+    }
+
+    /// Counts the entries among some items, through the conditions and
+    /// transforms among them, that are one field with a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `l`     - The value.
+    ///
+    /// # Returns
+    ///
+    /// How many there are.
+    fn count_field(&self, items: &[Item], l: &Local) -> usize {
+        let recs = self.plan.recs();
+        let mut n = 0;
+        each_value(
+            items,
+            &mut |x| n += usize::from(self.same_field(x.get(recs), l)),
+            recs,
+        );
+        n
+    }
+
+    /// Says whether an entry outside some items that is one field with a
+    /// value is written: one of the packet, through its bases, whose
+    /// include conditions hold, and, among alternatives, inside one that
+    /// is taken.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`    - The value.
+    /// * `skip` - The items not to look in: the entry or group of
+    ///            alternatives that leaves the value out.
+    ///
+    /// # Returns
+    ///
+    /// Whether one is.
+    ///
+    /// # Errors
+    ///
+    /// As `cond_holds` for a criterion that can't be evaluated.
+    fn written_by_other(&self, l: &Local, skip: &[Item]) -> CodecResult<bool> {
+        let recs = self.plan.recs();
+        if self.written_in(&self.node.own_items, l, skip)? {
+            return Ok(true);
+        }
+        let mut at = Some(self.node);
+        while let Some(m) = at {
+            if self.written_in(&m.items, l, skip)? {
+                return Ok(true);
+            }
+            at = m.base.as_ref().map(|b| b.get(recs));
+        }
+        Ok(false)
+    }
+
+    /// Says whether an entry among some items, other than those skipped,
+    /// that is one field with a value is written, as
+    /// [`Enc::written_by_other`] does for the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `l`     - The value.
+    /// * `skip`  - The items not to look in.
+    ///
+    /// # Returns
+    ///
+    /// Whether one is.
+    ///
+    /// # Errors
+    ///
+    /// As `cond_holds` for a criterion that can't be evaluated.
+    fn written_in(
+        &self,
+        items: &[Item],
+        l: &Local,
+        skip: &[Item],
+    ) -> CodecResult<bool> {
+        let recs = self.plan.recs();
+        let skipped = skip.as_ptr_range();
+        // The group of alternatives tried in order one of which was taken.
+        let mut first_taken = 0;
+        for it in items {
+            if skipped.contains(&(it as *const Item)) {
+                continue;
+            }
+            let found = match it {
+                Item::Value(v) => self.same_field(v.local.get(recs), l),
+                Item::Cond(c) => {
+                    if c.choice == Choice::First && c.group == first_taken {
+                        continue;
+                    }
+                    let holds = cond_holds(c, &self.ws.vals)
+                        .map_err(at(self.plan, &self.node.key))?;
+                    if holds && c.choice == Choice::First {
+                        first_taken = c.group;
+                    }
+                    holds && self.written_in(&c.items, l, skip)?
+                }
+                Item::Transform(t) => {
+                    self.written_in(&t.get(recs).items, l, skip)?
+                }
+                _ => false,
+            };
+            if found {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Checks, under `--resolve-open excluded-value:runtime-error`, that
+    /// the program gave no value that a group of alternatives leaves out
+    /// of the packet: one for a parameter an IndirectParameterRefEntry
+    /// didn't choose, or for an entry of a container derived from an
+    /// included abstract one that wasn't chosen (undefined 97). A value
+    /// that is one field with an entry of an alternative taken, or with
+    /// an entry outside the group, is written there, and isn't refused.
+    ///
+    /// # Arguments
+    ///
+    /// * `arms` - The group's alternatives, in order.
+    ///
+    /// # Errors
+    ///
+    /// Excluded, naming the first value given that is left out and what
+    /// was chosen instead; as `cond_holds` for a criterion that can't be
+    /// evaluated.
+    fn not_chosen(&self, arms: &[Item]) -> CodecResult<()> {
+        if !self.plan.check_excluded {
+            return Ok(());
+        }
+        let recs = self.plan.recs();
+        /// Gives an item as an alternative.
+        ///
+        /// # Arguments
+        ///
+        /// * `it` - The item.
+        ///
+        /// # Returns
+        ///
+        /// The item's Cond, or `None` if it is no Cond.
+        fn cond(it: &Item) -> Option<&Cond> {
+            match it {
+                Item::Cond(c) => Some(c),
+                _ => None,
+            }
+        }
+        let holds = |c: &Cond| {
+            cond_holds(c, &self.ws.vals).map_err(at(self.plan, &self.node.key))
+        };
+        // The first taken: the only one, but where they are laid over one
+        // another.
+        let mut first = arms.len();
+        for (k, c) in arms.iter().filter_map(cond).enumerate() {
+            if holds(c)? {
+                first = k;
+                break;
+            }
+        }
+        let taken = |c: &Cond, k: usize| -> CodecResult<bool> {
+            Ok(match c.choice {
+                Choice::Overlay => holds(c)?,
+                _ => k == first,
+            })
+        };
+        let mut found = None;
+        for (j, c) in arms.iter().filter_map(cond).enumerate() {
+            if taken(c, j)? {
+                continue;
+            }
+            let mut err = Ok(());
+            each_value(
+                &c.items,
+                &mut |l| {
+                    let l = l.get(recs);
+                    if found.is_some() || err.is_err() || !self.given(l) {
+                        return;
+                    }
+                    // Written where an alternative taken holds it.
+                    let mut written = false;
+                    for (k, a) in arms.iter().filter_map(cond).enumerate() {
+                        if !written && self.count_field(&a.items, l) > 0 {
+                            match taken(a, k) {
+                                Ok(t) => written = t,
+                                Err(e) => err = Err(e),
+                            }
+                        }
+                    }
+                    // Or outside the group.
+                    if !written {
+                        match self.written_by_other(l, arms) {
+                            Ok(true) => {}
+                            Ok(false) => {
+                                found = Some(self.plan.name_id(&l.name))
+                            }
+                            Err(e) => err = Err(e),
+                        }
+                    }
+                },
+                recs,
+            );
+            err?;
+            if found.is_some() {
+                break;
+            }
+        }
+        let Some(field) = found else { return Ok(()) };
+        let group = cond(&arms[0]).map_or(0, |c| c.group);
+        Err(CodecError {
+            error: PacketError::Excluded {
+                field: F,
+                condition: F,
+            },
+            field,
+            detail: self.plan.group_id(group, first),
+        })
     }
 
     /// Gives the position of a Mark.
@@ -7561,7 +7972,8 @@ impl Enc<'_, '_> {
     /// requires, or Mismatch if criteria don't hold.
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
         let mut alts = Alts::default();
-        for it in items {
+        for (i, it) in items.iter().enumerate() {
+            self.group_ended(items, i)?;
             if let Some((_, far)) = alts.ended(Some(it)) {
                 self.w.seek(far, 0, F).map_err(at(self.plan, where_))?;
             }
@@ -7646,7 +8058,7 @@ impl Enc<'_, '_> {
                         alts.take(c);
                         self.alternative(c, start, &mut alts, where_)?;
                     } else {
-                        self.excluded(c)?;
+                        self.excluded(it, c)?;
                     }
                 }
                 Item::Verify(v) => {
@@ -7740,10 +8152,37 @@ impl Enc<'_, '_> {
                 _ => unreachable!("a supported item"),
             }
         }
+        self.group_ended(items, items.len())?;
         if let Some((_, far)) = alts.ended(None) {
             self.w.seek(far, 0, F).map_err(at(self.plan, where_))?;
         }
         Ok(())
+    }
+
+    /// Checks the values a group of alternatives left out, with
+    /// [`Enc::not_chosen`], if one ends just before an item.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `i`     - The item's place in them; their number after the last.
+    ///
+    /// # Errors
+    ///
+    /// As [`Enc::not_chosen`]'s.
+    fn group_ended(&self, items: &[Item], i: usize) -> CodecResult<()> {
+        let g = match i.checked_sub(1).map(|p| group_of(&items[p])) {
+            Some(g) if g != 0 => g,
+            _ => return Ok(()),
+        };
+        if items.get(i).map(group_of) == Some(g) {
+            return Ok(());
+        }
+        let mut s = i - 1;
+        while s > 0 && group_of(&items[s - 1]) == g {
+            s -= 1;
+        }
+        self.not_chosen(&items[s..i])
     }
 
     /// Writes a list of copies of a repeated container, each by the copy's
@@ -7763,7 +8202,11 @@ impl Enc<'_, '_> {
         l: &Local,
         parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
     ) -> CodecResult<()> {
-        let (e, _, body) = parts;
+        let (e, g, body) = parts;
+        // A copy whose every member it is fixed at has no slot, so no
+        // copy can be set: each holds only what it is fixed at, and the
+        // count alone says how many there are.
+        let all_fixed = g.members.iter().all(|m| m.fixed.is_some());
         let fail = at(self.plan, &l.name);
         let outer = self.copy_given;
         self.copy_given = self.given(l);
@@ -7774,11 +8217,15 @@ impl Enc<'_, '_> {
                 return Err(fail(unset(l)));
             };
             let n = count_of(&e.count, &self.ws.vals, OUTER).map_err(&fail)?;
-            if *used != n as usize {
+            let used = match *used {
+                0 if all_fixed && n as usize <= all.len() => n as usize,
+                u => u,
+            };
+            if used != n as usize {
                 return Err(fail(PacketError::BadSize { field: F }));
             }
             let where_ = e.elem.key.as_str();
-            for (i, c) in all[..*used].iter().enumerate() {
+            for (i, c) in all[..used].iter().enumerate() {
                 if i > 0 && !matches!(e.gap, Count::Int(0)) {
                     let gap = count_of(&e.gap, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, where_))?;
@@ -8004,6 +8451,7 @@ pub fn encode<'b>(
             ws,
             plan,
             copy_given: false,
+            node: nb,
         };
         e.chain(n)?;
         e.items(&n.get(plan.recs()).own_items, &n.get(plan.recs()).key)?;
@@ -8154,30 +8602,21 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         (_, Val::Bytes(b)) => {
             let _ = pk::describe_bytes(b, out);
         }
-        (_, Val::Enum(x)) => match vt
-            .labels
-            .iter()
-            .find(|l| l.value <= *x && *x <= l.max_value)
-        {
-            Some(l) => out.push_str(&l.label),
-            None => {
-                let _ = write!(out, "{x}");
-            }
-        },
+        (_, Val::Enum(x)) => {
+            let _ = tcsxtce::scan::describe_enum(&vt.labels, *x, out);
+        }
         (_, Val::Int(x)) => {
             let _ = write!(out, "{x}");
         }
-        (_, Val::Big(x)) => {
-            let label = crate::dynxtce::wide::to_i64(x).and_then(|v| {
-                vt.labels.iter().find(|l| l.value <= v && v <= l.max_value)
-            });
-            match label {
-                Some(l) if vt.kind == "enum" => out.push_str(&l.label),
-                _ => {
-                    let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
-                }
+        (_, Val::Big(x)) => match crate::dynxtce::wide::to_i64(x) {
+            // A label's values are i64s, so a wider value has none.
+            Some(v) if vt.kind == "enum" => {
+                let _ = tcsxtce::scan::describe_enum(&vt.labels, v, out);
             }
-        }
+            _ => {
+                let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
+            }
+        },
         (_, Val::Bool(b)) => {
             let _ = write!(out, "{b}");
         }

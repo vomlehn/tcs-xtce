@@ -880,7 +880,8 @@ fn float_to_text(x: f64) -> String {
 ///
 /// # Errors
 ///
-/// `PacketError` `InvalidValue` for a DEC reserved operand.
+/// `PacketError` `InvalidValue` for a DEC reserved operand; `OutOfRange`
+/// for a finite 80- or 128-bit IEEE value beyond a double's range.
 #[pyfunction]
 fn float_decode(
     fmt: &str,

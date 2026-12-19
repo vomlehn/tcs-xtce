@@ -595,11 +595,11 @@ impl Compiler<'_> {
             // A loop is an error in the documents, not a gap.
             Err(Error::Cycle(m)) => {
                 self.invalid.extend(m.issues().iter().cloned());
-                m.into()
+                m.marked()
             }
             Err(Error::Invalid(m)) => {
                 let place = self.place(path, t.at());
-                let text = m.as_str().to_string();
+                let text = m.marked();
                 self.invalid.extend(
                     m.into_issues()
                         .into_iter()
@@ -607,7 +607,7 @@ impl Compiler<'_> {
                 );
                 text
             }
-            Err(Error::Unsupported(m)) => m.into(),
+            Err(Error::Unsupported(m)) => m.marked(),
         };
         Some(Alarm {
             path: path.clone(),
@@ -930,7 +930,12 @@ impl Compiler<'_> {
             } else {
                 level_index(self.resolve.get("multi-range-outside"))
             };
-            let gaps = uncovered(&multi, lv);
+            // An outside range's middle, between its bounds, is normal
+            // under multi-range-inside:normal-inside, and otherwise in no
+            // range unless another range covers it (ambiguous 26).
+            let middles =
+                self.resolve.is("multi-range-inside", "normal-inside");
+            let gaps = uncovered(&multi, lv, middles);
             let reachable = |g: &Band| {
                 vt.kind != "int" || {
                     let b = int_band(g, vt);
@@ -940,6 +945,25 @@ impl Compiler<'_> {
                     }
                 }
             };
+            let in_middle = |g: &Band| {
+                let x = inner_value(g);
+                multi.iter().any(|b| !b.inside && in_bounds(b, x))
+            };
+            if self.resolve.is("multi-range-inside", "reject")
+                && gaps.iter().any(|g| reachable(g) && in_middle(g))
+            {
+                return rejected(
+                    "multi-range-inside",
+                    where_,
+                    "a range of an AlarmMultiRanges of the outside form, \
+                     which is in alarm only beyond its minimum and maximum, \
+                     leaves values between them that no other range \
+                     covers, and the schema both draws the outside form \
+                     with normal values in the middle and calls values in \
+                     no range non-normal (ambiguous 26); a range at normal \
+                     over them says which is meant",
+                );
+            }
             if reject && gaps.iter().any(reachable) {
                 return rejected(
                     "multi-range-outside",
@@ -1235,7 +1259,7 @@ fn change_sign(
                 return unsupported(format!(
                     "{where_}: a ChangeAlarmRanges range has a negative bound \
                      and isn't symmetric about zero, and under \
-                     --resolve-open change-sign:absolute nothing says what \
+                     \x02--resolve-open change-sign:absolute nothing says what \
                      the absolute value of such a range is (contradictory \
                      27): give the range bounds of 0 or more, or make it \
                      symmetric about zero, or give change-sign:signed"
@@ -1267,26 +1291,67 @@ fn level_index(name: &str) -> i64 {
         .expect("a level --resolve-open accepts") as i64
 }
 
-/// Makes the bands for the values that no range of an `AlarmMultiRanges`
-/// covers: those that none of its ranges' bands raises, at any level,
-/// normal included.
+/// Tells whether a value lies between a band's bounds, whatever its form.
 ///
 /// # Arguments
 ///
-/// * `bands` - The ranges' bands.
-/// * `level` - The level of a value in no range.
+/// * `b` - The band.
+/// * `x` - The value.
+///
+/// # Returns
+///
+/// Whether it lies between them, a missing bound being infinite.
+fn in_bounds(b: &Band, x: f64) -> bool {
+    let lo = b.lo.as_ref().map(Num::as_f64);
+    let hi = b.hi.as_ref().map(Num::as_f64);
+    in_band(x, lo, b.lo_incl, hi, b.hi_incl)
+}
+
+/// Gives a value inside a band of values no range covers, as
+/// [`uncovered`] makes them: its bound, for a single value, and otherwise
+/// a value between its bounds, or beyond the one it has.
+///
+/// # Arguments
+///
+/// * `g` - The band, whose `inside` is true.
+///
+/// # Returns
+///
+/// The value.
+fn inner_value(g: &Band) -> f64 {
+    let away = |p: f64| p.abs().max(1.0);
+    match (
+        g.lo.as_ref().map(Num::as_f64),
+        g.hi.as_ref().map(Num::as_f64),
+    ) {
+        (Some(l), Some(h)) => l + (h - l) / 2.0,
+        (Some(l), None) => l + away(l),
+        (None, Some(h)) => h - away(h),
+        (None, None) => 0.0,
+    }
+}
+
+/// Makes the bands for the values that no range of an `AlarmMultiRanges`
+/// covers: those that none of its ranges' bands raises, at any level,
+/// normal included, and, unless `middles` says they are covered, that lie
+/// between the bounds of an outside range (ambiguous 26).
+///
+/// # Arguments
+///
+/// * `bands`   - The ranges' bands.
+/// * `level`   - The level of a value in no range.
+/// * `middles` - Whether the values between an outside range's bounds,
+///               which it doesn't raise, are covered by it, as normal.
 ///
 /// # Returns
 ///
 /// One band, raising values inside it to `level`, for each stretch of
 /// values that no range covers, in order.
-fn uncovered(bands: &[Band], level: i64) -> Vec<Band> {
+fn uncovered(bands: &[Band], level: i64, middles: bool) -> Vec<Band> {
     let covered = |x: f64| {
-        bands.iter().any(|b| {
-            let lo = b.lo.as_ref().map(Num::as_f64);
-            let hi = b.hi.as_ref().map(Num::as_f64);
-            in_band(x, lo, b.lo_incl, hi, b.hi_incl) == b.inside
-        })
+        bands
+            .iter()
+            .any(|b| (middles && !b.inside) || in_bounds(b, x) == b.inside)
     };
     let mut points: Vec<f64> = bands
         .iter()

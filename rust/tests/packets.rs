@@ -308,14 +308,26 @@ fn include_condition() {
         got,
         PacketError::Excluded {
             field: "CoarseTime",
-            condition: "/Demo/SecHdrFlag == true"
+            condition: "its include condition /Demo/SecHdrFlag == true \
+                        doesn't hold"
         }
     );
     let msg = got.to_string();
-    assert!(msg.contains("excluded-value:ignore"), "{msg}");
+    // Generated code names the tcs-xtce option it was made with.
+    assert!(
+        msg.contains("--resolve-open excluded-value:ignore"),
+        "{msg}"
+    );
+    assert!(!msg.contains(['\u{1}', '\u{2}']), "{msg:?}");
     ev.coarse_time = None;
     let got = ev.to_bytes().unwrap_err();
-    assert_eq!(got.names(), ("FineTime", "/Demo/SecHdrFlag == true"));
+    assert_eq!(
+        got.names(),
+        (
+            "FineTime",
+            "its include condition /Demo/SecHdrFlag == true doesn't hold"
+        )
+    );
     ev.fine_time = None;
     let short = ev.to_bytes().unwrap();
     assert_eq!(short.len() + 6, back.to_bytes().unwrap().len());
@@ -375,8 +387,20 @@ fn arrays_and_sizes_from_other_fields() {
     s.label_size = 4;
     s.label_ = "abcde".into();
     assert_eq!(bad(&s), Err("Label is too long for its encoding".into()));
-    s.label_ = "abcd".into(); // fills its size, without a terminator
-    assert_eq!(Samples::decode(&s.to_bytes().unwrap()).unwrap(), s);
+    // A label that fills its size leaves no room for its terminator, which
+    // must lie within it, under --resolve-open
+    // missing-terminator:runtime-error, the default; and a packet whose
+    // label holds none within its size is refused.
+    s.label_ = "abcd".into();
+    assert_eq!(s.to_bytes(), Err(PacketError::TooLong { field: "Label" }));
+    // Its label is "hello" in a size of 5 bytes.
+    let bytes = unhex("08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a");
+    assert_eq!(
+        Samples::decode(&bytes),
+        Err(PacketError::Unterminated { field: "Label" })
+    );
+    let got = Samples::decode(&bytes).unwrap_err().to_string();
+    assert!(got.contains("missing-terminator:fill-allocation"), "{got}");
 
     let mut up = Upload {
         words: vec![1, 2, 3],
@@ -1017,4 +1041,88 @@ fn alarms_on_raw_values_read_what_decoding_kept() {
     let valid = made.validity();
     assert_eq!(valid.as_slice()[0].valid, None);
     assert_eq!(p.validity().as_slice()[0].valid, Some(true));
+}
+
+#[test]
+fn indirect_entry_not_chosen() {
+    // DwellSel chooses DwellTemp, which is written; a value given for
+    // DwellVolt, which it didn't choose, would be lost, which
+    // --resolve-open excluded-value:runtime-error, the default, refuses
+    // (undefined 97). DwellTemp2 and DwellVolt2 are the second entry's,
+    // fields of their own.
+    let mut d = Dwell {
+        dwell_sel: DwellSelType::DWELL_TEMP,
+        dwell_temp: Some(-5),
+        dwell_alias_sel: DwellAliasSelType::V1,
+        dwell_volt2: Some(3),
+        dwell_end: 9,
+        ..Default::default()
+    };
+    let back = Dwell::decode(&d.to_bytes().unwrap()).unwrap();
+    assert_eq!((back.dwell_temp, back.dwell_volt2), (Some(-5), Some(3)));
+    d.dwell_volt = Some(7);
+    let got = d.to_bytes().unwrap_err();
+    assert_eq!(
+        got,
+        PacketError::Excluded {
+            field: "DwellVolt",
+            condition: "/Demo/DwellSel == DwellTemp chose parameter \
+                        /Demo/DwellTemp for the IndirectParameterRefEntry \
+                        that could hold it"
+        }
+    );
+    let msg = got.to_string();
+    assert!(msg.starts_with("DwellVolt has a value"), "{msg}");
+    assert!(msg.contains("excluded-value:ignore"), "{msg}");
+    d.dwell_volt = None;
+    d.dwell_temp2 = Some(1);
+    assert_eq!(d.to_bytes().unwrap_err().names().0, "DwellTemp");
+}
+
+/// The bytes of two Downlink frames and the next frame's sync marker,
+/// then three frames' worth of zeros, where the markers are missing.
+///
+/// # Returns
+///
+/// The bytes that lock, and the bytes that lose the lock.
+fn downlink_lock_then_loss() -> (Vec<u8>, Vec<u8>) {
+    let mut lock = Vec::new();
+    for b in [0x11u8, 0x22] {
+        lock.extend_from_slice(&[0x1a, 0xcf, 0xfc, 0x1d]);
+        lock.extend_from_slice(&[b; 12]);
+    }
+    lock.extend_from_slice(&[0x1a, 0xcf, 0xfc, 0x1d]);
+    (lock, vec![0u8; 48])
+}
+
+#[test]
+fn a_generated_stream_gives_its_sync_status() {
+    use tcsxtce::packet::SyncState;
+    let mut dl = DownlinkStream::new();
+    let start = dl.status();
+    assert_eq!((start.state, start.entered), (SyncState::Search, [0; 4]));
+    let (lock, loss) = downlink_lock_then_loss();
+    let mut frames = 0;
+    dl.push(&lock, |_| frames += 1);
+    assert_eq!(frames, 1);
+    let s = dl.status();
+    assert_eq!((s.state, s.entered), (SyncState::Lock, [0, 1, 1, 0]));
+    dl.push(&loss, |_| {});
+    let s = dl.status();
+    assert_eq!((s.state, s.entered), (SyncState::Search, [1, 1, 1, 1]));
+    // Searching three frames' worth of bits in vain inverts the stream
+    // (badFramesToAutoInvert is 3).
+    assert!(s.inverted);
+    // Nested's input comes from Clear, a FixedFrameStream of its own.
+    // Nested holds a megabyte of bits, which a debug build copies on the
+    // stack as it moves, so it is made on a thread with room for that.
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            let nested = Box::new(NestedStream::new(|d, f| f(d), |b| b ^ 1));
+            assert_eq!(nested.feeder().status().state, SyncState::Search);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }

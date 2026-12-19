@@ -8,10 +8,11 @@ use std::sync::Arc;
 use tcsxtce_parse::compile::layout::overlay_bytes;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    and_text, copy_parts, walk, AggregateEnc, ArrayEnc, Check, Choice, Cond,
-    CopyBody, CopyField, Count, DerivedPick, Encoding, Fill, Fixed, Index,
-    Item, Lit, Local, Member, Mission, Node, PathStep, Records, Require, Seek,
-    Segment, TailSeek, Term, Transform, TrialError, VType, Value, TRIAL_ERROR,
+    and_text, copy_parts, walk, walk_copies, AggregateEnc, ArrayEnc, Check,
+    Choice, Cond, CopyBody, CopyField, Count, DerivedPick, Encoding, Fill,
+    Fixed, Index, Item, Lit, Local, Member, Mission, Node, PathStep, Records,
+    Require, Seek, Segment, TailSeek, Term, Transform, TrialError, VType,
+    Value, TRIAL_ERROR,
 };
 
 use super::common::{
@@ -469,6 +470,13 @@ pub struct ReadCond<'m> {
     pub items: &'m [Item],
     /// Where it stands among ordered alternatives, if it is one.
     pub alternative: Option<Alternative>,
+    /// For an include condition that compares an argument whose entry
+    /// comes after it in the command, as `--resolve-open
+    /// forward-condition:given-value` reads it (contradictory 79), the
+    /// condition as written: the decoder, which hasn't read that argument
+    /// yet, fails with Undecodable instead of testing the criteria, which
+    /// it mustn't write, as they name a value not declared yet.
+    pub undecodable: Option<String>,
 }
 
 /// Plans how a decoder reads an include condition.
@@ -494,6 +502,7 @@ pub fn read_cond<'m>(
         criteria: &c.criteria,
         items: &c.items,
         alternative: None,
+        undecodable: c.forward.then(|| and_text(&c.criteria, recs)),
     }
 }
 
@@ -905,8 +914,193 @@ pub struct WriteCond<'m> {
     /// Excluded if one has a value when the condition doesn't hold. None
     /// for a condition that is no entry's include condition.
     pub excluded: Vec<Shared<Local>>,
-    /// The criteria as written, for that error.
+    /// Why the entry is left out, as written for that error.
     pub text: String,
+    /// For an alternative of an IndirectParameterRefEntry or of the
+    /// containers derived from an included abstract one, where it stands
+    /// in its group, for the check that no value given is left out.
+    pub choice: Option<ChoiceArm>,
+}
+
+/// Where an alternative of an IndirectParameterRefEntry or of the
+/// containers derived from an included abstract one stands in its group:
+/// under `--resolve-open excluded-value:runtime-error` (undefined 97),
+/// the encoder notes which alternatives are taken, and after the last
+/// fails with Excluded if a value given is left out.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct ChoiceArm {
+    /// The group's id, which names what notes the alternatives taken.
+    pub group: i64,
+    /// Its place in the group, from 0.
+    pub index: usize,
+    /// How many alternatives the group has.
+    pub count: usize,
+    /// Whether the group leaves out a value the program may give, so
+    /// that the alternatives taken are noted and checked.
+    pub checked: bool,
+    /// On the group's last alternative, what is checked after it; `None`
+    /// on the others, and where nothing is.
+    pub check: Option<ChoiceCheck>,
+}
+
+impl ChoiceArm {
+    /// Gives the name of what notes the alternatives taken.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn taken(&self) -> String {
+        format!("taken{}", self.group)
+    }
+
+    /// Gives the name of why a value the group leaves out is left out.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn why(&self) -> String {
+        format!("why{}", self.group)
+    }
+}
+
+/// What is checked after a group of alternatives: see [`ChoiceArm`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct ChoiceCheck {
+    /// Why a value is left out, for the error, when each alternative is
+    /// the first taken, in order, then when none is.
+    pub reasons: Vec<String>,
+    /// Each value the program may give that the group leaves out unless
+    /// one of the alternatives holding it is taken, in the packet's
+    /// order, and those alternatives' places.
+    pub values: Vec<(Shared<Local>, Vec<usize>)>,
+}
+
+/// Says whether encoding takes a value from the program, one it may
+/// give or leave absent: a field that may be absent, other than a
+/// checksum field and a value the packet fixes or works out.
+///
+/// # Arguments
+///
+/// * `n`    - The packet being encoded.
+/// * `l`    - The value.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Whether it does.
+fn given(n: &Node, l: &Shared<Local>, recs: &Records) -> bool {
+    !l.get(recs).computed()
+        && !n.derived.contains_key(l)
+        && must_be_present(n, l, recs)
+}
+
+/// Counts the entries of a value among some items, through their
+/// conditions and transforms and the copies of repeated containers.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `l`     - The value.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// How many there are.
+fn count_value(items: &[Item], l: &Shared<Local>, recs: &Records) -> usize {
+    walk_copies(items, recs)
+        .iter()
+        .filter(|it| matches!(it, Item::Value(v) if v.local == *l))
+        .count()
+}
+
+/// Says where a Cond stands among the alternatives of an
+/// IndirectParameterRefEntry or of the containers derived from an
+/// included abstract one, and on the last what is checked after them.
+///
+/// # Arguments
+///
+/// * `n`     - The packet being encoded.
+/// * `items` - The items the Cond is among.
+/// * `i`     - Its place in them.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Where it stands, or `None` if it isn't one of such a group.
+fn choice_arm(
+    n: &Node,
+    items: &[Item],
+    i: usize,
+    recs: &Records,
+) -> Option<ChoiceArm> {
+    let group = |it: &Item| match it {
+        Item::Cond(c) => c.group,
+        _ => 0,
+    };
+    let g = group(&items[i]);
+    if g == 0 {
+        return None;
+    }
+    let mut start = i;
+    while start > 0 && group(&items[start - 1]) == g {
+        start -= 1;
+    }
+    let end = i + items[i..].iter().take_while(|it| group(it) == g).count();
+    let arms: Vec<&Cond> = items[start..end]
+        .iter()
+        .filter_map(|it| match it {
+            Item::Cond(c) => Some(c),
+            _ => None,
+        })
+        .collect();
+    // Every entry of the packet, to find a value written outside the
+    // group too.
+    let mut whole: Vec<Item> = n.own_items.clone();
+    let mut at = Some(n);
+    while let Some(m) = at {
+        whole.extend(m.items.iter().cloned());
+        at = m.base.as_ref().map(|b| b.get(recs));
+    }
+    let inside: Vec<Item> = items[start..end].to_vec();
+    let mut values: Vec<(Shared<Local>, Vec<usize>)> = Vec::new();
+    for a in &arms {
+        for it in walk_copies(&a.items, recs) {
+            let Item::Value(v) = it else { continue };
+            let l = v.local;
+            if !given(n, &l, recs) || values.iter().any(|e| e.0 == l) {
+                continue;
+            }
+            // One written outside the group is never left out.
+            if count_value(&whole, &l, recs) > count_value(&inside, &l, recs) {
+                continue;
+            }
+            let holding: Vec<usize> = arms
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| count_value(&b.items, &l, recs) > 0)
+                .map(|(k, _)| k)
+                .collect();
+            values.push((l, holding));
+        }
+    }
+    let last = i + 1 == end;
+    let check = (last && !values.is_empty()).then(|| ChoiceCheck {
+        reasons: arms
+            .iter()
+            .map(|c| c.chosen_reason(recs))
+            .chain(arms[0].none_reason())
+            .collect(),
+        values: values.clone(),
+    });
+    Some(ChoiceArm {
+        group: g,
+        index: i - start,
+        count: arms.len(),
+        checked: !values.is_empty(),
+        check,
+    })
 }
 
 /// Lists the fields inside an entry's include condition whose values the
@@ -931,10 +1125,7 @@ fn excluded(n: &Node, c: &Cond, recs: &Records) -> Vec<Shared<Local>> {
     }
     for it in walk(&c.items, true, recs) {
         let Item::Value(v) = it else { continue };
-        let given = !v.local.get(recs).computed()
-            && !n.derived.contains_key(&v.local)
-            && must_be_present(n, &v.local, recs);
-        if given && !out.contains(&v.local) {
+        if given(n, &v.local, recs) && !out.contains(&v.local) {
             out.push(v.local);
         }
     }
@@ -1233,7 +1424,8 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
                     criteria: &c.criteria,
                     alternative: alternative(items, i, recs),
                     excluded: excluded(n, c, recs),
-                    text: and_text(&c.criteria, recs),
+                    text: c.chosen_reason(recs),
+                    choice: choice_arm(n, items, i, recs),
                 };
                 w.open_write_cond(at, &wc);
                 walk_write(w, n, recs, &c.items, &at.inside());

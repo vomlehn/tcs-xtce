@@ -196,6 +196,31 @@ $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/string-leftover.xtce, generated with
+# --resolve-open unused-bits:unchecked and unused-bits:must-be-zero
+# (undefined 6): SL_UNCHECKED and SL_ZERO choose the header.
+SL_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+SL_SRC  := tests/string_leftover_test.c
+SL_H    := tests/mission/string_leftover
+
+$(BUILD)/sl_unchecked_test: $(SL_SRC) $(SL_H)_unchecked.h $(SL_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DSL_UNCHECKED $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/sl_unchecked_test_cxx: $(SL_SRC) $(SL_H)_unchecked.h $(SL_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DSL_UNCHECKED \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/sl_zero_test: $(SL_SRC) $(SL_H)_zero.h $(SL_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DSL_ZERO $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/sl_zero_test_cxx: $(SL_SRC) $(SL_H)_zero.h $(SL_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DSL_ZERO \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 # The codecs generated with --resolve-open calibrated-rounding:half-up.
 NR_DEPS := tests/mission/negative_raw.h include/tcsxtce.h $(TCSXTCE_LIB)
 
@@ -205,6 +230,44 @@ $(BUILD)/negative_raw_test: tests/negative_raw_test.c $(NR_DEPS) | $(BUILD)
 $(BUILD)/negative_raw_test_cxx: tests/negative_raw_test.c $(NR_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
+
+# The codecs generated with --resolve-open forward-condition:given-value.
+FG_DEPS := tests/mission/forward_given.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/forward_given_test: tests/forward_given_test.c $(FG_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/forward_given_test_cxx: tests/forward_given_test.c $(FG_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
+# The codecs generated with --resolve-open
+# multi-range-inside:normal-inside.
+MRI_DEPS := tests/mission/multi_range_inside.h include/tcsxtce.h \
+	$(TCSXTCE_LIB)
+
+$(BUILD)/multi_range_inside_test: tests/multi_range_inside_test.c \
+		$(MRI_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/multi_range_inside_test_cxx: tests/multi_range_inside_test.c \
+		$(MRI_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
+# The codecs generated with --resolve-open float-type-size:type-size.
+FTS_DEPS := tests/mission/float_type_size.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/float_type_size_test: tests/float_type_size_test.c $(FTS_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -lm \
+		-o $@
+
+$(BUILD)/float_type_size_test_cxx: tests/float_type_size_test.c \
+		$(FTS_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -lm -o $@
 
 # The codecs of tests/mission/algorithm-output-value.xtce, generated three
 # ways (undefined 100): AOV_TYPED_RAW, AOV_DOUBLE_RAW and AOV_DOUBLE_ENG
@@ -283,10 +346,16 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
       $(BUILD)/negative_raw_test $(BUILD)/negative_raw_test_cxx \
+      $(BUILD)/forward_given_test $(BUILD)/forward_given_test_cxx \
+      $(BUILD)/float_type_size_test $(BUILD)/float_type_size_test_cxx \
+      $(BUILD)/multi_range_inside_test \
+      $(BUILD)/multi_range_inside_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
-      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx
+      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx \
+      $(BUILD)/sl_unchecked_test $(BUILD)/sl_unchecked_test_cxx \
+      $(BUILD)/sl_zero_test $(BUILD)/sl_zero_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
 	$(BUILD)/observe_test
@@ -303,6 +372,12 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/type_width_test_cxx
 	$(BUILD)/negative_raw_test
 	$(BUILD)/negative_raw_test_cxx
+	$(BUILD)/forward_given_test
+	$(BUILD)/forward_given_test_cxx
+	$(BUILD)/float_type_size_test
+	$(BUILD)/float_type_size_test_cxx
+	$(BUILD)/multi_range_inside_test
+	$(BUILD)/multi_range_inside_test_cxx
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
 	$(BUILD)/aov_typed_raw_test
@@ -311,6 +386,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/aov_double_raw_test_cxx
 	$(BUILD)/aov_double_eng_test
 	$(BUILD)/aov_double_eng_test_cxx
+	$(BUILD)/sl_unchecked_test
+	$(BUILD)/sl_unchecked_test_cxx
+	$(BUILD)/sl_zero_test
+	$(BUILD)/sl_zero_test_cxx
 
 $(BUILD):
 	mkdir -p $@

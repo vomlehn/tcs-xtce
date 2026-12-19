@@ -23,11 +23,12 @@ tc 112cc00100010900  # unknown opcode
 tc 112dc00100040200000000  # patch apid with reboot opcode
 tm 08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a  # samples
 tm 00fac02a0010030001fffe7fff8a0ad0d200000005bd5a  # samples without the optional grid
-tm 08fac02a0006001234568a0000  # samples, all empty
-tm 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a  # samples, label fills its size
+tm 08fac02a0007001234568a020000  # samples, all empty, the label its terminator alone
+tm 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a  # samples, label fills its size, no terminator within it: refused
+tm 08fac02a0006001234568a0000  # samples, a label size of 0, with no room for a terminator: refused
 tm 08fac02a001b0700010001000100010001000100011234568a0ad0d200000005bd5a  # samples, count beyond its ValidRange
 tm 08fac02a001a030001fffe7fff1234568a0ad0d200000012000000000000000000  # samples, payload size beyond its ValidRange
-tm 08fac02a0011030001fffe7fff1234568a06d1fed205bd5a  # samples, label not UTF-8
+tm 08fac02a0011030001fffe7fff1234568a06d1fe0005bd5a  # samples, label not UTF-8, its terminator within its size
 tm 08fac02a000d030001fffe7fff1234568a0ad0d2  # samples truncated in the label
 tc 112ec005000e04021234abcd000a00190403616263  # upload
 tc 112ec005000a0400000a00190403616263  # upload, no words: a RepeatEntry count of 0
@@ -139,9 +140,9 @@ tm 099ac02a002a0012d68700030200324282309ce5400000323032362d31302d32355431323a303
 tm 099ac02a002a00000000ffffff03e8bff00000000000000000000000000000000000000000000000000000000000000000  # times, the largest days and months, and a negative time
 tm 099ac02a002a0000000000000003e900000000000000007800000000000000000000000000000000000000000000000000  # times, beyond the calibrated time's spline
 tm 099ac02a002a0000000000000000000000000000000000e900000000000000000000000000000000000000000000000000  # times, text that is not US-ASCII
-tm 09a4c02a000e12345623789157804c200c4c600000  # nested: rows, two extra rows 3 bits apart, words of 2 bytes
+tm 09a4c02a000e12345623789157804c200c40000000  # nested: rows, two extra rows 3 bits apart, words of 2 bytes, each with its terminator
 tm 09a4c02a0004000fff0000  # nested: no extra rows, empty words
-tm 09a4c02a00191112223f33300006660000ccc1185898d91e0000001e5e800000  # nested: three extra rows 15 bits apart, words of 4 bytes
+tm 09a4c02a00191112223f33300006660000ccc1185898c01e0000001e5e800000  # nested: three extra rows 15 bits apart, words of 4 bytes, each with its terminator
 tm 09a4c02a00131112220005000000000000000000000000000000  # nested, a word size beyond its ValidRange
 tm 09aec02a000e25ab68690000000010110022000033  # framed: section 2, note "hi" in 48 bits, a 16-bit bag, a tray
 tm 09aec02a000d200000000000000008ff000000ff  # framed: an empty note, an 8-bit bag
@@ -225,7 +226,7 @@ tm 0a3fc02a001401000000000000000b123400000000000000005277  # wide framed: a Wide
 tm 0a3fc02a001400000000000000000b123401000000000000005177  # wide framed: a WideBoxSum with a bit above the sum, which fails
 tc 112ec001001c11fffffffffffffffffffffffb07000000000000000000000000000080  # set wide: a 96-bit offset and a 128-bit key
 tc 112ec002001c11000000000de0b6b3a764000101000000000000000000000000000000  # set wide: an offset past its valid range
-tm 0a30c02a00090312345678123abfcd99  # repeated: RepWord from four repeated segments, so RepAfter; three raw tail segments; two section segments 4 bits apart
+tm 0a30c02a000903123456781232bfcd99  # repeated: RepWord from four repeated segments, so RepAfter; three raw tail segments; Section from two segments 4 bits apart
 tm 0a30c02a000700deadbeef010020  # repeated: no tail segments, and no RepAfter
 tm 0a30c02a000a0600000000000000000000  # repeated: a tail segment count beyond its ValidRange
 tm 0a35c02a000511a53c123400  # segments from the end: EndPair 5 and c from the block's last 12 bits, EndWord 1234 a byte before the end
@@ -283,14 +284,15 @@ tm 0a96c02a000311112222  # tailed zip: ZipLast would start before ZipA's end, wh
 tm 0a97c02a0005041199994477  # boxed end: a 4-byte box with BoxLast in its last byte, after a gap, then BoxAfter
 tm 0a97c02a000302114477  # boxed end: a 2-byte box, BoxLast right after BoxFirst
 tm 0a97c02a0002011177  # boxed end: a 1-byte box, where BoxLast would overlap BoxFirst, which fails
-tm 0a98c02a001202ab000000000001020401cd00007702686900  # vary end: two 4-bit segments 4 bits apart end VaryBlock, a byte ends the 4-byte VaryBox, and "hi" ends a byte before the end
+tm 0a98c02a001202ab000000000001020401cd00007702680000  # vary end: two 4-bit segments 4 bits apart end VaryBlock, a byte ends the 4-byte VaryBox, and "h" and its terminator end a byte before the end
 tm 0a98c02a000d00ab000000000000000100cd0000  # vary end: no segments, no bytes and no text
-tm 0a98c02a001204ab000000123456780401cd00007702686900  # vary end: four segments, the most VaryBlock's 64 bits hold after VaryHead
+tm 0a98c02a001204ab000000123456780401cd00007702680000  # vary end: four segments, the most VaryBlock's 64 bits hold after VaryHead
 tm 0a98c02a000f02ab000000000001020101cd02686900  # vary end: a 1-byte VaryBox, where VaryBytes would overlap VaryBoxHead, which fails
 tm 0a98c02a000f02ab000000000001020100cd03686900  # vary end: a 3-byte VaryText in a packet too short for it, which fails
 tm 0a99c02a0004123402abcd  # ordered: OrdWord's parts 3 and 4, then part 1, its high byte; two raw OrdRaw segments
 tm 0a99c02a0002567800  # ordered: no OrdRaw segments
 tm 0a99c02a0008567806000000000000  # ordered: an OrdRaw segment count beyond its ValidRange
+tm 0aa0c02a00046789a12345  # reassembled: Halves from two segments, the one with order 2 first, HalfW split between them
 tm 0a9ac02a00070303121234345656  # zip lengthed: ZipLen, an ordinary field, before ZipA and ZipB
 tm 0a9ac02a00070202121234345656  # zip lengthed: a ZipLen of 2, which decoding does not check
 tm 0a9bc02a0008030312123434565677  # zip measured: ZipLenBox, transformed, with ZipBoxLen an ordinary field
@@ -366,7 +368,7 @@ tm 0ab2c02a001008403fc00000646e646e01040202030405  # raw compared: raw RawGain 1
 tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, not 0 or 1, refused
 tm 0a52c02a000902346162000a510007e0  # placed: two copies, PlBoth overlapping PlLen and PlGap, PlText "ab", PlTail after PlGap bits; the second copy starts mid-byte
 tm 0a52c02a000000  # placed: a PlCount of 0, which a count can't be
-tm 0a52c02a000301080055  # placed: an empty PlText, PlTail a byte after it
+tm 0a52c02a000301080055  # placed: a PlText of 0 bytes, with no room for its terminator: refused
 tm 0a52c02a0002013f61  # placed: PlText longer than the packet
 tm 0a53c02a000701211100abcd4242  # placed more: PmBox of 2 bytes, PmWord 0xAC in halves around PmMid, PmZip of 1 byte doubled on the wire
 tm 0a53c02a000e02211100abcd424211225a3c0707  # placed more: two copies, the second with a PmBox of 1 byte

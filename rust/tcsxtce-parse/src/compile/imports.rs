@@ -169,7 +169,7 @@ impl Compiler<'_> {
                 }
                 let found = match here {
                     Some(k) => format!("names {}", qname(&k)),
-                    None => "names nothing, or is refused,".to_string(),
+                    None => "names nothing, or is refused".to_string(),
                 };
                 return Ok(Some(format!(
                     "{} {} {} names {} from SpaceSystem {}, where it is \

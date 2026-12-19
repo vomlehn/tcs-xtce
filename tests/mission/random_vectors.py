@@ -242,8 +242,12 @@ def samples(rng, sec_hdr):
         f += [(1, rng.randrange(2)) for _ in range(n)]
     size = rng.choice([0, 2, 5, 10, rng.randrange(12)])
     text = b"".join(rng.choice([b"a", b"z", b"\0", b"\xc3\xa9", b"\xff"])
-                    for _ in range(size))
-    f += [(8, size)] + [(8, c) for c in text[:size]]
+                    for _ in range(size))[:size]
+    # Mostly with the terminator within the size, which decoding needs
+    # under --resolve-open missing-terminator:runtime-error, the default.
+    if size and rng.randrange(4):
+        text = text[:size - 1] + b"\0"
+    f += [(8, size)] + [(8, c) for c in text]
     size = rng.choice([0, 3, 8, rng.randrange(10)])
     f += [(8, size)] + [(8, rng.randrange(256)) for _ in range(min(size, 8))]
     return bits(f)
@@ -901,8 +905,8 @@ def main() -> None:
                  594, 594, 595, 595, 596, 596, 597, 597, 598, 598, 600, 600,
                  610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 651, 651,
                  655, 655, 661, 661, 663, 662, 662, 664, 664, 665, 665, 666,
-                 666, 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 690,
-                 690, rng.randrange(1 << 11)])
+                 666, 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 672,
+                 672, 690, 690, rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool

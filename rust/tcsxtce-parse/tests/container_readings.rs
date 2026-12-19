@@ -625,7 +625,11 @@ fn a_value_for_an_entry_left_out_is_refused_or_dropped() {
         let got = got.unwrap_err();
         assert!(got.starts_with("A has a value"), "{r}: {got}");
         assert!(got.contains("/Sat/N == 1"), "{r}: {got}");
-        assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
+        // A codec read at run time names the library's setting.
+        assert!(
+            got.contains(r#"Resolutions::parse(["excluded-value:ignore"])"#),
+            "{r}: {got}"
+        );
         let set = [("N", 1), ("A", 1), ("S", 0xcc), ("C", 2)];
         let got = pack_excluded(&m, &set).unwrap_err();
         assert!(got.starts_with("S has a value"), "{r}: {got}");
@@ -660,4 +664,338 @@ fn a_value_unpacking_left_for_an_entry_left_out_is_no_value_given() {
     let got = m.pack(p, &store, &mut out).map(|b| b.to_vec());
     let got = got.map_err(|e| m.describe(&e)).unwrap_err();
     assert!(got.starts_with("A has a value"), "{got}");
+}
+
+/// A mission whose 8-bit enumeration Sel, labels A (1) and S (2), chooses
+/// the parameter of an IndirectParameterRefEntry: P holds Sel, the entry
+/// and C. With them, U, which includes abstract container Base, holding
+/// N, and the containers derived from it, then C: X, where N is 1,
+/// holding A and S, and Y, where N is 2, holding W and S.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn not_chosen() -> String {
+    mission(
+        r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+             <EnumeratedParameterType name="Pick">
+               <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+                 <Enumeration value="1" label="A"/>
+                 <Enumeration value="2" label="S"/>
+               </EnumerationList></EnumeratedParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="Sel" parameterTypeRef="Pick"/>
+             <Parameter name="N" parameterTypeRef="U8"/>
+             <Parameter name="A" parameterTypeRef="U8"/>
+             <Parameter name="S" parameterTypeRef="U8"/>
+             <Parameter name="W" parameterTypeRef="U8"/>
+             <Parameter name="C" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet>
+             <SequenceContainer name="P"><EntryList>
+               <ParameterRefEntry parameterRef="Sel"/>
+               <IndirectParameterRefEntry>
+                 <ParameterInstance parameterRef="Sel"/>
+               </IndirectParameterRefEntry>
+               <ParameterRefEntry parameterRef="C"/>
+             </EntryList></SequenceContainer>
+             <SequenceContainer name="Base" abstract="true"><EntryList>
+               <ParameterRefEntry parameterRef="N"/></EntryList>
+             </SequenceContainer>
+             <SequenceContainer name="X"><EntryList>
+               <ParameterRefEntry parameterRef="A"/>
+               <ParameterRefEntry parameterRef="S"/></EntryList>
+               <BaseContainer containerRef="Base"><RestrictionCriteria>
+                 <Comparison parameterRef="N" value="1"/>
+               </RestrictionCriteria></BaseContainer>
+             </SequenceContainer>
+             <SequenceContainer name="Y"><EntryList>
+               <ParameterRefEntry parameterRef="W"/>
+               <ParameterRefEntry parameterRef="S"/></EntryList>
+               <BaseContainer containerRef="Base"><RestrictionCriteria>
+                 <Comparison parameterRef="N" value="2"/>
+               </RestrictionCriteria></BaseContainer>
+             </SequenceContainer>
+             <SequenceContainer name="U"><EntryList>
+               <ContainerRefEntry containerRef="Base"/>
+               <ParameterRefEntry parameterRef="C"/>
+             </EntryList></SequenceContainer>
+           </ContainerSet>"#,
+        "",
+    )
+}
+
+/// Packs a container of [`not_chosen`] with the run-time codec, the
+/// parameters given set.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `name` - The container's name.
+/// * `set`  - Each parameter's name and value, Sel's as its label's value.
+///
+/// # Returns
+///
+/// The packet's bytes.
+///
+/// # Errors
+///
+/// What the codec says of the packet refused.
+fn pack_not_chosen(
+    m: &tcsxtce_parse::dynxtce::Mission,
+    name: &str,
+    set: &[(&str, i64)],
+) -> Result<Vec<u8>, String> {
+    let p = m.container(m.top(), &format!("/Sat/{name}")).unwrap();
+    let mut store = m.store();
+    for (name, v) in set {
+        let s = m.parameter(m.top(), &format!("/Sat/{name}")).unwrap();
+        let d = match *name {
+            "Sel" => Datum::Enum(i128::from(*v)),
+            _ => Datum::Int(*v as i128),
+        };
+        store.set(s, d).unwrap();
+    }
+    let mut out = Buffer::with_capacity(16);
+    m.pack(p, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| m.describe(&e))
+}
+
+#[test]
+fn a_value_for_a_parameter_not_chosen_is_refused_or_dropped() {
+    // An IndirectParameterRefEntry's choices (undefined 97). The value of
+    // the parameter Sel chooses is written by every reading.
+    // An entry of a parameter elsewhere in the packet is a field of its
+    // own in the run-time codec, with no slots, and so a value given for
+    // the parameter is never written there.
+    let text = not_chosen();
+    let d = "dynamic-match:first";
+    for r in [
+        "",
+        ",excluded-value:runtime-error",
+        ",excluded-value:ignore",
+    ] {
+        let r = format!("{d}{r}");
+        let m = runtime(&text, &r);
+        let got = pack_not_chosen(&m, "P", &[("Sel", 1), ("A", 9), ("C", 7)]);
+        assert_eq!(got, Ok(vec![1, 9, 7]), "{r}");
+        let got = pack_not_chosen(&m, "P", &[("Sel", 2), ("S", 5), ("C", 7)]);
+        assert_eq!(got, Ok(vec![2, 5, 7]), "{r}");
+    }
+    // A value given for one it didn't choose: refused by default, naming
+    // the field, what chose which parameter instead and the reading that
+    // drops it.
+    let set = [("Sel", 2), ("A", 9), ("S", 5), ("C", 7)];
+    for r in ["", ",excluded-value:runtime-error"] {
+        let r = format!("{d}{r}");
+        let m = runtime(&text, &r);
+        let got = pack_not_chosen(&m, "P", &set).unwrap_err();
+        assert!(got.starts_with("A has a value"), "{r}: {got}");
+        assert!(
+            got.contains(
+                "/Sat/Sel == S chose parameter /Sat/S for the \
+                 IndirectParameterRefEntry"
+            ),
+            "{r}: {got}"
+        );
+        assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
+    }
+    // Or dropped.
+    let m = runtime(&text, &format!("{d},excluded-value:ignore"));
+    assert_eq!(pack_not_chosen(&m, "P", &set), Ok(vec![2, 5, 7]));
+}
+
+#[test]
+fn a_value_for_a_derived_container_not_chosen_is_refused_or_dropped() {
+    // The containers derived from an included abstract one (undefined
+    // 97), as dynamic-match:first and dynamic-match:overlay include them.
+    // Base's own N is always written. Laid over one another, X's S and
+    // Y's are one field, which the program sets once, and whichever is
+    // chosen writes it; tried in order, Y's S is a field of its own, with
+    // no slots, as a second entry of a parameter in a packet is.
+    let text = not_chosen();
+    for d in ["dynamic-match:first", "dynamic-match:overlay"] {
+        for r in [
+            "",
+            ",excluded-value:runtime-error",
+            ",excluded-value:ignore",
+        ] {
+            let r = format!("{d}{r}");
+            let m = runtime(&text, &r);
+            let set = [("N", 1), ("A", 9), ("S", 5), ("C", 7)];
+            let got = pack_not_chosen(&m, "U", &set);
+            assert_eq!(got, Ok(vec![1, 9, 5, 7]), "{r}");
+            if d.ends_with("overlay") {
+                let set = [("N", 2), ("W", 8), ("S", 5), ("C", 7)];
+                let got = pack_not_chosen(&m, "U", &set);
+                assert_eq!(got, Ok(vec![2, 8, 5, 7]), "{r}");
+            }
+            let got = pack_not_chosen(&m, "U", &[("N", 3), ("C", 7)]);
+            assert_eq!(got, Ok(vec![3, 7]), "{r}");
+        }
+        // A value given for one not chosen: refused by default.
+        for r in ["", ",excluded-value:runtime-error"] {
+            let r = format!("{d}{r}");
+            let m = runtime(&text, &r);
+            let set = [("N", 1), ("A", 9), ("W", 8), ("S", 5), ("C", 7)];
+            let got = pack_not_chosen(&m, "U", &set).unwrap_err();
+            assert!(got.starts_with("W has a value"), "{r}: {got}");
+            assert!(
+                got.contains(
+                    "container /Sat/X, derived from abstract container \
+                     /Sat/Base, was chosen instead of the one holding it, \
+                     as its restriction criteria /Sat/N == 1 hold"
+                ),
+                "{r}: {got}"
+            );
+            assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
+            let set = [("N", 3), ("S", 5), ("C", 7)];
+            let got = pack_not_chosen(&m, "U", &set).unwrap_err();
+            assert!(got.starts_with("S has a value"), "{r}: {got}");
+            assert!(
+                got.contains(
+                    "no container derived from abstract container /Sat/Base \
+                     was chosen"
+                ),
+                "{r}: {got}"
+            );
+        }
+        // Or dropped.
+        let m = runtime(&text, &format!("{d},excluded-value:ignore"));
+        let set = [("N", 1), ("A", 9), ("W", 8), ("S", 5), ("C", 7)];
+        assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![1, 9, 5, 7]));
+        let set = [("N", 3), ("S", 5), ("C", 7)];
+        assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![3, 7]));
+    }
+}
+
+/// A mission whose U includes abstract container Base, holding N and W,
+/// then C; X, derived from Base where N is 1, holds A and S, and Y, where N
+/// is at least 1, holds A and, only where W is 1, S. Laid over one another
+/// (`dynamic-match:overlay`), X's and Y's A and S are one field each.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn written_elsewhere() -> String {
+    telemetry(
+        "",
+        r#"<SequenceContainer name="Base" abstract="true"><EntryList>
+             <ParameterRefEntry parameterRef="N"/>
+             <ParameterRefEntry parameterRef="W"/></EntryList>
+           </SequenceContainer>
+           <SequenceContainer name="X"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="S"/></EntryList>
+             <BaseContainer containerRef="Base"><RestrictionCriteria>
+               <Comparison parameterRef="N" value="1"/>
+             </RestrictionCriteria></BaseContainer>
+           </SequenceContainer>
+           <SequenceContainer name="Y"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="S"><IncludeCondition>
+               <Comparison parameterRef="W" value="1"/>
+             </IncludeCondition></ParameterRefEntry></EntryList>
+             <BaseContainer containerRef="Base"><RestrictionCriteria>
+               <Comparison parameterRef="N" value="1"
+                           comparisonOperator="&gt;="/>
+             </RestrictionCriteria></BaseContainer>
+           </SequenceContainer>
+           <SequenceContainer name="U"><EntryList>
+             <ContainerRefEntry containerRef="Base"/>
+             <ParameterRefEntry parameterRef="C"/>
+           </EntryList></SequenceContainer>"#,
+    )
+}
+
+#[test]
+fn a_value_another_entry_writes_is_not_refused() {
+    // Undefined 97: Y's S is left out, as W isn't 1, but X, laid over Y,
+    // writes S, so its value isn't lost and isn't refused. With N 2, X
+    // isn't chosen, nothing writes S, and it is refused.
+    let m = runtime(&written_elsewhere(), "dynamic-match:overlay");
+    let set = [("N", 1), ("W", 0), ("A", 9), ("S", 5), ("C", 7)];
+    assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![1, 0, 0, 9, 5, 7]));
+    let set = [("N", 2), ("W", 0), ("A", 9), ("S", 5), ("C", 7)];
+    let got = pack_not_chosen(&m, "U", &set).unwrap_err();
+    assert!(got.starts_with("S has a value"), "{got}");
+    assert!(got.contains("include condition /Sat/W == 1"), "{got}");
+}
+
+/// A mission whose packet P holds N, then A only where N is 1, then a
+/// container Q only where N is 2, holding S; A and S of types that may
+/// have initialValues.
+///
+/// # Arguments
+///
+/// * `a` - A's attributes after its type.
+/// * `s` - The attributes of S's type, after its name.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn left_out(a: &str, s: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              <IntegerParameterType name="S8" signed="false" {s}>
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              </ParameterTypeSet>
+            <ParameterSet><Parameter name="N" parameterTypeRef="U8"/>
+              <Parameter name="A" parameterTypeRef="U8" {a}/>
+              <Parameter name="S" parameterTypeRef="S8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Q"><EntryList>
+              <ParameterRefEntry parameterRef="S"/></EntryList>
+              </SequenceContainer>
+            <SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="A"><IncludeCondition>
+                <Comparison parameterRef="N" value="1"/>
+              </IncludeCondition></ParameterRefEntry>
+              <ContainerRefEntry containerRef="Q"><IncludeCondition>
+                <Comparison parameterRef="N" value="2"/>
+              </IncludeCondition></ContainerRefEntry>
+            </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn an_initial_value_left_out_follows_absent_initial() {
+    // Undefined 37: nothing says whether a packet that leaves A out gives
+    // it no value or its initialValue.
+    let own = left_out(r#"initialValue="5""#, "");
+    assert_rejects(&own, &left_out("", ""), "absent-initial:reject");
+    let got = resolved(&own, "absent-initial:reject").unwrap_err();
+    assert!(got.contains("container /Sat/P"), "{got}");
+    assert!(
+        got.contains("parameter /Sat/A, which has an initialValue"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 37)"), "{got}");
+    // So is the type's initialValue of one in a container a condition
+    // includes.
+    let typed = left_out("", r#"initialValue="6""#);
+    assert_rejected(&typed, "absent-initial:reject");
+    // absent: a packet that leaves A out gives it no value; the store of
+    // current values keeps the one it had, A's initialValue until a packet
+    // gives one.
+    let m = runtime(&own, "absent-initial:absent");
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let a = m.parameter(m.top(), "/Sat/A").unwrap();
+    let mut store = m.store();
+    let mut scratch = m.scratch();
+    m.unpack(p, &[0], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(a), Some(Datum::Int(5)));
+    m.unpack(p, &[1, 9], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    m.unpack(p, &[0], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(a), Some(Datum::Int(9)));
 }

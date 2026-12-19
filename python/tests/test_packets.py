@@ -234,6 +234,28 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(self.kind(dataclasses.replace(p, raw_flag_one=None)),
                          "Missing")
 
+    def test_indirect_entry_not_chosen(self):
+        # DwellSel chooses DwellTemp, which is written; a value given for
+        # DwellVolt, which it didn't choose, would be lost, which
+        # --resolve-open excluded-value:runtime-error, the default,
+        # refuses (undefined 97).
+        d = demo.Dwell(dwell_sel=demo.DwellSelType.DWELL_TEMP, dwell_temp=-5,
+                       dwell_alias_sel=demo.DwellAliasSelType.V1, dwell_volt2=3,
+                       dwell_end=9)
+        back = demo.Dwell.decode(d.to_bytes())
+        self.assertEqual((back.dwell_temp, back.dwell_volt2), (-5, 3))
+        with self.assertRaises(PacketError) as cm:
+            dataclasses.replace(d, dwell_volt=7).to_bytes()
+        self.assertEqual(cm.exception.kind, "Excluded")
+        self.assertEqual(cm.exception.what,
+                         ("DwellVolt",
+                          "/Demo/DwellSel == DwellTemp chose parameter "
+                          "/Demo/DwellTemp for the IndirectParameterRefEntry "
+                          "that could hold it"))
+        self.assertIn("excluded-value:ignore", str(cm.exception))
+        self.assertEqual(self.kind(dataclasses.replace(d, dwell_temp2=1)),
+                         "Excluded")
+
     def test_include_condition(self):
         ev = demo.Event(sec_hdr_flag=True, data_=bytes(4), coarse_time=1.6e9,
                         fine_time=0.5)
@@ -247,7 +269,9 @@ class PacketTests(unittest.TestCase):
             untimed.to_bytes()
         self.assertEqual(cm.exception.kind, "Excluded")
         self.assertEqual(cm.exception.what,
-                         ("CoarseTime", "/Demo/SecHdrFlag == true"))
+                         ("CoarseTime",
+                          "its include condition /Demo/SecHdrFlag == true "
+                          "doesn't hold"))
         self.assertIn("excluded-value:ignore", str(cm.exception))
         untimed = dataclasses.replace(untimed, coarse_time=None)
         self.assertEqual(self.kind(untimed), "Excluded")
@@ -280,8 +304,20 @@ class PacketTests(unittest.TestCase):
                          "OutOfRange")
         self.assertEqual(self.kind(dataclasses.replace(s, label_="abcde")),
                          "TooLong")
-        full = dataclasses.replace(s, label_="abcd")
-        self.assertEqual(demo.Samples.decode(full.to_bytes()), full)
+        # A label that fills its size leaves no room for its terminator,
+        # which must lie within it, under --resolve-open
+        # missing-terminator:runtime-error, the default; and a packet whose
+        # label holds none within its size is refused.
+        self.assertEqual(self.kind(dataclasses.replace(s, label_="abcd")),
+                         "TooLong")
+        # Its label is "hello" in a size of 5 bytes.
+        hello = bytes.fromhex(
+            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+        with self.assertRaises(PacketError) as cm:
+            demo.Samples.decode(hello)
+        self.assertEqual(cm.exception.kind, "Unterminated")
+        self.assertEqual(cm.exception.what[0], "Label")
+        self.assertIn("missing-terminator:fill-allocation", str(cm.exception))
         self.assertEqual(self.kind(dataclasses.replace(s, grid=None)),
                          "Missing")
 
@@ -947,6 +983,32 @@ class BatchTests(unittest.TestCase):
             alone = demo.Housekeeping.decode(packet.to_bytes())
             self.assertEqual(received.next(demo.Housekeeping), alone)
 
+
+
+class StreamStatusTests(unittest.TestCase):
+    """A generated stream's synchronizer status."""
+
+    def test_a_generated_stream_gives_its_sync_status(self):
+        # Two Downlink frames and the next one's sync marker lock it
+        # (verifyToLockGoodFrames is 2); three frames' worth of zeros,
+        # with no markers, send it through Check back to Search.
+        lock = (b"".join(bytes.fromhex("1acffc1d") + bytes([b]) * 12
+                         for b in (0x11, 0x22)) + bytes.fromhex("1acffc1d"))
+        dl = demo.DownlinkStream()
+        start = dl.status()
+        self.assertEqual((start.state, start.entered), ("Search", (0, 0, 0, 0)))
+        self.assertEqual(len(dl.push(lock)), 1)
+        status = dl.status()
+        self.assertEqual((status.state, status.entered), ("Lock", (0, 1, 1, 0)))
+        dl.push(bytes(48))
+        status = dl.status()
+        self.assertEqual((status.state, status.entered),
+                         ("Search", (1, 1, 1, 1)))
+        # Searching three frames' worth of bits in vain inverts the stream
+        # (badFramesToAutoInvert is 3).
+        self.assertTrue(status.inverted)
+        nested = demo.NestedStream(lambda d: d, lambda b: b ^ 1)
+        self.assertEqual(nested.feeder.status().state, "Search")
 
 if __name__ == "__main__":
     unittest.main()
