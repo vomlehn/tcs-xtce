@@ -3,6 +3,7 @@
 use core::ffi::{c_char, c_int};
 
 use safer_ffi::prelude::*;
+use tcsxtce_parse::setting::{render, Spelling};
 use tcsxtce_parse::Error;
 
 use crate::text::put_chars;
@@ -39,7 +40,10 @@ pub struct xtce_parse_error {
 /// * `e`   - What went wrong.
 pub fn fill(err: Option<&mut xtce_parse_error>, e: &Error) {
     if let Some(err) = err {
-        put_chars(&mut err.message, e.message.as_bytes());
+        // A setting the message names, such as --resolve-open, is named
+        // as this library's argument.
+        let message = render(&e.message, Spelling::C);
+        put_chars(&mut err.message, message.as_bytes());
         err.line = e.line;
         err.column = e.column;
     }

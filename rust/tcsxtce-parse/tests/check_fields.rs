@@ -7,6 +7,7 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions, RunError};
+use tcsxtce_parse::setting::Spelling;
 
 /// Reads a mission into the run-time codec, its Unxor and Xor transforms
 /// XORing each byte with 0x5A.
@@ -691,7 +692,7 @@ fn exclude_field_refuses_what_it_cant_leave_out() {
         let r = Resolutions::parse(flags.iter().copied()).unwrap();
         match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
             Ok(_) => panic!("{flags:?}: read"),
-            Err(e) => e.to_string(),
+            Err(e) => e.render(Spelling::CommandLine),
         }
     };
     let x = "check-span:exclude-field";

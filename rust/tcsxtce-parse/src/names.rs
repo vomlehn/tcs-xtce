@@ -123,6 +123,7 @@ pub const RESERVED: &[&str] = &[
     "or",
     "or_eq",
     "override",
+    "parse",
     "pass",
     "pk",
     "priv",

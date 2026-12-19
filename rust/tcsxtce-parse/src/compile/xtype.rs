@@ -832,6 +832,26 @@ impl XType {
         }
     }
 
+    /// Gives a float type's sizeInBits, where the document writes it (or
+    /// its base type does): its schema default, 32, isn't given, as the
+    /// schema calls it a hint (ambiguous 25).
+    ///
+    /// # Returns
+    ///
+    /// The size, if written; `None` for other kinds.
+    pub fn float_size(&self) -> Option<i64> {
+        let size = match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::FloatParameterType(t)) => {
+                t.size_in_bits
+            }
+            XRef::A(x::ArgumentTypeSetChoice::FloatArgumentType(t)) => {
+                t.size_in_bits
+            }
+            _ => None,
+        };
+        size.map(|s| s.as_str().parse().expect("a size"))
+    }
+
     /// Gives the type's ValidRange or ValidRangeSet.
     ///
     /// # Returns
