@@ -368,7 +368,7 @@ ul.auto-toc {
 The architecture (decisions 1-10) was decided by the user on
 2026-12-18, each as recommended; the alternatives stay below as the
 record of why. Of the UAC points, U1-U6, U23-U27 and U43-U45 were
-decided on 2026-12-18, and U7, U9, U13 and U52-U58 on 2026-12-19 (which
+decided on 2026-12-18, and U7, U9, U13, U21, U32, U33 and U52-U61 on 2026-12-19 (which
 also superseded parts of U1, U2, U4 and U5); the rest (decisions 11 and 12) are still open: each gives
 its readings and a recommendation, and waits for the user.
 The user
@@ -389,7 +389,7 @@ codec, given one packet at a time, can't do.</p>
 <li><a class="reference internal" href="#decisions" id="toc-entry-1">Decisions</a><ul>
 <li><a class="reference internal" href="#batch-1-the-architecture-decided" id="toc-entry-2">Batch 1: the architecture (decided)</a></li>
 <li><a class="reference internal" href="#batch-2-time-generated-code-naming-and-order-decided" id="toc-entry-3">Batch 2: time, generated code, naming and order (decided)</a></li>
-<li><a class="reference internal" href="#batch-3-the-uac-points-24-decided-the-rest-open" id="toc-entry-4">Batch 3: the UAC points (24 decided, the rest open)</a></li>
+<li><a class="reference internal" href="#batch-3-the-uac-points-30-decided-the-rest-open" id="toc-entry-4">Batch 3: the UAC points (30 decided, the rest open)</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#what-it-is-for" id="toc-entry-5">What it is for</a></li>
@@ -503,14 +503,14 @@ of their own, ahead of the first phase (recommended was with the
 first phase's pull request).</li>
 </ol>
 </div>
-<div class="section" id="batch-3-the-uac-points-24-decided-the-rest-open">
-<h2><a class="toc-backref" href="#toc-entry-4">Batch 3: the UAC points (24 decided, the rest open)</a></h2>
+<div class="section" id="batch-3-the-uac-points-30-decided-the-rest-open">
+<h2><a class="toc-backref" href="#toc-entry-4">Batch 3: the UAC points (30 decided, the rest open)</a></h2>
 <ol class="arabic simple" start="11">
-<li><strong>The 58 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in nine batches, each
+<li><strong>The 61 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in ten batches, each
 with readings, sources and a recommendation. Batch U-1 (U1-U6) was
 decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
-same day with the review session's batches 4 and 5; U7, U9, U13
-and U52-U58 on 2026-12-19, superseding parts of U1, U2, U4 and U5;
+same day with the review session's batches 4 and 5; U7, U9, U13,
+U21, U32, U33 and U52-U61 on 2026-12-19, superseding parts of U1, U2, U4 and U5;
 the rest are open.</li>
 <li><strong>Listed issues that now need a reading.</strong> Five issues the manual
 settles today by reporting data without acting on it (contradictory
@@ -717,9 +717,9 @@ Book 4.4.5.3.8). Gap 9.</dd>
 the <tt class="docutils literal"><span class="pre">dyn-streams</span></tt> branch (gap 13), durations as values rather than
 <tt class="docutils literal">xs:duration</tt> text on <tt class="docutils literal"><span class="pre">dyn-durations</span></tt> (gap 2), and the positive
 <tt class="docutils literal">instance</tt> was that agent's analysis (gap 15; now <a class="reference internal" href="#u46">U46</a>). This uses their
-results and doesn't repeat them. A <tt class="docutils literal">CustomAlgorithm</tt> verifier, a
-<tt class="docutils literal">CheckWindowAlgorithms</tt> and a <tt class="docutils literal">CustomAlarm</tt> run the program's own
-functions, as custom algorithms do today.</p>
+results and doesn't repeat them. A <tt class="docutils literal">CustomAlgorithm</tt> verifier and a
+<tt class="docutils literal">CustomAlarm</tt> run the program's own functions, as custom algorithms
+do today; a <tt class="docutils literal">CheckWindowAlgorithms</tt> is refused (<a class="reference internal" href="#u59">U59</a>).</p>
 </div>
 </div>
 <div class="section" id="what-exists">
@@ -1253,9 +1253,9 @@ or engineering, <tt class="docutils literal">ThisParameterOperand</tt>; with <a 
 </div>
 <div class="section" id="new-points">
 <h2><a class="toc-backref" href="#toc-entry-29">New points</a></h2>
-<p>58 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
+<p>61 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
-reserved issue numbers, and U7, U9, U13 and U52-U58 on 2026-12-19
+reserved issue numbers, and U7, U9, U13, U21, U32, U33 and U52-U61 on 2026-12-19
 (superseding parts of U1, U2, U4 and U5); none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
 point, its sources, the readings, and a recommendation; &quot;reject&quot; means
@@ -1364,7 +1364,8 @@ Recommendation: (a) default; offer (b).
 <strong>Decided 2026-12-19</strong>: reserved as undefined 129, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">no-value-yet</span></tt>, chosen per context (an algorithm's input, a
 condition, a context alarm and the like, as <a class="reference internal" href="#u14">U14</a> lists them):
-<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">skip</tt>; <tt class="docutils literal">false</tt>; <tt class="docutils literal">true</tt>; <tt class="docutils literal">wait</tt>,
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt> (named <tt class="docutils literal">skip</tt> until a
+rename the same day); <tt class="docutils literal">false</tt>; <tt class="docutils literal">true</tt>; <tt class="docutils literal">wait</tt>,
 until a value comes. Acts in today's codec for values absent from
 the packet (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); <tt class="docutils literal">wait</tt>, and values from other
 packets, wait for the processor.</dd>
@@ -1494,7 +1495,13 @@ Recommendation: (b); reject (c) as reading too far.</dd>
 <dl class="docutils" id="u21">
 <dt>U21. A suspension whose <tt class="docutils literal">suspenseTime</tt> starts at a stage the command</dt>
 <dd>never reaches. Readings: (a) none happens; (b) it starts at the
-command's end. Recommendation: (a).</dd>
+command's end. Recommendation: (a). <strong>Decided 2026-12-19</strong>: reserved as
+undefined 146, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">suspension-trigger</span></tt>, for when a
+suspension starts: <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">none</tt>, no
+suspension; <tt class="docutils literal"><span class="pre">from-release</span></tt>, counted from release; and when it
+ends, <tt class="docutils literal"><span class="pre">next-sample</span></tt> (alarms judged again at the next sample) or
+<tt class="docutils literal"><span class="pre">at-once</span></tt>. <a class="reference internal" href="#u23">U23</a>'s <tt class="docutils literal"><span class="pre">stage-without-verifier</span></tt> covers a
+suspension at a stage with no verifier. Waits for the processor.</dd>
 </dl>
 <dl class="docutils" id="u22">
 <dt>U22. Release (suite's A1): before or after constraints and interlocks</dt>
@@ -1649,14 +1656,23 @@ completes (pending candidate pending-at-completion).</dd>
 <dd>(4.4.5.3.6.5) compares &quot;the last recorded value&quot; with the new one.
 Readings: (a) consecutive samples; (b) the value at the stage's
 start; (c) at the window's start. Recommendation: reject; offer
-(a) and (c).</dd>
+(a) and (c). <strong>Decided 2026-12-19</strong> with <a class="reference internal" href="#u33">U33</a> as undefined 145,
+<tt class="docutils literal"><span class="pre">value-change-direction</span></tt>: the baseline is <tt class="docutils literal"><span class="pre">at-release</span></tt> or
+<tt class="docutils literal"><span class="pre">at-window</span></tt>; (a) consecutive samples is not offered. Waits for
+the processor.</dd>
 </dl>
 <dl class="docutils" id="u33">
 <dt>U33. <tt class="docutils literal">ParameterValueChange</tt>'s sign: the Green Book says the</dt>
 <dd>difference must be at least the <tt class="docutils literal">Change</tt> value. Readings: (a)
 signed, a negative <tt class="docutils literal">Change</tt> meaning a fall; (b) absolute.
 Recommendation: reject a negative <tt class="docutils literal">Change</tt>; offer (a) and (b).
-(The suite's change-sign; contradictory 27 is the alarm's.)</dd>
+(The suite's change-sign; contradictory 27 is the alarm's.)
+<strong>Decided 2026-12-19</strong>: reserved as undefined 145, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">value-change-direction</span></tt>: <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">decrease</tt>, a
+negative <tt class="docutils literal">Change</tt> meaning a fall; <tt class="docutils literal">literal</tt>, the signed
+difference compared as written; <tt class="docutils literal">magnitude</tt>, the absolute
+difference; with its baseline <tt class="docutils literal"><span class="pre">at-release</span></tt> or <tt class="docutils literal"><span class="pre">at-window</span></tt>
+(<a class="reference internal" href="#u32">U32</a>). Waits for the processor.</dd>
 </dl>
 <dl class="docutils" id="u34">
 <dt>U34. A <tt class="docutils literal">ParameterValueChange</tt> whose parameter has no recorded value</dt>
@@ -1875,17 +1891,24 @@ today's codec (branch <tt class="docutils literal"><span class="pre">uac-batch8<
 <dl class="docutils" id="u56">
 <dt>U56. A change alarm's span in samples: whether the change is the total</dt>
 <dd>over the span, the change per sample, or the samples taken one in
-every span (with contradictory 71). <strong>Decided:</strong> undefined 133,
+every span (with contradictory 71). <strong>Decided:</strong> contradictory 88
+(PR #210; reserved first as undefined 133, now unused),
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span</span></tt>: <tt class="docutils literal">reject</tt>; <tt class="docutils literal">total</tt>;
-<tt class="docutils literal"><span class="pre">per-sample</span></tt>; <tt class="docutils literal">decimate</tt>. Acts in today's codec (branch
+<tt class="docutils literal"><span class="pre">per-sample</span></tt>, the change over the span divided by its <em>N</em>
+samples; <tt class="docutils literal">decimate</tt>. Acts in today's codec (branch
 <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
 </dl>
 <dl class="docutils" id="u57">
 <dt>U57. The base of a percentage change (the suite's</dt>
 <dd>percent-change-baseline). <strong>Decided:</strong> undefined 135,
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline</span></tt>: <tt class="docutils literal">reject</tt>;
-<tt class="docutils literal">earlier</tt>; <tt class="docutils literal">later</tt>; <tt class="docutils literal">range</tt>; and where the base is 0,
-<tt class="docutils literal"><span class="pre">no-alarm</span></tt> or <tt class="docutils literal">reject</tt>. Acts in today's codec (branch
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline</span></tt>. As first ruled:
+<tt class="docutils literal">reject</tt>; <tt class="docutils literal">earlier</tt>; <tt class="docutils literal">later</tt>; <tt class="docutils literal">range</tt>; and where the base is
+0, <tt class="docutils literal"><span class="pre">no-alarm</span></tt> or <tt class="docutils literal">reject</tt> (kept as history). As settled later on
+2026-12-19: the base is the earlier sample, by the standard
+definition of a percentage change, (R - Q)/Q for a change from Q
+to R; what stays open is a base of 0, <tt class="docutils literal">reject</tt>,
+<tt class="docutils literal"><span class="pre">zero-base-no-alarm</span></tt> or <tt class="docutils literal"><span class="pre">zero-base-refuse-sample</span></tt>, and a
+negative base, <tt class="docutils literal">reject</tt>, <tt class="docutils literal"><span class="pre">signed-base</span></tt> or <tt class="docutils literal"><span class="pre">absolute-base</span></tt>. Acts in today's codec (branch
 <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
 </dl>
 <dl class="docutils" id="u58">
@@ -1893,6 +1916,38 @@ every span (with contradictory 71). <strong>Decided:</strong> undefined 133,
 <dd>undefined 136, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-units</span></tt>: <tt class="docutils literal">reject</tt>;
 <tt class="docutils literal"><span class="pre">units-per-second</span></tt>; <tt class="docutils literal"><span class="pre">seconds-per-unit</span></tt>; <tt class="docutils literal">dimensionless</tt>.
 Acts in today's codec (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-10-rulings-of-2026-12-19-batches-2-3-2-and-6-u59-u61">
+<h3>Batch U-10: rulings of 2026-12-19, batches 2, 3.2 and 6 (U59-U61)</h3>
+<dl class="docutils" id="u59">
+<dt>U59. A verifier's <tt class="docutils literal">CheckWindowAlgorithms</tt>: its <tt class="docutils literal">StartCheck</tt> and</dt>
+<dd><tt class="docutils literal">StopTime</tt> algorithms give values, but nothing says in what unit
+or from what origin they count. <strong>Decided 2026-12-19:</strong> undefined
+144, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-window-algorithms</span></tt>, <tt class="docutils literal">reject</tt> only:
+no reading names a unit and an origin. Refused by the processor.</dd>
+</dl>
+<dl class="docutils" id="u60">
+<dt>U60. What <tt class="docutils literal">perContainerUpdate</tt> in a <tt class="docutils literal">RateInStream</tt> or</dt>
+<dd><tt class="docutils literal">DefaultRateInStream</tt> counts (Green Book 4.3.4.5, p. 4-135).
+<strong>Decided 2026-12-19</strong> (low priority): undefined 138,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rate-in-stream-basis</span></tt>: <tt class="docutils literal">reject</tt>;
+<tt class="docutils literal"><span class="pre">stream-frame</span></tt>, per update of the stream's frame container;
+<tt class="docutils literal"><span class="pre">any-in-stream</span></tt>; <tt class="docutils literal">parent</tt>; a missing minimum or maximum is no
+bound. The codec's part is being built on branch <tt class="docutils literal"><span class="pre">uac-batch2</span></tt>;
+the processor's part is the rate it reads to size a
+<tt class="docutils literal">spanOfInterestInSeconds</tt> history (<a class="reference internal" href="#limits">Limits</a>, decision 5) and any
+report of a rate outside its bounds.</dd>
+</dl>
+<dl class="docutils" id="u61">
+<dt>U61. What <tt class="docutils literal">badFramesToAutoInvert</tt> counts while a stream searches for</dt>
+<dd>its sync pattern, and whether a later loss of lock undoes the
+inversion. <strong>Decided 2026-12-19:</strong> undefined 139,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">auto-invert-count</span></tt>: <tt class="docutils literal">reject</tt>;
+<tt class="docutils literal"><span class="pre">bits-searched</span></tt>; <tt class="docutils literal"><span class="pre">failed-verify</span></tt>; and <tt class="docutils literal">keep</tt> or <tt class="docutils literal">revert</tt>.
+The codec's part, the count, is being built on branch
+<tt class="docutils literal"><span class="pre">uac-batch2</span></tt>; the processor's part is keeping or reverting the
+inversion across a loss of lock over time, and reporting it.</dd>
 </dl>
 </div>
 </div>

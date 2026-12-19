@@ -6,7 +6,7 @@ Status: a design under review, 2026-12-18. Nothing here is built.
 The architecture (decisions 1-10) was decided by the user on
 2026-12-18, each as recommended; the alternatives stay below as the
 record of why. Of the UAC points, U1-U6, U23-U27 and U43-U45 were
-decided on 2026-12-18, and U7, U9, U13 and U52-U58 on 2026-12-19 (which
+decided on 2026-12-18, and U7, U9, U13, U21, U32, U33 and U52-U61 on 2026-12-19 (which
 also superseded parts of U1, U2, U4 and U5); the rest (decisions 11 and 12) are still open: each gives
 its readings and a recommendation, and waits for the user.
 The user
@@ -97,14 +97,14 @@ Batch 2: time, generated code, naming and order (decided)
     of their own, ahead of the first phase (recommended was with the
     first phase's pull request).
 
-Batch 3: the UAC points (24 decided, the rest open)
+Batch 3: the UAC points (30 decided, the rest open)
 ---------------------------------------------------
 
-11. **The 58 new UAC points** of `UAC points`_, in nine batches, each
+11. **The 61 new UAC points** of `UAC points`_, in ten batches, each
     with readings, sources and a recommendation. Batch U-1 (U1-U6) was
     decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
-    same day with the review session's batches 4 and 5; U7, U9, U13
-    and U52-U58 on 2026-12-19, superseding parts of U1, U2, U4 and U5;
+    same day with the review session's batches 4 and 5; U7, U9, U13,
+    U21, U32, U33 and U52-U61 on 2026-12-19, superseding parts of U1, U2, U4 and U5;
     the rest are open.
 12. **Listed issues that now need a reading.** Five issues the manual
     settles today by reporting data without acting on it (contradictory
@@ -330,9 +330,9 @@ Stream synchronization and lock (group G but for R12) is being built on
 the ``dyn-streams`` branch (gap 13), durations as values rather than
 ``xs:duration`` text on ``dyn-durations`` (gap 2), and the positive
 ``instance`` was that agent's analysis (gap 15; now `U46`_). This uses their
-results and doesn't repeat them. A ``CustomAlgorithm`` verifier, a
-``CheckWindowAlgorithms`` and a ``CustomAlarm`` run the program's own
-functions, as custom algorithms do today.
+results and doesn't repeat them. A ``CustomAlgorithm`` verifier and a
+``CustomAlarm`` run the program's own functions, as custom algorithms
+do today; a ``CheckWindowAlgorithms`` is refused (`U59`_).
 
 What exists
 ===========
@@ -851,9 +851,9 @@ That is 27 issues, five of them (marked \*) needing a new reading.
 New points
 ----------
 
-58 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
+61 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
-reserved issue numbers, and U7, U9, U13 and U52-U58 on 2026-12-19
+reserved issue numbers, and U7, U9, U13, U21, U32, U33 and U52-U61 on 2026-12-19
 (superseding parts of U1, U2, U4 and U5); none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
 point, its sources, the readings, and a recommendation; "reject" means
@@ -971,7 +971,8 @@ U7. An input with no value yet. XTCE doesn't say (related: undefined
     **Decided 2026-12-19**: reserved as undefined 129, ``--resolve-open
     no-value-yet``, chosen per context (an algorithm's input, a
     condition, a context alarm and the like, as `U14`_ lists them):
-    ``reject``, the default; ``skip``; ``false``; ``true``; ``wait``,
+    ``reject``, the default; ``not-evaluated`` (named ``skip`` until a
+    rename the same day); ``false``; ``true``; ``wait``,
     until a value comes. Acts in today's codec for values absent from
     the packet (branch ``uac-batch8``); ``wait``, and values from other
     packets, wait for the processor.
@@ -1115,7 +1116,13 @@ U20. Which alarms "all its alarms" are (schema line 2290: "Will suspend
 
 U21. A suspension whose ``suspenseTime`` starts at a stage the command
      never reaches. Readings: (a) none happens; (b) it starts at the
-     command's end. Recommendation: (a).
+     command's end. Recommendation: (a). **Decided 2026-12-19**: reserved as
+     undefined 146, ``--resolve-open suspension-trigger``, for when a
+     suspension starts: ``reject``, the default; ``none``, no
+     suspension; ``from-release``, counted from release; and when it
+     ends, ``next-sample`` (alarms judged again at the next sample) or
+     ``at-once``. `U23`_'s ``stage-without-verifier`` covers a
+     suspension at a stage with no verifier. Waits for the processor.
 
 .. _U22:
 
@@ -1281,7 +1288,10 @@ U32. ``ParameterValueChange``'s baseline (gap 4). The Green Book
      (4.4.5.3.6.5) compares "the last recorded value" with the new one.
      Readings: (a) consecutive samples; (b) the value at the stage's
      start; (c) at the window's start. Recommendation: reject; offer
-     (a) and (c).
+     (a) and (c). **Decided 2026-12-19** with `U33`_ as undefined 145,
+     ``value-change-direction``: the baseline is ``at-release`` or
+     ``at-window``; (a) consecutive samples is not offered. Waits for
+     the processor.
 
 .. _U33:
 
@@ -1290,6 +1300,12 @@ U33. ``ParameterValueChange``'s sign: the Green Book says the
      signed, a negative ``Change`` meaning a fall; (b) absolute.
      Recommendation: reject a negative ``Change``; offer (a) and (b).
      (The suite's change-sign; contradictory 27 is the alarm's.)
+     **Decided 2026-12-19**: reserved as undefined 145, ``--resolve-open
+     value-change-direction``: ``reject``, the default; ``decrease``, a
+     negative ``Change`` meaning a fall; ``literal``, the signed
+     difference compared as written; ``magnitude``, the absolute
+     difference; with its baseline ``at-release`` or ``at-window``
+     (`U32`_). Waits for the processor.
 
 .. _U34:
 
@@ -1533,18 +1549,25 @@ U55. An enumeration alarm naming a label its type doesn't have.
 
 U56. A change alarm's span in samples: whether the change is the total
      over the span, the change per sample, or the samples taken one in
-     every span (with contradictory 71). **Decided:** undefined 133,
+     every span (with contradictory 71). **Decided:** contradictory 88
+     (PR #210; reserved first as undefined 133, now unused),
      ``--resolve-open change-sample-span``: ``reject``; ``total``;
-     ``per-sample``; ``decimate``. Acts in today's codec (branch
+     ``per-sample``, the change over the span divided by its *N*
+     samples; ``decimate``. Acts in today's codec (branch
      ``uac-batch8``).
 
 .. _U57:
 
 U57. The base of a percentage change (the suite's
      percent-change-baseline). **Decided:** undefined 135,
-     ``--resolve-open percent-change-baseline``: ``reject``;
-     ``earlier``; ``later``; ``range``; and where the base is 0,
-     ``no-alarm`` or ``reject``. Acts in today's codec (branch
+     ``--resolve-open percent-change-baseline``. As first ruled:
+     ``reject``; ``earlier``; ``later``; ``range``; and where the base is
+     0, ``no-alarm`` or ``reject`` (kept as history). As settled later on
+     2026-12-19: the base is the earlier sample, by the standard
+     definition of a percentage change, (R - Q)/Q for a change from Q
+     to R; what stays open is a base of 0, ``reject``,
+     ``zero-base-no-alarm`` or ``zero-base-refuse-sample``, and a
+     negative base, ``reject``, ``signed-base`` or ``absolute-base``. Acts in today's codec (branch
      ``uac-batch8``).
 
 .. _U58:
@@ -1553,6 +1576,41 @@ U58. The units of a change per second's ranges. **Decided:**
      undefined 136, ``--resolve-open change-rate-units``: ``reject``;
      ``units-per-second``; ``seconds-per-unit``; ``dimensionless``.
      Acts in today's codec (branch ``uac-batch8``).
+
+Batch U-10: rulings of 2026-12-19, batches 2, 3.2 and 6 (U59-U61)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _U59:
+
+U59. A verifier's ``CheckWindowAlgorithms``: its ``StartCheck`` and
+     ``StopTime`` algorithms give values, but nothing says in what unit
+     or from what origin they count. **Decided 2026-12-19:** undefined
+     144, ``--resolve-open check-window-algorithms``, ``reject`` only:
+     no reading names a unit and an origin. Refused by the processor.
+
+.. _U60:
+
+U60. What ``perContainerUpdate`` in a ``RateInStream`` or
+     ``DefaultRateInStream`` counts (Green Book 4.3.4.5, p. 4-135).
+     **Decided 2026-12-19** (low priority): undefined 138,
+     ``--resolve-open rate-in-stream-basis``: ``reject``;
+     ``stream-frame``, per update of the stream's frame container;
+     ``any-in-stream``; ``parent``; a missing minimum or maximum is no
+     bound. The codec's part is being built on branch ``uac-batch2``;
+     the processor's part is the rate it reads to size a
+     ``spanOfInterestInSeconds`` history (`Limits`_, decision 5) and any
+     report of a rate outside its bounds.
+
+.. _U61:
+
+U61. What ``badFramesToAutoInvert`` counts while a stream searches for
+     its sync pattern, and whether a later loss of lock undoes the
+     inversion. **Decided 2026-12-19:** undefined 139,
+     ``--resolve-open auto-invert-count``: ``reject``;
+     ``bits-searched``; ``failed-verify``; and ``keep`` or ``revert``.
+     The codec's part, the count, is being built on branch
+     ``uac-batch2``; the processor's part is keeping or reverting the
+     inversion across a loss of lock over time, and reporting it.
 
 Testing
 =======
