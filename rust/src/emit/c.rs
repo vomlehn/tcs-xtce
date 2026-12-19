@@ -2393,11 +2393,13 @@ impl<'m> CEmitter<'m> {
             return;
         }
         self.line("{", depth);
-        self.line(&format!("double raw = {x};"), depth + 1);
-        self.raw_refuse(vt, "raw", "r->err", f, depth + 1);
+        // A name of its own: `x` may read a local named `raw`, which a
+        // `double raw` here would hide, leaving it read uninitialized.
+        self.line(&format!("double cal_raw = {x};"), depth + 1);
+        self.raw_refuse(vt, "cal_raw", "r->err", f, depth + 1);
         self.apply_cal(
             vt.calibrator.as_ref(),
-            "raw",
+            "cal_raw",
             dst,
             f,
             depth + 1,
@@ -8798,7 +8800,9 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
-        self.line("size_t used;", 1);
+        // Set, though decode_prefix sets it on success, since GCC can't
+        // always see that (-Wmaybe-uninitialized).
+        self.line("size_t used = 0;", 1);
         self.line(
             &format!("return {t}_decode_prefix(out, data, len, &used, err);"),
             1,
@@ -8874,7 +8878,9 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
-        self.line("size_t used;", 1);
+        // Set, though decode_prefix sets it on success, since GCC can't
+        // always see that (-Wmaybe-uninitialized).
+        self.line("size_t used = 0;", 1);
         self.line(
             &format!(
                 "XTCE_PK_TRY({t}_decode_prefix(out, b->buf + b->pos, \
