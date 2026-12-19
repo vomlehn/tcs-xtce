@@ -23,6 +23,7 @@ pub mod inherit;
 pub mod json;
 pub mod layout;
 pub mod mission;
+pub mod number_format;
 mod sending;
 pub mod streams;
 pub mod types;
