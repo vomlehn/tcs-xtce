@@ -2,9 +2,13 @@
 tcs-xtce Design: Machinery for XTCE-defined Actions
 ======================================================
 
-Status: a draft for review, 2026-12-18. Nothing here is built, and
-nothing here is decided: every choice below is the user's, and each
-gives its alternatives, their costs, and a recommendation. The user
+Status: a design under review, 2026-12-18. Nothing here is built.
+The architecture (decisions 1-10) was decided by the user on
+2026-12-18, each as recommended; the alternatives stay below as the
+record of why. Of the UAC points, U1-U6 were decided on 2026-12-18 as
+recommended; the rest (decisions 11 and 12) are still open: each gives
+its readings and a recommendation, and waits for the user.
+The user
 asked for it on 2026-12-18: "tcs-xtce needs to have all the additional
 machinery required to support XTCE-defined actions. This will need to
 be designed, documented, implemented, and tested." This document is the
@@ -22,71 +26,82 @@ codec, given one packet at a time, can't do.
    :depth: 2
    :local:
 
-Decisions for review
-====================
+Decisions
+=========
 
 Each decision is laid out in full under `Architecture`_ and the later
 sections; this is the summary. The UAC points (where XTCE is undefined,
 incomplete, ambiguous or contradictory) are listed separately, in
 batches, under `UAC points`_.
 
-Batch 1: the architecture
--------------------------
+Batch 1: the architecture (decided)
+-----------------------------------
 
 1. **Engine or evaluators** (`(a) What drives the work`_). (1) A sans-I/O
    engine that holds all state over time and is fed packets, commands
    and the time; (2) only more evaluators on the run-time codec's
    data-only API, the application running the state machines; (3) the
    evaluators first, as public functions, and the engine built from
-   them. Recommended: 3.
+   them. **Decided 2026-12-18: 3**, layered; decision B1 of 2026-12-12
+   (the application drives, tcs-xtce evaluates) still holds.
 2. **Where it lives** (`(b) Which crate`_). (1) A new operational crate,
    ``tcsxtce-processor``, with C/C++ and Python bridges; (2) a module of
    ``tcsxtce-parse`` beside ``dynxtce``, behind the ``behaviour``
-   feature. Recommended: 1, once `Code to merge first`_ has moved what
-   both need out of ``dynxtce``'s private modules.
+   feature. **Decided 2026-12-18: 1**, a new crate
+   ``tcsxtce-processor``, once `Code to merge first`_ has moved what
+   both need out of ``dynxtce``'s private modules. It is part of
+   tcs-xtce's run-time support.
 3. **Its bridges** (`Bridges`_). C: (1) its functions in
    ``libtcsxtce-parse``, or (2) a library of its own; either way
    declared in the one header, ``tcsxtce.h``. Python: (1) a module of the
-   ``tcsxtce_parse`` package, or (2) a package of its own. Recommended:
-   C 2, Python 1.
+   ``tcsxtce_parse`` package, or (2) a package of its own. **Decided
+   2026-12-18: C 2**, a library of its own declared in ``tcsxtce.h``;
+   **Python 1**, a module of ``tcsxtce_parse``.
 4. **Allocation** (`(c) Sizing everything at load`_). Everything sized
    when the processor is made, nothing allocated after, with limits the
-   program states (commands in flight, history by rate). Recommended:
-   yes, with the limits of `Limits`_.
+   program states (commands in flight, history by rate). **Decided
+   2026-12-18: yes**, with the limits of `Limits`_.
 5. **How a ``spanOfInterestInSeconds`` history is bounded**
    (`Limits`_): (1) from ``DefaultRateInStream``'s maximum, refusing a
    parameter without one; (2) from a limit the program gives; (3) both,
    the rate first; (4) growing, only under the mission's dynamic
-   allocations. Recommended: 3, with 4 as before for programs that asked
-   for dynamic allocations.
+   allocations. **Decided 2026-12-18: 3**, the rate first, then the
+   program's limit; 4 as before for programs that asked for dynamic
+   allocations.
 
-Batch 2: time, generated code, naming and order
-------------------------------------------------
+Batch 2: time, generated code, naming and order (decided)
+---------------------------------------------------------
 
 6. **The clock's type** (`Time`_): (1) seconds as an ``f64``, as
    ``monitor_alarms`` takes today; (2) integer nanoseconds (``i64``,
-   or ``i128``) from an epoch the program names. Recommended: 2, with
-   ``monitor_alarms`` given a variant taking it.
+   or ``i128``) from an epoch the program names. **Decided 2026-12-18:
+   2**, integer nanoseconds, with ``monitor_alarms`` given a variant
+   taking it; ``i64`` or ``i128`` is settled in phase 1.
 7. **How events come out** (`The Rust interface`_): (1) a callback per
    call, as ``alarms`` and ``derived`` do today; (2) a fixed-size queue
-   drained with ``next_event``, as h11 does. Recommended: 1.
+   drained with ``next_event``, as h11 does. **Decided 2026-12-18: 1**,
+   callbacks.
 8. **Generated code** (`(d) Generated code`_): (1) none: only the
    run-time codec's programs get the processor; (2) programs with
    generated codecs feed it the packet's bytes; (3) generate a processor
-   per mission. Recommended: 2 now, 3 only if a flight program needs it.
+   per mission. **Decided 2026-12-18: 2 now**, fed the packet's bytes;
+   3 only if a flight program needs it.
 9. **The name** (`Terms in use`_): ``processor``, as Yamcs names the
-   same thing, or another (``engine``, ``monitor``). Recommended:
-   ``processor``.
+   same thing, or another (``engine``, ``monitor``). **Decided
+   2026-12-18: processor.**
 10. **The order of the phases** (`Phases`_), and whether the manual's
     "Not planned" items move to "Not implemented", each naming its
-    phase, now. Recommended: the order given; move them with the first
-    phase's pull request.
+    phase, now. **Decided 2026-12-18:** the phases in the order given;
+    the "Not planned" items move to "Not implemented" now, in a change
+    of their own, ahead of the first phase (recommended was with the
+    first phase's pull request).
 
-Batch 3: the UAC points
------------------------
+Batch 3: the UAC points (U1-U6 decided, the rest open)
+------------------------------------------------------
 
 11. **The 43 new UAC points** of `UAC points`_, in seven batches, each
-    with readings, sources and a recommendation.
+    with readings, sources and a recommendation. Batch U-1 (U1-U6) was
+    decided on 2026-12-18 as recommended; U7-U43 are open.
 12. **Listed issues that now need a reading.** Five issues the manual
     settles today by reporting data without acting on it (contradictory
     64, 65 and 68: "no reading needed"; 63 and 67: reported as given,
@@ -430,7 +445,7 @@ program may use either.
   parts; nothing is written twice.
 - Against: two public surfaces to keep stable.
 
-Recommended: 3.
+Recommended: 3. Decided 2026-12-18: 3.
 
 (b) Which crate
 ---------------
@@ -457,7 +472,8 @@ interpreter.
 
 Recommended: 1, after `Code to merge first`_; the private parts it needs
 are few, and making them public in ``tcsxtce`` (the packet runtime) lets
-generated code use them too (`(d) Generated code`_).
+generated code use them too (`(d) Generated code`_). Decided
+2026-12-18: 1.
 
 Either way, the processor is behaviour in the sense of `the manual's
 --allow-behaviour <tcs-xtce.html#structure-and-behaviour-allow-behaviour>`__:
@@ -480,7 +496,7 @@ Option 2 matches option (b)1: a program without the processor doesn't
 link it. Python gets a bridge, not a reimplementation: (1) a module
 ``tcsxtce_parse.processor``, from ``tcsxtce-parse-python``'s extension,
 or (2) a package of its own. Recommended: C 2, Python 1 (one package,
-one extension, as now).
+one extension, as now). Decided 2026-12-18: C 2, Python 1.
 
 (c) Sizing everything at load
 -----------------------------
@@ -547,7 +563,8 @@ precision near a large epoch is microseconds; (2) integer nanoseconds,
 which the suite's timelines need (its plan uses integer nanoseconds
 from a fixed TAI epoch). Recommended: 2, as a ``Time`` type, with a
 variant of ``monitor_alarms`` taking it. Durations come from the
-``dyn-durations`` branch's values.
+``dyn-durations`` branch's values. Decided 2026-12-18: 2, integer
+nanoseconds.
 
 (d) Generated code
 ------------------
@@ -573,7 +590,8 @@ implemented for ``tcs-xtce-rust``, ``-c`` and ``-python``. Options:
 largest by far, a second implementation of every behaviour here to keep
 in step, which the user's duplication rule weighs against unless it is
 generated from the same Rust (as the parsing bridges are). Recommended:
-2 now; 3 only when a flight program needs it.
+2 now; 3 only when a flight program needs it. Decided 2026-12-18: 2
+now, 3 only if a flight program needs it.
 
 Proposed shape
 ==============
@@ -818,15 +836,16 @@ That is 27 issues, five of them (marked \*) needing a new reading.
 New points
 ----------
 
-43 points not in ``docs/xtce-issues.rst``. None is classified, listed
-or read yet: per the rules, each waits for the user. Each gives the
+43 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
+2026-12-18, as recommended, and are not yet listed there; the rest are
+not classified, listed or read: per the rules, each waits for the user. Each gives the
 point, its sources, the readings, and a recommendation; "reject" means
 the default refuses the document, or at run time reports the case as an
 error event, naming the setting that relaxes it. The working names in
 parentheses are the conformance suite's where it has one.
 
-Batch U-1: algorithms (U1-U6)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Batch U-1: algorithms (U1-U6, decided)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. _U1:
 
@@ -836,7 +855,9 @@ U1. A ``CustomAlgorithm`` with no ``TriggerSet`` (book session's T1).
     a use calls it (a verifier, a context); (b) whenever any input is
     updated; (c) when its ``triggerContainer`` is received.
     Recommendation: reject an ``AlgorithmSet`` algorithm with neither;
-    offer (b) and (c).
+    offer (b) and (c). **Decided 2026-12-18, as recommended:** default
+    reject; readings (b) on any input update and (c) on the
+    ``triggerContainer`` offered.
 
 .. _U2:
 
@@ -846,7 +867,8 @@ U2. ``triggerContainer``. The schema calls it the "First telemetry
     no trigger fires until that container has been received once; (c)
     the container whose values are the inputs. Recommendation: reject
     where it differs from a container trigger in the ``TriggerSet``;
-    offer (a).
+    offer (a). **Decided 2026-12-18, as recommended:** default reject;
+    reading (a), one more container trigger, offered.
 
 .. _U3:
 
@@ -858,7 +880,10 @@ U3. The order when one update triggers several algorithms. XTCE 1.3
     other than a container's. Readings:
     (a) reject where the order changes a result; (b) dependency order;
     (c) document order; (d) ``priority`` by number, then dependency.
-    Recommendation: (a) default; offer (b) and (d).
+    Recommendation: (a) default; offer (b) and (d). **Decided
+    2026-12-18, as recommended:** default (a), reject where the order
+    changes a result; readings (b) dependency order and (d) priority by
+    number then dependency offered.
 
 .. _U4:
 
@@ -868,7 +893,9 @@ U4. Whether an algorithm's output is an update that fires other
     saying by whom. Readings: (a) yes, within the same step; (b) yes,
     in the next step; (c) no. Recommendation: reject where a trigger
     names another algorithm's output; offer (a), a loop refused as a
-    fatal error naming the link.
+    fatal error naming the link. **Decided 2026-12-18, as
+    recommended:** default reject; reading (a), cascade within the step,
+    offered, a loop refused as a fatal error naming the link.
 
 .. _U5:
 
@@ -879,7 +906,10 @@ U5. What counts as an update (book session's T3). Readings, three
     Recommendation: the default refuses a mission with an
     ``OnParameterUpdateTrigger`` until the first is chosen, and the
     other two where they arise; offer every-sample, once per packet and
-    once per step.
+    once per step. **Decided 2026-12-18, as recommended:** default
+    reject (a mission with an ``OnParameterUpdateTrigger`` until the
+    first is chosen; the other two where they arise); readings
+    every-sample, once per packet and once per step offered.
 
 .. _U6:
 
@@ -888,7 +918,10 @@ U6. ``ThisParameterOperand`` across packets, beyond ambiguous 5 and
     output exists. Readings: (a) engineering; (b) raw; and before the
     first, (c) ``initialValue``, (d) no output, (e) refused.
     Recommendation: (a), and (c) where there is an ``initialValue``,
-    else (d); default reject.
+    else (d); default reject. **Decided 2026-12-18, as recommended:**
+    default reject; reading (a) engineering value, with (c)
+    ``initialValue`` before the first output where there is one, else
+    (d) no output, offered.
 
 Batch U-2: algorithms and timers (U7-U12)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1234,8 +1267,11 @@ The conformance suite
 The suite's plan for dynamic behaviour adds a ``timeline`` case: events
 at times from a fixed epoch (packets, commands, operator settings, the
 clock), and observations (stage results, sends, holds, alarms, derived
-values, values set) at times. With the processor, tcs-xtce's adapter
-answers a ``timeline`` request by:
+values, values set) at times. The adapters -- a main program in each
+language that joins the suite's runner to tcs-xtce -- belong to
+tcs-xtce-cts, not to tcs-xtce (settled 2026-12-18), and hold no XTCE
+logic: the processor, in tcs-xtce's run-time support, holds all of it.
+With the processor, an adapter answers a ``timeline`` request by:
 
 1. making a ``Processor`` with the case's readings as
    ``--resolve-open`` values;
@@ -1290,8 +1326,10 @@ list's size; each phase a pull request or a few:
      - Phase
      - Size
    * - 0
-     - Merge the alarm state (`Code to merge first`_); the decisions of
-       batch 1; the five listed issues' readings.
+     - Move the manual's "Not planned" items to "Not implemented",
+       each naming its phase (decided 2026-12-18, a change of its own);
+       merge the alarm state (`Code to merge first`_); the five listed
+       issues' readings.
      - 3 days
    * - 1
      - The crate, ``Time``, ``Limits``, the values with history,
@@ -1325,8 +1363,8 @@ list's size; each phase a pull request or a few:
      - Generated code, per decision 8: option 2's adapter.
      - 1 week
    * - 8
-     - The manual: each "Not planned" item moved, the processor's
-       chapter, examples; the suite's adapter's ``timeline`` request.
+     - The manual: the processor's chapter, examples; with
+       tcs-xtce-cts, the adapters' ``timeline`` request.
      - 1 week
 
 Total: about 13 weeks of work, a guess, with phases 2 and 3 able to run

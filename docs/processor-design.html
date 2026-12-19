@@ -364,9 +364,13 @@ ul.auto-toc {
 <div class="document" id="tcs-xtce-design-machinery-for-xtce-defined-actions">
 <h1 class="title">tcs-xtce Design: Machinery for XTCE-defined Actions</h1>
 
-<p>Status: a draft for review, 2026-12-18. Nothing here is built, and
-nothing here is decided: every choice below is the user's, and each
-gives its alternatives, their costs, and a recommendation. The user
+<p>Status: a design under review, 2026-12-18. Nothing here is built.
+The architecture (decisions 1-10) was decided by the user on
+2026-12-18, each as recommended; the alternatives stay below as the
+record of why. Of the UAC points, U1-U6 were decided on 2026-12-18 as
+recommended; the rest (decisions 11 and 12) are still open: each gives
+its readings and a recommendation, and waits for the user.
+The user
 asked for it on 2026-12-18: &quot;tcs-xtce needs to have all the additional
 machinery required to support XTCE-defined actions. This will need to
 be designed, documented, implemented, and tested.&quot; This document is the
@@ -381,10 +385,10 @@ codec, given one packet at a time, can't do.</p>
 <div class="contents local topic" id="contents">
 <p class="topic-title"><a class="reference internal" href="#top">Contents</a></p>
 <ul class="simple">
-<li><a class="reference internal" href="#decisions-for-review" id="toc-entry-1">Decisions for review</a><ul>
-<li><a class="reference internal" href="#batch-1-the-architecture" id="toc-entry-2">Batch 1: the architecture</a></li>
-<li><a class="reference internal" href="#batch-2-time-generated-code-naming-and-order" id="toc-entry-3">Batch 2: time, generated code, naming and order</a></li>
-<li><a class="reference internal" href="#batch-3-the-uac-points" id="toc-entry-4">Batch 3: the UAC points</a></li>
+<li><a class="reference internal" href="#decisions" id="toc-entry-1">Decisions</a><ul>
+<li><a class="reference internal" href="#batch-1-the-architecture-decided" id="toc-entry-2">Batch 1: the architecture (decided)</a></li>
+<li><a class="reference internal" href="#batch-2-time-generated-code-naming-and-order-decided" id="toc-entry-3">Batch 2: time, generated code, naming and order (decided)</a></li>
+<li><a class="reference internal" href="#batch-3-the-uac-points-u1-u6-decided-the-rest-open" id="toc-entry-4">Batch 3: the UAC points (U1-U6 decided, the rest open)</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#what-it-is-for" id="toc-entry-5">What it is for</a></li>
@@ -428,71 +432,82 @@ codec, given one packet at a time, can't do.</p>
 <li><a class="reference internal" href="#phases" id="toc-entry-33">Phases</a></li>
 </ul>
 </div>
-<div class="section" id="decisions-for-review">
-<h1><a class="toc-backref" href="#toc-entry-1">Decisions for review</a></h1>
+<div class="section" id="decisions">
+<h1><a class="toc-backref" href="#toc-entry-1">Decisions</a></h1>
 <p>Each decision is laid out in full under <a class="reference internal" href="#architecture">Architecture</a> and the later
 sections; this is the summary. The UAC points (where XTCE is undefined,
 incomplete, ambiguous or contradictory) are listed separately, in
 batches, under <a class="reference internal" href="#uac-points">UAC points</a>.</p>
-<div class="section" id="batch-1-the-architecture">
-<h2><a class="toc-backref" href="#toc-entry-2">Batch 1: the architecture</a></h2>
+<div class="section" id="batch-1-the-architecture-decided">
+<h2><a class="toc-backref" href="#toc-entry-2">Batch 1: the architecture (decided)</a></h2>
 <ol class="arabic simple">
 <li><strong>Engine or evaluators</strong> (<a class="reference internal" href="#a-what-drives-the-work">(a) What drives the work</a>). (1) A sans-I/O
 engine that holds all state over time and is fed packets, commands
 and the time; (2) only more evaluators on the run-time codec's
 data-only API, the application running the state machines; (3) the
 evaluators first, as public functions, and the engine built from
-them. Recommended: 3.</li>
+them. <strong>Decided 2026-12-18: 3</strong>, layered; decision B1 of 2026-12-12
+(the application drives, tcs-xtce evaluates) still holds.</li>
 <li><strong>Where it lives</strong> (<a class="reference internal" href="#b-which-crate">(b) Which crate</a>). (1) A new operational crate,
 <tt class="docutils literal"><span class="pre">tcsxtce-processor</span></tt>, with C/C++ and Python bridges; (2) a module of
 <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> beside <tt class="docutils literal">dynxtce</tt>, behind the <tt class="docutils literal">behaviour</tt>
-feature. Recommended: 1, once <a class="reference internal" href="#code-to-merge-first">Code to merge first</a> has moved what
-both need out of <tt class="docutils literal">dynxtce</tt>'s private modules.</li>
+feature. <strong>Decided 2026-12-18: 1</strong>, a new crate
+<tt class="docutils literal"><span class="pre">tcsxtce-processor</span></tt>, once <a class="reference internal" href="#code-to-merge-first">Code to merge first</a> has moved what
+both need out of <tt class="docutils literal">dynxtce</tt>'s private modules. It is part of
+tcs-xtce's run-time support.</li>
 <li><strong>Its bridges</strong> (<a class="reference internal" href="#bridges">Bridges</a>). C: (1) its functions in
 <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, or (2) a library of its own; either way
 declared in the one header, <tt class="docutils literal">tcsxtce.h</tt>. Python: (1) a module of the
-<tt class="docutils literal">tcsxtce_parse</tt> package, or (2) a package of its own. Recommended:
-C 2, Python 1.</li>
+<tt class="docutils literal">tcsxtce_parse</tt> package, or (2) a package of its own. <strong>Decided
+2026-12-18: C 2</strong>, a library of its own declared in <tt class="docutils literal">tcsxtce.h</tt>;
+<strong>Python 1</strong>, a module of <tt class="docutils literal">tcsxtce_parse</tt>.</li>
 <li><strong>Allocation</strong> (<a class="reference internal" href="#c-sizing-everything-at-load">(c) Sizing everything at load</a>). Everything sized
 when the processor is made, nothing allocated after, with limits the
-program states (commands in flight, history by rate). Recommended:
-yes, with the limits of <a class="reference internal" href="#limits">Limits</a>.</li>
+program states (commands in flight, history by rate). <strong>Decided
+2026-12-18: yes</strong>, with the limits of <a class="reference internal" href="#limits">Limits</a>.</li>
 <li><strong>How a ``spanOfInterestInSeconds`` history is bounded</strong>
 (<a class="reference internal" href="#limits">Limits</a>): (1) from <tt class="docutils literal">DefaultRateInStream</tt>'s maximum, refusing a
 parameter without one; (2) from a limit the program gives; (3) both,
 the rate first; (4) growing, only under the mission's dynamic
-allocations. Recommended: 3, with 4 as before for programs that asked
-for dynamic allocations.</li>
+allocations. <strong>Decided 2026-12-18: 3</strong>, the rate first, then the
+program's limit; 4 as before for programs that asked for dynamic
+allocations.</li>
 </ol>
 </div>
-<div class="section" id="batch-2-time-generated-code-naming-and-order">
-<h2><a class="toc-backref" href="#toc-entry-3">Batch 2: time, generated code, naming and order</a></h2>
+<div class="section" id="batch-2-time-generated-code-naming-and-order-decided">
+<h2><a class="toc-backref" href="#toc-entry-3">Batch 2: time, generated code, naming and order (decided)</a></h2>
 <ol class="arabic simple" start="6">
 <li><strong>The clock's type</strong> (<a class="reference internal" href="#time">Time</a>): (1) seconds as an <tt class="docutils literal">f64</tt>, as
 <tt class="docutils literal">monitor_alarms</tt> takes today; (2) integer nanoseconds (<tt class="docutils literal">i64</tt>,
-or <tt class="docutils literal">i128</tt>) from an epoch the program names. Recommended: 2, with
-<tt class="docutils literal">monitor_alarms</tt> given a variant taking it.</li>
+or <tt class="docutils literal">i128</tt>) from an epoch the program names. <strong>Decided 2026-12-18:
+2</strong>, integer nanoseconds, with <tt class="docutils literal">monitor_alarms</tt> given a variant
+taking it; <tt class="docutils literal">i64</tt> or <tt class="docutils literal">i128</tt> is settled in phase 1.</li>
 <li><strong>How events come out</strong> (<a class="reference internal" href="#the-rust-interface">The Rust interface</a>): (1) a callback per
 call, as <tt class="docutils literal">alarms</tt> and <tt class="docutils literal">derived</tt> do today; (2) a fixed-size queue
-drained with <tt class="docutils literal">next_event</tt>, as h11 does. Recommended: 1.</li>
+drained with <tt class="docutils literal">next_event</tt>, as h11 does. <strong>Decided 2026-12-18: 1</strong>,
+callbacks.</li>
 <li><strong>Generated code</strong> (<a class="reference internal" href="#d-generated-code">(d) Generated code</a>): (1) none: only the
 run-time codec's programs get the processor; (2) programs with
 generated codecs feed it the packet's bytes; (3) generate a processor
-per mission. Recommended: 2 now, 3 only if a flight program needs it.</li>
+per mission. <strong>Decided 2026-12-18: 2 now</strong>, fed the packet's bytes;
+3 only if a flight program needs it.</li>
 <li><strong>The name</strong> (<a class="reference internal" href="#terms-in-use">Terms in use</a>): <tt class="docutils literal">processor</tt>, as Yamcs names the
-same thing, or another (<tt class="docutils literal">engine</tt>, <tt class="docutils literal">monitor</tt>). Recommended:
-<tt class="docutils literal">processor</tt>.</li>
+same thing, or another (<tt class="docutils literal">engine</tt>, <tt class="docutils literal">monitor</tt>). <strong>Decided
+2026-12-18: processor.</strong></li>
 <li><strong>The order of the phases</strong> (<a class="reference internal" href="#phases">Phases</a>), and whether the manual's
 &quot;Not planned&quot; items move to &quot;Not implemented&quot;, each naming its
-phase, now. Recommended: the order given; move them with the first
-phase's pull request.</li>
+phase, now. <strong>Decided 2026-12-18:</strong> the phases in the order given;
+the &quot;Not planned&quot; items move to &quot;Not implemented&quot; now, in a change
+of their own, ahead of the first phase (recommended was with the
+first phase's pull request).</li>
 </ol>
 </div>
-<div class="section" id="batch-3-the-uac-points">
-<h2><a class="toc-backref" href="#toc-entry-4">Batch 3: the UAC points</a></h2>
+<div class="section" id="batch-3-the-uac-points-u1-u6-decided-the-rest-open">
+<h2><a class="toc-backref" href="#toc-entry-4">Batch 3: the UAC points (U1-U6 decided, the rest open)</a></h2>
 <ol class="arabic simple" start="11">
 <li><strong>The 43 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in seven batches, each
-with readings, sources and a recommendation.</li>
+with readings, sources and a recommendation. Batch U-1 (U1-U6) was
+decided on 2026-12-18 as recommended; U7-U43 are open.</li>
 <li><strong>Listed issues that now need a reading.</strong> Five issues the manual
 settles today by reporting data without acting on it (contradictory
 64, 65 and 68: &quot;no reading needed&quot;; 63 and 67: reported as given,
@@ -836,7 +851,7 @@ needs of its own (a ground system with its own scheduler) can take the
 parts; nothing is written twice.</li>
 <li>Against: two public surfaces to keep stable.</li>
 </ul>
-<p>Recommended: 3.</p>
+<p>Recommended: 3. Decided 2026-12-18: 3.</p>
 </div>
 <div class="section" id="b-which-crate">
 <h2><a class="toc-backref" href="#toc-entry-19">(b) Which crate</a></h2>
@@ -862,7 +877,8 @@ misleads for a processor.</li>
 </ul>
 <p>Recommended: 1, after <a class="reference internal" href="#code-to-merge-first">Code to merge first</a>; the private parts it needs
 are few, and making them public in <tt class="docutils literal">tcsxtce</tt> (the packet runtime) lets
-generated code use them too (<a class="reference internal" href="#d-generated-code">(d) Generated code</a>).</p>
+generated code use them too (<a class="reference internal" href="#d-generated-code">(d) Generated code</a>). Decided
+2026-12-18: 1.</p>
 <p>Either way, the processor is behaviour in the sense of <a class="reference external" href="tcs-xtce.html#structure-and-behaviour-allow-behaviour">the manual's
 --allow-behaviour</a>:
 under option 2 it exists only with the <tt class="docutils literal">behaviour</tt> feature; under
@@ -882,7 +898,7 @@ wrappers in a <tt class="docutils literal">__cplusplus</tt> section):</p>
 link it. Python gets a bridge, not a reimplementation: (1) a module
 <tt class="docutils literal">tcsxtce_parse.processor</tt>, from <tt class="docutils literal"><span class="pre">tcsxtce-parse-python</span></tt>'s extension,
 or (2) a package of its own. Recommended: C 2, Python 1 (one package,
-one extension, as now).</p>
+one extension, as now). Decided 2026-12-18: C 2, Python 1.</p>
 </div>
 </div>
 <div class="section" id="c-sizing-everything-at-load">
@@ -947,7 +963,8 @@ precision near a large epoch is microseconds; (2) integer nanoseconds,
 which the suite's timelines need (its plan uses integer nanoseconds
 from a fixed TAI epoch). Recommended: 2, as a <tt class="docutils literal">Time</tt> type, with a
 variant of <tt class="docutils literal">monitor_alarms</tt> taking it. Durations come from the
-<tt class="docutils literal"><span class="pre">dyn-durations</span></tt> branch's values.</p>
+<tt class="docutils literal"><span class="pre">dyn-durations</span></tt> branch's values. Decided 2026-12-18: 2, integer
+nanoseconds.</p>
 </div>
 </div>
 <div class="section" id="d-generated-code">
@@ -973,7 +990,8 @@ aboard).</li>
 largest by far, a second implementation of every behaviour here to keep
 in step, which the user's duplication rule weighs against unless it is
 generated from the same Rust (as the parsing bridges are). Recommended:
-2 now; 3 only when a flight program needs it.</p>
+2 now; 3 only when a flight program needs it. Decided 2026-12-18: 2
+now, 3 only if a flight program needs it.</p>
 </div>
 </div>
 <div class="section" id="proposed-shape">
@@ -1220,14 +1238,15 @@ or engineering, <tt class="docutils literal">ThisParameterOperand</tt>; with <a 
 </div>
 <div class="section" id="new-points">
 <h2><a class="toc-backref" href="#toc-entry-29">New points</a></h2>
-<p>43 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. None is classified, listed
-or read yet: per the rules, each waits for the user. Each gives the
+<p>43 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
+2026-12-18, as recommended, and are not yet listed there; the rest are
+not classified, listed or read: per the rules, each waits for the user. Each gives the
 point, its sources, the readings, and a recommendation; &quot;reject&quot; means
 the default refuses the document, or at run time reports the case as an
 error event, naming the setting that relaxes it. The working names in
 parentheses are the conformance suite's where it has one.</p>
-<div class="section" id="batch-u-1-algorithms-u1-u6">
-<h3>Batch U-1: algorithms (U1-U6)</h3>
+<div class="section" id="batch-u-1-algorithms-u1-u6-decided">
+<h3>Batch U-1: algorithms (U1-U6, decided)</h3>
 <dl class="docutils" id="u1">
 <dt>U1. A <tt class="docutils literal">CustomAlgorithm</tt> with no <tt class="docutils literal">TriggerSet</tt> (book session's T1).</dt>
 <dd>The schema makes <tt class="docutils literal">TriggerSet</tt> optional (line 2622) and says
@@ -1235,7 +1254,9 @@ nothing of when such an algorithm runs. Readings: (a) never, unless
 a use calls it (a verifier, a context); (b) whenever any input is
 updated; (c) when its <tt class="docutils literal">triggerContainer</tt> is received.
 Recommendation: reject an <tt class="docutils literal">AlgorithmSet</tt> algorithm with neither;
-offer (b) and (c).</dd>
+offer (b) and (c). <strong>Decided 2026-12-18, as recommended:</strong> default
+reject; readings (b) on any input update and (c) on the
+<tt class="docutils literal">triggerContainer</tt> offered.</dd>
 </dl>
 <dl class="docutils" id="u2">
 <dt>U2. <tt class="docutils literal">triggerContainer</tt>. The schema calls it the &quot;First telemetry</dt>
@@ -1244,7 +1265,8 @@ offer (b) and (c).</dd>
 no trigger fires until that container has been received once; (c)
 the container whose values are the inputs. Recommendation: reject
 where it differs from a container trigger in the <tt class="docutils literal">TriggerSet</tt>;
-offer (a).</dd>
+offer (a). <strong>Decided 2026-12-18, as recommended:</strong> default reject;
+reading (a), one more container trigger, offered.</dd>
 </dl>
 <dl class="docutils" id="u3">
 <dt>U3. The order when one update triggers several algorithms. XTCE 1.3</dt>
@@ -1255,7 +1277,10 @@ same container the &quot;lowest priority&quot; runs first (schema line 2631)
 other than a container's. Readings:
 (a) reject where the order changes a result; (b) dependency order;
 (c) document order; (d) <tt class="docutils literal">priority</tt> by number, then dependency.
-Recommendation: (a) default; offer (b) and (d).</dd>
+Recommendation: (a) default; offer (b) and (d). <strong>Decided
+2026-12-18, as recommended:</strong> default (a), reject where the order
+changes a result; readings (b) dependency order and (d) priority by
+number then dependency offered.</dd>
 </dl>
 <dl class="docutils" id="u4">
 <dt>U4. Whether an algorithm's output is an update that fires other</dt>
@@ -1264,7 +1289,9 @@ updated (processed) with a new value&quot; (schema line 2707), not
 saying by whom. Readings: (a) yes, within the same step; (b) yes,
 in the next step; (c) no. Recommendation: reject where a trigger
 names another algorithm's output; offer (a), a loop refused as a
-fatal error naming the link.</dd>
+fatal error naming the link. <strong>Decided 2026-12-18, as
+recommended:</strong> default reject; reading (a), cascade within the step,
+offered, a loop refused as a fatal error naming the link.</dd>
 </dl>
 <dl class="docutils" id="u5">
 <dt>U5. What counts as an update (book session's T3). Readings, three</dt>
@@ -1274,7 +1301,10 @@ algorithm two of whose triggers fire in one step, once or twice.
 Recommendation: the default refuses a mission with an
 <tt class="docutils literal">OnParameterUpdateTrigger</tt> until the first is chosen, and the
 other two where they arise; offer every-sample, once per packet and
-once per step.</dd>
+once per step. <strong>Decided 2026-12-18, as recommended:</strong> default
+reject (a mission with an <tt class="docutils literal">OnParameterUpdateTrigger</tt> until the
+first is chosen; the other two where they arise); readings
+every-sample, once per packet and once per step offered.</dd>
 </dl>
 <dl class="docutils" id="u6">
 <dt>U6. <tt class="docutils literal">ThisParameterOperand</tt> across packets, beyond ambiguous 5 and</dt>
@@ -1282,7 +1312,10 @@ once per step.</dd>
 output exists. Readings: (a) engineering; (b) raw; and before the
 first, (c) <tt class="docutils literal">initialValue</tt>, (d) no output, (e) refused.
 Recommendation: (a), and (c) where there is an <tt class="docutils literal">initialValue</tt>,
-else (d); default reject.</dd>
+else (d); default reject. <strong>Decided 2026-12-18, as recommended:</strong>
+default reject; reading (a) engineering value, with (c)
+<tt class="docutils literal">initialValue</tt> before the first output where there is one, else
+(d) no output, offered.</dd>
 </dl>
 </div>
 <div class="section" id="batch-u-2-algorithms-and-timers-u7-u12">
@@ -1592,8 +1625,11 @@ the unused type is worth listing as an issue in the documents.
 <p>The suite's plan for dynamic behaviour adds a <tt class="docutils literal">timeline</tt> case: events
 at times from a fixed epoch (packets, commands, operator settings, the
 clock), and observations (stage results, sends, holds, alarms, derived
-values, values set) at times. With the processor, tcs-xtce's adapter
-answers a <tt class="docutils literal">timeline</tt> request by:</p>
+values, values set) at times. The adapters -- a main program in each
+language that joins the suite's runner to tcs-xtce -- belong to
+tcs-xtce-cts, not to tcs-xtce (settled 2026-12-18), and hold no XTCE
+logic: the processor, in tcs-xtce's run-time support, holds all of it.
+With the processor, an adapter answers a <tt class="docutils literal">timeline</tt> request by:</p>
 <ol class="arabic simple">
 <li>making a <tt class="docutils literal">Processor</tt> with the case's readings as
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> values;</li>
@@ -1653,8 +1689,10 @@ list's size; each phase a pull request or a few:</p>
 </thead>
 <tbody valign="top">
 <tr><td>0</td>
-<td>Merge the alarm state (<a class="reference internal" href="#code-to-merge-first">Code to merge first</a>); the decisions of
-batch 1; the five listed issues' readings.</td>
+<td>Move the manual's &quot;Not planned&quot; items to &quot;Not implemented&quot;,
+each naming its phase (decided 2026-12-18, a change of its own);
+merge the alarm state (<a class="reference internal" href="#code-to-merge-first">Code to merge first</a>); the five listed
+issues' readings.</td>
 <td>3 days</td>
 </tr>
 <tr><td>1</td>
@@ -1696,8 +1734,8 @@ interlocks, parameters to set, alarm suspension (R19-R25; gaps
 <td>1 week</td>
 </tr>
 <tr><td>8</td>
-<td>The manual: each &quot;Not planned&quot; item moved, the processor's
-chapter, examples; the suite's adapter's <tt class="docutils literal">timeline</tt> request.</td>
+<td>The manual: the processor's chapter, examples; with
+tcs-xtce-cts, the adapters' <tt class="docutils literal">timeline</tt> request.</td>
 <td>1 week</td>
 </tr>
 </tbody>
