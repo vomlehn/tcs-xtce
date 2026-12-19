@@ -300,6 +300,81 @@ class XrefCheckTest(unittest.TestCase):
             **{"README.md": "See https://github.com/vomlehn/not-public/x.\n"})
         self.only(f, "README.md:1:", "not-public", "isn't public")
 
+    # The table of the undefined issues, with a row for each of the three.
+    TABLE = """\
+.. list-table:: The undefined issues
+   :header-rows: 1
+
+   * - No.
+     - Issue
+   * - `1 <undefined 1_>`__
+     - Where bit 0 is
+   * - `2 <undefined 2_>`__
+     - A longer packet
+   * - `3 <undefined 3_>`__
+     - Withdrawn
+
+"""
+
+    def with_table(self, table):
+        """Runs the checker on the issue list with a table of its issues.
+
+        Args:
+            table: The table, put after the list's title.
+
+        Returns:
+            The failures the checker finds, as text.
+        """
+        head = "Issues\n======\n\n"
+        return self.tree(**{"docs/xtce-issues.rst":
+                            ISSUES.replace(head, head + table)})
+
+    def test_a_table_with_a_row_for_each_issue_passes(self):
+        """A table with one row for each issue, withdrawn too, in order,
+        has nothing to report."""
+        self.assertEqual(self.with_table(self.TABLE), [])
+
+    def test_an_issue_with_no_row_in_its_table(self):
+        """An issue that its kind's table has no row for is reported."""
+        f = self.with_table(self.TABLE.replace(
+            "   * - `2 <undefined 2_>`__\n     - A longer packet\n", ""))
+        self.only(f, "docs/xtce-issues.rst:4:", "no row for undefined 2")
+
+    def test_a_row_for_an_issue_the_list_lacks(self):
+        """A row for an issue that isn't in the list is reported."""
+        f = self.with_table(self.TABLE.replace(
+            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n",
+            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
+            "   * - `4 <undefined 4_>`__\n     - None\n"))
+        self.only(f, "undefined 4, which the list doesn't have")
+
+    def test_two_rows_for_one_issue(self):
+        """Two rows for one issue are each reported."""
+        f = self.with_table(self.TABLE.replace(
+            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n",
+            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
+            "   * - `3 <undefined 3_>`__\n     - Again\n"))
+        self.assertEqual(len(f), 2, f)
+        for one in f:
+            self.assertIn("more than one row for undefined 3", one)
+
+    def test_rows_out_of_order(self):
+        """A row after a row of a higher number is reported."""
+        rows = ("   * - `1 <undefined 1_>`__\n     - Where bit 0 is\n"
+                "   * - `2 <undefined 2_>`__\n     - A longer packet\n")
+        swapped = ("   * - `2 <undefined 2_>`__\n     - A longer packet\n"
+                   "   * - `1 <undefined 1_>`__\n     - Where bit 0 is\n")
+        f = self.with_table(self.TABLE.replace(rows, swapped))
+        self.only(f, "row for undefined 1 after the one for undefined 2")
+
+    def test_a_row_that_shows_one_number_and_links_another(self):
+        """A row whose shown number isn't the one it links to is
+        reported."""
+        f = self.with_table(self.TABLE.replace("`3 <undefined 3_>`",
+                                               "`4 <undefined 3_>`"))
+        self.assertTrue(any("shows one number and links to another" in x
+                            for x in f), f)
+
 
 if __name__ == "__main__":
     unittest.main()

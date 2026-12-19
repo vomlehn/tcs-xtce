@@ -8742,8 +8742,9 @@ Types and encodings
       the value's two's complement at the size of the type's integer
       encoding, so that -1 in an 8-bit integer is ``ff`` in hexadecimal,
       its prefixes and suffixes as `reading-incomplete-15`_ says, and its
-      size for other types as `reading-incomplete-16`_ says. By default (``number-format-negative:reject``) tcs-xtce
-      refuses as unsupported such a type whose values can be negative;
+      size for other types as `reading-incomplete-16`_ says. By default
+      (``number-format-negative:reject``) tcs-xtce refuses as
+      unsupported such a type whose values can be negative;
       an unsigned type is not refused. A negative value shown with the
       format is refused with ``Unformattable``.
 
