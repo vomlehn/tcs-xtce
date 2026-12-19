@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Fixed-size UTF-16 and UTF-32 strings with neither a terminator nor a
      size tag, for what a NUL is when string-fixed-padding:strip-nul ends
-     such a string at its first one (ambiguous 30). By default tcs-xtce
+     such a string at its first one (ambiguous 108). By default tcs-xtce
      refuses them (nul-width:reject); the Makefile generates their Rust
      and C with string-fixed-padding:strip-nul and
      nul-width:whole-character, under which the NUL is a whole zero code

@@ -1,6 +1,6 @@
 /* Tests of the codecs generated from tests/mission/nul-width.xtce with
  * --resolve-open string-fixed-padding:strip-nul and
- * nul-width:whole-character (ambiguous 30): a fixed-size UTF-16 or
+ * nul-width:whole-character (ambiguous 108): a fixed-size UTF-16 or
  * UTF-32 string ends at its first whole zero code unit, aligned to the
  * code units, when decoding, and a shorter string is written followed by
  * one and zeros.  S16 is a UTF-16BE string of three code units, S32 a

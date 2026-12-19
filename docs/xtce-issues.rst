@@ -746,10 +746,10 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
-   * - `30 <ambiguous 30_>`__
+   * - `108 <ambiguous 108_>`__
      - What a NUL is in UTF-16 and UTF-32
      - Types and encodings
-     - `reading <tcs-xtce.html#reading-ambiguous-30>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-108>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -6307,10 +6307,10 @@ Locations:
 tcs-xtce's reading: `ambiguous 25 in the manual
 <tcs-xtce.html#reading-ambiguous-25>`__.
 
-.. _ambiguous 30:
+.. _ambiguous 108:
 
-Ambiguous 30: What a NUL is in UTF-16 and UTF-32
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ambiguous 108: What a NUL is in UTF-16 and UTF-32
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Where a fixed-size string ends at its first NUL, as the schema's
 default ``TerminationChar`` would make it (`contradictory 73`_), the
@@ -6359,8 +6359,8 @@ Locations:
   character set.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 30 in the manual
-<tcs-xtce.html#reading-ambiguous-30>`__.
+tcs-xtce's reading: `ambiguous 108 in the manual
+<tcs-xtce.html#reading-ambiguous-108>`__.
 
 Containers and streams
 ----------------------

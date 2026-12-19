@@ -1,5 +1,5 @@
 //! Tests what a NUL is when `string-fixed-padding:strip-nul` ends a
-//! fixed-size UTF-16 or UTF-32 string at its first one (ambiguous 30),
+//! fixed-size UTF-16 or UTF-32 string at its first one (ambiguous 108),
 //! on `tests/mission/nul-width.xtce`: by default the document is refused
 //! (`nul-width:reject`), and under `nul-width:whole-character` the NUL
 //! is a whole zero code unit, aligned to the code units, when decoding
@@ -88,7 +88,7 @@ fn strip_nul_in_utf16_and_utf32_is_refused_by_default() {
             Err(Error::Unsupported(m)) => {
                 assert!(m.contains("nul-width:reject rejects it"), "{m}");
                 assert!(m.contains("whole-character"), "{m}");
-                assert!(m.contains("ambiguous 30"), "{m}");
+                assert!(m.contains("ambiguous 108"), "{m}");
             }
             Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
             Ok(_) => panic!("compiled, but nul-width:reject should refuse"),
