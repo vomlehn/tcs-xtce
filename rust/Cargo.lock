@@ -1340,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "tcs-xtce"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "clap",
  "num-bigint",
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "tcsxtce-parse"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "num-bigint",
  "num-traits",
@@ -1423,7 +1423,7 @@ dependencies = [
 
 [[package]]
 name = "tcsxtce-parse-c"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "safer-ffi",
  "tcsxtce",
