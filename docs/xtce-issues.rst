@@ -10600,19 +10600,36 @@ name an item through an alias there. XTCE 1.1 and 1.2 reserved ``:``
 "for future use as a selector for data from other SpaceSystems", which
 doesn't conflict.
 
+The XTCE 1.2 and 1.3 schemas settle it for their own documents: the
+pattern of each of their reference types leaves ``:`` out of every
+character it allows, so a reference with ``:`` is invalid under either
+schema, and no valid 1.2 or 1.3 document depends on the point. Only an
+XTCE 1.1 document can, since 1.1's references are strings with no
+pattern.
+
 Locations:
 
 * XTCE 1.3 specification: 6.1, "The Root Object - The SpaceSystem",
   "Note on Names", p. 5, as quoted.
-* XTCE 1.3 schema: not addressed; ``AliasType`` (line 4473), its
-  ``alias`` annotation (line 4484): "The alias does not have the
-  restrictions that apply to name attributes."
+* XTCE 1.3 schema: no reference may hold ``:``: the patterns of
+  ``NameReferenceNoPathType`` (line 5342, its pattern at line 5347),
+  ``ExpandedNameReferenceNoPathType`` (line 5350, pattern line 5355),
+  ``NameReferenceWithPathType`` (line 5358, pattern line 5363) and
+  ``ExpandedNameReferenceWithPathType`` (line 5366, pattern line 5371),
+  the types of every reference, each leave it out of the characters a
+  name may have. ``AliasType`` (line 4473), its ``alias`` annotation
+  (line 4484): "The alias does not have the restrictions that apply to
+  name attributes."
 * XTCE 1.2 specification: no contradiction; 6.1, "Note on Names", p. 5,
   as quoted.
-* XTCE 1.2 schema: not addressed; ``AliasType`` (lines 4204 and 4215).
+* XTCE 1.2 schema: no reference may hold ``:``: ``NameReferenceType``
+  (line 5011), the type of every reference, its pattern (line 5016)
+  leaving it out of the characters a name may have; ``AliasType``
+  (lines 4204 and 4215).
 * XTCE 1.1 specification: no contradiction; 7.1, "Note - on Names",
   p. 5, as XTCE 1.2.
-* XTCE 1.1 schema: not addressed; ``Alias`` (line 2325).
+* XTCE 1.1 schema: not addressed; ``NameReferenceType`` (line 2759) is
+  a ``string`` with no pattern; ``Alias`` (line 2325).
 * 660.1-G-2: 3.4.2.5, "AliasSet Element", p. 3-5, its note, as quoted.
 * 660.0-B-2: as XTCE 1.2, p. 15 (no contradiction).
 

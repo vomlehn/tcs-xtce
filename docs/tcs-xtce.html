@@ -8294,8 +8294,9 @@ path only, under every reading.</p>
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). By default tcs-xtce rejects as unsupported a
 reference whose path has a step that names no SpaceSystem but is the
-alias of one at that place, written alone or after its
-<tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt>, naming the SpaceSystem; name it by its name
+alias of one at that place, written alone or, in XTCE 1.1's
+references, whose schema allows <tt class="docutils literal">:</tt>, after its <tt class="docutils literal">nameSpace</tt> and
+<tt class="docutils literal">:</tt>, naming the SpaceSystem; name it by its name
 instead (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path:reject</span></tt>, as tcs-xtce 0
 did, which <tt class="docutils literal"><span class="pre">system-alias-path:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too). Under <tt class="docutils literal"><span class="pre">system-alias-path:not-visible</span></tt> such a step names
@@ -10265,8 +10266,14 @@ invalid under every reading.</p>
 follows the schema, whose reader takes only its values, and otherwise
 ignores the <tt class="docutils literal">Header</tt>.</p>
 </li>
-<li><p id="reading-contradictory-70"><strong>Aliases in references</strong> (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>). tcs-xtce follows the
-Element Description: no reference names an item through an alias, and a
+<li><p id="reading-contradictory-70"><strong>Aliases in references</strong> (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>). The XTCE 1.2 and 1.3
+schemas' patterns allow no <tt class="docutils literal">:</tt> in a reference, so tcs-xtce refuses
+one with <tt class="docutils literal">:</tt> as it reads such a document, naming the attribute and
+what the schema allows there, under either reading. Only XTCE 1.1's
+references, plain strings, may have one; tcs-xtce reads an element of
+XTCE 1.1's namespace only under <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">element-namespace:yamcs</span></tt>. There tcs-xtce follows the Element
+Description: no reference names an item through an alias, and a
 reference with <tt class="docutils literal">:</tt> names nothing, which is an issue;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt> reads it as
 <tt class="docutils literal">namespace:alias</tt>.</p>
@@ -10728,15 +10735,18 @@ qualified name.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>No reference names an item through an alias, as the Element
 Description says; a name with <tt class="docutils literal">:</tt> names nothing, an issue
-(<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>).</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>). This is for XTCE 1.1's references alone:
+the 1.2 and 1.3 schemas allow no <tt class="docutils literal">:</tt> in a reference, and
+tcs-xtce refuses one as it reads the document.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">namespace</tt></td>
-<td>A reference's last name with <tt class="docutils literal">:</tt>, which XTCE 1.3 reserves for
-alias namespaces, is <tt class="docutils literal">namespace:alias</tt>, split at the last <tt class="docutils literal">:</tt>,
-and names the item in that SpaceSystem that has that alias in that
-namespace, as an <tt class="docutils literal">AliasSet</tt> gives it: <tt class="docutils literal">ops:v2:T1</tt> is alias
-<tt class="docutils literal">T1</tt> of namespace <tt class="docutils literal">ops:v2</tt>. A path before it, and the upward
+<td>In XTCE 1.1's references alone, a reference's last name with
+<tt class="docutils literal">:</tt>, which XTCE 1.3's text reserves for alias namespaces though
+its schema allows none in a reference, is <tt class="docutils literal">namespace:alias</tt>,
+split at the last <tt class="docutils literal">:</tt>, and names the item in that SpaceSystem
+that has that alias in that namespace, as an <tt class="docutils literal">AliasSet</tt> gives
+it: <tt class="docutils literal">ops:v2:T1</tt> is alias <tt class="docutils literal">T1</tt> of namespace <tt class="docutils literal">ops:v2</tt>. A path before it, and the upward
 search for a name alone, work as for names. An alias with <tt class="docutils literal">/</tt>
 or <tt class="docutils literal">:</tt> can't be named this way. Two items of the kind referred
 to with the same alias are refused as ambiguous. Arguments, named

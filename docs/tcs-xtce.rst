@@ -8152,8 +8152,9 @@ Alarms, algorithms and names
     **A SpaceSystem's alias as a step of a reference path**
     (`undefined 70`_). By default tcs-xtce rejects as unsupported a
     reference whose path has a step that names no SpaceSystem but is the
-    alias of one at that place, written alone or after its
-    ``nameSpace`` and ``:``, naming the SpaceSystem; name it by its name
+    alias of one at that place, written alone or, in XTCE 1.1's
+    references, whose schema allows ``:``, after its ``nameSpace`` and
+    ``:``, naming the SpaceSystem; name it by its name
     instead (``--resolve-open system-alias-path:reject``, as tcs-xtce 0
     did, which ``system-alias-path:tcsxtce-0`` and ``all:tcsxtce-0`` give
     too). Under ``system-alias-path:not-visible`` such a step names
@@ -10278,8 +10279,14 @@ Alarms, algorithms and names
     ignores the ``Header``.
 70. .. _reading-contradictory-70:
 
-    **Aliases in references** (`contradictory 70`_). tcs-xtce follows the
-    Element Description: no reference names an item through an alias, and a
+    **Aliases in references** (`contradictory 70`_). The XTCE 1.2 and 1.3
+    schemas' patterns allow no ``:`` in a reference, so tcs-xtce refuses
+    one with ``:`` as it reads such a document, naming the attribute and
+    what the schema allows there, under either reading. Only XTCE 1.1's
+    references, plain strings, may have one; tcs-xtce reads an element of
+    XTCE 1.1's namespace only under ``--match-implementation
+    element-namespace:yamcs``. There tcs-xtce follows the Element
+    Description: no reference names an item through an alias, and a
     reference with ``:`` names nothing, which is an issue;
     ``--resolve-open alias-refs:namespace`` reads it as
     ``namespace:alias``.
@@ -10929,14 +10936,17 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - No reference names an item through an alias, as the Element
        Description says; a name with ``:`` names nothing, an issue
-       (`contradictory 70`_).
+       (`contradictory 70`_). This is for XTCE 1.1's references alone:
+       the 1.2 and 1.3 schemas allow no ``:`` in a reference, and
+       tcs-xtce refuses one as it reads the document.
    * -
      - ``namespace``
-     - A reference's last name with ``:``, which XTCE 1.3 reserves for
-       alias namespaces, is ``namespace:alias``, split at the last ``:``,
-       and names the item in that SpaceSystem that has that alias in that
-       namespace, as an ``AliasSet`` gives it: ``ops:v2:T1`` is alias
-       ``T1`` of namespace ``ops:v2``. A path before it, and the upward
+     - In XTCE 1.1's references alone, a reference's last name with
+       ``:``, which XTCE 1.3's text reserves for alias namespaces though
+       its schema allows none in a reference, is ``namespace:alias``,
+       split at the last ``:``, and names the item in that SpaceSystem
+       that has that alias in that namespace, as an ``AliasSet`` gives
+       it: ``ops:v2:T1`` is alias ``T1`` of namespace ``ops:v2``. A path before it, and the upward
        search for a name alone, work as for names. An alias with ``/``
        or ``:`` can't be named this way. Two items of the kind referred
        to with the same alias are refused as ambiguous. Arguments, named

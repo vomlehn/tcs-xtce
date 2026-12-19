@@ -9905,19 +9905,35 @@ separate names from aliases using alias namespaces&quot;, so a reference may
 name an item through an alias there. XTCE 1.1 and 1.2 reserved <tt class="docutils literal">:</tt>
 &quot;for future use as a selector for data from other SpaceSystems&quot;, which
 doesn't conflict.</p>
+<p>The XTCE 1.2 and 1.3 schemas settle it for their own documents: the
+pattern of each of their reference types leaves <tt class="docutils literal">:</tt> out of every
+character it allows, so a reference with <tt class="docutils literal">:</tt> is invalid under either
+schema, and no valid 1.2 or 1.3 document depends on the point. Only an
+XTCE 1.1 document can, since 1.1's references are strings with no
+pattern.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1, &quot;The Root Object - The SpaceSystem&quot;,
 &quot;Note on Names&quot;, p. 5, as quoted.</li>
-<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">AliasType</tt> (line 4473), its
-<tt class="docutils literal">alias</tt> annotation (line 4484): &quot;The alias does not have the
-restrictions that apply to name attributes.&quot;</li>
+<li>XTCE 1.3 schema: no reference may hold <tt class="docutils literal">:</tt>: the patterns of
+<tt class="docutils literal">NameReferenceNoPathType</tt> (line 5342, its pattern at line 5347),
+<tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> (line 5350, pattern line 5355),
+<tt class="docutils literal">NameReferenceWithPathType</tt> (line 5358, pattern line 5363) and
+<tt class="docutils literal">ExpandedNameReferenceWithPathType</tt> (line 5366, pattern line 5371),
+the types of every reference, each leave it out of the characters a
+name may have. <tt class="docutils literal">AliasType</tt> (line 4473), its <tt class="docutils literal">alias</tt> annotation
+(line 4484): &quot;The alias does not have the restrictions that apply to
+name attributes.&quot;</li>
 <li>XTCE 1.2 specification: no contradiction; 6.1, &quot;Note on Names&quot;, p. 5,
 as quoted.</li>
-<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">AliasType</tt> (lines 4204 and 4215).</li>
+<li>XTCE 1.2 schema: no reference may hold <tt class="docutils literal">:</tt>: <tt class="docutils literal">NameReferenceType</tt>
+(line 5011), the type of every reference, its pattern (line 5016)
+leaving it out of the characters a name may have; <tt class="docutils literal">AliasType</tt>
+(lines 4204 and 4215).</li>
 <li>XTCE 1.1 specification: no contradiction; 7.1, &quot;Note - on Names&quot;,
 p. 5, as XTCE 1.2.</li>
-<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">Alias</tt> (line 2325).</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">NameReferenceType</tt> (line 2759) is
+a <tt class="docutils literal">string</tt> with no pattern; <tt class="docutils literal">Alias</tt> (line 2325).</li>
 <li>660.1-G-2: 3.4.2.5, &quot;AliasSet Element&quot;, p. 3-5, its note, as quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 15 (no contradiction).</li>
 </ul>
