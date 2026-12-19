@@ -651,9 +651,8 @@ pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
 pub enum Rounding {
     /// Half away from zero.
     HalfAway,
-    /// Half up, with a decoded value that rounds below 0 made 0 for an
-    /// unsigned integer type; a raw value encoded that rounds below 0 is
-    /// out of range for an unsigned encoding.
+    /// Half up, towards +infinity; a value that rounds below 0 is out of
+    /// range for an unsigned integer, decoded or encoded.
     HalfUp,
     /// Towards zero.
     Trunc,

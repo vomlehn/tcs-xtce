@@ -1197,9 +1197,7 @@ fn uncalibrate(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<f64> {
     let x = invert(vt.calibrator.as_ref(), y, vals)?;
     if !vt.valid_raw.is_empty() {
         let raw = match &vt.enc {
-            Encoding::Int(e) => {
-                pk::rounded(x, round_mode(vt, vals), !e.signed())
-            }
+            Encoding::Int(_) => pk::rounded(x, round_mode(vt, vals)),
             _ => x,
         };
         check_raw(vt, raw)?;

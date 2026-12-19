@@ -2196,11 +2196,11 @@ double xtce_pk_int_to_double(uint64_t raw, unsigned bits, int enc);
 
 /* How a value is rounded to an integer: half away from zero (tcs-xtce's
  * calibrated-rounding:half-away); half up, towards +infinity, as Java's
- * Math.round and Yamcs's calibrators do, with a decoded value that rounds
- * below 0 made 0 for an unsigned integer type (a raw value encoded that rounds
- * below 0 is out of range for an unsigned encoding); towards zero, as a Java
- * or C cast does (calibrated-rounding:toward-zero); or half to even, IEEE
- * 754's default (calibrated-rounding:half-even). */
+ * Math.round does (calibrated-rounding:half-up); towards zero, as a Java or C
+ * cast does (calibrated-rounding:toward-zero); or half to even, IEEE 754's
+ * default (calibrated-rounding:half-even). Under every one, a value that
+ * rounds below 0 is out of range for an unsigned integer, decoded or
+ * encoded. */
 #define XTCE_PK_ROUND_HALF_AWAY 0
 #define XTCE_PK_ROUND_HALF_UP 1
 #define XTCE_PK_ROUND_TRUNC 2
@@ -2208,16 +2208,12 @@ double xtce_pk_int_to_double(uint64_t raw, unsigned bits, int enc);
 
 /** Rounds a value to an integer.
  *
- * @param x          The value.
- * @param mode       How: XTCE_PK_ROUND_HALF_AWAY, XTCE_PK_ROUND_HALF_UP,
- *                   XTCE_PK_ROUND_TRUNC or XTCE_PK_ROUND_HALF_EVEN.
- * @param unsigned_  Whether the integer is unsigned, which makes a finite
- *                   negative value 0 with XTCE_PK_ROUND_HALF_UP: true
- *                   only where a decoded value is rounded, never where a
- *                   raw value is encoded.
- * @return           The integer, as a double; an infinity or NaN stays
- *                   one. */
-double xtce_pk_rounded(double x, int mode, bool unsigned_);
+ * @param x     The value.
+ * @param mode  How: XTCE_PK_ROUND_HALF_AWAY, XTCE_PK_ROUND_HALF_UP,
+ *              XTCE_PK_ROUND_TRUNC or XTCE_PK_ROUND_HALF_EVEN.
+ * @return      The integer, as a double; an infinity or NaN stays one, and
+ *              one that rounds below 0 stays below 0. */
+double xtce_pk_rounded(double x, int mode);
 
 /** Rounds an engineering value to a raw integer field.
  *
@@ -2265,7 +2261,7 @@ int xtce_pk_bcd_encode(uint64_t v, unsigned bits, bool packed, const char* f,
 /** Rounds a calibrated value to an integer in a range.
  *
  * @param y     The calibrated value.
- * @param lo    The smallest integer allowed; one of 0 or more is unsigned.
+ * @param lo    The smallest integer allowed.
  * @param lim   The integer just above the largest allowed.
  * @param mode  How it is rounded (see xtce_pk_rounded).
  * @param f     The field, for the error.

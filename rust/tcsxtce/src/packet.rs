@@ -3544,11 +3544,9 @@ pub fn wide_int_to_f64(raw: u128, bits: u32, enc: IntEncoding) -> f64 {
 pub enum Rounding {
     /// Half away from zero, tcs-xtce's `calibrated-rounding:half-away`.
     HalfAway,
-    /// Half up, towards +infinity, as Java's `Math.round` and Yamcs's
-    /// calibrators do. A calibrated value decoded into an unsigned
-    /// integer type that rounds below 0 is made 0, as Yamcs makes it;
-    /// a raw value encoded that rounds below 0 is out of range for an
-    /// unsigned encoding, as under every other rounding.
+    /// Half up, towards +infinity, as Java's `Math.round` does. A value
+    /// that rounds below 0 is out of range for an unsigned integer, as
+    /// under every other rounding, whether decoded or encoded.
     HalfUp,
     /// Towards zero, as a Java cast does, and a C cast of a float to an
     /// integer; tcs-xtce's `calibrated-rounding:toward-zero`.
@@ -3562,25 +3560,20 @@ pub enum Rounding {
 ///
 /// # Arguments
 ///
-/// * `x`        - The value.
-/// * `mode`     - How.
-/// * `unsigned` - Whether the integer is unsigned, which makes a finite
-///                negative value 0 with [`Rounding::HalfUp`]: true only
-///                where a decoded value is rounded, never where a raw
-///                value is encoded.
+/// * `x`    - The value.
+/// * `mode` - How.
 ///
 /// # Returns
 ///
-/// The integer, as a double; an infinity or NaN stays one.
-pub fn rounded(x: f64, mode: Rounding, unsigned: bool) -> f64 {
+/// The integer, as a double; an infinity or NaN stays one. A value
+/// that rounds below 0 stays below 0, for the caller to refuse where
+/// the integer is unsigned.
+pub fn rounded(x: f64, mode: Rounding) -> f64 {
     match mode {
         Rounding::HalfAway => math::round(x),
         Rounding::Trunc => math::trunc(x),
         Rounding::HalfEven => math::roundeven(x),
         Rounding::HalfUp => {
-            if unsigned && x.is_finite() && x < 0.0 {
-                return 0.0;
-            }
             let i = math::floor(x);
             if x - i >= 0.5 {
                 i + 1.0
@@ -3618,9 +3611,7 @@ pub fn f64_to_wide(
     mode: Rounding,
 ) -> Result<u128> {
     let unsigned = enc == IntEncoding::Unsigned;
-    // Never made 0: a value that rounds below 0 is out of range for an
-    // unsigned field under every rounding.
-    let r = rounded(x, mode, false);
+    let r = rounded(x, mode);
     // 2^128 and 2^127, which no u128 and i128 reach.
     let two_128 = f64::from_bits(u64::from(1023 + 128u32) << 52);
     let fail = Err(PacketError::OutOfRange { field });
@@ -3826,9 +3817,7 @@ pub fn f64_to_int(
     field: &'static str,
     mode: Rounding,
 ) -> Result<u64> {
-    // Never made 0: a value that rounds below 0 is out of range for an
-    // unsigned field under every rounding.
-    let r = rounded(x, mode, false);
+    let r = rounded(x, mode);
     if !r.is_finite() || r.abs() >= 18446744073709551616.0 {
         return Err(PacketError::OutOfRange { field });
     }
@@ -3850,7 +3839,7 @@ pub fn f64_to_int(
 /// # Arguments
 ///
 /// * `y`     - The value.
-/// * `lo`    - The least integer allowed; one of 0 or more is unsigned.
+/// * `lo`    - The least integer allowed.
 /// * `lim`   - The integer just past the greatest allowed.
 /// * `field` - The field's name, for errors.
 /// * `mode`  - How it is rounded.
@@ -3869,7 +3858,7 @@ pub fn round_to_int(
     field: &'static str,
     mode: Rounding,
 ) -> Result<f64> {
-    let r = rounded(y, mode, lo >= 0.0);
+    let r = rounded(y, mode);
     if r >= lo && r < lim {
         Ok(r)
     } else {
@@ -8760,7 +8749,7 @@ pub fn derive_int(
     let Some(x) = x else {
         return Derived::Absent;
     };
-    let r = rounded(x, mode, lo >= 0.0);
+    let r = rounded(x, mode);
     // NaN fails both, and the parser keeps the range inside i128's.
     if r >= lo && r <= hi {
         Derived::Int(r as i128)
@@ -8793,7 +8782,7 @@ pub fn derive_enum<'a>(
     let Some(x) = x else {
         return Derived::Absent;
     };
-    let r = rounded(x, mode, false);
+    let r = rounded(x, mode);
     // 2^63, which no i64 reaches; a label's values are i64s.
     let top = 9223372036854775808.0;
     if !(r >= -top && r < top) {
@@ -9396,18 +9385,46 @@ mod tests {
             (2.7, HalfEven, 3.0),
         ];
         for (x, mode, want) in cases {
-            assert_eq!(rounded(x, mode, false), want, "{x} {mode:?}");
+            assert_eq!(rounded(x, mode), want, "{x} {mode:?}");
         }
-        // Negatives decoded into unsigned integers: 0 as Yamcs makes them,
-        // or out of range.
-        assert_eq!(rounded(-3.7, HalfUp, true), 0.0);
-        assert_eq!(round_to_int(-3.7, 0.0, 256.0, "x", HalfUp).unwrap(), 0.0);
-        assert!(round_to_int(-3.7, 0.0, 256.0, "x", HalfAway).is_err());
         let u = IntEncoding::Unsigned;
         assert!(f64_to_int(-3.7, 8, u, "x", Trunc).is_err());
         assert!(f64_to_int(-3.7, 8, u, "x", HalfAway).is_err());
         assert_eq!(f64_to_int(2.5, 8, u, "x", Trunc).unwrap(), 2);
-        assert!(rounded(f64::NEG_INFINITY, HalfUp, true).is_infinite());
+        assert!(rounded(f64::NEG_INFINITY, HalfUp).is_infinite());
+    }
+
+    /// A calibrated value decoded into an unsigned integer type that
+    /// rounds below 0 is out of range under every rounding, half up too,
+    /// never made 0; one that rounds to 0 is 0. So is an algorithm's
+    /// output made an unsigned integer type.
+    #[test]
+    fn negative_decoded_values_are_out_of_range_for_unsigned_types() {
+        use Rounding::*;
+        let out = |r: Result<f64>| {
+            matches!(r, Err(PacketError::OutOfRange { field: "x" }))
+        };
+        let failed = Derived::Failed(OutputError::OutOfRange);
+        for mode in [HalfUp, HalfAway, HalfEven, Trunc] {
+            for y in [-3.5, -3.7, -1.0] {
+                assert!(
+                    out(round_to_int(y, 0.0, 256.0, "x", mode)),
+                    "{y} {mode:?}"
+                );
+                assert_eq!(
+                    derive_int(Some(y), 0.0, 255.0, mode),
+                    failed,
+                    "{y} {mode:?}"
+                );
+            }
+            assert_eq!(round_to_int(-0.3, 0.0, 256.0, "x", mode).unwrap(), 0.0);
+            assert_eq!(
+                derive_int(Some(-0.3), 0.0, 255.0, mode),
+                Derived::Int(0)
+            );
+        }
+        assert!(out(round_to_int(-0.6, 0.0, 256.0, "x", HalfUp)));
+        assert_eq!(round_to_int(-0.5, 0.0, 256.0, "x", HalfUp).unwrap(), 0.0);
     }
 
     /// A raw value encoded into an unsigned field that rounds below 0 is
