@@ -2572,6 +2572,10 @@ impl Mission {
             store
                 .set(slot, d)
                 .expect("an initialValue the parser checked");
+            // A value the program didn't give: one an include condition
+            // leaves out isn't lost (undefined 97). It is still checked
+            // against a value a node fixes, as one the store holds.
+            store.program_set[index] = false;
             store.from_initial[index] = true;
         }
         // Under argument-no-value:zero, an argument with no initialValue
@@ -3639,10 +3643,10 @@ impl Mission {
     }
 
     /// Checks, before packing, that each value a node fixes, such as an
-    /// argument assignment's, that the program set has the value it
-    /// fixes: one set as an engineering value is that value, and one set
-    /// raw is the raw value encoding it gives. One unpacking filled is
-    /// written over.
+    /// argument assignment's, that the program set, or that still holds
+    /// its initialValue, has the value it fixes: one set as an
+    /// engineering value is that value, and one set raw is the raw value
+    /// encoding it gives. One unpacking filled is written over.
     ///
     /// # Arguments
     ///
@@ -3663,7 +3667,9 @@ impl Mission {
     ) -> Result<(), RunError> {
         let checks = self.fixed_checks[node].iter();
         for (k, (slot, want, criterion)) in checks.enumerate() {
-            if !store.program_set[*slot] {
+            // An initialValue the store still holds is checked too,
+            // though the program didn't give it.
+            if !store.program_set[*slot] && !store.from_initial[*slot] {
                 continue;
             }
             // Under assignment-initial:assignment-wins, an assignment
