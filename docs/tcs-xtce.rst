@@ -5259,7 +5259,8 @@ Initial values
 
    An entry with a ``RepeatEntry`` whose parameter or argument has an
    ``initialValue`` is refused by default, as XTCE doesn't say what the
-   copies start with (`undefined 64`_); ``--resolve-open
+   copies start with (`undefined 64`_), as is a repeated
+   ``ContainerRefEntry`` whose container holds one; ``--resolve-open
    repeat-initial:each`` starts every copy with it (see
    `reading-undefined-64`_). One whose ``DimensionList`` gives part of
    the array is refused by default, as XTCE doesn't say which elements
@@ -5706,6 +5707,23 @@ Known limitations
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
   them with a calibrator read from the engineering value to the raw
   value. A calibrator that is its own inverse is read either way.
+* Some readings are read by the run-time codec but not yet held by the
+  generated code, and generating code for a mission that relies on one
+  is refused: ``--resolve-open boolean-value:string`` for any boolean
+  (`reading-ambiguous-22`_), and ``--resolve-open unlisted-enum:accept``
+  for a boolean held in more than one bit (`reading-undefined-13`_).
+  Each such refusal keeps its plain explanation and holds, as a stable
+  phrase that tools, such as a conformance suite marking a case
+  untestable in generated code, may match::
+
+      --resolve-open P:R isn't supported in generated code
+
+  where ``P:R`` is the issue's tag and the reading. A refusal of a
+  feature, rather than a reading, that only the run-time codec reads
+  would name the feature before ``isn't supported in generated code``;
+  there is none yet. The library's error gives the setting in its own
+  terms, such as ``Resolutions::parse(["P:R"]) isn't supported in
+  generated code``, and ``tcs-xtce`` gives the form above.
 
 
 XTCE extensions
@@ -7064,6 +7082,20 @@ Containers and streams
     its ``current`` as many as that value's own ``initialValue`` gives,
     even where encoding computes the count from the copies, each the
     repeated ``initialValue`` rather than its type's.
+
+    The same holds of a ``ContainerRefEntry`` with a ``RepeatEntry``
+    whose container's entries hold parameters or arguments with an
+    ``initialValue``, their own or their types'. By default the document
+    is refused, naming the container and the values each copy holds that
+    have one; it used to be read, and its copies started empty, so
+    encoding a packet or command whose program set none of a copy's
+    values failed with ``BadSize``. Under ``repeat-initial:each`` every
+    copy starts with those values' ``initialValue``\ s, and those with
+    none start unset, as do those an ``IncludeCondition`` makes optional
+    and those an assignment fixes; a value the program sets replaces the
+    one a copy starts with. A ``Count`` of 1 is no repetition: the one
+    copy starts with them under either reading. This applies alike in the
+    run-time codec and in the generated Rust, C and Python.
 
 66. .. _reading-undefined-66:
 
@@ -11917,12 +11949,14 @@ The issues, each with its resolutions, the default first:
    * - ``repeat-initial``
      - ``reject``
      - An entry with a ``RepeatEntry`` whose parameter or argument has an
-       ``initialValue`` is rejected, as XTCE doesn't say what the copies
-       start with (`undefined 64`_).
+       ``initialValue``, or a repeated ``ContainerRefEntry`` whose
+       container holds one, is rejected, as XTCE doesn't say what the
+       copies start with (`undefined 64`_).
    * -
      - ``each``
-     - Every copy starts with the ``initialValue``; where another value
-       gives the count, as many as ``initial-array-count`` says (see
+     - Every copy starts with the ``initialValue``, or a container's copy
+       with those of its values; where another value gives the count, as
+       many as ``initial-array-count`` says (see
        `reading-undefined-64`_).
    * - ``repeated-check``
      - ``reject``
