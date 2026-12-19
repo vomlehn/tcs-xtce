@@ -2366,6 +2366,69 @@ pub struct EnumLabel {
 }
 value_record!(EnumLabel, "EnumLabel", [label, ident, value, max_value]);
 
+/// How a value is shown as text: an XTCE NumberFormat, owned, each
+/// attribute with the schema's default where the document leaves it out,
+/// and the readings of what XTCE leaves open about it (incomplete 11).
+/// [`NumberFormat::view`] gives it as the runtime shows values with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NumberFormat {
+    /// `numberBase`.
+    pub number_base: crate::packet::Radix,
+    /// `minimumFractionDigits`.
+    pub minimum_fraction_digits: u64,
+    /// `maximumFractionDigits`; `None` for no upper bound.
+    pub maximum_fraction_digits: Option<u64>,
+    /// `minimumIntegerDigits`.
+    pub minimum_integer_digits: u64,
+    /// `maximumIntegerDigits`; `None` for no upper bound.
+    pub maximum_integer_digits: Option<u64>,
+    /// `negativeSuffix`.
+    pub negative_suffix: String,
+    /// `positiveSuffix`.
+    pub positive_suffix: String,
+    /// `negativePrefix`.
+    pub negative_prefix: String,
+    /// `positivePrefix`.
+    pub positive_prefix: String,
+    /// `showThousandsGrouping`.
+    pub show_thousands_grouping: bool,
+    /// `notation`.
+    pub notation: crate::packet::Notation,
+    /// `--resolve-open number-format-rounding`'s reading.
+    pub rounding: crate::packet::FractionRounding,
+    /// `--resolve-open number-format-negative`'s reading.
+    pub negative: crate::packet::NegativeBase,
+    /// The size of the type's integer encoding, which a two's complement
+    /// is taken at; 0 where it has none.
+    pub size_in_bits: u32,
+}
+
+impl NumberFormat {
+    /// Borrows the format as the runtime shows values with it.
+    ///
+    /// # Returns
+    ///
+    /// The runtime's format.
+    pub fn view(&self) -> crate::packet::NumberFormat<'_> {
+        crate::packet::NumberFormat {
+            number_base: self.number_base,
+            minimum_fraction_digits: self.minimum_fraction_digits,
+            maximum_fraction_digits: self.maximum_fraction_digits,
+            minimum_integer_digits: self.minimum_integer_digits,
+            maximum_integer_digits: self.maximum_integer_digits,
+            negative_suffix: &self.negative_suffix,
+            positive_suffix: &self.positive_suffix,
+            negative_prefix: &self.negative_prefix,
+            positive_prefix: &self.positive_prefix,
+            show_thousands_grouping: self.show_thousands_grouping,
+            notation: self.notation,
+            rounding: self.rounding,
+            negative: self.negative,
+            size_in_bits: self.size_in_bits,
+        }
+    }
+}
+
 impl tcsxtce::scan::LabelEntry for EnumLabel {
     fn lo(&self) -> i64 {
         self.value
@@ -2400,8 +2463,10 @@ pub struct VType {
     pub one_string: String,
     /// A boolean's string for false.
     pub zero_string: String,
-    /// The generated type name of an enumeration or aggregate, which the
-    /// mission gives once it knows which types the code uses.
+    /// The generated type name of an enumeration or aggregate, or the
+    /// name of the constant holding an integer or float type's
+    /// NumberFormat, which the mission gives once it knows which types the
+    /// code uses.
     pub ident: std::sync::OnceLock<String>,
     /// More for its generated documentation.
     pub doc: String,
@@ -2455,6 +2520,11 @@ pub struct VType {
     /// beyond that format's range is refused as out of range. Not in the
     /// dump: the mission's resolutions say so.
     pub single: bool,
+    /// How an integer or float type's value is shown as text: its
+    /// ToString's NumberFormat, with the readings of incomplete 11; `None`
+    /// for a type without one. Not in the dump: it changes no bit of a
+    /// packet.
+    pub format: Option<NumberFormat>,
 }
 value_record!(
     VType,
@@ -2521,6 +2591,7 @@ impl VType {
             bool_text: false,
             bool_raw: false,
             single: false,
+            format: None,
         }
     }
 
@@ -5552,6 +5623,9 @@ pub struct Mission {
     pub types: Vec<Arc<VType>>,
     /// The aggregates the generated code uses, inner ones first.
     pub aggregates: Vec<Arc<VType>>,
+    /// The integer and float types with a ToString the generated code
+    /// uses, each named for the constant holding its NumberFormat.
+    pub formats: Vec<Arc<VType>>,
     /// The supported concrete nodes, in document order.
     pub nodes: Vec<Shared<Node>>,
     /// The dispatch over each inheritance tree.

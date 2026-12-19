@@ -299,6 +299,14 @@ FG       := tests/mission/forward-given.xtce
 FG_RES   := forward-condition:given-value,argument-no-value:zero
 FG_GEN   := rust/tests/mission/forward_given.rs \
             cpp/tests/mission/forward_given.h
+# Types with a ToString's NumberFormat (incomplete 11). Its Rust and C
+# are generated with --resolve-open number-format-rounding:half-even, for
+# rust/tests/number_format.rs and cpp/tests/number_format_test.c; the
+# Rust test generates its Python itself.
+NF       := tests/mission/number-format.xtce
+NF_RES   := number-format-rounding:half-even,calibrated-rounding:half-even
+NF_GEN   := rust/tests/mission/number_format.rs \
+            cpp/tests/mission/number_format.h
 
 # An AlarmMultiRanges with a range of the outside form whose middle no
 # other range covers (ambiguous 26). Its Rust and C are generated with
@@ -343,7 +351,7 @@ $(XSD):
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN) $(BA_GEN)
+          $(MRI_GEN) $(BA_GEN) $(NF_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -526,6 +534,15 @@ $(FG_GEN) &: $(FG) $(TCS_XTCE)
 		--resolve-open $(FG_RES)
 	@touch $(FG_GEN)
 
+$(NF_GEN) &: $(NF) $(TCS_XTCE)
+	$(TCS_XTCE) $(NF) --source-name $(NF) \
+		rust/tests/mission/number_format.rs --lang rust \
+		--resolve-open $(NF_RES)
+	$(TCS_XTCE) $(NF) --source-name $(NF) \
+		cpp/tests/mission/number_format.h --lang c \
+		--resolve-open $(NF_RES)
+	@touch $(NF_GEN)
+
 $(FTS_GEN): $(FTS) $(TCS_XTCE)
 	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
 		--resolve-open float-type-size:type-size
@@ -550,19 +567,19 @@ $(BA_GEN) &: $(BA) $(TCS_XTCE)
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
          $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN)
+         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
       $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) fmt-check
+      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN)
+     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(NF_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -1015,7 +1032,7 @@ fmt: $(TCS_XTCE) pyalign
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
            $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           $(BA_GEN) pyalign
+           $(BA_GEN) $(NF_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
