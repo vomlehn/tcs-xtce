@@ -33,7 +33,8 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 2] = ["excluded-value", "spline-outside"];
+pub const NO_REJECT: [&str; 3] =
+    ["excluded-value", "missing-terminator", "spline-outside"];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -59,12 +60,13 @@ const fn issue(
 }
 
 /// Makes an issue that tcs-xtce has had since major version 0, whose
-/// default is now `reject` but was another resolution before.
+/// default is now `reject`, or `runtime-error` for one of [`NO_REJECT`],
+/// but was another resolution before.
 ///
 /// # Arguments
 ///
 /// * `tag`         - The issue's tag.
-/// * `resolutions` - Its resolutions, the default, `reject`, first.
+/// * `resolutions` - Its resolutions, the default first.
 /// * `versions`    - The resolution every tcs-xtce before 1.0 took by
 ///                   default, the one `tcsxtce-0` gives.
 ///
@@ -85,8 +87,10 @@ const fn was(
 }
 
 /// Each issue, alphabetically by tag, as the manual's table of
-/// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 183] = [
+/// `--resolve-open` lists them. A slice, not an array, so that adding an
+/// issue needs no count: two branches that each add one used to merge
+/// their counts cleanly and wrongly.
+pub const ISSUES: &[Issue] = &[
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -96,6 +100,21 @@ pub const ISSUES: [Issue; 183] = [
         "absent-compare",
         &["reject", "absent-lowest", "false"],
         &["absent-lowest"],
+    ),
+    // A parameter with an initialValue in an entry a packet may leave out,
+    // such as one whose IncludeCondition doesn't hold (undefined 37):
+    // refused, or given no value by a packet that leaves it out, as
+    // tcs-xtce 0 read it, its initialValue only the value it starts with.
+    // The readings initial-value and last-value are planned.
+    was("absent-initial", &["reject", "absent"], &["absent"]),
+    // Where an absolute path starts (undefined 101): refused where it
+    // names something, as the readings never name the same thing; its
+    // first name a root's, as tcs-xtce 0 read it; or that of a
+    // SpaceSystem within the root of the reference's own tree.
+    was(
+        "absolute-path",
+        &["reject", "root-named", "root-implied"],
+        &["root-named"],
     ),
     // An abstract container or meta-command packed or unpacked as a packet
     // of its own (contradictory 61): refused at run time, as tcs-xtce 0
@@ -178,10 +197,14 @@ pub const ISSUES: [Issue; 183] = [
     ),
     issue("algorithm-scope", &["reject", "mission", "space-system"]),
     issue("alias-refs", &["reject", "namespace"]),
+    // useCalibratedValue on an argument's comparison (contradictory 38):
+    // refused where its raw and calibrated values differ; read as for a
+    // parameter, as the schema says and tcs-xtce 0 read it; or reversed
+    // for command arguments, as the Element Description says.
     was(
         "argument-calibrated",
-        &["reject", "as-parameter", "flag-inverted"],
-        &["as-parameter"],
+        &["reject", "as-telemetry", "reversed-for-commands"],
+        &["as-telemetry"],
     ),
     // An argument a concrete meta-command sends that has no initialValue and
     // that no assignment fixes (undefined 37): refused, or sent as zero (or
@@ -198,6 +221,18 @@ pub const ISSUES: [Issue; 183] = [
         "array-order",
         &["reject", "row-major", "column-major"],
         &["row-major"],
+    ),
+    // A base meta-command's argument whose initialValue, its own or its
+    // type's, differs from the value a derived meta-command's
+    // ArgumentAssignment gives it (undefined 37): refused, or the
+    // assignment fixing the value, the initialValue only a starting value.
+    // tcs-xtce 0's generated code read it as assignment-wins, but its
+    // run-time codec refused to pack such a command until the program set
+    // the assigned value, which the pin tcsxtce-0 still does.
+    was(
+        "assignment-initial",
+        &["reject", "assignment-wins"],
+        &["assignment-wins"],
     ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
@@ -352,6 +387,13 @@ pub const ISSUES: [Issue; 183] = [
     // that covers the container's bytes (undefined 74): refused, the only
     // reading so far.
     issue("check-into-transform", &["reject"]),
+    // A container's error check with no parameterRef, so that nothing says
+    // which field holds its value (undefined 104): refused, or the packet
+    // read and written without the check, with a warning, as the XTCE 1.3
+    // schema's note on implementations that don't place a check through
+    // XTCE allows. tcs-xtce 0 dropped the check without a warning; its pin
+    // drops it with one.
+    was("check-location", &["reject", "ignore"], &["ignore"]),
     was("check-size", &["reject", "low-bits"], &["low-bits"]),
     // Where an error check's bits stop (undefined 25): refused where
     // bits may follow its field in what it covers, or, from the end,
@@ -550,10 +592,16 @@ pub const ISSUES: [Issue; 183] = [
     // A criterion or IncludeCondition on a value the packet decodes after
     // it (contradictory 79): refused; or, for a derived container's
     // criteria on its own entries (contradictory 17) only, those entries
-    // decoded first and the criteria tested then. An IncludeCondition,
+    // decoded first and the criteria tested then; or, for a command
+    // argument's IncludeCondition on an argument whose entry comes later
+    // only, the value the program gives tested when the command is built,
+    // and decoding such a command refused. A telemetry IncludeCondition,
     // an IndirectParameterRefEntry and a lookup's criteria are refused
-    // under both.
-    issue("forward-condition", &["reject", "decode-then-test"]),
+    // under all three.
+    issue(
+        "forward-condition",
+        &["reject", "decode-then-test", "given-value"],
+    ),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm, or a MathOperationCalibrator's operand, decoded after the
     // algorithm or calibrator runs (undefined 85): refused, the only
@@ -585,10 +633,17 @@ pub const ISSUES: [Issue; 183] = [
     // 1): refused, or fitted to the size that value has when the initial
     // values are set, or kept whole where encoding computes the size.
     issue("initial-binary-size", &["reject", "current"]),
-    // A ParameterInstanceRef's negative instance (undefined 90): refused,
-    // or an earlier value of the parameter in the same packet, as tcs-xtce
-    // 0 read it. A history of values across packets is planned.
-    was("instance-past", &["reject", "in-packet"], &["in-packet"]),
+    // A ParameterInstanceRef's negative instance (undefined 90), an
+    // earlier value of the parameter in the same packet: refused where the
+    // readings pick different values; counted back from the latest value
+    // decoded, as tcs-xtce 0 read it; or counted back from instance 0,
+    // wherever instance-zero puts it. A history of values across packets
+    // is planned.
+    was(
+        "instance-past",
+        &["reject", "from-latest", "from-instance-zero"],
+        &["from-latest"],
+    ),
     was(
         "instance-zero",
         &["reject", "last", "first-in-packet"],
@@ -634,6 +689,17 @@ pub const ISSUES: [Issue; 183] = [
         &["reject", "one", "min-violations"],
         &["one"],
     ),
+    // A terminated string whose size another value gives, by a
+    // DynamicValue or a DiscreteLookupList, with no terminator within
+    // that size (undefined 102): refused at run time, in decoding and in
+    // encoding a value that leaves no room for one, or the string taken
+    // to the end of the size, as tcs-xtce 0 read it. No reject: only a
+    // packet or value without the terminator relies on the point.
+    was(
+        "missing-terminator",
+        &["runtime-error", "fill-allocation"],
+        &["fill-allocation"],
+    ),
     // Fields of different bitOrder that may share a byte (undefined 2):
     // refused, or the byte's bits numbered one way for all of them, as
     // tcs-xtce 0 read it.
@@ -649,6 +715,17 @@ pub const ISSUES: [Issue; 183] = [
         "modulo-sign",
         &["reject", "floored", "truncated"],
         &["floored"],
+    ),
+    // Whether the values between the bounds of an AlarmMultiRanges range
+    // of the outside form are normal, as the schema draws that form, or in
+    // no range, which it calls non-normal (ambiguous 26): refused where
+    // no other range covers such a value the type can have; normal; or in
+    // no range, at the level multi-range-outside chooses, as tcs-xtce 0
+    // read it.
+    was(
+        "multi-range-inside",
+        &["reject", "normal-inside", "unspecified-inside"],
+        &["unspecified-inside"],
     ),
     was(
         "multi-range-outside",
@@ -701,9 +778,15 @@ pub const ISSUES: [Issue; 183] = [
         &["overwrite"],
     ),
     // A ParameterSet's ParameterRef, which includes a parameter defined
-    // in another SpaceSystem (undefined 69): refused, or the parameter
-    // found under its own name in the ParameterRef's SpaceSystem too.
-    issue("parameter-set-ref", &["reject", "alias"]),
+    // in another SpaceSystem (undefined 69): refused where a name finds a
+    // parameter only by way of one; the parameter found under its own
+    // name in the ParameterRef's SpaceSystem too; or no effect on names,
+    // as tcs-xtce 0, which skipped one, read it.
+    was(
+        "parameter-set-ref",
+        &["reject", "also-here", "ignore"],
+        &["ignore"],
+    ),
     // How a meta-command's parameters to set combine with its base's
     // (contradictory 75): refused where both give some, or as the
     // specification or the Element Description says.
@@ -751,8 +834,9 @@ pub const ISSUES: [Issue; 183] = [
         &["reject", "count-all", "count-extra"],
         &["count-all"],
     ),
-    // A repeated parameter's or argument's initialValue (undefined 64):
-    // refused, or every copy starting with it.
+    // A repeated parameter's or argument's initialValue, or those of a
+    // repeated included container's values (undefined 64): refused, or
+    // every copy starting with them.
     issue("repeat-initial", &["reject", "each"]),
     // A check in a repeated container (undefined 31): refused, or each
     // copy's check covering that copy.
@@ -863,6 +947,12 @@ pub const ISSUES: [Issue; 183] = [
     // decoding and encoding, or the nearer end point's calibrated value.
     // No reject: only a value outside relies on the point.
     issue("spline-outside", &["runtime-error", "clamp"]),
+    // Spline points out of increasing raw order, or two at one raw value
+    // (undefined 118): refused; sorted by raw value, each point's order
+    // moving with it, two at one raw value refused, as tcs-xtce 0 read
+    // it; or sorted so, the later of two at one raw value applying from
+    // that value on.
+    was("spline-point-order", &["reject", "sort", "step"], &["sort"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -995,6 +1085,15 @@ pub const ISSUES: [Issue; 183] = [
         &["reject", "intersect", "override", "prepend"],
         &["override"],
     ),
+    // What a false ValidityCondition does (undefined 119): refused on a
+    // parameter with an alarm; the value marked invalid alone; or also
+    // given no alarm level and not counted by the alarm monitor, as
+    // tcs-xtce 0 read it.
+    was(
+        "validity-effect",
+        &["reject", "mark-only", "no-alarm"],
+        &["no-alarm"],
+    ),
     // How a meta-command's Complete and Execution verifiers combine with
     // its base's (contradictory 66): refused where both give some of
     // one, or as the schema, the specification or the Green Book says.
@@ -1115,7 +1214,7 @@ const AGREEING: [(&str, &str, &str); 1] =
 ///
 /// The error.
 fn invalid_match(text: String) -> Error {
-    Error::Invalid(format!("--match-implementation: {text}").into())
+    Error::Invalid(format!("\x02--match-implementation: {text}").into())
 }
 
 /// The major version of this tcs-xtce, the newest a pin may name.
@@ -1139,7 +1238,7 @@ fn running_major() -> u32 {
 ///
 /// The error.
 fn invalid(text: String) -> Error {
-    Error::Invalid(format!("--resolve-open: {text}").into())
+    Error::Invalid(format!("\x02--resolve-open: {text}").into())
 }
 
 /// Words the refusal of an issue's `reject` resolution.
@@ -1184,11 +1283,19 @@ pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
 ///
 /// If the issue is unknown.
 fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
-    worded(tag, where_, what, pinned, true)
+    let is = &ISSUES[Resolutions::index(tag)];
+    let others: Vec<&str> = is
+        .resolutions
+        .iter()
+        .copied()
+        .filter(|r| *r != "reject")
+        .collect();
+    worded(tag, where_, what, pinned, &others)
 }
 
 /// Words the refusal of an issue's `reject` resolution, as
-/// [`rejection_as`] does, offering its other resolutions or not.
+/// [`rejection_as`] does, offering the resolutions that read the
+/// construct.
 ///
 /// # Arguments
 ///
@@ -1196,8 +1303,10 @@ fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
 /// * `where_` - What has the construct, for the message.
 /// * `what`   - The construct, and why the readings differ on it.
 /// * `pinned` - Whether the issue's pin refuses it, rather than `reject`.
-/// * `offer`  - Whether its other resolutions read the construct, and so
-///              are offered; without, it is said to have no reading.
+/// * `others` - The resolutions other than `reject` that read the
+///              construct, and so are offered: all of them, or some, each
+///              then named as `tag:resolution`; with none, it is said to
+///              have no reading.
 ///
 /// # Returns
 ///
@@ -1211,22 +1320,26 @@ fn worded(
     where_: &str,
     what: &str,
     pinned: bool,
-    offer: bool,
+    others: &[&str],
 ) -> String {
     let is = &ISSUES[Resolutions::index(tag)];
-    let others: Vec<&str> = is
-        .resolutions
-        .iter()
-        .copied()
-        .filter(|r| offer && *r != "reject")
-        .collect();
+    let all = is.resolutions.len() == others.len() + 1;
     let mut instead = match others.len() {
         0 => String::new(),
-        1 => format!(", or give {tag} its other resolution, {}", others[0]),
-        _ => format!(
+        1 if all => {
+            format!(", or give {tag} its other resolution, {}", others[0])
+        }
+        _ if all => format!(
             ", or give {tag} one of its other resolutions, {}",
             others.join(", ")
         ),
+        _ => {
+            let named: Vec<String> = others
+                .iter()
+                .map(|r| format!("\x01--resolve-open {tag}:{r}"))
+                .collect();
+            format!(", or give {}", named.join(" or "))
+        }
     };
     let old = is.versions.first().filter(|v| **v != "reject" && !pinned);
     if let Some(old) = old {
@@ -1248,7 +1361,7 @@ fn worded(
     };
     format!(
         "{where_}: {what}. XTCE leaves how to read this open;{none} \
-         --resolve-open {tag}:{by}: change the document{instead}"
+         \x02--resolve-open {tag}:{by}: change the document{instead}"
     )
 }
 
@@ -1331,7 +1444,39 @@ pub fn rejected_only<T>(
     where_: &str,
     what: &str,
 ) -> Result<T, Error> {
-    crate::model::unsupported(worded(tag, where_, what, false, false))
+    crate::model::unsupported(worded(tag, where_, what, false, &[]))
+}
+
+/// Refuses a construct as unsupported, as [`rejected`] does, where only
+/// some of the issue's other resolutions read it: those are offered, each
+/// named as `tag:resolution`, and the rest, which read other constructs,
+/// aren't.
+///
+/// # Arguments
+///
+/// * `tag`     - The issue's tag, one of [`ISSUES`].
+/// * `where_`  - What has the construct, for the message.
+/// * `what`    - The construct, and why the readings differ on it.
+/// * `offered` - The resolutions that read it.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue and the resolutions offered.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejected_offering<T>(
+    tag: &str,
+    where_: &str,
+    what: &str,
+    offered: &[&str],
+) -> Result<T, Error> {
+    crate::model::unsupported(worded(tag, where_, what, false, offered))
 }
 
 /// Refuses a construct as unsupported, as [`rejected`] does, or as the
@@ -1402,10 +1547,11 @@ pub fn round_all(reading: &str) -> Option<crate::packet::Rounding> {
 ///
 /// # Returns
 ///
-/// The rounding: `all`, or else half up through a calibrator, negatives
-/// made 0 for an unsigned integer, as Yamcs's `NumericCalibratorProc`
-/// does, and towards zero without one, as its `ArgumentTypeProcessor`
-/// does.
+/// The rounding: `all`, or else half up through a calibrator, a decoded
+/// value that rounds below 0 made 0 for an unsigned integer type, as
+/// Yamcs's `NumericCalibratorProc` does (a raw value encoded that rounds
+/// below 0 is out of range for an unsigned encoding), and towards zero
+/// without one, as its `ArgumentTypeProcessor` does.
 pub fn rounding(
     all: Option<crate::packet::Rounding>,
     calibrated: bool,
@@ -1587,7 +1733,7 @@ impl Resolutions {
             if !ISSUES.iter().any(|is| is.tag == issue) {
                 return Err(invalid(format!(
                     "{issue} is a departure from XTCE ({}), not something \
-                     XTCE leaves open: give it to --match-implementation",
+                     XTCE leaves open: give it to \x01--match-implementation",
                     d.statement
                 )));
             }
@@ -1685,7 +1831,7 @@ impl Resolutions {
             let all: Vec<&str> = DEPARTURES.iter().map(|d| d.tag).collect();
             let hint = if ISSUES.iter().any(|is| is.tag == tag) {
                 ": it is something XTCE leaves open, which \
-                 --resolve-open resolves"
+                 \x02--resolve-open resolves"
             } else {
                 ""
             };
@@ -1713,7 +1859,7 @@ impl Resolutions {
                 AGREEING.iter().any(|a| *a == (tag, self.chosen[j], *name));
             if self.given[j] && !agrees {
                 return Err(invalid_match(format!(
-                    "{tag} is given to --resolve-open too: give it to one \
+                    "{tag} is given to \x02--resolve-open too: give it to one \
                      of them"
                 )));
             }
@@ -1900,10 +2046,12 @@ mod tests {
     ///
     /// # Returns
     ///
-    /// The error's text.
+    /// The error's text, naming settings as the command line's options.
     fn refused(bad: &str) -> String {
         match Resolutions::parse([bad]) {
-            Err(Error::Invalid(m)) => m.to_string(),
+            Err(Error::Invalid(m)) => {
+                m.render(crate::setting::Spelling::CommandLine)
+            }
             other => panic!("{bad}: {other:?}"),
         }
     }
@@ -2099,8 +2247,10 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 88] = [
+    const OLD_DEFAULTS: &[(&str, &str)] = &[
         ("absent-compare", "absent-lowest"),
+        ("absent-initial", "absent"),
+        ("absolute-path", "root-named"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),
@@ -2111,9 +2261,10 @@ mod tests {
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
         ("algorithm-output-value", "engineering"),
-        ("argument-calibrated", "as-parameter"),
+        ("argument-calibrated", "as-telemetry"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
+        ("assignment-initial", "assignment-wins"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
         ("bcd-size", "nibbles"),
@@ -2131,6 +2282,7 @@ mod tests {
         ("change-rate-span", "samples"),
         ("change-sign", "signed"),
         ("charset-byte-order", "charset-wins"),
+        ("check-location", "ignore"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
         ("command-calibrator", "invert"),
@@ -2149,20 +2301,23 @@ mod tests {
         ("float-overflow", "ieee-overflow"),
         ("float-type-size", "encoding-size"),
         ("included-assignment", "checked"),
-        ("instance-past", "in-packet"),
+        ("instance-past", "from-latest"),
         ("instance-zero", "last"),
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
         ("message-container", "with-base"),
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
+        ("missing-terminator", "fill-allocation"),
         ("mixed-bit-order", "share-octet"),
         ("modulo-sign", "floored"),
+        ("multi-range-inside", "unspecified-inside"),
         ("multi-range-outside", "watch"),
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
         ("non-abstract-base", "derived"),
         ("overlap", "overwrite"),
+        ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
@@ -2175,6 +2330,7 @@ mod tests {
         ("size-tag-unit", "bytes"),
         ("spline-extrapolate", "end-segment"),
         ("spline-order", "per-segment"),
+        ("spline-point-order", "sort"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-fixed-padding", "keep-padding"),
@@ -2188,6 +2344,7 @@ mod tests {
         ("valid-range", "runtime-error"),
         ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
+        ("validity-effect", "no-alarm"),
     ];
 
     #[test]
@@ -2254,11 +2411,13 @@ mod tests {
     ///
     /// # Returns
     ///
-    /// The error's text.
+    /// The error's text, naming settings as the command line's options.
     fn unmatched(resolve: &str, bad: &str) -> String {
         let mut r = Resolutions::parse([resolve]).unwrap();
         match r.match_implementations([bad]) {
-            Err(Error::Invalid(m)) => m.to_string(),
+            Err(Error::Invalid(m)) => {
+                m.render(crate::setting::Spelling::CommandLine)
+            }
             other => panic!("{bad}: {other:?}"),
         }
     }
@@ -2316,5 +2475,20 @@ mod tests {
     fn departures_given_to_resolve_open_point_to_match_implementation() {
         let m = refused("bit-order:yamcs");
         assert!(m.contains("give it to --match-implementation"), "{m}");
+    }
+
+    #[test]
+    fn a_library_caller_is_told_of_the_library_functions() {
+        let e = Resolutions::parse(["bit-order:yamcs"]).unwrap_err();
+        let m = e.to_string();
+        assert!(m.starts_with("Resolutions::parse: "), "{m}");
+        assert!(
+            m.contains("give it to Resolutions::match_implementations"),
+            "{m}"
+        );
+        let mut r = Resolutions::default();
+        let e = r.match_implementations(["nothing:yamcs"]).unwrap_err();
+        let m = e.to_string();
+        assert!(m.starts_with("Resolutions::match_implementations: "), "{m}");
     }
 }

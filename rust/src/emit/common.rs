@@ -48,25 +48,28 @@ pub enum Lang {
 }
 
 /// Writes what a node's inheritance fixes, as its generated type's
-/// comment says it: each name and value once, in the order first found,
-/// a value fixed the same in several copies of an included container
-/// saying how many.
+/// comment says it: each value's qualified name and its value in
+/// canonical text, once each, in the order first found, a value fixed
+/// the same in several copies of an included container saying how many.
+/// The manual ("Values fixed by inheritance" in docs/tcs-xtce.rst)
+/// declares the form stable, for tools that read generated code: change
+/// it only with the manual and the tests that check it.
 ///
 /// # Arguments
 ///
-/// * `fixed` - Each fixed value's name and value, as the language writes
-///             them.
+/// * `fixed` - Each fixed value and what it is fixed to.
 /// * `quote` - What the language's comments put around a name.
 ///
 /// # Returns
 ///
 /// The sentence, or `None` if nothing is fixed.
-pub fn fixed_by_inheritance(
-    fixed: impl IntoIterator<Item = (String, String)>,
+pub fn fixed_by_inheritance<'a>(
+    fixed: impl IntoIterator<Item = (&'a Local, &'a Lit)>,
     quote: &str,
 ) -> Option<String> {
     let mut seen: Vec<((String, String), usize)> = Vec::new();
-    for f in fixed {
+    for (l, v) in fixed {
+        let f = (l.key.clone(), canonical_lit(v, l.vt()));
         match seen.iter_mut().find(|(g, _)| *g == f) {
             Some((_, n)) => *n += 1,
             None => seen.push((f, 1)),
@@ -85,6 +88,86 @@ pub fn fixed_by_inheritance(
         })
         .collect();
     Some(format!("Fixed by its inheritance: {}.", terms.join(", ")))
+}
+
+/// Gives a value as describe writes it (the manual's "Canonical text"),
+/// for comments that name values, such as what inheritance fixes.
+///
+/// # Arguments
+///
+/// * `v`  - The value.
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The text.
+pub fn canonical_lit(v: &Lit, vt: &VType) -> String {
+    let mut out = String::new();
+    // Writing to a String never fails.
+    let _ = write_canonical(v, vt, &mut out);
+    out
+}
+
+/// Writes a value as describe does, for [`canonical_lit`].
+///
+/// # Arguments
+///
+/// * `v`   - The value.
+/// * `vt`  - Its type.
+/// * `out` - Where to write it.
+///
+/// # Errors
+///
+/// Any error from `out`.
+fn write_canonical(v: &Lit, vt: &VType, out: &mut String) -> std::fmt::Result {
+    use std::fmt::Write as _;
+    use tcsxtce::packet::{describe_bytes, describe_f64, describe_str};
+    match (vt.kind.as_str(), v) {
+        ("float", _) => describe_f64(lit_f64(v), out),
+        ("bool", _) => {
+            out.write_str(if lit_truth(v) { "true" } else { "false" })
+        }
+        ("enum", Lit::Int(i)) => match i.to_i64() {
+            Some(n) => tcsxtce::scan::describe_enum(&vt.labels, n, out),
+            None => write!(out, "{i}"),
+        },
+        ("string", Lit::Str(s)) => describe_str(s, out),
+        ("binary", Lit::Bytes(b)) => describe_bytes(b, out),
+        ("array", Lit::Array(items)) => {
+            out.write_char('[')?;
+            for (i, e) in items.iter().enumerate() {
+                if i > 0 {
+                    out.write_str(", ")?;
+                }
+                write_canonical(e, vt.elem(), out)?;
+            }
+            out.write_char(']')
+        }
+        ("aggregate", Lit::Aggregate(items)) => {
+            let Encoding::Aggregate(e) = &vt.enc else {
+                return out.write_str(&lit_repr(v));
+            };
+            out.write_char('{')?;
+            let mut first = true;
+            for (m, item) in e.members.iter().zip(items) {
+                if m.fixed.is_some() {
+                    continue;
+                }
+                if !first {
+                    out.write_str(", ")?;
+                }
+                first = false;
+                write!(out, "{}=", m.ident)?;
+                match item {
+                    Some(x) => write_canonical(x, &m.vtype, out)?,
+                    None => out.write_str("none")?,
+                }
+            }
+            out.write_char('}')
+        }
+        (_, Lit::Int(i)) => write!(out, "{i}"),
+        _ => out.write_str(&lit_repr(v)),
+    }
 }
 
 /// Names the runtimes' integer encoding of an XTCE integer encoding: BCD
@@ -111,25 +194,37 @@ pub fn encoding_name(encoding: &str) -> &'static str {
     }
 }
 
-/// Writes a float literal valid in Rust, C++ and Python.
+/// Writes a double literal in a language, infinities and NaN included.
 ///
 /// # Arguments
 ///
-/// * `x` - The value, which must be finite.
+/// * `lang` - The language.
+/// * `x`    - The value.
 ///
 /// # Returns
 ///
-/// The literal, with a decimal point or exponent so that it is a float in
-/// every language.
-///
-/// # Panics
-///
-/// If `x` is infinite or NaN, which the parser never gives a generator.
-pub fn flt(x: f64) -> String {
-    if !x.is_finite() {
-        panic!("non-finite constant {}", dump::float(x));
+/// A finite value's literal, with a decimal point or exponent so that it
+/// is a float in every language; or the language's own name for an
+/// infinity or NaN: Rust's `f64::INFINITY`, `f64::NEG_INFINITY` and
+/// `f64::NAN`, C's `INFINITY`, `-INFINITY` and `NAN` (from math.h, which
+/// tcsxtce.h includes), and Python's `float('inf')`, `float('-inf')` and
+/// `float('nan')`.
+pub fn flt(lang: Lang, x: f64) -> String {
+    let name = if x.is_nan() {
+        ("f64::NAN", "NAN", "float('nan')")
+    } else if x == f64::INFINITY {
+        ("f64::INFINITY", "INFINITY", "float('inf')")
+    } else if x == f64::NEG_INFINITY {
+        ("f64::NEG_INFINITY", "-INFINITY", "float('-inf')")
+    } else {
+        return dump::float(x);
+    };
+    match lang {
+        Lang::Rust => name.0,
+        Lang::C => name.1,
+        Lang::Python => name.2,
     }
-    dump::float(x)
+    .into()
 }
 
 /// Writes the time a transformed time's decoding algorithm gives, in
@@ -139,17 +234,18 @@ pub fn flt(x: f64) -> String {
 ///
 /// # Arguments
 ///
-/// * `e` - The transformed time's encoding.
-/// * `x` - The expression for what the algorithm gives, a double.
+/// * `lang` - The language.
+/// * `e`    - The transformed time's encoding.
+/// * `x`    - The expression for what the algorithm gives, a double.
 ///
 /// # Returns
 ///
 /// `x`, or `(x * scale + offset)` when they change it.
-pub fn scaled_time(e: &XformEnc, x: &str) -> String {
+pub fn scaled_time(lang: Lang, e: &XformEnc, x: &str) -> String {
     if (e.scale, e.offset) == (1.0, 0.0) {
         return x.to_string();
     }
-    format!("({x} * {} + {})", flt(e.scale), flt(e.offset))
+    format!("({x} * {} + {})", flt(lang, e.scale), flt(lang, e.offset))
 }
 
 /// Writes what a transformed time's encoding algorithm is given for a
@@ -158,17 +254,18 @@ pub fn scaled_time(e: &XformEnc, x: &str) -> String {
 ///
 /// # Arguments
 ///
-/// * `e` - The transformed time's encoding.
-/// * `x` - The expression for the time in seconds, a double.
+/// * `lang` - The language.
+/// * `e`    - The transformed time's encoding.
+/// * `x`    - The expression for the time in seconds, a double.
 ///
 /// # Returns
 ///
 /// `x`, or `((x - offset) / scale)` when they change it.
-pub fn unscaled_time(e: &XformEnc, x: &str) -> String {
+pub fn unscaled_time(lang: Lang, e: &XformEnc, x: &str) -> String {
     if (e.scale, e.offset) == (1.0, 0.0) {
         return x.to_string();
     }
-    format!("(({x} - {}) / {})", flt(e.offset), flt(e.scale))
+    format!("(({x} - {}) / {})", flt(lang, e.offset), flt(lang, e.scale))
 }
 
 /// Names the runtimes' integer encoding of a type's integer encoding.
@@ -549,7 +646,9 @@ pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
 pub enum Rounding {
     /// Half away from zero.
     HalfAway,
-    /// Half up, with negatives made 0 for an unsigned integer.
+    /// Half up, with a decoded value that rounds below 0 made 0 for an
+    /// unsigned integer type; a raw value encoded that rounds below 0 is
+    /// out of range for an unsigned encoding.
     HalfUp,
     /// Towards zero.
     Trunc,
@@ -635,15 +734,16 @@ pub fn past_type(vt: &VType, x: &str) -> Option<String> {
 ///
 /// # Arguments
 ///
-/// * `vt` - The integer's type.
+/// * `lang` - The language.
+/// * `vt`   - The integer's type.
 ///
 /// # Returns
 ///
 /// Its least value and the bound above its greatest, as double literals;
 /// infinity for a bound a double can't hold.
-pub fn eng_bounds(vt: &VType) -> (String, String) {
+pub fn eng_bounds(lang: Lang, vt: &VType) -> (String, String) {
     let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
-    let f = |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+    let f = |b: &BigInt| flt(lang, b.to_f64().unwrap_or(f64::INFINITY));
     (f(&lo), f(&lim))
 }
 
@@ -1191,16 +1291,17 @@ pub fn str_cap(vt: &VType) -> i64 {
 ///
 /// # Arguments
 ///
-/// * `d` - The DynSize.
+/// * `lang` - The language.
+/// * `d`    - The DynSize.
 ///
 /// # Returns
 ///
 /// Its slope, intercept, unit and factor, separated by commas.
-pub fn size_args(d: &DynSize) -> String {
+pub fn size_args(lang: Lang, d: &DynSize) -> String {
     format!(
         "{}, {}, {}, {}",
-        flt(d.slope),
-        flt(d.intercept),
+        flt(lang, d.slope),
+        flt(lang, d.intercept),
         d.unit,
         d.factor
     )
@@ -1214,6 +1315,7 @@ pub fn size_args(d: &DynSize) -> String {
 ///
 /// # Arguments
 ///
+/// * `lang`  - The language.
 /// * `d`     - The DynSize.
 /// * `x`     - The expression for the value it uses, as a double.
 /// * `minus` - Gives the expression, as a double, for the value the
@@ -1223,6 +1325,7 @@ pub fn size_args(d: &DynSize) -> String {
 ///
 /// The expression, and the slope and intercept still to apply.
 pub fn size_span(
+    lang: Lang,
     d: &DynSize,
     x: String,
     minus: impl FnOnce(&DynSize) -> String,
@@ -1231,11 +1334,11 @@ pub fn size_span(
         Some(m) => (
             format!(
                 "({} * {x} + {} - ({} * {} + {}))",
-                flt(d.slope),
-                flt(d.intercept),
-                flt(m.slope),
+                flt(lang, d.slope),
+                flt(lang, d.intercept),
+                flt(lang, m.slope),
                 minus(m),
-                flt(m.intercept)
+                flt(lang, m.intercept)
             ),
             1.0,
             0.0,
@@ -1749,20 +1852,27 @@ pub fn validity_inputs(
     out
 }
 
-/// Gives the name of the field whose validity a packet's
-/// `validity()` lists for a value.
+/// Gives the name of the field whose validity takes away an alarm's
+/// level, as a packet's `validity()` lists it.
 ///
 /// # Arguments
 ///
-/// * `n`  - The packet.
-/// * `lc` - The value's Local.
+/// * `n`    - The packet.
+/// * `site` - The value with the alarm.
 ///
 /// # Returns
 ///
 /// The field's name, or `None` if its parameter has no
-/// ValidityCondition the packet evaluates.
-pub fn validity_of<'n>(n: &'n Node, lc: &Shared<Local>) -> Option<&'n str> {
-    n.validity.iter().find(|v| v.1 == *lc).map(|v| v.0.as_str())
+/// ValidityCondition the packet evaluates, or one that leaves its alarm
+/// alone (`--resolve-open validity-effect:mark-only`).
+pub fn validity_of<'n>(n: &'n Node, site: &AlarmSite) -> Option<&'n str> {
+    if !site.mute_invalid {
+        return None;
+    }
+    n.validity
+        .iter()
+        .find(|v| v.1 == site.local)
+        .map(|v| v.0.as_str())
 }
 
 /// Finds the monitor state of a value whose alarm depends on earlier
@@ -1783,14 +1893,37 @@ pub fn site_state<'m>(m: &'m Mission, site: &AlarmSite) -> Option<&'m Watched> {
     m.monitored.iter().find(|w| w.key == site.alarm.key)
 }
 
-/// The text of the generated documentation of the values whose alarms a
-/// packet's `alarms` and `monitor` give.
-pub const ALARMS_RETURN: &str = "Each value with an alarm, a field or a \
-    member or element of one, gives one: a value in no array always one, \
-    with no level when it is absent; an array's elements one each for those \
-    decoded, none when the array is absent. A value whose parameter's \
-    ValidityCondition doesn't hold has no level, and the monitor neither \
-    counts nor records it.";
+/// Gives the text of the generated documentation of the values whose
+/// alarms a packet's `alarms` and `monitor` give.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The text, saying what a value whose ValidityCondition doesn't hold
+/// gives, as `--resolve-open validity-effect` reads it.
+pub fn alarms_return(m: &Mission) -> String {
+    let marked = m
+        .nodes
+        .iter()
+        .flat_map(|n| n.get(&m.recs).alarms.iter())
+        .any(|a| !a.mute_invalid);
+    let invalid = if marked {
+        "A value whose parameter's ValidityCondition doesn't hold has its \
+         level all the same."
+    } else {
+        "A value whose parameter's ValidityCondition doesn't hold has no \
+         level, and the monitor neither counts nor records it."
+    };
+    format!(
+        "Each value with an alarm, a field or a member or element of one, \
+         gives one: a value in no array always one, with no level when it is \
+         absent; an array's elements one each for those decoded, none when \
+         the array is absent. {invalid}"
+    )
+}
 
 /// Lists the values that a MathOperation uses.
 ///
@@ -2384,6 +2517,44 @@ pub fn int_encoding(vt: &VType) -> &IntEnc {
     }
 }
 
+/// Gives the comment each generated field and aggregate member carries,
+/// in every language: its XTCE name, then in parentheses its type's
+/// qualified name, the type's note if it has one, and whether the field
+/// may be absent. The manual ("Field comments" in docs/tcs-xtce.rst)
+/// declares the form stable, for tools that read generated code: change
+/// it only with the manual and the tests that check it.
+///
+/// # Arguments
+///
+/// * `name`     - The field's qualified XTCE name, or the member's name.
+/// * `quote`    - What the language marks the name with on each side:
+///                `` ` `` in Rust, ```` `` ```` in Python, nothing in C.
+/// * `vt`       - The field's type.
+/// * `optional` - Whether it is present only when its include condition
+///                holds.
+///
+/// # Returns
+///
+/// The comment's text, without the language's comment markers.
+pub fn field_comment(
+    name: &str,
+    quote: &str,
+    vt: &VType,
+    optional: bool,
+) -> String {
+    let doc = if vt.doc.is_empty() {
+        String::new()
+    } else {
+        format!("; {}", vt.doc)
+    };
+    let cond = if optional {
+        "; present only when its include condition holds"
+    } else {
+        ""
+    };
+    format!("{quote}{name}{quote} ({}{doc}{cond})", vt.key)
+}
+
 /// Gives the generated name of an enumeration or aggregate type.
 ///
 /// # Arguments
@@ -2468,16 +2639,30 @@ mod tests {
 
     #[test]
     fn floats_are_literals_in_every_language() {
-        assert_eq!(flt(1.0), "1.0");
-        assert_eq!(flt(0.5), "0.5");
-        assert_eq!(flt(1e16), "1e+16");
-        assert_eq!(flt(-2.0), "-2.0");
+        for lang in [Lang::Rust, Lang::C, Lang::Python] {
+            assert_eq!(flt(lang, 1.0), "1.0");
+            assert_eq!(flt(lang, 0.5), "0.5");
+            assert_eq!(flt(lang, 1e16), "1e+16");
+            assert_eq!(flt(lang, -2.0), "-2.0");
+        }
     }
 
     #[test]
-    #[should_panic(expected = "non-finite constant inf")]
-    fn infinite_floats_are_refused() {
-        flt(f64::INFINITY);
+    fn non_finite_floats_are_named_in_each_language() {
+        // A constant read as infinity (double-overflow:infinity) was a
+        // panic, "non-finite constant inf", rather than code.
+        let named = |x: f64| {
+            [Lang::Rust, Lang::C, Lang::Python].map(|lang| flt(lang, x))
+        };
+        assert_eq!(
+            named(f64::INFINITY),
+            ["f64::INFINITY", "INFINITY", "float('inf')"]
+        );
+        assert_eq!(
+            named(f64::NEG_INFINITY),
+            ["f64::NEG_INFINITY", "-INFINITY", "float('-inf')"]
+        );
+        assert_eq!(named(f64::NAN), ["f64::NAN", "NAN", "float('nan')"]);
     }
 
     #[test]

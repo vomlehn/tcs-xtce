@@ -4,6 +4,7 @@
 
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Mission, Resolutions};
+use tcsxtce_parse::setting::{Mention, Role, Setting, Spelling};
 
 /// XTCE 1.3's namespace.
 const NS13: &str = "http://www.omg.org/spec/XTCE/20250214";
@@ -42,13 +43,14 @@ fn doc(root: &str, pre: &str) -> String {
 ///
 /// # Errors
 ///
-/// What reading it says is wrong.
+/// What reading it says is wrong, naming settings as the tcs-xtce
+/// program's options.
 fn read(text: &str, matched: &str) -> Result<(), String> {
     let mut r = Resolutions::default();
     r.match_implementations([matched]).unwrap();
     Mission::read_from_with(numbered([text.as_bytes()]), &r)
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 #[test]
@@ -112,4 +114,53 @@ fn a_foreign_element_inside_is_named_where_it_is() {
         ),
         "{e}"
     );
+}
+
+#[test]
+fn a_library_caller_is_told_of_the_library_setting() {
+    let text = doc(r#"name="S""#, "");
+    let e = Mission::read_from_with(
+        numbered([text.as_bytes()]),
+        &Resolutions::default(),
+    )
+    .unwrap_err();
+    // What the library says names its own setting, which a program using
+    // it can give, and not the tcs-xtce program's option.
+    let lib = e.to_string();
+    let want =
+        r#"Resolutions::match_implementations(["element-namespace:yamcs"])"#;
+    assert!(lib.contains(want), "{lib}");
+    assert!(!lib.contains("--match-implementation"), "{lib}");
+    assert!(e.issues()[0].message_as(Spelling::Library).contains(want));
+    // The setting is there as a value too, which needs no text.
+    let got: Vec<Mention> = e.issues()[0].settings().collect();
+    assert_eq!(
+        got,
+        [Mention {
+            role: Role::Relaxes,
+            setting: Setting::MatchImplementation {
+                departure: Some("element-namespace"),
+                implementation: Some("yamcs"),
+            },
+        }]
+    );
+    // Each front end has its own words for it.
+    for (spelling, want) in [
+        (
+            Spelling::CommandLine,
+            "--match-implementation element-namespace:yamcs",
+        ),
+        (
+            Spelling::C,
+            r#"the matched argument "element-namespace:yamcs""#,
+        ),
+        (
+            Spelling::Python,
+            r#"match_implementation=["element-namespace:yamcs"]"#,
+        ),
+    ] {
+        let text = e.render(spelling);
+        assert!(text.contains(want), "{spelling:?}: {text}");
+        assert_eq!(got[0].setting.spell(spelling), want);
+    }
 }

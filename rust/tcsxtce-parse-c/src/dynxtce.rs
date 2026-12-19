@@ -39,6 +39,7 @@ use tcsxtce::flat::text::Text;
 use tcsxtce::packet::{Derived, OutputError, PacketError};
 use tcsxtce_c::error as pk;
 use tcsxtce_c::int128::xtce_i128;
+use tcsxtce_c::stream::xtce_pk_sync_status;
 use tcsxtce_c::text::XTCE_PK_OUTPUT_FLOAT;
 use tcsxtce_c::text::{
     XTCE_PK_OUTPUT_BOOL, XTCE_PK_OUTPUT_ENUM, XTCE_PK_OUTPUT_INT,
@@ -56,6 +57,7 @@ use tcsxtce_parse::dynxtce::{
 use crate::text::put;
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::VType;
+use tcsxtce_parse::setting::{render, Spelling};
 
 mod blocks;
 mod commanding;
@@ -283,8 +285,9 @@ pub struct xtce_dyn_result {
     /// (`COPIES`), the criterion, as the mission numbers names
     /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), the
     /// type's or encoding's `sizeInBits` (`SET_RANGE`), or why the field
-    /// is left out, as the mission numbers names (`PACKET` with
-    /// `XTCE_PK_EXCLUDED`; `SIZE_MAX` for none, and for the other
+    /// is left out, or the include condition that can't be tested, as the
+    /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED` or
+    /// `XTCE_PK_UNDECODABLE`; `SIZE_MAX` for none, and for the other
     /// `PACKET` errors).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
@@ -551,6 +554,11 @@ pub const XTCE_DYN_ERROR_SET_RANGE: i32 = 53;
 /// `got_i` or `got_f` give the raw value, `n` the input's name, as the
 /// mission numbers names, and `packet`, an `XTCE_PK_` code, why.
 pub const XTCE_DYN_ERROR_RAW_INPUT: i32 = 54;
+/// What was asked about has no duration of the kind asked for: a
+/// verifier's window given by algorithms, or with no timeToStartChecking,
+/// a transmission constraint with no timeOut, or an `XTCE_DYN_CHECK_`
+/// code that isn't known.
+pub const XTCE_DYN_ERROR_NO_DURATION: i32 = 55;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -600,7 +608,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 37] = [
+const MESSAGES: [(i32, &str); 38] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -718,6 +726,11 @@ const MESSAGES: [(i32, &str); 37] = [
         "no issue of the read error at the place asked for",
     ),
     (
+        XTCE_DYN_ERROR_NO_DURATION,
+        "no duration of the kind asked for: a window given by algorithms \
+         or with no start, or a constraint with no timeOut",
+    ),
+    (
         XTCE_DYN_ERROR_UNKNOWN,
         "an error or value of a kind this interface doesn't know (a newer \
          library)",
@@ -730,7 +743,7 @@ const MESSAGES: [(i32, &str); 37] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 21] = [
+const PACKET_KINDS: [(i32, &str); 23] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -751,6 +764,8 @@ const PACKET_KINDS: [(i32, &str); 21] = [
     (pk::XTCE_PK_AMBIGUOUS, "Ambiguous"),
     (pk::XTCE_PK_BAD_OVERLAY, "BadOverlay"),
     (pk::XTCE_PK_EXCLUDED, "Excluded"),
+    (pk::XTCE_PK_UNTERMINATED, "Unterminated"),
+    (pk::XTCE_PK_UNDECODABLE, "Undecodable"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1830,13 +1845,13 @@ pub fn xtce_dyn_mission_read_match(
             Ok(r) => r,
             Err(e) => {
                 out.write(None);
-                explain(err, argument(&e));
+                explain(err, e.reason().clone());
                 return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
         };
         if let Err(e) = resolve.match_implementations([departs]) {
             out.write(None);
-            explain(err, argument(&e));
+            explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
         }
         let leap_seconds = if leap.is_none() {
@@ -1953,7 +1968,9 @@ pub fn xtce_dyn_read_error_name(
 }
 
 /// Writes what an issue of a read error says into a buffer, as `snprintf`
-/// does, without where it is.
+/// does, without where it is. A setting that would relax a refusal is
+/// named as this library's argument, such as `the resolve argument
+/// "xinclude:xml"`.
 ///
 /// # Arguments
 ///
@@ -1976,7 +1993,7 @@ pub fn xtce_dyn_read_error_message(
 ) -> xtce_dyn_result {
     match issue_at(e, index) {
         Some(i) => {
-            tell(Told::new(buf, len), &i.message);
+            tell(Told::new(buf, len), &render(&i.message, Spelling::C));
             OK
         }
         None => fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ISSUE),
@@ -1985,7 +2002,8 @@ pub fn xtce_dyn_read_error_message(
 
 /// Writes the whole of what a read error says into a buffer, as
 /// `snprintf` does: each issue, `NAME: LINE:COLUMN: MESSAGE` with as much
-/// of its place as is known, under a heading where there are several.
+/// of its place as is known, under a heading where there are several,
+/// naming settings as `xtce_dyn_read_error_message` does.
 ///
 /// # Arguments
 ///
@@ -2003,7 +2021,7 @@ pub fn xtce_dyn_read_error_text(
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    tell(Told::new(buf, len), &e.r);
+    tell(Told::new(buf, len), &e.r.render(Spelling::C));
     OK
 }
 
@@ -2270,7 +2288,7 @@ fn missed(m: &Mission, e: Missed, why: Told<'_>) -> xtce_dyn_result {
             r
         }
         Missed::Look(l) => {
-            tell(why, &l);
+            tell(why, &l.render(Spelling::C));
             looked(l)
         }
     }
@@ -4885,8 +4903,9 @@ pub fn xtce_dyn_store_get<'a>(
     get(m, s, h, false, out, has)
 }
 
-/// Gives a slot's raw value: what its encoding holds, before calibration;
-/// its engineering value if it has no other.
+/// Gives a slot's raw value: what its encoding holds, before calibration,
+/// or for a time held in an integer or float encoding the count it holds,
+/// an integer or a float; its engineering value if it has no other.
 ///
 /// # Arguments
 ///
@@ -5345,8 +5364,9 @@ impl xtce_dyn_output {
     }
 }
 
-/// Called with each output of an algorithm: its name, `len` bytes
-/// without a NUL, and its value, which lasts only for the call.
+/// Called with each output of an algorithm: its output parameter's XTCE
+/// name (not generated code's identifier), `len` bytes without a NUL, and
+/// its value, which lasts only for the call.
 pub type xtce_dyn_output_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,
@@ -5354,9 +5374,10 @@ pub type xtce_dyn_output_fn = extern "C" fn(
     o: *const xtce_dyn_output,
 );
 
-/// Called with each field's validity: the field's name, `len` bytes
-/// without a NUL, and 1 if its ValidityCondition holds, 0 if it doesn't,
-/// or -1 when the field or a value the condition reads is absent.
+/// Called with each field's validity: the field's XTCE name (not generated
+/// code's identifier), `len` bytes without a NUL, and 1 if its
+/// ValidityCondition holds, 0 if it doesn't, or -1 when the field or a
+/// value the condition reads is absent.
 pub type xtce_dyn_valid_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,
@@ -5674,6 +5695,37 @@ pub fn xtce_dyn_deframer_push(
     ctx: *mut c_void,
 ) {
     d.d.push(data.as_slice(), |fr| f(ctx, fr.as_ptr(), fr.len()));
+}
+
+/// Gives where the synchronizer of a stream, or of one its input comes
+/// from, stands: its state, how far Verify or Check has got, whether
+/// AutoInvert has inverted the stream, and how many times it has entered
+/// each state.  It allocates nothing.
+///
+/// # Arguments
+///
+/// * `d`     - The stream.
+/// * `depth` - Which stream: 0 for this one, 1 for the one its input comes
+///             from, 2 for that one's, and so on.
+/// * `out`   - Where the status goes; left alone when there is none.
+///
+/// # Returns
+///
+/// Whether there is a status: false where there is no stream that deep,
+/// or it has no sync states (a VariableFrameStream or a CustomStream).
+#[ffi_export]
+pub fn xtce_dyn_deframer_status(
+    d: &xtce_dyn_deframer,
+    depth: usize,
+    out: &mut xtce_pk_sync_status,
+) -> bool {
+    match d.d.sync_status(depth) {
+        Some(s) => {
+            *out = s.into();
+            true
+        }
+        None => false,
+    }
 }
 
 /// Gives the container each frame of a stream is.

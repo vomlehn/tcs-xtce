@@ -8,6 +8,7 @@ use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, RunError, SetError};
 use tcsxtce_parse::packet::PacketError;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{mission, typed};
 
 /// The readings these tests start from: those tcs-xtce 0 took by
@@ -219,7 +220,7 @@ fn a_fixed_string_without_a_terminator_is_its_whole_field() {
 fn refusal(text: &str) -> String {
     match Mission::read_from_with(numbered([text.as_bytes()]), &old()) {
         Ok(m) => m.unsupported().join("\n"),
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
     }
 }
 
@@ -719,7 +720,7 @@ fn a_check_wider_than_its_field_is_refused_on_request() {
     let msg =
         match Mission::read_from_with(numbered([text.as_bytes()]), &reject) {
             Ok(m) => m.unsupported().join("\n"),
-            Err(e) => e.to_string(),
+            Err(e) => e.render(Spelling::CommandLine),
         };
     assert!(
         msg.contains(
@@ -1045,16 +1046,17 @@ fn an_argument_compares_raw_by_default_on_request() {
         m.pack(go, &store, &mut out).unwrap().to_vec()
     };
     // Calibrated by default: engineering 50 is raw 5.
-    assert_eq!(sent("argument-calibrated:as-parameter", 50), [5, 7]);
-    assert_eq!(sent("argument-calibrated:as-parameter", 500), [50]);
+    assert_eq!(sent("argument-calibrated:as-telemetry", 50), [5, 7]);
+    assert_eq!(sent("argument-calibrated:as-telemetry", 500), [50]);
     // Raw by default: raw 50 is engineering 500.
-    assert_eq!(sent("argument-calibrated:flag-inverted", 500), [50, 7]);
-    assert_eq!(sent("argument-calibrated:flag-inverted", 50), [5]);
+    let reversed = "argument-calibrated:reversed-for-commands";
+    assert_eq!(sent(reversed, 500), [50, 7]);
+    assert_eq!(sent(reversed, 50), [5]);
 }
 
 #[test]
-fn a_label_compared_raw_under_flag_inverted_is_refused() {
-    // Under argument-calibrated:flag-inverted a comparison on an
+fn a_label_compared_raw_under_reversed_for_commands_is_refused() {
+    // Under argument-calibrated:reversed-for-commands a comparison on an
     // argument without useCalibratedValue="false" reads the raw value,
     // which for an enumeration is an integer, so a label such as ON is
     // refused when the document is read; the raw 1 is taken.
@@ -1098,12 +1100,12 @@ fn a_label_compared_raw_under_flag_inverted_is_refused() {
             .map(|m| m.unsupported())
             .map_err(|e| e.to_string())
     };
-    let inverted = "argument-calibrated:flag-inverted";
-    let e = read_as(inverted, "ON").unwrap_err();
+    let reversed = "argument-calibrated:reversed-for-commands";
+    let e = read_as(reversed, "ON").unwrap_err();
     assert!(e.contains("value 'ON' does not fit the raw value"), "{e}");
-    assert_eq!(read_as(inverted, "1"), Ok(Vec::new()));
-    let as_parameter = "argument-calibrated:as-parameter";
-    assert_eq!(read_as(as_parameter, "ON"), Ok(Vec::new()));
+    assert_eq!(read_as(reversed, "1"), Ok(Vec::new()));
+    let as_telemetry = "argument-calibrated:as-telemetry";
+    assert_eq!(read_as(as_telemetry, "ON"), Ok(Vec::new()));
 }
 
 #[test]
@@ -1285,6 +1287,6 @@ fn overlapping_labels_take_the_first_on_request() {
         OVERLAPPING.replace(r#"value="5" maxValue="20""#, r#"value="0""#);
     let why = Mission::read_from_with(numbered([twice.as_bytes()]), &resolve)
         .map(|m| m.unsupported().join("\n"))
-        .unwrap_or_else(|e| e.to_string());
+        .unwrap_or_else(|e| e.render(Spelling::CommandLine));
     assert!(why.contains("cannot be duplicated"), "{why}");
 }
