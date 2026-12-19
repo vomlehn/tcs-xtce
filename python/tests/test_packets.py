@@ -992,15 +992,14 @@ class StreamStatusTests(unittest.TestCase):
         # Two Downlink frames and the next one's sync marker lock it
         # (verifyToLockGoodFrames is 2); three frames' worth of zeros,
         # with no markers, send it through Check back to Search.
-        lock = b"".join(bytes.fromhex("1acffc1d") + bytes([b]) * 12
-                        for b in (0x11, 0x22)) + bytes.fromhex("1acffc1d")
+        lock = (b"".join(bytes.fromhex("1acffc1d") + bytes([b]) * 12
+                         for b in (0x11, 0x22)) + bytes.fromhex("1acffc1d"))
         dl = demo.DownlinkStream()
         start = dl.status()
         self.assertEqual((start.state, start.entered), ("Search", (0, 0, 0, 0)))
         self.assertEqual(len(dl.push(lock)), 1)
         status = dl.status()
-        self.assertEqual((status.state, status.entered),
-                         ("Lock", (0, 1, 1, 0)))
+        self.assertEqual((status.state, status.entered), ("Lock", (0, 1, 1, 0)))
         dl.push(bytes(48))
         status = dl.status()
         self.assertEqual((status.state, status.entered),

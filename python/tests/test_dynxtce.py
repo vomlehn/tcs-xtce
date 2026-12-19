@@ -1105,9 +1105,9 @@ class GivenInputsTest(unittest.TestCase):
         # inverts its bits.
         self.assertIsNone(m.stream("/Demo/Veiled").status())
         unveiled = m.stream("/Demo/Unveiled")
-        line = next(line for line in (MISSION
-                                      / "streams.txt").read_text().splitlines()
-                    if line.startswith("unveiled "))
+        line = next(
+            line for line in (MISSION / "streams.txt").read_text().splitlines()
+            if line.startswith("unveiled "))
         unveiled.push(bytes.fromhex(line.split()[1]))
         status = unveiled.status(depth=0)
         self.assertEqual((status.state, status.inverted), ("Lock", True))
