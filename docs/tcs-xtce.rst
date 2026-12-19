@@ -1220,6 +1220,93 @@ not the NUL. In the names of list types, ``<T>`` is the element's C type
 without the prefix and any ``_t`` (``demo_int16_list6``,
 ``demo_str8_list4``).
 
+**Field comments.** Every field of a packet struct, and every member of
+an aggregate, carries a comment naming it in XTCE, and every packet
+type and kind its ``NAME`` (see `Methods`_). Both are stable: tools that
+read generated code, such as a test suite's adapters, may rely on their
+form, and a change to it is an incompatible change. The comment's text
+is::
+
+   Q NAME Q (TYPE[; NOTE][; present only when its include condition holds])
+
+with no spaces around ``NAME``, where:
+
+* ``Q`` marks the name: a backquote in Rust, two backquotes in Python,
+  nothing in C and C++.
+* ``NAME`` is the field's qualified XTCE name: the parameter's
+  (``/Demo/Temperature``); a command argument's, the meta-command's
+  qualified name, ``#`` and the argument's name (``/Demo/Arm#Force``);
+  a segment of a container's or stream's bits, the container's
+  qualified name or the stream's name as the entry gives it, then
+  ``#segment`` and the segment's number from 0
+  (``/Demo/SegPart#segment0``, ``Downlink#segment0``). For an aggregate
+  member it is the member's name (``X``). XTCE names have no
+  spaces, so ``NAME`` ends at the first space.
+* ``TYPE`` is the qualified name of the field's type (``/Demo/U8``), or
+  for a segment the name before ``#``, a space and ``segment``. It ends at the
+  first ``;``, or at the closing ``)`` if there is none.
+* ``NOTE`` says what the type adds, such as ``absolute time, seconds
+  since epoch TAI``.
+* ``; present only when its include condition holds`` ends the comment
+  of a field or member that may be absent (an ``Option``, a field with
+  ``has_<field>``, or ``Optional``).
+
+Each language puts it where its own comments go: Rust in a ``///``
+line before the field; C and C++ in a ``/* */`` comment after the
+member on its line, or on the lines before the member where that line
+would pass 80 columns; Python in a docstring on the line after the
+field. For ``/Demo/Temperature``:
+
+.. code-block:: text
+
+   /// `/Demo/Temperature` (/Demo/TemperatureType)
+   pub temperature: f64,
+
+   double temperature; /* /Demo/Temperature (/Demo/TemperatureType) */
+
+   temperature: float = 0.0
+   """``/Demo/Temperature`` (/Demo/TemperatureType)"""
+
+A comment too long for its line goes on over the next lines, each
+starting with ``///`` in Rust, with a space, ``*`` and a space in C, and
+with the field's indentation in Python; joining the lines with single
+spaces, without those marks, gives the text above.
+
+The ``NAME`` constant is the qualified name of the container or
+meta-command, or for a kind its root's: Rust's ``const NAME: &'static
+str``, C's ``#define T_NAME "..."`` and Python's ``NAME:
+ClassVar[str]``, as in ``/Demo/Housekeeping``. The tests in
+``rust/tests/field_comments.rs`` fail if either form changes.
+
+**Values fixed by inheritance.** A packet type's own comment says what
+its inheritance fixes, which has no field: the values a derived
+container's ``RestrictionCriteria`` or a meta-command's
+``ArgumentAssignmentList`` fix, its own and its bases'. It is stable
+too, as the field comments are, and is a sentence of its own in the
+type's comment (Rust's ``///`` lines, C's ``/* */`` block, Python's
+docstring)::
+
+   Fixed by its inheritance: Q NAME Q = VALUE[, Q NAME Q = VALUE ...].
+
+with no spaces around ``NAME``, where ``Q`` and ``NAME`` are as for a
+field's comment and ``VALUE`` is the value in canonical text, as
+describe writes a value of its type (see `Canonical text`_): an
+enumeration's label, ``true`` or ``false``, a quoted string. For the
+demo's ``ScienceHousekeeping``::
+
+   Fixed by its inheritance: `/Demo/APID` = 100, `/Demo/PacketType` = TM,
+   `/Demo/Mode` = Science.
+
+Values are listed in the order they are fixed, each name and value
+once; a value fixed the same in several copies of an included container
+is followed by `` in each of its N copies`` (with ``N`` the count). A
+name may be listed more than once with different values: a
+meta-command's container that includes another meta-command's container
+copies in that one's fixed values too, after its own, as the demo's
+``Forward`` does with ``SetMode``'s ``/Demo/CCSDSCommand#APID`` = 300.
+It wraps over lines as a field's comment does. Types with nothing fixed
+have no such sentence.
+
 **Aggregates.** An ``AggregateParameterType`` or
 ``AggregateArgumentType`` becomes a struct named like the type
 (``PositionType``, ``demo_PositionType`` in C), with one field per
@@ -1504,6 +1591,11 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - ``size_t T_describe(const T*, char* buf, size_t cap)``
      - ``describe()``, ``str()``
      - Canonical text (below)
+   * - ``FromStr`` (``text.parse()``), ``scan(&mut pk::Scanner)``
+     - ``int T_parse(T* out, const char* text, size_t len, xtce_pk_scan_error* err)``,
+       ``T_scan(xtce_pk_scan*, T*)``
+     - ``parse(text)`` (class method)
+     - Read the canonical text back (see `Reading canonical text back`_)
    * - ``PartialEq``, ``Clone``
      - assignment; compare ``T_describe`` output
      - dataclass ``==``
@@ -1528,9 +1620,11 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - The output of each MathAlgorithm it triggers
 
 The C/C++ functions return ``0`` on success, or an ``XTCE_PK_*`` error
-code after filling in ``*err`` (``err`` may be ``NULL``). ``T_describe``
-works like ``snprintf``: it returns the full length of the text and
-writes as much as fits in ``cap`` bytes, NUL included.
+code after filling in ``*err`` (``err`` may be ``NULL``); ``T_parse``
+returns an ``XTCE_PK_SCAN_*`` code and fills in an
+``xtce_pk_scan_error``. ``T_describe`` works like ``snprintf``: it
+returns the full length of the text and writes as much as fits in
+``cap`` bytes, NUL included.
 
 Decoding a single container (``Housekeeping::decode``) decodes its whole
 inheritance chain and checks every restriction criterion along it.
@@ -1846,6 +1940,17 @@ language. The cross-language tests compare it directly.
 * Integers are written in decimal, and booleans as ``true`` or ``false``.
 * Floats use the shortest round-trip form.
 * Enumerations show their label, or the number if the value is unlisted.
+  A label that names several values, by a range (``maxValue``) or by
+  several entries, is followed by the value in parentheses, without
+  spaces, so that the text says which: the demo's ``Error`` names 16 to
+  31, and 17 is ``Error(17)``. A label that names one value has no
+  number.
+* A label is written as it is if it can't be taken for anything else:
+  if it starts with an ASCII letter or ``_``, has only ASCII letters,
+  digits and ``_``, and is not ``none``. Any other label is quoted and
+  escaped as a string is, so a label ``2`` is ``"2"``, never the number
+  ``2``, and ``LOW POWER`` is ``"LOW POWER"``; with a value it is
+  ``"LOW POWER"(17)``.
 * Strings are double-quoted. ``"`` and ``\`` are escaped with a
   backslash, and control characters are written as ``\xNN``.
 * Binary values are written as ``0x`` followed by lowercase hex.
@@ -1854,6 +1959,81 @@ language. The cross-language tests compare it directly.
 * Aggregates are written as ``{x=1, y=-2}``, with the members' field
   names.
 * Absent optional fields are written as ``none``.
+
+
+Reading canonical text back
+---------------------------
+
+Every packet type and kind reads the text its ``describe()`` writes back
+into a value: Rust's ``FromStr`` (``text.parse::<Housekeeping>()``), C's
+``T_parse`` and Python's ``parse(text)`` class method. A kind reads the
+packet its name names and gives that member: Rust's
+``CCSDSPacketKind::Housekeeping(..)``, C's kind with ``tag`` set, and in
+Python an instance of the member class. The value read describes as the
+same text, and equals the value described (``==`` in Rust and Python),
+except for what describe leaves out: the raw values a decoded packet
+keeps for its alarm and validity conditions (``raw_values``), which a
+value read has none of, as one the application made; and NaN, which is
+never equal to itself.
+
+The grammar is held once, in the Rust runtime (``tcsxtce::scan``),
+which C reaches through ``libtcsxtce`` and Python through its extension
+module; the generated code only calls it in the order of the type's
+fields::
+
+   packet    = NAME "{" [field *(", " field)] "}"
+   field     = NAME "=" value
+   value     = "none" / integer / float / bool / string / bytes / enum
+             / array / aggregate
+   integer   = "0" / ["-"] nonzero-digit *digit
+   bool      = "true" / "false"
+   string    = DQUOTE *(char / "\" DQUOTE / "\\" / "\x" 2lowerhex) DQUOTE
+   bytes     = "0x" *(2lowerhex)
+   enum      = label / label "(" integer ")" / integer
+   label     = bare / string
+   bare      = (ALPHA / "_") *(ALPHA / DIGIT / "_")    ; not "none"
+   array     = "[" [value *(", " value)] "]"
+   aggregate = "{" [field *(", " field)] "}"
+
+The text is read strictly: anything describe would not have written is
+refused, rather than read in part. An integer has no ``+``, no leading
+zero and no ``-0``, and must fit the field's type (``u8`` holds 0 to 255,
+whatever the encoding's size). A float must be the text describe writes
+for its value, the fewest digits that read back as it: ``1.5`` is
+accepted, and ``1.50``, ``1.5e0`` and ``inf`` are not. A string's only
+escapes are ``\"``, ``\\`` and ``\x`` with two lower-case hex digits for
+a control character, which must be escaped. A label that names several
+values needs its value in parentheses, one the label names; a number
+that a label names is refused, as describe writes the label. There are
+no spaces but the ``, `` between fields and elements, and nothing may
+follow the value. A string, binary value or array longer than a C (or
+``--dynamic-allocations false``) field holds is refused, and so is a
+binary value of other than the size of a C field that always has one.
+
+An error says where the text went wrong, in bytes from its start, which
+field was being read, what was expected and what was found, for
+example::
+
+   at byte 37 of the text, in `sec_hdr_flag`: expected `true` or `false`,
+   but found `yes}`
+
+Rust gives it as ``pk::ScanError``, whose ``kind`` is a
+``pk::ScanErrorKind``; Python raises ``tcsxtce.packet.ScanError``, a
+``ValueError``. C's ``T_parse`` returns its ``XTCE_PK_SCAN_*`` code, 0 on
+success, and fills in the ``xtce_pk_scan_error`` it is given (it may be
+``NULL``): the code, ``at``, ``field``, ``expected``, the range ``lo`` to
+``hi`` of an integer, and up to 24 bytes of the text ``found`` there;
+``xtce_pk_scan_error_message`` writes the message into a buffer, as
+``snprintf`` does. There is no hidden state, and nothing is allocated:
+the C functions read the text where it is, and Rust's allocates only
+the ``String``, ``Vec`` and arrays of code generated with dynamic
+allocations.
+
+Every text is read one way: a label is bare only where it can't be
+taken for a number, ``none`` or the end of a value, and quoted
+otherwise, and a quoted label is read only as the label it quotes. A
+label written the other way is refused: ``"Safe"`` for ``Safe``, or
+``LOW POWER`` unquoted.
 
 
 Integers of more than 64 bits

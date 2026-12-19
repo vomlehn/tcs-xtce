@@ -51,6 +51,33 @@ pub fn demo_readings() -> String {
         .join(",")
 }
 
+/// Generates the demo mission's code in a language, with the readings it
+/// is generated with for the tests.
+///
+/// # Arguments
+///
+/// * `lang` - `rust`, `c` or `python`.
+///
+/// # Returns
+///
+/// The code.
+///
+/// # Panics
+///
+/// If tcs-xtce fails. It is the crate's binary, so only the crate's own
+/// integration tests can call this.
+pub fn generate_demo(lang: &str) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
+        .arg(demo())
+        .args(["-", "--lang", lang, "--resolve-open"])
+        .arg(demo_readings())
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{lang}: {err}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
 /// Says whether a C compiler is at hand, for the tests that compile a
 /// generated header.
 ///

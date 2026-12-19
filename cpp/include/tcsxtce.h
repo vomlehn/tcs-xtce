@@ -3633,6 +3633,15 @@ void xtce_pk_text_double(xtce_pk_text* t, double x);
 void xtce_pk_text_str(xtce_pk_text* t, xtce_bytes_ref s);
 #define xtce_pk_text_str(t, s, n) xtce_pk_text_str((t), XTCE_REF(s, n))
 
+/** Appends an enumeration's label as describe writes it: as it is, or in
+ * double quotes, escaped as xtce_pk_text_str escapes, where the label
+ * could be taken for something else (a number, `none`, or text with
+ * other than ASCII letters, digits and `_`).
+ *
+ * @param t  The text.
+ * @param s  The label. */
+void xtce_pk_text_label(xtce_pk_text* t, const char* s);
+
 /** Appends bytes as "0x" followed by lower-case hex digits; called as (t,
  * b, n).
  *
@@ -3831,6 +3840,290 @@ size_t xtce_pk_describe_outputs(xtce_pk_outputs_ref o, xtce_bytes_mut buf);
 	xtce_pk_describe_outputs(                                          \
 		XTCE_LIT_(xtce_pk_outputs_ref, (o), (size_t)(n)),          \
 		XTCE_MUTN_(buf, cap))
+
+/* --- reading canonical text back ----------------------------------------
+ *
+ * A generated type's T_parse reads the text its T_describe writes back
+ * into a value, through these functions, which hold the grammar
+ * (docs/tcs-xtce.rst, "Reading canonical text back"); generated code
+ * calls them in the order of the type's fields.  A scan keeps the first
+ * error it meets, and once it has one every function does nothing and
+ * gives 0, false or an empty value, so generated code need not test
+ * each step.  Nothing is allocated. */
+
+/* Why a text is not one a T_describe writes, in an xtce_pk_scan_error's
+ * code. */
+enum {
+	/* Not the exact text in `expected`, such as ", mode=". */
+	XTCE_PK_SCAN_TEXT = 1,
+	/* Not an integer as describe writes it (no "+", no leading zero),
+	 * or one outside `lo` to `hi`, the range the field holds. */
+	XTCE_PK_SCAN_INTEGER,
+	/* Not a float as describe writes it: the fewest digits that read
+	 * back as the same double, NaN, INF or -INF. */
+	XTCE_PK_SCAN_FLOAT,
+	/* Neither true nor false. */
+	XTCE_PK_SCAN_BOOL,
+	/* Not a string in double quotes as describe writes it. */
+	XTCE_PK_SCAN_STRING,
+	/* Not 0x and two lower-case hex digits a byte. */
+	XTCE_PK_SCAN_BYTES,
+	/* Neither a label of the enumeration `expected` nor a number. */
+	XTCE_PK_SCAN_LABEL,
+	/* A number the enumeration `expected` has a label for, which
+	 * describe writes as the label. */
+	XTCE_PK_SCAN_LISTED,
+	/* The label `expected` names several values, and is not followed by
+	 * "(", one of them and ")". */
+	XTCE_PK_SCAN_LABEL_VALUE,
+	/* Not the name of a packet of the kind `expected` and "{". */
+	XTCE_PK_SCAN_PACKET,
+	/* More `expected` (bytes, elements) than the field holds, `hi`. */
+	XTCE_PK_SCAN_TOO_LONG,
+	/* Other than the `hi` bytes the field always holds. */
+	XTCE_PK_SCAN_LENGTH,
+	/* Text after the value. */
+	XTCE_PK_SCAN_TRAILING
+};
+
+/* The number of elements of an array, such as an enumeration's
+ * _labels. */
+#define XTCE_PK_COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+/* How many bytes of the text an xtce_pk_scan_error keeps. */
+#define XTCE_PK_SCAN_FOUND 24
+
+/* Why a text is not one a T_describe writes: what was expected, where,
+ * and what was there instead. */
+typedef struct xtce_pk_scan_error {
+	/* An XTCE_PK_SCAN_* code; 0 for none. */
+	int code;
+	/* Where, in bytes from the start of the text. */
+	size_t at;
+	/* The field, member or element being read, a string constant, or
+	 * NULL. */
+	const char* field;
+	/* The text, enumeration, label, kind or count the code names, a
+	 * string constant, or NULL. */
+	const char* expected;
+	/* The least integer the field holds (XTCE_PK_SCAN_INTEGER). */
+	xtce_i128 lo;
+	/* The greatest integer the field holds (XTCE_PK_SCAN_INTEGER), the
+	 * most it holds (_TOO_LONG) or the bytes it always holds
+	 * (_LENGTH). */
+	xtce_u128 hi;
+	/* The text from `at`: its first `found_len` bytes, not
+	 * NUL-terminated. 24 is XTCE_PK_SCAN_FOUND, written out so that
+	 * tcsxtce-h-check can compare it with the library's. */
+	uint8_t found[24];
+	/* How many bytes of `found` are kept. */
+	size_t found_len;
+	/* Whether the text goes on after them. */
+	bool found_cut;
+} xtce_pk_scan_error;
+
+/* Reads a T_describe's text: where reading has got to, and the first
+ * error met.  Used by one thread at a time. */
+typedef struct xtce_pk_scan {
+	/* The text. */
+	const uint8_t* text;
+	/* Its length in bytes. */
+	size_t len;
+	/* Where reading has got to, in bytes from the start. */
+	size_t pos;
+	/* The XTCE_PK_SCAN_* code of the first error; 0 until one. */
+	int code;
+	/* Where the error is described, or NULL. */
+	xtce_pk_scan_error* err;
+} xtce_pk_scan;
+
+/* Names C strings the library reads: `len` of them at `ptr`, which is
+ * never NULL. */
+typedef struct xtce_pk_names_ref {
+	/* The first. */
+	const char* const* ptr;
+	/* How many there are. */
+	size_t len;
+} xtce_pk_names_ref;
+
+/** Makes a scan at the start of a text, with no error; called as (text,
+ * len, err).
+ *
+ * @param text  The text, which must outlive the scan.
+ * @param err   Where the first error is described, or NULL; its code is
+ *              set to 0.
+ * @return      The scan. */
+xtce_pk_scan xtce_pk_scan_init(xtce_bytes_ref text, xtce_pk_scan_error* err);
+#define xtce_pk_scan_init(text, len, err) \
+	xtce_pk_scan_init(XTCE_REF0((text), (len)), (err))
+
+/** Ends a scan: refuses text after the value.
+ *
+ * @param s  The scan.
+ * @return   0 if the whole text was read without an error, else the
+ *           XTCE_PK_SCAN_* code of the first error. */
+int xtce_pk_scan_end(xtce_pk_scan* s);
+
+/** Reads an exact text, such as a packet's name and "{".
+ *
+ * @param s      The scan.
+ * @param lit    The text, a string constant.
+ * @param field  The field it begins or ends, or NULL.
+ * @return       Whether it was there and was read. */
+bool xtce_pk_scan_lit(xtce_pk_scan* s, const char* lit, const char* field);
+
+/** Reads "none", an absent optional value's text, if it is there.
+ *
+ * @param s  The scan.
+ * @return   Whether it was read; false, reading nothing, if something
+ *           else is there or after an error. */
+bool xtce_pk_scan_none(xtce_pk_scan* s);
+
+/** Reads an integer from `lo` to `hi`, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param lo     The least value the field holds.
+ * @param hi     The greatest.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+int64_t xtce_pk_scan_int(xtce_pk_scan* s, int64_t lo, int64_t hi,
+			 const char* field);
+
+/** Reads an integer from 0 to `hi`, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param hi     The greatest value the field holds.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+uint64_t xtce_pk_scan_uint(xtce_pk_scan* s, uint64_t hi, const char* field);
+
+/** Reads a signed integer of 128 bits, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+xtce_i128 xtce_pk_scan_i128(xtce_pk_scan* s, const char* field);
+
+/** Reads an unsigned integer of 128 bits, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+xtce_u128 xtce_pk_scan_u128(xtce_pk_scan* s, const char* field);
+
+/** Reads a float as describe writes it.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+double xtce_pk_scan_double(xtce_pk_scan* s, const char* field);
+
+/** Reads true or false.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; false after an error. */
+bool xtce_pk_scan_bool(xtce_pk_scan* s, const char* field);
+
+/** Reads a string in double quotes, as describe writes it, into a buffer,
+ * NUL-terminated; called as (s, buf, cap, field).
+ *
+ * @param s      The scan.
+ * @param out    The buffer: one byte more than the most the field holds.
+ * @param field  The field.
+ * @return       The string's length, without the NUL; 0 after an
+ *               error. */
+size_t xtce_pk_scan_str(xtce_pk_scan* s, xtce_bytes_mut out,
+			const char* field);
+#define xtce_pk_scan_str(s, buf, cap, field) \
+	xtce_pk_scan_str((s), XTCE_MUT((buf), (cap)), (field))
+
+/** Reads bytes, "0x" and two lower-case hex digits a byte, into a
+ * buffer; called as (s, buf, cap, exact, field).
+ *
+ * @param s      The scan.
+ * @param out    The buffer: the most bytes the field holds.
+ * @param exact  Whether the field always holds `cap` bytes, no fewer.
+ * @param field  The field.
+ * @return       How many bytes were read; 0 after an error. */
+size_t xtce_pk_scan_bytes(xtce_pk_scan* s, xtce_bytes_mut out, bool exact,
+			  const char* field);
+#define xtce_pk_scan_bytes(s, buf, cap, exact, field) \
+	xtce_pk_scan_bytes((s), XTCE_MUT((buf), (cap)), (exact), (field))
+
+/** Steps through an array's elements, after its "[": call it before each
+ * one, with how many have been read.  It reads the ", " before every
+ * element but the first, and the "]" at the end.
+ *
+ * @param s      The scan.
+ * @param n      How many elements have been read.
+ * @param max    The most the field holds.
+ * @param field  The field.
+ * @return       Whether an element follows; false at the "]", which it
+ *               has read, or after an error. */
+bool xtce_pk_scan_next(xtce_pk_scan* s, size_t n, size_t max,
+		       const char* field);
+
+/** Reads a label of an enumeration, with its value in parentheses where
+ * it names several, if one is there; if a number is there instead,
+ * checks that the enumeration has no label for it and leaves it to be
+ * read as the field's integer; called as (s, labels, n, type, field,
+ * out).
+ *
+ * @param s       The scan.
+ * @param labels  The enumeration's labels, in the order it lists them.
+ * @param type    The enumeration's name, a string constant.
+ * @param field   The field.
+ * @param out     Set to the label's value when one is read.
+ * @return        Whether a label was read; false if a number follows,
+ *                or after an error. */
+bool xtce_pk_scan_label(xtce_pk_scan* s, xtce_pk_labels_ref labels,
+			const char* type, const char* field, int64_t* out);
+#define xtce_pk_scan_label(s, labels, n, type, field, out)                 \
+	xtce_pk_scan_label((s),                                            \
+			   XTCE_LIT_(xtce_pk_labels_ref, (labels),         \
+				     (size_t)(n)),                         \
+			   (type), (field), (out))
+
+/** Finds which packet of a kind the text describes, from the name before
+ * its "{", without reading it; called as (s, kind, names, n).
+ *
+ * @param s      The scan.
+ * @param kind   The kind's name, a string constant.
+ * @param names  The names of its packets, string constants.
+ * @return       The index of the name; `n` after an error. */
+size_t xtce_pk_scan_packet(xtce_pk_scan* s, const char* kind,
+			   xtce_pk_names_ref names);
+#define xtce_pk_scan_packet(s, kind, names, n)                             \
+	xtce_pk_scan_packet((s), (kind),                                   \
+			    XTCE_LIT_(xtce_pk_names_ref, (names),          \
+				      (size_t)(n)))
+
+/** Says whether a label of an enumeration names several values, so that
+ * describe writes the value in parentheses after it; called as (labels,
+ * n, label).
+ *
+ * @param labels  The enumeration's labels.
+ * @param label   The label.
+ * @return        Whether its entries hold more than one value. */
+bool xtce_pk_labels_several(xtce_pk_labels_ref labels, const char* label);
+#define xtce_pk_labels_several(labels, n, label)                           \
+	xtce_pk_labels_several(                                            \
+		XTCE_LIT_(xtce_pk_labels_ref, (labels), (size_t)(n)),      \
+		(label))
+
+/** Writes a scan error's message into a buffer, as snprintf does: where,
+ * in which field, what was expected and what was found; called as (e,
+ * buf, cap), where `buf` may be NULL when `cap` is 0.
+ *
+ * @param e    The error.
+ * @param buf  Where to write the message, NUL-terminated.
+ * @return     The message's length, as snprintf returns it: more than
+ *             the buffer's size less one if it was cut short. */
+int xtce_pk_scan_error_message(const xtce_pk_scan_error* e,
+			       xtce_bytes_mut buf);
+#define xtce_pk_scan_error_message(e, buf, cap) \
+	xtce_pk_scan_error_message((e), XTCE_MUT0((buf), (cap)))
 
 /* --- streams ----------------------------------------------------------- */
 
