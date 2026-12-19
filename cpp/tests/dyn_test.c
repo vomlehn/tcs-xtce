@@ -950,7 +950,7 @@ static void run_interface(xtce_dyn_mission *m)
                                              XTCE_PK_NORMAL};
 
                 for (int i = 0; i < 3; i++) {
-                        struct field_value v = {"al_temp", 99};
+                        struct field_value v = {"AlTemp", 99};
                         struct alarm_value l = {"AlTemp", 99};
                         struct alarm_value e = {"AlSamples[1]", 99};
                         size_t k = unhex(alarmed[i], data, sizeof data);
@@ -1318,6 +1318,102 @@ static void run_algorithms(const xtce_dyn_mission *m)
               == XTCE_DYN_ERROR_NO_ALGORITHM, "past the last algorithm");
 }
 
+/* What a callback was given, as text: each name and value, after a comma
+ * but the first. */
+struct named_text {
+        /* The text, NUL-terminated. */
+        char text[256];
+        /* Its length. */
+        size_t len;
+};
+
+/** Adds a name and a number to a named_text.
+ *
+ * @param t     The named_text.
+ * @param name  The name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     The number. */
+static void add_named(struct named_text *t, const char *name, size_t len,
+                      double v)
+{
+        int n = snprintf(t->text + t->len, sizeof t->text - t->len,
+                         "%s%.*s=%g", t->len ? "," : "", (int)len, name, v);
+
+        if (n > 0 && (size_t)n < sizeof t->text - t->len)
+                t->len += (size_t)n;
+}
+
+/** Keeps an output's name and value, as xtce_dyn_derived gives them.
+ *
+ * @param ctx      The named_text.
+ * @param name     The output's name, without a NUL.
+ * @param len      Its bytes.
+ * @param present  Whether it has a value.
+ * @param value    The value. */
+static void keep_named_output(void *ctx, const char *name, size_t len,
+                              bool present, double value)
+{
+        add_named(ctx, name, len, present ? value : -1.0);
+}
+
+/** Keeps a field's name and validity, as xtce_dyn_validity gives them.
+ *
+ * @param ctx    The named_text.
+ * @param name   The field's name, without a NUL.
+ * @param len    Its bytes.
+ * @param valid  Its validity. */
+static void keep_named_validity(void *ctx, const char *name, size_t len,
+                                int valid)
+{
+        add_named(ctx, name, len, valid);
+}
+
+/** Checks that algorithm outputs and fields' validity are reported by
+ * their XTCE names, not by the identifiers generated code gives them,
+ * which differ for names reserved there (w, r, value, len) or not in snake
+ * case (seqCount, upTime, W).
+ *
+ * @param dir  The directory of the demo missions' files. */
+static void run_derived_names(const char *dir)
+{
+        static const unsigned char packet[] = {1, 7, 9};
+        char path[4096];
+        size_t len;
+        unsigned char *doc;
+        xtce_bytes_ref docs[1];
+        xtce_dyn_mission *m = NULL;
+        xtce_dyn_scratch *scratch = NULL;
+        xtce_dyn_node p, got;
+        struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+        snprintf(path, sizeof path, "%s/derived-names.xtce", dir);
+        doc = slurp(path, &len);
+        check(doc != NULL, path);
+        if (doc == NULL)
+                return;
+        docs[0] = XTCE_REF(doc, len);
+        if (ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL,
+               "read derived-names.xtce")) {
+                ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+                ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+                                      0, NULL),
+                   m, "P");
+                ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+                   m, "unpack P");
+                ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+                   m, "derived");
+                ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+                   m, "validity");
+                check(strcmp(outputs.text,
+                             "w=2,r=3,seqCount=4,value=5,W=6") == 0,
+                      outputs.text);
+                check(strcmp(valid.text, "len=1,upTime=1") == 0, valid.text);
+        }
+        xtce_dyn_scratch_free(scratch);
+        xtce_dyn_mission_free(m);
+        free(doc);
+}
+
 /** Runs the tests.
  *
  * @param argc  The arguments' count.
@@ -1391,6 +1487,7 @@ int main(int argc, char **argv)
         run_two_rows(m);
         run_required(m);
         run_interface(m);
+        run_derived_names(argv[1]);
         if (failures != 0) {
                 fprintf(stderr, "dyn_test: %d checks failed\n", failures);
                 return 1;

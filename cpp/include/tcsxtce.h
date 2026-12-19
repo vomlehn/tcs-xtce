@@ -13900,7 +13900,9 @@ typedef void (*xtce_dyn_level_fn)(void* ctx, const char* pattern,
 /** Called with each output of an algorithm.
  *
  * @param ctx      The context.
- * @param name     The output's name, without a NUL.
+ * @param name     Its output parameter's XTCE name, as the document
+ *                 gives it (not generated code's identifier), without a
+ *                 NUL.
  * @param len      Its bytes.
  * @param present  Whether it has a value.
  * @param value    The value. */
@@ -13910,7 +13912,8 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
 /** Called with each field's validity.
  *
  * @param ctx    The context.
- * @param name   The field's name, without a NUL.
+ * @param name   The field's XTCE name, as the document gives it (not
+ *               generated code's identifier), without a NUL.
  * @param len    Its bytes.
  * @param valid  1 if its ValidityCondition holds, 0 if it doesn't, or -1
  *               when the field or a value the condition reads is absent. */
@@ -15618,7 +15621,7 @@ Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each field's name and validity, nothing
+ * @param f        Called with each field's XTCE name and validity, nothing
  *                 when the field or a value the condition reads is
  *                 absent.
  * @return         Nothing, or why they couldn't be given. */
@@ -15641,8 +15644,8 @@ Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each output's name and value, nothing if
- *                 it has none.
+ * @param f        Called with each output parameter's XTCE name and
+ *                 value, nothing if it has none.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> derived(const Mission& m, const Scratch& scratch, F&& f) {
