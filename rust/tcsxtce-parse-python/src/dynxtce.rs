@@ -1169,6 +1169,77 @@ pub struct Monitor {
     m: xd::Monitor,
 }
 
+/// Where a FixedFrameStream's synchronizer stands between the bytes
+/// pushed to it, as `Deframer.status` gives it: the runtime's
+/// `SyncStatus`, as `tcsxtce.packet.SyncStatus` gives it too.
+#[pyclass(frozen, module = "tcsxtce_parse.dynxtce")]
+pub struct SyncStatus {
+    /// The status.
+    s: tcsxtce_parse::packet::SyncStatus,
+}
+
+#[pymethods]
+impl SyncStatus {
+    /// Gives the state it is in, as XTCE's `SyncStrategyType` names it.
+    ///
+    /// # Returns
+    ///
+    /// `"Search"`, `"Verify"`, `"Lock"` or `"Check"`.
+    #[getter]
+    fn state(&self) -> &'static str {
+        self.s.state.name()
+    }
+
+    /// Gives, in Verify or Check, the good patterns in a row found so
+    /// far, the one that started Verify counting.
+    ///
+    /// # Returns
+    ///
+    /// The count; 0 in Search and Lock.
+    #[getter]
+    fn good(&self) -> u32 {
+        self.s.good
+    }
+
+    /// Gives whether AutoInvert has inverted the stream.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has.
+    #[getter]
+    fn inverted(&self) -> bool {
+        self.s.inverted
+    }
+
+    /// Gives how many times it has entered each state; starting in
+    /// Search isn't counted.
+    ///
+    /// # Returns
+    ///
+    /// The counts for Search, Verify, Lock and Check, in that order.
+    #[getter]
+    fn entered(&self) -> (u64, u64, u64, u64) {
+        let [a, b, c, d] = self.s.entered;
+        (a, b, c, d)
+    }
+
+    /// Gives the status as text.
+    ///
+    /// # Returns
+    ///
+    /// Its fields, as a constructor's call would give them.
+    fn __repr__(&self) -> String {
+        let s = &self.s;
+        format!(
+            "SyncStatus(state='{}', good={}, inverted={}, entered={:?})",
+            s.state.name(),
+            s.good,
+            if s.inverted { "True" } else { "False" },
+            self.entered()
+        )
+    }
+}
+
 /// A stream's frame synchronizer, which keeps its mission alive.
 #[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Deframer {
@@ -1242,6 +1313,25 @@ impl Deframer {
             list.append(PyBytes::new(py, &f))?;
         }
         Ok(list)
+    }
+
+    /// Gives where the synchronizer of the stream, or of one its input
+    /// comes from, stands: its state, how far Verify or Check has got,
+    /// whether AutoInvert has inverted the stream, and how many times it
+    /// has entered each state.
+    ///
+    /// # Arguments
+    ///
+    /// * `depth` - Which stream: 0 for this one, 1 for the one its input
+    ///             comes from, 2 for that one's, and so on.
+    ///
+    /// # Returns
+    ///
+    /// The status, or None where there is no stream that deep or it has
+    /// no sync states (a VariableFrameStream or a CustomStream).
+    #[pyo3(signature = (depth = 0))]
+    fn status(&self, depth: usize) -> Option<SyncStatus> {
+        self.d.sync_status(depth).map(|s| SyncStatus { s })
     }
 }
 
@@ -2937,7 +3027,8 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: before its calibrator, and an
+    /// Gives a slot's raw value: before its calibrator, a time's as the
+    /// count its integer or float encoding holds, not its seconds, and an
     /// enumeration's as its number, not its label.
     ///
     /// # Arguments
@@ -2996,7 +3087,7 @@ impl Store {
     ///
     /// * `slot`  - The slot.
     /// * `value` - The raw value: an int, or a float for a float
-    ///             encoding.
+    ///             encoding; a time's count, not its seconds.
     ///
     /// # Errors
     ///
@@ -3068,6 +3159,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Scratch>()?;
     m.add_class::<Monitor>()?;
     m.add_class::<Deframer>()?;
+    m.add_class::<SyncStatus>()?;
     m.add_class::<ValueSpace>()?;
     m.add_class::<Space>()?;
     m.add_class::<Node>()?;

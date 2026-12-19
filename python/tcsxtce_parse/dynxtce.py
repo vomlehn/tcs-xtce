@@ -183,6 +183,7 @@ Store = _dynxtce.Store
 Scratch = _dynxtce.Scratch
 Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
+SyncStatus = _dynxtce.SyncStatus
 Issue = _dynxtce.Issue
 Space = _dynxtce.Space
 Node = _dynxtce.Node
@@ -197,4 +198,4 @@ SetError = _dynxtce.SetError
 
 __all__ = ["Block", "Deframer", "InvalidError", "Issue", "Mission", "Monitor",
            "Node", "PacketError", "Scratch", "SetError", "Slot", "Space",
-           "Store", "Type", "UnsupportedError", "ValueSpace"]
+           "Store", "SyncStatus", "Type", "UnsupportedError", "ValueSpace"]

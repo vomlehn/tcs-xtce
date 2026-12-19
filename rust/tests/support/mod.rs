@@ -64,7 +64,49 @@ pub fn have_cc() -> bool {
         .is_ok_and(|o| o.status.success())
 }
 
-/// Checks that a generated header compiles without warnings.
+/// Says whether a compiler is GCC, whose warnings need more than a
+/// syntax check to be found.
+///
+/// # Arguments
+///
+/// * `cc` - The compiler's command, `cc` or `c++`.
+///
+/// # Returns
+///
+/// Whether it is GCC; false for clang, or if it doesn't run.
+fn is_gcc(cc: &str) -> bool {
+    Command::new(cc).arg("--version").output().is_ok_and(|o| {
+        let v = String::from_utf8_lossy(&o.stdout);
+        v.contains("Free Software Foundation") && !v.contains("clang")
+    })
+}
+
+/// Gives the compiler arguments that find every warning in a generated
+/// header's functions, without linking. GCC warns of a value used
+/// uninitialized (-Wuninitialized) only from its optimizer, which
+/// -fsyntax-only never runs, and only in functions it keeps, which leaves
+/// out every static inline function nothing calls: so GCC compiles at
+/// -O1, as the conformance suite does, keeping those functions. Clang
+/// gives these warnings while it parses, and has no
+/// -fkeep-inline-functions, so it checks the syntax alone.
+///
+/// # Arguments
+///
+/// * `cc` - The compiler's command, `cc` or `c++`.
+///
+/// # Returns
+///
+/// The arguments.
+fn analysis_args(cc: &str) -> &'static [&'static str] {
+    if is_gcc(cc) {
+        &["-O1", "-fkeep-inline-functions", "-c", "-o", "/dev/null"]
+    } else {
+        &["-fsyntax-only"]
+    }
+}
+
+/// Checks that a generated header compiles without warnings, every
+/// function in it analysed, even those nothing calls.
 ///
 /// # Arguments
 ///
@@ -87,7 +129,8 @@ pub fn assert_compiles(code: &str, langs: &[&str]) {
         };
         let out = Command::new(cc)
             .args(["-x", lang, std, "-Wall", "-Wextra", "-Werror"])
-            .args(["-fsyntax-only", &include])
+            .args(analysis_args(cc))
+            .arg(&include)
             .arg(&header)
             .output()
             .unwrap();

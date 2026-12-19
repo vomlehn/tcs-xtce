@@ -164,6 +164,30 @@ def run(cmd: list[str]) -> str:
 
 
 @functools.cache
+def analysis_args(compiler: str) -> tuple[str, ...]:
+    """Gives the arguments that make a C or C++ compiler warn of everything
+    in a generated header's functions, without linking.
+
+    GCC warns of a value used uninitialized (-Wuninitialized) only from its
+    optimizer, which -fsyntax-only never runs, and only in the functions it
+    keeps, which leaves out every static inline function nothing calls: so
+    GCC compiles at -O1, as the conformance suite does, keeping them.
+    Clang gives these warnings while it parses, and has no
+    -fkeep-inline-functions, so it checks the syntax alone.
+
+    Args:
+        compiler: The compiler's command.
+
+    Returns:
+        The arguments.
+    """
+    r = subprocess.run([compiler, "--version"], capture_output=True, text=True)
+    if "Free Software Foundation" in r.stdout and "clang" not in r.stdout:
+        return ("-O1", "-fkeep-inline-functions", "-c", "-o", os.devnull)
+    return ("-fsyntax-only",)
+
+
+@functools.cache
 def runtime_externs() -> tuple[str, ...]:
     """Builds the packet runtime, the one crate generated Rust uses, and
     gives the rustc arguments that compile a module against it.
@@ -257,10 +281,10 @@ def build(tcs_xtce_cmd: list[str], stem: str, out: Path) -> list[str]:
     if files["c"]:
         for lang, compiler in (("c", "cc"), ("c++", "c++")):
             std = "-std=c11" if lang == "c" else "-std=c++20"
-            cmd = [os.environ.get("CC" if lang == "c" else "CXX", compiler),
-                   std, "-Wall", "-Wextra", "-Werror"]
-            cmd += [f"-I{TOP / 'cpp' / 'include'}", "-fsyntax-only", "-x", lang,
-                    str(files["c"])]
+            cc = os.environ.get("CC" if lang == "c" else "CXX", compiler)
+            cmd = [cc, std, "-Wall", "-Wextra", "-Werror"]
+            cmd += list(analysis_args(cc))
+            cmd += [f"-I{TOP / 'cpp' / 'include'}", "-x", lang, str(files["c"])]
             err = run(cmd)
             if err:
                 bad.append(f"C header as {lang}: {err}")

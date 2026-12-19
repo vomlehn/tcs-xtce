@@ -954,8 +954,11 @@ fn spline_orders() {
     );
     assert_eq!(orders(&mixed, "").1, [1, 0, 1, 1]);
     let two = pts + r#"<SplinePoint raw="1" calibrated="5"/>"#;
-    let got = invalid(&calibrated_by(&spline(&two, ""), &[]));
-    assert!(got.contains("two points at raw value 1"), "{got}");
+    // Two points at one raw value are undefined 118, which the tcs-xtce 0
+    // reading, sort, refuses as unsupported, naming step.
+    let got = unsupported(&calibrated_by(&spline(&two, ""), &[]));
+    assert!(got.contains("two SplinePoints at raw value 1"), "{got}");
+    assert!(got.contains("spline-point-order:step"), "{got}");
 }
 
 #[test]

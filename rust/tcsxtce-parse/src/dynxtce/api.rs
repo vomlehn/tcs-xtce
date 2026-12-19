@@ -2357,7 +2357,10 @@ impl Store {
     }
 
     /// Gives a slot's raw value: what the packet held, before its
-    /// calibrator, for a calibrated slot; its value for any other.
+    /// calibrator, for a calibrated slot, or before its units, scale and
+    /// offset, for a time held in an integer or float encoding (an
+    /// integer or a float, not a time); what `set_raw` gave; or, where it
+    /// has neither, such as a slot given a value by `set`, its value.
     ///
     /// # Arguments
     ///
@@ -2386,7 +2389,8 @@ impl Store {
     ///
     /// * `slot`  - The slot.
     /// * `value` - The raw value: an integer for an integer encoding, a
-    ///             float for a float encoding.
+    ///             float for a float encoding, a time's among them (its
+    ///             count, not its seconds).
     ///
     /// # Errors
     ///
@@ -2408,7 +2412,13 @@ impl Store {
         check_size(&rt, value)?;
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
-            self.raws.restore(i as i64, x);
+            // A raw value set before stays, as a refused set leaves the
+            // value set before.
+            if self.raws.val(i as i64).is_some() {
+                self.raws.put(i as i64, x);
+            } else {
+                self.raws.restore(i as i64, x);
+            }
             return Err(e);
         }
         self.raws.put(i as i64, x);
@@ -3256,7 +3266,8 @@ impl Mission {
     /// Each field, member and element with an alarm gives one: a value in
     /// no array always one, an array's elements one each for those
     /// decoded, and none when the array is absent. A value whose
-    /// parameter's ValidityCondition doesn't hold has no level.
+    /// parameter's ValidityCondition doesn't hold has no level, except
+    /// under `--resolve-open validity-effect:mark-only`.
     ///
     /// # Arguments
     ///
@@ -3297,8 +3308,9 @@ impl Mission {
     /// a scratch, as [`Mission::alarms`] does but counting the earlier
     /// samples an alarm monitor keeps, and recording this one there: each
     /// member and element has its own. A sample whose ValidityCondition
-    /// doesn't hold is neither counted nor recorded, nor is an element
-    /// not decoded.
+    /// doesn't hold is neither counted nor recorded, except under
+    /// `--resolve-open validity-effect:mark-only`, nor is an element not
+    /// decoded.
     ///
     /// # Arguments
     ///
