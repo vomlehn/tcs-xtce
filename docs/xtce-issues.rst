@@ -537,11 +537,11 @@ number leads to the issue itself.
    * - `92 <undefined 92_>`__
      - A packet longer than its container
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-undefined-92>`__
    * - `93 <undefined 93_>`__
      - Who fills in an error check's field when encoding
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-undefined-93>`__
    * - `94 <undefined 94_>`__
      - No context and no default calibrator
      - Types and encodings
@@ -626,7 +626,7 @@ number leads to the issue itself.
    * - `7 <incomplete 7_>`__
      - Encoding a container whose ``RestrictionCriteria`` fixes values
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-incomplete-7>`__
    * - `8 <incomplete 8_>`__
      - Extrapolating a spline
      - Types and encodings
@@ -723,7 +723,7 @@ number leads to the issue itself.
    * - `21 <ambiguous 21_>`__
      - When a CRC's ``InitRemainder`` is applied
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-ambiguous-21>`__
    * - `22 <ambiguous 22_>`__
      - A boolean's engineering value
      - Types and encodings
@@ -3103,6 +3103,9 @@ A condition on a value that comes later in the packet was listed here,
 but the Green Book contradicts itself on it, so it is `contradictory 79`_
 now. The number is kept, so that the others don't change.
 
+tcs-xtce's reading: `undefined 35 in the manual
+<tcs-xtce.html#reading-undefined-35>`__.
+
 .. _undefined 36:
 
 Undefined 36: How a received command is recognised
@@ -3616,7 +3619,7 @@ built, ``runtime-error`` will be the default, and ``ignore-trailing``
 selectable, replacing what tcs-xtce does now, which is to ignore those
 octets (see `Known limitations in
 the manual <tcs-xtce.html#known-limitations>`__). See `Not implemented
-in the manual <tcs-xtce.html#not-implemented>`__.
+in the manual <tcs-xtce.html#planned-undefined-92>`__.
 
 .. _undefined 93:
 
@@ -3662,7 +3665,7 @@ refused), ``compute`` (the encoder computes the check and writes it into
 the field, and refuses a value given for the field that differs, as
 tcs-xtce does now) and ``caller-value`` (the field holds
 the value it is given). See `Not implemented in the manual
-<tcs-xtce.html#not-implemented>`__.
+<tcs-xtce.html#planned-undefined-93>`__.
 
 .. _undefined 97:
 
@@ -4043,6 +4046,9 @@ extends a container other than its ``BaseMetaCommand``'s was listed here,
 but the schema and the Green Book each say both that it may and that it
 may not, so it is `contradictory 80`_ now. The number is kept, so that
 the others don't change.
+
+tcs-xtce's reading: `undefined 80 in the manual
+<tcs-xtce.html#reading-undefined-80>`__.
 
 .. _undefined 81:
 
@@ -5713,7 +5719,7 @@ base's, fixes a value is refused), ``fill-missing`` (the encoder sets
 each fixed value not given, and refuses one given that differs) and
 ``must-give`` (every fixed value must be given, and one that differs is
 refused). tcs-xtce does as ``fill-missing`` would now. See `Not
-implemented in the manual <tcs-xtce.html#not-implemented>`__.
+implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
 
 Documents
 ---------
@@ -6515,7 +6521,7 @@ whose ``InitRemainder`` isn't zero is refused, as only there do the
 readings differ), ``direct-register`` (the direct algorithm, the one
 tcs-xtce uses now) and ``augmented-register`` (the augmented
 algorithm). See `Not implemented in the manual
-<tcs-xtce.html#not-implemented>`__.
+<tcs-xtce.html#planned-ambiguous-21>`__.
 
 Differences between XTCE versions that bear on it: `1112-102
 <xtce-version-differences.html#v1112-102>`__, `1213-032
