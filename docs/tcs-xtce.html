@@ -4007,6 +4007,13 @@ runs from the engineering value to the raw value, so encoding
 evaluates it, whatever its kind, and decoding inverts it, which works
 for the calibrators above and fails with <tt class="docutils literal">NotInvertible</tt> for others.
 The assigned demo's <tt class="docutils literal">SetScaled</tt> is read so.</p>
+<p>A <tt class="docutils literal">PolynomialCalibrator</tt> term's power is its <tt class="docutils literal">exponent</tt>, whatever
+its place: terms may be left out, as for a power whose coefficient is
+0, and given in any order (<a class="reference internal" href="#reading-contradictory-86">reading-contradictory-86</a>). Two or more
+terms of one exponent are refused by default; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">polynomial-terms:accumulate</span></tt> counts every one, so their coefficients
+add, and <tt class="docutils literal"><span class="pre">polynomial-terms:override</span></tt> lets a later term replace an
+earlier one.</p>
 <p>A spline whose points aren't given in increasing order of raw value
 is refused by default, as XTCE doesn't say how it is read
 (<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-point-order:sort</span></tt>
@@ -9777,6 +9784,35 @@ the readings differ on (<tt class="docutils literal"><span class="pre">--resolve
 <tt class="docutils literal"><span class="pre">valid-range-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
+<ol class="arabic" start="86">
+<li><p id="reading-contradictory-86"><strong>A polynomial's terms by place or by exponent</strong> (<a class="reference external" href="xtce-issues.html#contradictory-86">contradictory
+86</a>). A <tt class="docutils literal">PolynomialCalibrator</tt> term's power is always its
+<tt class="docutils literal">exponent</tt>, whatever its place in the list, under every reading:
+a lone <tt class="docutils literal">&lt;Term <span class="pre">coefficient=&quot;0.5&quot;</span> <span class="pre">exponent=&quot;1&quot;/&gt;</span></tt> is 0.5x, terms of
+exponents 0 and 2 with none of 1 are 1 + x<sup>2</sup> for coefficients
+of 1, and terms out of order are read by their exponents. The
+schemas' annotation of the calibrator says the first coefficient
+goes with x<sup>0</sup>, the next with x<sup>1</sup> and so on; that
+describes the usual layout of a complete list in increasing order,
+not a rule, as read as a rule it would make the required
+<tt class="docutils literal">exponent</tt> meaningless (the user, 2026-12-19). So no reading by
+place is offered: no reading of it is reasonable.</p>
+<p>What two or more terms of one exponent in one polynomial mean is
+said nowhere. By default tcs-xtce refuses such a calibrator as
+unsupported, naming the two terms and their exponent
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">polynomial-terms:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">polynomial-terms:accumulate</span></tt>, tcs-xtce 0's reading, every term
+counts, so their coefficients add: terms 1x, 2 and 3x are 2 + 4x;
+<tt class="docutils literal"><span class="pre">polynomial-terms:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+space_packet_parser 6.2.0 reads a polynomial so. Under
+<tt class="docutils literal"><span class="pre">polynomial-terms:override</span></tt> a later term of an exponent replaces
+an earlier one, so only the last counts, as Yamcs 5.14.2 and
+COSMOS (OpenC3) 7.6.0 read a polynomial, keeping one coefficient for
+each exponent: the same terms are 2 + 3x. Both readings are
+applied alike in the generated Rust, C and Python and in the
+run-time codec, encoding inverting the polynomial each gives.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams-2">
 <h3>Containers and streams</h3>
@@ -12759,6 +12795,24 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>It is looked for from the SpaceSystem the reference is in, then
 from each enclosing one in turn, as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> looks for
 an unqualified name. Source: Yamcs.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">polynomial-terms</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">PolynomialCalibrator</tt> with two or more <tt class="docutils literal">Term</tt> elements of one
+<tt class="docutils literal">exponent</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-86">contradictory 86</a>).
+Every reading takes a term's power from its <tt class="docutils literal">exponent</tt>, whatever
+its place.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">accumulate</tt></td>
+<td>Every term counts, so the coefficients of one exponent add. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+space_packet_parser 6.2.0.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">override</tt></td>
+<td>A later term of an exponent replaces an earlier one, so only the
+last counts. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">progress-stage</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

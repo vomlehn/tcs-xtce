@@ -878,6 +878,16 @@ pub const ISSUES: &[Issue] = &[
     // Description says, or looked for from each enclosing SpaceSystem in
     // turn, as Yamcs does.
     was("path-scope", &["reject", "exact", "upward"], &["exact"]),
+    // Two or more of a PolynomialCalibrator's Terms with one exponent
+    // (contradictory 86): refused; accumulated, every one counted so that
+    // their coefficients add, as tcs-xtce 0 and space_packet_parser read
+    // it; or overridden, a later one replacing an earlier one, as Yamcs
+    // and COSMOS read it. A term's power is always its exponent.
+    was(
+        "polynomial-terms",
+        &["reject", "accumulate", "override"],
+        &["accumulate"],
+    ),
     // An Interlock's verificationProgressPercentage with a stage other than
     // queued or executing (contradictory 67): refused, or taken with a
     // warning, as tcs-xtce 0 read it.
@@ -2309,6 +2319,7 @@ mod tests {
         ("overlap", "overwrite"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
+        ("polynomial-terms", "accumulate"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
