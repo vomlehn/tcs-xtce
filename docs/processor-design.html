@@ -1,0 +1,2030 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="generator" content="Docutils 0.22.4: https://docutils.sourceforge.io/" />
+<title>tcs-xtce Design: Machinery for XTCE-defined Actions</title>
+<style type="text/css">
+
+/*
+:Author: David Goodger (goodger@python.org)
+:Id: $Id: html4css1.css 9511 2024-01-13 09:50:07Z milde $
+:Copyright: This stylesheet has been placed in the public domain.
+
+Default cascading style sheet for the HTML output of Docutils.
+Despite the name, some widely supported CSS2 features are used.
+
+See https://docutils.sourceforge.io/docs/howto/html-stylesheets.html for how to
+customize this style sheet.
+*/
+
+/* used to remove borders from tables and images */
+.borderless, table.borderless td, table.borderless th {
+  border: 0 }
+
+table.borderless td, table.borderless th {
+  /* Override padding for "table.docutils td" with "! important".
+     The right padding separates the table cells. */
+  padding: 0 0.5em 0 0 ! important }
+
+.first {
+  /* Override more specific margin styles with "! important". */
+  margin-top: 0 ! important }
+
+.last, .with-subtitle {
+  margin-bottom: 0 ! important }
+
+.hidden {
+  display: none }
+
+.subscript {
+  vertical-align: sub;
+  font-size: smaller }
+
+.superscript {
+  vertical-align: super;
+  font-size: smaller }
+
+a.toc-backref {
+  text-decoration: none ;
+  color: black }
+
+blockquote.epigraph {
+  margin: 2em 5em ; }
+
+dl.docutils dd {
+  margin-bottom: 0.5em }
+
+object[type="image/svg+xml"], object[type="application/x-shockwave-flash"] {
+  overflow: hidden;
+}
+
+/* Uncomment (and remove this text!) to get bold-faced definition list terms
+dl.docutils dt {
+  font-weight: bold }
+*/
+
+div.abstract {
+  margin: 2em 5em }
+
+div.abstract p.topic-title {
+  font-weight: bold ;
+  text-align: center }
+
+div.admonition, div.attention, div.caution, div.danger, div.error,
+div.hint, div.important, div.note, div.tip, div.warning {
+  margin: 2em ;
+  border: medium outset ;
+  padding: 1em }
+
+div.admonition p.admonition-title, div.hint p.admonition-title,
+div.important p.admonition-title, div.note p.admonition-title,
+div.tip p.admonition-title {
+  font-weight: bold ;
+  font-family: sans-serif }
+
+div.attention p.admonition-title, div.caution p.admonition-title,
+div.danger p.admonition-title, div.error p.admonition-title,
+div.warning p.admonition-title, .code .error {
+  color: red ;
+  font-weight: bold ;
+  font-family: sans-serif }
+
+/* Uncomment (and remove this text!) to get reduced vertical space in
+   compound paragraphs.
+div.compound .compound-first, div.compound .compound-middle {
+  margin-bottom: 0.5em }
+
+div.compound .compound-last, div.compound .compound-middle {
+  margin-top: 0.5em }
+*/
+
+div.dedication {
+  margin: 2em 5em ;
+  text-align: center ;
+  font-style: italic }
+
+div.dedication p.topic-title {
+  font-weight: bold ;
+  font-style: normal }
+
+div.figure {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+div.footer, div.header {
+  clear: both;
+  font-size: smaller }
+
+div.line-block {
+  display: block ;
+  margin-top: 1em ;
+  margin-bottom: 1em }
+
+div.line-block div.line-block {
+  margin-top: 0 ;
+  margin-bottom: 0 ;
+  margin-left: 1.5em }
+
+div.sidebar {
+  margin: 0 0 0.5em 1em ;
+  border: medium outset ;
+  padding: 1em ;
+  background-color: #ffffee ;
+  width: 40% ;
+  float: right ;
+  clear: right }
+
+div.sidebar p.rubric {
+  font-family: sans-serif ;
+  font-size: medium }
+
+div.system-messages {
+  margin: 5em }
+
+div.system-messages h1 {
+  color: red }
+
+div.system-message {
+  border: medium outset ;
+  padding: 1em }
+
+div.system-message p.system-message-title {
+  color: red ;
+  font-weight: bold }
+
+div.topic {
+  margin: 2em }
+
+h1.section-subtitle, h2.section-subtitle, h3.section-subtitle,
+h4.section-subtitle, h5.section-subtitle, h6.section-subtitle {
+  margin-top: 0.4em }
+
+h1.title {
+  text-align: center }
+
+h2.subtitle {
+  text-align: center }
+
+hr.docutils {
+  width: 75% }
+
+img.align-left, .figure.align-left, object.align-left, table.align-left {
+  clear: left ;
+  float: left ;
+  margin-right: 1em }
+
+img.align-right, .figure.align-right, object.align-right, table.align-right {
+  clear: right ;
+  float: right ;
+  margin-left: 1em }
+
+img.align-center, .figure.align-center, object.align-center {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+table.align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.align-left {
+  text-align: left }
+
+.align-center {
+  clear: both ;
+  text-align: center }
+
+.align-right {
+  text-align: right }
+
+/* reset inner alignment in figures */
+div.align-right {
+  text-align: inherit }
+
+/* div.align-center * { */
+/*   text-align: left } */
+
+.align-top    {
+  vertical-align: top }
+
+.align-middle {
+  vertical-align: middle }
+
+.align-bottom {
+  vertical-align: bottom }
+
+ol.simple, ul.simple {
+  margin-bottom: 1em }
+
+ol.arabic {
+  list-style: decimal }
+
+ol.loweralpha {
+  list-style: lower-alpha }
+
+ol.upperalpha {
+  list-style: upper-alpha }
+
+ol.lowerroman {
+  list-style: lower-roman }
+
+ol.upperroman {
+  list-style: upper-roman }
+
+p.attribution {
+  text-align: right ;
+  margin-left: 50% }
+
+p.caption {
+  font-style: italic }
+
+p.credits {
+  font-style: italic ;
+  font-size: smaller }
+
+p.label {
+  white-space: nowrap }
+
+p.rubric {
+  font-weight: bold ;
+  font-size: larger ;
+  color: maroon ;
+  text-align: center }
+
+p.sidebar-title {
+  font-family: sans-serif ;
+  font-weight: bold ;
+  font-size: larger }
+
+p.sidebar-subtitle {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+p.topic-title {
+  font-weight: bold }
+
+pre.address {
+  margin-bottom: 0 ;
+  margin-top: 0 ;
+  font: inherit }
+
+pre.literal-block, pre.doctest-block, pre.math, pre.code {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+pre.code .ln { color: gray; } /* line numbers */
+pre.code, code { background-color: #eeeeee }
+pre.code .comment, code .comment { color: #5C6576 }
+pre.code .keyword, code .keyword { color: #3B0D06; font-weight: bold }
+pre.code .literal.string, code .literal.string { color: #0C5404 }
+pre.code .name.builtin, code .name.builtin { color: #352B84 }
+pre.code .deleted, code .deleted { background-color: #DEB0A1}
+pre.code .inserted, code .inserted { background-color: #A3D289}
+
+span.classifier {
+  font-family: sans-serif ;
+  font-style: oblique }
+
+span.classifier-delimiter {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+span.interpreted {
+  font-family: sans-serif }
+
+span.option {
+  white-space: nowrap }
+
+span.pre {
+  white-space: pre }
+
+span.problematic, pre.problematic {
+  color: red }
+
+span.section-subtitle {
+  /* font-size relative to parent (h1..h6 element) */
+  font-size: 80% }
+
+table.citation {
+  border-left: solid 1px gray;
+  margin-left: 1px }
+
+table.docinfo {
+  margin: 2em 4em }
+
+table.docutils {
+  margin-top: 0.5em ;
+  margin-bottom: 0.5em }
+
+table.footnote {
+  border-left: solid 1px black;
+  margin-left: 1px }
+
+table.docutils td, table.docutils th,
+table.docinfo td, table.docinfo th {
+  padding-left: 0.5em ;
+  padding-right: 0.5em ;
+  vertical-align: top }
+
+table.docutils th.field-name, table.docinfo th.docinfo-name {
+  font-weight: bold ;
+  text-align: left ;
+  white-space: nowrap ;
+  padding-left: 0 }
+
+/* "booktabs" style (no vertical lines) */
+table.docutils.booktabs {
+  border: 0px;
+  border-top: 2px solid;
+  border-bottom: 2px solid;
+  border-collapse: collapse;
+}
+table.docutils.booktabs * {
+  border: 0px;
+}
+table.docutils.booktabs th {
+  border-bottom: thin solid;
+  text-align: left;
+}
+
+h1 tt.docutils, h2 tt.docutils, h3 tt.docutils,
+h4 tt.docutils, h5 tt.docutils, h6 tt.docutils {
+  font-size: 100% }
+
+ul.auto-toc {
+  list-style-type: none }
+
+</style>
+</head>
+<body>
+<div class="document" id="tcs-xtce-design-machinery-for-xtce-defined-actions">
+<h1 class="title">tcs-xtce Design: Machinery for XTCE-defined Actions</h1>
+
+<p>Status: a design under review, 2026-12-18. Nothing here is built.
+The architecture (decisions 1-10) was decided by the user on
+2026-12-18, each as recommended; the alternatives stay below as the
+record of why. Of the UAC points, U1-U6, U23-U27 and U43-U45 were
+decided on 2026-12-18, and U7, U9, U13 and U52-U58 on 2026-12-19 (which
+also superseded parts of U1, U2, U4 and U5); the rest (decisions 11 and 12) are still open: each gives
+its readings and a recommendation, and waits for the user.
+The user
+asked for it on 2026-12-18: &quot;tcs-xtce needs to have all the additional
+machinery required to support XTCE-defined actions. This will need to
+be designed, documented, implemented, and tested.&quot; This document is the
+design step.</p>
+<p>The request reverses part of the manual's &quot;Not planned&quot; list (<a class="reference external" href="tcs-xtce.html#not-planned">the
+manual, Not a codec's work</a>): algorithms
+across packets and on a timer, values from other packets, change alarms
+over a span of seconds, the commanding system's verifiers, constraints,
+interlocks, significance, parameters to set and alarm suspension. Each
+of those is something XTCE defines as happening over time, which a
+codec, given one packet at a time, can't do.</p>
+<div class="contents local topic" id="contents">
+<p class="topic-title"><a class="reference internal" href="#top">Contents</a></p>
+<ul class="simple">
+<li><a class="reference internal" href="#decisions" id="toc-entry-1">Decisions</a><ul>
+<li><a class="reference internal" href="#batch-1-the-architecture-decided" id="toc-entry-2">Batch 1: the architecture (decided)</a></li>
+<li><a class="reference internal" href="#batch-2-time-generated-code-naming-and-order-decided" id="toc-entry-3">Batch 2: time, generated code, naming and order (decided)</a></li>
+<li><a class="reference internal" href="#batch-3-the-uac-points-24-decided-the-rest-open" id="toc-entry-4">Batch 3: the UAC points (24 decided, the rest open)</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#what-it-is-for" id="toc-entry-5">What it is for</a></li>
+<li><a class="reference internal" href="#terms-in-use" id="toc-entry-6">Terms in use</a></li>
+<li><a class="reference internal" href="#requirements" id="toc-entry-7">Requirements</a><ul>
+<li><a class="reference internal" href="#e-algorithms-and-triggers" id="toc-entry-8">E. Algorithms and triggers</a></li>
+<li><a class="reference internal" href="#f-alarms-over-time" id="toc-entry-9">F. Alarms over time</a></li>
+<li><a class="reference internal" href="#h-values-from-other-packets" id="toc-entry-10">H. Values from other packets</a></li>
+<li><a class="reference internal" href="#a-commanding-verifiers" id="toc-entry-11">A. Commanding: verifiers</a></li>
+<li><a class="reference internal" href="#b-transmission-constraints" id="toc-entry-12">B. Transmission constraints</a></li>
+<li><a class="reference internal" href="#c-significance-and-interlocks" id="toc-entry-13">C. Significance and interlocks</a></li>
+<li><a class="reference internal" href="#d-parameters-to-set-and-alarm-suspension" id="toc-entry-14">D. Parameters to set and alarm suspension</a></li>
+<li><a class="reference internal" href="#not-in-scope-here" id="toc-entry-15">Not in scope here</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#what-exists" id="toc-entry-16">What exists</a></li>
+<li><a class="reference internal" href="#architecture" id="toc-entry-17">Architecture</a><ul>
+<li><a class="reference internal" href="#a-what-drives-the-work" id="toc-entry-18">(a) What drives the work</a></li>
+<li><a class="reference internal" href="#b-which-crate" id="toc-entry-19">(b) Which crate</a></li>
+<li><a class="reference internal" href="#c-sizing-everything-at-load" id="toc-entry-20">(c) Sizing everything at load</a></li>
+<li><a class="reference internal" href="#d-generated-code" id="toc-entry-21">(d) Generated code</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#proposed-shape" id="toc-entry-22">Proposed shape</a><ul>
+<li><a class="reference internal" href="#the-rust-interface" id="toc-entry-23">The Rust interface</a></li>
+<li><a class="reference internal" href="#the-c-interface" id="toc-entry-24">The C interface</a></li>
+<li><a class="reference internal" href="#the-python-interface" id="toc-entry-25">The Python interface</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#code-to-merge-first" id="toc-entry-26">Code to merge first</a></li>
+<li><a class="reference internal" href="#uac-points" id="toc-entry-27">UAC points</a><ul>
+<li><a class="reference internal" href="#issues-already-listed" id="toc-entry-28">Issues already listed</a></li>
+<li><a class="reference internal" href="#new-points" id="toc-entry-29">New points</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#testing" id="toc-entry-30">Testing</a><ul>
+<li><a class="reference internal" href="#the-conformance-suite" id="toc-entry-31">The conformance suite</a></li>
+<li><a class="reference internal" href="#tcs-xtce-s-own-tests" id="toc-entry-32">tcs-xtce's own tests</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#phases" id="toc-entry-33">Phases</a></li>
+</ul>
+</div>
+<div class="section" id="decisions">
+<h1><a class="toc-backref" href="#toc-entry-1">Decisions</a></h1>
+<p>Each decision is laid out in full under <a class="reference internal" href="#architecture">Architecture</a> and the later
+sections; this is the summary. The UAC points (where XTCE is undefined,
+incomplete, ambiguous or contradictory) are listed separately, in
+batches, under <a class="reference internal" href="#uac-points">UAC points</a>.</p>
+<div class="section" id="batch-1-the-architecture-decided">
+<h2><a class="toc-backref" href="#toc-entry-2">Batch 1: the architecture (decided)</a></h2>
+<ol class="arabic simple">
+<li><strong>Engine or evaluators</strong> (<a class="reference internal" href="#a-what-drives-the-work">(a) What drives the work</a>). (1) A sans-I/O
+engine that holds all state over time and is fed packets, commands
+and the time; (2) only more evaluators on the run-time codec's
+data-only API, the application running the state machines; (3) the
+evaluators first, as public functions, and the engine built from
+them. <strong>Decided 2026-12-18: 3</strong>, layered; decision B1 of 2026-12-12
+(the application drives, tcs-xtce evaluates) still holds.</li>
+<li><strong>Where it lives</strong> (<a class="reference internal" href="#b-which-crate">(b) Which crate</a>). (1) A new operational crate,
+<tt class="docutils literal"><span class="pre">tcsxtce-processor</span></tt>, with C/C++ and Python bridges; (2) a module of
+<tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> beside <tt class="docutils literal">dynxtce</tt>, behind the <tt class="docutils literal">behaviour</tt>
+feature. <strong>Decided 2026-12-18: 1</strong>, a new crate
+<tt class="docutils literal"><span class="pre">tcsxtce-processor</span></tt>, once <a class="reference internal" href="#code-to-merge-first">Code to merge first</a> has moved what
+both need out of <tt class="docutils literal">dynxtce</tt>'s private modules. It is part of
+tcs-xtce's run-time support.</li>
+<li><strong>Its bridges</strong> (<a class="reference internal" href="#bridges">Bridges</a>). C: (1) its functions in
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, or (2) a library of its own; either way
+declared in the one header, <tt class="docutils literal">tcsxtce.h</tt>. Python: (1) a module of the
+<tt class="docutils literal">tcsxtce_parse</tt> package, or (2) a package of its own. <strong>Decided
+2026-12-18: C 2</strong>, a library of its own declared in <tt class="docutils literal">tcsxtce.h</tt>;
+<strong>Python 1</strong>, a module of <tt class="docutils literal">tcsxtce_parse</tt>.</li>
+<li><strong>Allocation</strong> (<a class="reference internal" href="#c-sizing-everything-at-load">(c) Sizing everything at load</a>). Everything sized
+when the processor is made, nothing allocated after, with limits the
+program states (commands in flight, history by rate). <strong>Decided
+2026-12-18: yes</strong>, with the limits of <a class="reference internal" href="#limits">Limits</a>.</li>
+<li><strong>How a ``spanOfInterestInSeconds`` history is bounded</strong>
+(<a class="reference internal" href="#limits">Limits</a>): (1) from <tt class="docutils literal">DefaultRateInStream</tt>'s maximum, refusing a
+parameter without one; (2) from a limit the program gives; (3) both,
+the rate first; (4) growing, only under the mission's dynamic
+allocations. <strong>Decided 2026-12-18: 3</strong>, the rate first, then the
+program's limit; 4 as before for programs that asked for dynamic
+allocations.</li>
+</ol>
+</div>
+<div class="section" id="batch-2-time-generated-code-naming-and-order-decided">
+<h2><a class="toc-backref" href="#toc-entry-3">Batch 2: time, generated code, naming and order (decided)</a></h2>
+<ol class="arabic simple" start="6">
+<li><strong>The clock's type</strong> (<a class="reference internal" href="#time">Time</a>): (1) seconds as an <tt class="docutils literal">f64</tt>, as
+<tt class="docutils literal">monitor_alarms</tt> takes today; (2) integer nanoseconds (<tt class="docutils literal">i64</tt>,
+or <tt class="docutils literal">i128</tt>) from an epoch the program names. <strong>Decided 2026-12-18:
+2</strong>, integer nanoseconds, with <tt class="docutils literal">monitor_alarms</tt> given a variant
+taking it; <tt class="docutils literal">i64</tt> or <tt class="docutils literal">i128</tt> is settled in phase 1.</li>
+<li><strong>How events come out</strong> (<a class="reference internal" href="#the-rust-interface">The Rust interface</a>): (1) a callback per
+call, as <tt class="docutils literal">alarms</tt> and <tt class="docutils literal">derived</tt> do today; (2) a fixed-size queue
+drained with <tt class="docutils literal">next_event</tt>, as h11 does. <strong>Decided 2026-12-18: 1</strong>,
+callbacks.</li>
+<li><strong>Generated code</strong> (<a class="reference internal" href="#d-generated-code">(d) Generated code</a>): (1) none: only the
+run-time codec's programs get the processor; (2) programs with
+generated codecs feed it the packet's bytes; (3) generate a processor
+per mission. <strong>Decided 2026-12-18: 2 now</strong>, fed the packet's bytes;
+3 only if a flight program needs it.</li>
+<li><strong>The name</strong> (<a class="reference internal" href="#terms-in-use">Terms in use</a>): <tt class="docutils literal">processor</tt>, as Yamcs names the
+same thing, or another (<tt class="docutils literal">engine</tt>, <tt class="docutils literal">monitor</tt>). <strong>Decided
+2026-12-18: processor.</strong></li>
+<li><strong>The order of the phases</strong> (<a class="reference internal" href="#phases">Phases</a>), and whether the manual's
+&quot;Not planned&quot; items move to &quot;Not implemented&quot;, each naming its
+phase, now. <strong>Decided 2026-12-18:</strong> the phases in the order given;
+the &quot;Not planned&quot; items move to &quot;Not implemented&quot; now, in a change
+of their own, ahead of the first phase (recommended was with the
+first phase's pull request).</li>
+</ol>
+</div>
+<div class="section" id="batch-3-the-uac-points-24-decided-the-rest-open">
+<h2><a class="toc-backref" href="#toc-entry-4">Batch 3: the UAC points (24 decided, the rest open)</a></h2>
+<ol class="arabic simple" start="11">
+<li><strong>The 58 new UAC points</strong> of <a class="reference internal" href="#uac-points">UAC points</a>, in nine batches, each
+with readings, sources and a recommendation. Batch U-1 (U1-U6) was
+decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
+same day with the review session's batches 4 and 5; U7, U9, U13
+and U52-U58 on 2026-12-19, superseding parts of U1, U2, U4 and U5;
+the rest are open.</li>
+<li><strong>Listed issues that now need a reading.</strong> Five issues the manual
+settles today by reporting data without acting on it (contradictory
+64, 65 and 68: &quot;no reading needed&quot;; 63 and 67: reported as given,
+their meaning the application's) need a reading that acts once
+tcs-xtce does; <a class="reference internal" href="#issues-already-listed">Issues already listed</a> names each.</li>
+</ol>
+</div>
+</div>
+<div class="section" id="what-it-is-for">
+<h1><a class="toc-backref" href="#toc-entry-5">What it is for</a></h1>
+<p>tcs-xtce decodes and encodes packets. An XTCE document says more than
+how packets are laid out: it says what is done with values over time.
+An algorithm runs when a parameter is updated or a timer fires; a
+command is checked against the telemetry that follows it, stage by
+stage, each in a window of time; a command may be held until a
+condition clears, or until an earlier command reaches a stage; a
+parameter may be set, or its alarms suspended, once a command reaches a
+stage. A program given XTCE -- a ground system, a test tool such as
+expectb, the conformance suite's adapter -- today has to build all of
+that itself, from the data the run-time codec reports (decision B1 of
+2026-12-12: the application drives, tcs-xtce evaluates).</p>
+<p>That has two costs. Every such program writes the same machinery again,
+and the machinery is where XTCE's UAC points bite: a program that reads
+one of them its own way departs from tcs-xtce's <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+readings without saying so. And the conformance suite can't test
+tcs-xtce's behaviour over time at all: an adapter that holds the
+meaning of XTCE tests the adapter (see <a class="reference internal" href="#testing">Testing</a>).</p>
+</div>
+<div class="section" id="terms-in-use">
+<h1><a class="toc-backref" href="#toc-entry-6">Terms in use</a></h1>
+<p>What the fields this touches already call these things, before names
+are chosen:</p>
+<dl class="docutils">
+<dt>Processor</dt>
+<dd>Yamcs calls the part that does this a <em>processor</em>: it takes packets
+in, keeps parameter values, runs algorithms, checks alarms and
+verifies commands. The word is the plain one for the job, but a
+reader from computing may hear a CPU; the document says &quot;the
+processor&quot; only for this component.</dd>
+<dt>Sans-I/O</dt>
+<dd>A protocol implementation that does no input or output of its own:
+the program hands it the bytes that arrived and the current time, and
+asks it what to send and when it next needs to be called. h11 (HTTP
+in Python) and quinn-proto (QUIC in Rust) are the best-known; the
+term comes from the Python community's &quot;sans-I/O&quot; protocol
+libraries.</dd>
+<dt>Virtual clock</dt>
+<dd>In discrete-event simulation, a clock that jumps from one event's
+time to the next instead of following the wall clock: the tests and
+the conformance suite's timelines run on one.</dd>
+<dt>Command verification</dt>
+<dd>Yamcs's term for checking a command's stages against telemetry; ESA's
+PUS calls the reports a spacecraft sends about a command's stages
+<em>request verification</em> (service 1). XTCE's verifier stages
+(<tt class="docutils literal">TransferredToRange</tt> to <tt class="docutils literal">Complete</tt> and <tt class="docutils literal">Failed</tt>) are the
+ground's checks, not those reports, though a verifier may read
+them.</dd>
+<dt>Release</dt>
+<dd>XTCE's word, in <tt class="docutils literal"><span class="pre">timeWindowIsRelativeTo=&quot;commandRelease&quot;</span></tt> and
+<tt class="docutils literal"><span class="pre">verifierToTriggerOn=&quot;release&quot;</span></tt>, for the moment a command leaves
+the ground system; see <a class="reference internal" href="#u22">U22</a>.</dd>
+<dt>Topological order</dt>
+<dd>The order of a directed acyclic graph's nodes in which each comes
+after everything it depends on; Kahn's algorithm finds it and finds
+a loop when there is one. The order in which algorithms that feed
+each other run.</dd>
+</dl>
+</div>
+<div class="section" id="requirements">
+<h1><a class="toc-backref" href="#toc-entry-7">Requirements</a></h1>
+<p>The behaviours, by the groups of the conformance suite's plan for
+dynamic behaviour (A to H; &quot;Rn&quot; numbers them here). &quot;XTCE 1.3&quot; is the
+specification (OMG formal/18-10-04), &quot;the schema&quot; its <tt class="docutils literal"><span class="pre">xtce-1.3.xsd</span></tt>
+by line, and &quot;the Green Book&quot; CCSDS 660.1-G-2, the XTCE Element
+Description, by section. The gap numbers are the review session's list
+of what tcs-xtce lacks (<a class="reference internal" href="#what-exists">What exists</a>).</p>
+<div class="section" id="e-algorithms-and-triggers">
+<h2><a class="toc-backref" href="#toc-entry-8">E. Algorithms and triggers</a></h2>
+<dl class="docutils">
+<dt>R1. Run each algorithm of every <tt class="docutils literal">AlgorithmSet</tt> when one of its</dt>
+<dd>triggers fires, across packets: an <tt class="docutils literal">OnParameterUpdateTrigger</tt>
+when its parameter is updated, an <tt class="docutils literal">OnContainerUpdateTrigger</tt>
+when its container is received, an <tt class="docutils literal">OnPeriodicRateTrigger</tt> every
+<tt class="docutils literal">fireRateInSeconds</tt> (XTCE 1.3 6.1.2.6.5; schema lines 2677-2715,
+2758-2787). Gaps 10, 11.</dd>
+<dt>R2. Take inputs from the latest values of parameters wherever they came</dt>
+<dd>from, and from earlier instances (schema <tt class="docutils literal">InputParameterInstanceRef</tt>;
+Green Book 4.3.7). Gap 10.</dd>
+<dt>R3. Write outputs as parameter updates: into the values, checked for</dt>
+<dd>alarms, and able to trigger other algorithms. Gap 10.</dd>
+<dt>R4. Keep each trigger set within its <tt class="docutils literal">triggerRate</tt> (schema line 2783).</dt>
+<dd>Gap 11.</dd>
+<dt>R5. Act on <tt class="docutils literal">priority</tt> and <tt class="docutils literal">triggerContainer</tt> (schema lines</dt>
+<dd>2624-2633) and <tt class="docutils literal">thread</tt> (line 2611), as <a class="reference internal" href="#u2">U2</a>, <a class="reference internal" href="#u3">U3</a> and <a class="reference internal" href="#u12">U12</a>
+read them.</dd>
+<dt>R6. <tt class="docutils literal">ThisParameterOperand</tt>: the output's own earlier value, across</dt>
+<dd>packets (<a class="reference internal" href="#u6">U6</a>).</dd>
+</dl>
+</div>
+<div class="section" id="f-alarms-over-time">
+<h2><a class="toc-backref" href="#toc-entry-9">F. Alarms over time</a></h2>
+<dl class="docutils">
+<dt>R7. <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal">spanOfInterestInSeconds</tt> (schema</dt>
+<dd>lines 5918-5927; Green Book 4.3.2.3.7.3): the change over a span of
+time, not of samples.</dd>
+<dt>R8. Context alarms, context calibrators and <tt class="docutils literal">ValidityCondition</tt>s</dt>
+<dd>whose context is a value from another packet (Green Book 4.3.2.3.4,
+4.3.3.10; manual's Alarms and Validity conditions). Gap 12.</dd>
+<dt>R9. The alarm state of a parameter carried across packets, as</dt>
+<dd><tt class="docutils literal">Monitor</tt> does today, now including values computed by algorithms
+and set by commands.</dd>
+</dl>
+</div>
+<div class="section" id="h-values-from-other-packets">
+<h2><a class="toc-backref" href="#toc-entry-10">H. Values from other packets</a></h2>
+<dl class="docutils">
+<dt>R10. Keep each parameter's latest value, with its time, from whatever</dt>
+<dd>packet, algorithm or command gave it.</dd>
+<dt>R11. Keep as many earlier values as the mission's negative</dt>
+<dd><tt class="docutils literal">instance</tt>s, change spans and <tt class="docutils literal">ParameterValueChange</tt>s need
+(contradictory 28, undefined 90).</dd>
+<dt>R12. A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> outputs, which XTCE</dt>
+<dd>says may set decoding quality parameters: write them as updates
+(<a class="reference internal" href="#u41">U41</a>).</dd>
+<dt>R13. A <tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">NextContainer</tt> (contradictory 18): hold</dt>
+<dd>the commands that follow to the container named (<a class="reference internal" href="#u40">U40</a>).</dd>
+</dl>
+</div>
+<div class="section" id="a-commanding-verifiers">
+<h2><a class="toc-backref" href="#toc-entry-11">A. Commanding: verifiers</a></h2>
+<dl class="docutils">
+<dt>R14. Track each command sent through its stages: release, then</dt>
+<dd><tt class="docutils literal">TransferredToRange</tt>, <tt class="docutils literal">SentFromRange</tt>, <tt class="docutils literal">Received</tt>,
+<tt class="docutils literal">Accepted</tt>, <tt class="docutils literal">Queued</tt>, <tt class="docutils literal">Execution</tt> and <tt class="docutils literal">Complete</tt>, with
+<tt class="docutils literal">Failed</tt> watched alongside (XTCE 1.3 6.1.3.2.8; schema
+<tt class="docutils literal">VerifierSetType</tt> lines 2420-2465; Green Book 4.4.5.3.6). Gap 3.</dd>
+<dt>R15. Evaluate each verifier's condition -- a <tt class="docutils literal">Comparison</tt>,</dt>
+<dd><tt class="docutils literal">ComparisonList</tt>, <tt class="docutils literal">BooleanExpression</tt>, <tt class="docutils literal">ContainerRef</tt>,
+<tt class="docutils literal">ParameterValueChange</tt> or <tt class="docutils literal">CustomAlgorithm</tt> -- against the
+values, within its <tt class="docutils literal">CheckWindow</tt> (schema lines 1890-1960,
+2146-2153; Green Book 4.4.5.3.6.3-4.4.5.3.6.9). Gaps 1, 4, 5.</dd>
+<dt>R16. Every <tt class="docutils literal">Complete</tt> verifier must pass for the command to complete</dt>
+<dd>(schema annotation of <tt class="docutils literal">CompleteVerifier</tt>, line 2455).</dd>
+<dt>R17. Report each stage's result: passed, timed out, failed, cancelled,</dt>
+<dd>with <tt class="docutils literal">PercentComplete</tt> and <tt class="docutils literal">ReturnParmRef</tt> values.</dd>
+<dt>R18. Honour <tt class="docutils literal">ArgumentRestrictionList</tt>: a verifier applies only to a</dt>
+<dd>command sent with those argument values (schema line 1943;
+<a class="reference internal" href="#u43">U43</a>).</dd>
+</dl>
+</div>
+<div class="section" id="b-transmission-constraints">
+<h2><a class="toc-backref" href="#toc-entry-12">B. Transmission constraints</a></h2>
+<dl class="docutils">
+<dt>R19. Hold a command while a <tt class="docutils literal">TransmissionConstraint</tt> says so, fail it</dt>
+<dd>when its <tt class="docutils literal">timeOut</tt> passes (XTCE 1.3 6.1.3.2.4; schema lines
+2365-2400; Green Book 4.4.5.3.2), as contradictory 64 and 65 are
+read. Gap 6.</dd>
+<dt>R20. Constraints in order, each base's after the command's own</dt>
+<dd>(undefined 57), each only for the argument values its
+<tt class="docutils literal">ArgumentRestrictionList</tt> names.</dd>
+</dl>
+</div>
+<div class="section" id="c-significance-and-interlocks">
+<h2><a class="toc-backref" href="#toc-entry-13">C. Significance and interlocks</a></h2>
+<dl class="docutils">
+<dt>R21. Report a command's significance at send time, the matching</dt>
+<dd><tt class="docutils literal">ContextSignificance</tt>'s first (schema lines 2116-2200; Green Book
+4.4.5.3.3-4.4.5.3.4), and hold it until the program confirms it
+where the level calls for it (contradictory 63). Gap 7.</dd>
+<dt>R22. <tt class="docutils literal">Interlock</tt>: block later commands to its SpaceSystem</dt>
+<dd>(<tt class="docutils literal">scopeToSpaceSystem</tt>, undefined 58) until the command reaches
+<tt class="docutils literal">verificationToWaitFor</tt>, or the percentage given (XTCE 1.3
+6.1.3.2.7; Green Book 4.4.5.3.5; contradictory 67; <a class="reference internal" href="#u44">U44</a>). Gap 7.</dd>
+<dt>R23. <tt class="docutils literal">suspendable</tt> constraints and interlocks: the program may</dt>
+<dd>suspend them, and tcs-xtce refuses to for one that isn't.</dd>
+</dl>
+</div>
+<div class="section" id="d-parameters-to-set-and-alarm-suspension">
+<h2><a class="toc-backref" href="#toc-entry-14">D. Parameters to set and alarm suspension</a></h2>
+<dl class="docutils">
+<dt>R24. <tt class="docutils literal">ParameterToSet</tt>: once a command reaches <tt class="docutils literal">setOnVerification</tt>,</dt>
+<dd>set the parameter to <tt class="docutils literal">NewValue</tt> or to its <tt class="docutils literal">Derivation</tt>'s result
+(XTCE 1.3 6.1.3.2.9; Green Book 4.4.5.3.7; contradictory 75,
+undefined 56; <a class="reference internal" href="#u42">U42</a>). Gap 8. A <tt class="docutils literal">NewValue</tt> is checked against the
+parameter's type at setup by the check the commanding model already
+makes (<tt class="docutils literal">compile/commanding.rs</tt>, <tt class="docutils literal">check_value</tt>); a
+<tt class="docutils literal">Derivation</tt> is run by the <tt class="docutils literal">MathOperation</tt> evaluator the
+algorithms use, its <tt class="docutils literal">ParameterInstanceRefOperand</tt> with an
+<tt class="docutils literal">instance</tt> of -1 reading the history of R11 (gap 4), its
+<tt class="docutils literal">ThisParameterOperand</tt> and <tt class="docutils literal">ArgumentInstanceRefOperand</tt> as
+<a class="reference internal" href="#u50">U50</a> and <a class="reference internal" href="#u51">U51</a> read them. When to set waits on the verification
+machine of R14 (<a class="reference internal" href="#u38">U38</a> for a stage never reached); the order of
+and between a base command's settings is contradictory 75's.</dd>
+<dt>R25. <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>: once a command reaches</dt>
+<dd><tt class="docutils literal">verifierToTriggerOn</tt>, suspend the parameter's alarms for
+<tt class="docutils literal">suspenseTime</tt> (XTCE 1.3 6.1.3.2.6; schema lines 2284-2296; Green
+Book 4.4.5.3.8). Gap 9.</dd>
+</dl>
+</div>
+<div class="section" id="not-in-scope-here">
+<h2><a class="toc-backref" href="#toc-entry-15">Not in scope here</a></h2>
+<p>Stream synchronization and lock (group G but for R12) is being built on
+the <tt class="docutils literal"><span class="pre">dyn-streams</span></tt> branch (gap 13), durations as values rather than
+<tt class="docutils literal">xs:duration</tt> text on <tt class="docutils literal"><span class="pre">dyn-durations</span></tt> (gap 2), and the positive
+<tt class="docutils literal">instance</tt> was that agent's analysis (gap 15; now <a class="reference internal" href="#u46">U46</a>). This uses their
+results and doesn't repeat them. A <tt class="docutils literal">CustomAlgorithm</tt> verifier, a
+<tt class="docutils literal">CheckWindowAlgorithms</tt> and a <tt class="docutils literal">CustomAlarm</tt> run the program's own
+functions, as custom algorithms do today.</p>
+</div>
+</div>
+<div class="section" id="what-exists">
+<h1><a class="toc-backref" href="#toc-entry-16">What exists</a></h1>
+<p>The run-time codec (<tt class="docutils literal"><span class="pre">tcsxtce_parse::dynxtce</span></tt>) already reports all of
+this as data, and evaluates what one packet can. The review session's
+gap list (evidence at 281532dd; re-checked against 30a8c805 where
+cited):</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="5%" />
+<col width="55%" />
+<col width="40%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">#</th>
+<th class="head">Gap</th>
+<th class="head">Where today</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>1</td>
+<td>No public evaluation of a verifier's, constraint's or
+significance's condition against stored values.</td>
+<td><tt class="docutils literal">model.rs</tt> 4130-4175; <tt class="docutils literal">dynxtce/mod.rs</tt> 3768-3940</td>
+</tr>
+<tr><td>2</td>
+<td>Windows, <tt class="docutils literal">timeOut</tt> and <tt class="docutils literal">suspenseTime</tt> are <tt class="docutils literal">xs:duration</tt>
+text.</td>
+<td>being built: <tt class="docutils literal"><span class="pre">dyn-durations</span></tt></td>
+</tr>
+<tr><td>3</td>
+<td>No verification state machine.</td>
+<td>--</td>
+</tr>
+<tr><td>4</td>
+<td><tt class="docutils literal">ParameterValueChange</tt> has no baseline: <tt class="docutils literal">Store</tt> keeps one
+value per slot.</td>
+<td><tt class="docutils literal">api.rs</tt> 1323, 2476-2508</td>
+</tr>
+<tr><td>5</td>
+<td>A verifier's <tt class="docutils literal">ContainerRef</tt> unresolved.</td>
+<td>contradictory 68; <tt class="docutils literal">model.rs</tt> 4146</td>
+</tr>
+<tr><td>6</td>
+<td>No constraint hold, send or time-out.</td>
+<td>manual, Sending a command</td>
+</tr>
+<tr><td>7</td>
+<td>No interlock tracker; no context significance at send.</td>
+<td>--</td>
+</tr>
+<tr><td>8</td>
+<td><tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt> never evaluated.</td>
+<td><tt class="docutils literal">model.rs</tt> 4313-4347; <tt class="docutils literal"><span class="pre">Store::set</span></tt> <tt class="docutils literal">api.rs</tt> 2321</td>
+</tr>
+<tr><td>9</td>
+<td>No alarm suspension in <tt class="docutils literal">Monitor</tt>.</td>
+<td><tt class="docutils literal">alarms.rs</tt> 171</td>
+</tr>
+<tr><td>10</td>
+<td>Algorithms bound per packet only; outputs to a callback, not
+stored; <tt class="docutils literal">ThisParameterOperand</tt> refused.</td>
+<td><tt class="docutils literal">compile/mission.rs</tt> 2670-2778, 2966; <tt class="docutils literal">api.rs</tt> 3348</td>
+</tr>
+<tr><td>11</td>
+<td><tt class="docutils literal">OnPeriodicRateTrigger</tt> skipped, <tt class="docutils literal">triggerRate</tt> not acted on.</td>
+<td><tt class="docutils literal">compile/mission.rs</tt> 2645, 2728</td>
+</tr>
+<tr><td>12</td>
+<td>Context alarms and validity from another packet unsupported.</td>
+<td><tt class="docutils literal">compile/alarms.rs</tt> 578</td>
+</tr>
+<tr><td>13</td>
+<td>Stream lock state not exposed.</td>
+<td>being built: <tt class="docutils literal"><span class="pre">dyn-streams</span></tt></td>
+</tr>
+<tr><td>14</td>
+<td>Generated code has no commanding run-time.</td>
+<td>see <a class="reference internal" href="#d-generated-code">(d) Generated code</a></td>
+</tr>
+<tr><td>15</td>
+<td>Positive <tt class="docutils literal">instance</tt> refused.</td>
+<td>analyzed by the <tt class="docutils literal"><span class="pre">dyn-streams</span></tt> agent; <a class="reference internal" href="#u46">U46</a></td>
+</tr>
+</tbody>
+</table>
+<p>What the processor builds on: <tt class="docutils literal">Store</tt> already has a slot for every
+parameter, including those in no packet (<tt class="docutils literal">dynxtce/mod.rs</tt>
+1951-1998); <tt class="docutils literal">Monitor</tt> keeps alarm state across packets, made at setup
+and sized then (<tt class="docutils literal">alarms.rs</tt> 169-225), and <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt>
+takes the packet's time in seconds (<tt class="docutils literal">api.rs</tt> 3309); <tt class="docutils literal"><span class="pre">alarms::outputs</span></tt>
+runs an algorithm through <tt class="docutils literal"><span class="pre">interp::math</span></tt> and <tt class="docutils literal"><span class="pre">interp::with_inputs</span></tt>
+over any <tt class="docutils literal">Look</tt> (<tt class="docutils literal">alarms.rs</tt> 810-866). Those are the parts to reuse.</p>
+</div>
+<div class="section" id="architecture">
+<h1><a class="toc-backref" href="#toc-entry-17">Architecture</a></h1>
+<div class="section" id="a-what-drives-the-work">
+<h2><a class="toc-backref" href="#toc-entry-18">(a) What drives the work</a></h2>
+<p><strong>1. A sans-I/O engine.</strong> The processor holds every value, history,
+timer and command's state. The program feeds it what happens, each with
+the time it happened: a packet unpacked, a command issued, a command
+released, a value set by an operator, or only the time passing. It
+reports what follows -- outputs derived, alarm levels, stages passed or
+timed out, a command to hold, send or confirm, a value set, an alarm
+suspended -- and says when it next needs to be called
+(<tt class="docutils literal">next_deadline</tt>). It has no thread, socket or clock of its own: a
+live program passes the wall-clock time, a program reprocessing archived
+data passes each packet's time, and a test passes a virtual clock.</p>
+<ul class="simple">
+<li>For: everything XTCE means is in tcs-xtce, once, under its
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> readings; every program gets the same answers; a
+test is deterministic, the same inputs always giving the same events;
+the conformance suite's adapter only feeds and reports (<a class="reference internal" href="#testing">Testing</a>).</li>
+<li>For: the program still drives -- when to feed, on which thread, from
+which clock -- so decision B1's line, &quot;the application drives,
+tcs-xtce evaluates&quot;, still holds: the evaluation now includes state
+over time.</li>
+<li>Against: tcs-xtce takes on state B1 left to programs, and a larger API
+to keep stable; the processor owns the values, so a program that
+keeps its own <tt class="docutils literal">Store</tt> has two.</li>
+</ul>
+<p><strong>2. More evaluators on the data-only API.</strong> Keep B1 as it stands, and
+add what a program needs to build the machinery itself: a condition
+evaluated against a <tt class="docutils literal">Store</tt>, a <tt class="docutils literal">Monitor</tt> that can suspend, history
+in the <tt class="docutils literal">Store</tt>, algorithms run over a <tt class="docutils literal">Store</tt>, window arithmetic.
+The program runs the stages, the timers and the rate limits.</p>
+<ul class="simple">
+<li>For: the smallest change; the program keeps full control.</li>
+<li>Against: every program writes the verification state machine, trigger
+timing and rate limiting again: the duplication the user's rules
+forbid, and the place UAC points are read differently; the suite tests
+each adapter's machinery, not tcs-xtce's; &quot;every Complete verifier
+must pass&quot; and the like would be each program's to get right.</li>
+</ul>
+<p><strong>3. Both, layered.</strong> The evaluators of 2 come first, as public
+functions, each tested alone; the engine of 1 is built from them, and a
+program may use either.</p>
+<ul class="simple">
+<li>For: the engine's parts are testable on their own; a program with
+needs of its own (a ground system with its own scheduler) can take the
+parts; nothing is written twice.</li>
+<li>Against: two public surfaces to keep stable.</li>
+</ul>
+<p>Recommended: 3. Decided 2026-12-18: 3.</p>
+</div>
+<div class="section" id="b-which-crate">
+<h2><a class="toc-backref" href="#toc-entry-19">(b) Which crate</a></h2>
+<p><strong>1. A new operational crate, tcsxtce-processor.</strong> Its name follows the
+TCS naming pattern (a letter after <tt class="docutils literal">tcs</tt>: operational code). It
+depends on <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> for the mission, the <tt class="docutils literal">Store</tt> and the
+interpreter.</p>
+<ul class="simple">
+<li>For: a program that only lays out packets (the structure-only build)
+never carries it; the boundary is clear; it is versioned on its own.</li>
+<li>Against: it needs what <tt class="docutils literal">dynxtce</tt> keeps private today -- <tt class="docutils literal">Look</tt>,
+<tt class="docutils literal"><span class="pre">interp::math</span></tt>, <tt class="docutils literal"><span class="pre">interp::with_inputs</span></tt>, the alarm state -- made
+public (an API to keep) or moved to a crate both use (<tt class="docutils literal">tcsxtce</tt>,
+the packet runtime, already holds the alarm state, see <a class="reference internal" href="#code-to-merge-first">Code to merge
+first</a>); one more crate on crates.io and one more set of bridges.</li>
+</ul>
+<p><strong>2. A module of tcsxtce-parse</strong>, <tt class="docutils literal"><span class="pre">tcsxtce_parse::processor</span></tt>, beside
+<tt class="docutils literal">dynxtce</tt>, compiled only with the <tt class="docutils literal">behaviour</tt> feature.</p>
+<ul class="simple">
+<li>For: direct access to the interpreter; nothing new to publish.</li>
+<li>Against: <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> grows further; its name says &quot;parse&quot;, which
+misleads for a processor.</li>
+</ul>
+<p>Recommended: 1, after <a class="reference internal" href="#code-to-merge-first">Code to merge first</a>; the private parts it needs
+are few, and making them public in <tt class="docutils literal">tcsxtce</tt> (the packet runtime) lets
+generated code use them too (<a class="reference internal" href="#d-generated-code">(d) Generated code</a>). Decided
+2026-12-18: 1.</p>
+<p>Either way, the processor is behaviour in the sense of <a class="reference external" href="tcs-xtce.html#structure-and-behaviour-allow-behaviour">the manual's
+--allow-behaviour</a>:
+under option 2 it exists only with the <tt class="docutils literal">behaviour</tt> feature; under
+option 1 the crate requires it of <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>.</p>
+<div class="section" id="bridges">
+<h3>Bridges</h3>
+<p>C and C++ share one C library, as the rules require, declared in the
+one header <tt class="docutils literal">tcsxtce.h</tt> (C declarations under <tt class="docutils literal">extern &quot;C&quot;</tt>, the C++
+wrappers in a <tt class="docutils literal">__cplusplus</tt> section):</p>
+<ol class="arabic simple">
+<li>its functions in <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, from
+<tt class="docutils literal"><span class="pre">tcsxtce-parse-c</span></tt>; or</li>
+<li>a library of its own, <tt class="docutils literal"><span class="pre">libtcsxtce-processor</span></tt>, from a crate
+<tt class="docutils literal"><span class="pre">tcsxtce-processor-c</span></tt>, still declared in <tt class="docutils literal">tcsxtce.h</tt>.</li>
+</ol>
+<p>Option 2 matches option (b)1: a program without the processor doesn't
+link it. Python gets a bridge, not a reimplementation: (1) a module
+<tt class="docutils literal">tcsxtce_parse.processor</tt>, from <tt class="docutils literal"><span class="pre">tcsxtce-parse-python</span></tt>'s extension,
+or (2) a package of its own. Recommended: C 2, Python 1 (one package,
+one extension, as now). Decided 2026-12-18: C 2, Python 1.</p>
+</div>
+</div>
+<div class="section" id="c-sizing-everything-at-load">
+<h2><a class="toc-backref" href="#toc-entry-20">(c) Sizing everything at load</a></h2>
+<p>The user's rule: once the software runs, nothing allocates without a
+designation made at setup. The processor is made from a mission and a
+set of limits, and allocates everything then:</p>
+<ul class="simple">
+<li><strong>A slot per parameter</strong>, the <tt class="docutils literal">Store</tt>'s, with its time and its
+source (packet, algorithm, command, operator).</li>
+<li><strong>A history per parameter that needs one</strong>, a ring of the depth the
+mission needs: the largest of its most negative <tt class="docutils literal">instance</tt> anywhere
+it is read, its <tt class="docutils literal">spanOfInterestInSamples</tt>, one for a
+<tt class="docutils literal">ParameterValueChange</tt> baseline, one for <tt class="docutils literal">ThisParameterOperand</tt>.
+For <tt class="docutils literal">spanOfInterestInSeconds</tt> the depth is the samples that arrive
+in that span, which the mission doesn't say; see <a class="reference internal" href="#limits">Limits</a>.</li>
+<li><strong>An alarm state per monitored value</strong>, as <tt class="docutils literal">Monitor</tt> keeps now, with
+a suspension deadline.</li>
+<li><strong>A timer per periodic trigger</strong>, and a rate window per
+<tt class="docutils literal">TriggerSet</tt> with a <tt class="docutils literal">triggerRate</tt>.</li>
+<li><strong>A command record per command in flight</strong>, each with a timer per
+verifier window, per constraint wait and per suspension: as many
+records as <tt class="docutils literal"><span class="pre">Limits::commands_in_flight</span></tt>. A command issued when all
+are in use is refused with <tt class="docutils literal">Busy</tt>, naming the limit, rather than
+allocating.</li>
+<li><strong>A work list per step</strong>, as long as the algorithms: an algorithm
+runs at most once per trigger in a step under every reading of <a class="reference internal" href="#u5">U5</a>
+but one, and that one is bounded by the dependency graph's depth.</li>
+</ul>
+<p>The cost is memory held whether used or not. As an estimate only: a
+mission of 10,000 parameters whose values keep four earlier samples
+holds 50,000 samples of a value and a time, a few tens of bytes each,
+about 2 MB; 64 commands in flight with 9 verifiers each hold about 600
+timers. A mission whose <tt class="docutils literal">instance</tt> reaches far back pays for it on
+every element of an array it applies to.</p>
+<div class="section" id="limits">
+<h3>Limits</h3>
+<p>What the mission can't say, the program states when it makes the
+processor (<tt class="docutils literal">Limits</tt>), each refusal naming the limit:</p>
+<ul class="simple">
+<li><tt class="docutils literal">commands_in_flight</tt>: required; no default.</li>
+<li><tt class="docutils literal">seconds_history</tt>: for each parameter with a
+<tt class="docutils literal">spanOfInterestInSeconds</tt>, how many samples to keep. Options for how
+it is found (decision 5): (1) from <tt class="docutils literal">DefaultRateInStream</tt> or
+<tt class="docutils literal">RateInStream</tt>'s <tt class="docutils literal">maximumValue</tt> times the span (Green Book
+4.3.4.5-4.3.4.6), refusing a parameter whose containers give no
+maximum; (2) only from the program's limit; (3) the rate where given,
+else the limit, else refused; (4) growing as needed, only for a
+mission read with dynamic allocations, as the run-time codec's other
+storage does. A sample that would overflow a fixed history is
+refused (<tt class="docutils literal">HistoryFull</tt>), never dropped silently.</li>
+</ul>
+</div>
+<div class="section" id="time">
+<h3>Time</h3>
+<p>The processor never reads a clock: every call carries the time. Today
+<tt class="docutils literal">monitor_alarms</tt> takes seconds as an <tt class="docutils literal">f64</tt> (<tt class="docutils literal">api.rs</tt> 3309).
+Decision 6: (1) keep <tt class="docutils literal">f64</tt> seconds, simple and already bridged, whose
+precision near a large epoch is microseconds; (2) integer nanoseconds,
+<tt class="docutils literal">i64</tt> (about 292 years) or <tt class="docutils literal">i128</tt>, from an epoch the program names
+-- exact, so a deadline and an input at the same instant compare equal,
+which the suite's timelines need (its plan uses integer nanoseconds
+from a fixed TAI epoch). Recommended: 2, as a <tt class="docutils literal">Time</tt> type, with a
+variant of <tt class="docutils literal">monitor_alarms</tt> taking it. Durations are
+<tt class="docutils literal"><span class="pre">model::Duration</span></tt> values, which PR #249 (<tt class="docutils literal"><span class="pre">dyn-durations</span></tt>) added in
+place of <tt class="docutils literal">xs:duration</tt> text; its calendar units, signs and empty
+windows are <a class="reference internal" href="#u47">U47</a>-<a class="reference internal" href="#u49">U49</a>. Decided 2026-12-18: 2, integer
+nanoseconds.</p>
+</div>
+</div>
+<div class="section" id="d-generated-code">
+<h2><a class="toc-backref" href="#toc-entry-21">(d) Generated code</a></h2>
+<p>Generated codecs have no commanding run-time and no algorithms across
+packets (gap 14); the conformance suite would mark groups A to D not
+implemented for <tt class="docutils literal"><span class="pre">tcs-xtce-rust</span></tt>, <tt class="docutils literal"><span class="pre">-c</span></tt> and <tt class="docutils literal"><span class="pre">-python</span></tt>. Options:</p>
+<ol class="arabic simple">
+<li><strong>None.</strong> The processor works only with a mission read by the
+run-time codec. A program with generated codecs that wants it reads
+the XTCE too.</li>
+<li><strong>Fed by bytes.</strong> A program with generated codecs also makes a
+processor from the same XTCE (checked by digest) and passes it each
+packet's bytes, or each command's; the processor unpacks them with
+the run-time codec. The generated codec stays the program's typed
+view.</li>
+<li><strong>Generated.</strong> The parser emits a processor per mission, in Rust,
+C/C++ and Python, typed and with no XML read at run time: the only
+way aboard, since XTCE stays on the ground (the <tt class="docutils literal">.xtce</tt> never goes
+aboard).</li>
+</ol>
+<p>1 costs nothing; 2 costs a decode twice and a small adapter; 3 is the
+largest by far, a second implementation of every behaviour here to keep
+in step, which the user's duplication rule weighs against unless it is
+generated from the same Rust (as the parsing bridges are). Recommended:
+2 now; 3 only when a flight program needs it. Decided 2026-12-18: 2
+now, 3 only if a flight program needs it.</p>
+</div>
+</div>
+<div class="section" id="proposed-shape">
+<h1><a class="toc-backref" href="#toc-entry-22">Proposed shape</a></h1>
+<p>Given the recommendations (engine and evaluators, a crate of its own),
+the parts, each a module, each with its own tests:</p>
+<dl class="docutils">
+<dt>Values</dt>
+<dd>The <tt class="docutils literal">Store</tt> with time, source and history per slot; <tt class="docutils literal">Look</tt> over
+it with the packet being processed on top, so that a value in the
+packet is read before the stored one (<a class="reference internal" href="#u15">U15</a>).</dd>
+<dt>Conditions</dt>
+<dd>A <tt class="docutils literal">Comparison</tt>, <tt class="docutils literal">ComparisonList</tt>, <tt class="docutils literal">BooleanExpression</tt> or
+<tt class="docutils literal">CustomAlgorithm</tt> condition evaluated against the values: the
+evaluator gap 1 asks for, public, shared by verifiers, constraints,
+significance contexts and (already) criteria.</dd>
+<dt>Algorithms</dt>
+<dd>Every algorithm of the mission, inputs bound to slots, ordered at
+setup by their dependencies (topological order, a loop refused as a
+fatal error naming the link; two paths to one algorithm are not a
+loop); triggers by parameter, container and timer; rate windows.</dd>
+<dt>Alarms</dt>
+<dd>The merged alarm state (<a class="reference internal" href="#code-to-merge-first">Code to merge first</a>) with suspension;
+contexts read from the values.</dd>
+<dt>Commands</dt>
+<dd>For each command in flight: the gate (significance, constraints,
+interlocks, <tt class="docutils literal">NextContainer</tt>) and then the stages, each verifier's
+window and condition; parameters to set and suspensions fired by
+stages.</dd>
+<dt>Timers</dt>
+<dd>One table of deadlines, sized at setup, kept as a binary heap; the
+earliest is <tt class="docutils literal">next_deadline</tt>.</dd>
+</dl>
+<p>A step: the program calls <tt class="docutils literal">packet(t, <span class="pre">...)</span></tt> with a packet unpacked into
+a <tt class="docutils literal">Scratch</tt>. The processor first fires every timer due at or before
+<tt class="docutils literal">t</tt> (each at its own time, in time order), then commits the packet's
+values, then runs the triggered algorithms in order, writing their
+outputs, then checks alarms, then advances each command whose verifier
+reads anything updated, then reports. <tt class="docutils literal">advance(t)</tt> does the first part
+alone. A timer due exactly at <tt class="docutils literal">t</tt> fires before the input at <tt class="docutils literal">t</tt>,
+as the suite's plan has the adapter do; <a class="reference internal" href="#u28">U28</a> says what that means for
+a window's bounds.</p>
+<div class="section" id="the-rust-interface">
+<h2><a class="toc-backref" href="#toc-entry-23">The Rust interface</a></h2>
+<p>A sketch, not final; names follow <tt class="docutils literal">dynxtce</tt>'s:</p>
+<pre class="literal-block">
+/// Time from the program's epoch (decision 6).
+pub struct Time(i64);
+
+/// What the mission can't say (see Limits).
+pub struct Limits { pub commands_in_flight: u32,
+                    pub seconds_history: HistoryRule, ... }
+
+impl Processor {
+    pub fn new(mission: &amp;Mission, limits: &amp;Limits)
+        -&gt; Result&lt;Processor, SetupError&gt;;
+
+    // Inputs, each with its time; each reports through `f`
+    pub fn packet(&amp;mut self, t: Time, s: &amp;Scratch,
+        f: &amp;mut dyn FnMut(&amp;Event)) -&gt; Result&lt;(), StepError&gt;;
+    pub fn set(&amp;mut self, t: Time, slot: SlotId, v: Datum,
+        f: &amp;mut dyn FnMut(&amp;Event)) -&gt; Result&lt;(), StepError&gt;;
+    pub fn issue(&amp;mut self, t: Time, cmd: NodeId, args: &amp;Store,
+        f: &amp;mut dyn FnMut(&amp;Event)) -&gt; Result&lt;CommandId, StepError&gt;;
+    pub fn confirm(&amp;mut self, t: Time, c: CommandId, ...)
+        -&gt; Result&lt;(), StepError&gt;;
+    pub fn released(&amp;mut self, t: Time, c: CommandId, ...)
+        -&gt; Result&lt;(), StepError&gt;;
+    pub fn suspend(&amp;mut self, t: Time, what: Suspendable, ...)
+        -&gt; Result&lt;(), StepError&gt;;
+    pub fn advance(&amp;mut self, t: Time,
+        f: &amp;mut dyn FnMut(&amp;Event)) -&gt; Result&lt;(), StepError&gt;;
+    pub fn next_deadline(&amp;self) -&gt; Option&lt;Time&gt;;
+
+    // Reading the state
+    pub fn value(&amp;self, slot: SlotId) -&gt; Option&lt;(Datum, Time)&gt;;
+    pub fn instance(&amp;self, slot: SlotId, back: u32)
+        -&gt; Option&lt;(Datum, Time)&gt;;
+    pub fn command(&amp;self, c: CommandId) -&gt; Option&lt;CommandState&gt;;
+}
+
+/// What a step reports, each naming its subject by handle.
+#[non_exhaustive]
+pub enum Event { Derived { .. }, Alarm { .. }, Hold { .. },
+    Send { .. }, Confirm { .. }, Stage { .. }, Ended { .. },
+    Set { .. }, Suspended { .. }, Resumed { .. }, Refused { .. } }
+</pre>
+<p>The evaluators of option (a)3 sit beside it, as functions of
+<tt class="docutils literal">Mission</tt>: <tt class="docutils literal">holds(cond, &amp;dyn Look)</tt>, <tt class="docutils literal">window(verifier, origin)</tt>,
+<tt class="docutils literal">run_algorithm(alg, &amp;dyn Look, f)</tt> and the like.</p>
+<p>Events come out through a callback (decision 7, option 1), as
+<tt class="docutils literal">alarms</tt> and <tt class="docutils literal">derived</tt> report today, so that no queue is needed and
+nothing allocates; option 2, a queue sized at setup drained with
+<tt class="docutils literal">next_event</tt> as h11 and quinn-proto do, suits a program that wants to
+pull, at the cost of a capacity that, once full, refuses the step.</p>
+<p>Errors: each fallible call returns <tt class="docutils literal">Result</tt> whose error carries
+numbers and handles, never text (<tt class="docutils literal"><span class="pre">StepError::Busy</span> { limit }</tt>,
+<tt class="docutils literal">HistoryFull { slot }</tt>, <tt class="docutils literal">Foreign</tt>, <tt class="docutils literal">NotSuspendable { .. }</tt>, the
+codec's <tt class="docutils literal">RunError</tt>); <tt class="docutils literal"><span class="pre">Mission::describe_into</span></tt> writes its message
+into the caller's buffer, as for <tt class="docutils literal">RunError</tt> today. A refusal that a
+reading relaxes names the <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> value, in the program's
+terms.</p>
+<p>Thread safety: <tt class="docutils literal">Processor</tt> is <tt class="docutils literal">Send</tt> and <tt class="docutils literal">Sync</tt>; a step takes
+<tt class="docutils literal">&amp;mut self</tt>, reading takes <tt class="docutils literal">&amp;self</tt>. No <tt class="docutils literal">Rc</tt>, <tt class="docutils literal">Cell</tt> or raw
+pointer. The callbacks are borrowed for one call, so need not be
+<tt class="docutils literal">Send</tt>; the custom algorithm functions set on the mission are already
+<tt class="docutils literal">Send + Sync</tt>.</p>
+</div>
+<div class="section" id="the-c-interface">
+<h2><a class="toc-backref" href="#toc-entry-24">The C interface</a></h2>
+<p>Every fallible function returns an <tt class="docutils literal">xtce_proc_result</tt> by value --
+status, error code, the slot, node or command concerned and the numbers
+the error needs -- with values through out-parameters, as
+<tt class="docutils literal">xtce_dyn_result</tt> does; <tt class="docutils literal">xtce_proc_describe(r, m, buf, len)</tt> writes
+the message into the caller's buffer. There is no errno and no &quot;last
+error&quot;. A sketch:</p>
+<pre class="literal-block">
+xtce_proc_result xtce_proc_new(const xtce_dyn_mission *m,
+        const xtce_proc_limits *limits, xtce_proc **out);
+xtce_proc_result xtce_proc_packet(xtce_proc *p, xtce_time t,
+        const xtce_dyn_scratch *s, xtce_proc_event_fn f,
+        void *ctx);
+xtce_proc_result xtce_proc_issue(xtce_proc *p, xtce_time t,
+        xtce_dyn_node cmd, const xtce_dyn_store *args,
+        xtce_proc_event_fn f, void *ctx, uint32_t *command);
+xtce_proc_result xtce_proc_advance(xtce_proc *p, xtce_time t,
+        xtce_proc_event_fn f, void *ctx);
+int xtce_proc_next_deadline(const xtce_proc *p, xtce_time *t);
+void xtce_proc_free(xtce_proc *p);
+</pre>
+<p>An <tt class="docutils literal">xtce_proc</tt> may be used by one thread at a time for a step; the
+reading functions taking a <tt class="docutils literal">const xtce_proc *</tt> may be called from
+several threads at once while no step runs. Each event is a tagged
+struct the callback reads in place (<tt class="docutils literal">xtce_proc_event</tt>). C++ wraps it
+as <tt class="docutils literal"><span class="pre">tcsxtce::Processor</span></tt>, each fallible call returning
+<tt class="docutils literal"><span class="pre">std::expected&lt;T,</span> <span class="pre">tcsxtce::ProcError&gt;</span></tt> and never throwing.</p>
+</div>
+<div class="section" id="the-python-interface">
+<h2><a class="toc-backref" href="#toc-entry-25">The Python interface</a></h2>
+<p><tt class="docutils literal">tcsxtce_parse.processor.Processor(mission, limits)</tt>, with <tt class="docutils literal">packet</tt>,
+<tt class="docutils literal">issue</tt>, <tt class="docutils literal">advance</tt> and the rest, each taking a callable for events
+(or returning their list, as the existing bridges' <tt class="docutils literal">derived</tt> does in
+Python); errors as the package's existing exceptions, Python not being
+embedded. Time as an <tt class="docutils literal">int</tt> of nanoseconds under decision 6's option 2.</p>
+</div>
+</div>
+<div class="section" id="code-to-merge-first">
+<h1><a class="toc-backref" href="#toc-entry-26">Code to merge first</a></h1>
+<p>The alarm state is written three times:</p>
+<ul class="simple">
+<li><tt class="docutils literal">tcsxtce/src/flat/algorithm.rs</tt> line 43, <tt class="docutils literal">AlarmState</tt>: the runs,
+the level and the ring's place, as C's <tt class="docutils literal">xtce_pk_alarm_state</tt>; its
+<tt class="docutils literal">update</tt>, <tt class="docutils literal">change</tt> and <tt class="docutils literal">push</tt> are the logic.</li>
+<li><tt class="docutils literal">tcsxtce/src/packet.rs</tt> line 7442, <tt class="docutils literal">AlarmStateIn</tt>: the generated
+Rust code's state, holding the ring's values and times; its
+<tt class="docutils literal">update</tt>, <tt class="docutils literal">change</tt> and <tt class="docutils literal">push</tt> call <tt class="docutils literal">AlarmState</tt>'s. Not a
+duplicate, a layer.</li>
+<li><tt class="docutils literal"><span class="pre">tcsxtce-parse/src/dynxtce/alarms.rs</span></tt> line 28, <tt class="docutils literal">State</tt>: the
+run-time codec's, which repeats the fields and the <tt class="docutils literal">update</tt>,
+<tt class="docutils literal">change</tt> and <tt class="docutils literal">push</tt> logic of the other two in full, with
+<tt class="docutils literal">Vec</tt> storage.</li>
+</ul>
+<p><tt class="docutils literal">AlarmStateIn</tt> already takes storage sized when it is made (&quot;for
+runtimes that know how many samples to keep only then&quot;), which is what
+<tt class="docutils literal">State</tt> needs. Merging <tt class="docutils literal">State</tt> into <tt class="docutils literal">AlarmStateIn&lt;Vec&lt;f64&gt;&gt;</tt>
+leaves one copy of the logic, so that suspension (<a class="reference internal" href="#u17">U17</a>-<a class="reference internal" href="#u21">U21</a>) is
+added once and every runtime gets it. A first pull request, before any
+of the phases, with a test that the generated codec and the run-time
+codec give the same levels on the demo's alarm vectors, as now.</p>
+<p>The dyn-algorithms report notes another, smaller: <tt class="docutils literal">codec_error</tt> and
+<tt class="docutils literal">raw_input_error</tt> (<tt class="docutils literal">api.rs</tt> 3456-3540) repeat the same first-slot
+logic. And binding algorithms mission-wide would repeat
+<tt class="docutils literal">bind_algorithms</tt> (<tt class="docutils literal">compile/mission.rs</tt> 2670-2778) unless it is
+factored to bind against either a packet or the whole store: that
+factoring is part of phase 2.</p>
+</div>
+<div class="section" id="uac-points">
+<h1><a class="toc-backref" href="#toc-entry-27">UAC points</a></h1>
+<div class="section" id="issues-already-listed">
+<h2><a class="toc-backref" href="#toc-entry-28">Issues already listed</a></h2>
+<p>The processor depends on these issues of <a class="reference external" href="xtce-issues.html">Issues in the documents</a>. Those marked * are settled in the manual today
+by reporting data and leaving its meaning to the application (64, 65
+and 68 as &quot;no reading needed&quot;, 63 and 67 as reported as given); once
+tcs-xtce acts on them they need readings that act, and each is a
+decision for the user (batch 3, item 12):</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="22%" />
+<col width="78%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Issue</th>
+<th class="head">What the processor needs of it</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>contradictory 18</td>
+<td><tt class="docutils literal">NextContainer</tt>'s place; with <a class="reference internal" href="#u40">U40</a></td>
+</tr>
+<tr><td>contradictory 26, 27, 71, 83; undefined 44, 89; ambiguous 14</td>
+<td>alarms over time, as <tt class="docutils literal">Monitor</tt> reads them now</td>
+</tr>
+<tr><td>contradictory 28; undefined 90</td>
+<td>instances across packets; with <a class="reference internal" href="#u16">U16</a></td>
+</tr>
+<tr><td>contradictory 63 *</td>
+<td>which significance levels need confirmation</td>
+</tr>
+<tr><td>contradictory 64 *</td>
+<td>whether a constraint that holds blocks or permits</td>
+</tr>
+<tr><td>contradictory 65 *</td>
+<td>whether <tt class="docutils literal">timeOut</tt>'s end fails or sends the command</td>
+</tr>
+<tr><td>contradictory 66, 75; undefined 57</td>
+<td>inherited verifiers, parameters to set, constraints, interlocks
+and suspensions (read already; the order now matters)</td>
+</tr>
+<tr><td>contradictory 67 *</td>
+<td><tt class="docutils literal">verificationProgressPercentage</tt> at other stages</td>
+</tr>
+<tr><td>contradictory 68 *</td>
+<td>what a <tt class="docutils literal">ContainerRef</tt> verifier waits for</td>
+</tr>
+<tr><td>contradictory 74; undefined 54</td>
+<td>inherited significance, SpaceSystem at risk</td>
+</tr>
+<tr><td>undefined 48, 56, 100; ambiguous 5</td>
+<td>an algorithm's or <tt class="docutils literal">Derivation</tt>'s output: integer or not, raw
+or engineering, <tt class="docutils literal">ThisParameterOperand</tt>; with <a class="reference internal" href="#u6">U6</a></td>
+</tr>
+<tr><td>undefined 58</td>
+<td>which SpaceSystem an inherited interlock holds back</td>
+</tr>
+<tr><td>undefined 85</td>
+<td>an input decoded after the algorithm runs; with <a class="reference internal" href="#u15">U15</a></td>
+</tr>
+<tr><td>ambiguous 17</td>
+<td>which code a mission-wide custom algorithm is</td>
+</tr>
+</tbody>
+</table>
+<p>That is 27 issues, five of them (marked *) needing a new reading.</p>
+</div>
+<div class="section" id="new-points">
+<h2><a class="toc-backref" href="#toc-entry-29">New points</a></h2>
+<p>58 points not in <tt class="docutils literal"><span class="pre">docs/xtce-issues.rst</span></tt>. U1-U6 were decided on
+2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
+reserved issue numbers, and U7, U9, U13 and U52-U58 on 2026-12-19
+(superseding parts of U1, U2, U4 and U5); none is listed there yet; the rest are
+not classified, listed or read: per the rules, each waits for the user. Each gives the
+point, its sources, the readings, and a recommendation; &quot;reject&quot; means
+the default refuses the document, or at run time reports the case as an
+error event, naming the setting that relaxes it. The working names in
+parentheses are the conformance suite's where it has one.</p>
+<div class="section" id="batch-u-1-algorithms-u1-u6-decided">
+<h3>Batch U-1: algorithms (U1-U6, decided)</h3>
+<dl class="docutils" id="u1">
+<dt>U1. A <tt class="docutils literal">CustomAlgorithm</tt> with no <tt class="docutils literal">TriggerSet</tt> (book session's T1).</dt>
+<dd>The schema makes <tt class="docutils literal">TriggerSet</tt> optional (line 2622) and says
+nothing of when such an algorithm runs. Readings: (a) never, unless
+a use calls it (a verifier, a context); (b) whenever any input is
+updated; (c) when its <tt class="docutils literal">triggerContainer</tt> is received.
+Recommendation: reject an <tt class="docutils literal">AlgorithmSet</tt> algorithm with neither;
+offer (b) and (c). <strong>Decided 2026-12-18, as recommended:</strong> default
+reject; readings (b) on any input update and (c) on the
+<tt class="docutils literal">triggerContainer</tt> offered.
+<strong>Decided 2026-12-19</strong>, superseding the above, which stays as history:
+reserved as undefined 127, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trigger-none</span></tt>:
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">never</tt>; <tt class="docutils literal"><span class="pre">any-input</span></tt>. The
+<tt class="docutils literal">triggerContainer</tt> reading is no longer offered (see <a class="reference internal" href="#u2">U2</a>). Waits
+for the processor.</dd>
+</dl>
+<dl class="docutils" id="u2">
+<dt>U2. <tt class="docutils literal">triggerContainer</tt>. The schema calls it the &quot;First telemetry</dt>
+<dd>container from which the output parameter should be calculated&quot;
+(line 2626). Readings: (a) one more container trigger; (b) a gate:
+no trigger fires until that container has been received once; (c)
+the container whose values are the inputs. Recommendation: reject
+where it differs from a container trigger in the <tt class="docutils literal">TriggerSet</tt>;
+offer (a). <strong>Decided 2026-12-18, as recommended:</strong> default reject;
+reading (a), one more container trigger, offered.
+<strong>Decided 2026-12-19</strong>, superseding the above, which stays as history:
+reserved as ambiguous 106, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trigger-container</span></tt>,
+<tt class="docutils literal">reject</tt> only: no reading is offered. Waits for the processor.</dd>
+</dl>
+<dl class="docutils" id="u3">
+<dt>U3. The order when one update triggers several algorithms. XTCE 1.3</dt>
+<dd>6.1.2.6 calls an <tt class="docutils literal">AlgorithmSet</tt> unordered; <tt class="docutils literal">priority</tt> exists
+only on these algorithms, and says that of several triggered by the
+same container the &quot;lowest priority&quot; runs first (schema line 2631)
+-- lowest number or lowest importance, and nothing for triggers
+other than a container's. Readings:
+(a) reject where the order changes a result; (b) dependency order;
+(c) document order; (d) <tt class="docutils literal">priority</tt> by number, then dependency.
+Recommendation: (a) default; offer (b) and (d). <strong>Decided
+2026-12-18, as recommended:</strong> default (a), reject where the order
+changes a result; readings (b) dependency order and (d) priority by
+number then dependency offered.</dd>
+</dl>
+<dl class="docutils" id="u4">
+<dt>U4. Whether an algorithm's output is an update that fires other</dt>
+<dd>triggers. <tt class="docutils literal">OnParameterUpdateTrigger</tt> fires when a parameter &quot;is
+updated (processed) with a new value&quot; (schema line 2707), not
+saying by whom. Readings: (a) yes, within the same step; (b) yes,
+in the next step; (c) no. Recommendation: reject where a trigger
+names another algorithm's output; offer (a), a loop refused as a
+fatal error naming the link. <strong>Decided 2026-12-18, as
+recommended:</strong> default reject; reading (a), cascade within the step,
+offered, a loop refused as a fatal error naming the link.
+<strong>Decided 2026-12-19</strong> for loops, superseding the fatal refusal above,
+which stays as history: reserved as undefined 130, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-loop</span></tt>: <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">once-per-update</span></tt>, each
+algorithm in a loop run at most once for each update. Acts in
+today's codec within a packet (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); across
+packets with the processor.</dd>
+</dl>
+<dl class="docutils" id="u5">
+<dt>U5. What counts as an update (book session's T3). Readings, three</dt>
+<dd>questions: every sample or only a changed value; a parameter twice
+in one packet, one update or two (ties contradictory 28); an
+algorithm two of whose triggers fire in one step, once or twice.
+Recommendation: the default refuses a mission with an
+<tt class="docutils literal">OnParameterUpdateTrigger</tt> until the first is chosen, and the
+other two where they arise; offer every-sample, once per packet and
+once per step. <strong>Decided 2026-12-18, as recommended:</strong> default
+reject (a mission with an <tt class="docutils literal">OnParameterUpdateTrigger</tt> until the
+first is chosen; the other two where they arise); readings
+every-sample, once per packet and once per step offered.
+<strong>Decided 2026-12-19</strong>, superseding the above, which stays as history:
+reserved as ambiguous 104, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trigger-update</span></tt>:
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">every-sample</span></tt>; <tt class="docutils literal"><span class="pre">changed-value</span></tt>. Acts
+in today's codec within a packet (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); across
+packets with the processor.</dd>
+</dl>
+<dl class="docutils" id="u6">
+<dt>U6. <tt class="docutils literal">ThisParameterOperand</tt> across packets, beyond ambiguous 5 and</dt>
+<dd>undefined 100: the earlier value raw or engineering, and before any
+output exists. Readings: (a) engineering; (b) raw; and before the
+first, (c) <tt class="docutils literal">initialValue</tt>, (d) no output, (e) refused.
+Recommendation: (a), and (c) where there is an <tt class="docutils literal">initialValue</tt>,
+else (d); default reject. <strong>Decided 2026-12-18, as recommended:</strong>
+default reject; reading (a) engineering value, with (c)
+<tt class="docutils literal">initialValue</tt> before the first output where there is one, else
+(d) no output, offered.</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-2-algorithms-and-timers-u7-u12">
+<h3>Batch U-2: algorithms and timers (U7-U12)</h3>
+<dl class="docutils" id="u7">
+<dt>U7. An input with no value yet. XTCE doesn't say (related: undefined</dt>
+<dd>85, 90). Readings: (a) skip the run, reported; (b) run with
+<tt class="docutils literal">initialValue</tt>, skip without; (c) run, the input absent.
+Recommendation: (a) default; offer (b).
+<strong>Decided 2026-12-19</strong>: reserved as undefined 129, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">no-value-yet</span></tt>, chosen per context (an algorithm's input, a
+condition, a context alarm and the like, as <a class="reference internal" href="#u14">U14</a> lists them):
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">skip</tt>; <tt class="docutils literal">false</tt>; <tt class="docutils literal">true</tt>; <tt class="docutils literal">wait</tt>,
+until a value comes. Acts in today's codec for values absent from
+the packet (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); <tt class="docutils literal">wait</tt>, and values from other
+packets, wait for the processor.</dd>
+</dl>
+<dl class="docutils" id="u8">
+<dt>U8. <tt class="docutils literal">fireRateInSeconds</tt> (schema line 2697: &quot;The periodic rate in time</dt>
+<dd>in which this algorithm is triggered&quot;). Readings: (a) a period in
+seconds; (b) a frequency (the word &quot;rate&quot;); then the first firing
+at start, one period after, or on the epoch's multiples; then
+firings missed by a clock that jumps coalesced into one or each
+made up. A value 0, negative or not finite is invalid, not a
+reading. Recommendation: refuse until chosen; offer period, one
+period after start, coalesced.</dd>
+</dl>
+<dl class="docutils" id="u9">
+<dt>U9. <tt class="docutils literal">triggerRate</tt> (schema line 2783): a maximum rate, &quot;The default is</dt>
+<dd>once per second&quot;, 0 for none (book session's T2). Its default caps a
+trigger at 1 Hz, so an <tt class="docutils literal">OnPeriodicRateTrigger</tt> faster than that
+is cut back unless <tt class="docutils literal">triggerRate</tt> is given. Readings: a firing
+beyond the rate (a) dropped, (b) delayed, (c) reported as an error
+and not run; the window (d) a sliding second, (e) a fixed second,
+(f) a minimum spacing. Recommendation: apply the default as written;
+(c) by default; offer (a), (b) and the window forms.
+<strong>Decided 2026-12-19</strong>: reserved as undefined 128, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">trigger-rate-limit</span></tt>: <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">drop</tt>; <tt class="docutils literal">defer</tt>.
+The window's form is not part of the ruling and stays open. Waits
+for the processor.</dd>
+</dl>
+<dl class="docutils" id="u10">
+<dt>U10. Which clock a periodic trigger follows when archived data is</dt>
+<dd>reprocessed (book session's T4). XTCE is silent. Readings: (a) the
+packets' times; (b) the wall clock; (c) the times recorded at
+reception. Recommendation: the processor reads no clock, so it
+follows whatever time the program passes; document (a) as the
+way to reproduce a run, and make no setting of it.</dd>
+</dl>
+<dl class="docutils" id="u11">
+<dt>U11. An algorithm's output that a packet also holds. Two sources write</dt>
+<dd>one parameter, and XTCE doesn't say which stands. Readings: (a)
+refuse; (b) the last written stands. Recommendation: (a) default;
+offer (b).</dd>
+</dl>
+<dl class="docutils" id="u12">
+<dt>U12. <tt class="docutils literal">thread</tt> (schema line 2611, a boolean, no annotation).</dt>
+<dd>Readings: (a) a hint with no effect on results; (b) run the
+algorithm apart, its outputs arriving later. A sans-I/O processor
+has no threads. Recommendation: reject <tt class="docutils literal"><span class="pre">thread=&quot;true&quot;</span></tt>; offer
+(a) with a warning.</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-3-values-and-alarms-over-time-u13-u17">
+<h3>Batch U-3: values and alarms over time (U13-U17)</h3>
+<dl class="docutils" id="u13">
+<dt>U13. <tt class="docutils literal">spanOfInterestInSeconds</tt>: which earlier sample a change per</dt>
+<dd>second is measured from. The schema says the span's time &quot;is used
+to calculate the change&quot; (line 5920); the Green Book
+(4.3.2.3.7.3) doesn't say more. Readings: (a) the latest sample at
+or before <em>t</em> minus the span; (b) the earliest within the span;
+(c) a value interpolated at <em>t</em> minus the span. Until a sample is
+old enough, nothing is raised, as for samples now.
+Recommendation: reject; offer (a) and (b).
+<strong>Decided 2026-12-19</strong>: reserved as undefined 134, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-rate-interval</span></tt>, in two parts: the divisor of a change per
+second, <tt class="docutils literal">reject</tt> (the default), <tt class="docutils literal"><span class="pre">actual-time</span></tt> (the time between
+the two samples) or <tt class="docutils literal">span</tt>; and the earlier sample,
+<tt class="docutils literal"><span class="pre">at-or-before</span></tt> or <tt class="docutils literal">nearest</tt> (the interpolated reading not
+offered). Acts in today's codec for spans in samples (branch
+<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); spans in seconds wait for the processor.</dd>
+</dl>
+<dl class="docutils" id="u14">
+<dt>U14. A value from another packet never received -- a context alarm's,</dt>
+<dd>a context calibrator's, a <tt class="docutils literal">ValidityCondition</tt>'s or a criterion's.
+Readings: (a) absent, as an absent value in the packet is today
+(no context matches; validity unknown; the calibrator fails); (b)
+its <tt class="docutils literal">initialValue</tt>, absent without one; (c) the packet refused.
+Recommendation: (a) default; offer (b).
+Yamcs 5.14.2 ignores a <tt class="docutils literal">ValidityCondition</tt> entirely
+(<tt class="docutils literal">XtceStaxReader.java</tt> line 2166), so it gives no evidence here.</dd>
+</dl>
+<dl class="docutils" id="u15">
+<dt>U15. Which value a packet reads of a parameter it also holds, before</dt>
+<dd>the packet is committed: its own, earlier in the packet, or the
+stored one when the packet holds it later (undefined 85 is the
+same within one algorithm). Readings: (a) the packet's when
+earlier, else refuse; (b) the packet's when earlier, else the
+stored one. Recommendation: (a) default; offer (b).</dd>
+</dl>
+<dl class="docutils" id="u16">
+<dt>U16. What an <tt class="docutils literal">instance</tt> counts across packets (contradictory 28 and</dt>
+<dd>undefined 90 settle its sign and zero): every sample of the
+parameter from any packet, algorithm or command, or only those of
+one container. Readings: (a) every sample; (b) per container.
+Recommendation: reject where a parameter has more than one source;
+offer (a).</dd>
+</dl>
+<dl class="docutils" id="u17">
+<dt>U17. What a suspended alarm reports (<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>;</dt>
+<dd>XTCE 1.3 6.1.3.2.6). Readings: (a) no level, as with no alarm
+defined; (b) a distinct &quot;suspended&quot; result; (c) the last level,
+frozen. Recommendation: (b), a new result kind (a change to the
+C alarm callback's values, so an ABI change); default reject until
+chosen.</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-4-alarm-suspension-and-stages-u18-u23">
+<h3>Batch U-4: alarm suspension and stages (U18-U23)</h3>
+<dl class="docutils" id="u18">
+<dt>U18. Counting during a suspension (suite's suspension-counts): the</dt>
+<dd>runs of <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt>, and change
+histories. Readings: (a) counted as usual; (b) frozen; (c) reset
+when it ends. Recommendation: (c) default; offer (a).</dd>
+</dl>
+<dl class="docutils" id="u19">
+<dt>U19. Overlapping suspensions, from a second command before the first's</dt>
+<dd>ends. Readings: (a) the later end stands; (b) restarted from the
+second; (c) the first stands. Recommendation: (a), the only one
+that never ends a suspension a command asked for early; default
+reject.</dd>
+</dl>
+<dl class="docutils" id="u20">
+<dt>U20. Which alarms &quot;all its alarms&quot; are (schema line 2290: &quot;Will suspend</dt>
+<dd>all Alarms associated with this Parameter&quot;). Readings: (a) its
+default and context alarms; (b) those and its members' and
+elements'; (c) those and alarms of values computed from it.
+Recommendation: (b); reject (c) as reading too far.</dd>
+</dl>
+<dl class="docutils" id="u21">
+<dt>U21. A suspension whose <tt class="docutils literal">suspenseTime</tt> starts at a stage the command</dt>
+<dd>never reaches. Readings: (a) none happens; (b) it starts at the
+command's end. Recommendation: (a).</dd>
+</dl>
+<dl class="docutils" id="u22">
+<dt>U22. Release (suite's A1): before or after constraints and interlocks</dt>
+<dd>clear. XTCE uses the word without defining it. Readings: (a) when
+the program reports the command left the ground system, after the
+gate; (b) when issued. Recommendation: (a): the program calls
+<tt class="docutils literal">released</tt>.</dd>
+</dl>
+<dl class="docutils" id="u23">
+<dt>U23. A stage with no verifier, where something waits for it (an</dt>
+<dd>interlock, a parameter to set, a suspension, a window relative to
+the last verifier passed). The Green Book says a parameter to set
+proceeds as if a missing Complete verifier had passed (4.4.5.3.7),
+and a suspension as if released when there are no verifiers
+(4.4.5.3.8); nothing is said for interlocks or windows: incomplete.
+Readings: (a) passed when the stage before it passes; (b) never
+reached; (c) passed at release. Recommendation: reject where it
+matters but for the two cases the Green Book gives; offer (a).
+<strong>Decided 2026-12-18</strong> (the review session's batch 4): reserved as
+incomplete 12, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>, for an
+<tt class="docutils literal">Interlock</tt> or an alarm suspension naming a stage with no
+verifier; the Green Book answers it only for a parameter to set
+(4.4.5.3.7, p. 4-178: assumed reached). Readings: <tt class="docutils literal">reject</tt>, the
+default; <tt class="docutils literal">assumed</tt>, reached when the stage before it is. No
+&quot;never reached&quot; reading. Built in phase 5.</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-5-verifier-windows-u24-u29">
+<h3>Batch U-5: verifier windows (U24-U29)</h3>
+<dl class="docutils" id="u24">
+<dt>U24. An interlock when its command fails or a window times out (suite's</dt>
+<dd>interlock-on-failure). Readings: (a) released; (b) held until the
+program suspends it; (c) held for good. Recommendation: (b)
+default, (a) offered. <strong>Decided 2026-12-18</strong> (the review session's
+batch 4): reserved as undefined 120, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">interlock-on-failure</span></tt>, for a command that fails or whose awaited
+stage's window closes (schema lines 2228-2250). Readings:
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">release-on-end</span></tt>, released at any final
+outcome; <tt class="docutils literal">hold</tt>, held until an operator lifts it, only where the
+interlock is <tt class="docutils literal">suspendable</tt>. For <tt class="docutils literal"><span class="pre">verificationToWaitFor=&quot;failed&quot;</span></tt>:
+<tt class="docutils literal">reject</tt>, or released only by failure. Built in phase 5.</dd>
+</dl>
+<dl class="docutils" id="u25">
+<dt>U25. A window that closes without a pass (suite's end-on-timeout).</dt>
+<dd>Readings: (a) the stage times out and verification ends; (b) the
+stage times out and later stages are still watched.
+Recommendation: (a) default; offer (b). <strong>Decided 2026-12-18</strong>
+(the review session's batch 5): reserved as undefined 121, with
+two <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> names. <tt class="docutils literal"><span class="pre">end-on-timeout</span></tt>, a verifier's
+window closing without a pass (schema lines 1888-1890):
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">fails</tt>, the command fails;
+<tt class="docutils literal"><span class="pre">stage-timed-out</span></tt>, that stage times out and later ones are still
+checked; <tt class="docutils literal">abandon</tt>, later stages dropped. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+yamcs</tt> gives <tt class="docutils literal"><span class="pre">stage-timed-out</span></tt>: Yamcs 5.14.2, run unmodified on
+a virtual clock, reports a Complete verifier's window closing as a
+timeout and then gives the command no final outcome at all
+(<tt class="docutils literal">XtceStaxReader.java</tt> lines 3811-3821 leave <tt class="docutils literal">onTimeout</tt> unset
+for plain XTCE; <tt class="docutils literal">CommandVerificationHandler.onVerifierFinished</tt>
+ends a command only on a failure). That last part is not copied,
+since it silently loses the outcome: the processor still ends the
+command after its last stage. <tt class="docutils literal"><span class="pre">failed-verifier-end</span></tt>, a <tt class="docutils literal">FailedVerifier</tt>
+passing (schema lines 2216-2218; see also <a class="reference internal" href="#u31">U31</a>): <tt class="docutils literal">reject</tt>, the
+default; <tt class="docutils literal"><span class="pre">ends-all</span></tt>, the rest cancelled; <tt class="docutils literal">continue</tt>, the others
+go on. The suite's failed-ends-checks candidate is folded in. Built
+in phase 4.
+Yamcs 5.14.2 gives no <tt class="docutils literal">CommandComplete</tt> after a timeout unless
+its <tt class="docutils literal">yamcs.onTimeout</tt> ancillary data is set, and cancels the
+verifiers still pending when a command completes; the review
+session's candidate pending-at-completion, not yet put to the user,
+asks what this processor does with them.</dd>
+</dl>
+<dl class="docutils" id="u26">
+<dt>U26. <tt class="docutils literal">timeLastVerifierPassed</tt> before any verifier has passed: the</dt>
+<dd>default of <tt class="docutils literal">timeWindowIsRelativeTo</tt> (schema line 2152), so it
+applies to most first verifiers. Readings: (a) release; (b) the
+window never opens. Only (a) is reasonable; it is incomplete
+rather than open. Recommendation: classify as incomplete with (a)
+as the only reading, reject offered for strictness; the user
+decides the default, since reject would refuse most missions.
+<strong>Decided 2026-12-18</strong> (the review session's batch 5), together
+with <a class="reference internal" href="#u27">U27</a>: reserved as undefined 122, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">window-origin</span></tt>, for <tt class="docutils literal">timeLastVerifierPassed</tt> when none has
+passed, when the stage before has no verifier, or when it is
+skipped by an <tt class="docutils literal">ArgumentRestrictionList</tt> (schema line 2152; Green
+Book p. 4-177). Readings: <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">last-any</span></tt>,
+the latest pass of any stage, release if none. Built in phase 4.</dd>
+</dl>
+<dl class="docutils" id="u27">
+<dt>U27. <tt class="docutils literal">timeLastVerifierPassed</tt> when several have passed, or out of</dt>
+<dd>stage order (several Complete verifiers; a later stage passing
+first). Readings: (a) the latest pass in time; (b) the pass of the
+stage before in stage order. Recommendation: reject where they
+differ; offer (b). <strong>Decided 2026-12-18</strong> with <a class="reference internal" href="#u26">U26</a> as undefined
+122, <tt class="docutils literal"><span class="pre">window-origin</span></tt>: reading (a), named <tt class="docutils literal"><span class="pre">last-any</span></tt>, offered;
+(b), the previous stage only, dropped. A later stage passing before
+an earlier one is <a class="reference internal" href="#u45">U45</a>.
+Yamcs 5.14.2 reads the window origin as the previous verifier in
+document order once it has passed, the first counting from
+release, and never schedules the next verifier when that one times
+out: the previous-only reading dropped here, and a lost outcome
+that is not to be copied. Whether <tt class="docutils literal"><span class="pre">--match-implementation</span> yamcs</tt>
+brings that reading back for Yamcs alone is for the user (the
+review session is asking). Yamcs also keeps only one verifier per
+stage name (<tt class="docutils literal">CommandVerificationHandler.java</tt> lines 143-150): the
+review session's pending candidates several-verifiers-per-stage
+and derived-verifier-override.</dd>
+</dl>
+<dl class="docutils" id="u28">
+<dt>U28. A window's bounds (suite's window-bounds). Whether</dt>
+<dd><tt class="docutils literal">timeToStopChecking</tt> counts from the same origin as
+<tt class="docutils literal">timeToStartChecking</tt> or from the start: the Green Book's example
+(4.4.5.3.6.9) reads &quot;starts to check 1 second after the command is
+released and continues checking for 10 seconds&quot; for start PT1S and
+stop PT10S, which reads as a stop 11 s after release; the names
+suggest 10 s. And whether each end is inclusive. Readings: (a) both
+from the origin, closed; (b) stop from start; (c) half-open.
+Recommendation: reject a window with a start where (a) and (b)
+differ; offer (a) and (b); closed bounds by default.
+The review session's pending candidates window-bounds and
+checkwindow-start-default (a window with no
+<tt class="docutils literal">timeToStartChecking</tt>) bear on this point, with Yamcs 5.14.2
+evidence; not yet put to the user.</dd>
+</dl>
+<dl class="docutils" id="u29">
+<dt>U29. A condition already true when its window opens (suite's</dt>
+<dd>window-start-value). Readings: (a) passes at once, on the latest
+value; (b) passes only on a sample arriving in the window.
+Recommendation: (b) default, as the stricter; offer (a).
+The review session's pending candidate window-start-value, with
+Yamcs 5.14.2 evidence, is this point; not yet put to the user.</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-6-verifier-conditions-u30-u35">
+<h3>Batch U-6: verifier conditions (U30-U35)</h3>
+<dl class="docutils" id="u30">
+<dt>U30. The <tt class="docutils literal">FailedVerifier</tt>'s time. The schema's annotation speaks of a</dt>
+<dd><tt class="docutils literal">timeToWait</tt> (lines 2218, 2462) that no element has. Readings:
+(a) its own <tt class="docutils literal">CheckWindow</tt>, as any verifier; (b) watched from
+release to the end of verification. Recommendation: (a) default;
+offer (b).</dd>
+</dl>
+<dl class="docutils" id="u31">
+<dt>U31. A Failed verifier and a Complete verifier both passing. Readings:</dt>
+<dd>(a) the first in time ends verification; (b) failure wins; (c)
+completion wins. Recommendation: (b) default, as the safer; offer
+(a).
+Yamcs 5.14.2 cancels verifiers still pending once a command
+completes (pending candidate pending-at-completion).</dd>
+</dl>
+<dl class="docutils" id="u32">
+<dt>U32. <tt class="docutils literal">ParameterValueChange</tt>'s baseline (gap 4). The Green Book</dt>
+<dd>(4.4.5.3.6.5) compares &quot;the last recorded value&quot; with the new one.
+Readings: (a) consecutive samples; (b) the value at the stage's
+start; (c) at the window's start. Recommendation: reject; offer
+(a) and (c).</dd>
+</dl>
+<dl class="docutils" id="u33">
+<dt>U33. <tt class="docutils literal">ParameterValueChange</tt>'s sign: the Green Book says the</dt>
+<dd>difference must be at least the <tt class="docutils literal">Change</tt> value. Readings: (a)
+signed, a negative <tt class="docutils literal">Change</tt> meaning a fall; (b) absolute.
+Recommendation: reject a negative <tt class="docutils literal">Change</tt>; offer (a) and (b).
+(The suite's change-sign; contradictory 27 is the alarm's.)</dd>
+</dl>
+<dl class="docutils" id="u34">
+<dt>U34. A <tt class="docutils literal">ParameterValueChange</tt> whose parameter has no recorded value</dt>
+<dd>at its baseline. Readings: (a) no pass until one exists and then
+another sample; (b) the first sample becomes the baseline.
+Recommendation: (a).</dd>
+</dl>
+<dl class="docutils" id="u35">
+<dt>U35. When a <tt class="docutils literal">ContextSignificance</tt> is evaluated (suite's C2): at issue,</dt>
+<dd>or at release after waiting on constraints. Readings: (a) at
+issue; (b) at release; (c) both, confirmation asked again when
+they differ. Recommendation: (c) default; offer (a).</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-7-sending-and-setting-u36-u46">
+<h3>Batch U-7: sending and setting (U36-U46)</h3>
+<dl class="docutils" id="u36">
+<dt>U36. A transmission constraint with no <tt class="docutils literal">timeOut</tt> (suite's</dt>
+<dd>constraint-no-timeout). The schema's default was removed (comment
+at line 2382). Readings: (a) fail at once if it holds; (b) wait
+indefinitely. Recommendation: (a) default; offer (b).
+Yamcs 5.14.2 reads a missing <tt class="docutils literal">timeOut</tt> as 0, failing at once,
+which is (a); the review session's pending candidate
+constraint-no-timeout is this point, and its constraint-order
+(Yamcs checks a base's constraints first, against undefined 57's
+order in R20) is pending too.</dd>
+</dl>
+<dl class="docutils" id="u37">
+<dt>U37. A <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>: which values it reads (those</dt>
+<dd>current when the stage passes) and whether the value set is an
+update that triggers algorithms and alarms (with <a class="reference internal" href="#u4">U4</a>).
+Readings: (a) an update like any other; (b) set silently.
+Recommendation: (a); reject until chosen.</dd>
+</dl>
+<dl class="docutils" id="u38">
+<dt>U38. A <tt class="docutils literal">ParameterToSet</tt> at a stage the command never reaches:</dt>
+<dd>(a) not set; (b) set at the end anyway. Recommendation: (a); the
+Green Book's case of no verifier is <a class="reference internal" href="#u23">U23</a>.</dd>
+</dl>
+<dl class="docutils" id="u39">
+<dt>U39. <tt class="docutils literal">suspendable</tt>: who may suspend a constraint or interlock, and</dt>
+<dd>for how long. Readings: (a) the program, until it resumes it;
+(b) the program, for one command. Recommendation: (b) default,
+as the narrower; offer (a).</dd>
+</dl>
+<dl class="docutils" id="u40">
+<dt>U40. <tt class="docutils literal">NextContainer</tt> on the commanding side (beyond where it sits,</dt>
+<dd>contradictory 18): what happens when the next command isn't the
+container named. Readings: (a) held, reported; (b) refused; (c)
+sent with a warning. Recommendation: (b) default; offer (a).</dd>
+</dl>
+<dl class="docutils" id="u41">
+<dt>U41. A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> outputs, which &quot;may be</dt>
+<dd>used to set decoding quality parameters&quot;: when they are written
+(each frame, each change of lock) and whether they are updates.
+Readings: (a) each frame, as updates; (b) each frame, set
+silently. Recommendation: (a); reject until chosen.</dd>
+</dl>
+<dl class="docutils" id="u42">
+<dt>U42. When a parameter is set. Three sources differ: the</dt>
+<dd><tt class="docutils literal">ParameterToSet</tt> type's annotation says after &quot;all verifications
+have passed&quot; (schema line 2255); the list's says &quot;after the command
+has been sent&quot; (line 2280); <tt class="docutils literal">setOnVerification</tt> names a stage,
+<tt class="docutils literal">complete</tt> by default (line 2272; Green Book 4.4.5.3.7). Readings:
+(a) the stage <tt class="docutils literal">setOnVerification</tt> names; (b) only once every
+verifier has passed; (c) when sent. Recommendation: reject where
+<tt class="docutils literal">setOnVerification</tt> names a stage other than <tt class="docutils literal">complete</tt>; offer
+(a). (Raised by the review session, checked here against the
+schema.)
+Yamcs 5.14.2 ignores <tt class="docutils literal">ParameterToSet</tt>, so it gives no evidence.</dd>
+</dl>
+<dl class="docutils" id="u43">
+<dt>U43. What an <tt class="docutils literal">ArgumentRestrictionList</tt> does. A verifier's and a</dt>
+<dd>transmission constraint's (schema lines 1941, 2372) are argument
+values that &quot;manifest&quot; the check, which applies to every command
+when the list is absent: the check applies only to a command sent
+with those values. The schema also defines an
+<tt class="docutils literal">ArgumentRestrictionListType</tt> (line 1666) that no element uses,
+whose annotation speaks of values that &quot;restrict a constraint from
+being realized&quot;, the opposite sense. Readings: (a) the check applies
+only when the arguments match; (b) it is skipped when they match.
+Recommendation: (a), the annotations of the elements actually used;
+the unused type is worth listing as an issue in the documents.
+(Raised by the review session, checked here.) <strong>Decided
+2026-12-18</strong> (the review session's batch 4): reserved as ambiguous
+102, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-restriction</span></tt>, for an
+<tt class="docutils literal">ArgumentRestrictionList</tt> of several entries (schema lines 1941,
+2372): <tt class="docutils literal">reject</tt>, the default, refusing more than one entry;
+<tt class="docutils literal">all</tt>, the check applies when every entry matches; <tt class="docutils literal">any</tt>, when
+one does. An entry naming an argument a base meta-command fixed, or
+an array or aggregate argument, is refused unless a reading covers
+it. The unused <tt class="docutils literal">ArgumentRestrictionListType</tt> (line 1666) is noted
+in the issue. Built in phases 4 and 5.</dd>
+</dl>
+<dl class="docutils" id="u44">
+<dt>U44. How far an <tt class="docutils literal">Interlock</tt> reaches: only the next command, or every</dt>
+<dd>command until it is released. The schema (line 2230) and the
+specification (XTCE 1.3 6.1.3.2.7, p. 15) differ from the Green
+Book (4.4.5.3.5, p. 4-173), whose example blocks all commands.
+<strong>Decided 2026-12-18</strong> (the review session's batch 4): reserved as
+contradictory 87, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-extent</span></tt>. Readings:
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">next-only</span></tt>; <tt class="docutils literal"><span class="pre">until-released</span></tt>. Built
+in phase 5.
+Yamcs 5.14.2 ignores <tt class="docutils literal">Interlock</tt>, so it gives no evidence.</dd>
+</dl>
+<dl class="docutils" id="u45">
+<dt>U45. Stage order: a Complete verifier's condition true before Accepted</dt>
+<dd>has passed. The schema calls the verifier set unordered (lines
+2420-2422) while naming the stages in a processing order.
+<strong>Decided 2026-12-18</strong> (the review session's batch 5): reserved as
+undefined 123, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-order</span></tt>. Readings:
+<tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">independent</tt>, each stage in its own
+window; <tt class="docutils literal"><span class="pre">in-order</span></tt>, a later stage counts only after the earlier
+passes. Built in phase 4.</dd>
+</dl>
+<dl class="docutils" id="u46">
+<dt>U46. A positive <tt class="docutils literal">instance</tt>, a value yet to come (gap 15; extends</dt>
+<dd>undefined 90, which refuses it under every reading). The schema's
+<tt class="docutils literal">ParameterInstanceRefType</tt> (line 1035) makes a positive instance
+forward in time; the Green Book allows it without recommending it
+(3.4.4, p. 3-18) and gives an unexplained <tt class="docutils literal"><span class="pre">instance=&quot;1&quot;</span></tt> in a
+comparison example (3.4.3.2.5); the specification's text is
+silent. Unsaid: forward from what (the packet, a window's start, an
+algorithm's trigger), for how long to wait, what happens when the
+value never comes, whether a trigger is held meanwhile, and how it
+relates to a <tt class="docutils literal">CheckWindow</tt>. Readings: (1) refuse, as now; (2) for
+algorithms and verifiers only, wait for the n-th later update after
+a reference point, in a table of pending waits sized at setup,
+timing out on the program's clock, the reference point a separate
+UAC choice; (3) later in the same packet under <tt class="docutils literal"><span class="pre">instance-zero:</span>
+<span class="pre">first-in-packet</span></tt> (contradictory 28), only for evaluation after
+decoding. Other implementations not checked. Recommendation (the
+dyn-streams agent's): keep refusing; reading (2) is the processor's
+to decide, here, with its reference point decided apart; note the
+Green Book example in undefined 90; list reading (3) rather than
+build it. <strong>Undecided.</strong></dd>
+</dl>
+</div>
+<div class="section" id="batch-u-8-durations-and-derivations-u47-u51">
+<h3>Batch U-8: durations and derivations (U47-U51)</h3>
+<p>Raised by the dyn-durations agent (PR #249, 2026-12-19); none decided.</p>
+<dl class="docutils" id="u47">
+<dt>U47. Calendar units -- years, months, days -- in a verifier's window, a</dt>
+<dd>constraint's <tt class="docutils literal">timeOut</tt> or a <tt class="docutils literal">suspenseTime</tt>. Incomplete 4 (how
+long a day, a month and a year are) is read today by
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units</span></tt>, <tt class="docutils literal">reject</tt> by default with a
+<tt class="docutils literal">mean</tt> reading, for time types; <tt class="docutils literal"><span class="pre">model::Duration</span></tt> keeps these
+as parts with no length. Readings: (a) apply <tt class="docutils literal"><span class="pre">calendar-units</span></tt>
+here too; (b) keep them as parts with no length, refused where a
+length is needed. Recommendation: (a), with a stricter default for
+windows. Also for review, the agent's own choice: digits past
+nanoseconds that aren't zero are refused, not rounded.</dd>
+</dl>
+<dl class="docutils" id="u48">
+<dt>U48. A negative duration in <tt class="docutils literal">timeToStartChecking</tt>,</dt>
+<dd><tt class="docutils literal">timeToStopChecking</tt>, <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt>:
+<tt class="docutils literal">xs:duration</tt> allows a sign; XTCE doesn't say what a negative
+window or wait means. A new issue. Readings: <tt class="docutils literal">reject</tt>, the
+default; <tt class="docutils literal"><span class="pre">as-given</span></tt>. Recommendation: as the readings.</dd>
+</dl>
+<dl class="docutils" id="u49">
+<dt>U49. An empty window: <tt class="docutils literal">timeToStartChecking</tt> later than</dt>
+<dd><tt class="docutils literal">timeToStopChecking</tt>. Listed with <a class="reference internal" href="#u48">U48</a>. Readings: <tt class="docutils literal">reject</tt>,
+the default; the window never opens, the stage timing out at its
+stop. Recommendation: reject.</dd>
+</dl>
+<dl class="docutils" id="u50">
+<dt>U50. <tt class="docutils literal">ThisParameterOperand</tt> in a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>,</dt>
+<dd>when the parameter has no current value (beyond ambiguous 5 and
+<a class="reference internal" href="#u6">U6</a>, which is the algorithms' case). Readings: (a) refused, the
+setting not made and reported; (b) its <tt class="docutils literal">initialValue</tt>, refused
+without one. Recommendation: reject by default; offer (b), as <a class="reference internal" href="#u6">U6</a>
+chose for algorithms.</dd>
+</dl>
+<dl class="docutils" id="u51">
+<dt>U51. An <tt class="docutils literal">ArgumentInstanceRefOperand</tt> in a <tt class="docutils literal">Derivation</tt>: the</dt>
+<dd>argument's raw or engineering value, which XTCE doesn't say.
+Readings: <tt class="docutils literal">reject</tt>, the default; (a) engineering; (b) raw.
+Recommendation: reject by default; offer both.</dd>
+</dl>
+</div>
+<div class="section" id="batch-u-9-rulings-of-2026-12-19-with-no-earlier-point-u52-u58">
+<h3>Batch U-9: rulings of 2026-12-19 with no earlier point (U52-U58)</h3>
+<p>Decided on 2026-12-19 by the user, through the review session's
+batches 7, 8, 6.4 and 9.1-9.4; each has <tt class="docutils literal">reject</tt> as its default.</p>
+<dl class="docutils" id="u52">
+<dt>U52. An <tt class="docutils literal">OnContainerUpdateTrigger</tt> naming an abstract container:</dt>
+<dd>whether a packet of a container derived from it fires the trigger.
+<strong>Decided:</strong> ambiguous 105, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">trigger-abstract-container</span></tt>: <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">derived-too</span></tt>;
+<tt class="docutils literal">exact</tt>. Acts in today's codec within a packet (branch
+<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
+</dl>
+<dl class="docutils" id="u53">
+<dt>U53. When an alarm is evaluated again: on its own parameter's update</dt>
+<dd>only, on an update of any value it names (a context, an input), or
+on any value of the same packet. <strong>Decided:</strong> incomplete 17,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation</span></tt>: <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">own-update</span></tt>;
+<tt class="docutils literal"><span class="pre">any-named</span></tt>; <tt class="docutils literal"><span class="pre">same-packet</span></tt>. <tt class="docutils literal"><span class="pre">same-packet</span></tt> acts in today's
+codec (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); the others need the processor.</dd>
+</dl>
+<dl class="docutils" id="u54">
+<dt>U54. A <tt class="docutils literal">MathOperation</tt>'s stack at the end: too few operands, or more</dt>
+<dd>than one value left. <strong>Decided:</strong> undefined 131, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">stack-result</span></tt>: an underflow is refused, with no reading; a
+leftover is <tt class="docutils literal">reject</tt> or <tt class="docutils literal">top</tt> (the top value taken). Acts in
+today's codec (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>), and so in algorithms and
+<tt class="docutils literal">Derivation</tt>s run by the processor.</dd>
+</dl>
+<dl class="docutils" id="u55">
+<dt>U55. An enumeration alarm naming a label its type doesn't have.</dt>
+<dd><strong>Decided:</strong> undefined 132, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-alarm-label</span></tt>:
+<tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">never-matches</span></tt>. Acts in today's codec (branch
+<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
+</dl>
+<dl class="docutils" id="u56">
+<dt>U56. A change alarm's span in samples: whether the change is the total</dt>
+<dd>over the span, the change per sample, or the samples taken one in
+every span (with contradictory 71). <strong>Decided:</strong> undefined 133,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span</span></tt>: <tt class="docutils literal">reject</tt>; <tt class="docutils literal">total</tt>;
+<tt class="docutils literal"><span class="pre">per-sample</span></tt>; <tt class="docutils literal">decimate</tt>. Acts in today's codec (branch
+<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
+</dl>
+<dl class="docutils" id="u57">
+<dt>U57. The base of a percentage change (the suite's</dt>
+<dd>percent-change-baseline). <strong>Decided:</strong> undefined 135,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline</span></tt>: <tt class="docutils literal">reject</tt>;
+<tt class="docutils literal">earlier</tt>; <tt class="docutils literal">later</tt>; <tt class="docutils literal">range</tt>; and where the base is 0,
+<tt class="docutils literal"><span class="pre">no-alarm</span></tt> or <tt class="docutils literal">reject</tt>. Acts in today's codec (branch
+<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
+</dl>
+<dl class="docutils" id="u58">
+<dt>U58. The units of a change per second's ranges. <strong>Decided:</strong></dt>
+<dd>undefined 136, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-units</span></tt>: <tt class="docutils literal">reject</tt>;
+<tt class="docutils literal"><span class="pre">units-per-second</span></tt>; <tt class="docutils literal"><span class="pre">seconds-per-unit</span></tt>; <tt class="docutils literal">dimensionless</tt>.
+Acts in today's codec (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
+</dl>
+</div>
+</div>
+</div>
+<div class="section" id="testing">
+<h1><a class="toc-backref" href="#toc-entry-30">Testing</a></h1>
+<div class="section" id="the-conformance-suite">
+<h2><a class="toc-backref" href="#toc-entry-31">The conformance suite</a></h2>
+<p>The suite's plan for dynamic behaviour adds a <tt class="docutils literal">timeline</tt> case: events
+at times from a fixed epoch (packets, commands, operator settings, the
+clock), and observations (stage results, sends, holds, alarms, derived
+values, values set) at times. The adapters -- a main program in each
+language that joins the suite's runner to tcs-xtce -- belong to
+tcs-xtce-cts, not to tcs-xtce (settled 2026-12-18), and hold no XTCE
+logic: the processor, in tcs-xtce's run-time support, holds all of it.
+With the processor, an adapter answers a <tt class="docutils literal">timeline</tt> request by:</p>
+<ol class="arabic simple">
+<li>making a <tt class="docutils literal">Processor</tt> with the case's readings as
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> values;</li>
+<li>for each event in time order, calling <tt class="docutils literal">advance</tt> to each deadline
+before it, then the input (<tt class="docutils literal">packet</tt>, <tt class="docutils literal">issue</tt>, <tt class="docutils literal">released</tt>,
+<tt class="docutils literal">set</tt>), with the event's time on a virtual clock;</li>
+<li>calling <tt class="docutils literal">advance</tt> at each tick the runner adds;</li>
+<li>writing each event the processor reports, with its time, as the
+adapter's events.</li>
+</ol>
+<p>It holds no XTCE meaning of its own, so the suite tests tcs-xtce's
+machinery, as gap list's preamble asks. A behaviour not yet built is
+refused as not implemented, which the suite counts as a gap, not a
+failure.</p>
+</div>
+<div class="section" id="tcs-xtce-s-own-tests">
+<h2><a class="toc-backref" href="#toc-entry-32">tcs-xtce's own tests</a></h2>
+<ul class="simple">
+<li><strong>Each evaluator alone</strong> (option (a)3): conditions, windows, algorithm
+runs, alarm state with suspension, against hand-made values.</li>
+<li><strong>Each machine on a virtual clock</strong>: the processor's own test harness
+feeds timelines in Rust, with the expected events; every UAC reading
+has a timeline where it differs from the others, and the refusal of
+each default.</li>
+<li><strong>Determinism</strong>: a timeline run twice gives the same events; a run
+split at any point (state kept) gives the same events as one run.</li>
+<li><strong>No allocation</strong>: as the run-time codec's check, a counting
+allocator over every step after <tt class="docutils literal"><span class="pre">Processor::new</span></tt>.</li>
+<li><strong>Limits</strong>: <tt class="docutils literal">Busy</tt> and <tt class="docutils literal">HistoryFull</tt> at their limits, each naming
+it.</li>
+<li><strong>The bridges</strong>: the same timelines through C, C++ and Python, as the
+run-time codec's are checked in each language.</li>
+<li><strong>Agreement</strong>: the demo mission gains an <tt class="docutils literal">Actions</tt> space system,
+with an algorithm chain, a periodic trigger, a command with every
+stage, a constraint, an interlock, a parameter to set and a
+suspension; its timelines are the examples in the manual.</li>
+<li><strong>Send and Sync</strong>: a compile-time assertion.</li>
+</ul>
+<p>Each fault found gets a test that fails without its fix, as always.</p>
+</div>
+</div>
+<div class="section" id="phases">
+<h1><a class="toc-backref" href="#toc-entry-33">Phases</a></h1>
+<p>Rough sizes, a guess from the run-time codec's history and the gap
+list's size; each phase a pull request or a few:</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="6%" />
+<col width="64%" />
+<col width="30%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">#</th>
+<th class="head">Phase</th>
+<th class="head">Size</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>0</td>
+<td>Move the manual's &quot;Not planned&quot; items to &quot;Not implemented&quot;,
+each naming its phase (decided 2026-12-18, a change of its own);
+merge the alarm state (<a class="reference internal" href="#code-to-merge-first">Code to merge first</a>); the five listed
+issues' readings.</td>
+<td>3 days</td>
+</tr>
+<tr><td>1</td>
+<td>The crate, <tt class="docutils literal">Time</tt>, <tt class="docutils literal">Limits</tt>, the values with history,
+<tt class="docutils literal">packet</tt>, <tt class="docutils literal">advance</tt>, <tt class="docutils literal">next_deadline</tt>; condition evaluator;
+bridge skeletons in C, C++ and Python.</td>
+<td>1.5 weeks</td>
+</tr>
+<tr><td>2</td>
+<td>Algorithms across packets: mission-wide binding, dependency
+order, triggers, periodic timers, <tt class="docutils literal">triggerRate</tt>,
+<tt class="docutils literal">ThisParameterOperand</tt>, outputs as updates (R1-R6; gaps 10,
+11).</td>
+<td>2 weeks</td>
+</tr>
+<tr><td>3</td>
+<td>Values from other packets: contexts, calibrators, validity,
+instances, <tt class="docutils literal">spanOfInterestInSeconds</tt> (R7-R11; gap 12).</td>
+<td>1.5 weeks</td>
+</tr>
+<tr><td>4</td>
+<td>Command verification: stages, windows, conditions,
+<tt class="docutils literal">ParameterValueChange</tt>, <tt class="docutils literal">ContainerRef</tt>, ending (R14-R18; gaps
+1, 3, 4, 5).</td>
+<td>3 weeks</td>
+</tr>
+<tr><td>5</td>
+<td>The gate and its consequences: constraints, significance,
+interlocks, parameters to set, alarm suspension (R19-R25; gaps
+6-9).</td>
+<td>2 weeks</td>
+</tr>
+<tr><td>6</td>
+<td><tt class="docutils literal">CustomStream</tt> outputs, <tt class="docutils literal">NextContainer</tt> (R12, R13).</td>
+<td>1 week</td>
+</tr>
+<tr><td>7</td>
+<td>Generated code, per decision 8: option 2's adapter.</td>
+<td>1 week</td>
+</tr>
+<tr><td>8</td>
+<td>The manual: the processor's chapter, examples; with
+tcs-xtce-cts, the adapters' <tt class="docutils literal">timeline</tt> request.</td>
+<td>1 week</td>
+</tr>
+</tbody>
+</table>
+<p>Total: about 13 weeks of work, a guess, with phases 2 and 3 able to run
+beside 4 and 5 once phase 1 is in, which brings it to about 8 to 9
+weeks elapsed. The UAC points of each phase must be decided before it
+starts; deciding them in their batches ahead of time keeps the phases
+from waiting.</p>
+</div>
+</div>
+</body>
+</html>

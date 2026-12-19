@@ -28,6 +28,13 @@ document of its own, as it has a manual of its own:
     meta-commands with dynamic values, for tools such as expectb that
     are given their XTCE when they run.
 
+`Machinery for XTCE-defined actions <processor-design.html>`__
+    A draft for review: a processor that does what XTCE defines over
+    time -- algorithms across packets and on timers, values from other
+    packets, command verification, constraints, interlocks, parameters
+    to set and alarm suspension -- with its alternatives, its UAC points
+    and its phases.
+
 How to use each is in its manual: see `the tcs-xtce manuals
 <manual.html>`__.
 
