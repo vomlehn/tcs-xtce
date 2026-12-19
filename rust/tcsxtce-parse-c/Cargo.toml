@@ -1,6 +1,6 @@
 [package]
 name = "tcsxtce-parse-c"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = """\
     Operational code: the C and C++ interface to tcsxtce-parse, which \
@@ -23,7 +23,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [dependencies]
 # Reads XTCE, and is the run-time codec and the digest this crate's
 # functions give C.
-tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.1" }
+tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.2" }
 # The packet runtime's text, which copies text into C's buffers.
 tcsxtce = { path = "../tcsxtce", version = "=0.8.1" }
 # libtcsxtce, whose functions libtcsxtce-parse carries too, so that a
