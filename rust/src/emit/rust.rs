@@ -30,20 +30,21 @@ use super::common::{
     alarms_return, alarms_summary, algorithms_summary, binary_cap, bound_call,
     bound_check, bytes_inputs, check_fields, check_fixed, check_unused,
     checks_hooks, checks_range, checksum_mask, copy_struct, doc_header, empty,
-    eng_bounds, field_comment, field_range, fixed_array, flt, has_inputs,
-    header_lines, hex_items, hook_doc, ident, inputs, inputs_type, int_bytes,
-    int_enc, int_encoding, int_role, int_width, inverter_inputs, invertible,
-    items_hooks, late_requires, lit_f64, lit_int, lit_truth, lsb_bytes, mark,
-    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
-    num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
-    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, single, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
-    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
-    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
-    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, MONITOR_PARAMS,
+    eng_bounds, field_comment, field_range, fixed_array, flt, format_fields,
+    has_inputs, header_lines, hex_items, hook_doc, ident, inputs, inputs_type,
+    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
+    invertible, items_hooks, late_requires, lit_f64, lit_int, lit_truth,
+    lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
+    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, single, site_alarm_summary, site_level_summary, site_state,
+    size_args, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
+    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, wire_region, Doc, FormatValue, IntRole,
+    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -3482,6 +3483,9 @@ impl<'m> RustEmitter<'m> {
         for vt in &m.aggregates {
             self.aggregate_type(vt);
         }
+        for vt in &m.formats {
+            self.number_format(vt);
+        }
         self.hooks();
         self.alarm_monitor();
         for n in &m.nodes {
@@ -4253,6 +4257,47 @@ impl<'m> RustEmitter<'m> {
         self.line("pk::describe_enum(Self::labels(), self.0, f)", 2);
         self.line("}", 1);
         self.line("}", 0);
+    }
+
+    /// Writes the constant holding an integer or float type's
+    /// NumberFormat, which `pk::format_int`, `pk::format_uint` and
+    /// `pk::format_float` show its values with.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type, which has a format.
+    fn number_format(&mut self, vt: &VType) {
+        let Some(f) = &vt.format else { return };
+        self.blank();
+        self.line(
+            &format!(
+                "/// How values of type `{}` are shown as text: its \
+                 ToString's NumberFormat.",
+                vt.key
+            ),
+            0,
+        );
+        self.line(
+            &format!(
+                "pub const {}: pk::NumberFormat<'static> = pk::NumberFormat {{",
+                ident(vt)
+            ),
+            0,
+        );
+        for (field, v) in format_fields(f) {
+            let v = match v {
+                FormatValue::Named { rust, variant, .. } => {
+                    format!("pk::{rust}::{variant}")
+                }
+                FormatValue::Count(n) => n.to_string(),
+                FormatValue::Most(n) => format!("{n:?}"),
+                FormatValue::Text(t) => rstr(t),
+                FormatValue::Flag(b) => b.to_string(),
+                FormatValue::Bits(n) => n.to_string(),
+            };
+            self.line(&format!("{field}: {v},"), 1);
+        }
+        self.line("};", 0);
     }
 
     /// Writes an aggregate's struct.

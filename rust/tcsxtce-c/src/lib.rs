@@ -47,6 +47,7 @@ pub mod batch;
 pub mod calibrate;
 pub mod checksum;
 pub mod error;
+pub mod format;
 pub mod int128;
 pub mod number;
 pub mod reader;

@@ -24,6 +24,10 @@ pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
+pub use crate::numfmt::{
+    format_float, format_int, format_uint, FractionRounding, NegativeBase,
+    Notation, NumberFormat, Radix,
+};
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
 };
@@ -93,7 +97,9 @@ pub enum PacketError {
     Unused { field: &'static str },
     /// The buffer a packet is being written into, which the caller owns
     /// and which never grows, can't hold `field`: only the C interface's
-    /// writer, [`crate::flat::FlatWriter`], gives it.
+    /// writer, [`crate::flat::FlatWriter`], gives it; or the buffer the
+    /// text of `field`'s value is written into by [`crate::numfmt`] is too
+    /// small.
     NoSpace { field: &'static str },
     /// The criteria of more than one of the containers or meta-commands
     /// derived from `container` hold, under `--resolve-open
@@ -131,6 +137,14 @@ pub enum PacketError {
         container: &'static str,
         condition: &'static str,
     },
+    /// The value of `field` can't be shown as text as its type's
+    /// NumberFormat asks, for `reason`: under a `reject` reading of
+    /// incomplete 11, a point of NumberFormat not implemented yet, or a
+    /// fraction in a base other than 10 (see [`crate::numfmt`]).
+    Unformattable {
+        field: &'static str,
+        reason: &'static str,
+    },
     /// An operation of a MathOperation that XTCE leaves undefined, such as
     /// `/` by 0, gives the value of `field`, under `--resolve-open
     /// undefined-arithmetic:runtime-error` (undefined 47): `operation`,
@@ -144,7 +158,7 @@ pub enum PacketError {
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 24] = [
+    pub const KINDS: [&'static str; 25] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -168,6 +182,7 @@ impl PacketError {
         "Excluded",
         "Unterminated",
         "Undecodable",
+        "Unformattable",
         "Undefined",
     ];
 
@@ -202,6 +217,7 @@ impl PacketError {
             Self::Excluded { .. } => "Excluded",
             Self::Unterminated { .. } => "Unterminated",
             Self::Undecodable { .. } => "Undecodable",
+            Self::Unformattable { .. } => "Unformattable",
             Self::Undefined { .. } => "Undefined",
         }
     }
@@ -215,7 +231,8 @@ impl PacketError {
     /// * `first`  - The field, container or algorithm it is about.
     /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
     ///              field is left out, the include condition an
-    ///              `Undecodable` can't test, or the operation an `Undefined`
+    ///              `Undecodable` can't test, why an `Unformattable`'s
+    ///              value can't be shown, or the operation an `Undefined`
     ///              applies; ignored by the others.
     ///
     /// # Returns
@@ -260,6 +277,10 @@ impl PacketError {
                 container: field,
                 condition: second,
             },
+            "Unformattable" => Self::Unformattable {
+                field,
+                reason: second,
+            },
             "Undefined" => Self::Undefined {
                 field,
                 operation: second,
@@ -277,8 +298,9 @@ impl PacketError {
     ///
     /// The field, container or algorithm the error is about, and the
     /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
-    /// the include condition an `Undecodable` can't test, or the operation
-    /// an `Undefined` applies (empty for every other error).
+    /// the include condition an `Undecodable` can't test, why an
+    /// `Unformattable`'s value can't be shown, or the operation an
+    /// `Undefined` applies (empty for every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
@@ -290,6 +312,7 @@ impl PacketError {
                 container,
                 condition,
             } => (container, condition),
+            Self::Unformattable { field, reason } => (field, reason),
             Self::Undefined { field, operation } => (field, operation),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
@@ -327,7 +350,8 @@ impl PacketError {
 /// * `first`  - The field, container or algorithm it is about.
 /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
 ///              field is left out, the include condition an
-///              `Undecodable` can't test, or the operation an `Undefined`
+///              `Undecodable` can't test, why an `Unformattable`'s
+///              value can't be shown, or the operation an `Undefined`
 ///              applies; ignored by the others.
 /// * `f`      - Where the message is written.
 ///
@@ -353,7 +377,8 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 /// * `first`    - The field, container or algorithm it is about.
 /// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
 ///                field is left out, the include condition an
-///                `Undecodable` can't test, or the operation an `Undefined`
+///                `Undecodable` can't test, why an `Unformattable`'s
+///                value can't be shown, or the operation an `Undefined`
 ///                applies; ignored by the others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
@@ -406,6 +431,11 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              command, which decoding hasn't read yet; \u{2}--resolve-open \
              forward-condition:given-value tests the value a program gives \
              when it builds such a command, and can't decode one"
+        ),
+        "Unformattable" => write!(
+            f,
+            "the value of {n} can't be shown as text as its type's \
+             NumberFormat asks: {second}"
         ),
         "Undefined" => write!(
             f,
