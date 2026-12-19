@@ -8602,30 +8602,21 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         (_, Val::Bytes(b)) => {
             let _ = pk::describe_bytes(b, out);
         }
-        (_, Val::Enum(x)) => match vt
-            .labels
-            .iter()
-            .find(|l| l.value <= *x && *x <= l.max_value)
-        {
-            Some(l) => out.push_str(&l.label),
-            None => {
-                let _ = write!(out, "{x}");
-            }
-        },
+        (_, Val::Enum(x)) => {
+            let _ = tcsxtce::scan::describe_enum(&vt.labels, *x, out);
+        }
         (_, Val::Int(x)) => {
             let _ = write!(out, "{x}");
         }
-        (_, Val::Big(x)) => {
-            let label = crate::dynxtce::wide::to_i64(x).and_then(|v| {
-                vt.labels.iter().find(|l| l.value <= v && v <= l.max_value)
-            });
-            match label {
-                Some(l) if vt.kind == "enum" => out.push_str(&l.label),
-                _ => {
-                    let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
-                }
+        (_, Val::Big(x)) => match crate::dynxtce::wide::to_i64(x) {
+            // A label's values are i64s, so a wider value has none.
+            Some(v) if vt.kind == "enum" => {
+                let _ = tcsxtce::scan::describe_enum(&vt.labels, v, out);
             }
-        }
+            _ => {
+                let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
+            }
+        },
         (_, Val::Bool(b)) => {
             let _ = write!(out, "{b}");
         }

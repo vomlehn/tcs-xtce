@@ -2360,6 +2360,20 @@ pub struct EnumLabel {
 }
 value_record!(EnumLabel, "EnumLabel", [label, ident, value, max_value]);
 
+impl tcsxtce::scan::LabelEntry for EnumLabel {
+    fn lo(&self) -> i64 {
+        self.value
+    }
+
+    fn hi(&self) -> i64 {
+        self.max_value
+    }
+
+    fn name(&self) -> &[u8] {
+        self.label.as_bytes()
+    }
+}
+
 /// The engineering type of a parameter or argument, with its encoding.
 #[derive(Debug, Clone)]
 pub struct VType {

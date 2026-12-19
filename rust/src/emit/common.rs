@@ -13,9 +13,9 @@ use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::TagUnit;
 use tcsxtce_parse::model::{
     AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField,
-    DerivedPick, DynSize, Encoding, EnumLabel, Expr, FloatEnc, Hook, HookInput,
-    Input, IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Spec, Stream, Term, VType, Watched, XformEnc,
+    DerivedPick, DynSize, Encoding, Expr, FloatEnc, Hook, HookInput, Input,
+    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
+    Require, Seek, Spec, Stream, Term, VType, Watched, XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -90,23 +90,6 @@ pub fn fixed_by_inheritance<'a>(
     Some(format!("Fixed by its inheritance: {}.", terms.join(", ")))
 }
 
-/// An enumeration's label, as the runtime's describe reads labels.
-struct LabelOf<'a>(&'a EnumLabel);
-
-impl tcsxtce::scan::LabelEntry for LabelOf<'_> {
-    fn lo(&self) -> i64 {
-        self.0.value
-    }
-
-    fn hi(&self) -> i64 {
-        self.0.max_value
-    }
-
-    fn name(&self) -> &[u8] {
-        self.0.label.as_bytes()
-    }
-}
-
 /// Gives a value as describe writes it (the manual's "Canonical text"),
 /// for comments that name values, such as what inheritance fixes.
 ///
@@ -145,11 +128,7 @@ fn write_canonical(v: &Lit, vt: &VType, out: &mut String) -> std::fmt::Result {
             out.write_str(if lit_truth(v) { "true" } else { "false" })
         }
         ("enum", Lit::Int(i)) => match i.to_i64() {
-            Some(n) => {
-                let labels: Vec<LabelOf<'_>> =
-                    vt.labels.iter().map(LabelOf).collect();
-                tcsxtce::scan::describe_enum(&labels, n, out)
-            }
+            Some(n) => tcsxtce::scan::describe_enum(&vt.labels, n, out),
             None => write!(out, "{i}"),
         },
         ("string", Lit::Str(s)) => describe_str(s, out),
