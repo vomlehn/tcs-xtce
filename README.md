@@ -594,6 +594,14 @@ a field up by its XTCE name silently found nothing. 0.8.2 reports each by
 its name as the document gives it, as the alarms already were; generated
 code keeps its identifiers.
 
+**0.8.2: generated Rust for a binary value with an alarm compiles.** In
+0.8.1 and earlier, the Rust that `tcs-xtce` generated for a binary
+parameter with an alarm did not compile (error E0507): it moved the value,
+a `Vec<u8>` or fixed-capacity bytes, out of the packet to find its alarm's
+level, rather than lending it. 0.8.2's `level_` and `watch_` functions
+take a binary value as `&[u8]`, as they take a string as `&str`. The C and
+Python it generates were not affected.
+
 ## Incompatible changes
 
 **0.8.1: the elementary functions are libm's unless asked otherwise.**

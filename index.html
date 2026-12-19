@@ -1015,6 +1015,16 @@ collide). An application that looked an output or a field up by its XTCE
 name silently found nothing. 0.8.2 reports each by its name as the
 document gives it, as the alarms already were; generated code keeps its
 identifiers.</p>
+<p><strong>0.8.2: generated Rust for a binary value with an alarm
+compiles.</strong> In 0.8.1 and earlier, the Rust that
+<code>tcs-xtce</code> generated for a binary parameter with an alarm did
+not compile (error E0507): it moved the value, a
+<code>Vec&lt;u8&gt;</code> or fixed-capacity bytes, out of the packet to
+find its alarm’s level, rather than lending it. 0.8.2’s
+<code>level_</code> and <code>watch_</code> functions take a binary
+value as <code>&amp;[u8]</code>, as they take a string as
+<code>&amp;str</code>. The C and Python it generates were not
+affected.</p>
 <h1 id="incompatible-changes">Incompatible changes</h1>
 <p><strong>0.8.1: the elementary functions are libm’s unless asked
 otherwise.</strong> 0.8.0 computed powers, logarithms and the

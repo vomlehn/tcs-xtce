@@ -3878,10 +3878,12 @@ impl<'m> RustEmitter<'m> {
             }
         }
         let (vt, d, rank) = (plan.leaf, plan.last, plan.rank);
-        let x = if vt.kind == "string" {
-            format!("v{d}.as_str()")
-        } else {
-            format!("*v{d}")
+        // A string or binary value is lent, as `&str` or `&[u8]`, not
+        // moved out of the record.
+        let x = match vt.kind.as_str() {
+            "string" => format!("v{d}.as_str()"),
+            "binary" => format!("&*v{d}"),
+            _ => format!("*v{d}"),
         };
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
@@ -3929,10 +3931,10 @@ impl<'m> RustEmitter<'m> {
     fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
         let cx = self.cx;
         let vt = site_plan(cx.vt(&a.local), a).leaf;
-        let ty = if vt.kind == "string" {
-            "&str".to_string()
-        } else {
-            field_type(vt, cx.alloc, false)
+        let ty = match vt.kind.as_str() {
+            "string" => "&str".to_string(),
+            "binary" => "&[u8]".to_string(),
+            _ => field_type(vt, cx.alloc, false),
         };
         let x = ("x", "The value.");
         let s = ("s", "Its state, read and updated.");
