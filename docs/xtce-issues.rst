@@ -746,10 +746,10 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
-   * - `29 <ambiguous 29_>`__
+   * - `107 <ambiguous 107_>`__
      - Values for the copies of a repeated entry
      - Containers and streams
-     - `reading <tcs-xtce.html#reading-ambiguous-29>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-107>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -6507,10 +6507,10 @@ Locations:
 tcs-xtce's reading: `ambiguous 24 in the manual
 <tcs-xtce.html#reading-ambiguous-24>`__.
 
-.. _ambiguous 29:
+.. _ambiguous 107:
 
-Ambiguous 29: Values for the copies of a repeated entry
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ambiguous 107: Values for the copies of a repeated entry
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 An entry with a ``RepeatEntry`` appears in the packet as many times as
 its ``Count`` says, whether that is fixed or another value gives it, in
@@ -6551,8 +6551,8 @@ Locations:
   is given for the copies.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 29 in the manual
-<tcs-xtce.html#reading-ambiguous-29>`__.
+tcs-xtce's reading: `ambiguous 107 in the manual
+<tcs-xtce.html#reading-ambiguous-107>`__.
 
 Commands
 --------

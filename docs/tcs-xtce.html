@@ -1808,7 +1808,7 @@ fixed count, which decoding always fills. Whether encoding takes a value
 for each copy of a repeated entry, as here, or one value it writes into
 every copy, is a reading of <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-encode</span></tt>; a
 <tt class="docutils literal">RepeatEntry</tt> whose count can be above 1 is refused until one is
-chosen (see <a class="reference internal" href="#reading-ambiguous-29">reading-ambiguous-29</a>).</p>
+chosen (see <a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>).</p>
 <p>An array entry with a <tt class="docutils literal">DimensionList</tt> carries a subset of the array:
 the elements from each dimension's <tt class="docutils literal">StartingIndex</tt> to its
 <tt class="docutils literal">EndingIndex</tt>, in the type's index space, last dimension fastest (the
@@ -8952,8 +8952,8 @@ from any container, abstract or not, under each reading
 (<tt class="docutils literal">xtce_dyn_classify</tt>, <tt class="docutils literal">Mission.classify</tt>).</p>
 </li>
 </ol>
-<ol class="arabic" start="29">
-<li><p id="reading-ambiguous-29"><strong>Values for the copies of a repeated entry</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-29">ambiguous 29</a>). An
+<ol class="arabic" start="107">
+<li><p id="reading-ambiguous-107"><strong>Values for the copies of a repeated entry</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-107">ambiguous 107</a>). An
 entry with a <tt class="docutils literal">RepeatEntry</tt> is decoded as a list of its copies, one
 value each, under every reading: a parameter's or argument's values,
 or for a <tt class="docutils literal">ContainerRefEntry</tt>, each copy's entries. Encoding is where
@@ -12379,7 +12379,7 @@ count.</td>
 <td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count can be above 1, a fixed
 count above 1 or one another value gives, is rejected, as XTCE
 doesn't say whether encoding takes a value for each copy or one
-value for them all (<a class="reference external" href="xtce-issues.html#ambiguous-29">ambiguous 29</a>). A fixed count of 1 is
+value for them all (<a class="reference external" href="xtce-issues.html#ambiguous-107">ambiguous 107</a>). A fixed count of 1 is
 accepted. Decoding is the same under every reading.</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -12393,7 +12393,7 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal"><span class="pre">same-value</span></tt></td>
 <td>Encoding takes a list of one value, written into every copy; where
 another value gives the count, the program gives that value (see
-<a class="reference internal" href="#reading-ambiguous-29">reading-ambiguous-29</a>). Source: tcs-xtce's own.</td>
+<a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>). Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

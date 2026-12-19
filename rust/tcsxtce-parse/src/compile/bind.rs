@@ -667,7 +667,7 @@ impl Compiler<'_> {
     /// Refuses, under `--resolve-open repeat-encode:reject`, the copies of
     /// an entry with a RepeatEntry whose count can be above 1, where XTCE
     /// doesn't say whether encoding takes a value for each copy or one
-    /// value written into every copy (ambiguous 29), and says whether
+    /// value written into every copy (ambiguous 107), and says whether
     /// `repeat-encode:same-value` writes one value into every copy. A
     /// count another value gives is taken as able to be above 1, as the
     /// readings give the encoder another interface whatever that value
@@ -717,7 +717,7 @@ impl Compiler<'_> {
                     "a RepeatEntry repeats {what} {} {times}, and XTCE \
                      doesn't say whether encoding takes a value for each \
                      copy or one value written into every copy \
-                     (ambiguous 29)",
+                     (ambiguous 107)",
                     l.key
                 ),
             );

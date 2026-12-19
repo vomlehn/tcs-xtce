@@ -36,7 +36,7 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # outside its ValidRange, are points XTCE leaves open (contradictory 15
 # and 34): the Count is the number of entries, and decoding refuses such
 # a value. So are whether encoding its repeated container takes a value for
-# each copy (ambiguous 29): it does; and what its UTF-8 string's size tag
+# each copy (ambiguous 107): it does; and what its UTF-8 string's size tag
 # counts, and whether the string's maxSizeInBits counts the tag (undefined
 # 12): bytes, and it does. Each is read as tcs-xtce 0 read it by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \

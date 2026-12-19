@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Entries with a RepeatEntry whose count is above 1, for the readings of
-     repeat-encode (ambiguous 29): whether encoding takes a value for each
+     repeat-encode (ambiguous 107): whether encoding takes a value for each
      copy (each-copy) or one value written into every copy (same-value).
      The Makefile generates its Rust and C with repeat-count:count-all and
      each of the two; rust/tests/repeat_encode.rs tests the Rust,

@@ -1,5 +1,5 @@
 /* Tests of the codecs generated from tests/mission/repeat-encode.xtce
- * (ambiguous 29): encoding the copies of an entry with a RepeatEntry, as
+ * (ambiguous 107): encoding the copies of an entry with a RepeatEntry, as
  * rust/tests/repeat_encode.rs checks the Rust, the run-time codec and the
  * Python.  Decoding gives every copy under both readings.  The Makefile
  * builds this file, both as C and as C++, once for each header it
