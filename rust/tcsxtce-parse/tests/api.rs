@@ -290,6 +290,20 @@ fn values_are_checked_when_set() {
 }
 
 #[test]
+fn a_raw_value_refused_keeps_the_one_set_before() {
+    // A refused set_raw once left the slot with no raw value at all.
+    let m = demo();
+    let mut store = m.store();
+    let seq = m.parameter(m.top(), "/Demo/SeqCount").unwrap();
+    store.set_raw(seq, Datum::Int(7)).unwrap();
+    assert!(matches!(
+        store.set_raw(seq, Datum::Float(1.5)),
+        Err(SetError::Kind { .. })
+    ));
+    assert_eq!(store.get_raw(seq), Some(Datum::Int(7)));
+}
+
+#[test]
 fn a_command_unpacks_into_its_arguments() {
     let m = demo();
     let top = m.top();

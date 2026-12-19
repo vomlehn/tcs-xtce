@@ -611,6 +611,12 @@ for it: `f64::INFINITY` and `f64::NEG_INFINITY` in Rust, `INFINITY` and
 `-INFINITY` from math.h in C and C++, and `float('inf')` and
 `float('-inf')` in Python; a NaN is named likewise.
 
+**0.8.2: a refused raw value keeps the one set before.** Data lost: in
+0.8.1 and earlier, when `Store::set_raw` (`xtce_dyn_store_set_raw` in C,
+`set_raw` in C++ and Python) refused a value, such as one of the wrong
+kind, it also erased the raw value set before it, leaving none. 0.8.2
+keeps the value set before, as a refused `Store::set` does.
+
 ## Incompatible changes
 
 **0.8.1: the elementary functions are libm's unless asked otherwise.**

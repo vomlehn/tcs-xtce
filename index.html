@@ -1035,6 +1035,12 @@ it: <code>f64::INFINITY</code> and <code>f64::NEG_INFINITY</code> in
 Rust, <code>INFINITY</code> and <code>-INFINITY</code> from math.h in C
 and C++, and <code>float('inf')</code> and <code>float('-inf')</code> in
 Python; a NaN is named likewise.</p>
+<p><strong>0.8.2: a refused raw value keeps the one set before.</strong>
+Data lost: in 0.8.1 and earlier, when <code>Store::set_raw</code>
+(<code>xtce_dyn_store_set_raw</code> in C, <code>set_raw</code> in C++
+and Python) refused a value, such as one of the wrong kind, it also
+erased the raw value set before it, leaving none. 0.8.2 keeps the value
+set before, as a refused <code>Store::set</code> does.</p>
 <h1 id="incompatible-changes">Incompatible changes</h1>
 <p><strong>0.8.1: the elementary functions are libm’s unless asked
 otherwise.</strong> 0.8.0 computed powers, logarithms and the
