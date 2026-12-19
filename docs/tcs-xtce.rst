@@ -979,6 +979,89 @@ text is good. This is apart from the ``hexBinary`` of a document's
 values.
 
 
+Showing values as text: NumberFormat
+------------------------------------
+
+An integer or float type's ``ToString`` gives a ``NumberFormat``: how a
+value of the type is shown to people, as on a display. tcs-xtce reads
+it, and the runtimes show a value with it, writing the text into the
+caller's buffer, allocating nothing, and returning any error as a value.
+Every attribute is read, each with the schema's default where it is left
+out: ``numberBase`` (``Decimal``), ``minimumFractionDigits`` (0),
+``maximumFractionDigits`` (no upper bound), ``minimumIntegerDigits`` (1),
+``maximumIntegerDigits`` (no upper bound), ``negativePrefix`` (``-``),
+the other prefix and suffixes (none), ``showThousandsGrouping`` (false)
+and ``notation`` (``normal``). The integer part is padded to
+``minimumIntegerDigits`` with zeros. A derived type's ``ToString``
+replaces its base type's, as the Element Description's inheritance rules
+say; a type without one has no format.
+
+What XTCE leaves open is read as `reading-incomplete-11`_ says, through
+``--resolve-open number-format-rounding`` (how digits beyond
+``maximumFractionDigits`` are dropped) and ``number-format-negative``
+(how a negative value is shown in another base); each refuses by
+default. Other points of ``NumberFormat`` that XTCE leaves open have no
+reading yet, and are refused as not implemented (see `Not
+implemented`_): thousands grouping, scientific and engineering notation,
+a fraction shown at all (its separator), a fraction with no
+``maximumFractionDigits``, NaN and the infinities, hexadecimal digits
+from 10 to 15 (their case), zero with a positive prefix or suffix,
+negative zero with a negative prefix or suffix, more integer digits than
+``maximumIntegerDigits``, a ``minimumIntegerDigits`` of 0 for a zero
+integer part, a least number of digits above the most, the prefixes and
+suffixes of a two's complement, and a number base other than 10 (whether
+it shows a radix indicator such as ``0x``). A fraction in a base other
+than 10 isn't supported. Reading a document refuses a type only where a
+value it can have reaches one of these points: an integer type's values
+are those its encoding and calibrator give, a float type in an integer
+encoding without a calibrator has whole values only, and any other float
+type may have any value. NaN, the infinities and negative zero, which
+almost every float type can hold, are refused where such a value is
+shown, with ``Unformattable``, rather than when the document is read.
+
+The runtimes:
+
+Rust
+   ``tcsxtce::packet::NumberFormat`` holds a format, its attributes as
+   fields and the readings as ``FractionRounding`` and ``NegativeBase``;
+   ``NumberFormat::DEFAULT`` is every attribute left out.
+   ``format_int(&format, i128, field, &mut [u8])``, ``format_uint``
+   (``u128``) and ``format_float`` (``f64``) write the text and return
+   its length, or a ``PacketError``: ``Unformattable``, its message
+   saying why, ``OutOfRange`` for a negative value beyond its two's
+   complement size, or ``NoSpace``.
+C and C++
+   ``xtce_pk_number_format`` holds a format, its prefixes and suffixes
+   ``NULL`` for none and its maximums ``XTCE_PK_NO_MAXIMUM`` for no upper
+   bound; ``xtce_pk_format_int``, ``xtce_pk_format_uint``,
+   ``xtce_pk_format_i128``, ``xtce_pk_format_u128`` and
+   ``xtce_pk_format_float`` write the text and its NUL into the buffer
+   and return 0 or an ``XTCE_PK_`` code, filling in the ``xtce_pk_error``,
+   whose ``detail`` says why for ``XTCE_PK_UNFORMATTABLE``.
+Python
+   ``tcsxtce.packet.NumberFormat(...)`` takes the attributes as keywords,
+   each with the schema's default, and the readings as ``rounding`` and
+   ``negative``; its ``format(value, field="value")`` returns the text or
+   raises ``PacketError``.
+The run-time codec
+   ``Type::number_format()`` gives a type's format, with the readings
+   the mission was read with, and ``Type::format(Datum, &mut [u8])``
+   shows a value of it, failing with ``FormatError``: ``NoFormat``,
+   ``NotNumber`` or ``Packet``. In C, ``xtce_dyn_type_format(m, type,
+   &datum, buf, cap, &len)`` does the same, failing with
+   ``XTCE_DYN_ERROR_NO_FORMAT`` or ``XTCE_DYN_ERROR_FORMAT``, whose
+   ``packet`` is the ``XTCE_PK_`` code; in C++, ``Mission::format(type,
+   datum)``; in Python, ``Mission.format(type_or_slot, value)``.
+Generated code
+   Each integer or float type with a ``ToString`` that the code uses has
+   a constant holding its format, named for the type in capitals with
+   ``_FORMAT`` after: ``pub const VOLTS_FORMAT:
+   pk::NumberFormat<'static>`` in Rust, ``static const
+   xtce_pk_number_format prefix_VOLTS_FORMAT`` in C, and ``VOLTS_FORMAT =
+   pk.NumberFormat(...)`` in Python, which the runtime's functions show
+   values with.
+
+
 Code without dynamic allocation
 -------------------------------
 
@@ -1219,6 +1302,93 @@ room for a terminating NUL, which decoding writes. Encoding uses ``len``,
 not the NUL. In the names of list types, ``<T>`` is the element's C type
 without the prefix and any ``_t`` (``demo_int16_list6``,
 ``demo_str8_list4``).
+
+**Field comments.** Every field of a packet struct, and every member of
+an aggregate, carries a comment naming it in XTCE, and every packet
+type and kind its ``NAME`` (see `Methods`_). Both are stable: tools that
+read generated code, such as a test suite's adapters, may rely on their
+form, and a change to it is an incompatible change. The comment's text
+is::
+
+   Q NAME Q (TYPE[; NOTE][; present only when its include condition holds])
+
+with no spaces around ``NAME``, where:
+
+* ``Q`` marks the name: a backquote in Rust, two backquotes in Python,
+  nothing in C and C++.
+* ``NAME`` is the field's qualified XTCE name: the parameter's
+  (``/Demo/Temperature``); a command argument's, the meta-command's
+  qualified name, ``#`` and the argument's name (``/Demo/Arm#Force``);
+  a segment of a container's or stream's bits, the container's
+  qualified name or the stream's name as the entry gives it, then
+  ``#segment`` and the segment's number from 0
+  (``/Demo/SegPart#segment0``, ``Downlink#segment0``). For an aggregate
+  member it is the member's name (``X``). XTCE names have no
+  spaces, so ``NAME`` ends at the first space.
+* ``TYPE`` is the qualified name of the field's type (``/Demo/U8``), or
+  for a segment the name before ``#``, a space and ``segment``. It ends at the
+  first ``;``, or at the closing ``)`` if there is none.
+* ``NOTE`` says what the type adds, such as ``absolute time, seconds
+  since epoch TAI``.
+* ``; present only when its include condition holds`` ends the comment
+  of a field or member that may be absent (an ``Option``, a field with
+  ``has_<field>``, or ``Optional``).
+
+Each language puts it where its own comments go: Rust in a ``///``
+line before the field; C and C++ in a ``/* */`` comment after the
+member on its line, or on the lines before the member where that line
+would pass 80 columns; Python in a docstring on the line after the
+field. For ``/Demo/Temperature``:
+
+.. code-block:: text
+
+   /// `/Demo/Temperature` (/Demo/TemperatureType)
+   pub temperature: f64,
+
+   double temperature; /* /Demo/Temperature (/Demo/TemperatureType) */
+
+   temperature: float = 0.0
+   """``/Demo/Temperature`` (/Demo/TemperatureType)"""
+
+A comment too long for its line goes on over the next lines, each
+starting with ``///`` in Rust, with a space, ``*`` and a space in C, and
+with the field's indentation in Python; joining the lines with single
+spaces, without those marks, gives the text above.
+
+The ``NAME`` constant is the qualified name of the container or
+meta-command, or for a kind its root's: Rust's ``const NAME: &'static
+str``, C's ``#define T_NAME "..."`` and Python's ``NAME:
+ClassVar[str]``, as in ``/Demo/Housekeeping``. The tests in
+``rust/tests/field_comments.rs`` fail if either form changes.
+
+**Values fixed by inheritance.** A packet type's own comment says what
+its inheritance fixes, which has no field: the values a derived
+container's ``RestrictionCriteria`` or a meta-command's
+``ArgumentAssignmentList`` fix, its own and its bases'. It is stable
+too, as the field comments are, and is a sentence of its own in the
+type's comment (Rust's ``///`` lines, C's ``/* */`` block, Python's
+docstring)::
+
+   Fixed by its inheritance: Q NAME Q = VALUE[, Q NAME Q = VALUE ...].
+
+with no spaces around ``NAME``, where ``Q`` and ``NAME`` are as for a
+field's comment and ``VALUE`` is the value in canonical text, as
+describe writes a value of its type (see `Canonical text`_): an
+enumeration's label, ``true`` or ``false``, a quoted string. For the
+demo's ``ScienceHousekeeping``::
+
+   Fixed by its inheritance: `/Demo/APID` = 100, `/Demo/PacketType` = TM,
+   `/Demo/Mode` = Science.
+
+Values are listed in the order they are fixed, each name and value
+once; a value fixed the same in several copies of an included container
+is followed by `` in each of its N copies`` (with ``N`` the count). A
+name may be listed more than once with different values: a
+meta-command's container that includes another meta-command's container
+copies in that one's fixed values too, after its own, as the demo's
+``Forward`` does with ``SetMode``'s ``/Demo/CCSDSCommand#APID`` = 300.
+It wraps over lines as a field's comment does. Types with nothing fixed
+have no such sentence.
 
 **Aggregates.** An ``AggregateParameterType`` or
 ``AggregateArgumentType`` becomes a struct named like the type
@@ -1504,6 +1674,11 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - ``size_t T_describe(const T*, char* buf, size_t cap)``
      - ``describe()``, ``str()``
      - Canonical text (below)
+   * - ``FromStr`` (``text.parse()``), ``scan(&mut pk::Scanner)``
+     - ``int T_parse(T* out, const char* text, size_t len, xtce_pk_scan_error* err)``,
+       ``T_scan(xtce_pk_scan*, T*)``
+     - ``parse(text)`` (class method)
+     - Read the canonical text back (see `Reading canonical text back`_)
    * - ``PartialEq``, ``Clone``
      - assignment; compare ``T_describe`` output
      - dataclass ``==``
@@ -1528,9 +1703,11 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - The output of each MathAlgorithm it triggers
 
 The C/C++ functions return ``0`` on success, or an ``XTCE_PK_*`` error
-code after filling in ``*err`` (``err`` may be ``NULL``). ``T_describe``
-works like ``snprintf``: it returns the full length of the text and
-writes as much as fits in ``cap`` bytes, NUL included.
+code after filling in ``*err`` (``err`` may be ``NULL``); ``T_parse``
+returns an ``XTCE_PK_SCAN_*`` code and fills in an
+``xtce_pk_scan_error``. ``T_describe`` works like ``snprintf``: it
+returns the full length of the text and writes as much as fits in
+``cap`` bytes, NUL included.
 
 Decoding a single container (``Housekeeping::decode``) decodes its whole
 inheritance chain and checks every restriction criterion along it.
@@ -1729,8 +1906,9 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 ``tcsxtce.packet.PacketError`` (a Python ``ValueError``). In C and C++
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
-criterion in ``detail``, for ``Excluded``, why the field is left out, or
-for ``Undecodable``, the include condition that can't be tested.
+criterion in ``detail``, for ``Excluded``, why the field is left out,
+for ``Undecodable``, the include condition that can't be tested, or for
+``Unformattable``, why the value can't be shown as text.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -1799,7 +1977,9 @@ formats the message.
        within the size another value gives it, or the bits after the last
        entry in its byte) aren't zero
    * - ``NoSpace``
-     - C/C++ only: the output buffer is smaller than the packet
+     - C/C++ only: the output buffer is smaller than the packet; in every
+       language, the buffer given to show a value as text is smaller than
+       the text
    * - ``Ambiguous``
      - With ``--resolve-open derived-match:runtime-error``, the criteria
        of more than one of the containers or meta-commands derived from
@@ -1831,6 +2011,12 @@ formats the message.
        comes after it in the command, which it hasn't read yet: such a
        command can be built but not decoded (`contradictory 79`_;
        ``XTCE_PK_UNDECODABLE``, 23, in C)
+   * - ``Unformattable``
+     - A value can't be shown as text as its type's ``NumberFormat``
+       asks: a reading of `incomplete 11`_ refuses it, or it reaches a
+       point of ``NumberFormat`` that has no reading yet (see `Showing
+       values as text: NumberFormat`_; ``XTCE_PK_UNFORMATTABLE``, 24, in
+       C)
 
 
 Canonical text
@@ -1846,6 +2032,17 @@ language. The cross-language tests compare it directly.
 * Integers are written in decimal, and booleans as ``true`` or ``false``.
 * Floats use the shortest round-trip form.
 * Enumerations show their label, or the number if the value is unlisted.
+  A label that names several values, by a range (``maxValue``) or by
+  several entries, is followed by the value in parentheses, without
+  spaces, so that the text says which: the demo's ``Error`` names 16 to
+  31, and 17 is ``Error(17)``. A label that names one value has no
+  number.
+* A label is written as it is if it can't be taken for anything else:
+  if it starts with an ASCII letter or ``_``, has only ASCII letters,
+  digits and ``_``, and is not ``none``. Any other label is quoted and
+  escaped as a string is, so a label ``2`` is ``"2"``, never the number
+  ``2``, and ``LOW POWER`` is ``"LOW POWER"``; with a value it is
+  ``"LOW POWER"(17)``.
 * Strings are double-quoted. ``"`` and ``\`` are escaped with a
   backslash, and control characters are written as ``\xNN``.
 * Binary values are written as ``0x`` followed by lowercase hex.
@@ -1854,6 +2051,81 @@ language. The cross-language tests compare it directly.
 * Aggregates are written as ``{x=1, y=-2}``, with the members' field
   names.
 * Absent optional fields are written as ``none``.
+
+
+Reading canonical text back
+---------------------------
+
+Every packet type and kind reads the text its ``describe()`` writes back
+into a value: Rust's ``FromStr`` (``text.parse::<Housekeeping>()``), C's
+``T_parse`` and Python's ``parse(text)`` class method. A kind reads the
+packet its name names and gives that member: Rust's
+``CCSDSPacketKind::Housekeeping(..)``, C's kind with ``tag`` set, and in
+Python an instance of the member class. The value read describes as the
+same text, and equals the value described (``==`` in Rust and Python),
+except for what describe leaves out: the raw values a decoded packet
+keeps for its alarm and validity conditions (``raw_values``), which a
+value read has none of, as one the application made; and NaN, which is
+never equal to itself.
+
+The grammar is held once, in the Rust runtime (``tcsxtce::scan``),
+which C reaches through ``libtcsxtce`` and Python through its extension
+module; the generated code only calls it in the order of the type's
+fields::
+
+   packet    = NAME "{" [field *(", " field)] "}"
+   field     = NAME "=" value
+   value     = "none" / integer / float / bool / string / bytes / enum
+             / array / aggregate
+   integer   = "0" / ["-"] nonzero-digit *digit
+   bool      = "true" / "false"
+   string    = DQUOTE *(char / "\" DQUOTE / "\\" / "\x" 2lowerhex) DQUOTE
+   bytes     = "0x" *(2lowerhex)
+   enum      = label / label "(" integer ")" / integer
+   label     = bare / string
+   bare      = (ALPHA / "_") *(ALPHA / DIGIT / "_")    ; not "none"
+   array     = "[" [value *(", " value)] "]"
+   aggregate = "{" [field *(", " field)] "}"
+
+The text is read strictly: anything describe would not have written is
+refused, rather than read in part. An integer has no ``+``, no leading
+zero and no ``-0``, and must fit the field's type (``u8`` holds 0 to 255,
+whatever the encoding's size). A float must be the text describe writes
+for its value, the fewest digits that read back as it: ``1.5`` is
+accepted, and ``1.50``, ``1.5e0`` and ``inf`` are not. A string's only
+escapes are ``\"``, ``\\`` and ``\x`` with two lower-case hex digits for
+a control character, which must be escaped. A label that names several
+values needs its value in parentheses, one the label names; a number
+that a label names is refused, as describe writes the label. There are
+no spaces but the ``, `` between fields and elements, and nothing may
+follow the value. A string, binary value or array longer than a C (or
+``--dynamic-allocations false``) field holds is refused, and so is a
+binary value of other than the size of a C field that always has one.
+
+An error says where the text went wrong, in bytes from its start, which
+field was being read, what was expected and what was found, for
+example::
+
+   at byte 37 of the text, in `sec_hdr_flag`: expected `true` or `false`,
+   but found `yes}`
+
+Rust gives it as ``pk::ScanError``, whose ``kind`` is a
+``pk::ScanErrorKind``; Python raises ``tcsxtce.packet.ScanError``, a
+``ValueError``. C's ``T_parse`` returns its ``XTCE_PK_SCAN_*`` code, 0 on
+success, and fills in the ``xtce_pk_scan_error`` it is given (it may be
+``NULL``): the code, ``at``, ``field``, ``expected``, the range ``lo`` to
+``hi`` of an integer, and up to 24 bytes of the text ``found`` there;
+``xtce_pk_scan_error_message`` writes the message into a buffer, as
+``snprintf`` does. There is no hidden state, and nothing is allocated:
+the C functions read the text where it is, and Rust's allocates only
+the ``String``, ``Vec`` and arrays of code generated with dynamic
+allocations.
+
+Every text is read one way: a label is bare only where it can't be
+taken for a number, ``none`` or the end of a value, and quoted
+otherwise, and a quoted label is read only as the label it quotes. A
+label written the other way is refused: ``"Safe"`` for ``Safe``, or
+``LOW POWER`` unquoted.
 
 
 Integers of more than 64 bits
@@ -3385,7 +3657,12 @@ Calibrators
    for the calibrators above and fails with ``NotInvertible`` for others.
    The assigned demo's ``SetScaled`` is read so.
 
-   A spline of order above 1, or whose points' orders differ, is refused
+   A spline whose points aren't given in increasing order of raw value
+   is refused by default, as XTCE doesn't say how it is read
+   (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
+   sorts its points, and ``spline-point-order:step`` reads two at one raw
+   value as a step. A spline of order above 1, or whose points' orders
+   differ, is refused
    by default, as XTCE doesn't say how such a curve is drawn
    (`ambiguous 6`_); under ``--resolve-open spline-order:per-segment``, a
    spline's ``order`` applies to every segment, and a ``SplinePoint``'s
@@ -3508,16 +3785,22 @@ Rounding to an integer
    through the inverse calibrator into an integer encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
    -2, -0.5 is 0); a time's units, ``scale`` and ``offset`` count as a
-   calibrator here. A calibrated value decoded into an unsigned integer
-   type that rounds below 0 becomes 0, as Yamcs's ``NumericCalibratorProc``
-   does. A raw value that the inverse calibrator gives and that rounds
-   below 0 is not written as 0, though: encoding it in an unsigned integer
-   encoding fails with ``OutOfRange``, as under every other reading, since
-   0 would be another value than the one given. With a 16-bit unsigned
-   encoding and a calibrator of volts = counts x 0.01, -0.3 V is raw -30,
-   and is refused; -0.003 V is raw -0.3, which rounds half up to 0, and
-   is written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
-   refused. tcs-xtce 0.8.1 and earlier wrote such a raw value as 0. A
+   calibrator here. tcs-xtce departs from Yamcs in one place: a value
+   that rounds below 0 for an unsigned integer is refused with
+   ``OutOfRange``, as under every other reading, and never made 0, since
+   0 would be another value than the one decoded or given. Decoding a
+   calibrated value into an unsigned integer type refuses one that rounds
+   below 0: with an 8-bit raw value in tenths, raw -35 is -3.5, which
+   rounds half up to -3, and is refused; raw -3 is -0.3, which rounds to
+   0, and is decoded as 0. Encoding a raw value that the inverse
+   calibrator gives in an unsigned integer encoding refuses one that
+   rounds below 0 likewise: with a 16-bit unsigned encoding and a
+   calibrator of volts = counts x 0.01, -0.3 V is raw -30, and is
+   refused; -0.003 V is raw -0.3, which rounds half up to 0, and is
+   written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
+   refused. So does the check of a raw value against its type's
+   ``ValidRange`` under ``--resolve-open valid-range-domain:raw``.
+   tcs-xtce 0.8.1 and earlier made such a value 0, decoded or encoded. A
    float, or a time in seconds, encoded in an integer encoding without a
    calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
    Yamcs's ``ArgumentTypeProcessor`` does.
@@ -3676,6 +3959,23 @@ Times
    so an integer encoding of more than 53 bits, such as a 64-bit count of
    nanoseconds, loses its low bits.
 
+   Such a time's raw value is the count its encoding holds, before any
+   calibrator and before its ``units``, ``scale`` and ``offset``: an
+   integer for an ``IntegerDataEncoding`` and a float for a
+   ``FloatDataEncoding``, all 64 bits of a 64-bit count kept. In the
+   run-time codec, ``Store.get_raw`` gives it once a packet is unpacked
+   (Rust's ``Store::get_raw``, ``Mission::get_field`` with ``Form::Raw``,
+   C's ``xtce_dyn_store_get_raw`` and Python's ``Store.get_raw``), as
+   ``Datum::Int`` or ``Datum::Float`` rather than ``Datum::Time``, and
+   ``Store.set_raw`` takes it, refusing seconds; ``Store.get`` gives the
+   seconds. A value set with ``Store.set`` has no raw value until it is
+   packed and unpacked, so ``get_raw`` gives its seconds, as it gives a
+   calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
+   a time with no ``units``, ``scale``, ``offset`` or calibrator its
+   seconds as its raw value. Generated code keeps no time's raw value,
+   as it keeps no other's, beyond those that alarms and validity
+   conditions compare (see Criteria, below).
+
    A time with a ``StringDataEncoding`` holds its text, and one with a
    ``BinaryDataEncoding`` its bytes, unconverted, unless that encoding
    has transform algorithms, which give the time in seconds (see
@@ -3742,11 +4042,12 @@ Error detection
    sequence container, whether a packet, a base container or an included
    one, or of a command container): every ``CRC``, ``Checksum``, ``XOR``
    and ``Parity`` whose ``parameterRef`` names the field that holds its
-   value. One without a ``parameterRef`` is refused as unsupported: no
-   XTCE document says which field then holds its value, so tcs-xtce could
-   neither make nor check it, and it would otherwise be skipped unnoticed
-   (tcs-xtce 0.8.1 and earlier ignored it). A document converted from
-   XTCE 1.1 or 1.2, which had no ``parameterRef``, needs one added. The
+   value. One without a ``parameterRef`` is refused as unsupported by
+   default, as no XTCE document says which field then holds its value
+   (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
+   leaves it out, with a warning. A document converted from XTCE 1.1 or
+   1.2, which had no ``parameterRef``, needs one added for the check to be
+   made. The
    field is not a field of the generated struct: encoding computes it once
    the packet is written, and decoding computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
@@ -4261,7 +4562,7 @@ Verifiers and significance
    significance-inheritance`` reads inheritance (see
    `reading-contradictory-74`_). A comparison's value is given as
    written, after checking that it fits the parameter's type; a
-   duration as its ``xs:duration``. A parameter, container or
+   duration as described in Durations below. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
    positive ``instance`` (a value yet to come), a negative one unless
    ``--resolve-open instance-past:from-latest`` or ``instance-zero:last``
@@ -4306,6 +4607,33 @@ Sending a command
    ``--resolve-open progress-stage:as-given`` (see `contradictory 67`_).
    The C
    and Python bridges give the same.
+
+Durations
+   A ``CheckWindow``'s ``timeToStartChecking`` and
+   ``timeToStopChecking``, a transmission constraint's ``timeOut`` and an
+   alarm suspension's ``suspenseTime`` are ``xs:duration`` values, read
+   exactly into a ``Duration``: its text as written, its sign, and its
+   years, months, days, hours, minutes, whole seconds and nanoseconds,
+   each as written. ``Duration::fixed_nanoseconds`` gives its length,
+   negative for a negative duration, where it has no years, months or
+   days; where it has any, it gives none, as XTCE leaves their length to
+   the system (see `reading-incomplete-4`_), and the parts are left for
+   the application to reckon. A value not in ``xs:duration``'s form is
+   refused, naming the attribute; so, as a limitation of tcs-xtce's own
+   rather than XML Schema's, is one with a part of 2^64 or more, with
+   seconds to more than nine decimal places (beyond a nanosecond) unless
+   the rest are zeros, or whose hours, minutes and seconds come to 2^63
+   seconds or more: such a duration is refused, never rounded. The C
+   bridge gives a duration's parts and length as an
+   ``xtce_dyn_duration`` (its length as ``fixed_seconds`` and
+   ``fixed_nanoseconds``, signed alike, as protobuf's ``Duration`` has
+   them) from ``xtce_dyn_verifier_duration``,
+   ``xtce_dyn_constraint_time_out`` and
+   ``xtce_dyn_alarm_suspension_time``, and its text as before; the C++
+   interface as the ``start_duration``, ``stop_duration``,
+   ``time_out_duration`` and ``time_duration`` members, and the Python
+   one as the keys of those names, a ``dict`` of the parts with
+   ``fixed_nanoseconds``.
 
 Block commands and imported meta-commands
    A ``BlockMetaCommand``, reported as data by the run-time codec:
@@ -4708,12 +5036,17 @@ Validity conditions
    reads an invalid value compares it as usual (a field's validity
    doesn't depend on the validity of the values its condition reads).
 
-   A field whose condition doesn't hold has no alarm level, in
-   ``alarms()`` and ``monitor()`` alike, and the monitor neither counts
-   nor records that sample: it doesn't raise or clear an alarm that
-   needs ``minViolations`` or ``minConformance`` samples in a row, and a
-   change range looks back past it. When the condition can't be told,
-   for an absent value it reads, the alarm is evaluated as usual.
+   What a condition that doesn't hold does to the field's alarm XTCE
+   doesn't say (`reading-undefined-119`_): by default a condition on a
+   parameter with an alarm is refused as unsupported. Under
+   ``--resolve-open validity-effect:no-alarm`` a field whose condition
+   doesn't hold has no alarm level, in ``alarms()`` and ``monitor()``
+   alike, and the monitor neither counts nor records that sample: it
+   doesn't raise or clear an alarm that needs ``minViolations`` or
+   ``minConformance`` samples in a row, and a change range looks back
+   past it; under ``validity-effect:mark-only`` its alarm is evaluated
+   and counted as usual. When the condition can't be told, for an absent
+   value it reads, the alarm is evaluated as usual.
 
    The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
@@ -5080,6 +5413,30 @@ Streams
    by a 72-bit one, which may slip up to 100 bits. A frame is given once
    the bits that could hold the next pattern have come.
 
+   Between pushes, a fixed stream's synchronizer tells where it stands:
+   its state (Search, Verify, Lock or Check, as the schema's
+   ``SyncStrategyType`` names them), how many good patterns in a row
+   Verify or Check has found so far, whether ``AutoInvert`` has
+   inverted the stream, and how many times it has entered each state
+   since it was made (starting in Search isn't counted), so that an
+   application that looks only now and then can tell what changed
+   between looks, such as a lock lost and found again. In Rust
+   ``status()`` gives a ``SyncStatus``; in C
+   ``xtce_pk_frame_sync_status(&s.sync)`` gives an
+   ``xtce_pk_sync_status``, whose ``state`` is ``XTCE_PK_SEARCH`` to
+   ``XTCE_PK_CHECK`` and whose ``entered`` they index; in Python
+   ``s.status()`` gives a ``SyncStatus`` whose ``state`` is the state's
+   name and whose ``entered`` counts Search, Verify, Lock and Check in
+   that order. A stream holds the stream its input comes from:
+   ``feeder()`` in Rust, ``feeder`` in Python and the ``feeder`` member
+   in C. The run-time codec's streams tell the same:
+   ``Deframer::sync_status(depth)`` in Rust, ``xtce_dyn_deframer_status``
+   in C, ``Deframer::status`` in C++ and ``Deframer.status(depth)`` in
+   Python, where ``depth`` 0 is the stream itself, 1 the stream its input
+   comes from, and so on. None of them allocates, but for the object
+   Python returns. A variable stream or a ``CustomStream`` has no sync
+   states, and tells none.
+
    A variable stream's frames lie between flags of ``flagSizeInBits``
    ones (or zeros), with a bit of the other kind on either side, as
    HDLC's are with six ones: the bit of the other kind stuffed after
@@ -5176,11 +5533,12 @@ Instances
    packet: -1 is the value decoded before the latest under
    ``--resolve-open instance-past:from-latest``, or the value before
    instance 0 under ``from-instance-zero``; by default a negative
-   ``instance`` is refused where the two differ (`undefined 90`_). A
-   packet that doesn't hold the value that many times before the
-   reference, or a
-   positive ``instance`` (a value yet to come), is not supported, since
-   that value would come from another packet. Instance 0 is the last
+   ``instance`` is refused where the two differ (`undefined 90`_). An
+   ``instance`` further back than the packet's layout holds the value
+   before the reference, or a positive ``instance`` (a value yet to
+   come), is not supported, since that value would come from another
+   packet; the document is refused as it is read, as its entries set
+   the most values a packet can hold before the reference. Instance 0 is the last
    value decoded, as the Element Description says (3.4.4: "An instance of
    zero means the last decommutated value"); ``--resolve-open
    instance-zero:first-in-packet`` makes it the first in the packet, as the
@@ -5257,7 +5615,8 @@ Initial values
 
    An entry with a ``RepeatEntry`` whose parameter or argument has an
    ``initialValue`` is refused by default, as XTCE doesn't say what the
-   copies start with (`undefined 64`_); ``--resolve-open
+   copies start with (`undefined 64`_), as is a repeated
+   ``ContainerRefEntry`` whose container holds one; ``--resolve-open
    repeat-initial:each`` starts every copy with it (see
    `reading-undefined-64`_). One whose ``DimensionList`` gives part of
    the array is refused by default, as XTCE doesn't say which elements
@@ -5363,7 +5722,9 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 High priority
-   * ``--resolve-open trailing-data``, for `undefined 92`_, a packet
+   * .. _planned-undefined-92:
+
+     ``--resolve-open trailing-data``, for `undefined 92`_, a packet
      longer than its container: ``runtime-error`` would make decoding
      fail where the packet goes on after the container ends, and
      ``ignore-trailing`` would ignore the octets after it. It would have
@@ -5372,7 +5733,9 @@ High priority
      leniency, and ``ignore-trailing`` selectable: until then, decoding
      ignores those octets, as ``ignore-trailing`` would (see `Known
      limitations`_). Evidence: none; core; cost: small.
-   * ``--resolve-open check-encode``, for `undefined 93`_, who fills in
+   * .. _planned-undefined-93:
+
+     ``--resolve-open check-encode``, for `undefined 93`_, who fills in
      an error check's field when encoding: ``reject`` would refuse to
      encode a container with an error check that names its field,
      ``compute`` would compute the check and write it into the field,
@@ -5382,7 +5745,9 @@ High priority
      detection" under `Supported XTCE`_): the generated code has no field
      for it, and the run-time codec refuses a value the program sets that
      differs from the one it computes. Evidence: none; core; cost: small.
-   * ``--resolve-open restriction-encode``, for `incomplete 7`_,
+   * .. _planned-incomplete-7:
+
+     ``--resolve-open restriction-encode``, for `incomplete 7`_,
      encoding a container whose ``RestrictionCriteria``, its own or a
      base's, fixes values: ``reject`` would refuse to encode it,
      ``fill-missing`` would set each fixed value the program doesn't give
@@ -5393,7 +5758,9 @@ High priority
      run-time codec starts each such value at the one fixed and refuses
      one the program sets that differs. Evidence: none; core; cost:
      small.
-   * ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
+   * .. _planned-ambiguous-21:
+
+     ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
      ``InitRemainder`` is applied: ``reject`` would refuse a CRC whose
      ``InitRemainder`` isn't zero, ``direct-register`` would combine each
      data bit with the bit shifted out of the top of the register, and
@@ -5467,6 +5834,23 @@ Medium priority
      ``own-packet`` it would not. Until then, ``inherited-size:reject``
      refuses such a container and ``shared`` shares the size. Evidence:
      none; core; cost: small.
+   * Readings of the points of ``NumberFormat`` that XTCE leaves open
+     beyond `incomplete 11`_ (see `Showing values as text:
+     NumberFormat`_): the character that separates a fraction, the
+     digits of a fraction with no ``maximumFractionDigits`` ("all
+     requires digits ... to fully characterize the value", XTCE 1.3
+     schema, line 5405), thousands grouping, scientific and engineering
+     notation, NaN and the infinities, the case of hexadecimal digits
+     from 10 to 15, zero's and negative zero's prefixes and suffixes,
+     more integer digits than ``maximumIntegerDigits``, a
+     ``minimumIntegerDigits`` of 0 for a zero integer part, a least
+     number of digits above the most, the prefixes, suffixes and size of
+     a two's complement, and whether a base other than 10 shows a radix
+     indicator. Until each has a reading, a type whose values reach it is
+     refused as not implemented, and a value that reaches it is refused
+     with ``Unformattable``. Evidence: one Yamcs test document,
+     ``to-string.xml``, has a ``scientific`` notation, a ``Hexadecimal``
+     base and a fraction; not core; cost: small for each.
 
 Low priority
    * ``--resolve-open constraint-sense``, for `contradictory 64`_, which
@@ -5590,7 +5974,7 @@ Ignored, without a warning
    ``persistence``, ``SystemName``, ``PhysicalAddressSet``,
    ``TimeAssociation``; its ``ValidityCondition`` is supported, see
    Validity conditions),
-   ``DefaultRateInStream``, ``NumberFormat`` and ``ToString``,
+   ``DefaultRateInStream``,
    ``LongDescription`` and ``shortDescription``, a ``Header``, an
    integer or float encoding's ``changeThreshold`` (see
    `reading-contradictory-53`_), and
@@ -5704,6 +6088,23 @@ Known limitations
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
   them with a calibrator read from the engineering value to the raw
   value. A calibrator that is its own inverse is read either way.
+* Some readings are read by the run-time codec but not yet held by the
+  generated code, and generating code for a mission that relies on one
+  is refused: ``--resolve-open boolean-value:string`` for any boolean
+  (`reading-ambiguous-22`_), and ``--resolve-open unlisted-enum:accept``
+  for a boolean held in more than one bit (`reading-undefined-13`_).
+  Each such refusal keeps its plain explanation and holds, as a stable
+  phrase that tools, such as a conformance suite marking a case
+  untestable in generated code, may match::
+
+      --resolve-open P:R isn't supported in generated code
+
+  where ``P:R`` is the issue's tag and the reading. A refusal of a
+  feature, rather than a reading, that only the run-time codec reads
+  would name the feature before ``isn't supported in generated code``;
+  there is none yet. The library's error gives the setting in its own
+  terms, such as ``Resolutions::parse(["P:R"]) isn't supported in
+  generated code``, and ``tcs-xtce`` gives the form above.
 
 
 XTCE extensions
@@ -6175,10 +6576,10 @@ Types and encodings
 
     **Rounding to an integer** (`undefined 14`_). tcs-xtce (see "Rounding to
     an integer" under `Supported XTCE`_): through a calibrator, half up, as
-    Java's ``Math.round``, with a decoded value that rounds below 0 made 0
-    for an unsigned integer type (an encoded raw value that rounds below 0
-    is out of range for an unsigned encoding, as under the other readings);
-    without one, truncated, as a Java cast to ``long``. ``--resolve-open
+    Java's ``Math.round``; without one, truncated, as a Java cast to
+    ``long``. Under every reading, a value that rounds below 0 for an
+    unsigned integer, decoded or encoded, is refused with ``OutOfRange``;
+    in that refusal ``half-up`` departs from Yamcs. ``--resolve-open
     calibrated-rounding:half-away`` rounds every one half away from zero;
     ``calibrated-rounding:half-even`` half to even, IEEE 754's default
     rounding, roundTiesToEven (IEEE 754-2019, 4.3.3); and
@@ -6567,6 +6968,31 @@ Types and encodings
      restrictive reading is the default: only a packet or a value without
      the terminator relies on the point, which the default refuses when it
      comes.
+
+118. .. _reading-undefined-118:
+
+     **Spline points out of raw order, or two at one raw value**
+     (`undefined 118`_). By default tcs-xtce refuses as unsupported a
+     ``SplineCalibrator`` whose points aren't in increasing order of raw
+     value as the document gives them, naming the calibrator and the two
+     points where the order breaks (``--resolve-open
+     spline-point-order:reject``). Under ``spline-point-order:sort``,
+     tcs-xtce 0's reading, the points are sorted by raw value, each
+     point's own ``order`` moving with it, and two points at one raw
+     value are refused as unsupported, naming ``spline-point-order:step``;
+     ``spline-point-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+     Under ``spline-point-order:step`` the points are sorted so, and of
+     two at one raw value, the later in the document applies from that
+     raw value on: points (0, 0), (10, 5), (10, 20) and (20, 30) of order
+     1 give raw 9 the value 4.5 and raw 10 the value 20. Such a spline
+     can't be inverted, so encoding a value through it fails with
+     ``NotInvertible``. ``step`` reads such a step only in a spline whose
+     segments are all of order 0 or all of order 1, and not at an end of
+     the points where a raw value outside them has a value
+     (``extrapolate``, or ``spline-outside:clamp``), as nothing says
+     which of the two points that end is; those are refused as
+     unsupported. Both readings are tcs-xtce's own, applied alike in the
+     generated Rust, C and Python and in the run-time codec.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -6994,25 +7420,25 @@ Containers and streams
     * a meta-command that includes another's container can't assign the
       included container's arguments.
 
-    Then, by default (``--resolve-open included-assignment:checked``),
-    a plain copy's assigned values are written by the codec, as the
-    command's own are; a conditional or repeated copy's are values the
-    application sets, which decoding and encoding check, and which the
-    run-time codec gives slots of their own, named through the includes
-    as docs/runtime-codec-design.rst describes. With
+    Then, with ``--resolve-open included-assignment:checked``, a plain
+    copy's assigned values are written by the codec, as the command's
+    own are; a conditional or repeated copy's are values the application
+    sets, which decoding and encoding check, and which the run-time codec
+    gives slots of their own, named through the includes as
+    docs/runtime-codec-design.rst describes. With
     ``--resolve-open included-assignment:fixed``, every copy's are
     written by the codec and checked when decoding, and are no fields:
     a conditional copy's when its condition holds, each repeated copy's
     in every copy. A repeated copy that holds nothing but what it is
     fixed at has nothing to set, and the run-time codec writes as many
     copies as its count says. Both cover argument assignments and ``==``
-    restriction criteria with a constant alike. Under ``fixed``, a value whose size
-    or count a fixed value gives has the size that value gives, the same
-    in every copy: an array a fixed count, a string or binary value a
-    fixed size. A fixed value that gives no size the value allows -- not
-    a whole, non-negative number of its units, or more than its largest
-    -- is refused, naming both values, with or without
-    ``--skip-unsupported`` (see `Issues in the documents`_).
+    restriction criteria with a constant alike. Under ``fixed``, a value
+    whose size or count a fixed value gives has the size that value
+    gives, the same in every copy: an array a fixed count, a string or
+    binary value a fixed size. A fixed value that gives no size the
+    value allows -- not a whole, non-negative number of its units, or
+    more than its largest -- is refused, naming both values, with or
+    without ``--skip-unsupported`` (see `Issues in the documents`_).
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open included-assignment:reject``); the reading
@@ -7062,6 +7488,20 @@ Containers and streams
     its ``current`` as many as that value's own ``initialValue`` gives,
     even where encoding computes the count from the copies, each the
     repeated ``initialValue`` rather than its type's.
+
+    The same holds of a ``ContainerRefEntry`` with a ``RepeatEntry``
+    whose container's entries hold parameters or arguments with an
+    ``initialValue``, their own or their types'. By default the document
+    is refused, naming the container and the values each copy holds that
+    have one; it used to be read, and its copies started empty, so
+    encoding a packet or command whose program set none of a copy's
+    values failed with ``BadSize``. Under ``repeat-initial:each`` every
+    copy starts with those values' ``initialValue``\ s, and those with
+    none start unset, as do those an ``IncludeCondition`` makes optional
+    and those an assignment fixes; a value the program sets replaces the
+    one a copy starts with. A ``Count`` of 1 is no repetition: the one
+    copy starts with them under either reading. This applies alike in the
+    run-time codec and in the generated Rust, C and Python.
 
 66. .. _reading-undefined-66:
 
@@ -7248,6 +7688,32 @@ Containers and streams
     relies on the point, never the document, and refusing it there would
     refuse every ``IncludeCondition``. The default refuses the value when
     it comes.
+
+104. .. _reading-undefined-104:
+
+     **An error check that names no field for its value**
+     (`undefined 104`_). A container's ``CRC``, ``Checksum``, ``XOR`` or
+     ``Parity`` with no ``parameterRef`` says how a check is computed and
+     over which bits, but not which field holds its value. By default
+     tcs-xtce refuses the container as unsupported (``--resolve-open
+     check-location:reject``), naming the check, the container and the
+     issue, in telemetry packets, base and included containers, command
+     containers and a command's base containers alike. Under
+     ``check-location:ignore`` the packet is read and written without the
+     check: decoding verifies nothing and encoding computes nothing for
+     it, alike in the generated Rust, C and Python and in the run-time
+     codec, and tcs-xtce warns of each such check, naming it and its
+     container, when it reads the document; the generated code, which
+     can't warn, is the code of the container without the check. The
+     XTCE 1.3 schema's note on ``parameterRef``, that it is optional
+     because some implementations make and verify these fields by other
+     means than their XTCE definition, is the source of that reading.
+     tcs-xtce 0 left such a check out too, but with no warning, which
+     lost the check unnoticed; ``check-location:tcsxtce-0`` and
+     ``all:tcsxtce-0`` take ``ignore``, with the warning. Placing the
+     value by a guess, such as in the bits the check covers or the
+     container's last bits, isn't offered: no document gives a placement,
+     and a wrong one would make wrong packets without a word.
 
 Commands
 ~~~~~~~~
@@ -7812,8 +8278,14 @@ Alarms, algorithms and names
       ``instance-zero:reject``, a packet that holds the value more than
       once before the reference is refused, as instance 0 is.
 
-    Under either, a packet that doesn't hold the value that many times
-    before the reference is refused as unsupported.
+    Under either, a reference to an ``instance`` further back than the
+    packet's layout holds the value before it, such as
+    -9223372036854775808, is refused as unsupported when the document is
+    read, not when a packet is encoded or decoded: the document's entries
+    before the reference set the most values of it a packet can hold
+    there, so no packet could hold that many (with
+    ``--skip-unsupported``, the packet is marked unsupported as it is
+    read).
 
     By default (``--resolve-open instance-past:reject``) tcs-xtce refuses
     a negative ``instance`` as unsupported where the two readings pick
@@ -7961,6 +8433,25 @@ Alarms, algorithms and names
      ``inputName`` of its own, or a ``Constant`` another
      ``constantName``.
 
+119. .. _reading-undefined-119:
+
+     **What a false** ``ValidityCondition`` **does** (`undefined 119`_).
+     By default tcs-xtce refuses as unsupported a ``ValidityCondition``
+     on a parameter that has an alarm, naming the parameter
+     (``--resolve-open validity-effect:reject``); with
+     ``--skip-unsupported`` the condition alone is dropped, as one a
+     packet can't evaluate is (see Validity conditions under
+     `Supported XTCE`_). Under ``validity-effect:no-alarm``, tcs-xtce 0's
+     reading, a value whose condition doesn't hold has no alarm level,
+     and the alarm monitor neither counts nor records that sample;
+     ``validity-effect:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+     Under ``validity-effect:mark-only`` the value is only reported
+     invalid by ``validity()``, and its alarm is evaluated and counted as
+     any other. Under both, an algorithm or a condition that reads the
+     value uses it as usual; a reading that withholds it from them is
+     planned. Both readings are tcs-xtce's own, applied alike in the
+     generated Rust, C and Python and in the run-time codec.
+
 Incomplete
 ----------
 
@@ -8082,9 +8573,10 @@ Types and encodings
    86,401 seconds long. The reading of
    tcs-xtce 0 is ``calendar-units:mean``, which
    ``calendar-units:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A
-   ``CheckWindow``'s times, also ``xs:duration`` values, are only checked
-   and passed on as written, so tcs-xtce takes years, months and days in
-   them under every reading.
+   ``CheckWindow``'s times, a ``timeOut`` and a ``suspenseTime``, also
+   ``xs:duration`` values, are read into their parts and passed on (see
+   Durations), with no length where they have years, months or days, so
+   tcs-xtce takes years, months and days in them under every reading.
 
    Two other readings are possible, and may be added if a document needs
    them: calendar arithmetic, which adds a duration to a date as the
@@ -8123,6 +8615,50 @@ Types and encodings
    What a value outside the points is when ``extrapolate`` is false is
    left open too; tcs-xtce refuses it with ``Calibration``, as it did
    before, under every reading here.
+
+11. .. _reading-incomplete-11:
+
+    **Showing a value as text by its NumberFormat** (`incomplete 11`_).
+    Two points every implementation of ``NumberFormat`` reaches have a
+    reading each (see `Showing values as text: NumberFormat`_):
+
+    * ``--resolve-open number-format-rounding``: a value with more
+      fraction digits than ``maximumFractionDigits`` allows. Under
+      ``half-even`` the digits kept are rounded to the nearest, a tie to
+      an even last digit, as Java's ``DecimalFormat`` does by default;
+      under ``half-up`` to the nearest, a tie towards positive infinity,
+      as ``half-up`` rounds in ``calibrated-rounding``, so that 2.5 is 3
+      and -2.5 is -2; and under ``truncate`` the digits beyond are
+      dropped, which rounds towards zero. By default
+      (``number-format-rounding:reject``) tcs-xtce refuses as
+      unsupported a type whose values can have more fraction digits than
+      its ``maximumFractionDigits``: a float type, unless it is held in
+      an integer encoding without a calibrator, or ``maximumFractionDigits``
+      is 1074 or more, which cuts no digit of a double. A value shown
+      with the format, such as one a program gives the runtime, that has
+      more digits is refused with ``Unformattable``.
+    * ``--resolve-open number-format-negative``: a negative value in a
+      ``numberBase`` of ``Hexadecimal``, ``Octal`` or ``Binary``. Under
+      ``sign-magnitude`` the negative prefix and suffix are shown around
+      the digits of the value's magnitude, as in base 10, so that -9 in
+      octal is ``-11``; under ``twos-complement`` the digits are those of
+      the value's two's complement at the size of the type's integer
+      encoding, so that -1 in an 8-bit integer is ``FF``, with no prefix
+      or suffix. By default (``number-format-negative:reject``) tcs-xtce
+      refuses as unsupported such a type whose values can be negative;
+      an unsigned type is not refused. A negative value shown with the
+      format is refused with ``Unformattable``.
+
+    Padding to ``minimumIntegerDigits`` is with zeros under every
+    reading. A fraction in a base other than 10 is refused as unsupported,
+    as no reading of it has been asked for. Neither issue has a reading
+    of tcs-xtce 0, which ignored ``ToString``.
+
+    The other points of ``NumberFormat`` that XTCE leaves open have no
+    reading yet; they are listed under `Not implemented`_, and a number
+    base other than 10 is among them, so that no document reaches
+    ``number-format-negative``'s readings yet. The runtimes' formats,
+    which a program can make itself, take them.
 
 Documents
 ~~~~~~~~~
@@ -9949,6 +10485,9 @@ Alarms, algorithms and names
 .. _undefined 101: xtce-issues.html#undefined-101
 .. _undefined 102: xtce-issues.html#undefined-102
 .. _undefined 103: xtce-issues.html#undefined-103
+.. _undefined 104: xtce-issues.html#undefined-104
+.. _undefined 118: xtce-issues.html#undefined-118
+.. _undefined 119: xtce-issues.html#undefined-119
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9957,6 +10496,7 @@ Alarms, algorithms and names
 .. _incomplete 6: xtce-issues.html#incomplete-6
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
+.. _incomplete 11: xtce-issues.html#incomplete-11
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -10673,13 +11213,13 @@ The issues, each with its resolutions, the default first:
        ``--resolve-open algorithm-output:typed``.
    * -
      - ``half-up``
-     - A value through a calibrator is rounded half up, with a decoded value
-       below 0 made 0 for an unsigned integer type, and a float without one
-       truncated, as Yamcs does (`undefined 14`_; see "Rounding to an
-       integer" under `Supported XTCE`_). A raw value encoded that rounds
-       below 0 is out of range for an unsigned encoding, as under the other
-       readings; tcs-xtce 0.8.1 and earlier wrote it as 0. It was the
-       default before 1.0; ``tcsxtce-0`` takes it.
+     - A value through a calibrator is rounded half up, and a float without
+       one truncated, as Yamcs does (`undefined 14`_; see "Rounding to an
+       integer" under `Supported XTCE`_), except that a value that rounds
+       below 0 for an unsigned integer, decoded or encoded, is refused with
+       ``OutOfRange``, as under the other readings: there tcs-xtce departs
+       from Yamcs. tcs-xtce 0.8.1 and earlier made it 0. It was the default before
+       1.0; ``tcsxtce-0`` takes it.
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
@@ -10816,6 +11356,19 @@ The issues, each with its resolutions, the default first:
        it, whose bits run or may run into the container is refused as
        unsupported (`undefined 74`_). It is the only resolution (see
        `reading-undefined-74`_ for why).
+   * - ``check-location``
+     - ``reject``
+     - A container's ``CRC``, ``Checksum``, ``XOR`` or ``Parity`` with no
+       ``parameterRef`` is refused as unsupported, as XTCE doesn't say
+       which field holds its value (`undefined 104`_).
+   * -
+     - ``ignore``
+     - The packet is read and written without the check, which is
+       neither computed nor verified, with a warning. Source: the XTCE 1.3
+       schema's note that ``parameterRef`` is optional because some
+       implementations don't use XTCE to make or verify such fields. It
+       was the default before 1.0, though tcs-xtce 0 gave no warning;
+       ``tcsxtce-0`` takes it, with the warning.
    * - ``check-size``
      - ``reject``
      - A CRC's or checksum's field larger or smaller than its value is
@@ -11679,6 +12232,40 @@ The issues, each with its resolutions, the default first:
      - Such a packet is the derived container and, as the run-time
        codec's ``Mission::also`` lists, each base it derives from that
        isn't abstract. Source: Yamcs.
+   * - ``number-format-negative``
+     - ``reject``
+     - An integer or float type whose ``NumberFormat`` has a
+       ``numberBase`` other than ``Decimal``, and whose values can be
+       negative, is refused as unsupported, as XTCE doesn't say how a
+       negative value is shown in such a base (`incomplete 11`_).
+   * -
+     - ``sign-magnitude``
+     - The negative prefix and suffix around the digits of the value's
+       magnitude. Source: the schema, which describes the prefix and
+       suffix for every base.
+   * -
+     - ``twos-complement``
+     - The digits of the value's two's complement at the size of the
+       type's integer encoding, with no prefix or suffix. Source:
+       common practice.
+   * - ``number-format-rounding``
+     - ``reject``
+     - An integer or float type whose values can have more fraction
+       digits than its ``NumberFormat``'s ``maximumFractionDigits`` is
+       refused as unsupported, as XTCE doesn't say how the rest are
+       dropped (`incomplete 11`_).
+   * -
+     - ``half-even``
+     - Rounded to the nearest, a tie to an even last digit. Source:
+       Java's ``DecimalFormat``, whose default it is.
+   * -
+     - ``half-up``
+     - Rounded to the nearest, a tie towards positive infinity, as
+       ``calibrated-rounding:half-up`` rounds. Source: tcs-xtce's own.
+   * -
+     - ``truncate``
+     - The digits beyond are dropped, rounding towards zero. Source:
+       tcs-xtce's own.
    * - ``number-text``
      - ``reject``
      - An integer or float type with a ``StringDataEncoding`` is refused
@@ -11869,12 +12456,14 @@ The issues, each with its resolutions, the default first:
    * - ``repeat-initial``
      - ``reject``
      - An entry with a ``RepeatEntry`` whose parameter or argument has an
-       ``initialValue`` is rejected, as XTCE doesn't say what the copies
-       start with (`undefined 64`_).
+       ``initialValue``, or a repeated ``ContainerRefEntry`` whose
+       container holds one, is rejected, as XTCE doesn't say what the
+       copies start with (`undefined 64`_).
    * -
      - ``each``
-     - Every copy starts with the ``initialValue``; where another value
-       gives the count, as many as ``initial-array-count`` says (see
+     - Every copy starts with the ``initialValue``, or a container's copy
+       with those of its values; where another value gives the count, as
+       many as ``initial-array-count`` says (see
        `reading-undefined-64`_).
    * - ``repeated-check``
      - ``reject``
@@ -12125,6 +12714,23 @@ The issues, each with its resolutions, the default first:
      - ``clamp``
      - Such a raw value takes the calibrated value of the nearer end
        point. Source: tcs-xtce's own.
+   * - ``spline-point-order``
+     - ``reject``
+     - A spline calibrator whose points aren't in increasing order of raw
+       value, as the document gives them, is refused as unsupported
+       (`undefined 118`_).
+   * -
+     - ``sort``
+     - The points are sorted by raw value, each point's ``order`` moving
+       with it; two at one raw value are refused as unsupported. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``step``
+     - The points are sorted so, and of two at one raw value the later in
+       the document applies from that value on, in a spline of order 0 or
+       1 throughout, not at an end where a value outside the points is
+       given. Source: tcs-xtce's own.
    * - ``starting-index``
      - ``reject``
      - An array type with a dimension whose ``StartingIndex`` isn't a
@@ -12443,6 +13049,20 @@ The issues, each with its resolutions, the default first:
      - ``prepend``
      - Its ranges come before its base type's, and a value in any of them
        is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
+   * - ``validity-effect``
+     - ``reject``
+     - A ``ValidityCondition`` on a parameter that has an alarm is
+       refused as unsupported (`undefined 119`_).
+   * -
+     - ``mark-only``
+     - A value whose condition doesn't hold is reported invalid, and
+       nothing else changes: its alarm is evaluated and counted. Source:
+       the schema, which says only that the parameter isn't valid.
+   * -
+     - ``no-alarm``
+     - Such a value also has no alarm level, and the alarm monitor
+       neither counts nor records it. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``verifier-inheritance``
      - ``reject``
      - A meta-command that gives Complete verifiers, or Execution
@@ -13403,6 +14023,7 @@ Building
    make fmt                   # format the Rust and Python code
    make html                  # remake the HTML pages of the documents
    make doc-check             # fail where rustdoc, Doxygen or pydoc warns
+   make xref-check            # fail on a broken or one-way document link
    make clean                 # remove what was built
 
 If the build stops, `Building tcs-xtce from source

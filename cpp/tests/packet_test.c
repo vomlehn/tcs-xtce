@@ -212,30 +212,34 @@ static int run_orders(void) {
 
 /** Checks the runtime's four ways of rounding a value to an integer,
  * which --resolve-open calibrated-rounding chooses among: half away from zero;
- * half up, with a decoded value below 0 made 0 for an unsigned integer, as
- * Yamcs's calibrators do, and an encoded one out of range; towards zero, as
- * a Java or C cast does; and half to even, IEEE 754's default. */
+ * half up; towards zero, as a Java or C cast does; and half to even, IEEE
+ * 754's default. Under each, a value that rounds below 0 is out of range for
+ * an unsigned integer, decoded or encoded, and one that rounds to 0 is 0. */
 static void test_rounding(void) {
 	double v = 0;
 	uint64_t raw = 0;
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_AWAY, false) == 3);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_AWAY, false) == -3);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_AWAY, false) == -1);
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_UP, false) == 3);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_UP, false) == -2);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_UP, false) == 0);
-	CHECK(xtce_pk_rounded(0.5, XTCE_PK_ROUND_HALF_UP, false) == 1);
-	CHECK(xtce_pk_rounded(-3.7, XTCE_PK_ROUND_HALF_UP, true) == 0);
-	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC, false) == 2);
-	CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC, false) == -2);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC, false) == 0);
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_EVEN, false) == 2);
-	CHECK(xtce_pk_rounded(3.5, XTCE_PK_ROUND_HALF_EVEN, false) == 4);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_EVEN, false) == -2);
-	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_HALF_EVEN, false) == 3);
-	/* A negative calibrated value of an unsigned type: 0 as Yamcs
-	 * makes it, or out of range. */
-	CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_AWAY) == 3);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_AWAY) == -3);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_AWAY) == -1);
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_UP) == 3);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_UP) == -2);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_UP) == 0);
+	CHECK(xtce_pk_rounded(0.5, XTCE_PK_ROUND_HALF_UP) == 1);
+	CHECK(xtce_pk_rounded(-3.7, XTCE_PK_ROUND_HALF_UP) == -4);
+	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC) == 2);
+	CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC) == -2);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC) == 0);
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_EVEN) == 2);
+	CHECK(xtce_pk_rounded(3.5, XTCE_PK_ROUND_HALF_EVEN) == 4);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_EVEN) == -2);
+	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_HALF_EVEN) == 3);
+	/* A calibrated value of an unsigned type that rounds below 0: out
+	 * of range half up too, never 0; 0 where it rounds to 0. */
+	CHECK(xtce_pk_round_to_int(-3.5, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+				   &err, &v) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_round_to_int(-0.6, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+				   &err, &v) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_round_to_int(-0.3, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
 				   &err, &v) == 0 &&
 	      v == 0);
 	CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_AWAY,
@@ -437,6 +441,49 @@ static void test_gated_checksums(void) {
 	}
 }
 
+/** Counts the frames a stream gives.
+ *
+ * @param ctx    The count, an int.
+ * @param frame  The frame's bytes, unused.
+ * @param len    How many there are, unused. */
+static void count_frame(void* ctx, const uint8_t* frame, size_t len) {
+	(void)frame;
+	(void)len;
+	++*(int*)ctx;
+}
+
+/** Checks that a generated stream's synchronizer gives its status: two
+ * Downlink frames and the next one's sync marker lock it
+ * (verifyToLockGoodFrames is 2), and three frames' worth of zeros, with no
+ * markers, send it through Check back to Search, where AutoInvert
+ * (badFramesToAutoInvert is 3) inverts it. */
+static void test_stream_status(void) {
+	static demo_DownlinkStream dl;
+	uint8_t lock[36], loss[48] = {0};
+	static const uint8_t marker[4] = {0x1a, 0xcf, 0xfc, 0x1d};
+	xtce_pk_sync_status st;
+	int frames = 0;
+
+	memcpy(lock, marker, 4);
+	memset(lock + 4, 0x11, 12);
+	memcpy(lock + 16, marker, 4);
+	memset(lock + 20, 0x22, 12);
+	memcpy(lock + 32, marker, 4);
+	demo_DownlinkStream_init(&dl);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_LOCK] == 0);
+	demo_DownlinkStream_push(&dl, lock, sizeof lock, count_frame, &frames);
+	CHECK(frames == 1);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_LOCK && st.entered[XTCE_PK_VERIFY] == 1
+	      && st.entered[XTCE_PK_LOCK] == 1
+	      && st.entered[XTCE_PK_CHECK] == 0);
+	demo_DownlinkStream_push(&dl, loss, sizeof loss, count_frame, &frames);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_SEARCH] == 1
+	      && st.entered[XTCE_PK_CHECK] == 1 && st.inverted);
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -460,6 +507,7 @@ int main(void) {
 	test_raw_comparisons();
 	test_gated_checksums();
 	test_gap_filled_later();
+	test_stream_status();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
 	demo_Housekeeping_init(&hk2);

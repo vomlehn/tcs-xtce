@@ -28,7 +28,9 @@ mod batch;
 mod bits;
 mod buffer;
 mod calib;
+mod format;
 mod numbers;
+mod scan;
 mod streams;
 mod strings;
 
@@ -248,8 +250,10 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     bits::register(m)?;
     numbers::register(m)?;
     calib::register(m)?;
+    format::register(m)?;
     strings::register(m)?;
     alarms::register(m)?;
     streams::register(m)?;
+    scan::register(m)?;
     Ok(())
 }

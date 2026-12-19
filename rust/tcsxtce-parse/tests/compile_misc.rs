@@ -18,10 +18,10 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
-    assert_reject_only, assert_rejected, assert_unsupported, command,
-    command_with, compile, compile_with, decoded, field_vt, invalid, last_vt,
-    mission, node, param_refs, resolved, runtime, try_compile_with, typed,
-    unsupported, Options, NS, U8_ARG,
+    assert_reject_only, assert_rejected, command, command_with, compile,
+    compile_with, decoded, field_vt, invalid, last_vt, mission, node,
+    param_refs, resolved, runtime, try_compile_with, typed, unsupported,
+    Options, NS, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -954,8 +954,11 @@ fn spline_orders() {
     );
     assert_eq!(orders(&mixed, "").1, [1, 0, 1, 1]);
     let two = pts + r#"<SplinePoint raw="1" calibrated="5"/>"#;
-    let got = invalid(&calibrated_by(&spline(&two, ""), &[]));
-    assert!(got.contains("two points at raw value 1"), "{got}");
+    // Two points at one raw value are undefined 118, which the tcs-xtce 0
+    // reading, sort, refuses as unsupported, naming step.
+    let got = unsupported(&calibrated_by(&spline(&two, ""), &[]));
+    assert!(got.contains("two SplinePoints at raw value 1"), "{got}");
+    assert!(got.contains("spline-point-order:step"), "{got}");
 }
 
 #[test]
@@ -1096,14 +1099,29 @@ fn checks() {
         .collect();
     assert_eq!(specs, ["Xor(8)"]);
 
-    // A check naming no field for its value is refused, not skipped.
-    assert_unsupported(
-        &checked_mission(
-            r#"<XOR parameterRef="K"/><Parity type="Even"/>"#,
-            "",
-            "U8",
-        ),
-        "a Parity with no parameterRef",
+    // A check naming no field for its value is refused by default, and
+    // left out, with a warning, under check-location:ignore, which
+    // tcsxtce-0 gives (undefined 104).
+    let text = checked_mission(
+        r#"<XOR parameterRef="K"/><Parity type="Even"/>"#,
+        "",
+        "U8",
+    );
+    assert_default_rejects(&text, "check-location");
+    let m = compile(&text);
+    let n = m.nodes[0].get(&m.recs);
+    let specs: Vec<String> = n
+        .checks
+        .iter()
+        .map(|c| format!("{:?}", c.get(&m.recs).spec))
+        .collect();
+    assert_eq!(specs, ["Xor(8)"]);
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("a Parity with no parameterRef")),
+        "{:?}",
+        m.warnings
     );
 }
 

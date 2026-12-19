@@ -537,11 +537,11 @@ number leads to the issue itself.
    * - `92 <undefined 92_>`__
      - A packet longer than its container
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-undefined-92>`__
    * - `93 <undefined 93_>`__
      - Who fills in an error check's field when encoding
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-undefined-93>`__
    * - `94 <undefined 94_>`__
      - No context and no default calibrator
      - Types and encodings
@@ -578,6 +578,18 @@ number leads to the issue itself.
      - Two inputs of one ``InputSet`` with one name
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-103>`__
+   * - `104 <undefined 104_>`__
+     - An error check that names no field for its value
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-104>`__
+   * - `118 <undefined 118_>`__
+     - Spline points out of raw order, or two at one raw value
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-118>`__
+   * - `119 <undefined 119_>`__
+     - What a false ``ValidityCondition`` does
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-119>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -614,7 +626,7 @@ number leads to the issue itself.
    * - `7 <incomplete 7_>`__
      - Encoding a container whose ``RestrictionCriteria`` fixes values
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-incomplete-7>`__
    * - `8 <incomplete 8_>`__
      - Extrapolating a spline
      - Types and encodings
@@ -711,7 +723,7 @@ number leads to the issue itself.
    * - `21 <ambiguous 21_>`__
      - When a CRC's ``InitRemainder`` is applied
      - Containers and streams
-     - `planned <tcs-xtce.html#not-implemented>`__
+     - `planned <tcs-xtce.html#planned-ambiguous-21>`__
    * - `22 <ambiguous 22_>`__
      - A boolean's engineering value
      - Types and encodings
@@ -2608,6 +2620,47 @@ Locations:
 tcs-xtce's reading: `undefined 102 in the manual
 <tcs-xtce.html#reading-undefined-102>`__.
 
+.. _undefined 118:
+
+Undefined 118: Spline points out of raw order, or two at one raw value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A spline calibrator lists its points one by one, each with a raw value,
+a calibrated value and an optional ``order`` of its own. Nothing asks
+for the points to be given in increasing order of raw value, nor
+forbids two at one raw value. A spline written out of order may be
+sorted first, but then nothing says whether a point's own ``order``
+goes with it or stays with the segment at its place in the list; and
+two points at one raw value give that raw value two calibrated values,
+which may be read as a step, the later point applying from there on,
+or as no reading at all.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SplineCalibratorType`` (line 2900), whose
+  ``SplinePoint`` (line 2907) is a list of at least two with no
+  constraint on its order or its raw values; ``SplinePointType`` (line
+  5591), its ``order`` (line 5595), which "may be used to override the
+  interpolation order for this point", and its ``raw`` (line 5600), a
+  ``double``.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``SplineCalibratorType`` (lines 2757 and
+  2764) and ``SplinePointType`` (lines 5236, 5240 and 5245).
+* XTCE 1.1 specification: not addressed; A.2, "Schema Text", pp. 50 and
+  73, reprints the 1.1 schema's elements.
+* XTCE 1.1 schema: ``SplineCalibrator``'s ``SplinePoint`` (line 1587),
+  at least two, and ``SplinePointType`` (line 2937), its ``raw``
+  (line 2942), with no constraint on either.
+* 660.1-G-2: 4.3.2.2.6.2.6.1, "SplinePoint", pp. 4-41 and 4-42: each
+  point maps a raw value to a calibrated value, its examples in
+  increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
+  "SplinePoint--order Attribute", p. 4-42.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 118 in the manual
+<tcs-xtce.html#reading-undefined-118>`__.
+
 Containers and streams
 ----------------------
 
@@ -3050,6 +3103,9 @@ A condition on a value that comes later in the packet was listed here,
 but the Green Book contradicts itself on it, so it is `contradictory 79`_
 now. The number is kept, so that the others don't change.
 
+tcs-xtce's reading: `undefined 35 in the manual
+<tcs-xtce.html#reading-undefined-35>`__.
+
 .. _undefined 36:
 
 Undefined 36: How a received command is recognised
@@ -3325,6 +3381,13 @@ says the copies have "the same physical meaning" but are not to be
 "construed to be equivalent to arrays", while the ``initialValue`` is
 given for one value of the type.
 
+The same holds of a ``ContainerRefEntry`` with a ``RepeatEntry``: the
+container it names is included several times, and the parameters or
+arguments of its entries may have ``initialValue`` attributes. Nothing
+says whether every copy of the container starts with them, only the
+first, or none, so a command that includes such a container repeatedly
+has no stated starting value for the copies its program leaves unset.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
@@ -3338,7 +3401,12 @@ Locations:
   fixed or dynamic"; ``ArgumentRepeatType`` (line 5566).
   ``ParameterType``'s ``initialValue`` (lines 1104 and 1106) and
   ``ArgumentType``'s (lines 1689 and 1691), which give one value of the
-  type and say nothing of repeats.
+  type and say nothing of repeats. ``ContainerRefEntryType`` (line 496)
+  extends ``SequenceEntryType``, and ``ArgumentContainerRefEntryType``
+  (line 311), a command container's ``ContainerRefEntry`` (line 1819),
+  extends ``ArgumentSequenceEntryType``: both take the same
+  ``RepeatEntry``, and say nothing of the included entries' initial
+  values.
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same ``RepeatEntry`` annotations (lines 645 and
   647, 682 and 684); ``RepeatType`` (lines 5194 and 5196);
@@ -3551,7 +3619,7 @@ built, ``runtime-error`` will be the default, and ``ignore-trailing``
 selectable, replacing what tcs-xtce does now, which is to ignore those
 octets (see `Known limitations in
 the manual <tcs-xtce.html#known-limitations>`__). See `Not implemented
-in the manual <tcs-xtce.html#not-implemented>`__.
+in the manual <tcs-xtce.html#planned-undefined-92>`__.
 
 .. _undefined 93:
 
@@ -3597,7 +3665,7 @@ refused), ``compute`` (the encoder computes the check and writes it into
 the field, and refuses a value given for the field that differs, as
 tcs-xtce does now) and ``caller-value`` (the field holds
 the value it is given). See `Not implemented in the manual
-<tcs-xtce.html#not-implemented>`__.
+<tcs-xtce.html#planned-undefined-93>`__.
 
 .. _undefined 97:
 
@@ -3642,6 +3710,61 @@ Locations:
 
 tcs-xtce's reading: `undefined 97 in the manual
 <tcs-xtce.html#reading-undefined-97>`__.
+
+.. _undefined 104:
+
+Undefined 104: An error check that names no field for its value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A container's ``ErrorDetectCorrect`` may hold a ``CRC``, ``Checksum``,
+``XOR`` or ``Parity``, each saying how a check is computed and over which
+of the container's bits. In XTCE 1.3 each names the parameter whose field
+holds the check's value with ``parameterRef``, but that attribute is
+optional, and the schema explains that it is so because some
+implementations make or verify such fields without using their XTCE
+definition. In XTCE 1.1 and 1.2 no check has a ``parameterRef`` at all.
+Where none is given, nothing says where the check's value lies in the
+packet, so it can be neither written when encoding nor compared when
+decoding; nor does anything say whether a reader should then refuse the
+container, leave the check to other software, or place the value
+somewhere of its own choosing.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 7, mentions error detection only as part of a parameter's data
+  encoding.
+* XTCE 1.3 schema: a container's ``BinaryEncoding`` (line 472), of
+  ``ContainerBinaryDataEncodingType`` (line 3892), has an optional
+  ``ErrorDetectCorrect`` (line 3897) of ``ErrorDetectCorrectType`` (line
+  4820), a choice of ``Checksum``, ``CRC``, ``XOR`` and ``Parity`` (lines
+  4825, 4830, 4835 and 4840). The ``parameterRef`` of ``ChecksumType``
+  (lines 2541 and 2543), ``CRCType`` (lines 3970 and 3972),
+  ``ParityType`` (lines 4216 and 4218) and ``XORType`` (lines 5718 and
+  5720) is optional, each annotation saying why: not every implementation
+  uses the XTCE definition to verify or create such a field. Nothing says
+  what a check without one means.
+* XTCE 1.2 specification: not addressed, as in 1.3.
+* XTCE 1.2 schema: a container's ``BinaryEncoding`` (line 435), of
+  ``BinaryDataEncodingType`` (line 3695), has the ``ErrorDetectCorrect``
+  of ``DataEncodingType`` (line 3757), whose ``ErrorDetectCorrectType``
+  (line 4541) offers ``Checksum``, ``CRC`` and ``Parity`` (lines 4546 to
+  4548), none with a ``parameterRef``, so no check names a field.
+* XTCE 1.1 specification: not addressed; it too mentions error detection
+  only as part of a parameter's data encoding.
+* XTCE 1.1 schema: a container's ``BinaryEncoding`` (line 312), of
+  ``BinaryDataEncodingType`` (line 2282), has the ``ErrorDetectCorrect``
+  of ``DataEncodingType`` (line 2152), whose ``ErrorDetectCorrectType``
+  (line 2496) has a ``Parity`` and a ``CRC`` (lines 2501 and 2525),
+  neither naming a field.
+* 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
+  pp. 4-24 and 4-25, gives where a check starts and what it covers, and,
+  for a parity, a bit position at the end of the item, with nothing on
+  where a container's check value is held.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
+
+tcs-xtce's reading: `undefined 104 in the manual
+<tcs-xtce.html#reading-undefined-104>`__.
 
 
 Commands
@@ -3923,6 +4046,9 @@ extends a container other than its ``BaseMetaCommand``'s was listed here,
 but the schema and the Green Book each say both that it may and that it
 may not, so it is `contradictory 80`_ now. The number is kept, so that
 the others don't change.
+
+tcs-xtce's reading: `undefined 80 in the manual
+<tcs-xtce.html#reading-undefined-80>`__.
 
 .. _undefined 81:
 
@@ -5199,6 +5325,39 @@ Locations:
 tcs-xtce's reading: `undefined 103 in the manual
 <tcs-xtce.html#reading-undefined-103>`__.
 
+.. _undefined 119:
+
+Undefined 119: What a false ``ValidityCondition`` does
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A parameter's ``ValidityCondition`` must hold for the parameter to be
+valid, and while it doesn't, the Element Description calls the values
+invalid. Neither says what an invalid value does to anything else: to
+its own alarm, which may still be evaluated or may have no level, and
+be counted towards ``minViolations`` or not; or to the algorithms and
+conditions that read it, which may use it as usual or see it as absent.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ParameterPropertiesType`` (line 1044), its
+  ``ValidityCondition`` (line 1054), annotation (line 1056): "Optional
+  condition that must be true for this Parameter to be valid."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``ParameterPropertiesType`` (line 1007),
+  its ``ValidityCondition`` (line 1017).
+* XTCE 1.1 specification: not addressed; its schema text, pp. 31 and
+  32, reprints the element.
+* XTCE 1.1 schema: ``ParameterPropertiesType`` (line 594), its
+  ``ValidityCondition`` (line 604), with the same annotation.
+* 660.1-G-2: 4.3.3.10, "ValidityCondition Element", p. 4-128: while the
+  condition doesn't hold, the second parameter's values "are invalid",
+  nothing on what follows.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 119 in the manual
+<tcs-xtce.html#reading-undefined-119>`__.
+
 Incomplete
 ==========
 
@@ -5450,6 +5609,66 @@ tcs-xtce's reading: `incomplete 8 in the manual
 Differences between XTCE versions that bear on it: `1112-179
 <xtce-version-differences.html#v1112-179>`__.
 
+.. _incomplete 11:
+
+Incomplete 11: Showing a value as text by its ``NumberFormat``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An integer or float type's ``ToString`` gives a ``NumberFormat`` that
+says how its value is shown as text: the number base, the least and most
+digits of the integer part and of the fraction, prefixes and suffixes for
+negative and positive values, thousands grouping and notation. Each
+attribute is described, with a default, but two cases that every
+implementation reaches are not:
+
+* A value with more fraction digits than ``maximumFractionDigits``
+  allows. The digits beyond have to be dropped, and nothing says how:
+  rounded to the nearest, with ties to even or upwards, or cut off. The
+  readings differ wherever such a value is shown, by one in the last
+  digit kept: 2.5 with no fraction digits is 2 rounded half to even, 3
+  rounded half up and 2 cut off.
+* A negative value in a ``numberBase`` of ``Hexadecimal``, ``Octal`` or
+  ``Binary``. The negative prefix and suffix are described for every
+  base, so the value's magnitude may be shown between them, as in base
+  10; but a negative value in those bases is commonly shown as its two's
+  complement, at the size of the value's encoding. -1 in an 8-bit
+  integer is ``-1`` the first way and ``FF`` the second.
+
+The 1.1 schema calls the ``NumberFormat`` "Java style" (line 2767), which
+points at Java's ``DecimalFormat`` without making it normative; that
+class rounds half to even by default and has no number base.
+
+Further points of ``NumberFormat`` that XTCE leaves open, which have no
+reading in tcs-xtce yet, are listed in the manual's "Not implemented"
+(`the manual <tcs-xtce.html#reading-incomplete-11>`__).
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 6, names "string conversion 'ToString' specifications" only.
+* XTCE 1.3 schema: ``ToStringType`` (line 4427); ``NumberFormatType``
+  (line 5389), its ``maximumFractionDigits`` (line 5403), which says
+  only that, absent, "all requires digits are used to fully characterize
+  the value", and its ``negativeSuffix`` and ``negativePrefix`` (lines
+  5418 and 5428), described alike for every base; ``RadixType`` (line
+  5510).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``ToStringType`` (line 4158),
+  ``NumberFormatType`` (line 5034), ``maximumFractionDigits`` (line
+  5048), ``RadixType`` (line 5155).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: the ``NumberFormat`` element of ``ToString`` (line
+  2784), its attributes without annotation, the ``ToString`` described
+  as "a Java style NumberFormat" (line 2767).
+* 660.1-G-2: 4.3.2.4.4.6, "ToString Element", p. 4-86, which says only
+  that it is used to print an integer; the inheritance table in
+  4.3.2.2.3.3,
+  p. 4-19, says a derived type's ``ToString`` overrides its base's.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 11 in the manual
+<tcs-xtce.html#reading-incomplete-11>`__.
+
 Containers and streams
 ----------------------
 
@@ -5500,7 +5719,7 @@ base's, fixes a value is refused), ``fill-missing`` (the encoder sets
 each fixed value not given, and refuses one given that differs) and
 ``must-give`` (every fixed value must be given, and one that differs is
 refused). tcs-xtce does as ``fill-missing`` would now. See `Not
-implemented in the manual <tcs-xtce.html#not-implemented>`__.
+implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
 
 Documents
 ---------
@@ -6302,7 +6521,7 @@ whose ``InitRemainder`` isn't zero is refused, as only there do the
 readings differ), ``direct-register`` (the direct algorithm, the one
 tcs-xtce uses now) and ``augmented-register`` (the augmented
 algorithm). See `Not implemented in the manual
-<tcs-xtce.html#not-implemented>`__.
+<tcs-xtce.html#planned-ambiguous-21>`__.
 
 Differences between XTCE versions that bear on it: `1112-102
 <xtce-version-differences.html#v1112-102>`__, `1213-032

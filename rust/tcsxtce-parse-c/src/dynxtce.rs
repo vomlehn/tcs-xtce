@@ -39,6 +39,7 @@ use tcsxtce::flat::text::Text;
 use tcsxtce::packet::{Derived, OutputError, PacketError};
 use tcsxtce_c::error as pk;
 use tcsxtce_c::int128::xtce_i128;
+use tcsxtce_c::stream::xtce_pk_sync_status;
 use tcsxtce_c::text::XTCE_PK_OUTPUT_FLOAT;
 use tcsxtce_c::text::{
     XTCE_PK_OUTPUT_BOOL, XTCE_PK_OUTPUT_ENUM, XTCE_PK_OUTPUT_INT,
@@ -47,10 +48,10 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::{CodecError, NO_DETAIL};
 use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, DocumentName,
-    Error as ReadError, InputView, Inputs, Issue, LookupError, Measured,
-    Mission, Monitor, NodeId, Options, OwnedDeframer, Place, RangeOf, Reason,
-    Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots, Source,
-    SpaceSystemId, Store, Type, ValueSpace, WideInt, WIDE_BYTES,
+    Error as ReadError, FormatError, InputView, Inputs, Issue, LookupError,
+    Measured, Mission, Monitor, NodeId, Options, OwnedDeframer, Place, RangeOf,
+    Reason, Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots,
+    Source, SpaceSystemId, Store, Type, ValueSpace, WideInt, WIDE_BYTES,
 };
 
 use crate::text::put;
@@ -553,6 +554,20 @@ pub const XTCE_DYN_ERROR_SET_RANGE: i32 = 53;
 /// `got_i` or `got_f` give the raw value, `n` the input's name, as the
 /// mission numbers names, and `packet`, an `XTCE_PK_` code, why.
 pub const XTCE_DYN_ERROR_RAW_INPUT: i32 = 54;
+/// What was asked about has no duration of the kind asked for: a
+/// verifier's window given by algorithms, or with no timeToStartChecking,
+/// a transmission constraint with no timeOut, or an `XTCE_DYN_CHECK_`
+/// code that isn't known.
+pub const XTCE_DYN_ERROR_NO_DURATION: i32 = 55;
+/// The type has no ToString, and so no NumberFormat to show a value with,
+/// or the value given isn't an integer or a float.
+pub const XTCE_DYN_ERROR_NO_FORMAT: i32 = 56;
+/// The value can't be shown as text as its type's NumberFormat asks:
+/// `packet`, an `XTCE_PK_` code, says why (`XTCE_PK_UNFORMATTABLE`,
+/// `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`), and for
+/// `XTCE_PK_UNFORMATTABLE` `n` numbers the reason, which
+/// `xtce_dyn_describe` gives.
+pub const XTCE_DYN_ERROR_FORMAT: i32 = 57;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -602,7 +617,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 37] = [
+const MESSAGES: [(i32, &str); 38] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -720,6 +735,11 @@ const MESSAGES: [(i32, &str); 37] = [
         "no issue of the read error at the place asked for",
     ),
     (
+        XTCE_DYN_ERROR_NO_DURATION,
+        "no duration of the kind asked for: a window given by algorithms \
+         or with no start, or a constraint with no timeOut",
+    ),
+    (
         XTCE_DYN_ERROR_UNKNOWN,
         "an error or value of a kind this interface doesn't know (a newer \
          library)",
@@ -732,7 +752,7 @@ const MESSAGES: [(i32, &str); 37] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 23] = [
+const PACKET_KINDS: [(i32, &str); 24] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -755,6 +775,7 @@ const PACKET_KINDS: [(i32, &str); 23] = [
     (pk::XTCE_PK_EXCLUDED, "Excluded"),
     (pk::XTCE_PK_UNTERMINATED, "Unterminated"),
     (pk::XTCE_PK_UNDECODABLE, "Undecodable"),
+    (pk::XTCE_PK_UNFORMATTABLE, "Unformattable"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1422,6 +1443,18 @@ fn describe(
              encoding holds",
             r.n
         ),
+        XTCE_DYN_ERROR_NO_FORMAT => write!(f, "{}", FormatError::NoFormat),
+        XTCE_DYN_ERROR_FORMAT => {
+            let reason =
+                tcsxtce::numfmt::REASONS.get(r.n).map_or("", |(t, _)| *t);
+            let field = FormatError::FIELD;
+            let e = match r.packet {
+                pk::XTCE_PK_OUT_OF_RANGE => PacketError::OutOfRange { field },
+                pk::XTCE_PK_NO_SPACE => PacketError::NoSpace { field },
+                _ => PacketError::Unformattable { field, reason },
+            };
+            write!(f, "{}", FormatError::Packet(e))
+        }
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
             Some((_, t)) => f.write_str(t),
             None => write!(f, "unknown error {e}"),
@@ -2816,6 +2849,94 @@ pub fn xtce_dyn_type_calibrated(
     h: xtce_dyn_type,
 ) -> bool {
     ty(&m.m, h).is_some_and(|t| t.calibrated())
+}
+
+/// Shows a value of a type as text, as the type's ToString's
+/// NumberFormat asks, with a NUL after it. It allocates nothing.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The type.
+/// * `value` - The value: an integer (`XTCE_DYN_KIND_INT` or
+///             `XTCE_DYN_KIND_BIG`) or a float (`XTCE_DYN_KIND_FLOAT`).
+/// * `buf`   - Where the text goes; an empty string where it fails, if
+///             there is room.
+/// * `len`   - Filled in with the text's length, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_ERROR_NULL` for a NULL value;
+/// `XTCE_DYN_ERROR_FOREIGN` for a handle that isn't the mission's;
+/// `XTCE_DYN_ERROR_NO_FORMAT` for a type without a ToString or a value
+/// that isn't an integer or a float; `XTCE_DYN_ERROR_FORMAT` where the
+/// NumberFormat can't show the value or `buf` is too small.
+#[ffi_export]
+pub fn xtce_dyn_type_format<'v>(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    value: Option<&'v xtce_dyn_datum<'v>>,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    guard(|| {
+        let out = buf.as_slice();
+        if let Some(first) = out.first_mut() {
+            *first = 0;
+        }
+        let Some(value) = value else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NULL);
+        };
+        let Some(t) = ty(&m.m, h) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FOREIGN);
+        };
+        let no_format =
+            fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_FORMAT);
+        let Ok(d) = rust_datum(value) else {
+            return no_format;
+        };
+        // Room for the NUL after the text.
+        let room = out.len().saturating_sub(1);
+        let failed = |e: PacketError| {
+            let reason = match &e {
+                PacketError::Unformattable { reason, .. } => {
+                    tcsxtce::numfmt::REASONS
+                        .iter()
+                        .position(|(t, _)| t == reason)
+                        .unwrap_or(usize::MAX)
+                }
+                _ => usize::MAX,
+            };
+            xtce_dyn_result {
+                packet: packet_code(&e),
+                n: reason,
+                mission: number(&m.m),
+                ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_FORMAT)
+            }
+        };
+        match t.format(d, &mut out[..room]) {
+            Ok(n) => {
+                let Some(nul) = out.get_mut(n) else {
+                    return failed(PacketError::NoSpace {
+                        field: FormatError::FIELD,
+                    });
+                };
+                *nul = 0;
+                if let Some(len) = len {
+                    *len = n;
+                }
+                OK
+            }
+            Err(FormatError::Packet(e)) => {
+                if let Some(first) = out.first_mut() {
+                    *first = 0;
+                }
+                failed(e)
+            }
+            Err(_) => no_format,
+        }
+    })
 }
 
 /// Gives the range of the values of an integer type, from its
@@ -4892,8 +5013,9 @@ pub fn xtce_dyn_store_get<'a>(
     get(m, s, h, false, out, has)
 }
 
-/// Gives a slot's raw value: what its encoding holds, before calibration;
-/// its engineering value if it has no other.
+/// Gives a slot's raw value: what its encoding holds, before calibration,
+/// or for a time held in an integer or float encoding the count it holds,
+/// an integer or a float; its engineering value if it has no other.
 ///
 /// # Arguments
 ///
@@ -5352,8 +5474,9 @@ impl xtce_dyn_output {
     }
 }
 
-/// Called with each output of an algorithm: its name, `len` bytes
-/// without a NUL, and its value, which lasts only for the call.
+/// Called with each output of an algorithm: its output parameter's XTCE
+/// name (not generated code's identifier), `len` bytes without a NUL, and
+/// its value, which lasts only for the call.
 pub type xtce_dyn_output_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,
@@ -5361,9 +5484,10 @@ pub type xtce_dyn_output_fn = extern "C" fn(
     o: *const xtce_dyn_output,
 );
 
-/// Called with each field's validity: the field's name, `len` bytes
-/// without a NUL, and 1 if its ValidityCondition holds, 0 if it doesn't,
-/// or -1 when the field or a value the condition reads is absent.
+/// Called with each field's validity: the field's XTCE name (not generated
+/// code's identifier), `len` bytes without a NUL, and 1 if its
+/// ValidityCondition holds, 0 if it doesn't, or -1 when the field or a
+/// value the condition reads is absent.
 pub type xtce_dyn_valid_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,
@@ -5681,6 +5805,37 @@ pub fn xtce_dyn_deframer_push(
     ctx: *mut c_void,
 ) {
     d.d.push(data.as_slice(), |fr| f(ctx, fr.as_ptr(), fr.len()));
+}
+
+/// Gives where the synchronizer of a stream, or of one its input comes
+/// from, stands: its state, how far Verify or Check has got, whether
+/// AutoInvert has inverted the stream, and how many times it has entered
+/// each state.  It allocates nothing.
+///
+/// # Arguments
+///
+/// * `d`     - The stream.
+/// * `depth` - Which stream: 0 for this one, 1 for the one its input comes
+///             from, 2 for that one's, and so on.
+/// * `out`   - Where the status goes; left alone when there is none.
+///
+/// # Returns
+///
+/// Whether there is a status: false where there is no stream that deep,
+/// or it has no sync states (a VariableFrameStream or a CustomStream).
+#[ffi_export]
+pub fn xtce_dyn_deframer_status(
+    d: &xtce_dyn_deframer,
+    depth: usize,
+    out: &mut xtce_pk_sync_status,
+) -> bool {
+    match d.d.sync_status(depth) {
+        Some(s) => {
+            *out = s.into();
+            true
+        }
+        None => false,
+    }
 }
 
 /// Gives the container each frame of a stream is.

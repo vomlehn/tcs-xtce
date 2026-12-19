@@ -518,6 +518,56 @@ void run_constants(const tcsxtce::Mission& m) {
 	check(got == clear, "Veiled's bytes unveiled with the mask");
 }
 
+/** Checks Mission::format, which shows a value as its type's
+ * NumberFormat asks (incomplete 11): Volts, a float with no fraction
+ * digits, read with --resolve-open number-format-rounding:half-even, so
+ * 2.5 is 2; Wide, an integer with 100 digits at least, more than format
+ * first makes room for; and Plain, with no ToString. */
+void run_format() {
+	std::array<std::string_view, 1> docs{
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Nf\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<FloatParameterType name=\"Volts\" sizeInBits=\"64\">"
+		"<FloatDataEncoding sizeInBits=\"64\"/><ToString>"
+		"<NumberFormat maximumFractionDigits=\"0\"/></ToString>"
+		"</FloatParameterType>\n"
+		"<IntegerParameterType name=\"Wide\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/><ToString>"
+		"<NumberFormat minimumIntegerDigits=\"100\"/></ToString>"
+		"</IntegerParameterType>\n"
+		"<IntegerParameterType name=\"Plain\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"V\" parameterTypeRef=\"Volts\"/>"
+		"<Parameter name=\"W\" parameterTypeRef=\"Wide\"/>"
+		"<Parameter name=\"P\" parameterTypeRef=\"Plain\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n"};
+	auto m = tcsxtce::Mission::make(docs,
+					"number-format-rounding:half-even");
+	if (!expect(m, "the NumberFormat mission")) return;
+	auto top = m->top();
+	auto volts = m->parameter_type(top, "/Nf/Volts");
+	auto wide = m->parameter_type(top, "/Nf/Wide");
+	auto plain = m->parameter_type(top, "/Nf/Plain");
+	if (!expect(volts, "Volts", &*m) || !expect(wide, "Wide", &*m) ||
+	    !expect(plain, "Plain", &*m))
+		return;
+	xtce_dyn_datum v{};
+	v.kind = XTCE_DYN_KIND_FLOAT;
+	v.f = 2.5;
+	auto two = m->format(*volts, v);
+	check(two && *two == "2", "2.5 is shown as 2");
+	v.kind = XTCE_DYN_KIND_INT;
+	v.i = 7;
+	auto seven = m->format(*wide, v);
+	check(seven && *seven == std::string(99, '0') + "7",
+	      "7 is shown with 100 digits");
+	auto none = m->format(*plain, v);
+	check(!none && none.error().error() == XTCE_DYN_ERROR_NO_FORMAT,
+	      "Plain has no format");
+}
+
 /** Checks that transforms and a checksum are given their inputs, in the
  * assigned demo mission read with tests/mission/demo-assigned.options:
  * Keyed's KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s
@@ -809,7 +859,7 @@ void run_interface(const tcsxtce::Mission& m) {
 		expect(tcsxtce::validity(m, *scratch,
 					 [&](std::string_view n,
 					     std::optional<bool> v) {
-						 if (n == "al_temp") valid = v;
+						 if (n == "AlTemp") valid = v;
 					 }),
 		       "validity", &m);
 		int second = 99;
@@ -843,8 +893,8 @@ void run_interface(const tcsxtce::Mission& m) {
 						count++;
 						std::optional<double> v;
 						if (o.present) v = o.value;
-						if (n == "hk_min") lo = v;
-						if (n == "hk_max") hi = v;
+						if (n == "HkMin") lo = v;
+						if (n == "HkMax") hi = v;
 					}),
 		       "derived", &m);
 		check(count == 2 && lo == 3.0 && hi == 100.0,
@@ -860,7 +910,7 @@ void run_interface(const tcsxtce::Mission& m) {
 		       "unpack Typed", &m);
 		std::optional<double> got;
 		auto keep = [&](std::string_view n, const xtce_dyn_output& o) {
-			if (n == "ty_total" && o.present)
+			if (n == "TyTotal" && o.present)
 				got = o.value;
 		};
 		expect(tcsxtce::derived(m, *scratch, keep), "derived", &m);
@@ -962,6 +1012,8 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 	if (c->size() == 2) {
 		const auto& own = (*c)[0];
 		check(own.by == "/Sat/Sub/Cmd" && own.time_out == "PT3S" &&
+			      own.time_out_duration &&
+			      own.time_out_duration->fixed_seconds == 3 &&
 			      own.suspendable &&
 			      own.condition.kind == XTCE_DYN_CONDITION_ALL &&
 			      own.condition.children.size() == 2 &&
@@ -972,6 +1024,7 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 		      "its own constraint");
 		const auto& base = (*c)[1];
 		check(base.by == "/Sat/Base" && !base.time_out &&
+			      !base.time_out_duration &&
 			      !base.suspendable && base.arguments.empty() &&
 			      base.condition.kind ==
 				      XTCE_DYN_CONDITION_COMPARE &&
@@ -1008,6 +1061,7 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 	if (!expect(a, "the alarm suspensions", &m)) return;
 	check(a->size() == 2 && (*a)[0].parameter.parameter == "/Sat/T" &&
 		      (*a)[0].time == "PT10S" &&
+		      (*a)[0].time_duration.fixed_seconds == 10 &&
 		      (*a)[0].trigger_on == XTCE_DYN_VERIFICATION_COMPLETE &&
 		      (*a)[1].trigger_on == XTCE_DYN_VERIFICATION_RELEASE,
 	      "the alarm suspensions");
@@ -1043,6 +1097,10 @@ void run_commanding(const std::string& dir) {
 	check(accepted.stage == XTCE_DYN_STAGE_ACCEPTED &&
 		      accepted.by == "/Sat/Sub/Cmd" && accepted.name.empty() &&
 		      accepted.start == "PT1S" && accepted.stop == "PT5S" &&
+		      accepted.start_duration &&
+		      accepted.start_duration->fixed_seconds == 1 &&
+		      accepted.stop_duration &&
+		      accepted.stop_duration->fixed_seconds == 5 &&
 		      accepted.relative_to ==
 			      XTCE_DYN_RELATIVE_TIME_LAST_VERIFIER_PASSED &&
 		      accepted.condition.kind ==
@@ -1051,6 +1109,8 @@ void run_commanding(const std::string& dir) {
 	      "the accepted verifier");
 	const auto& going = (*v)[1];
 	check(going.name == "Going" && !going.start &&
+		      !going.start_duration && going.stop_duration &&
+		      going.stop_duration->minutes == 1 &&
 		      going.condition.kind == XTCE_DYN_CONDITION_CHANGE &&
 		      going.condition.left.parameter == "/Sat/F" &&
 		      going.condition.delta == 2.5 &&
@@ -1097,6 +1157,7 @@ void run_commanding(const std::string& dir) {
 	check(done.stage == XTCE_DYN_STAGE_COMPLETE &&
 		      done.window == XTCE_DYN_WINDOW_ALGORITHMS &&
 		      done.start == "StartAt" && done.stop == "StopAt" &&
+		      !done.start_duration && !done.stop_duration &&
 		      done.arguments.size() == 1 &&
 		      done.arguments[0].first == "Op" &&
 		      done.arguments[0].second == "3" && done.returns &&
@@ -1236,6 +1297,7 @@ int main(int argc, char** argv) {
 		run_interface(mission);
 		run_commanding(dir);
 		run_constants(mission);
+		run_format();
 		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);
@@ -1252,6 +1314,13 @@ int main(int argc, char** argv) {
 				frames++;
 			});
 	check(frames > 0, "frames from Downlink");
+	if (dl) {
+		auto st = dl->status();
+		check(st && st->state == XTCE_PK_LOCK
+			      && st->entered[XTCE_PK_LOCK] == 1,
+		      "Downlink's synchronizer locked once");
+		check(!dl->status(1), "no synchronizer status past Downlink's");
+	}
 	if (failures != 0) {
 		std::cerr << "dyn_test_cxx: " << failures
 			  << " checks failed\n";

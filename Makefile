@@ -18,6 +18,10 @@
 #   make line-width      check that no line of code is wider than 80 columns
 #   make html            remake the HTML pages of docs/ and the examples
 #   make html-check      fail where a committed page is behind its source
+#   make xref-check      fail where a link between the documents is broken
+#                        or one-way, or a message names a part of the
+#                        manual or an issue that doesn't exist (part of
+#                        make test)
 #   make embedded-docs   make the program documentation, as HTML, from
 #                        the comments in the code: every Rust crate's, the
 #                        C and C++ headers' and the Python packages', in
@@ -277,7 +281,8 @@ SL_GEN   := rust/tests/mission/string_leftover_unchecked.rs \
 
 # Float types held in unsigned integer encodings through a calibrator, for
 # encoding's check that a raw value which rounds below 0 is out of range
-# under calibrated-rounding:half-up as under the others. Its Rust and C are
+# under calibrated-rounding:half-up as under the others, and an unsigned
+# integer type with a calibrator, for decoding's. Its Rust and C are
 # generated with calibrated-rounding:half-up, for rust/tests/negative_raw.rs
 # and cpp/tests/negative_raw_test.c; the Rust test generates its Python
 # itself.
@@ -295,6 +300,14 @@ FG       := tests/mission/forward-given.xtce
 FG_RES   := forward-condition:given-value,argument-no-value:zero
 FG_GEN   := rust/tests/mission/forward_given.rs \
             cpp/tests/mission/forward_given.h
+# Types with a ToString's NumberFormat (incomplete 11). Its Rust and C
+# are generated with --resolve-open number-format-rounding:half-even, for
+# rust/tests/number_format.rs and cpp/tests/number_format_test.c; the
+# Rust test generates its Python itself.
+NF       := tests/mission/number-format.xtce
+NF_RES   := number-format-rounding:half-even,calibrated-rounding:half-even
+NF_GEN   := rust/tests/mission/number_format.rs \
+            cpp/tests/mission/number_format.h
 
 # An AlarmMultiRanges with a range of the outside form whose middle no
 # other range covers (ambiguous 26). Its Rust and C are generated with
@@ -305,6 +318,13 @@ MRI      := tests/mission/multi-range-inside.xtce
 MRI_RES  := multi-range-inside:normal-inside,alarm-bounds:bound-in-alarm
 MRI_GEN  := rust/tests/mission/multi_range_inside.rs \
             cpp/tests/mission/multi_range_inside.h
+# A binary parameter with an alarm, whose generated Rust once moved the
+# value out of the packet to find its level. Its Rust is generated with
+# and without dynamic allocations, for rust/tests/binary_alarm.rs, which
+# generates its C and Python itself.
+BA       := tests/mission/binary-alarm.xtce
+BA_GEN   := rust/tests/mission/binary_alarm.rs \
+            rust/tests/mission/binary_alarm_fixed.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -332,7 +352,7 @@ $(XSD):
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN)
+          $(MRI_GEN) $(BA_GEN) $(NF_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -515,6 +535,15 @@ $(FG_GEN) &: $(FG) $(TCS_XTCE)
 		--resolve-open $(FG_RES)
 	@touch $(FG_GEN)
 
+$(NF_GEN) &: $(NF) $(TCS_XTCE)
+	$(TCS_XTCE) $(NF) --source-name $(NF) \
+		rust/tests/mission/number_format.rs --lang rust \
+		--resolve-open $(NF_RES)
+	$(TCS_XTCE) $(NF) --source-name $(NF) \
+		cpp/tests/mission/number_format.h --lang c \
+		--resolve-open $(NF_RES)
+	@touch $(NF_GEN)
+
 $(FTS_GEN): $(FTS) $(TCS_XTCE)
 	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
 		--resolve-open float-type-size:type-size
@@ -528,22 +557,30 @@ $(MRI_GEN) &: $(MRI) $(TCS_XTCE)
 		--resolve-open $(MRI_RES)
 	@touch $(MRI_GEN)
 
+$(BA_GEN) &: $(BA) $(TCS_XTCE)
+	$(TCS_XTCE) $(BA) --source-name $(BA) \
+		rust/tests/mission/binary_alarm.rs --lang rust
+	$(TCS_XTCE) $(BA) --source-name $(BA) \
+		rust/tests/mission/binary_alarm_fixed.rs --lang rust \
+		--dynamic-allocations false
+	@touch $(BA_GEN)
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
          $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FG_GEN) $(FTS_GEN) $(MRI_GEN)
+         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
       $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) fmt-check
+      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN)
+     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(NF_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -558,7 +595,7 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       stream-check digest-check float-check ccsds-check rebuild-check \
       examples \
       test-editor line-width doc-headers html-check doc-check clippy \
-      operational-names release-set rust-current
+      xref-check operational-names release-set rust-current
 
 # Every non-trivial function, hand-written or generated, has a header that
 # describes it, its parameters and what it returns.  Last, with line-width,
@@ -567,6 +604,18 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
 doc-headers:
 	$(PYTHON) -I tests/doc_headers_test.py
 	$(PYTHON) -I tests/doc_headers.py
+
+# Fail where a link between the documents is broken or runs one way only,
+# or where a message in the code names a part of the manual or an issue
+# that doesn't exist: each issue in docs/xtce-issues.rst and its reading
+# (or plan) in docs/tcs-xtce.rst link to each other, each --resolve-open
+# name is in a reading, and so on; tests/xref_check.py's head lists every
+# check. xref_check_test.py checks first that each check fails as it
+# should.
+.PHONY: xref-check
+xref-check:
+	$(PYTHON) -I tests/xref_check_test.py
+	$(PYTHON) -I tests/xref_check.py
 
 # Every line of code, hand-written or generated, fits in 80 columns.  It comes
 # last in `test` so that the code the examples generate exists by then.
@@ -984,7 +1033,7 @@ fmt: $(TCS_XTCE) pyalign
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
            $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           pyalign
+           $(BA_GEN) $(NF_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

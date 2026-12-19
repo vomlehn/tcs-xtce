@@ -29,7 +29,7 @@ use crate::model::{
 use crate::model::{CalCase, Calibrator, Dfa, Key, Member};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{OutForm, PathStep, Records};
-use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
+use crate::names::{camel, snake, upper, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
 
 /// Why `included-assignment:reject` rejects a value an argument
@@ -1185,6 +1185,8 @@ impl<'a> Compiler<'a> {
             .collect();
         let mut used: Vec<Arc<VType>> = Vec::new();
         let mut aggregates: Vec<Arc<VType>> = Vec::new();
+        // The integer and float types with a ToString's NumberFormat.
+        let mut formats: Vec<Arc<VType>> = Vec::new();
         let mut copies: Vec<Arc<VType>> = Vec::new();
         // The automata of the strings' restrictionPatterns, each once.
         let mut patterns: Vec<Arc<Dfa>> = Vec::new();
@@ -1217,6 +1219,9 @@ impl<'a> Compiler<'a> {
                         if !patterns.iter().any(|q| Arc::ptr_eq(q, p)) {
                             patterns.push(p.clone());
                         }
+                    }
+                    if vt.format.is_some() {
+                        add_type(&mut formats, &vt);
                     }
                     if vt.kind == "enum" {
                         add_type(&mut used, &vt);
@@ -1258,6 +1263,12 @@ impl<'a> Compiler<'a> {
             let a = camel(&vt.name);
             let b = a.clone() + "Item";
             let id = names.take(&[&a, &b, &camel(&vt.key)]);
+            vt.ident.set(id).expect("a type is named once");
+        }
+        for vt in &formats {
+            let a = upper(&vt.name) + "_FORMAT";
+            let b = upper(&vt.key) + "_FORMAT";
+            let id = names.take(&[&a, &b]);
             vt.ident.set(id).expect("a type is named once");
         }
         for vt in &copies {
@@ -1331,6 +1342,7 @@ impl<'a> Compiler<'a> {
             source: String::new(),
             types: used,
             aggregates,
+            formats,
             nodes: concrete,
             kinds,
             roots: tree_roots,
@@ -2045,6 +2057,9 @@ impl<'a> Compiler<'a> {
                     rank: f.rank,
                     room: f.room,
                     alarm,
+                    mute_invalid: !self
+                        .resolve
+                        .is("validity-effect", "mark-only"),
                 });
             }
         }
@@ -2308,6 +2323,24 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             let where_ = format!("{nkey}: validity condition of {lname}");
+            // What a false condition does to the value's alarm is
+            // undefined (undefined 119): refused where it has one.
+            let alarmed =
+                n.get(&self.recs).alarms.iter().any(|a| a.local == *lc);
+            if alarmed && self.resolve.is("validity-effect", "reject") {
+                let why = crate::resolve::rejection(
+                    "validity-effect",
+                    &where_,
+                    &format!(
+                        "a ValidityCondition on parameter {lname}, which \
+                         has an alarm, and XTCE says only that the value is \
+                         invalid when the condition is false, not whether \
+                         it then still has an alarm level (undefined 119)"
+                    ),
+                );
+                self.drop_criteria(n, why);
+                continue;
+            }
             if let Some(terms) = self.terms_or_drop(
                 n,
                 CritRef::match_criteria(mc),

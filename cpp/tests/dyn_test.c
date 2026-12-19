@@ -7,6 +7,7 @@
  * Usage: dyn_test MISSION_DIR */
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -899,6 +900,91 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	}
 }
 
+/** Shows values as their types' NumberFormats ask (incomplete 11): Volts,
+ * a float shown with no fraction digits, under
+ * --resolve-open number-format-rounding:half-even, so 2.5 is 2 and 3.5
+ * is 4; Count, shown with five digits, so 42 is 00042; and Plain, with
+ * no ToString.  NaN and too small a buffer are refused. */
+static void run_number_format(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Nf\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<FloatParameterType name=\"Volts\" sizeInBits=\"64\">"
+		"<FloatDataEncoding sizeInBits=\"64\"/><ToString>"
+		"<NumberFormat maximumFractionDigits=\"0\"/></ToString>"
+		"</FloatParameterType>\n"
+		"<IntegerParameterType name=\"Count\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/><ToString>"
+		"<NumberFormat minimumIntegerDigits=\"5\"/></ToString>"
+		"</IntegerParameterType>\n"
+		"<IntegerParameterType name=\"Plain\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet>\n<ParameterSet>"
+		"<Parameter name=\"V\" parameterTypeRef=\"Volts\"/>"
+		"<Parameter name=\"N\" parameterTypeRef=\"Count\"/>"
+		"<Parameter name=\"P\" parameterTypeRef=\"Plain\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_type volts, count, plain;
+	xtce_dyn_datum v;
+	xtce_dyn_result r;
+	char text[16];
+	size_t len = 0;
+
+	docs[0] = XTCE_DYN_DOC("nf.xtce", doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(
+			docs, 1, "number-format-rounding:half-even", &m, NULL),
+		NULL, "read the NumberFormat mission"))
+		return;
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Volts", &volts,
+				   NULL, 0, NULL),
+	   m, "Volts");
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Count", &count,
+				   NULL, 0, NULL),
+	   m, "Count");
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Plain", &plain,
+				   NULL, 0, NULL),
+	   m, "Plain");
+	memset(&v, 0, sizeof v);
+	v.kind = XTCE_DYN_KIND_FLOAT;
+	v.f = 2.5;
+	ok(xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len), m,
+	   "format 2.5");
+	check(len == 1 && strcmp(text, "2") == 0, "2.5 is shown as 2");
+	v.f = 3.5;
+	ok(xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len), m,
+	   "format 3.5");
+	check(strcmp(text, "4") == 0, "3.5 is shown as 4");
+	v.f = NAN;
+	r = xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_FORMAT
+	      && r.packet == XTCE_PK_UNFORMATTABLE && text[0] == 0,
+	      "NaN is refused");
+	{
+		char msg[256];
+
+		xtce_dyn_describe(&r, m, msg, sizeof msg);
+		check(strstr(msg, "NaN") != NULL, "the message names NaN");
+	}
+	v.kind = XTCE_DYN_KIND_INT;
+	v.i = 42;
+	ok(xtce_dyn_type_format(m, count, &v, text, sizeof text, &len), m,
+	   "format 42");
+	check(strcmp(text, "00042") == 0, "42 is shown as 00042");
+	r = xtce_dyn_type_format(m, count, &v, text, 5, &len);
+	check(r.error == XTCE_DYN_ERROR_FORMAT
+	      && r.packet == XTCE_PK_NO_SPACE, "too small a buffer");
+	r = xtce_dyn_type_format(m, plain, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_NO_FORMAT, "Plain has no format");
+	v.kind = XTCE_DYN_KIND_BOOL;
+	r = xtce_dyn_type_format(m, count, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_NO_FORMAT, "a bool isn't a number");
+	xtce_dyn_mission_free(m);
+}
+
 /** Recognises a packet from a container that isn't abstract (ambiguous
  * 24): Header, holding an 8-bit kind, and Body, derived from it where
  * kind is 1, adding an 8-bit x. Under non-abstract-base:both, 01 aa is
@@ -1194,6 +1280,94 @@ static void run_range(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Unpacks a packet of two times held as integers, one scaled and
+ * offset and one in plain seconds, and checks that each one's raw value
+ * is the count the packet held, not its seconds; then sets those counts
+ * raw and packs them again. */
+static void run_time_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<AbsoluteTimeParameterType name=\"Stamp\">"
+		"<Encoding scale=\"0.5\" offset=\"10\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"<ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>"
+		"</AbsoluteTimeParameterType>"
+		"<RelativeTimeParameterType name=\"Span\"><Encoding>"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"</RelativeTimeParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"At\" parameterTypeRef=\"Stamp\"/>"
+		"<Parameter name=\"For\" parameterTypeRef=\"Span\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"At\"/>"
+		"<ParameterRefEntry parameterRef=\"For\"/></EntryList>"
+		"</SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	static const uint8_t data[4] = {0, 4, 0, 7};
+	static const char *const names[2] = {"At", "For"};
+	static const int64_t counts[2] = {4, 7};
+	static const double seconds[2] = {12.0, 7.0};
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node node, got;
+	xtce_dyn_slots slots;
+	xtce_dyn_slot slot[2];
+	xtce_dyn_datum d;
+	xtce_bytes_ref out;
+	bool has;
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, "all:tcsxtce-0", &m,
+					       NULL),
+		NULL, "times held as integers"))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &node, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	for (i = 0; i < 2; i++) {
+		ok(xtce_dyn_entry_slots(m, node, names[i], &slots, NULL, 0,
+					NULL),
+		   m, names[i]);
+		slot[i] = xtce_dyn_slots_get(slots, 0);
+	}
+	ok(xtce_dyn_unpack(m, node, data, sizeof data, scratch, &got), m,
+	   "unpacking the times");
+	ok(xtce_dyn_commit(store, scratch), m, "committing the times");
+	for (i = 0; i < 2; i++) {
+		ok(xtce_dyn_store_get_raw(m, store, slot[i], &d, &has), m,
+		   "a time's raw value");
+		check(has && d.kind == XTCE_DYN_KIND_INT && d.i == counts[i],
+		      "a time's raw value is the count the packet held");
+		ok(xtce_dyn_store_get(m, store, slot[i], &d, &has), m,
+		   "a time's value");
+		check(has && d.kind == XTCE_DYN_KIND_TIME
+			      && d.f == seconds[i],
+		      "a time's value is its seconds");
+	}
+	xtce_dyn_store_free(store);
+	store = NULL;
+	ok(xtce_dyn_store_new(m, &store), m, "another store");
+	for (i = 0; i < 2; i++) {
+		d = xtce_dyn_int_datum(counts[i]);
+		ok(xtce_dyn_store_set_raw(m, store, slot[i], &d), m,
+		   "a time's count set raw");
+	}
+	if (ok(xtce_dyn_pack(m, node, store, &out), m, "packing the counts"))
+		check(out.len == sizeof data
+			      && memcmp(out.ptr, data, sizeof data) == 0,
+		      "the counts set raw are packed as they are");
+	xtce_dyn_store_free(store);
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -1315,13 +1489,13 @@ static void count_level(void *ctx, const char *pattern, size_t len,
 struct outputs {
 	/* How many outputs were given. */
 	int count;
-	/* Whether hk_min has a value. */
+	/* Whether HkMin has a value. */
 	bool has_min;
-	/* hk_min's value. */
+	/* HkMin's value. */
 	double min;
-	/* Whether hk_max has a value. */
+	/* Whether HkMax has a value. */
 	bool has_max;
-	/* hk_max's value. */
+	/* HkMax's value. */
 	double max;
 };
 
@@ -1338,10 +1512,10 @@ static void keep_output(void *ctx, const char *name, size_t len,
 	bool present = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 
 	o->count++;
-	if (len == 6 && memcmp(name, "hk_min", 6) == 0) {
+	if (len == 5 && memcmp(name, "HkMin", 5) == 0) {
 		o->has_min = present;
 		o->min = v->value;
-	} else if (len == 6 && memcmp(name, "hk_max", 6) == 0) {
+	} else if (len == 5 && memcmp(name, "HkMax", 5) == 0) {
 		o->has_max = present;
 		o->max = v->value;
 	}
@@ -1359,7 +1533,7 @@ static void keep_total(void *ctx, const char *name, size_t len,
 	struct outputs *o = ctx;
 
 	o->count++;
-	if (len == 8 && memcmp(name, "ty_total", 8) == 0) {
+	if (len == 7 && memcmp(name, "TyTotal", 7) == 0) {
 		o->has_min = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 		o->min = v->value;
 	}
@@ -1492,6 +1666,9 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 1 && f.first_len == sizeof clear
 		      && memcmp(f.first, clear, sizeof clear) == 0,
 		      "Veiled's bytes unveiled with the mask");
+		xtce_pk_sync_status none = {0};
+		check(!xtce_dyn_deframer_status(d, 0, &none),
+		      "a CustomStream has no synchronizer status");
 		xtce_dyn_deframer_free(d);
 	}
 	memset(&f, 0, sizeof f);
@@ -1501,6 +1678,14 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 3 && f.first_len == sizeof found
 		      && memcmp(f.first, found, sizeof found) == 0,
 		      "Unveiled's frames found once Turn inverts");
+		xtce_pk_sync_status st = {0};
+		check(xtce_dyn_deframer_status(d, 0, &st)
+		      && st.state == XTCE_PK_LOCK && st.inverted
+		      && st.entered[XTCE_PK_LOCK] == 1
+		      && st.entered[XTCE_PK_SEARCH] == 0,
+		      "Unveiled's synchronizer locked, inverted, once");
+		check(!xtce_dyn_deframer_status(d, 1, &st),
+		      "no synchronizer status past Unveiled's");
 		xtce_dyn_deframer_free(d);
 	}
 }
@@ -2001,6 +2186,100 @@ static void run_raw_input_refused(void)
 	xtce_dyn_mission_free(m);
 }
 
+/* What a callback was given, as text: each name and value, after a comma
+ * but the first. */
+struct named_text {
+	/* The text, NUL-terminated. */
+	char text[256];
+	/* Its length. */
+	size_t len;
+};
+
+/** Adds a name and a number to a named_text.
+ *
+ * @param t     The named_text.
+ * @param name  The name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     The number. */
+static void add_named(struct named_text *t, const char *name, size_t len,
+		      double v)
+{
+	int n = snprintf(t->text + t->len, sizeof t->text - t->len,
+			 "%s%.*s=%g", t->len ? "," : "", (int)len, name, v);
+
+	if (n > 0 && (size_t)n < sizeof t->text - t->len)
+		t->len += (size_t)n;
+}
+
+/** Keeps an output's name and value, as xtce_dyn_derived gives them.
+ *
+ * @param ctx   The named_text.
+ * @param name  The output's name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     Its value. */
+static void keep_named_output(void *ctx, const char *name, size_t len,
+			      const xtce_dyn_output *v)
+{
+	add_named(ctx, name, len, v->present ? v->value : -1.0);
+}
+
+/** Keeps a field's name and validity, as xtce_dyn_validity gives them.
+ *
+ * @param ctx    The named_text.
+ * @param name   The field's name, without a NUL.
+ * @param len    Its bytes.
+ * @param valid  Its validity. */
+static void keep_named_validity(void *ctx, const char *name, size_t len,
+				int valid)
+{
+	add_named(ctx, name, len, valid);
+}
+
+/** Checks that algorithm outputs and fields' validity are reported by
+ * their XTCE names, not by the identifiers generated code gives them,
+ * which differ for names reserved there (w, r, value, len) or not in snake
+ * case (seqCount, upTime, W).
+ *
+ * @param dir  The directory of the demo missions' files. */
+static void run_derived_names(const char *dir)
+{
+	static const unsigned char packet[] = {1, 7, 9};
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node p, got;
+	struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+	snprintf(path, sizeof path, "%s/derived-names.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
+	if (ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL,
+	       "read derived-names.xtce")) {
+		ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL), m, "P");
+		ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+		   m, "unpack P");
+		ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+		   m, "derived");
+		ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+		   m, "validity");
+		check(strcmp(outputs.text,
+			     "w=2,r=3,seqCount=4,value=5,W=6") == 0,
+		      outputs.text);
+		check(strcmp(valid.text, "len=1,upTime=1") == 0, valid.text);
+	}
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
@@ -2183,7 +2462,7 @@ static void run_interface(xtce_dyn_mission *m)
 					     XTCE_PK_NORMAL};
 
 		for (int i = 0; i < 3; i++) {
-			struct field_value v = {"al_temp", 99};
+			struct field_value v = {"AlTemp", 99};
 			struct alarm_value l = {"AlTemp", 99};
 			struct alarm_value e = {"AlSamples[1]", 99};
 			size_t k = unhex(alarmed[i], data, sizeof data);
@@ -3222,6 +3501,53 @@ static int same_node(xtce_dyn_node a, xtce_dyn_node b)
 	return a.mission == b.mission && a.index == b.index;
 }
 
+/** Checks the durations commanding.xtce gives: a CheckWindow's times, a
+ * transmission constraint's timeOut and an alarm suspension's
+ * suspenseTime, each read into its parts and length.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_durations(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_duration d;
+
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_START,
+					    &d),
+		 m, "the accepted verifier's start")
+	      && !d.negative && d.seconds == 1 && d.nanoseconds == 0
+	      && d.fixed && d.fixed_seconds == 1 && d.fixed_nanoseconds == 0,
+	      "a window starting at 1 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the accepted verifier's stop")
+	      && d.fixed && d.fixed_seconds == 5,
+	      "a window stopping at 5 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the execution verifier's stop")
+	      && d.minutes == 1 && d.seconds == 0 && d.fixed
+	      && d.fixed_seconds == 60,
+	      "a window stopping at a minute");
+	check(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_START, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a start not given");
+	check(xtce_dyn_verifier_duration(m, cmd, 3, XTCE_DYN_CHECK_STOP, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a window of algorithms");
+	check(xtce_dyn_verifier_duration(m, cmd, 0, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "an end that isn't known");
+	check(ok(xtce_dyn_constraint_time_out(m, cmd, 0, &d), m,
+		 "the constraint's timeOut")
+	      && d.fixed && d.fixed_seconds == 3,
+	      "a timeOut of 3 s");
+	check(xtce_dyn_constraint_time_out(m, cmd, 1, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "a constraint with no timeOut");
+	check(ok(xtce_dyn_alarm_suspension_time(m, cmd, 0, &d), m,
+		 "the suspension's time")
+	      && d.fixed && d.fixed_seconds == 10,
+	      "alarms suspended for 10 s");
+	check(xtce_dyn_alarm_suspension_time(m, cmd, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_SUSPENSION, "past the last suspension");
+}
+
 /** Checks commanding.xtce's BlockMetaCommand Sat/Sub/Seq, which sends
  * Cmd, Ping by the name Sat/Sub's MetaCommandRef gives it, and Cmd again;
  * and that Ping is found by that name.
@@ -3328,6 +3654,7 @@ static void run_commanding(const char *dir)
 		check_interlock(m, cmd);
 		check_parameters_to_set(m, cmd);
 		check_suspensions(m, cmd);
+		check_durations(m, cmd);
 		check_blocks(m, cmd);
 	}
 	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,
@@ -3497,9 +3824,11 @@ int main(int argc, char **argv)
 	run_unlisted(docs, readings);
 	run_issue();
 	run_non_abstract_base();
+	run_number_format();
 	run_name_scope();
 	run_setting_named_as_argument();
 	run_range();
+	run_time_raw();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
@@ -3512,6 +3841,7 @@ int main(int argc, char **argv)
 	run_given(argv[1]);
 	run_raw_u128();
 	run_raw_input_refused();
+	run_derived_names(argv[1]);
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

@@ -1038,12 +1038,12 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#undefined-92">92</a></td>
 <td>A packet longer than its container</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-92">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-93">93</a></td>
 <td>Who fills in an error check's field when encoding</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-93">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-94">94</a></td>
 <td>No context and no default calibrator</td>
@@ -1089,6 +1089,21 @@ number leads to the issue itself.</p>
 <td>Two inputs of one <tt class="docutils literal">InputSet</tt> with one name</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-103">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-104">104</a></td>
+<td>An error check that names no field for its value</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-104">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-118">118</a></td>
+<td>Spline points out of raw order, or two at one raw value</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-118">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-119">119</a></td>
+<td>What a false <tt class="docutils literal">ValidityCondition</tt> does</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-119">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1141,7 +1156,7 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#incomplete-7">7</a></td>
 <td>Encoding a container whose <tt class="docutils literal">RestrictionCriteria</tt> fixes values</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-incomplete-7">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#incomplete-8">8</a></td>
 <td>Extrapolating a spline</td>
@@ -1269,7 +1284,7 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#ambiguous-21">21</a></td>
 <td>When a CRC's <tt class="docutils literal">InitRemainder</tt> is applied</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#not-implemented">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#planned-ambiguous-21">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#ambiguous-22">22</a></td>
 <td>A boolean's engineering value</td>
@@ -3055,6 +3070,42 @@ is given, nothing on an allocation without a terminator.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-102">undefined 102 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-118-spline-points-out-of-raw-order-or-two-at-one-raw-value">
+<span id="undefined-118"></span><h3>Undefined 118: Spline points out of raw order, or two at one raw value</h3>
+<p>A spline calibrator lists its points one by one, each with a raw value,
+a calibrated value and an optional <tt class="docutils literal">order</tt> of its own. Nothing asks
+for the points to be given in increasing order of raw value, nor
+forbids two at one raw value. A spline written out of order may be
+sorted first, but then nothing says whether a point's own <tt class="docutils literal">order</tt>
+goes with it or stays with the segment at its place in the list; and
+two points at one raw value give that raw value two calibrated values,
+which may be read as a step, the later point applying from there on,
+or as no reading at all.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SplineCalibratorType</tt> (line 2900), whose
+<tt class="docutils literal">SplinePoint</tt> (line 2907) is a list of at least two with no
+constraint on its order or its raw values; <tt class="docutils literal">SplinePointType</tt> (line
+5591), its <tt class="docutils literal">order</tt> (line 5595), which &quot;may be used to override the
+interpolation order for this point&quot;, and its <tt class="docutils literal">raw</tt> (line 5600), a
+<tt class="docutils literal">double</tt>.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">SplineCalibratorType</tt> (lines 2757 and
+2764) and <tt class="docutils literal">SplinePointType</tt> (lines 5236, 5240 and 5245).</li>
+<li>XTCE 1.1 specification: not addressed; A.2, &quot;Schema Text&quot;, pp. 50 and
+73, reprints the 1.1 schema's elements.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SplineCalibrator</tt>'s <tt class="docutils literal">SplinePoint</tt> (line 1587),
+at least two, and <tt class="docutils literal">SplinePointType</tt> (line 2937), its <tt class="docutils literal">raw</tt>
+(line 2942), with no constraint on either.</li>
+<li>660.1-G-2: 4.3.2.2.6.2.6.1, &quot;SplinePoint&quot;, pp. 4-41 and 4-42: each
+point maps a raw value to a calibrated value, its examples in
+increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
+&quot;SplinePoint--order Attribute&quot;, p. 4-42.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-118">undefined 118 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams">
 <h2><a class="toc-backref" href="#toc-entry-10">Containers and streams</a></h2>
@@ -3433,6 +3484,7 @@ abstract container, say only what is included.</li>
 <p>A condition on a value that comes later in the packet was listed here,
 but the Green Book contradicts itself on it, so it is <a class="reference internal" href="#contradictory-79">contradictory 79</a>
 now. The number is kept, so that the others don't change.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-35">undefined 35 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-36-how-a-received-command-is-recognised">
 <span id="undefined-36"></span><h3>Undefined 36: How a received command is recognised</h3>
@@ -3674,6 +3726,12 @@ there are before that value is decoded. The <tt class="docutils literal">RepeatE
 says the copies have &quot;the same physical meaning&quot; but are not to be
 &quot;construed to be equivalent to arrays&quot;, while the <tt class="docutils literal">initialValue</tt> is
 given for one value of the type.</p>
+<p>The same holds of a <tt class="docutils literal">ContainerRefEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt>: the
+container it names is included several times, and the parameters or
+arguments of its entries may have <tt class="docutils literal">initialValue</tt> attributes. Nothing
+says whether every copy of the container starts with them, only the
+first, or none, so a command that includes such a container repeatedly
+has no stated starting value for the copies its program leaves unset.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -3687,7 +3745,12 @@ identically repeated&quot;, and its <tt class="docutils literal">Count</tt> (lin
 fixed or dynamic&quot;; <tt class="docutils literal">ArgumentRepeatType</tt> (line 5566).
 <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and 1106) and
 <tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691), which give one value of the
-type and say nothing of repeats.</li>
+type and say nothing of repeats. <tt class="docutils literal">ContainerRefEntryType</tt> (line 496)
+extends <tt class="docutils literal">SequenceEntryType</tt>, and <tt class="docutils literal">ArgumentContainerRefEntryType</tt>
+(line 311), a command container's <tt class="docutils literal">ContainerRefEntry</tt> (line 1819),
+extends <tt class="docutils literal">ArgumentSequenceEntryType</tt>: both take the same
+<tt class="docutils literal">RepeatEntry</tt>, and say nothing of the included entries' initial
+values.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same <tt class="docutils literal">RepeatEntry</tt> annotations (lines 645 and
 647, 682 and 684); <tt class="docutils literal">RepeatType</tt> (lines 5194 and 5196);
@@ -3874,7 +3937,7 @@ has no <tt class="docutils literal">reject</tt>, as any document can meet a long
 built, <tt class="docutils literal"><span class="pre">runtime-error</span></tt> will be the default, and <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt>
 selectable, replacing what tcs-xtce does now, which is to ignore those
 octets (see <a class="reference external" href="tcs-xtce.html#known-limitations">Known limitations in
-the manual</a>). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented
+the manual</a>). See <a class="reference external" href="tcs-xtce.html#planned-undefined-92">Not implemented
 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-93-who-fills-in-an-error-check-s-field-when-encoding">
@@ -3916,7 +3979,7 @@ EntryList&quot;, though no error check of its container names it.</li>
 refused), <tt class="docutils literal">compute</tt> (the encoder computes the check and writes it into
 the field, and refuses a value given for the field that differs, as
 tcs-xtce does now) and <tt class="docutils literal"><span class="pre">caller-value</span></tt> (the field holds
-the value it is given). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
+the value it is given). See <a class="reference external" href="tcs-xtce.html#planned-undefined-93">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-97-a-value-given-for-an-entry-left-out">
 <span id="undefined-97"></span><h3>Undefined 97: A value given for an entry left out</h3>
@@ -3955,6 +4018,56 @@ abstract container, say only what is included.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-97">undefined 97 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-104-an-error-check-that-names-no-field-for-its-value">
+<span id="undefined-104"></span><h3>Undefined 104: An error check that names no field for its value</h3>
+<p>A container's <tt class="docutils literal">ErrorDetectCorrect</tt> may hold a <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Checksum</tt>,
+<tt class="docutils literal">XOR</tt> or <tt class="docutils literal">Parity</tt>, each saying how a check is computed and over which
+of the container's bits. In XTCE 1.3 each names the parameter whose field
+holds the check's value with <tt class="docutils literal">parameterRef</tt>, but that attribute is
+optional, and the schema explains that it is so because some
+implementations make or verify such fields without using their XTCE
+definition. In XTCE 1.1 and 1.2 no check has a <tt class="docutils literal">parameterRef</tt> at all.
+Where none is given, nothing says where the check's value lies in the
+packet, so it can be neither written when encoding nor compared when
+decoding; nor does anything say whether a reader should then refuse the
+container, leave the check to other software, or place the value
+somewhere of its own choosing.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7, mentions error detection only as part of a parameter's data
+encoding.</li>
+<li>XTCE 1.3 schema: a container's <tt class="docutils literal">BinaryEncoding</tt> (line 472), of
+<tt class="docutils literal">ContainerBinaryDataEncodingType</tt> (line 3892), has an optional
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 3897) of <tt class="docutils literal">ErrorDetectCorrectType</tt> (line
+4820), a choice of <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">XOR</tt> and <tt class="docutils literal">Parity</tt> (lines
+4825, 4830, 4835 and 4840). The <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt>
+(lines 2541 and 2543), <tt class="docutils literal">CRCType</tt> (lines 3970 and 3972),
+<tt class="docutils literal">ParityType</tt> (lines 4216 and 4218) and <tt class="docutils literal">XORType</tt> (lines 5718 and
+5720) is optional, each annotation saying why: not every implementation
+uses the XTCE definition to verify or create such a field. Nothing says
+what a check without one means.</li>
+<li>XTCE 1.2 specification: not addressed, as in 1.3.</li>
+<li>XTCE 1.2 schema: a container's <tt class="docutils literal">BinaryEncoding</tt> (line 435), of
+<tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695), has the <tt class="docutils literal">ErrorDetectCorrect</tt>
+of <tt class="docutils literal">DataEncodingType</tt> (line 3757), whose <tt class="docutils literal">ErrorDetectCorrectType</tt>
+(line 4541) offers <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">CRC</tt> and <tt class="docutils literal">Parity</tt> (lines 4546 to
+4548), none with a <tt class="docutils literal">parameterRef</tt>, so no check names a field.</li>
+<li>XTCE 1.1 specification: not addressed; it too mentions error detection
+only as part of a parameter's data encoding.</li>
+<li>XTCE 1.1 schema: a container's <tt class="docutils literal">BinaryEncoding</tt> (line 312), of
+<tt class="docutils literal">BinaryDataEncodingType</tt> (line 2282), has the <tt class="docutils literal">ErrorDetectCorrect</tt>
+of <tt class="docutils literal">DataEncodingType</tt> (line 2152), whose <tt class="docutils literal">ErrorDetectCorrectType</tt>
+(line 2496) has a <tt class="docutils literal">Parity</tt> and a <tt class="docutils literal">CRC</tt> (lines 2501 and 2525),
+neither naming a field.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
+pp. 4-24 and 4-25, gives where a check starts and what it covers, and,
+for a parity, a bit position at the end of the item, with nothing on
+where a container's check value is held.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-104">undefined 104 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands">
@@ -4188,6 +4301,7 @@ extends a container other than its <tt class="docutils literal">BaseMetaCommand<
 but the schema and the Green Book each say both that it may and that it
 may not, so it is <a class="reference internal" href="#contradictory-80">contradictory 80</a> now. The number is kept, so that
 the others don't change.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-80">undefined 80 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-81-checks-and-transforms-in-a-command-s-base-containers">
 <span id="undefined-81"></span><h3>Undefined 81: Checks and transforms in a command's base containers</h3>
@@ -5297,6 +5411,34 @@ constants&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-103">undefined 103 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-119-what-a-false-validitycondition-does">
+<span id="undefined-119"></span><h3>Undefined 119: What a false <tt class="docutils literal">ValidityCondition</tt> does</h3>
+<p>A parameter's <tt class="docutils literal">ValidityCondition</tt> must hold for the parameter to be
+valid, and while it doesn't, the Element Description calls the values
+invalid. Neither says what an invalid value does to anything else: to
+its own alarm, which may still be evaluated or may have no level, and
+be counted towards <tt class="docutils literal">minViolations</tt> or not; or to the algorithms and
+conditions that read it, which may use it as usual or see it as absent.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 1044), its
+<tt class="docutils literal">ValidityCondition</tt> (line 1054), annotation (line 1056): &quot;Optional
+condition that must be true for this Parameter to be valid.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">ParameterPropertiesType</tt> (line 1007),
+its <tt class="docutils literal">ValidityCondition</tt> (line 1017).</li>
+<li>XTCE 1.1 specification: not addressed; its schema text, pp. 31 and
+32, reprints the element.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 594), its
+<tt class="docutils literal">ValidityCondition</tt> (line 604), with the same annotation.</li>
+<li>660.1-G-2: 4.3.3.10, &quot;ValidityCondition Element&quot;, p. 4-128: while the
+condition doesn't hold, the second parameter's values &quot;are invalid&quot;,
+nothing on what follows.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-119">undefined 119 in the manual</a>.</p>
+</div>
 </div>
 </div>
 <div class="section" id="incomplete">
@@ -5514,6 +5656,60 @@ extrapolated&quot;.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-8">incomplete 8 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-179">1112-179</a>.</p>
 </div>
+<div class="section" id="incomplete-11-showing-a-value-as-text-by-its-numberformat">
+<span id="incomplete-11"></span><h3>Incomplete 11: Showing a value as text by its <tt class="docutils literal">NumberFormat</tt></h3>
+<p>An integer or float type's <tt class="docutils literal">ToString</tt> gives a <tt class="docutils literal">NumberFormat</tt> that
+says how its value is shown as text: the number base, the least and most
+digits of the integer part and of the fraction, prefixes and suffixes for
+negative and positive values, thousands grouping and notation. Each
+attribute is described, with a default, but two cases that every
+implementation reaches are not:</p>
+<ul class="simple">
+<li>A value with more fraction digits than <tt class="docutils literal">maximumFractionDigits</tt>
+allows. The digits beyond have to be dropped, and nothing says how:
+rounded to the nearest, with ties to even or upwards, or cut off. The
+readings differ wherever such a value is shown, by one in the last
+digit kept: 2.5 with no fraction digits is 2 rounded half to even, 3
+rounded half up and 2 cut off.</li>
+<li>A negative value in a <tt class="docutils literal">numberBase</tt> of <tt class="docutils literal">Hexadecimal</tt>, <tt class="docutils literal">Octal</tt> or
+<tt class="docutils literal">Binary</tt>. The negative prefix and suffix are described for every
+base, so the value's magnitude may be shown between them, as in base
+10; but a negative value in those bases is commonly shown as its two's
+complement, at the size of the value's encoding. -1 in an 8-bit
+integer is <tt class="docutils literal"><span class="pre">-1</span></tt> the first way and <tt class="docutils literal">FF</tt> the second.</li>
+</ul>
+<p>The 1.1 schema calls the <tt class="docutils literal">NumberFormat</tt> &quot;Java style&quot; (line 2767), which
+points at Java's <tt class="docutils literal">DecimalFormat</tt> without making it normative; that
+class rounds half to even by default and has no number base.</p>
+<p>Further points of <tt class="docutils literal">NumberFormat</tt> that XTCE leaves open, which have no
+reading in tcs-xtce yet, are listed in the manual's &quot;Not implemented&quot;
+(<a class="reference external" href="tcs-xtce.html#reading-incomplete-11">the manual</a>).</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 6, names &quot;string conversion 'ToString' specifications&quot; only.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ToStringType</tt> (line 4427); <tt class="docutils literal">NumberFormatType</tt>
+(line 5389), its <tt class="docutils literal">maximumFractionDigits</tt> (line 5403), which says
+only that, absent, &quot;all requires digits are used to fully characterize
+the value&quot;, and its <tt class="docutils literal">negativeSuffix</tt> and <tt class="docutils literal">negativePrefix</tt> (lines
+5418 and 5428), described alike for every base; <tt class="docutils literal">RadixType</tt> (line
+5510).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">ToStringType</tt> (line 4158),
+<tt class="docutils literal">NumberFormatType</tt> (line 5034), <tt class="docutils literal">maximumFractionDigits</tt> (line
+5048), <tt class="docutils literal">RadixType</tt> (line 5155).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">NumberFormat</tt> element of <tt class="docutils literal">ToString</tt> (line
+2784), its attributes without annotation, the <tt class="docutils literal">ToString</tt> described
+as &quot;a Java style NumberFormat&quot; (line 2767).</li>
+<li>660.1-G-2: 4.3.2.4.4.6, &quot;ToString Element&quot;, p. 4-86, which says only
+that it is used to print an integer; the inheritance table in
+4.3.2.2.3.3,
+p. 4-19, says a derived type's <tt class="docutils literal">ToString</tt> overrides its base's.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-11">incomplete 11 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams-1">
 <h2><a class="toc-backref" href="#toc-entry-16">Containers and streams</a></h2>
@@ -5559,7 +5755,7 @@ expressions true.&quot; Nothing of telemetry, or of a value given.</li>
 base's, fixes a value is refused), <tt class="docutils literal"><span class="pre">fill-missing</span></tt> (the encoder sets
 each fixed value not given, and refuses one given that differs) and
 <tt class="docutils literal"><span class="pre">must-give</span></tt> (every fixed value must be given, and one that differs is
-refused). tcs-xtce does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would now. See <a class="reference external" href="tcs-xtce.html#not-implemented">Not
+refused). tcs-xtce does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would now. See <a class="reference external" href="tcs-xtce.html#planned-incomplete-7">Not
 implemented in the manual</a>.</p>
 </div>
 </div>
@@ -6253,7 +6449,7 @@ set in the shift register before computing the CRC&quot;.</li>
 whose <tt class="docutils literal">InitRemainder</tt> isn't zero is refused, as only there do the
 readings differ), <tt class="docutils literal"><span class="pre">direct-register</span></tt> (the direct algorithm, the one
 tcs-xtce uses now) and <tt class="docutils literal"><span class="pre">augmented-register</span></tt> (the augmented
-algorithm). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the manual</a>.</p>
+algorithm). See <a class="reference external" href="tcs-xtce.html#planned-ambiguous-21">Not implemented in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-102">1112-102</a>, <a class="reference external" href="xtce-version-differences.html#v1213-032">1213-032</a>.</p>
 </div>
 <div class="section" id="ambiguous-24-which-container-a-packet-is-when-its-base-isn-t-abstract">

@@ -23,9 +23,9 @@ mod values;
 mod wide;
 pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
-    Constraint, DocumentName, Interlock, Issue, Location, Operand, ParamRef,
-    ParameterToSet, Percent, Position, Postfix, Reason, SetValue, Significance,
-    Verifier, Window,
+    Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
+    ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
+    Significance, Verifier, Window,
 };
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
@@ -492,7 +492,99 @@ impl Type {
     pub fn model(&self) -> &VType {
         &self.vt
     }
+
+    /// Gives how the type's values are shown as text: its ToString's
+    /// NumberFormat, with the readings of incomplete 11 the mission was
+    /// read with.
+    ///
+    /// # Returns
+    ///
+    /// The format; `None` for a type without a ToString.
+    pub fn number_format(&self) -> Option<crate::packet::NumberFormat<'_>> {
+        self.vt.format.as_ref().map(|f| f.view())
+    }
+
+    /// Shows a value of the type as text, as its NumberFormat asks. It
+    /// doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` - The value: an integer or a float.
+    /// * `out`   - Where the text goes, in UTF-8.
+    ///
+    /// # Returns
+    ///
+    /// The length of the text, in bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`FormatError::NoFormat`] for a type without a ToString,
+    /// [`FormatError::NotNumber`] for a value that isn't an integer or a
+    /// float, and [`FormatError::Packet`] where the runtime can't show
+    /// it: `Unformattable`, `OutOfRange` for a negative value beyond its
+    /// two's complement size or an integer beyond 128 bits, or `NoSpace`
+    /// where `out` is too small.
+    pub fn format(
+        &self,
+        value: Datum<'_>,
+        out: &mut [u8],
+    ) -> std::result::Result<usize, FormatError> {
+        use crate::packet as pk;
+        let f = self.number_format().ok_or(FormatError::NoFormat)?;
+        let field = FormatError::FIELD;
+        match value {
+            Datum::Int(i) => pk::format_int(&f, i, field, out),
+            Datum::UInt(u) => pk::format_uint(&f, u, field, out),
+            Datum::Big(w) => match (wide::to_i128(w), wide::to_u128(w)) {
+                (Some(i), _) => pk::format_int(&f, i, field, out),
+                (None, Some(u)) => pk::format_uint(&f, u, field, out),
+                (None, None) => Err(pk::PacketError::OutOfRange { field }),
+            },
+            Datum::Float(x) => pk::format_float(&f, x, field, out),
+            _ => return Err(FormatError::NotNumber),
+        }
+        .map_err(FormatError::Packet)
+    }
 }
+
+/// Why [`Type::format`] can't show a value as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FormatError {
+    /// The type has no ToString, and so no NumberFormat.
+    NoFormat,
+    /// The value isn't an integer or a float.
+    NotNumber,
+    /// The runtime can't show the value: its error, about
+    /// [`FormatError::FIELD`].
+    Packet(crate::packet::PacketError),
+}
+
+impl FormatError {
+    /// What the runtime's errors call the value they are about.
+    pub const FIELD: &'static str = "a slot";
+}
+
+impl fmt::Display for FormatError {
+    /// Writes the message, naming any setting as the Rust library does.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FormatError::NoFormat => f.write_str(
+                "the type has no ToString, so no NumberFormat to show its \
+                 values with",
+            ),
+            FormatError::NotNumber => f.write_str(
+                "a NumberFormat shows only an integer or a float, and the \
+                 value is neither",
+            ),
+            FormatError::Packet(e) => {
+                e.write_as(crate::setting::Spelling::Library, f)
+            }
+        }
+    }
+}
+
+impl std::error::Error for FormatError {}
 
 /// A container or meta-command, as a mission holds it.
 #[derive(Debug, Clone)]
@@ -760,8 +852,11 @@ fn entry_owners(
                             n.path, l.name
                         ))
                     } else {
+                        // They start with their values' initial values,
+                        // under --resolve-open repeat-initial:each.
+                        let init = l.initial.as_ref();
                         let mut more = Vec::new();
-                        expand(&path, &[], l.vt(), None, false, &mut more)
+                        expand(&path, &[], l.vt(), init, false, &mut more)
                             .map(|()| more)
                     };
                     (path, got)
