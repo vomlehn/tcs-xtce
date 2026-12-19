@@ -6530,6 +6530,36 @@ fn says_overflow(got: &str, text: &str) {
     );
 }
 
+/// Generates a document's code in every language, with resolutions,
+/// and checks that the C compiles as C and C++, and the Python runs a
+/// script; the generators once panicked on an infinite constant
+/// ("non-finite constant inf") rather than naming it.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - A `--resolve-open` value.
+/// * `script` - What the Python runs after the prelude.
+///
+/// # Returns
+///
+/// What the script printed, a line an item, or `None` if there is no
+/// Python to run it.
+fn emitted_everywhere(
+    text: &str,
+    flags: &'static str,
+    script: &str,
+) -> Option<Vec<String>> {
+    let m = generated(text, flags);
+    rust::emit(&m, "test.xtce", true);
+    rust::emit(&m, "test.xtce", false);
+    let code = c::emit(&m, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
+    }
+    in_python(text, flags, script)
+}
+
 #[test]
 fn double_overflow_in_an_attribute() {
     let names = ["/Sat/R".to_string()];
@@ -6548,7 +6578,11 @@ fn double_overflow_in_an_attribute() {
         let rm = runtime(&doc, "double-overflow:infinity");
         let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
         assert_eq!(got, [debug(&Datum::Float(inf))], "{text}");
-        generated(&doc, "double-overflow:infinity");
+        let script = "print(sat.P.decode(bytes([1])).r_)\n";
+        let got = emitted_everywhere(&doc, "double-overflow:infinity", script);
+        if let Some(got) = got {
+            assert_eq!(got, [format!("{inf}")], "{text}");
+        }
     }
     for (text, x) in NOT_OVERFLOWING {
         let doc = overflow_attribute(text);
@@ -6556,7 +6590,7 @@ fn double_overflow_in_an_attribute() {
             let rm = runtime(&doc, flags);
             let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
             assert_eq!(got, [debug(&Datum::Float(x))], "{text} {flags}");
-            generated(&doc, flags);
+            emitted_everywhere(&doc, flags, "");
         }
     }
 }
@@ -6576,7 +6610,14 @@ fn double_overflow_in_a_comparison() {
         packet.push(5);
         let got = unpacked(&rm, "/Sat/P", &packet, &names, debug).unwrap();
         assert_eq!(got, [debug(&Datum::Int(5))], "{text}");
-        generated(&doc, "double-overflow:infinity");
+        let script = format!(
+            "print(sat.P.decode(bytes.fromhex(\"{}05\")).g)\n",
+            hex(&inf.to_be_bytes())
+        );
+        let got = emitted_everywhere(&doc, "double-overflow:infinity", &script);
+        if let Some(got) = got {
+            assert_eq!(got, ["5"], "{text}");
+        }
     }
     for (text, x) in NOT_OVERFLOWING {
         let doc = overflow_literal(text);
@@ -6586,7 +6627,7 @@ fn double_overflow_in_a_comparison() {
             packet.push(5);
             let got = unpacked(&rm, "/Sat/P", &packet, &names, debug);
             assert_eq!(got.unwrap(), [debug(&Datum::Int(5))], "{text}");
-            generated(&doc, flags);
+            emitted_everywhere(&doc, flags, "");
         }
     }
 }
