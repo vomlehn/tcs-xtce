@@ -697,6 +697,22 @@ judged. These issues are
 * a reference that names nothing, in an entry, a criterion, a size, a
   trigger or anywhere else; two items of one name where XTCE says names
   must be unique; and a name the schema's ``NameType`` doesn't allow;
+* two inputs of one ``InputSet`` with one name, in any algorithm: a
+  criterion's, a ``CustomAlgorithm``'s, a ``CustomAlarm``'s, a
+  checksum's, a transform's, a stream's, or a verifier's, context's or
+  transmission constraint's. An input is named by its ``inputName``,
+  else by the last part of what it reads, and a ``Constant`` by its
+  ``constantName``, so ``A/Temp`` and ``B/Temp`` without an
+  ``inputName``, or a parameter and an argument both called ``Temp``,
+  have one name. XTCE doesn't say that inputs' names must differ, but
+  an application is given the inputs by name (a hook's inputs, the C
+  bridge's ``xtce_dyn_verifier_condition_input``, Python's
+  ``verifiers``) and could not tell the two apart. No reading of such an
+  ``InputSet`` is reasonable, so this is refused with no
+  ``--resolve-open`` choice to relax it (`reading-undefined-103`_); the
+  message names both inputs:
+  give one of them an ``inputName`` of its own, or a ``Constant``
+  another ``constantName``;
 * a type that doesn't fit what uses it: a ``baseType`` of another kind,
   a ``DimensionList`` on a value that isn't an array or with the wrong
   number of dimensions, an index or member that the type doesn't
@@ -1713,7 +1729,8 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 ``tcsxtce.packet.PacketError`` (a Python ``ValueError``). In C and C++
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
-criterion in ``detail``, or for ``Excluded``, why the field is left out.
+criterion in ``detail``, for ``Excluded``, why the field is left out, or
+for ``Undecodable``, the include condition that can't be tested.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -1808,6 +1825,12 @@ formats the message.
        102`_), or a fixed size its terminator always follows, with
        ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
        22, in C)
+   * - ``Undecodable``
+     - With ``--resolve-open forward-condition:given-value``, decoding
+       reaches an include condition that compares an argument whose entry
+       comes after it in the command, which it hasn't read yet: such a
+       command can be built but not decoded (`contradictory 79`_;
+       ``XTCE_PK_UNDECODABLE``, 23, in C)
 
 
 Canonical text
@@ -3719,11 +3742,12 @@ Error detection
    sequence container, whether a packet, a base container or an included
    one, or of a command container): every ``CRC``, ``Checksum``, ``XOR``
    and ``Parity`` whose ``parameterRef`` names the field that holds its
-   value. One without a ``parameterRef`` is refused as unsupported: no
-   XTCE document says which field then holds its value, so tcs-xtce could
-   neither make nor check it, and it would otherwise be skipped unnoticed
-   (tcs-xtce 0.8.1 and earlier ignored it). A document converted from
-   XTCE 1.1 or 1.2, which had no ``parameterRef``, needs one added. The
+   value. One without a ``parameterRef`` is refused as unsupported by
+   default, as no XTCE document says which field then holds its value
+   (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
+   leaves it out, with a warning. A document converted from XTCE 1.1 or
+   1.2, which had no ``parameterRef``, needs one added for the check to be
+   made. The
    field is not a field of the generated struct: encoding computes it once
    the packet is written, and decoding computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
@@ -4249,7 +4273,8 @@ Verifiers and significance
    condition, are those of its ``InputSet``, in order: a parameter it
    reads (an ``InputParameterInstanceRef``, named by its ``inputName``,
    else by the parameter's name) or a ``Constant`` (named by its
-   ``constantName``, its value as written). Such an algorithm's
+   ``constantName``, its value as written); two inputs of one name are
+   refused (see `Issues in the documents`_). Such an algorithm's
    ``ExternalAlgorithmSet`` must agree with any other algorithm's of the
    same name, as an ``AlgorithmSet``'s must (see
    `reading-ambiguous-17`_). The C bridge (``xtce_dyn_verifier``,
@@ -4901,7 +4926,8 @@ Custom algorithms
 
    A criterion's, a ``CustomAlgorithm``'s and a ``CustomAlarm``'s hook is
    given its inputs as the packet holds them, each named in snake case
-   from its ``inputName`` (or its parameter's name): an integer, a
+   from its ``inputName`` (or its parameter's name; two inputs of one
+   name are refused, see `Issues in the documents`_): an integer, a
    float, an enumeration's value, a boolean, a string, binary data, an
    array's elements or an aggregate, the raw value where the input asks
    for it, and each ``Constant`` as its text. An input that may be
@@ -5184,6 +5210,13 @@ Initial values
    as XTCE doesn't say what fills it out, unless ``--resolve-open
    initial-binary-short:pad`` pads it with zeros at the front
    (`incomplete 2`_).
+
+   A value the application sets replaces the ``initialValue``. What a
+   packet gives a parameter with one that it leaves out, and which a
+   derived meta-command sends where its ``ArgumentAssignment`` gives
+   another value than its base's argument's ``initialValue``, are open in
+   XTCE, and refused by default (``--resolve-open absent-initial`` and
+   ``assignment-initial``, see `reading-undefined-37`_).
 
    An array's or an aggregate's ``initialValue`` is JSON, as XTCE 1.3
    gives it, such as ``[1, 2, 3]`` or ``{"First": 1, "Second": 7}``,
@@ -6834,10 +6867,18 @@ Containers and streams
     meta-command derived from it replaces.
 37. .. _reading-undefined-37:
 
-    **What an argument with no value is sent as** (`undefined 37`_).
-    tcs-xtce: a field starts with its ``initialValue``, the argument's own
-    taking precedence over its type's, as XTCE says, and is sent so until
-    the application sets it; one with no ``initialValue`` starts zero (or
+    **What an initialValue gives** (`undefined 37`_). XTCE says only
+    that an ``initialValue`` is the value a parameter or argument starts
+    with, the argument's or parameter's own taking precedence over its
+    type's. That a value the application sets replaces it is settled by
+    that, and needs no option; how a boolean ``initialValue`` written
+    ``true`` or ``1`` is read is ``boolean-values``' point
+    (`reading-ambiguous-8`_). Three points are left open, each with an
+    option of its own.
+
+    *An argument with no value* (``argument-no-value``). tcs-xtce: a
+    field starts with its ``initialValue`` and is sent so until the
+    application sets it; one with no ``initialValue`` starts zero (or
     empty) in the generated code, which sends it so (see Initial values
     under `Supported XTCE`_), a reading of tcs-xtce's own: XTCE never
     says that an argument with no value is sent, nor that a command
@@ -6850,14 +6891,13 @@ Containers and streams
     ``argument-no-value:tcsxtce-0`` and ``all:tcsxtce-0`` give the
     reading too, but there the run-time codec refuses to pack such an
     argument with ``Unset`` until it is set, as tcs-xtce 0 did. The
-    readings differ on an argument a concrete
-    meta-command sends, which the application sets, that has no
-    starting value: neither its own ``initialValue`` nor its type's
-    (for an aggregate, each member's; for an array whose count another
-    value gives, its own), and that no ``ArgumentAssignment`` or ``==``
-    criterion fixes. An array of a fixed size whose elements have no
-    starting value starts empty, which encoding refuses whatever the
-    reading, and so isn't refused.
+    readings differ on an argument a concrete meta-command sends, which
+    the application sets, that has no starting value: neither its own
+    ``initialValue`` nor its type's (for an aggregate, each member's;
+    for an array whose count another value gives, its own), and that no
+    ``ArgumentAssignment`` or ``==`` criterion fixes. An array of a fixed
+    size whose elements have no starting value starts empty, which
+    encoding refuses whatever the reading, and so isn't refused.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-no-value:reject``), with the
@@ -6868,6 +6908,59 @@ Containers and streams
     would fail for an argument the application never set. It needs a
     record, in each language, of which values were set, and isn't built
     yet.
+
+    *A parameter a packet leaves out* (``absent-initial``). XTCE doesn't
+    say what a packet gives a parameter with an ``initialValue`` that it
+    leaves out: an entry whose ``IncludeCondition`` doesn't hold, one in
+    a container included under such a condition, or an alternative an
+    indirect entry doesn't choose. tcs-xtce: the packet gives it no
+    value, as it gives any value it leaves out, so it has no alarm level
+    and the generated code's field is empty (``None`` in Rust); the
+    ``initialValue`` is only the value it starts with before anything is
+    set. The run-time codec's ``Store``, a table of current values,
+    keeps the value it had, as it does for any value a packet leaves
+    out: the one the last packet that held it gave, or its
+    ``initialValue`` if none has. The readings differ on a parameter
+    with a starting value, its own ``initialValue``, its type's, or its
+    members' or elements', in such an entry.
+
+    By default tcs-xtce refuses a container or meta-command that holds
+    such a parameter as unsupported (``--resolve-open
+    absent-initial:reject``), with those derived from it; the reading
+    above is ``absent-initial:absent``, which
+    ``absent-initial:tcsxtce-0`` and ``all:tcsxtce-0`` give too. Two more
+    readings are planned: ``initial-value``, the packet giving such a
+    parameter its ``initialValue``, and ``last-value``, the packet giving
+    it the value from the last packet that held it, or its
+    ``initialValue`` if none has. Neither is built yet: what the
+    packet's later entries read of it, what encoding does with the value
+    decoding gave, and, for ``last-value``, where the generated code
+    would keep values from one packet to the next, which it doesn't do
+    now, are still open.
+
+    *A base's initialValue against an assignment*
+    (``assignment-initial``). A meta-command derived from another may
+    give an argument of its base a value with an ``ArgumentAssignment``
+    other than the one the argument starts with, its own
+    ``initialValue`` or its type's. XTCE doesn't say whether the
+    assignment fixes the value, the ``initialValue`` being only where it
+    starts, or whether the two disagree. tcs-xtce: the assignment fixes
+    the value, which the derived meta-command sends; a value the
+    application sets for the argument must still be the assigned one.
+    tcs-xtce 0's generated code read it so; its run-time codec refused
+    to pack such a command, saying, for example, that ``/Sat/Base#K is
+    0, but /Sat/D requires K = 7``, until the application set the
+    assigned value. The readings differ only where the two values
+    differ; an assignment of the value the argument starts with is
+    taken.
+
+    By default tcs-xtce refuses such a meta-command as unsupported
+    (``--resolve-open assignment-initial:reject``), with those derived
+    from it; the reading above is
+    ``assignment-initial:assignment-wins``, which
+    ``assignment-initial:tcsxtce-0`` and ``all:tcsxtce-0`` give too, but
+    there the run-time codec refuses to pack the ``initialValue``
+    against the assignment, as tcs-xtce 0 did.
 38. .. _reading-undefined-38:
 
     **Criteria other than** ``==`` **on a command** (`undefined 38`_).
@@ -7157,6 +7250,32 @@ Containers and streams
     relies on the point, never the document, and refusing it there would
     refuse every ``IncludeCondition``. The default refuses the value when
     it comes.
+
+104. .. _reading-undefined-104:
+
+     **An error check that names no field for its value**
+     (`undefined 104`_). A container's ``CRC``, ``Checksum``, ``XOR`` or
+     ``Parity`` with no ``parameterRef`` says how a check is computed and
+     over which bits, but not which field holds its value. By default
+     tcs-xtce refuses the container as unsupported (``--resolve-open
+     check-location:reject``), naming the check, the container and the
+     issue, in telemetry packets, base and included containers, command
+     containers and a command's base containers alike. Under
+     ``check-location:ignore`` the packet is read and written without the
+     check: decoding verifies nothing and encoding computes nothing for
+     it, alike in the generated Rust, C and Python and in the run-time
+     codec, and tcs-xtce warns of each such check, naming it and its
+     container, when it reads the document; the generated code, which
+     can't warn, is the code of the container without the check. The
+     XTCE 1.3 schema's note on ``parameterRef``, that it is optional
+     because some implementations make and verify these fields by other
+     means than their XTCE definition, is the source of that reading.
+     tcs-xtce 0 left such a check out too, but with no warning, which
+     lost the check unnoticed; ``check-location:tcsxtce-0`` and
+     ``all:tcsxtce-0`` take ``ignore``, with the warning. Placing the
+     value by a guess, such as in the bits the check covers or the
+     container's last bits, isn't offered: no document gives a placement,
+     and a wrong one would make wrong packets without a word.
 
 Commands
 ~~~~~~~~
@@ -7862,6 +7981,19 @@ Alarms, algorithms and names
      first, under every reading: it is the interface's own form, not a
      reference in a document. The editor, tcs-xtcee, finds references by
      the reading it is given, as the parser does.
+
+103. .. _reading-undefined-103:
+
+     **Two inputs of one InputSet with one name** (`undefined 103`_).
+     tcs-xtce names an input by its ``inputName``, else by the last part
+     of what it reads, and a ``Constant`` by its ``constantName``, and
+     refuses as invalid an ``InputSet`` two of whose inputs have one name
+     (see `Issues in the documents`_), naming both. There is no
+     ``--resolve-open`` choice: an application is given an algorithm's
+     inputs by name, so a name must tell them apart, and no reading of
+     two inputs of one name is reasonable. Give one of them an
+     ``inputName`` of its own, or a ``Constant`` another
+     ``constantName``.
 
 Incomplete
 ----------
@@ -9176,6 +9308,23 @@ Containers and streams
     decoded, against the value each names from the last packet that held
     it, as Yamcs tests them.
 
+    A command's ``IncludeCondition`` may compare an argument whose entry
+    comes after it in the ``CommandContainer``, as one sending a
+    ``Payload`` only when a later ``Mode`` is 2 does. ``reject``, the
+    default, refuses it as unsupported, as ``decode-then-test`` does too,
+    which reads telemetry's criteria alone. ``forward-condition:given-value``
+    reads it for building the command: encoding tests the condition
+    against the value the program gives the later argument, as it gives
+    every argument before encoding starts. Decoding a received command
+    can't, as the later argument isn't read yet where the condition is, so
+    decoding such a command fails with ``Undecodable``
+    (``XTCE_PK_UNDECODABLE`` in C), in the run-time codec and in the
+    generated Rust, C and Python alike: it can be built, not decoded.
+    Only an argument whose later entry holds it whole and once is read
+    so; one whose entry is repeated or holds part of an array, one the
+    command's entries never hold, and one an included container or a
+    derived meta-command holds, stay refused under every resolution.
+
 Commands
 ~~~~~~~~
 
@@ -9833,6 +9982,8 @@ Alarms, algorithms and names
 .. _undefined 100: xtce-issues.html#undefined-100
 .. _undefined 101: xtce-issues.html#undefined-101
 .. _undefined 102: xtce-issues.html#undefined-102
+.. _undefined 103: xtce-issues.html#undefined-103
+.. _undefined 104: xtce-issues.html#undefined-104
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -10060,6 +10211,20 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``absent-initial``
+     - ``reject``
+     - A container or meta-command holding a parameter with a starting
+       value, its own ``initialValue``, its type's, or its members' or
+       elements', in an entry the packet may leave out, such as one whose
+       ``IncludeCondition`` doesn't hold, is refused as unsupported, with
+       those derived from it (`undefined 37`_).
+   * -
+     - ``absent``
+     - A packet that leaves such a parameter out gives it no value, and no
+       alarm level; the run-time codec's ``Store`` keeps the value it had.
+       It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       tcs-xtce's own. ``initial-value`` and ``last-value`` readings are
+       planned (see `reading-undefined-37`_).
    * - ``absolute-path``
      - ``reject``
      - An absolute path that names something is refused as unsupported,
@@ -10314,6 +10479,19 @@ The issues, each with its resolutions, the default first:
      - The first dimension changes fastest, for every array of the
        mission. Source: the Green Book, 4.3.4.8.9.1 (p. 4-146), "by
        agreement".
+   * - ``assignment-initial``
+     - ``reject``
+     - A meta-command whose ``ArgumentAssignment`` gives an argument of
+       its base another value than the argument's ``initialValue``, its
+       own or its type's, is refused as unsupported, with those derived
+       from it (`undefined 37`_).
+   * -
+     - ``assignment-wins``
+     - The assignment fixes the value, which the meta-command sends; the
+       ``initialValue`` is only where the argument starts. It was the
+       default before 1.0; ``tcsxtce-0`` takes it, though the run-time
+       codec then refuses to pack the ``initialValue`` against the
+       assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.
    * - ``base-assignments``
      - ``reject``
      - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
@@ -10673,6 +10851,19 @@ The issues, each with its resolutions, the default first:
        it, whose bits run or may run into the container is refused as
        unsupported (`undefined 74`_). It is the only resolution (see
        `reading-undefined-74`_ for why).
+   * - ``check-location``
+     - ``reject``
+     - A container's ``CRC``, ``Checksum``, ``XOR`` or ``Parity`` with no
+       ``parameterRef`` is refused as unsupported, as XTCE doesn't say
+       which field holds its value (`undefined 104`_).
+   * -
+     - ``ignore``
+     - The packet is read and written without the check, which is
+       neither computed nor verified, with a warning. Source: the XTCE 1.3
+       schema's note that ``parameterRef`` is optional because some
+       implementations don't use XTCE to make or verify such fields. It
+       was the default before 1.0, though tcs-xtce 0 gave no warning;
+       ``tcsxtce-0`` takes it, with the warning.
    * - ``check-size``
      - ``reject``
      - A CRC's or checksum's field larger or smaller than its value is
@@ -11173,19 +11364,31 @@ The issues, each with its resolutions, the default first:
    * - ``forward-condition``
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
-       a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). For an ``IndirectParameterRefEntry`` or a
-       lookup's criteria it is the only reading, as the value isn't known
-       when the condition is. For an ``IncludeCondition`` it is the only one
-       implemented: ``history``, the parameter's value from the last packet
-       that held it, is planned (see `Not implemented`_).
+       a value the telemetry packet decodes after it, or a command's
+       ``IncludeCondition`` on an argument whose entry comes after it, is
+       refused as unsupported (`contradictory 79`_). For an
+       ``IndirectParameterRefEntry`` or a lookup's criteria it is the only
+       reading, as the value isn't known when the condition is. For a
+       telemetry ``IncludeCondition`` it is the only one implemented:
+       ``history``, the parameter's value from the last packet that held
+       it, is planned (see `Not implemented`_).
    * -
      - ``decode-then-test``
      - A derived container's ``RestrictionCriteria`` on its own entries
        are tested once those are decoded; where they don't hold, the next
        derived container is tried from the same place (`contradictory
        17`_). Source: the Green Book, 5.8.3 (p. 5-29) and its example in
-       4.3.4.9.3 (p. 4-151).
+       4.3.4.9.3 (p. 4-151). A command's ``IncludeCondition`` on a later
+       argument stays refused.
+   * -
+     - ``given-value``
+     - A command's ``IncludeCondition`` on an argument whose entry comes
+       after it in the command tests, when the command is built, the value
+       the program gives that argument; decoding such a command fails with
+       ``Undecodable``, as the argument isn't read yet (see
+       `reading-contradictory-79`_). Telemetry's conditions and criteria
+       are read as under ``reject``. Source: the Green Book's example in
+       5.8.4 (p. 5-29), whose condition compares a value that comes later.
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet

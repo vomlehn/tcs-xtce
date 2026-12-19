@@ -997,6 +997,91 @@ fn excluded_value_counts_no_initial_value() {
     }
 }
 
+#[test]
+fn check_location() {
+    // P holds X and S with a Checksum that names no field for its value
+    // (undefined 104): refused by default; under check-location:ignore,
+    // and the tcsxtce-0 pin, the generated Python, Rust and C are those of
+    // P without the check, any S read and written as it is, and the
+    // command line warns as it generates them.
+    let params = r#"<Parameter name="X" parameterTypeRef="U8"/>
+           <Parameter name="S" parameterTypeRef="U8"/>"#;
+    let entries = r#"<ParameterRefEntry parameterRef="X"/>
+           <ParameterRefEntry parameterRef="S"/>"#;
+    let doc = container(
+        &u(8),
+        params,
+        entries,
+        "<BinaryEncoding><ErrorDetectCorrect><Checksum name=\"sum8\"/>\
+         </ErrorDetectCorrect></BinaryEncoding>",
+    );
+    let plain = container(&u(8), params, entries, "");
+    let got = refused(&doc, "check-location:reject");
+    assert!(
+        got.contains("--resolve-open check-location:reject rejects it"),
+        "{got}"
+    );
+    assert!(
+        got.contains("give check-location its other resolution, ignore"),
+        "{got}"
+    );
+    assert_default_rejects(&doc, "check-location");
+    let script = r#"print(sat.P(x=0x12, s=0x34).to_bytes().hex())
+print(vals(sat.P.decode(bytes.fromhex("12ff"))))
+"#;
+    for r in ["check-location:ignore", ""] {
+        if let Some(got) = in_python(&doc, r, script) {
+            assert_eq!(got, ["1234", "[18, 255]"], "{r}");
+        }
+        let (g, p) = (generated(&doc, r), generated(&plain, r));
+        let w = g.warnings.join("\n");
+        assert!(w.contains("a Checksum sum8 with no parameterRef"), "{w}");
+        assert!(w.contains("neither computed nor verified"), "{w}");
+        assert_eq!(
+            rust::emit(&g, "test.xtce", true),
+            rust::emit(&p, "test.xtce", true),
+            "{r}"
+        );
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert_eq!(cs, c::emit(&p, "test.xtce", None).unwrap(), "{r}");
+        assert_eq!(
+            python::emit(&g, "test.xtce").unwrap(),
+            python::emit(&p, "test.xtce").unwrap(),
+            "{r}"
+        );
+    }
+    // The command line warns at generation time, since the generated code
+    // can't, and refuses without the reading.
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("check.xtce");
+    std::fs::write(&file, &doc).unwrap();
+    let f = file.to_string_lossy().into_owned();
+    for lang in ["rust", "c", "python"] {
+        let run = |extra: &[&str]| {
+            let mut args: Vec<String> =
+                extra.iter().map(|a| a.to_string()).collect();
+            args.extend([f.clone(), "-".into(), "--lang".into(), lang.into()]);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = tcs_xtce::cli::run(&args, &mut out, &mut err);
+            (status, String::from_utf8(err).unwrap())
+        };
+        let (status, err) = run(&[]);
+        assert_ne!(status, 0, "{lang}");
+        assert!(
+            err.contains("--resolve-open check-location:reject rejects it"),
+            "{lang}: {err}"
+        );
+        let (status, err) = run(&["--resolve-open", "check-location:ignore"]);
+        assert_eq!(status, 0, "{lang}: {err}");
+        assert!(
+            err.contains("tcs-xtce: warning: ")
+                && err.contains("under --resolve-open check-location:ignore")
+                && err.contains("neither computed nor verified"),
+            "{lang}: {err}"
+        );
+    }
+}
+
 /// A document whose 8-bit enumeration Sel, labels A (1) and S (2),
 /// chooses the parameter of an IndirectParameterRefEntry in P, between
 /// Sel and C; and whose U includes abstract container Base, holding N,

@@ -11,7 +11,7 @@ use crate::pyfmt::repr;
 use crate::xml::XmlElement;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
-use super::checks::{edc_items, refuse_unplaced_checks};
+use super::checks::edc_items;
 use super::commands::{and_text, asserted};
 use super::container_segments::Planned;
 use super::criteria::{set_inputs, ArgKey, CritRef, XRef};
@@ -617,7 +617,7 @@ impl<'a> Compiler<'a> {
             &where_,
         )?;
         let be = sc.binary_encoding.as_ref();
-        refuse_unplaced_checks(be, &where_)?;
+        self.check_locations(be, &where_)?;
         let cs: Vec<(SegRef<'a>, bool)> = sc
             .entry_list
             .items
@@ -823,6 +823,7 @@ impl<'a> Compiler<'a> {
                         group: 0,
                         choice: Choice::Exclusive,
                         alt: Alt::Entry,
+                        forward: false,
                     }));
                 }
             }
@@ -1159,6 +1160,7 @@ impl<'a> Compiler<'a> {
                     base: qname(base),
                     container: qname(&k),
                 },
+                forward: false,
             }));
         }
         Ok(out)
@@ -2050,6 +2052,7 @@ impl<'a> Compiler<'a> {
                             selector: pkey.clone(),
                             parameter: qname(key),
                         },
+                        forward: false,
                     }));
                     continue;
                 }
@@ -2069,6 +2072,7 @@ impl<'a> Compiler<'a> {
                     selector: pkey.clone(),
                     parameter: qname(key),
                 },
+                forward: false,
             }));
             chosen.push(lc);
         }

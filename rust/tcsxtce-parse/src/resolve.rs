@@ -87,8 +87,10 @@ const fn was(
 }
 
 /// Each issue, alphabetically by tag, as the manual's table of
-/// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 186] = [
+/// `--resolve-open` lists them. A slice, not an array, so that adding an
+/// issue needs no count: two branches that each add one used to merge
+/// their counts cleanly and wrongly.
+pub const ISSUES: &[Issue] = &[
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -99,6 +101,12 @@ pub const ISSUES: [Issue; 186] = [
         &["reject", "absent-lowest", "false"],
         &["absent-lowest"],
     ),
+    // A parameter with an initialValue in an entry a packet may leave out,
+    // such as one whose IncludeCondition doesn't hold (undefined 37):
+    // refused, or given no value by a packet that leaves it out, as
+    // tcs-xtce 0 read it, its initialValue only the value it starts with.
+    // The readings initial-value and last-value are planned.
+    was("absent-initial", &["reject", "absent"], &["absent"]),
     // Where an absolute path starts (undefined 101): refused where it
     // names something, as the readings never name the same thing; its
     // first name a root's, as tcs-xtce 0 read it; or that of a
@@ -213,6 +221,18 @@ pub const ISSUES: [Issue; 186] = [
         "array-order",
         &["reject", "row-major", "column-major"],
         &["row-major"],
+    ),
+    // A base meta-command's argument whose initialValue, its own or its
+    // type's, differs from the value a derived meta-command's
+    // ArgumentAssignment gives it (undefined 37): refused, or the
+    // assignment fixing the value, the initialValue only a starting value.
+    // tcs-xtce 0's generated code read it as assignment-wins, but its
+    // run-time codec refused to pack such a command until the program set
+    // the assigned value, which the pin tcsxtce-0 still does.
+    was(
+        "assignment-initial",
+        &["reject", "assignment-wins"],
+        &["assignment-wins"],
     ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
@@ -367,6 +387,13 @@ pub const ISSUES: [Issue; 186] = [
     // that covers the container's bytes (undefined 74): refused, the only
     // reading so far.
     issue("check-into-transform", &["reject"]),
+    // A container's error check with no parameterRef, so that nothing says
+    // which field holds its value (undefined 104): refused, or the packet
+    // read and written without the check, with a warning, as the XTCE 1.3
+    // schema's note on implementations that don't place a check through
+    // XTCE allows. tcs-xtce 0 dropped the check without a warning; its pin
+    // drops it with one.
+    was("check-location", &["reject", "ignore"], &["ignore"]),
     was("check-size", &["reject", "low-bits"], &["low-bits"]),
     // Where an error check's bits stop (undefined 25): refused where
     // bits may follow its field in what it covers, or, from the end,
@@ -565,10 +592,16 @@ pub const ISSUES: [Issue; 186] = [
     // A criterion or IncludeCondition on a value the packet decodes after
     // it (contradictory 79): refused; or, for a derived container's
     // criteria on its own entries (contradictory 17) only, those entries
-    // decoded first and the criteria tested then. An IncludeCondition,
+    // decoded first and the criteria tested then; or, for a command
+    // argument's IncludeCondition on an argument whose entry comes later
+    // only, the value the program gives tested when the command is built,
+    // and decoding such a command refused. A telemetry IncludeCondition,
     // an IndirectParameterRefEntry and a lookup's criteria are refused
-    // under both.
-    issue("forward-condition", &["reject", "decode-then-test"]),
+    // under all three.
+    issue(
+        "forward-condition",
+        &["reject", "decode-then-test", "given-value"],
+    ),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm, or a MathOperationCalibrator's operand, decoded after the
     // algorithm or calibrator runs (undefined 85): refused, the only
@@ -1234,11 +1267,19 @@ pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
 ///
 /// If the issue is unknown.
 fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
-    worded(tag, where_, what, pinned, true)
+    let is = &ISSUES[Resolutions::index(tag)];
+    let others: Vec<&str> = is
+        .resolutions
+        .iter()
+        .copied()
+        .filter(|r| *r != "reject")
+        .collect();
+    worded(tag, where_, what, pinned, &others)
 }
 
 /// Words the refusal of an issue's `reject` resolution, as
-/// [`rejection_as`] does, offering its other resolutions or not.
+/// [`rejection_as`] does, offering the resolutions that read the
+/// construct.
 ///
 /// # Arguments
 ///
@@ -1246,8 +1287,10 @@ fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
 /// * `where_` - What has the construct, for the message.
 /// * `what`   - The construct, and why the readings differ on it.
 /// * `pinned` - Whether the issue's pin refuses it, rather than `reject`.
-/// * `offer`  - Whether its other resolutions read the construct, and so
-///              are offered; without, it is said to have no reading.
+/// * `others` - The resolutions other than `reject` that read the
+///              construct, and so are offered: all of them, or some, each
+///              then named as `tag:resolution`; with none, it is said to
+///              have no reading.
 ///
 /// # Returns
 ///
@@ -1261,22 +1304,26 @@ fn worded(
     where_: &str,
     what: &str,
     pinned: bool,
-    offer: bool,
+    others: &[&str],
 ) -> String {
     let is = &ISSUES[Resolutions::index(tag)];
-    let others: Vec<&str> = is
-        .resolutions
-        .iter()
-        .copied()
-        .filter(|r| offer && *r != "reject")
-        .collect();
+    let all = is.resolutions.len() == others.len() + 1;
     let mut instead = match others.len() {
         0 => String::new(),
-        1 => format!(", or give {tag} its other resolution, {}", others[0]),
-        _ => format!(
+        1 if all => {
+            format!(", or give {tag} its other resolution, {}", others[0])
+        }
+        _ if all => format!(
             ", or give {tag} one of its other resolutions, {}",
             others.join(", ")
         ),
+        _ => {
+            let named: Vec<String> = others
+                .iter()
+                .map(|r| format!("\x01--resolve-open {tag}:{r}"))
+                .collect();
+            format!(", or give {}", named.join(" or "))
+        }
     };
     let old = is.versions.first().filter(|v| **v != "reject" && !pinned);
     if let Some(old) = old {
@@ -1381,7 +1428,39 @@ pub fn rejected_only<T>(
     where_: &str,
     what: &str,
 ) -> Result<T, Error> {
-    crate::model::unsupported(worded(tag, where_, what, false, false))
+    crate::model::unsupported(worded(tag, where_, what, false, &[]))
+}
+
+/// Refuses a construct as unsupported, as [`rejected`] does, where only
+/// some of the issue's other resolutions read it: those are offered, each
+/// named as `tag:resolution`, and the rest, which read other constructs,
+/// aren't.
+///
+/// # Arguments
+///
+/// * `tag`     - The issue's tag, one of [`ISSUES`].
+/// * `where_`  - What has the construct, for the message.
+/// * `what`    - The construct, and why the readings differ on it.
+/// * `offered` - The resolutions that read it.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue and the resolutions offered.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejected_offering<T>(
+    tag: &str,
+    where_: &str,
+    what: &str,
+    offered: &[&str],
+) -> Result<T, Error> {
+    crate::model::unsupported(worded(tag, where_, what, false, offered))
 }
 
 /// Refuses a construct as unsupported, as [`rejected`] does, or as the
@@ -2086,8 +2165,9 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 92] = [
+    const OLD_DEFAULTS: &[(&str, &str)] = &[
         ("absent-compare", "absent-lowest"),
+        ("absent-initial", "absent"),
         ("absolute-path", "root-named"),
         ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
@@ -2102,6 +2182,7 @@ mod tests {
         ("argument-calibrated", "as-telemetry"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
+        ("assignment-initial", "assignment-wins"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
         ("bcd-size", "nibbles"),
@@ -2119,6 +2200,7 @@ mod tests {
         ("change-rate-span", "samples"),
         ("change-sign", "signed"),
         ("charset-byte-order", "charset-wins"),
+        ("check-location", "ignore"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
         ("command-calibrator", "invert"),
