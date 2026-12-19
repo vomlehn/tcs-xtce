@@ -4713,12 +4713,17 @@ Validity conditions
    reads an invalid value compares it as usual (a field's validity
    doesn't depend on the validity of the values its condition reads).
 
-   A field whose condition doesn't hold has no alarm level, in
-   ``alarms()`` and ``monitor()`` alike, and the monitor neither counts
-   nor records that sample: it doesn't raise or clear an alarm that
-   needs ``minViolations`` or ``minConformance`` samples in a row, and a
-   change range looks back past it. When the condition can't be told,
-   for an absent value it reads, the alarm is evaluated as usual.
+   What a condition that doesn't hold does to the field's alarm XTCE
+   doesn't say (`reading-undefined-119`_): by default a condition on a
+   parameter with an alarm is refused as unsupported. Under
+   ``--resolve-open validity-effect:no-alarm`` a field whose condition
+   doesn't hold has no alarm level, in ``alarms()`` and ``monitor()``
+   alike, and the monitor neither counts nor records that sample: it
+   doesn't raise or clear an alarm that needs ``minViolations`` or
+   ``minConformance`` samples in a row, and a change range looks back
+   past it; under ``validity-effect:mark-only`` its alarm is evaluated
+   and counted as usual. When the condition can't be told, for an absent
+   value it reads, the alarm is evaluated as usual.
 
    The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
@@ -7991,6 +7996,25 @@ Alarms, algorithms and names
      ``inputName`` of its own, or a ``Constant`` another
      ``constantName``.
 
+119. .. _reading-undefined-119:
+
+     **What a false** ``ValidityCondition`` **does** (`undefined 119`_).
+     By default tcs-xtce refuses as unsupported a ``ValidityCondition``
+     on a parameter that has an alarm, naming the parameter
+     (``--resolve-open validity-effect:reject``); with
+     ``--skip-unsupported`` the condition alone is dropped, as one a
+     packet can't evaluate is (see Validity conditions under
+     `Supported XTCE`_). Under ``validity-effect:no-alarm``, tcs-xtce 0's
+     reading, a value whose condition doesn't hold has no alarm level,
+     and the alarm monitor neither counts nor records that sample;
+     ``validity-effect:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+     Under ``validity-effect:mark-only`` the value is only reported
+     invalid by ``validity()``, and its alarm is evaluated and counted as
+     any other. Under both, an algorithm or a condition that reads the
+     value uses it as usual; a reading that withholds it from them is
+     planned. Both readings are tcs-xtce's own, applied alike in the
+     generated Rust, C and Python and in the run-time codec.
+
 Incomplete
 ----------
 
@@ -9980,6 +10004,7 @@ Alarms, algorithms and names
 .. _undefined 102: xtce-issues.html#undefined-102
 .. _undefined 103: xtce-issues.html#undefined-103
 .. _undefined 118: xtce-issues.html#undefined-118
+.. _undefined 119: xtce-issues.html#undefined-119
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -12491,6 +12516,20 @@ The issues, each with its resolutions, the default first:
      - ``prepend``
      - Its ranges come before its base type's, and a value in any of them
        is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
+   * - ``validity-effect``
+     - ``reject``
+     - A ``ValidityCondition`` on a parameter that has an alarm is
+       refused as unsupported (`undefined 119`_).
+   * -
+     - ``mark-only``
+     - A value whose condition doesn't hold is reported invalid, and
+       nothing else changes: its alarm is evaluated and counted. Source:
+       the schema, which says only that the parameter isn't valid.
+   * -
+     - ``no-alarm``
+     - Such a value also has no alarm level, and the alarm monitor
+       neither counts nor records it. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``verifier-inheritance``
      - ``reject``
      - A meta-command that gives Complete verifiers, or Execution

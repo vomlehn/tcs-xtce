@@ -6856,3 +6856,106 @@ fn spline_point_order() {
         assert_eq!(got, ["error Calibration"]);
     }
 }
+
+/// Builds a document whose container P holds M, an 8-bit unsigned
+/// integer, then X, a float with a warning range of -5 to 5 that is
+/// valid only while M is 1.
+///
+/// # Returns
+///
+/// The document.
+fn validity_doc() -> String {
+    container(
+        &format!(
+            r#"{}<FloatParameterType name="F">
+            <FloatDataEncoding sizeInBits="32"/>
+            <DefaultAlarm><StaticAlarmRanges><WarningRange
+            minInclusive="-5" maxInclusive="5"/></StaticAlarmRanges>
+            </DefaultAlarm></FloatParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="M" parameterTypeRef="U8"/>
+            <Parameter name="X" parameterTypeRef="F"><ParameterProperties>
+            <ValidityCondition><Comparison parameterRef="M" value="1"/>
+            </ValidityCondition></ParameterProperties></Parameter>"#,
+        r#"<ParameterRefEntry parameterRef="M"/>
+            <ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn validity_effect() {
+    // Undefined 119: X is 10, outside its warning range; with M 0 its
+    // ValidityCondition doesn't hold. Refused by default, as X has an
+    // alarm; no level under no-alarm, a warning under mark-only.
+    let doc = validity_doc();
+    let why = refused(&doc, "validity-effect:reject");
+    assert!(why.contains("(undefined 119)"), "{why}");
+    assert!(why.contains("parameter X, which has an alarm"), "{why}");
+    assert!(why.contains("mark-only, no-alarm"), "{why}");
+    assert_default_rejects(&doc, "validity-effect");
+    let packets = ["0141200000", "0041200000"];
+    let script = format!(
+        "for h in {packets:?}:\n    (_, l), = \
+         sat.P.decode(bytes.fromhex(h)).alarms()\n    print(l.name if l \
+         else None)\n"
+    );
+    let main = r#"int main(void) {
+	static const uint8_t a[] = {1, 0x41, 0x20, 0, 0};
+	static const uint8_t b[] = {0, 0x41, 0x20, 0, 0};
+	const uint8_t* ps[] = {a, b};
+	for (int i = 0; i < 2; ++i) {
+		sat_P p;
+		xtce_pk_alarm out[sat_P_ALARMS];
+		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
+			return 1;
+		if (sat_P_alarms(&p, out) != 1)
+			return 2;
+		printf("%s\n", out[0].level == XTCE_PK_ABSENT ? "none" : "level");
+	}
+	return 0;
+}
+"#;
+    for (flags, second, c_second) in [
+        ("validity-effect:no-alarm", "None", "none"),
+        ("validity-effect:tcsxtce-0", "None", "none"),
+        ("validity-effect:mark-only", "WARNING", "level"),
+    ] {
+        let m = runtime(&doc, flags);
+        for (h, want) in packets.iter().zip(["WARNING", second]) {
+            let node = m.container(m.top(), "/Sat/P").unwrap();
+            let mut scratch = m.scratch();
+            m.unpack(node, &unhex(h), &mut scratch).unwrap();
+            let mut got = Vec::new();
+            m.alarms(&scratch, |_, _, l| got.push(format!("{l:?}")))
+                .unwrap();
+            let want = if want == "None" {
+                "None".to_string()
+            } else {
+                "Some(Warning)".to_string()
+            };
+            assert_eq!(got, [want], "{flags}: {h}");
+        }
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, ["WARNING", second], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        if let Some(got) = run_c(&cs, main) {
+            assert_eq!(got, format!("level\n{c_second}\n"), "{flags}");
+        }
+        let rs = rust::emit(&g, "test.xtce", true);
+        let checks = rs.contains("let valid = self.valid_x() != Some(false);");
+        assert_eq!(checks, second == "None", "{flags}");
+    }
+    // Without an alarm on X, the readings agree, and reject reads it.
+    let plain = doc.replace(
+        r#"<DefaultAlarm><StaticAlarmRanges><WarningRange
+            minInclusive="-5" maxInclusive="5"/></StaticAlarmRanges>
+            </DefaultAlarm>"#,
+        "",
+    );
+    assert_ne!(plain, doc);
+    generated(&plain, "validity-effect:reject");
+}

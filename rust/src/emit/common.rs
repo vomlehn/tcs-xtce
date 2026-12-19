@@ -1751,20 +1751,27 @@ pub fn validity_inputs(
     out
 }
 
-/// Gives the name of the field whose validity a packet's
-/// `validity()` lists for a value.
+/// Gives the name of the field whose validity takes away an alarm's
+/// level, as a packet's `validity()` lists it.
 ///
 /// # Arguments
 ///
-/// * `n`  - The packet.
-/// * `lc` - The value's Local.
+/// * `n`    - The packet.
+/// * `site` - The value with the alarm.
 ///
 /// # Returns
 ///
 /// The field's name, or `None` if its parameter has no
-/// ValidityCondition the packet evaluates.
-pub fn validity_of<'n>(n: &'n Node, lc: &Shared<Local>) -> Option<&'n str> {
-    n.validity.iter().find(|v| v.1 == *lc).map(|v| v.0.as_str())
+/// ValidityCondition the packet evaluates, or one that leaves its alarm
+/// alone (`--resolve-open validity-effect:mark-only`).
+pub fn validity_of<'n>(n: &'n Node, site: &AlarmSite) -> Option<&'n str> {
+    if !site.mute_invalid {
+        return None;
+    }
+    n.validity
+        .iter()
+        .find(|v| v.1 == site.local)
+        .map(|v| v.0.as_str())
 }
 
 /// Finds the monitor state of a value whose alarm depends on earlier
@@ -1785,14 +1792,37 @@ pub fn site_state<'m>(m: &'m Mission, site: &AlarmSite) -> Option<&'m Watched> {
     m.monitored.iter().find(|w| w.key == site.alarm.key)
 }
 
-/// The text of the generated documentation of the values whose alarms a
-/// packet's `alarms` and `monitor` give.
-pub const ALARMS_RETURN: &str = "Each value with an alarm, a field or a \
-    member or element of one, gives one: a value in no array always one, \
-    with no level when it is absent; an array's elements one each for those \
-    decoded, none when the array is absent. A value whose parameter's \
-    ValidityCondition doesn't hold has no level, and the monitor neither \
-    counts nor records it.";
+/// Gives the text of the generated documentation of the values whose
+/// alarms a packet's `alarms` and `monitor` give.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The text, saying what a value whose ValidityCondition doesn't hold
+/// gives, as `--resolve-open validity-effect` reads it.
+pub fn alarms_return(m: &Mission) -> String {
+    let marked = m
+        .nodes
+        .iter()
+        .flat_map(|n| n.get(&m.recs).alarms.iter())
+        .any(|a| !a.mute_invalid);
+    let invalid = if marked {
+        "A value whose parameter's ValidityCondition doesn't hold has its \
+         level all the same."
+    } else {
+        "A value whose parameter's ValidityCondition doesn't hold has no \
+         level, and the monitor neither counts nor records it."
+    };
+    format!(
+        "Each value with an alarm, a field or a member or element of one, \
+         gives one: a value in no array always one, with no level when it is \
+         absent; an array's elements one each for those decoded, none when \
+         the array is absent. {invalid}"
+    )
+}
 
 /// Lists the values that a MathOperation uses.
 ///

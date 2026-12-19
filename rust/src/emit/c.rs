@@ -37,22 +37,22 @@ use super::codec_plan::{
     WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
-    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
-    flt, has_inputs, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
-    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    alarms_return, binary_cap, bound_call, bound_check, bytes_inputs,
+    chars_outside, check_fields, check_fixed, check_unused, checks_hooks,
+    checks_range, checksum_mask, doc_header, empty, eng_bounds, field_range,
+    fixed_array, flt, has_inputs, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, int_role, int_width,
+    inverter_inputs, invertible, items_hooks, late_requires, leaf_calibrators,
+    lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    math_value, notes, num_lit, outward, past_type, past_type_bounds,
+    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -5205,7 +5205,8 @@ impl<'m> CEmitter<'m> {
             &format!(
                 "Evaluates the alarms of a {what}'s values.  Alarms that \
                  depend on earlier samples count only this one (see \
-                 _monitor).  {ALARMS_RETURN}"
+                 _monitor).  {}",
+                alarms_return(cx.m)
             ),
             &[("p", "The packet."), ("out", &alarms_out)],
             Some("The number of alarms stored in `out`."),
@@ -7266,7 +7267,7 @@ impl<'m> CEmitter<'m> {
         );
         self.line("unsigned ix[XTCE_PK_MAX_RANK] = {0};", 1);
         self.line("(void)p;", 1);
-        let valid = match validity_of(n, &a.local) {
+        let valid = match validity_of(n, a) {
             Some(v) => format!("{t}_valid_{v}(p) != 0"),
             None => "1".into(),
         };

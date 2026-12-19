@@ -582,6 +582,10 @@ number leads to the issue itself.
      - Spline points out of raw order, or two at one raw value
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-118>`__
+   * - `119 <undefined 119_>`__
+     - What a false ``ValidityCondition`` does
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-119>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -5243,6 +5247,39 @@ Locations:
 
 tcs-xtce's reading: `undefined 103 in the manual
 <tcs-xtce.html#reading-undefined-103>`__.
+
+.. _undefined 119:
+
+Undefined 119: What a false ``ValidityCondition`` does
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A parameter's ``ValidityCondition`` must hold for the parameter to be
+valid, and while it doesn't, the Element Description calls the values
+invalid. Neither says what an invalid value does to anything else: to
+its own alarm, which may still be evaluated or may have no level, and
+be counted towards ``minViolations`` or not; or to the algorithms and
+conditions that read it, which may use it as usual or see it as absent.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ParameterPropertiesType`` (line 1044), its
+  ``ValidityCondition`` (line 1054), annotation (line 1056): "Optional
+  condition that must be true for this Parameter to be valid."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``ParameterPropertiesType`` (line 1007),
+  its ``ValidityCondition`` (line 1017).
+* XTCE 1.1 specification: not addressed; its schema text, pp. 31 and
+  32, reprints the element.
+* XTCE 1.1 schema: ``ParameterPropertiesType`` (line 594), its
+  ``ValidityCondition`` (line 604), with the same annotation.
+* 660.1-G-2: 4.3.3.10, "ValidityCondition Element", p. 4-128: while the
+  condition doesn't hold, the second parameter's values "are invalid",
+  nothing on what follows.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 119 in the manual
+<tcs-xtce.html#reading-undefined-119>`__.
 
 Incomplete
 ==========

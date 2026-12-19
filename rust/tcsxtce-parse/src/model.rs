@@ -2922,11 +2922,26 @@ pub struct AlarmSite {
     pub room: i64,
     /// Its alarm, bound to the packet's values.
     pub alarm: Alarm,
+    /// Whether a value whose ValidityCondition doesn't hold has no level
+    /// and isn't counted or recorded by the monitor, as under
+    /// `--resolve-open validity-effect:no-alarm`; under
+    /// `validity-effect:mark-only` its level is given as for any value.
+    pub mute_invalid: bool,
 }
 value_record!(
     AlarmSite,
     "AlarmSite",
-    [name, local, steps, pattern, xtce, rank, room, alarm]
+    [
+        name,
+        local,
+        steps,
+        pattern,
+        xtce,
+        rank,
+        room,
+        alarm,
+        mute_invalid
+    ]
 );
 
 impl AlarmSite {

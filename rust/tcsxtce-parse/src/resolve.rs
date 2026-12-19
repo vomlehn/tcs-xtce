@@ -1077,6 +1077,15 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "intersect", "override", "prepend"],
         &["override"],
     ),
+    // What a false ValidityCondition does (undefined 119): refused on a
+    // parameter with an alarm; the value marked invalid alone; or also
+    // given no alarm level and not counted by the alarm monitor, as
+    // tcs-xtce 0 read it.
+    was(
+        "validity-effect",
+        &["reject", "mark-only", "no-alarm"],
+        &["no-alarm"],
+    ),
     // How a meta-command's Complete and Execution verifiers combine with
     // its base's (contradictory 66): refused where both give some of
     // one, or as the schema, the specification or the Green Book says.
@@ -2260,6 +2269,7 @@ mod tests {
         ("valid-range", "runtime-error"),
         ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
+        ("validity-effect", "no-alarm"),
     ];
 
     #[test]
