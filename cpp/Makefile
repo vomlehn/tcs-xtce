@@ -268,6 +268,17 @@ $(BUILD)/forward_given_test_cxx: tests/forward_given_test.c $(FG_DEPS) \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs generated with --resolve-open number-format-rounding:half-even.
+NF_DEPS := tests/mission/number_format.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/number_format_test: tests/number_format_test.c $(NF_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/number_format_test_cxx: tests/number_format_test.c $(NF_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 # The codecs generated with --resolve-open
 # multi-range-inside:normal-inside.
 MRI_DEPS := tests/mission/multi_range_inside.h include/tcsxtce.h \
@@ -375,6 +386,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/ua_warning_test $(BUILD)/ua_warning_test_cxx \
       $(BUILD)/negative_raw_test $(BUILD)/negative_raw_test_cxx \
       $(BUILD)/forward_given_test $(BUILD)/forward_given_test_cxx \
+      $(BUILD)/number_format_test $(BUILD)/number_format_test_cxx \
       $(BUILD)/float_type_size_test $(BUILD)/float_type_size_test_cxx \
       $(BUILD)/multi_range_inside_test \
       $(BUILD)/multi_range_inside_test_cxx \
@@ -406,6 +418,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/negative_raw_test_cxx
 	$(BUILD)/forward_given_test
 	$(BUILD)/forward_given_test_cxx
+	$(BUILD)/number_format_test
+	$(BUILD)/number_format_test_cxx
 	$(BUILD)/float_type_size_test
 	$(BUILD)/float_type_size_test_cxx
 	$(BUILD)/multi_range_inside_test

@@ -837,6 +837,25 @@ impl XType {
         size.map(|s| s.as_str().parse().expect("a size"))
     }
 
+    /// Gives the NumberFormat of an integer or float type's ToString,
+    /// its own or the one it inherits.
+    ///
+    /// # Returns
+    ///
+    /// It, if the type has a ToString; `None` for other kinds.
+    pub fn number_format(&self) -> Option<&x::NumberFormatType> {
+        use x::ArgumentTypeSetChoice as A;
+        use x::ParameterTypeSetChoice as P;
+        match self.view() {
+            XRef::P(P::IntegerParameterType(t)) => t.to_string.as_ref(),
+            XRef::P(P::FloatParameterType(t)) => t.to_string.as_ref(),
+            XRef::A(A::IntegerArgumentType(t)) => t.to_string.as_ref(),
+            XRef::A(A::FloatArgumentType(t)) => t.to_string.as_ref(),
+            _ => None,
+        }
+        .map(|s| &s.number_format)
+    }
+
     /// Gives the type's ValidRange or ValidRangeSet.
     ///
     /// # Returns
