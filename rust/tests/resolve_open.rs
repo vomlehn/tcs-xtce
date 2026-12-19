@@ -892,6 +892,111 @@ fn excluded_value() {
     );
 }
 
+/// A command Base of one argument, Op, with an initialValue of 5; Set,
+/// which extends it, assigning Op 5; and Maybe, of an argument Go, whose
+/// container includes Set's where Go is 1.
+const MAYBE_SET: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xtce:SpaceSystem xmlns:xtce="http://www.omg.org/spec/XTCE/20250214"
+    name="Sat">
+ <xtce:CommandMetaData>
+  <xtce:ArgumentTypeSet>
+   <xtce:IntegerArgumentType name="U8" signed="false" sizeInBits="8">
+    <xtce:IntegerDataEncoding sizeInBits="8"/>
+   </xtce:IntegerArgumentType>
+  </xtce:ArgumentTypeSet>
+  <xtce:MetaCommandSet>
+   <xtce:MetaCommand name="Base">
+    <xtce:ArgumentList>
+     <xtce:Argument name="Op" argumentTypeRef="U8" initialValue="5"/>
+    </xtce:ArgumentList>
+    <xtce:CommandContainer name="BasePacket">
+     <xtce:EntryList>
+      <xtce:ArgumentRefEntry argumentRef="Op"/>
+     </xtce:EntryList>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+   <xtce:MetaCommand name="Set">
+    <xtce:BaseMetaCommand metaCommandRef="Base">
+     <xtce:ArgumentAssignmentList>
+      <xtce:ArgumentAssignment argumentName="Op" argumentValue="5"/>
+     </xtce:ArgumentAssignmentList>
+    </xtce:BaseMetaCommand>
+    <xtce:CommandContainer name="SetPacket">
+     <xtce:EntryList/>
+     <xtce:BaseContainer containerRef="BasePacket"/>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+   <xtce:MetaCommand name="Maybe">
+    <xtce:ArgumentList>
+     <xtce:Argument name="Go" argumentTypeRef="U8" initialValue="0"/>
+    </xtce:ArgumentList>
+    <xtce:CommandContainer name="MaybePacket">
+     <xtce:EntryList>
+      <xtce:ArgumentRefEntry argumentRef="Go"/>
+      <xtce:ContainerRefEntry containerRef="SetPacket">
+       <xtce:IncludeCondition>
+        <xtce:Comparison value="1">
+         <xtce:ArgumentInstanceRef argumentRef="Go"/>
+        </xtce:Comparison>
+       </xtce:IncludeCondition>
+      </xtce:ContainerRefEntry>
+     </xtce:EntryList>
+    </xtce:CommandContainer>
+   </xtce:MetaCommand>
+  </xtce:MetaCommandSet>
+ </xtce:CommandMetaData>
+</xtce:SpaceSystem>
+"#;
+
+#[test]
+fn excluded_value_counts_no_initial_value() {
+    // Where Go is 0, Set's copy is left out, Op with it. Op's
+    // initialValue is no value the program gave, and isn't refused as one
+    // left out (undefined 97): in the run-time codec, the generated
+    // Python run and the generated C run.
+    let r = "included-assignment:checked,excluded-value:runtime-error";
+    let m = runtime(MAYBE_SET, r);
+    let maybe = m.meta_command(m.top(), "/Sat/Maybe").unwrap();
+    let go = m.argument_slots(maybe, "Go").unwrap().get(0).unwrap();
+    let mut store = m.store();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    let got = m.pack(maybe, &store, &mut out).map_err(|e| m.describe(&e));
+    assert_eq!(got.map(<[u8]>::to_vec), Ok(vec![0]));
+    store.set(go, Datum::Int(1)).unwrap();
+    let got = m.pack(maybe, &store, &mut out).map_err(|e| m.describe(&e));
+    assert_eq!(got.map(<[u8]>::to_vec), Ok(vec![1, 5]));
+    let script = r#"for p in (sat.Maybe(), sat.Maybe(go=1, op=5),
+          sat.Maybe(go=0, op=5)):
+    print(attempt(lambda: p.to_bytes().hex()))
+"#;
+    if let Some(got) = in_python(MAYBE_SET, r, script) {
+        assert_eq!(got, ["00", "0105", "error Excluded"]);
+    }
+    let g = generated(MAYBE_SET, r);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("} else if self.op.is_some() {"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let main = r#"int main(void)
+{
+	uint8_t out[sat_Maybe_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	sat_Maybe p;
+	sat_Maybe_init(&p);
+	int rc = sat_Maybe_encode(&p, out, sizeof out, &len, &err);
+	printf("%d %zu %02x\n", rc, len, out[0]);
+	p.has_op = true;
+	p.op = 5;
+	rc = sat_Maybe_encode(&p, out, sizeof out, &len, &err);
+	printf("%d\n", rc == XTCE_PK_EXCLUDED);
+	return 0;
+}
+"#;
+    if let Some(got) = run_c(&cs, main) {
+        assert_eq!(got, "0 1 00\n1\n");
+    }
+}
+
 #[test]
 fn check_location() {
     // P holds X and S with a Checksum that names no field for its value
@@ -6659,6 +6764,36 @@ fn says_overflow(got: &str, text: &str) {
     );
 }
 
+/// Generates a document's code in every language, with resolutions,
+/// and checks that the C compiles as C and C++, and the Python runs a
+/// script; the generators once panicked on an infinite constant
+/// ("non-finite constant inf") rather than naming it.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - A `--resolve-open` value.
+/// * `script` - What the Python runs after the prelude.
+///
+/// # Returns
+///
+/// What the script printed, a line an item, or `None` if there is no
+/// Python to run it.
+fn emitted_everywhere(
+    text: &str,
+    flags: &'static str,
+    script: &str,
+) -> Option<Vec<String>> {
+    let m = generated(text, flags);
+    rust::emit(&m, "test.xtce", true);
+    rust::emit(&m, "test.xtce", false);
+    let code = c::emit(&m, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
+    }
+    in_python(text, flags, script)
+}
+
 #[test]
 fn double_overflow_in_an_attribute() {
     let names = ["/Sat/R".to_string()];
@@ -6677,7 +6812,11 @@ fn double_overflow_in_an_attribute() {
         let rm = runtime(&doc, "double-overflow:infinity");
         let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
         assert_eq!(got, [debug(&Datum::Float(inf))], "{text}");
-        generated(&doc, "double-overflow:infinity");
+        let script = "print(sat.P.decode(bytes([1])).r_)\n";
+        let got = emitted_everywhere(&doc, "double-overflow:infinity", script);
+        if let Some(got) = got {
+            assert_eq!(got, [format!("{inf}")], "{text}");
+        }
     }
     for (text, x) in NOT_OVERFLOWING {
         let doc = overflow_attribute(text);
@@ -6685,7 +6824,7 @@ fn double_overflow_in_an_attribute() {
             let rm = runtime(&doc, flags);
             let got = unpacked(&rm, "/Sat/P", &[1], &names, debug).unwrap();
             assert_eq!(got, [debug(&Datum::Float(x))], "{text} {flags}");
-            generated(&doc, flags);
+            emitted_everywhere(&doc, flags, "");
         }
     }
 }
@@ -6705,7 +6844,14 @@ fn double_overflow_in_a_comparison() {
         packet.push(5);
         let got = unpacked(&rm, "/Sat/P", &packet, &names, debug).unwrap();
         assert_eq!(got, [debug(&Datum::Int(5))], "{text}");
-        generated(&doc, "double-overflow:infinity");
+        let script = format!(
+            "print(sat.P.decode(bytes.fromhex(\"{}05\")).g)\n",
+            hex(&inf.to_be_bytes())
+        );
+        let got = emitted_everywhere(&doc, "double-overflow:infinity", &script);
+        if let Some(got) = got {
+            assert_eq!(got, ["5"], "{text}");
+        }
     }
     for (text, x) in NOT_OVERFLOWING {
         let doc = overflow_literal(text);
@@ -6715,7 +6861,7 @@ fn double_overflow_in_a_comparison() {
             packet.push(5);
             let got = unpacked(&rm, "/Sat/P", &packet, &names, debug);
             assert_eq!(got.unwrap(), [debug(&Datum::Int(5))], "{text}");
-            generated(&doc, flags);
+            emitted_everywhere(&doc, flags, "");
         }
     }
 }
@@ -7088,4 +7234,111 @@ fn validity_effect() {
     );
     assert_ne!(plain, doc);
     generated(&plain, "validity-effect:reject");
+}
+
+/// A command Go whose container includes the shared command container
+/// Pair twice, by a ContainerRefEntry with a Count of 2: Pair holds A,
+/// starting at 5, and B, whose type starts it at 6.
+///
+/// # Returns
+///
+/// The document.
+fn repeat_included_doc() -> String {
+    mission(
+        "",
+        r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+             <IntegerParameterType name="S6" signed="false"
+               initialValue="6"><IntegerDataEncoding sizeInBits="8"/>
+             </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet>
+             <Parameter name="A" parameterTypeRef="U8" initialValue="5"/>
+             <Parameter name="B" parameterTypeRef="S6"/></ParameterSet>
+           <MetaCommandSet><MetaCommand name="Go">
+             <CommandContainer name="GoC"><EntryList>
+               <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+               <FixedValue>2</FixedValue></Count></RepeatEntry>
+               </ContainerRefEntry></EntryList></CommandContainer>
+           </MetaCommand></MetaCommandSet>
+           <CommandContainerSet><CommandContainer name="Pair"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="B"/></EntryList>
+           </CommandContainer></CommandContainerSet>"#,
+    )
+}
+
+/// A C program that encodes command Go of [`repeat_included_doc`] as it
+/// starts, and with copy 1's A set to 9, and prints each in hex.
+const REPEAT_INCLUDED_MAIN: &str = r#"int main(void) {
+	for (int set = 0; set < 2; ++set) {
+		sat_Go g;
+		uint8_t out[8];
+		size_t len = 0;
+		sat_Go_init(&g);
+		if (set)
+			g.pair.data[1].a = 9;
+		if (sat_Go_encode(&g, out, sizeof out, &len, NULL) != 0)
+			return 1;
+		for (size_t i = 0; i < len; ++i)
+			printf("%02x", out[i]);
+		printf("\n");
+	}
+	return 0;
+}
+"#;
+
+#[test]
+fn repeat_initial_included_container() {
+    // XTCE doesn't say what the copies of a repeated included container
+    // start with either (undefined 64). Every language's copies started
+    // empty, so encoding Go with none of a copy's values set failed with
+    // "invalid size or count for field" under every reading.
+    let doc = repeat_included_doc();
+    let got = refused(&doc, "");
+    assert!(
+        got.contains("ContainerRefEntry to container /Sat/Pair"),
+        "{got}"
+    );
+    assert!(got.contains("repeat-initial:reject rejects it"), "{got}");
+    assert!(got.contains("other resolution, each"), "{got}");
+    // The run-time codec refuses it too, with tcs-xtce 0's readings,
+    // which leave this one as it is.
+    let r = Resolutions::parse([xtce::TCSXTCE_0]).unwrap();
+    match dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r) {
+        Err(e) => assert!(
+            e.render(Spelling::CommandLine)
+                .contains("repeat-initial:reject rejects it"),
+            "{e}"
+        ),
+        Ok(_) => panic!("the run-time codec read it"),
+    }
+    // Under each, each copy starts with A 5 and B 6; a value the program
+    // sets replaces its copy's.
+    let flags = "repeat-initial:each";
+    let want = ["05060506", "05060906"];
+    let rm = runtime(&doc, flags);
+    let go = rm.meta_command(rm.top(), "/Sat/Go").unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    let mut store = rm.store();
+    assert_eq!(rm.pack(go, &store, &mut out).unwrap(), unhex(want[0]));
+    let a1 = rm.entry(go, "Pair[1].A").unwrap();
+    store.set(a1, Datum::Int(9)).unwrap();
+    assert_eq!(rm.pack(go, &store, &mut out).unwrap(), unhex(want[1]));
+    let script = r#"g = sat.Go()
+print(g.to_bytes().hex())
+g.pair[1].a = 9
+print(g.to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, want);
+    }
+    let m = generated(&doc, flags);
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("a: 5"), "{rs}");
+    assert!(rs.contains("b: 6"), "{rs}");
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    if let Some(got) = run_c(&cs, REPEAT_INCLUDED_MAIN) {
+        assert_eq!(got.lines().collect::<Vec<_>>(), want);
+    }
 }

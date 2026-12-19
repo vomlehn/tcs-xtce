@@ -3681,6 +3681,23 @@ Times
    so an integer encoding of more than 53 bits, such as a 64-bit count of
    nanoseconds, loses its low bits.
 
+   Such a time's raw value is the count its encoding holds, before any
+   calibrator and before its ``units``, ``scale`` and ``offset``: an
+   integer for an ``IntegerDataEncoding`` and a float for a
+   ``FloatDataEncoding``, all 64 bits of a 64-bit count kept. In the
+   run-time codec, ``Store.get_raw`` gives it once a packet is unpacked
+   (Rust's ``Store::get_raw``, ``Mission::get_field`` with ``Form::Raw``,
+   C's ``xtce_dyn_store_get_raw`` and Python's ``Store.get_raw``), as
+   ``Datum::Int`` or ``Datum::Float`` rather than ``Datum::Time``, and
+   ``Store.set_raw`` takes it, refusing seconds; ``Store.get`` gives the
+   seconds. A value set with ``Store.set`` has no raw value until it is
+   packed and unpacked, so ``get_raw`` gives its seconds, as it gives a
+   calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
+   a time with no ``units``, ``scale``, ``offset`` or calibrator its
+   seconds as its raw value. Generated code keeps no time's raw value,
+   as it keeps no other's, beyond those that alarms and validity
+   conditions compare (see Criteria, below).
+
    A time with a ``StringDataEncoding`` holds its text, and one with a
    ``BinaryDataEncoding`` its bytes, unconverted, unless that encoding
    has transform algorithms, which give the time in seconds (see
@@ -5187,11 +5204,12 @@ Instances
    packet: -1 is the value decoded before the latest under
    ``--resolve-open instance-past:from-latest``, or the value before
    instance 0 under ``from-instance-zero``; by default a negative
-   ``instance`` is refused where the two differ (`undefined 90`_). A
-   packet that doesn't hold the value that many times before the
-   reference, or a
-   positive ``instance`` (a value yet to come), is not supported, since
-   that value would come from another packet. Instance 0 is the last
+   ``instance`` is refused where the two differ (`undefined 90`_). An
+   ``instance`` further back than the packet's layout holds the value
+   before the reference, or a positive ``instance`` (a value yet to
+   come), is not supported, since that value would come from another
+   packet; the document is refused as it is read, as its entries set
+   the most values a packet can hold before the reference. Instance 0 is the last
    value decoded, as the Element Description says (3.4.4: "An instance of
    zero means the last decommutated value"); ``--resolve-open
    instance-zero:first-in-packet`` makes it the first in the packet, as the
@@ -5268,7 +5286,8 @@ Initial values
 
    An entry with a ``RepeatEntry`` whose parameter or argument has an
    ``initialValue`` is refused by default, as XTCE doesn't say what the
-   copies start with (`undefined 64`_); ``--resolve-open
+   copies start with (`undefined 64`_), as is a repeated
+   ``ContainerRefEntry`` whose container holds one; ``--resolve-open
    repeat-initial:each`` starts every copy with it (see
    `reading-undefined-64`_). One whose ``DimensionList`` gives part of
    the array is refused by default, as XTCE doesn't say which elements
@@ -7047,25 +7066,25 @@ Containers and streams
     * a meta-command that includes another's container can't assign the
       included container's arguments.
 
-    Then, by default (``--resolve-open included-assignment:checked``),
-    a plain copy's assigned values are written by the codec, as the
-    command's own are; a conditional or repeated copy's are values the
-    application sets, which decoding and encoding check, and which the
-    run-time codec gives slots of their own, named through the includes
-    as docs/runtime-codec-design.rst describes. With
+    Then, with ``--resolve-open included-assignment:checked``, a plain
+    copy's assigned values are written by the codec, as the command's
+    own are; a conditional or repeated copy's are values the application
+    sets, which decoding and encoding check, and which the run-time codec
+    gives slots of their own, named through the includes as
+    docs/runtime-codec-design.rst describes. With
     ``--resolve-open included-assignment:fixed``, every copy's are
     written by the codec and checked when decoding, and are no fields:
     a conditional copy's when its condition holds, each repeated copy's
     in every copy. A repeated copy that holds nothing but what it is
     fixed at has nothing to set, and the run-time codec writes as many
     copies as its count says. Both cover argument assignments and ``==``
-    restriction criteria with a constant alike. Under ``fixed``, a value whose size
-    or count a fixed value gives has the size that value gives, the same
-    in every copy: an array a fixed count, a string or binary value a
-    fixed size. A fixed value that gives no size the value allows -- not
-    a whole, non-negative number of its units, or more than its largest
-    -- is refused, naming both values, with or without
-    ``--skip-unsupported`` (see `Issues in the documents`_).
+    restriction criteria with a constant alike. Under ``fixed``, a value
+    whose size or count a fixed value gives has the size that value
+    gives, the same in every copy: an array a fixed count, a string or
+    binary value a fixed size. A fixed value that gives no size the
+    value allows -- not a whole, non-negative number of its units, or
+    more than its largest -- is refused, naming both values, with or
+    without ``--skip-unsupported`` (see `Issues in the documents`_).
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open included-assignment:reject``); the reading
@@ -7115,6 +7134,20 @@ Containers and streams
     its ``current`` as many as that value's own ``initialValue`` gives,
     even where encoding computes the count from the copies, each the
     repeated ``initialValue`` rather than its type's.
+
+    The same holds of a ``ContainerRefEntry`` with a ``RepeatEntry``
+    whose container's entries hold parameters or arguments with an
+    ``initialValue``, their own or their types'. By default the document
+    is refused, naming the container and the values each copy holds that
+    have one; it used to be read, and its copies started empty, so
+    encoding a packet or command whose program set none of a copy's
+    values failed with ``BadSize``. Under ``repeat-initial:each`` every
+    copy starts with those values' ``initialValue``\ s, and those with
+    none start unset, as do those an ``IncludeCondition`` makes optional
+    and those an assignment fixes; a value the program sets replaces the
+    one a copy starts with. A ``Count`` of 1 is no repetition: the one
+    copy starts with them under either reading. This applies alike in the
+    run-time codec and in the generated Rust, C and Python.
 
 66. .. _reading-undefined-66:
 
@@ -7891,8 +7924,14 @@ Alarms, algorithms and names
       ``instance-zero:reject``, a packet that holds the value more than
       once before the reference is refused, as instance 0 is.
 
-    Under either, a packet that doesn't hold the value that many times
-    before the reference is refused as unsupported.
+    Under either, a reference to an ``instance`` further back than the
+    packet's layout holds the value before it, such as
+    -9223372036854775808, is refused as unsupported when the document is
+    read, not when a packet is encoded or decoded: the document's entries
+    before the reference set the most values of it a packet can hold
+    there, so no packet could hold that many (with
+    ``--skip-unsupported``, the packet is marked unsupported as it is
+    read).
 
     By default (``--resolve-open instance-past:reject``) tcs-xtce refuses
     a negative ``instance`` as unsupported where the two readings pick
@@ -11983,12 +12022,14 @@ The issues, each with its resolutions, the default first:
    * - ``repeat-initial``
      - ``reject``
      - An entry with a ``RepeatEntry`` whose parameter or argument has an
-       ``initialValue`` is rejected, as XTCE doesn't say what the copies
-       start with (`undefined 64`_).
+       ``initialValue``, or a repeated ``ContainerRefEntry`` whose
+       container holds one, is rejected, as XTCE doesn't say what the
+       copies start with (`undefined 64`_).
    * -
      - ``each``
-     - Every copy starts with the ``initialValue``; where another value
-       gives the count, as many as ``initial-array-count`` says (see
+     - Every copy starts with the ``initialValue``, or a container's copy
+       with those of its values; where another value gives the count, as
+       many as ``initial-array-count`` says (see
        `reading-undefined-64`_).
    * - ``repeated-check``
      - ``reject``

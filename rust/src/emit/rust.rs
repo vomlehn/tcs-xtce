@@ -84,8 +84,8 @@ fn derive(alg: &Algorithm, x: &str) -> String {
         OutForm::Double => format!("pk::Derived::float({x})"),
         OutForm::Int { lo, hi, rounding } => format!(
             "pk::derive_int({x}, {}, {}, {})",
-            flt(*lo),
-            flt(*hi),
+            flt(Lang::Rust, *lo),
+            flt(Lang::Rust, *hi),
             mode(rounding)
         ),
         OutForm::Enum { labels, rounding } => {
@@ -244,7 +244,7 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
     format!("&[{}]", hex_items(&b))
 }
 
-/// Writes an f64 literal, infinities included.
+/// Writes an f64 literal, infinities and NaN included.
 ///
 /// # Arguments
 ///
@@ -252,17 +252,14 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
 ///
 /// # Returns
 ///
-/// The literal.
+/// The literal, typed `_f64`, or the f64 constant naming an infinity or
+/// NaN.
 fn rflt(x: f64) -> String {
-    if x.is_infinite() {
-        return if x > 0.0 {
-            "f64::INFINITY"
-        } else {
-            "f64::NEG_INFINITY"
-        }
-        .into();
+    if x.is_finite() {
+        flt(Lang::Rust, x) + "_f64"
+    } else {
+        flt(Lang::Rust, x)
     }
-    flt(x) + "_f64"
 }
 
 /// Names the Rust type of a hook's function.
@@ -489,7 +486,7 @@ fn literal(vt: &VType, v: &Lit) -> String {
             Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
             _ => lit_int(v).to_string(),
         },
-        "float" => flt(lit_f64(v)) + "_f64",
+        "float" => rflt(lit_f64(v)),
         "enum" => {
             let i = lit_int(v);
             let x = if vt.wide() {
@@ -1739,6 +1736,7 @@ impl<'m> Cx<'m> {
                 };
                 let x = if e.time {
                     scaled_time(
+                        Lang::Rust,
                         e,
                         &format!("r.time_from{with}({h}, {raw}, {f})?"),
                     )
@@ -1997,7 +1995,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(vt);
+                let (lo, lim) = eng_bounds(Lang::Rust, vt);
                 format!(
                     "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
                     self.round_mode(vt),
@@ -2231,7 +2229,7 @@ impl<'m> Cx<'m> {
             "let s{k}_{id}: {ty} = match {g}.{id} {{ Some(v) => v, None => \
              {ty}::try_from(pk::size_source({len}, {}, {f})?).map_err(|_| \
              PacketError::OutOfRange {{ field: {f} }})? }};",
-            size_args(&fl.size),
+            size_args(Lang::Rust, &fl.size),
             id = m.ident,
         )
     }
@@ -2505,7 +2503,7 @@ impl<'m> Cx<'m> {
                 };
                 let cap = e.bits() / 8;
                 let s = if e.time {
-                    let x = unscaled_time(e, x);
+                    let x = unscaled_time(Lang::Rust, e, x);
                     format!("w.time_to{with}({h}, {x}, {raw}, {cap}, {f})?;")
                 } else {
                     format!("w.binary_to{with}({h}, &{x}, {raw}, {cap}, {f})?;")
@@ -4946,8 +4944,10 @@ impl<'m> RustEmitter<'m> {
             if d.positive {
                 sized = format!("pk::positive({sized}, {cname})?");
             }
-            let x =
-                format!("pk::size_source({sized}, {}, {cname})?", size_args(d));
+            let x = format!(
+                "pk::size_source({sized}, {}, {cname})?",
+                size_args(Lang::Rust, d)
+            );
             self.line(
                 &format!(
                     "let d{} = {}::try_from({x})",
@@ -5343,10 +5343,12 @@ impl<'m> RustEmitter<'m> {
             }
         }
         let (vt, d, rank) = (plan.leaf, plan.last, plan.rank);
-        let x = if vt.kind == "string" {
-            format!("v{d}.as_str()")
-        } else {
-            format!("*v{d}")
+        // A string or binary value is lent, as `&str` or `&[u8]`, not
+        // moved out of the record.
+        let x = match vt.kind.as_str() {
+            "string" => format!("v{d}.as_str()"),
+            "binary" => format!("&*v{d}"),
+            _ => format!("*v{d}"),
         };
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
@@ -5402,10 +5404,10 @@ impl<'m> RustEmitter<'m> {
     ) {
         let cx = self.cx;
         let vt = site_plan(cx.vt(&a.local), a).leaf;
-        let ty = if vt.kind == "string" {
-            "&str".to_string()
-        } else {
-            field_type(vt, cx.alloc, false)
+        let ty = match vt.kind.as_str() {
+            "string" => "&str".to_string(),
+            "binary" => "&[u8]".to_string(),
+            _ => field_type(vt, cx.alloc, false),
         };
         let x = ("x", "The value.");
         let s = ("s", "Its state, read and updated.");

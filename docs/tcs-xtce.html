@@ -3998,6 +3998,22 @@ and they are refused by default (see <a class="reference internal" href="#readin
 invertible calibrator, as for other values. A time's value is a double,
 so an integer encoding of more than 53 bits, such as a 64-bit count of
 nanoseconds, loses its low bits.</p>
+<p>Such a time's raw value is the count its encoding holds, before any
+calibrator and before its <tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt>: an
+integer for an <tt class="docutils literal">IntegerDataEncoding</tt> and a float for a
+<tt class="docutils literal">FloatDataEncoding</tt>, all 64 bits of a 64-bit count kept. In the
+run-time codec, <tt class="docutils literal">Store.get_raw</tt> gives it once a packet is unpacked
+(Rust's <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>, <tt class="docutils literal"><span class="pre">Mission::get_field</span></tt> with <tt class="docutils literal"><span class="pre">Form::Raw</span></tt>,
+C's <tt class="docutils literal">xtce_dyn_store_get_raw</tt> and Python's <tt class="docutils literal">Store.get_raw</tt>), as
+<tt class="docutils literal"><span class="pre">Datum::Int</span></tt> or <tt class="docutils literal"><span class="pre">Datum::Float</span></tt> rather than <tt class="docutils literal"><span class="pre">Datum::Time</span></tt>, and
+<tt class="docutils literal">Store.set_raw</tt> takes it, refusing seconds; <tt class="docutils literal">Store.get</tt> gives the
+seconds. A value set with <tt class="docutils literal">Store.set</tt> has no raw value until it is
+packed and unpacked, so <tt class="docutils literal">get_raw</tt> gives its seconds, as it gives a
+calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
+a time with no <tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt>, <tt class="docutils literal">offset</tt> or calibrator its
+seconds as its raw value. Generated code keeps no time's raw value,
+as it keeps no other's, beyond those that alarms and validity
+conditions compare (see Criteria, below).</p>
 <p>A time with a <tt class="docutils literal">StringDataEncoding</tt> holds its text, and one with a
 <tt class="docutils literal">BinaryDataEncoding</tt> its bytes, unconverted, unless that encoding
 has transform algorithms, which give the time in seconds (see
@@ -5473,11 +5489,12 @@ calibrator) names the value of a parameter decoded last before it, its
 packet: -1 is the value decoded before the latest under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:from-latest</span></tt>, or the value before
 instance 0 under <tt class="docutils literal"><span class="pre">from-instance-zero</span></tt>; by default a negative
-<tt class="docutils literal">instance</tt> is refused where the two differ (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). A
-packet that doesn't hold the value that many times before the
-reference, or a
-positive <tt class="docutils literal">instance</tt> (a value yet to come), is not supported, since
-that value would come from another packet. Instance 0 is the last
+<tt class="docutils literal">instance</tt> is refused where the two differ (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>). An
+<tt class="docutils literal">instance</tt> further back than the packet's layout holds the value
+before the reference, or a positive <tt class="docutils literal">instance</tt> (a value yet to
+come), is not supported, since that value would come from another
+packet; the document is refused as it is read, as its entries set
+the most values a packet can hold before the reference. Instance 0 is the last
 value decoded, as the Element Description says (3.4.4: &quot;An instance of
 zero means the last decommutated value&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">instance-zero:first-in-packet</span></tt> makes it the first in the packet, as the
@@ -5549,7 +5566,8 @@ encoding computes that other value from the data's length, the
 and <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>).</p>
 <p>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
 <tt class="docutils literal">initialValue</tt> is refused by default, as XTCE doesn't say what the
-copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>), as is a repeated
+<tt class="docutils literal">ContainerRefEntry</tt> whose container holds one; <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">repeat-initial:each</span></tt> starts every copy with it (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>). One whose <tt class="docutils literal">DimensionList</tt> gives part of
 the array is refused by default, as XTCE doesn't say which elements
@@ -7251,25 +7269,25 @@ supplies the assignments, the most derived winning;</li>
 <li>a meta-command that includes another's container can't assign the
 included container's arguments.</li>
 </ul>
-<p>Then, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:checked</span></tt>),
-a plain copy's assigned values are written by the codec, as the
-command's own are; a conditional or repeated copy's are values the
-application sets, which decoding and encoding check, and which the
-run-time codec gives slots of their own, named through the includes
-as docs/runtime-codec-design.rst describes. With
+<p>Then, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:checked</span></tt>, a plain
+copy's assigned values are written by the codec, as the command's
+own are; a conditional or repeated copy's are values the application
+sets, which decoding and encoding check, and which the run-time codec
+gives slots of their own, named through the includes as
+docs/runtime-codec-design.rst describes. With
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:fixed</span></tt>, every copy's are
 written by the codec and checked when decoding, and are no fields:
 a conditional copy's when its condition holds, each repeated copy's
 in every copy. A repeated copy that holds nothing but what it is
 fixed at has nothing to set, and the run-time codec writes as many
 copies as its count says. Both cover argument assignments and <tt class="docutils literal">==</tt>
-restriction criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value whose size
-or count a fixed value gives has the size that value gives, the same
-in every copy: an array a fixed count, a string or binary value a
-fixed size. A fixed value that gives no size the value allows -- not
-a whole, non-negative number of its units, or more than its largest
--- is refused, naming both values, with or without
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> (see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>).</p>
+restriction criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value
+whose size or count a fixed value gives has the size that value
+gives, the same in every copy: an array a fixed count, a string or
+binary value a fixed size. A fixed value that gives no size the
+value allows -- not a whole, non-negative number of its units, or
+more than its largest -- is refused, naming both values, with or
+without <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> (see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">included-assignment:checked</span></tt>, which
@@ -7304,7 +7322,7 @@ it whatever its size, so both readings read it alike and none is
 refused.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="64">
+<ol class="arabic" start="64">
 <li><p id="reading-undefined-64"><strong>The</strong> <tt class="docutils literal">initialValue</tt> <strong>of a repeated parameter or argument</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>). By default, tcs-xtce refuses an entry with a
 <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an <tt class="docutils literal">initialValue</tt>,
@@ -7317,6 +7335,19 @@ the <tt class="docutils literal">Count</tt>, the copies follow <tt class="docuti
 its <tt class="docutils literal">current</tt> as many as that value's own <tt class="docutils literal">initialValue</tt> gives,
 even where encoding computes the count from the copies, each the
 repeated <tt class="docutils literal">initialValue</tt> rather than its type's.</p>
+<p>The same holds of a <tt class="docutils literal">ContainerRefEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt>
+whose container's entries hold parameters or arguments with an
+<tt class="docutils literal">initialValue</tt>, their own or their types'. By default the document
+is refused, naming the container and the values each copy holds that
+have one; it used to be read, and its copies started empty, so
+encoding a packet or command whose program set none of a copy's
+values failed with <tt class="docutils literal">BadSize</tt>. Under <tt class="docutils literal"><span class="pre">repeat-initial:each</span></tt> every
+copy starts with those values' <tt class="docutils literal">initialValue</tt>s, and those with
+none start unset, as do those an <tt class="docutils literal">IncludeCondition</tt> makes optional
+and those an assignment fixes; a value the program sets replaces the
+one a copy starts with. A <tt class="docutils literal">Count</tt> of 1 is no repetition: the one
+copy starts with them under either reading. This applies alike in the
+run-time codec and in the generated Rust, C and Python.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="66">
@@ -8043,8 +8074,14 @@ nothing in the packet comes before instance 0; and under
 <tt class="docutils literal"><span class="pre">instance-zero:reject</span></tt>, a packet that holds the value more than
 once before the reference is refused, as instance 0 is.</li>
 </ul>
-<p>Under either, a packet that doesn't hold the value that many times
-before the reference is refused as unsupported.</p>
+<p>Under either, a reference to an <tt class="docutils literal">instance</tt> further back than the
+packet's layout holds the value before it, such as
+-9223372036854775808, is refused as unsupported when the document is
+read, not when a packet is encoded or decoded: the document's entries
+before the reference set the most values of it a packet can hold
+there, so no packet could hold that many (with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, the packet is marked unsupported as it is
+read).</p>
 <p>By default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:reject</span></tt>) tcs-xtce refuses
 a negative <tt class="docutils literal">instance</tt> as unsupported where the two readings pick
 different values: where <tt class="docutils literal"><span class="pre">instance-zero</span></tt> doesn't put instance 0 at
@@ -12072,13 +12109,15 @@ count.</td>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
-<tt class="docutils literal">initialValue</tt> is rejected, as XTCE doesn't say what the copies
-start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>).</td>
+<tt class="docutils literal">initialValue</tt>, or a repeated <tt class="docutils literal">ContainerRefEntry</tt> whose
+container holds one, is rejected, as XTCE doesn't say what the
+copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">each</tt></td>
-<td>Every copy starts with the <tt class="docutils literal">initialValue</tt>; where another value
-gives the count, as many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
+<td>Every copy starts with the <tt class="docutils literal">initialValue</tt>, or a container's copy
+with those of its values; where another value gives the count, as
+many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeated-check</span></tt></td>

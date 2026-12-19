@@ -111,25 +111,37 @@ pub fn encoding_name(encoding: &str) -> &'static str {
     }
 }
 
-/// Writes a float literal valid in Rust, C++ and Python.
+/// Writes a double literal in a language, infinities and NaN included.
 ///
 /// # Arguments
 ///
-/// * `x` - The value, which must be finite.
+/// * `lang` - The language.
+/// * `x`    - The value.
 ///
 /// # Returns
 ///
-/// The literal, with a decimal point or exponent so that it is a float in
-/// every language.
-///
-/// # Panics
-///
-/// If `x` is infinite or NaN, which the parser never gives a generator.
-pub fn flt(x: f64) -> String {
-    if !x.is_finite() {
-        panic!("non-finite constant {}", dump::float(x));
+/// A finite value's literal, with a decimal point or exponent so that it
+/// is a float in every language; or the language's own name for an
+/// infinity or NaN: Rust's `f64::INFINITY`, `f64::NEG_INFINITY` and
+/// `f64::NAN`, C's `INFINITY`, `-INFINITY` and `NAN` (from math.h, which
+/// tcsxtce.h includes), and Python's `float('inf')`, `float('-inf')` and
+/// `float('nan')`.
+pub fn flt(lang: Lang, x: f64) -> String {
+    let name = if x.is_nan() {
+        ("f64::NAN", "NAN", "float('nan')")
+    } else if x == f64::INFINITY {
+        ("f64::INFINITY", "INFINITY", "float('inf')")
+    } else if x == f64::NEG_INFINITY {
+        ("f64::NEG_INFINITY", "-INFINITY", "float('-inf')")
+    } else {
+        return dump::float(x);
+    };
+    match lang {
+        Lang::Rust => name.0,
+        Lang::C => name.1,
+        Lang::Python => name.2,
     }
-    dump::float(x)
+    .into()
 }
 
 /// Writes the time a transformed time's decoding algorithm gives, in
@@ -139,17 +151,18 @@ pub fn flt(x: f64) -> String {
 ///
 /// # Arguments
 ///
-/// * `e` - The transformed time's encoding.
-/// * `x` - The expression for what the algorithm gives, a double.
+/// * `lang` - The language.
+/// * `e`    - The transformed time's encoding.
+/// * `x`    - The expression for what the algorithm gives, a double.
 ///
 /// # Returns
 ///
 /// `x`, or `(x * scale + offset)` when they change it.
-pub fn scaled_time(e: &XformEnc, x: &str) -> String {
+pub fn scaled_time(lang: Lang, e: &XformEnc, x: &str) -> String {
     if (e.scale, e.offset) == (1.0, 0.0) {
         return x.to_string();
     }
-    format!("({x} * {} + {})", flt(e.scale), flt(e.offset))
+    format!("({x} * {} + {})", flt(lang, e.scale), flt(lang, e.offset))
 }
 
 /// Writes what a transformed time's encoding algorithm is given for a
@@ -158,17 +171,18 @@ pub fn scaled_time(e: &XformEnc, x: &str) -> String {
 ///
 /// # Arguments
 ///
-/// * `e` - The transformed time's encoding.
-/// * `x` - The expression for the time in seconds, a double.
+/// * `lang` - The language.
+/// * `e`    - The transformed time's encoding.
+/// * `x`    - The expression for the time in seconds, a double.
 ///
 /// # Returns
 ///
 /// `x`, or `((x - offset) / scale)` when they change it.
-pub fn unscaled_time(e: &XformEnc, x: &str) -> String {
+pub fn unscaled_time(lang: Lang, e: &XformEnc, x: &str) -> String {
     if (e.scale, e.offset) == (1.0, 0.0) {
         return x.to_string();
     }
-    format!("(({x} - {}) / {})", flt(e.offset), flt(e.scale))
+    format!("(({x} - {}) / {})", flt(lang, e.offset), flt(lang, e.scale))
 }
 
 /// Names the runtimes' integer encoding of a type's integer encoding.
@@ -637,15 +651,16 @@ pub fn past_type(vt: &VType, x: &str) -> Option<String> {
 ///
 /// # Arguments
 ///
-/// * `vt` - The integer's type.
+/// * `lang` - The language.
+/// * `vt`   - The integer's type.
 ///
 /// # Returns
 ///
 /// Its least value and the bound above its greatest, as double literals;
 /// infinity for a bound a double can't hold.
-pub fn eng_bounds(vt: &VType) -> (String, String) {
+pub fn eng_bounds(lang: Lang, vt: &VType) -> (String, String) {
     let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
-    let f = |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+    let f = |b: &BigInt| flt(lang, b.to_f64().unwrap_or(f64::INFINITY));
     (f(&lo), f(&lim))
 }
 
@@ -1193,16 +1208,17 @@ pub fn str_cap(vt: &VType) -> i64 {
 ///
 /// # Arguments
 ///
-/// * `d` - The DynSize.
+/// * `lang` - The language.
+/// * `d`    - The DynSize.
 ///
 /// # Returns
 ///
 /// Its slope, intercept, unit and factor, separated by commas.
-pub fn size_args(d: &DynSize) -> String {
+pub fn size_args(lang: Lang, d: &DynSize) -> String {
     format!(
         "{}, {}, {}, {}",
-        flt(d.slope),
-        flt(d.intercept),
+        flt(lang, d.slope),
+        flt(lang, d.intercept),
         d.unit,
         d.factor
     )
@@ -1216,6 +1232,7 @@ pub fn size_args(d: &DynSize) -> String {
 ///
 /// # Arguments
 ///
+/// * `lang`  - The language.
 /// * `d`     - The DynSize.
 /// * `x`     - The expression for the value it uses, as a double.
 /// * `minus` - Gives the expression, as a double, for the value the
@@ -1225,6 +1242,7 @@ pub fn size_args(d: &DynSize) -> String {
 ///
 /// The expression, and the slope and intercept still to apply.
 pub fn size_span(
+    lang: Lang,
     d: &DynSize,
     x: String,
     minus: impl FnOnce(&DynSize) -> String,
@@ -1233,11 +1251,11 @@ pub fn size_span(
         Some(m) => (
             format!(
                 "({} * {x} + {} - ({} * {} + {}))",
-                flt(d.slope),
-                flt(d.intercept),
-                flt(m.slope),
+                flt(lang, d.slope),
+                flt(lang, d.intercept),
+                flt(lang, m.slope),
                 minus(m),
-                flt(m.intercept)
+                flt(lang, m.intercept)
             ),
             1.0,
             0.0,
@@ -2500,16 +2518,30 @@ mod tests {
 
     #[test]
     fn floats_are_literals_in_every_language() {
-        assert_eq!(flt(1.0), "1.0");
-        assert_eq!(flt(0.5), "0.5");
-        assert_eq!(flt(1e16), "1e+16");
-        assert_eq!(flt(-2.0), "-2.0");
+        for lang in [Lang::Rust, Lang::C, Lang::Python] {
+            assert_eq!(flt(lang, 1.0), "1.0");
+            assert_eq!(flt(lang, 0.5), "0.5");
+            assert_eq!(flt(lang, 1e16), "1e+16");
+            assert_eq!(flt(lang, -2.0), "-2.0");
+        }
     }
 
     #[test]
-    #[should_panic(expected = "non-finite constant inf")]
-    fn infinite_floats_are_refused() {
-        flt(f64::INFINITY);
+    fn non_finite_floats_are_named_in_each_language() {
+        // A constant read as infinity (double-overflow:infinity) was a
+        // panic, "non-finite constant inf", rather than code.
+        let named = |x: f64| {
+            [Lang::Rust, Lang::C, Lang::Python].map(|lang| flt(lang, x))
+        };
+        assert_eq!(
+            named(f64::INFINITY),
+            ["f64::INFINITY", "INFINITY", "float('inf')"]
+        );
+        assert_eq!(
+            named(f64::NEG_INFINITY),
+            ["f64::NEG_INFINITY", "-INFINITY", "float('-inf')"]
+        );
+        assert_eq!(named(f64::NAN), ["f64::NAN", "NAN", "float('nan')"]);
     }
 
     #[test]

@@ -700,22 +700,6 @@ fn num_c(n: &Num, signed: bool) -> String {
     lit_c(&num_lit(n), signed)
 }
 
-/// Writes a double literal, infinities included.
-///
-/// # Arguments
-///
-/// * `x` - The value.
-///
-/// # Returns
-///
-/// The literal, or `HUGE_VAL` or `-HUGE_VAL`.
-fn cflt(x: f64) -> String {
-    if x.is_infinite() {
-        return if x > 0.0 { "HUGE_VAL" } else { "-HUGE_VAL" }.into();
-    }
-    flt(x)
-}
-
 /// Builds the expression for a member or element inside a value.
 ///
 /// # Arguments
@@ -1054,7 +1038,7 @@ impl<'m> Cx<'m> {
         }
         match k {
             "int" => lit_c(v, vt.signed()),
-            "float" => flt(lit_f64(v)),
+            "float" => flt(Lang::C, lit_f64(v)),
             "enum" => lit_c(v, true),
             "bool" => tf(lit_truth(v)).into(),
             _ => cstr(lit_bytes(v)),
@@ -1697,7 +1681,7 @@ impl<'m> Cx<'m> {
             _ => {
                 let bound = |v: &Option<Num>| match v {
                     None => "false, 0.0".to_string(),
-                    Some(v) => format!("true, {}", cflt(v.as_f64())),
+                    Some(v) => format!("true, {}", flt(Lang::C, v.as_f64())),
                 };
                 (
                     format!(
@@ -2232,7 +2216,7 @@ impl<'m> CEmitter<'m> {
                     let terms: Vec<String> = poly
                         .terms
                         .iter()
-                        .map(|(c, e)| format!("{{{}, {e}}}", flt(*c)))
+                        .map(|(c, e)| format!("{{{}, {e}}}", flt(Lang::C, *c)))
                         .collect();
                     self.tables[k].count = poly.terms.len();
                     self.line(
@@ -2250,7 +2234,13 @@ impl<'m> CEmitter<'m> {
                     let pts: Vec<String> = s
                         .points
                         .iter()
-                        .map(|(a, b)| format!("{{{}, {}}}", flt(*a), flt(*b)))
+                        .map(|(a, b)| {
+                            format!(
+                                "{{{}, {}}}",
+                                flt(Lang::C, *a),
+                                flt(Lang::C, *b)
+                            )
+                        })
                         .collect();
                     self.tables[k].count = s.points.len();
                     self.line(
@@ -2393,11 +2383,13 @@ impl<'m> CEmitter<'m> {
             return;
         }
         self.line("{", depth);
-        self.line(&format!("double raw = {x};"), depth + 1);
-        self.raw_refuse(vt, "raw", "r->err", f, depth + 1);
+        // A name of its own: `x` may read a local named `raw`, which a
+        // `double raw` here would hide, leaving it read uninitialized.
+        self.line(&format!("double cal_raw = {x};"), depth + 1);
+        self.raw_refuse(vt, "cal_raw", "r->err", f, depth + 1);
         self.apply_cal(
             vt.calibrator.as_ref(),
-            "raw",
+            "cal_raw",
             dst,
             f,
             depth + 1,
@@ -2653,7 +2645,7 @@ impl<'m> CEmitter<'m> {
                 // points takes the nearer end point's value; a NaN stays
                 // one, as in the other languages.
                 let clamped = s.clamp_range().map(|(lo, hi)| {
-                    let (lo, hi) = (flt(lo), flt(hi));
+                    let (lo, hi) = (flt(Lang::C, lo), flt(Lang::C, hi));
                     format!(
                         "(({x}) < {lo} ? {lo} : ({x}) > {hi} ? {hi} : ({x}))"
                     )
@@ -2746,8 +2738,8 @@ impl<'m> CEmitter<'m> {
             Calibrator::Poly(p) => self.line(
                 &format!(
                     "{dst} = xtce_pk_polynomial_inverse({y}, {}, {});",
-                    flt(p.intercept()),
-                    flt(p.slope())
+                    flt(Lang::C, p.intercept()),
+                    flt(Lang::C, p.slope())
                 ),
                 depth,
             ),
@@ -2833,12 +2825,12 @@ impl<'m> CEmitter<'m> {
         if let Some(m) = &d.minus {
             self.size_guards(m, err, r, depth);
         }
-        let (x, slope, intercept) = size_span(d, value(d), value);
+        let (x, slope, intercept) = size_span(Lang::C, d, value(d), value);
         self.line(&format!("size_t {out};"), depth);
         let args = format!(
             "{x}, {}, {}, {}, {}, {f}, {err}, &{out}",
-            flt(slope),
-            flt(intercept),
+            flt(Lang::C, slope),
+            flt(Lang::C, intercept),
             d.unit,
             d.max
         );
@@ -3126,7 +3118,7 @@ impl<'m> CEmitter<'m> {
         r: CRef<'_>,
     ) {
         let cx = self.cx;
-        let (lo, lim) = eng_bounds(vt);
+        let (lo, lim) = eng_bounds(Lang::C, vt);
         self.line("double y, v;", depth);
         self.calibrate(vt, x, "y", f, depth, r);
         self.line(
@@ -3204,7 +3196,7 @@ impl<'m> CEmitter<'m> {
                 self.line(&text, d);
                 self.close_bound(d, depth);
                 if e.time && (e.scale, e.offset) != (1.0, 0.0) {
-                    let t = scaled_time(e, dst);
+                    let t = scaled_time(Lang::C, e, dst);
                     self.line(&format!("{dst} = {t};"), depth);
                 }
                 self.keep_wire_end(kept, "r", "data", depth);
@@ -3541,7 +3533,7 @@ impl<'m> CEmitter<'m> {
             &format!(
                 "XTCE_PK_TRY(xtce_pk_size_source({len}, {}, {f}, w->err, \
                  &{z}));",
-                size_args(&fl.size)
+                size_args(Lang::C, &fl.size)
             ),
             depth + 1,
         );
@@ -4356,7 +4348,7 @@ impl<'m> CEmitter<'m> {
                 );
                 let (ctx, d) = self.open_bound(bound, "w", &h, depth, true);
                 if e.time {
-                    let x = unscaled_time(e, x);
+                    let x = unscaled_time(Lang::C, e, x);
                     self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_write_time_to{ctx}, {x}, \
@@ -6764,8 +6756,10 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             }
-            let args =
-                format!("{sized}.len, {}, {cname}, w->err, &{s}", size_args(d));
+            let args = format!(
+                "{sized}.len, {}, {cname}, w->err, &{s}",
+                size_args(Lang::C, d)
+            );
             self.line(&format!("XTCE_PK_TRY(xtce_pk_size_source({args}));"), 1);
             let (lo, hi) = field_range(l.vt());
             let mut checks = Vec::new();
@@ -6948,8 +6942,8 @@ impl<'m> CEmitter<'m> {
             OutForm::Int { lo, hi, rounding } => self.line(
                 &format!(
                     "xtce_pk_output_int(&out[{i}], {}, {}, {});",
-                    flt(*lo),
-                    flt(*hi),
+                    flt(Lang::C, *lo),
+                    flt(Lang::C, *hi),
                     mode(rounding)
                 ),
                 depth,
@@ -8799,7 +8793,9 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
-        self.line("size_t used;", 1);
+        // Set, though decode_prefix sets it on success, since GCC can't
+        // always see that (-Wmaybe-uninitialized).
+        self.line("size_t used = 0;", 1);
         self.line(
             &format!("return {t}_decode_prefix(out, data, len, &used, err);"),
             1,
@@ -8875,7 +8871,9 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
-        self.line("size_t used;", 1);
+        // Set, though decode_prefix sets it on success, since GCC can't
+        // always see that (-Wmaybe-uninitialized).
+        self.line("size_t used = 0;", 1);
         self.line(
             &format!(
                 "XTCE_PK_TRY({t}_decode_prefix(out, b->buf + b->pos, \
