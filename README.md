@@ -602,6 +602,15 @@ level, rather than lending it. 0.8.2's `level_` and `watch_` functions
 take a binary value as `&[u8]`, as they take a string as `&str`. The C and
 Python it generates were not affected.
 
+**0.8.2: a constant written INF is named in generated code.** In 0.8.1
+and earlier, `tcs-xtce` stopped with a panic, "non-finite constant inf",
+generating code for a document with an infinite constant, such as a
+calibrator's coefficient or a comparison's value written `INF` or `-INF`,
+which an XML Schema double allows. 0.8.2 writes the language's own name
+for it: `f64::INFINITY` and `f64::NEG_INFINITY` in Rust, `INFINITY` and
+`-INFINITY` from math.h in C and C++, and `float('inf')` and
+`float('-inf')` in Python; a NaN is named likewise.
+
 ## Incompatible changes
 
 **0.8.1: the elementary functions are libm's unless asked otherwise.**

@@ -229,7 +229,7 @@ pub trait Exprs {
         place: PlaceOf<'_, Self::Acc>,
     ) -> String {
         match e {
-            Expr::Const(c) => format!("({})", flt(*c)),
+            Expr::Const(c) => format!("({})", flt(self.lang(), *c)),
             Expr::Raw => x.into(),
             Expr::Value(r) => {
                 let r = r.get(self.recs());
@@ -497,7 +497,9 @@ pub trait ValueExprs: Exprs<Acc = String> {
         let p: Vec<String> = s
             .points
             .iter()
-            .map(|(a, b)| format!("({}, {})", flt(*a), flt(*b)))
+            .map(|(a, b)| {
+                format!("({}, {})", flt(self.lang(), *a), flt(self.lang(), *b))
+            })
             .collect();
         self.list(&p)
     }
@@ -530,7 +532,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 let terms: Vec<String> = p
                     .terms
                     .iter()
-                    .map(|(c, e)| format!("({}, {e})", flt(*c)))
+                    .map(|(c, e)| format!("({}, {e})", flt(self.lang(), *c)))
                     .collect();
                 let f = if poly_rounds_correctly(self.mission(), &p.terms) {
                     "correctly_rounded_polynomial"
@@ -601,7 +603,11 @@ pub trait ValueExprs: Exprs<Acc = String> {
         match cal {
             Calibrator::Poly(p) => self.call(
                 "polynomial_inverse",
-                &[y, &flt(p.intercept()), &flt(p.slope())],
+                &[
+                    y,
+                    &flt(self.lang(), p.intercept()),
+                    &flt(self.lang(), p.slope()),
+                ],
             ),
             Calibrator::Spline(s) => {
                 let points = self.points(s);
@@ -700,8 +706,8 @@ pub trait ValueExprs: Exprs<Acc = String> {
             "dynamic_size",
             &[
                 &v,
-                &flt(d.slope),
-                &flt(d.intercept),
+                &flt(self.lang(), d.slope),
+                &flt(self.lang(), d.intercept),
                 &d.unit.to_string(),
                 &d.max.to_string(),
                 f,

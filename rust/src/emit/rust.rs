@@ -141,7 +141,7 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
     format!("&[{}]", hex_items(&b))
 }
 
-/// Writes an f64 literal, infinities included.
+/// Writes an f64 literal, infinities and NaN included.
 ///
 /// # Arguments
 ///
@@ -149,17 +149,14 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
 ///
 /// # Returns
 ///
-/// The literal.
+/// The literal, typed `_f64`, or the f64 constant naming an infinity or
+/// NaN.
 fn rflt(x: f64) -> String {
-    if x.is_infinite() {
-        return if x > 0.0 {
-            "f64::INFINITY"
-        } else {
-            "f64::NEG_INFINITY"
-        }
-        .into();
+    if x.is_finite() {
+        flt(Lang::Rust, x) + "_f64"
+    } else {
+        flt(Lang::Rust, x)
     }
-    flt(x) + "_f64"
 }
 
 /// Names the Rust type of a kind of hook.
@@ -286,7 +283,7 @@ fn literal(vt: &VType, v: &Lit) -> String {
             Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
             _ => lit_int(v).to_string(),
         },
-        "float" => flt(lit_f64(v)) + "_f64",
+        "float" => rflt(lit_f64(v)),
         "enum" => {
             let i = lit_int(v);
             let x = if vt.wide() {
@@ -1408,7 +1405,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(vt);
+                let (lo, lim) = eng_bounds(Lang::Rust, vt);
                 format!(
                     "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
                     self.round_mode(vt),
@@ -3512,8 +3509,10 @@ impl<'m> RustEmitter<'m> {
             if d.positive {
                 sized = format!("pk::positive({sized}, {cname})?");
             }
-            let x =
-                format!("pk::size_source({sized}, {}, {cname})?", size_args(d));
+            let x = format!(
+                "pk::size_source({sized}, {}, {cname})?",
+                size_args(Lang::Rust, d)
+            );
             self.line(
                 &format!(
                     "let d{} = {}::try_from({x})",
