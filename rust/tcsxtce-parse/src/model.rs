@@ -4194,15 +4194,65 @@ pub enum AlgorithmInput {
     },
 }
 
+/// A length of time an XTCE document gives as an `xs:duration`, such as
+/// a CheckWindow's times, a transmission constraint's timeOut or an
+/// alarm suspension's suspenseTime: its parts, as written, read exactly.
+///
+/// Its years, months and days are kept apart, as XTCE leaves how long
+/// each is to the system (incomplete 4); [`Duration::fixed_nanoseconds`]
+/// gives its length only where it has none of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Duration {
+    /// The duration as written.
+    pub text: String,
+    /// Whether it is negative: written with a leading `-`.
+    pub negative: bool,
+    /// Its years, 0 when not given.
+    pub years: u64,
+    /// Its months, 0 when not given.
+    pub months: u64,
+    /// Its days, 0 when not given.
+    pub days: u64,
+    /// Its hours, 0 when not given.
+    pub hours: u64,
+    /// Its minutes, 0 when not given.
+    pub minutes: u64,
+    /// Its whole seconds, 0 when not given.
+    pub seconds: u64,
+    /// The fraction of its seconds, in nanoseconds, below 1,000,000,000.
+    pub nanoseconds: u32,
+}
+
+impl Duration {
+    /// Gives the duration's length in nanoseconds, where it is fixed: it
+    /// has no years, months or days, whose length XTCE leaves open.
+    ///
+    /// # Returns
+    ///
+    /// Its length, negative for a negative duration, or `None` where it
+    /// has years, months or days. Its hours, minutes and seconds come to
+    /// less than 2^63 seconds, which reading it checks.
+    pub fn fixed_nanoseconds(&self) -> Option<i128> {
+        if self.years != 0 || self.months != 0 || self.days != 0 {
+            return None;
+        }
+        let secs = i128::from(self.hours) * 3600
+            + i128::from(self.minutes) * 60
+            + i128::from(self.seconds);
+        let ns = secs * 1_000_000_000 + i128::from(self.nanoseconds);
+        Some(if self.negative { -ns } else { ns })
+    }
+}
+
 /// When a verifier checks its condition.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Window {
-    /// A CheckWindow: durations as written (xs:duration), checked.
+    /// A CheckWindow: its times, read from their `xs:duration`s.
     Times {
         /// When checking starts, if given.
-        start: Option<String>,
+        start: Option<Duration>,
         /// When checking stops.
-        stop: String,
+        stop: Duration,
         /// What the times count from: `commandRelease` or
         /// `timeLastVerifierPassed`.
         relative_to: String,
@@ -4291,8 +4341,8 @@ pub struct Constraint {
     /// Its ArgumentRestrictionList: (argument, value) pairs, the values
     /// as written; empty when it applies whatever the arguments.
     pub arguments: Vec<(String, String)>,
-    /// Its timeOut, an `xs:duration` as written, if given.
-    pub time_out: Option<String>,
+    /// Its timeOut, read from its `xs:duration`, if given.
+    pub time_out: Option<Duration>,
     /// Whether it may be suspended.
     pub suspendable: bool,
 }
@@ -4360,8 +4410,8 @@ pub struct AlarmSuspension {
     pub by: String,
     /// The parameter.
     pub parameter: ParamRef,
-    /// Its suspenseTime, an `xs:duration` as written.
-    pub time: String,
+    /// Its suspenseTime, read from its `xs:duration`.
+    pub time: Duration,
     /// Its verifierToTriggerOn, as the schema names it (`release` when
     /// not given).
     pub trigger_on: String,

@@ -3222,6 +3222,53 @@ static int same_node(xtce_dyn_node a, xtce_dyn_node b)
 	return a.mission == b.mission && a.index == b.index;
 }
 
+/** Checks the durations commanding.xtce gives: a CheckWindow's times, a
+ * transmission constraint's timeOut and an alarm suspension's
+ * suspenseTime, each read into its parts and length.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_durations(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_duration d;
+
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_START,
+					    &d),
+		 m, "the accepted verifier's start")
+	      && !d.negative && d.seconds == 1 && d.nanoseconds == 0
+	      && d.fixed && d.fixed_seconds == 1 && d.fixed_nanoseconds == 0,
+	      "a window starting at 1 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the accepted verifier's stop")
+	      && d.fixed && d.fixed_seconds == 5,
+	      "a window stopping at 5 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the execution verifier's stop")
+	      && d.minutes == 1 && d.seconds == 0 && d.fixed
+	      && d.fixed_seconds == 60,
+	      "a window stopping at a minute");
+	check(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_START, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a start not given");
+	check(xtce_dyn_verifier_duration(m, cmd, 3, XTCE_DYN_CHECK_STOP, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a window of algorithms");
+	check(xtce_dyn_verifier_duration(m, cmd, 0, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "an end that isn't known");
+	check(ok(xtce_dyn_constraint_time_out(m, cmd, 0, &d), m,
+		 "the constraint's timeOut")
+	      && d.fixed && d.fixed_seconds == 3,
+	      "a timeOut of 3 s");
+	check(xtce_dyn_constraint_time_out(m, cmd, 1, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "a constraint with no timeOut");
+	check(ok(xtce_dyn_alarm_suspension_time(m, cmd, 0, &d), m,
+		 "the suspension's time")
+	      && d.fixed && d.fixed_seconds == 10,
+	      "alarms suspended for 10 s");
+	check(xtce_dyn_alarm_suspension_time(m, cmd, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_SUSPENSION, "past the last suspension");
+}
+
 /** Checks commanding.xtce's BlockMetaCommand Sat/Sub/Seq, which sends
  * Cmd, Ping by the name Sat/Sub's MetaCommandRef gives it, and Cmd again;
  * and that Ping is found by that name.
@@ -3328,6 +3375,7 @@ static void run_commanding(const char *dir)
 		check_interlock(m, cmd);
 		check_parameters_to_set(m, cmd);
 		check_suspensions(m, cmd);
+		check_durations(m, cmd);
 		check_blocks(m, cmd);
 	}
 	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,

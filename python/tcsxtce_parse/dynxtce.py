@@ -121,15 +121,16 @@ codec's field names:
   default), ``reason``, ``level`` (``"normal"`` and so on) and
   ``at_risk``;
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
-  list of ``(argument, value)``), ``time_out`` (``None`` when not given)
-  and ``suspendable``;
+  list of ``(argument, value)``), ``time_out`` (``None`` when not given),
+  ``suspendable`` and ``time_out_duration`` (a duration, ``None`` when
+  not given);
 - an Interlock: ``by``, ``scope``, ``wait_for`` (``"complete"`` and so
   on, as the schema's VerifierEnumerationType names them), ``percent``
   (``None`` when not given) and ``suspendable``;
 - a parameter to set: ``by``, ``parameter``, ``value`` and ``set_on`` (a
   stage, as ``wait_for`` is);
-- an alarm suspension: ``by``, ``parameter``, ``time`` and
-  ``trigger_on`` (a stage, as ``wait_for`` is);
+- an alarm suspension: ``by``, ``parameter``, ``time``, ``trigger_on``
+  (a stage, as ``wait_for`` is) and ``time_duration`` (a duration);
 - a parameter read: ``parameter``, ``path``, ``instance`` and
   ``calibrated``;
 - a condition, by its ``kind``: ``compare``, with ``left``, ``op`` and
@@ -139,9 +140,17 @@ codec's field names:
   ``name`` and ``inputs``; and ``change``, with ``parameter`` and
   ``delta``;
 - a window, by its ``kind``: ``times``, with ``start`` (``None`` when not
-  given), ``stop`` and ``relative_to``; or ``algorithms``, with ``start``
-  and ``stop``, the algorithms' names, and ``start_inputs`` and
-  ``stop_inputs``;
+  given), ``stop`` and ``relative_to``, and ``start_duration`` (``None``
+  when not given) and ``stop_duration``, the times read; or
+  ``algorithms``, with ``start`` and ``stop``, the algorithms' names, and
+  ``start_inputs`` and ``stop_inputs``;
+- a duration, an ``xs:duration`` read into its parts, each an ``int``:
+  ``negative`` (a ``bool``), ``years``, ``months``, ``days``, ``hours``,
+  ``minutes``, ``seconds`` and ``nanoseconds`` (its seconds' fraction),
+  and ``fixed_nanoseconds``, its length, negative for a negative
+  duration, or ``None`` where it has years, months or days, whose length
+  XTCE leaves open (incomplete 4); the text as written is the key
+  without ``_duration``;
 - an algorithm's input, one of a list in its InputSet's order, by its
   ``kind``, each with a ``name`` (its inputName, else the parameter's
   name, or a Constant's constantName): ``parameter``, with
