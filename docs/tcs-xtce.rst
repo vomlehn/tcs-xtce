@@ -1801,7 +1801,7 @@ formats the message.
        default, an operation of a MathOperation that XTCE leaves
        undefined, such as ``/`` by 0, gives a field's value; the error
        says which operation and which operand (`undefined 47`_;
-       ``XTCE_PK_UNDEFINED``, 22, in C). A ``MathAlgorithm``'s output
+       ``XTCE_PK_UNDEFINED``, 25, in C). A ``MathAlgorithm``'s output
        fails the same way, written ``error(Undefined)``
 
 

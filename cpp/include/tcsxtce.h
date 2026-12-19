@@ -504,7 +504,7 @@ enum {
 	/* An operation of a MathOperation that XTCE leaves undefined, such
 	 * as / by 0, gives the value (--resolve-open
 	 * undefined-arithmetic:runtime-error). */
-	XTCE_PK_UNDEFINED = 22,
+	XTCE_PK_UNDEFINED = 25,
 };
 
 /* An error: what went wrong, and where. */

@@ -70,7 +70,7 @@ pub const XTCE_PK_EXCLUDED: c_int = 21;
 /// An operation of a MathOperation that XTCE leaves undefined, such as `/`
 /// by 0, gives the value (`--resolve-open
 /// undefined-arithmetic:runtime-error`).
-pub const XTCE_PK_UNDEFINED: c_int = 22;
+pub const XTCE_PK_UNDEFINED: c_int = 25;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
