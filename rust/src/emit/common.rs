@@ -3559,3 +3559,108 @@ pub fn check_fields<'t>(
     }
     out
 }
+
+/// The value of one attribute of a NumberFormat, as the generated code
+/// writes it in each language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FormatValue<'a> {
+    /// A value of one of the runtime's enumerations.
+    Named {
+        /// The Rust enumeration, in `tcsxtce::packet`.
+        rust: &'static str,
+        /// What the C constant's name starts with, in `tcsxtce.h`.
+        c: &'static str,
+        /// The Rust variant.
+        variant: String,
+        /// The name XTCE or `--resolve-open` gives it, which Python takes.
+        name: &'static str,
+    },
+    /// A count of digits.
+    Count(u64),
+    /// A most number of digits, `None` for no upper bound.
+    Most(Option<u64>),
+    /// A prefix or suffix.
+    Text(&'a str),
+    /// A flag.
+    Flag(bool),
+    /// A size in bits.
+    Bits(u32),
+}
+
+/// Lists a type's NumberFormat as the generated code writes it: each
+/// field of the runtime's `NumberFormat`, in its order, with its value.
+///
+/// # Arguments
+///
+/// * `f` - The format.
+///
+/// # Returns
+///
+/// Each field's name and value.
+pub fn format_fields(
+    f: &tcsxtce_parse::model::NumberFormat,
+) -> [(&'static str, FormatValue<'_>); 14] {
+    use FormatValue as V;
+    /// Gives a value of one of the runtime's enumerations.
+    macro_rules! named {
+        ($rust:literal, $c:literal, $v:expr) => {
+            V::Named {
+                rust: $rust,
+                c: $c,
+                variant: format!("{:?}", $v),
+                name: $v.name(),
+            }
+        };
+    }
+    [
+        (
+            "number_base",
+            named!("Radix", "XTCE_PK_RADIX_", f.number_base),
+        ),
+        (
+            "minimum_fraction_digits",
+            V::Count(f.minimum_fraction_digits),
+        ),
+        (
+            "maximum_fraction_digits",
+            V::Most(f.maximum_fraction_digits),
+        ),
+        ("minimum_integer_digits", V::Count(f.minimum_integer_digits)),
+        ("maximum_integer_digits", V::Most(f.maximum_integer_digits)),
+        ("negative_suffix", V::Text(&f.negative_suffix)),
+        ("positive_suffix", V::Text(&f.positive_suffix)),
+        ("negative_prefix", V::Text(&f.negative_prefix)),
+        ("positive_prefix", V::Text(&f.positive_prefix)),
+        (
+            "show_thousands_grouping",
+            V::Flag(f.show_thousands_grouping),
+        ),
+        (
+            "notation",
+            named!("Notation", "XTCE_PK_NOTATION_", f.notation),
+        ),
+        (
+            "rounding",
+            named!("FractionRounding", "XTCE_PK_FORMAT_", f.rounding),
+        ),
+        (
+            "negative",
+            named!("NegativeBase", "XTCE_PK_FORMAT_", f.negative),
+        ),
+        ("size_in_bits", V::Bits(f.size_in_bits)),
+    ]
+}
+
+/// Gives the C constant of a value of one of the runtime's enumerations.
+///
+/// # Arguments
+///
+/// * `c`    - What the constant's name starts with.
+/// * `name` - The name XTCE or `--resolve-open` gives the value.
+///
+/// # Returns
+///
+/// The constant's name, such as `XTCE_PK_FORMAT_HALF_EVEN`.
+pub fn format_c_name(c: &str, name: &str) -> String {
+    format!("{c}{}", name.replace('-', "_").to_ascii_uppercase())
+}
