@@ -22,7 +22,9 @@ use crate::{dump, model, value_record};
 pub struct Failed {
     /// `Unsupported` or `Cycle`.
     pub error: String,
-    /// What it says.
+    /// What it says, with each setting it names marked, as an
+    /// [`Issue`](crate::model::Issue)'s message holds it:
+    /// [`crate::setting::render`] names them in a front end's terms.
     pub message: String,
 }
 value_record!(Failed, "Failed", [error, message]);
@@ -78,7 +80,7 @@ pub fn dump_types(compiler: &mut Compiler<'_>) -> String {
                 Ok(t) => Resolved::Type(t),
                 Err(e) => Resolved::Failed(Failed {
                     error: e.class().into(),
-                    message: e.message().into(),
+                    message: e.marked(),
                 }),
             };
             out.0.push((qname(&key), r));
@@ -158,7 +160,7 @@ pub fn dump_containers(compiler: &mut Compiler<'_>) -> String {
             Ok(n) => Built::Node(n),
             Err(e) => Built::Failed(Failed {
                 error: e.class().into(),
-                message: e.message().into(),
+                message: e.marked(),
             }),
         };
         container.0.push((qname(&key), b));
@@ -200,7 +202,7 @@ fn built(r: model::Result<dump::Shared<model::Node>>) -> Built {
         Ok(n) => Built::Node(n),
         Err(e) => Built::Failed(Failed {
             error: e.class().into(),
-            message: e.message().into(),
+            message: e.marked(),
         }),
     }
 }
@@ -279,7 +281,7 @@ pub fn dump_mission(compiler: &mut Compiler<'_>, skip: bool) -> String {
         Ok(m) => Compiled::Mission(Box::new(m)),
         Err(e) => Compiled::Failed(Failed {
             error: e.class().into(),
-            message: e.message().into(),
+            message: e.marked(),
         }),
     };
     let recs = match &c {

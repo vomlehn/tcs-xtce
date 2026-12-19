@@ -35,6 +35,93 @@ pub const LOCK: i32 = 2;
 /// It has missed a pattern and is checking the frames after it.
 pub const CHECK: i32 = 3;
 
+/// The state of a FixedFrameStream's synchronizer, as XTCE's
+/// `SyncStrategyType` names them.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SyncState {
+    /// It looks for the sync pattern at every bit: [`SEARCH`].
+    Search,
+    /// It has found a pattern and is checking the frames after it:
+    /// [`VERIFY`].
+    Verify,
+    /// It gives each frame whose pattern it finds: [`LOCK`].
+    Lock,
+    /// It has missed a pattern and is checking the frames after it:
+    /// [`CHECK`].
+    Check,
+}
+
+impl SyncState {
+    /// Gives the state a C code stands for.
+    ///
+    /// # Arguments
+    ///
+    /// * `code` - [`SEARCH`], [`VERIFY`], [`LOCK`] or [`CHECK`].
+    ///
+    /// # Returns
+    ///
+    /// The state, or `None` for a code that is none of them.
+    pub fn of(code: i32) -> Option<Self> {
+        match code {
+            SEARCH => Some(SyncState::Search),
+            VERIFY => Some(SyncState::Verify),
+            LOCK => Some(SyncState::Lock),
+            CHECK => Some(SyncState::Check),
+            _ => None,
+        }
+    }
+
+    /// Gives the C code of the state, which is also its index in
+    /// [`SyncStatus::entered`].
+    ///
+    /// # Returns
+    ///
+    /// [`SEARCH`], [`VERIFY`], [`LOCK`] or [`CHECK`].
+    pub fn code(self) -> i32 {
+        match self {
+            SyncState::Search => SEARCH,
+            SyncState::Verify => VERIFY,
+            SyncState::Lock => LOCK,
+            SyncState::Check => CHECK,
+        }
+    }
+
+    /// Gives the state's name, as XTCE's `SyncStrategyType` gives it.
+    ///
+    /// # Returns
+    ///
+    /// `Search`, `Verify`, `Lock` or `Check`.
+    pub fn name(self) -> &'static str {
+        match self {
+            SyncState::Search => "Search",
+            SyncState::Verify => "Verify",
+            SyncState::Lock => "Lock",
+            SyncState::Check => "Check",
+        }
+    }
+}
+
+/// Where a FixedFrameStream's synchronizer stands between the bytes
+/// pushed to it: its state, how far Verify or Check has got, whether
+/// AutoInvert has inverted the stream, and how many times it has entered
+/// each state, so that a caller that looks only now and then can tell
+/// which changes it didn't see.  It is a plain value, made without
+/// allocating.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SyncStatus {
+    /// The state it is in.
+    pub state: SyncState,
+    /// In Verify or Check, the good patterns in a row found so far, the
+    /// one that started Verify counting; 0 in Search and Lock.
+    pub good: u32,
+    /// Whether AutoInvert has inverted the stream.
+    pub inverted: bool,
+    /// How many times it has entered each state since it was made,
+    /// indexed by [`SyncState::code`]; starting in Search isn't counted.
+    pub entered: [u64; 4],
+}
+
 /// Gives the C code of a line code.
 ///
 /// # Arguments
@@ -213,6 +300,9 @@ pub struct FrameState {
     pub searched: u64,
     /// 1 if AutoInvert has inverted the stream, else 0.
     pub flip: u8,
+    /// How many times it has entered each state, indexed by the state's
+    /// code; starting in Search isn't counted.
+    pub entered: [u64; 4],
 }
 
 impl FrameState {
@@ -239,6 +329,44 @@ impl FrameState {
             good: 0,
             searched: 0,
             flip: 0,
+            entered: [0; 4],
+        }
+    }
+
+    /// Moves to a state, counting the move when the state changes.
+    ///
+    /// # Arguments
+    ///
+    /// * `to` - [`SEARCH`], [`VERIFY`], [`LOCK`] or [`CHECK`].
+    pub fn enter(&mut self, to: i32) {
+        if to != self.state {
+            if let Some(n) = usize::try_from(to)
+                .ok()
+                .and_then(|i| self.entered.get_mut(i))
+            {
+                *n = n.saturating_add(1);
+            }
+            self.state = to;
+        }
+    }
+
+    /// Gives where the synchronizer stands.
+    ///
+    /// # Returns
+    ///
+    /// Its status; a state code that is none of the four, which only a
+    /// caller's writing it can leave, reads as Search.
+    pub fn status(&self) -> SyncStatus {
+        let state = SyncState::of(self.state).unwrap_or(SyncState::Search);
+        let good = match state {
+            SyncState::Verify | SyncState::Check => self.good,
+            _ => 0,
+        };
+        SyncStatus {
+            state,
+            good,
+            inverted: self.flip != 0,
+            entered: self.entered,
         }
     }
 }
@@ -409,7 +537,7 @@ impl Frames<'_, '_> {
                     s.cur_good = true;
                     s.good = 1;
                     s.searched = 0;
-                    s.state = if sp.verify <= 1 { LOCK } else { VERIFY };
+                    s.enter(if sp.verify <= 1 { LOCK } else { VERIFY });
                 } else {
                     let s = &mut *self.st;
                     s.pos += 1;
@@ -448,7 +576,7 @@ impl Frames<'_, '_> {
                     };
                     s.good += 1;
                     if s.good >= need {
-                        s.state = LOCK;
+                        s.enter(LOCK);
                     }
                 }
                 if self.st.state == LOCK && self.st.cur_good {
@@ -463,14 +591,14 @@ impl Frames<'_, '_> {
                     self.emit(cur, f);
                 }
                 let s = &mut *self.st;
-                s.state = CHECK;
+                s.enter(CHECK);
                 s.good = 0;
                 s.cur = next;
                 s.cur_good = false;
             } else {
                 let s = &mut *self.st;
                 s.pos = if s.state == VERIFY { s.first } else { s.last } + 1;
-                s.state = SEARCH;
+                s.enter(SEARCH);
                 s.searched = 0;
             }
         }
@@ -506,7 +634,7 @@ impl Frames<'_, '_> {
                     // again rather than overrun.
                     s.base += s.len;
                     s.len = 0;
-                    s.state = SEARCH;
+                    s.enter(SEARCH);
                     s.pos = s.base;
                 }
                 self.bits[s.len] = b;
@@ -740,6 +868,66 @@ mod tests {
         });
         assert_eq!(&got[..n], &[0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03]);
         assert_eq!(st.state, LOCK);
+    }
+
+    /// A fixed-frame synchronizer's status follows it through Verify and
+    /// Lock, then through Check back to Search when the pattern stops,
+    /// counting each state it enters.
+    #[test]
+    fn fixed_status() {
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 2,
+            check: 1,
+            invert_after: 0,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+        };
+        let mut st = FrameState::new(Line::of(spec.pcm, false));
+        let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
+        let start = st.status();
+        assert_eq!(start.state, SyncState::Search);
+        assert_eq!(start.entered, [0; 4]);
+        let mut push = |st: &mut FrameState, data: &[u8]| {
+            Frames {
+                spec: &spec,
+                st,
+                bits: &mut bits,
+                frame: &mut frame,
+                invert: None,
+            }
+            .push(data, &mut |_: &[u8]| {});
+        };
+        push(&mut st, &[0x00, 0xa5, 0x01]);
+        let s = st.status();
+        assert_eq!(
+            (s.state, s.good, s.inverted),
+            (SyncState::Verify, 1, false)
+        );
+        push(&mut st, &[0xa5, 0x02, 0xa5, 0x03, 0xa5, 0x04]);
+        let s = st.status();
+        assert_eq!((s.state, s.good), (SyncState::Lock, 0));
+        assert_eq!(s.entered, [0, 1, 1, 0]);
+        push(&mut st, &[0x00; 8]);
+        let s = st.status();
+        assert_eq!(s.state, SyncState::Search);
+        assert_eq!(s.entered, [1, 1, 1, 1]);
+        for state in [
+            SyncState::Search,
+            SyncState::Verify,
+            SyncState::Lock,
+            SyncState::Check,
+        ] {
+            assert_eq!(SyncState::of(state.code()), Some(state));
+        }
+        assert_eq!(SyncState::of(4), None);
+        assert_eq!(SyncState::Check.name(), "Check");
     }
 
     /// A flag synchronizer gives the bits between flags, without the

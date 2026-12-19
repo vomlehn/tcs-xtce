@@ -324,15 +324,18 @@ fn field_validity(l: &Local, terms: &[Term], vals: &dyn Look) -> Option<bool> {
 ///
 /// * `n`    - The packet's node.
 /// * `vals` - Its values.
-/// * `f`    - Called with each field's name and validity: `None` when the
-///            field or a value the condition reads is absent.
+/// * `f`    - Called with each field's XTCE name and validity: `None` when
+///            the field or a value the condition reads is absent.
 pub(crate) fn validity(
     n: &Node,
     vals: &dyn Look,
     f: &mut dyn FnMut(&str, Option<bool>),
 ) {
-    for (name, l, terms) in &n.validity {
-        f(name, field_validity(l.get(vals.recs()), terms, vals));
+    // Each is reported by its field's XTCE name, not the identifier
+    // generated code gives the field.
+    for (_, l, terms) in &n.validity {
+        let l = l.get(vals.recs());
+        f(&l.name, field_validity(l, terms, vals));
     }
 }
 
@@ -723,7 +726,8 @@ fn visit(
 /// Gives the alarm level of each value of a packet with an alarm: one for
 /// each such value in no array, and one for each element decoded of an
 /// array. A value whose parameter's ValidityCondition doesn't hold has
-/// none, and the monitor neither counts nor records it.
+/// none, and the monitor neither counts nor records it, unless its site
+/// says otherwise (`--resolve-open validity-effect:mark-only`).
 ///
 /// # Arguments
 ///
@@ -751,7 +755,7 @@ pub(crate) fn levels(
             }
             continue;
         };
-        let invalid = invalid(n, &site.local, vals);
+        let invalid = site.mute_invalid && invalid(n, &site.local, vals);
         let first = match &monitor {
             Some((_, plan, _)) if any_def(a, def_stateful) => {
                 plan.index.get(a.key.as_str()).copied()
@@ -816,9 +820,9 @@ pub(crate) fn derive(form: &OutForm, x: Option<f64>) -> pk::Derived<'_> {
 /// * `vals` - Its values.
 /// * `room` - Where a CustomAlgorithm's function writes its outputs, room
 ///            for as many as the mission's largest gives, made at setup.
-/// * `f`    - Called with each output's name and value: `Absent` when an
-///            input is absent or a custom algorithm's function isn't set or
-///            gives none.
+/// * `f`    - Called with each output parameter's XTCE name and value:
+///            `Absent` when an input is absent or a custom algorithm's
+///            function isn't set or gives none.
 pub(crate) fn outputs(
     n: &Node,
     vals: &dyn Look,
@@ -861,6 +865,9 @@ pub(crate) fn outputs(
             ),
             None => derive(&alg.form, v),
         };
-        f(&alg.name, d);
+        // The output parameter's XTCE name, not the identifier generated
+        // code gives it, which differs where the name is reserved there
+        // or isn't in snake case.
+        f(alg.output_name(), d);
     }
 }

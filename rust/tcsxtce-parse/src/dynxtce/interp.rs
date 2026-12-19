@@ -16,11 +16,11 @@ use crate::buffer::Buffer;
 use crate::compile::layout::most_overlay_bytes;
 use crate::dump::Shared;
 use crate::model::{
-    copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator, Check,
-    Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick, DynSize,
-    Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission,
-    Node, Num, Order, PathStep, RawInput, Records, Require, Spec, Term,
-    Transform, TrialError, VType, TRIAL_ERROR,
+    and_text, copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator,
+    Check, Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick,
+    DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member,
+    Mission, Node, Num, Order, PathStep, RawInput, Records, Require, Spec,
+    Term, Transform, TrialError, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -1096,19 +1096,13 @@ fn invert(
     match cal {
         None => Ok(y),
         Some(Calibrator::Poly(p)) => {
-            let slope: f64 =
-                p.terms.iter().filter(|t| t.1 == 1).map(|t| t.0).sum();
-            let intercept: f64 =
-                p.terms.iter().filter(|t| t.1 == 0).map(|t| t.0).sum();
-            if p.terms.iter().any(|t| t.1 > 1) || slope == 0.0 {
+            if !p.invertible() {
                 return Err(PacketError::NotInvertible { field: F });
             }
-            Ok(pk::polynomial_inverse(y, intercept, slope))
+            Ok(pk::polynomial_inverse(y, p.intercept(), p.slope()))
         }
         Some(Calibrator::Spline(s)) => {
-            let inc = s.points.windows(2).all(|w| w[0].1 < w[1].1);
-            let dec = s.points.windows(2).all(|w| w[0].1 > w[1].1);
-            if s.order != 1 || !s.orders.is_empty() || !(inc || dec) {
+            if !s.invertible() {
                 return Err(PacketError::NotInvertible { field: F });
             }
             pk::spline_inverse(y, &s.points, s.extrapolate, F)
@@ -1237,6 +1231,7 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
         tag_unit: e.tag_unit,
         must_fill: e.must_fill,
         always_terminated: e.always_terminated,
+        sized: false,
     }
 }
 
@@ -1767,6 +1762,7 @@ fn read_into(
     } else {
         read_plain(r, vt, dst, vals, inner, bufs)?;
     }
+    single(vt, dst)?;
     check_chars(vt, dst)?;
     let rules = vals.rules();
     if !rules.accept_out_of_range {
@@ -3902,6 +3898,10 @@ pub struct Plan {
     /// the value's Local and the condition's first criterion (see
     /// [`term_key`]).
     excluded_ids: HashMap<(i64, (u8, usize)), u32>,
+    /// The number of the text of each include condition that compares an
+    /// argument whose entry comes after it, for an Undecodable: by the
+    /// condition's first criterion (see [`term_key`]).
+    forward_ids: HashMap<(u8, usize), u32>,
     /// The numbers of the texts saying why a value of a group of
     /// alternatives, of an IndirectParameterRefEntry or of the containers
     /// derived from an included abstract one, is left out, for an
@@ -4102,6 +4102,7 @@ impl Plan {
             mismatch_ids: HashMap::new(),
             criteria_ids: HashMap::new(),
             excluded_ids: HashMap::new(),
+            forward_ids: HashMap::new(),
             group_ids: HashMap::new(),
             input_ids: HashMap::new(),
             check_unused: false,
@@ -4311,10 +4312,10 @@ impl Plan {
                     self.register(&e.elem.key);
                     self.register_items(&body.items, recs);
                 }
-                // A raw value a comparison reads is read too.
-                if calibrated(vt)
-                    || l.raw.is_some()
-                    || !l.raw_members.is_empty()
+                // A raw value a comparison reads is read too, as is one
+                // that differs from the value: a calibrated value's, or a
+                // time's count.
+                if keeps_raw(vt) || l.raw.is_some() || !l.raw_members.is_empty()
                 {
                     let rt = Arc::new(raw_type(vt));
                     self.raw_templates[id] = template(&rt);
@@ -4359,6 +4360,10 @@ impl Plan {
         for (i, it) in items.iter().enumerate() {
             match it {
                 Item::Cond(c) => {
+                    if let (true, Some(t)) = (c.forward, c.criteria.first()) {
+                        let id = self.register(&and_text(&c.criteria, recs));
+                        self.forward_ids.insert(term_key(t), id);
+                    }
                     if let (0, Some(t)) = (c.group, c.criteria.first()) {
                         let id = self.register(&c.chosen_reason(recs));
                         let key = term_key(t);
@@ -4410,6 +4415,23 @@ impl Plan {
     pub fn excluded_id(&self, l: &Local, cond: &[Term]) -> u32 {
         cond.first()
             .and_then(|t| self.excluded_ids.get(&(l.id, term_key(t))))
+            .copied()
+            .unwrap_or(NO_DETAIL)
+    }
+
+    /// Finds the number of the text of an include condition that compares
+    /// an argument whose entry comes after it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `cond` - The include condition's criteria.
+    ///
+    /// # Returns
+    ///
+    /// The number, or [`NO_DETAIL`] if there is none.
+    pub fn forward_id(&self, cond: &[Term]) -> u32 {
+        cond.first()
+            .and_then(|t| self.forward_ids.get(&term_key(t)))
             .copied()
             .unwrap_or(NO_DETAIL)
     }
@@ -4813,14 +4835,17 @@ impl Plan {
 ///
 /// The message.
 pub(crate) fn abstract_refusal(key: &str) -> String {
-    format!(
+    // A run-time message names settings in the library's terms, whichever
+    // front end reads it.
+    let marked = format!(
         "{key} is abstract, and by default tcs-xtce packs no abstract \
          container or meta-command, as the XTCE schema says one is never \
          made a packet of its own, though the Green Book's inheritance \
          example makes one (contradictory 61 in tcs-xtce's XTCE issues): \
-         pack one derived from it instead, or give --resolve-open \
+         pack one derived from it instead, or give \x01--resolve-open \
          abstract-packet:pack to pack it as a packet of its own entries"
-    )
+    );
+    crate::setting::render(&marked, crate::setting::Spelling::Library)
 }
 
 /// Storage that decoding and encoding reuse, made once from a plan: the
@@ -5457,6 +5482,19 @@ impl Dec<'_, '_, '_> {
                 // Only the first alternative of an ordered group whose
                 // criteria hold is there.
                 Item::Cond(c) if alts.skipped(c) => {}
+                // A condition on an argument decoding hasn't read yet,
+                // which only building the command knows (contradictory
+                // 79).
+                Item::Cond(c) if c.forward => {
+                    return Err(CodecError {
+                        error: PacketError::Undecodable {
+                            container: F,
+                            condition: F,
+                        },
+                        field: self.plan.name_id(where_),
+                        detail: self.plan.forward_id(&c.criteria),
+                    });
+                }
                 Item::Cond(c) => {
                     let ok = cond_holds(c, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;
@@ -6268,6 +6306,26 @@ pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
         })
 }
 
+/// Holds a float value at single precision where its type asks it, as
+/// `--resolve-open float-type-size:type-size` reads a written sizeInBits
+/// of 32 (ambiguous 25), as decoding and encoding both do: rounded to the
+/// nearest 32-bit IEEE 754 value, ties to even.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `v`  - The value, rounded in place.
+///
+/// # Errors
+///
+/// OutOfRange, if it is finite and beyond a 32-bit float's range.
+fn single(vt: &VType, v: &mut Val) -> pk::Result<()> {
+    if let (true, Val::Float(x)) = (vt.single, &mut *v) {
+        *x = pk::float_fit(*x, 32, F)? as f32 as f64;
+    }
+    Ok(())
+}
+
 /// Checks a value against its type's valid ranges, as encoding does.
 ///
 /// # Arguments
@@ -6356,6 +6414,17 @@ fn write_val(
         // Written as it is, checked against its encoding only.
         return write_raw(w, vt, v, vals.rules());
     }
+    // A float held at single precision is rounded first, and checked as
+    // it is encoded; a float's value is copied without allocating.
+    let held;
+    let v = if vt.single {
+        let mut x = v.clone();
+        single(vt, &mut x)?;
+        held = x;
+        &held
+    } else {
+        v
+    };
     check_valid(vt, v)?;
     check_chars(vt, v)?;
     if !vals.rules().accept_unlisted {
@@ -6473,7 +6542,13 @@ fn write_raw(
     }
 }
 
-/// Says whether a type, or one inside it, has a calibrator.
+/// Says whether a type, or one inside it, has a raw value that decoding
+/// keeps apart from its value: a calibrated type, whose raw value is what
+/// its encoding held before its calibrator, or an absolute or relative
+/// time held in an integer or float encoding, whose raw value is the
+/// count that encoding held, an integer or a float, rather than the
+/// seconds that are its value (a time whose units, scale or offset adjust
+/// that count has them as its calibrator).
 ///
 /// # Arguments
 ///
@@ -6482,13 +6557,15 @@ fn write_raw(
 /// # Returns
 ///
 /// Whether it has.
-pub fn calibrated(vt: &VType) -> bool {
+pub fn keeps_raw(vt: &VType) -> bool {
+    let time = vt.absolute_time || vt.relative_time;
     vt.calibrator.is_some()
+        || (time && matches!(vt.enc, Encoding::Int(_) | Encoding::Float(_)))
         || match &vt.enc {
             Encoding::Aggregate(e) => {
-                e.members.iter().any(|m| calibrated(&m.vtype))
+                e.members.iter().any(|m| keeps_raw(&m.vtype))
             }
-            Encoding::Array(e) => calibrated(&e.elem),
+            Encoding::Array(e) => keeps_raw(&e.elem),
             _ => false,
         }
 }
@@ -8127,7 +8204,11 @@ impl Enc<'_, '_> {
         l: &Local,
         parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
     ) -> CodecResult<()> {
-        let (e, _, body) = parts;
+        let (e, g, body) = parts;
+        // A copy whose every member it is fixed at has no slot, so no
+        // copy can be set: each holds only what it is fixed at, and the
+        // count alone says how many there are.
+        let all_fixed = g.members.iter().all(|m| m.fixed.is_some());
         let fail = at(self.plan, &l.name);
         let outer = self.copy_given;
         self.copy_given = self.given(l);
@@ -8138,11 +8219,18 @@ impl Enc<'_, '_> {
                 return Err(fail(unset(l)));
             };
             let n = count_of(&e.count, &self.ws.vals, OUTER).map_err(&fail)?;
-            if *used != given_len(e, n) {
+            // Under repeat-encode:same-value one value is given for every
+            // copy.
+            let want = given_len(e, n);
+            let used = match *used {
+                0 if all_fixed && want <= all.len() => want,
+                u => u,
+            };
+            if used != want {
                 return Err(fail(PacketError::BadSize { field: F }));
             }
             let where_ = e.elem.key.as_str();
-            let each = all[..*used].iter().cycle().take(n as usize);
+            let each = all[..used].iter().cycle().take(n as usize);
             for (i, c) in each.enumerate() {
                 if i > 0 && !matches!(e.gap, Count::Int(0)) {
                     let gap = count_of(&e.gap, &self.ws.vals, OUTER)
@@ -8540,30 +8628,21 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         (_, Val::Bytes(b)) => {
             let _ = pk::describe_bytes(b, out);
         }
-        (_, Val::Enum(x)) => match vt
-            .labels
-            .iter()
-            .find(|l| l.value <= *x && *x <= l.max_value)
-        {
-            Some(l) => out.push_str(&l.label),
-            None => {
-                let _ = write!(out, "{x}");
-            }
-        },
+        (_, Val::Enum(x)) => {
+            let _ = tcsxtce::scan::describe_enum(&vt.labels, *x, out);
+        }
         (_, Val::Int(x)) => {
             let _ = write!(out, "{x}");
         }
-        (_, Val::Big(x)) => {
-            let label = crate::dynxtce::wide::to_i64(x).and_then(|v| {
-                vt.labels.iter().find(|l| l.value <= v && v <= l.max_value)
-            });
-            match label {
-                Some(l) if vt.kind == "enum" => out.push_str(&l.label),
-                _ => {
-                    let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
-                }
+        (_, Val::Big(x)) => match crate::dynxtce::wide::to_i64(x) {
+            // A label's values are i64s, so a wider value has none.
+            Some(v) if vt.kind == "enum" => {
+                let _ = tcsxtce::scan::describe_enum(&vt.labels, v, out);
             }
-        }
+            _ => {
+                let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
+            }
+        },
         (_, Val::Bool(b)) => {
             let _ = write!(out, "{b}");
         }

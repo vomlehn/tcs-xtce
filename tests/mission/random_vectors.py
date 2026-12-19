@@ -242,8 +242,12 @@ def samples(rng, sec_hdr):
         f += [(1, rng.randrange(2)) for _ in range(n)]
     size = rng.choice([0, 2, 5, 10, rng.randrange(12)])
     text = b"".join(rng.choice([b"a", b"z", b"\0", b"\xc3\xa9", b"\xff"])
-                    for _ in range(size))
-    f += [(8, size)] + [(8, c) for c in text[:size]]
+                    for _ in range(size))[:size]
+    # Mostly with the terminator within the size, which decoding needs
+    # under --resolve-open missing-terminator:runtime-error, the default.
+    if size and rng.randrange(4):
+        text = text[:size - 1] + b"\0"
+    f += [(8, size)] + [(8, c) for c in text]
     size = rng.choice([0, 3, 8, rng.randrange(10)])
     f += [(8, size)] + [(8, rng.randrange(256)) for _ in range(min(size, 8))]
     return bits(f)
