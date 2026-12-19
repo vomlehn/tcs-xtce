@@ -22,6 +22,7 @@
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
+pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
@@ -4748,7 +4749,10 @@ pub fn spline(
 /// # Arguments
 ///
 /// * `x`           - The raw value.
-/// * `pts`         - The points, at least two, by increasing raw value.
+/// * `pts`         - The points, at least two, by increasing raw value;
+///                   of two at one raw value, the later applies from that
+///                   value on (`--resolve-open spline-point-order:step`),
+///                   but not at an end when `extrapolate` is true.
 /// * `point`       - Gives a point's raw and calibrated values.
 /// * `order`       - The spline's order, 0 or 1.
 /// * `extrapolate` - Whether to extrapolate beyond the points.
@@ -7952,6 +7956,17 @@ where
             Some(inv) => self.push_inverting(data, Some(&inv), f),
             None => self.push_inverting(data, None::<&BitInvert>, f),
         }
+    }
+
+    /// Gives where the synchronizer stands: its state, how far Verify or
+    /// Check has got, whether AutoInvert has inverted the stream, and how
+    /// many times it has entered each state.
+    ///
+    /// # Returns
+    ///
+    /// The status.
+    pub fn status(&self) -> SyncStatus {
+        self.state.status()
     }
 
     /// Takes the next bytes of the stream, as [`FrameSyncIn::push`] does,

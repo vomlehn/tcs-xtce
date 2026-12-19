@@ -57,3 +57,4 @@
 --match-implementation member-reference:yamcs
 --resolve-open calibrated-rounding:half-up
 --resolve-open non-abstract-base:derived
+--resolve-open validity-effect:no-alarm

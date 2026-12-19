@@ -25,20 +25,20 @@ use super::codec_plan::{
     WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    self, alarms_summary, algorithms_summary, bound_call, bound_check,
-    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_comment,
-    field_range, fixed_array, flt, header_lines, hook_doc, ident, inputs,
-    int_role, invertible, items_hooks, late_requires, le, lit_f64, lit_repr,
-    lit_truth, lsb_bytes, mark, mask_hex, member_sources, monitor_summary,
-    notes, num_str, outward, patched_at, pattern_name, pick_words, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refuses_excluded,
-    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
-    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
-    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
-    unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang, Place,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    self, alarms_return, alarms_summary, algorithms_summary, bound_call,
+    bound_check, check_fields, check_fixed, check_unused, checks_hooks,
+    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
+    field_comment, field_range, fixed_array, flt, header_lines, hook_doc,
+    ident, inputs, int_role, invertible, items_hooks, late_requires, le,
+    lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, member_sources,
+    monitor_summary, notes, num_str, outward, patched_at, pattern_name,
+    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, unscaled_time, validity_inputs, validity_of, Doc, IntRole,
+    Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
+    Rounding, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -84,8 +84,8 @@ fn derive(alg: &Algorithm, x: &str) -> String {
         OutForm::Double => format!("pk.derive_float({x})"),
         OutForm::Int { lo, hi, rounding } => format!(
             "pk.derive_int({x}, {}, {}, {}, {name})",
-            flt(*lo),
-            flt(*hi),
+            flt(Lang::Python, *lo),
+            flt(Lang::Python, *hi),
             mode(rounding)
         ),
         OutForm::Enum { labels, rounding } => {
@@ -383,7 +383,7 @@ fn start_value(vt: &VType, v: Option<&Lit>) -> String {
 /// where the Python fails too.
 fn literal(vt: &VType, v: &Lit) -> String {
     match vt.kind.as_str() {
-        "float" => flt(lit_f64(v)),
+        "float" => flt(Lang::Python, lit_f64(v)),
         "enum" => format!("pk.enum_value({}, {})", ident(vt), py_str(v)),
         "bool" => pb(lit_truth(v)).into(),
         "string" => match v {
@@ -1188,7 +1188,11 @@ impl<'m> Cx<'m> {
                     None => e.raw.to_string(),
                 };
                 let x = if e.time {
-                    scaled_time(e, &format!("r.time_from({h}, {raw}, {f})"))
+                    scaled_time(
+                        Lang::Python,
+                        e,
+                        &format!("r.time_from({h}, {raw}, {f})"),
+                    )
                 } else {
                     format!("r.binary_from({h}, {raw}, {}, {f})", e.cap)
                 };
@@ -1356,7 +1360,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(vt);
+                let (lo, lim) = eng_bounds(Lang::Python, vt);
                 format!(
                     "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
                     self.round_mode(vt)
@@ -1572,7 +1576,7 @@ impl<'m> Cx<'m> {
                     None => e.raw.to_string(),
                 };
                 let x = if e.time {
-                    unscaled_time(e, x)
+                    unscaled_time(Lang::Python, e, x)
                 } else {
                     x.to_string()
                 };
@@ -2097,7 +2101,7 @@ impl ValueExprs for Cx<'_> {
     }
 
     fn double(&self, x: f64) -> String {
-        flt(x)
+        flt(Lang::Python, x)
     }
 
     fn int64(&self, n: i64) -> String {
@@ -2528,6 +2532,24 @@ impl<'m> PythonEmitter<'m> {
                 2,
             );
         }
+        if let Some(fd) = feeder {
+            self.blank();
+            self.line("@property", 1);
+            self.line(&format!("def feeder(self) -> \"{}\":", fd.ident), 1);
+            self.doc(
+                2,
+                Doc {
+                    summary: &format!(
+                        "Gives stream ``{}``, which this one's input comes \
+                         from, as this one holds it.",
+                        fd.key
+                    ),
+                    returns: Some("The stream."),
+                    ..Doc::default()
+                },
+            );
+            self.line("return self._feeder", 2);
+        }
     }
 
     /// Writes a tuple of items, wrapped to fit 80 columns.
@@ -2912,7 +2934,7 @@ impl<'m> PythonEmitter<'m> {
                         self.line(
                             &format!(
                                 "{s} = pk.size_source({len}, {}, {f})",
-                                size_args(&fl.size)
+                                size_args(Lang::Python, &fl.size)
                             ),
                             depth + 1,
                         );
@@ -3618,7 +3640,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "d{id} = pk.size_source({sized}, {}, {cname})",
-                    size_args(d)
+                    size_args(Lang::Python, d)
                 ),
                 2,
             );
@@ -3896,7 +3918,8 @@ impl<'m> PythonEmitter<'m> {
         let returns = format!(
             "(name, alarm level) for each value with an alarm, the name \
              with its indices, such as ``grid[2][5]``, and the level None \
-             when the value is absent.  {ALARMS_RETURN}"
+             when the value is absent.  {}",
+            alarms_return(cx.m)
         );
         self.line("def alarms(self) -> list:", 1);
         self.doc(
@@ -3998,7 +4021,7 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
-        let valid = match validity_of(n, &a.local) {
+        let valid = match validity_of(n, a) {
             Some(v) => format!("self._valid_{v}() is not False"),
             None => "True".into(),
         };

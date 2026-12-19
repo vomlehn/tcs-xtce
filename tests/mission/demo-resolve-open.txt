@@ -57,3 +57,4 @@ transform-check:before
 unlisted-enum:runtime-error
 unused-bits:unchecked
 valid-range:runtime-error
+validity-effect:no-alarm
