@@ -3660,8 +3660,8 @@ Calibrators
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
    (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
-   sorts its points, and ``spline-point-order:step`` reads two at one raw
-   value as a step. A spline of order above 1, or whose points' orders
+   sorts its points, and ``spline-point-order:step`` and ``step-above``
+   read two at one raw value as a step. A spline of order above 1, or whose points' orders
    differ, is refused
    by default, as XTCE doesn't say how such a curve is drawn
    (`ambiguous 6`_); under ``--resolve-open spline-order:per-segment``, a
@@ -6993,6 +6993,27 @@ Types and encodings
      which of the two points that end is; those are refused as
      unsupported. Both readings are tcs-xtce's own, applied alike in the
      generated Rust, C and Python and in the run-time codec.
+
+     Under ``spline-point-order:step-above``, Yamcs's reading, the points
+     are sorted so, and of two at one raw value, the earlier in the
+     document gives the value at that raw value, and the later applies
+     only above it: the points above give raw 9 the value 4.5, raw 10 the
+     value 5 and raw 11 the value 21. With order 0, the earlier point's
+     value holds at that raw value alone, and the later's from just above
+     it to the next point. It is read for every order tcs-xtce reads with
+     ``step``, with ``step``'s limits, and refuses as unsupported too a
+     spline whose two lowest points share a raw value, where Yamcs gives
+     no number (NaN, or an infinity) at that raw value and below it, as
+     it draws a line between the two; tcs-xtce never copies behaviour
+     that silently loses data. Encoding through such a spline fails with
+     ``NotInvertible``, as under ``step``. ``--match-implementation
+     spline-point-order:yamcs`` gives this reading too; it copies only
+     how Yamcs orders the points, not its ignoring of ``order`` and
+     ``extrapolate`` or its encoding (`Issues with other XTCE
+     implementations <xtce-implementation-issues.html#yamcs>`__). Checked
+     in Yamcs's ``SplineCalibrator`` (its constructor, which sorts the
+     points stably) and ``SplineCalibratorProc.calibrate``, at Yamcs
+     5.14.2.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -12731,6 +12752,13 @@ The issues, each with its resolutions, the default first:
        the document applies from that value on, in a spline of order 0 or
        1 throughout, not at an end where a value outside the points is
        given. Source: tcs-xtce's own.
+   * -
+     - ``step-above``
+     - The points are sorted so, and of two at one raw value the earlier
+       in the document gives the value at it, the later applying only
+       above it, with ``step``'s limits; two at the lowest raw value are
+       refused as unsupported. ``--match-implementation
+       spline-point-order:yamcs`` gives it too. Source: Yamcs.
    * - ``starting-index``
      - ``reject``
      - An array type with a dimension whose ``StartingIndex`` isn't a
@@ -13258,6 +13286,18 @@ that depart differently.
        Without it, ``--resolve-open json-initial`` says what becomes of
        these forms (`reading-undefined-53`_); the two can't both be
        given.
+   * - ``spline-point-order``
+     - ``yamcs``
+     - Reads a spline's points as ``--resolve-open
+       spline-point-order:step-above`` does, Yamcs's reading of what
+       XTCE leaves open (`reading-undefined-118`_): sorted by raw value,
+       and of two at one raw value, the earlier in the document gives the
+       value at it, the later only above it. It covers the order of the
+       points alone: Yamcs's ignoring of a spline's ``order`` and
+       ``extrapolate``, and its encoding through a calibrator applied
+       forwards, are not copied. Given with ``--resolve-open
+       spline-point-order:step-above`` it agrees; with another reading of
+       ``spline-point-order`` it is an error.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -13346,6 +13386,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
    --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
    --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
+   --resolve-open=spline-point-order:step-above
 
 and space_packet_parser's with
 ``partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins``.
@@ -13422,6 +13463,22 @@ page names it.
        <#reading-undefined-13>`__ of `undefined 13`_).
    * - Rounding to an integer
      - Does the same by default (`undefined 14`_).
+   * - A spline that doesn't extrapolate
+     - Refuses a raw value outside such a spline's points, or with
+       ``--resolve-open spline-outside:clamp`` gives it the nearer end
+       point's value (`undefined 96`_).
+   * - A spline's ``order`` is never read
+     - Reads ``order``: order 0 is flat between the points, and a higher
+       order is read as ``--resolve-open spline-order`` says
+       (`ambiguous 6`_).
+   * - Spline points sorted, and two at one raw value
+     - Takes Yamcs's reading of `undefined 118`_ with ``--resolve-open
+       spline-point-order:step-above`` or ``--match-implementation
+       spline-point-order:yamcs``, but refuses the splines Yamcs gives
+       NaN for.
+   * - A command's calibrator applied forwards
+     - Takes Yamcs's reading of `contradictory 57`_ with
+       ``--resolve-open command-calibrator:direct``.
    * - The size of a string
      - Reads it the same way: the size tag and terminator are inside
        ``maxSizeInBits`` (`undefined 12`_).

@@ -990,7 +990,7 @@ fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
         return Ok(());
     };
     let (a, b) = (pts[i].0, pts[i + 1].0);
-    let what = if a == b {
+    let mut what = if a == b {
         format!(
             "a SplineCalibrator whose SplinePoints {} and {} are both at \
              raw value {}, and XTCE doesn't say which applies there \
@@ -1011,15 +1011,19 @@ fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
             g(a)
         )
     };
+    what.push_str(
+        "; \x01--match-implementation spline-point-order:yamcs reads it as \
+         Yamcs does, as step-above does",
+    );
     rejected("spline-point-order", where_, &what)
 }
 
 /// Checks that a spline with two points at one raw value, read under
-/// `spline-point-order:step`, is one whose curve that reading fully
-/// gives: of order 0 or 1 throughout, as interpolating through several
-/// points across a step has no meaning, and with no value outside its
-/// points taken from an end where two points share a raw value, as
-/// nothing says which of them that end is.
+/// `spline-point-order:step` or `step-above`, is one whose curve that
+/// reading fully gives: of order 0 or 1 throughout, as interpolating
+/// through several points across a step has no meaning, and with no value
+/// outside its points taken from an end where two points share a raw
+/// value, as nothing says which of them that end is.
 ///
 /// # Arguments
 ///
@@ -1027,6 +1031,7 @@ fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
 /// * `uniform` - Whether every segment has order 0, or every one order 1.
 /// * `outside` - Whether a raw value outside the points has a value,
 ///               by extrapolation or clamping.
+/// * `reading` - The reading, `step` or `step-above`, for the message.
 ///
 /// # Errors
 ///
@@ -1035,21 +1040,59 @@ fn step_limits(
     pts: &[(f64, f64, i64)],
     uniform: bool,
     outside: bool,
-) -> std::result::Result<(), &'static str> {
+    reading: &str,
+) -> std::result::Result<(), String> {
     if !uniform {
-        return Err("read under spline-point-order:step only in a spline \
-                    whose segments are all of order 0 or all of order 1, \
-                    as a curve through several points across the step has \
-                    no meaning");
+        return Err(format!(
+            "read under spline-point-order:{reading} only in a spline \
+             whose segments are all of order 0 or all of order 1, as a \
+             curve through several points across the step has no meaning"
+        ));
     }
     let n = pts.len();
     if outside && (pts[0].0 == pts[1].0 || pts[n - 2].0 == pts[n - 1].0) {
-        return Err("one of them at an end of the spline, which \
-                    spline-point-order:step doesn't read with a value \
-                    outside the points (extrapolate, or clamp), as nothing \
-                    says which of the two that end is");
+        return Err(format!(
+            "one of them at an end of the spline, which \
+             spline-point-order:{reading} doesn't read with a value outside \
+             the points (extrapolate, or clamp), as nothing says which of \
+             the two that end is"
+        ));
     }
     Ok(())
+}
+
+/// Says why `spline-point-order:step-above` doesn't read a spline whose
+/// two lowest points share a raw value: the reading copies Yamcs's, which
+/// draws a line between those two points for that raw value and every one
+/// below it, and so gives no number there (NaN, or an infinity), a value
+/// lost without an error that tcs-xtce doesn't copy.
+///
+/// # Arguments
+///
+/// * `where_`  - What the spline belongs to, for the message.
+/// * `raw`     - The raw value the two points share.
+/// * `matched` - Whether `--match-implementation spline-point-order:yamcs`
+///               chose the reading, rather than `--resolve-open`.
+///
+/// # Returns
+///
+/// The message.
+fn step_above_low_end(where_: &str, raw: f64, matched: bool) -> String {
+    let given = if matched {
+        "\x02--match-implementation spline-point-order:yamcs"
+    } else {
+        "\x02--resolve-open spline-point-order:step-above"
+    };
+    format!(
+        "{where_}: a SplineCalibrator whose two lowest SplinePoints are \
+         both at raw value {}, which {given} doesn't read: it reads the \
+         points as Yamcs does, and Yamcs gives no number (NaN) at that raw \
+         value or below it, as it draws a line between two points at one \
+         raw value there (undefined 118): change the document, or give \
+         \x01--resolve-open spline-point-order:step, under which the later \
+         point applies from that raw value on",
+        g(raw)
+    )
 }
 
 /// Composes a calibrator with an affine function.
@@ -4734,8 +4777,8 @@ impl Compiler<'_> {
     /// if a spline's order is above 1 or its points' orders differ, under
     /// `spline-point-order:reject`, if its points aren't in increasing
     /// order of raw value, under `spline-point-order:sort`, if two are at
-    /// one raw value, and under `spline-point-order:step`, if two at one
-    /// raw value are in a spline that reading doesn't read.
+    /// one raw value, and under `spline-point-order:step` or `step-above`,
+    /// if two at one raw value are in a spline that reading doesn't read.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -4778,7 +4821,11 @@ impl Compiler<'_> {
                         "{where_}: spline with fewer than two points"
                     ));
                 }
-                let reading = self.resolve.get("spline-point-order");
+                // --match-implementation spline-point-order:yamcs reads
+                // the points as step-above does.
+                let matched = self.resolve.departs("spline-point-order");
+                let reading = matched
+                    .unwrap_or_else(|| self.resolve.get("spline-point-order"));
                 if reading == "reject" {
                     reject_spline_points(&pts, where_)?;
                 }
@@ -4816,10 +4863,23 @@ impl Compiler<'_> {
                 // spline-outside:clamp.
                 let clamp = clamp
                     || (!written && self.resolve.is("spline-outside", "clamp"));
+                let above = reading == "step-above";
+                if let (Some(w), true) = (repeated, above) {
+                    if pts[0].0 == pts[1].0 {
+                        return unsupported(step_above_low_end(
+                            where_,
+                            w[0].0,
+                            matched.is_some(),
+                        ));
+                    }
+                }
                 if let Some(w) = repeated {
-                    if let Err(why) =
-                        step_limits(&pts, uniform, extrapolate || clamp)
-                    {
+                    if let Err(why) = step_limits(
+                        &pts,
+                        uniform,
+                        extrapolate || clamp,
+                        reading,
+                    ) {
                         return unsupported(format!(
                             "{where_}: a SplineCalibrator with two \
                              SplinePoints at raw value {}, {why} (undefined \
@@ -4830,6 +4890,7 @@ impl Compiler<'_> {
                 }
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
+                    earlier_at_shared: above && repeated.is_some(),
                     order: orders[0],
                     extrapolate,
                     clamp,

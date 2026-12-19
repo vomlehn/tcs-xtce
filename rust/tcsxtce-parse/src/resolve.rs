@@ -967,8 +967,14 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 118): refused; sorted by raw value, each point's order
     // moving with it, two at one raw value refused, as tcs-xtce 0 read
     // it; or sorted so, the later of two at one raw value applying from
-    // that value on.
-    was("spline-point-order", &["reject", "sort", "step"], &["sort"]),
+    // that value on (step), or applying only above it, the earlier giving
+    // the value at it (step-above), which --match-implementation
+    // spline-point-order:yamcs gives too.
+    was(
+        "spline-point-order",
+        &["reject", "sort", "step", "step-above"],
+        &["sort"],
+    ),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -1147,13 +1153,14 @@ pub struct Departure {
     /// The implementations that depart so, each with what it does: a
     /// tag may be given several implementations that do the same.
     pub implementations: &'static [(&'static str, &'static str)],
-    /// The statement it departs from.
+    /// The statement it departs from; for a departure that is also an
+    /// issue XTCE leaves open (one of [`ISSUES`]), what XTCE leaves open.
     pub statement: &'static str,
 }
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 10] = [
+pub const DEPARTURES: [Departure; 11] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -1212,13 +1219,21 @@ pub const DEPARTURES: [Departure; 10] = [
                     numbers are not strings, and values must not exceed \
                     the characteristics of the type",
     },
+    Departure {
+        tag: "spline-point-order",
+        implementations: &[("yamcs", "step-above")],
+        statement: "XTCE doesn't say which of two spline points at one \
+                    raw value applies there (undefined 118)",
+    },
 ];
 
 /// The issues whose resolution does what a departure's implementation
 /// does, so that `--resolve-open` and `--match-implementation` may both
 /// give them: each the tag, the resolution and the implementation.
-const AGREEING: [(&str, &str, &str); 1] =
-    [("aggregate-array", "allow", "yamcs")];
+const AGREEING: [(&str, &str, &str); 2] = [
+    ("aggregate-array", "allow", "yamcs"),
+    ("spline-point-order", "step-above", "yamcs"),
+];
 
 /// Makes a `--match-implementation` error.
 ///

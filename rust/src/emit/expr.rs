@@ -595,7 +595,14 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 let x = clamped.as_deref().unwrap_or(x);
                 let call = if s.orders.is_empty() {
                     let order = s.order.to_string();
-                    self.call("spline", &[x, &points, &order, ext, f])
+                    // Under spline-point-order:step-above (undefined 118),
+                    // the earliest of points at one raw value gives it.
+                    let name = if s.earlier_at_shared {
+                        "spline_step_above"
+                    } else {
+                        "spline"
+                    };
+                    self.call(name, &[x, &points, &order, ext, f])
                 } else {
                     let orders = self.list(
                         &s.orders

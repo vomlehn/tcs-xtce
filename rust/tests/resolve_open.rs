@@ -7132,6 +7132,138 @@ fn spline_point_order() {
     }
 }
 
+#[test]
+fn spline_point_order_step_above() {
+    // Undefined 118 under step-above, Yamcs's reading: of points at one
+    // raw value, the earlier in the document gives the value there and the
+    // later applies only above it. --match-implementation
+    // spline-point-order:yamcs gives the same.
+    for flags in [
+        "spline-point-order:step-above",
+        "spline-point-order:yamcs",
+        "spline-point-order:step-above,spline-point-order:yamcs",
+    ] {
+        // Out of order alone: sorted, as sort and step do.
+        let back = point_order_doc("", &[(10, 20), (0, 0)]);
+        spline_values(&back, flags, &[0, 5, 10], &["0.0", "10.0", "20.0"]);
+        // Two at raw value 10, linear: the earlier at 10, the later above.
+        let pts = [(0, 0), (10, 5), (10, 20), (20, 30)];
+        let step = point_order_doc("", &pts);
+        spline_values(
+            &step,
+            flags,
+            &[5, 9, 10, 11, 15, 20],
+            &["2.5", "4.5", "5.0", "21.0", "25.0", "30.0"],
+        );
+        // Flat, of order 0: the earlier's value at 10 alone.
+        let flat = point_order_doc(r#"order="0""#, &pts);
+        spline_values(
+            &flat,
+            flags,
+            &[5, 10, 11, 20],
+            &["0.0", "5.0", "20.0", "30.0"],
+        );
+        // The earlier in the document, even when the points are out of
+        // order too.
+        let mixed = point_order_doc("", &[(10, 20), (0, 0), (10, 5), (20, 30)]);
+        spline_values(&mixed, flags, &[5, 10, 15], &["10.0", "20.0", "17.5"]);
+        // A step can't be inverted, so encoding is refused.
+        let script = "print(attempt(lambda: sat.P(v=25.0).to_bytes().hex()))\n";
+        if let Some(got) = in_python(&step, flags, script) {
+            assert_eq!(got, ["error NotInvertible"], "{flags}");
+        }
+        // Two at the highest raw value, with no value above them: the
+        // earlier at 10, and nothing above.
+        let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
+        spline_values(&end, flags, &[5, 10], &["2.5", "5.0"]);
+        let script = "print(attempt(lambda: sat.P.decode(bytes([11])).v))\n";
+        if let Some(got) = in_python(&end, flags, script) {
+            assert_eq!(got, ["error Calibration"], "{flags}");
+        }
+    }
+    let flags = "spline-point-order:step-above";
+    // step's limits: orders that differ, and a value outside the points
+    // at an end where two share a raw value.
+    let pts = [(0, 0), (10, 5), (10, 20), (20, 30)];
+    let orders = point_order_doc("", &pts).replace(
+        r#"raw="10" calibrated="20""#,
+        r#"raw="10" calibrated="20" order="0""#,
+    );
+    let why = refused(
+        &orders,
+        "spline-point-order:step-above,spline-order:per-segment",
+    );
+    assert!(why.contains("spline-point-order:step-above only"), "{why}");
+    assert!(why.contains("all of order 0 or all of order 1"), "{why}");
+    let end =
+        point_order_doc(r#"extrapolate="true""#, &[(0, 0), (10, 5), (10, 20)]);
+    let why = refused(
+        &end,
+        "spline-point-order:step-above,spline-extrapolate:end-segment",
+    );
+    assert!(why.contains("at an end of the spline"), "{why}");
+    let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
+    let why =
+        refused(&end, "spline-point-order:step-above,spline-outside:clamp");
+    assert!(why.contains("at an end of the spline"), "{why}");
+    // Two at the lowest raw value, where Yamcs gives NaN: refused even
+    // with no value outside the points, naming the setting given and step.
+    let low = point_order_doc("", &[(10, 5), (10, 20), (20, 30)]);
+    let why = refused(&low, flags);
+    assert!(why.contains("two lowest SplinePoints"), "{why}");
+    assert!(why.contains("raw value 10"), "{why}");
+    assert!(
+        why.contains("--resolve-open spline-point-order:step-above doesn't"),
+        "{why}"
+    );
+    assert!(why.contains("spline-point-order:step,"), "{why}");
+    assert!(why.contains("(undefined 118)"), "{why}");
+    let why = refused(&low, "spline-point-order:yamcs");
+    assert!(
+        why.contains("--match-implementation spline-point-order:yamcs"),
+        "{why}"
+    );
+    // step reads it.
+    spline_values(
+        &low,
+        "spline-point-order:step",
+        &[10, 15],
+        &["20.0", "25.0"],
+    );
+    // The default's refusal names both settings.
+    let step = point_order_doc("", &pts);
+    let why = refused(&step, "spline-point-order:reject");
+    assert!(why.contains("step-above"), "{why}");
+    assert!(
+        why.contains("--match-implementation spline-point-order:yamcs"),
+        "{why}"
+    );
+}
+
+#[test]
+fn spline_point_order_match_agrees_only_with_step_above() {
+    // --match-implementation spline-point-order:yamcs may be given with
+    // --resolve-open spline-point-order:step-above, which agrees with it,
+    // and with no other reading.
+    let both = |flag: &str| {
+        let mut r = Resolutions::parse([flag]).unwrap();
+        r.match_implementations(["spline-point-order:yamcs"])
+            .map_err(|e| e.render(Spelling::CommandLine))
+    };
+    both("spline-point-order:step-above").unwrap();
+    for other in ["reject", "sort", "step"] {
+        let got = both(&format!("spline-point-order:{other}")).unwrap_err();
+        assert!(
+            got.contains("given to --resolve-open too"),
+            "{other}: {got}"
+        );
+    }
+    let mut r = Resolutions::default();
+    r.match_implementations(["spline-point-order:yamcs"])
+        .unwrap();
+    assert_eq!(r.departs("spline-point-order"), Some("step-above"));
+}
+
 /// Builds a document whose container P holds M, an 8-bit unsigned
 /// integer, then X, a float with a warning range of -5 to 5 that is
 /// valid only while M is 1.

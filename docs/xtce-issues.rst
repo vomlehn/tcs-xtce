@@ -2633,7 +2633,19 @@ sorted first, but then nothing says whether a point's own ``order``
 goes with it or stays with the segment at its place in the list; and
 two points at one raw value give that raw value two calibrated values,
 which may be read as a step, the later point applying from there on,
-or as no reading at all.
+or the earlier point giving the value at that raw value and the later
+applying only above it, or as no reading at all.
+
+Yamcs (checked at 5.14.2) sorts the points by raw value, keeping two
+at one raw value in their order in the document (the
+``SplineCalibrator`` constructor), and so takes the second of those
+readings: ``SplineCalibratorProc.calibrate`` draws, for each raw value,
+the line to the first point whose raw value is at least it from the
+point before that one. Where the two lowest points share a raw value,
+it draws a line between them for that raw value and every one below
+it, and gets no number; and likewise above the two highest where they
+share one. It reads no point's ``order`` (see `Issues with other XTCE
+implementations <xtce-implementation-issues.html#yamcs>`__).
 
 Locations:
 

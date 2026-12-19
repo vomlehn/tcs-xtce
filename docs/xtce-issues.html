@@ -3080,7 +3080,18 @@ sorted first, but then nothing says whether a point's own <tt class="docutils li
 goes with it or stays with the segment at its place in the list; and
 two points at one raw value give that raw value two calibrated values,
 which may be read as a step, the later point applying from there on,
-or as no reading at all.</p>
+or the earlier point giving the value at that raw value and the later
+applying only above it, or as no reading at all.</p>
+<p>Yamcs (checked at 5.14.2) sorts the points by raw value, keeping two
+at one raw value in their order in the document (the
+<tt class="docutils literal">SplineCalibrator</tt> constructor), and so takes the second of those
+readings: <tt class="docutils literal">SplineCalibratorProc.calibrate</tt> draws, for each raw value,
+the line to the first point whose raw value is at least it from the
+point before that one. Where the two lowest points share a raw value,
+it draws a line between them for that raw value and every one below
+it, and gets no number; and likewise above the two highest where they
+share one. It reads no point's <tt class="docutils literal">order</tt> (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other XTCE
+implementations</a>).</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>

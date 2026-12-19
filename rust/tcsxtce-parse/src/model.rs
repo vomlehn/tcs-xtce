@@ -2093,10 +2093,15 @@ impl Polynomial {
 /// A spline calibrator.
 #[derive(Debug, Clone)]
 pub struct Spline {
-    /// Its points, each (raw, calibrated), sorted by raw; under
-    /// `--resolve-open spline-point-order:step` two may share a raw
-    /// value, the later applying from that value on.
+    /// Its points, each (raw, calibrated), sorted stably by raw; under
+    /// `--resolve-open spline-point-order:step` or `step-above` two may
+    /// share a raw value, as `earlier_at_shared` says.
     pub points: Vec<(f64, f64)>,
+    /// Whether, of points that share a raw value, the earliest gives the
+    /// value at that raw value, and the latest applies only above it
+    /// (`--resolve-open spline-point-order:step-above`); when false, the
+    /// latest applies from that raw value on (`step`).
+    pub earlier_at_shared: bool,
     /// The order of every segment, when `orders` is empty.
     pub order: i64,
     /// Whether a raw value outside its points extends the interpolation
@@ -2116,7 +2121,7 @@ pub struct Spline {
 value_record!(
     Spline,
     "Spline",
-    [points, order, extrapolate, clamp, orders]
+    [points, earlier_at_shared, order, extrapolate, clamp, orders]
 );
 
 impl Spline {
