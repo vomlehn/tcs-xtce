@@ -13,7 +13,14 @@
      which rounds half up to 0 and is written as 0; -0.006 V is raw -0.6,
      which rounds half up to -1, out of range.
 
-     Container Q holds V128, the same in a 128-bit unsigned raw value. -->
+     Container Q holds V128, the same in a 128-bit unsigned raw value.
+
+     For decoding's check that a calibrated value which rounds below 0 is
+     out of range for an unsigned integer type, never made 0, container R
+     holds C8, an unsigned integer type whose 8-bit two's complement raw
+     value is in tenths: raw -35 is -3.5 and raw -6 is -0.6, which round
+     half up to -3 and -1, out of range; raw -3 is -0.3 and raw -5 is
+     -0.5, which round half up to 0 and are decoded as 0. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Neg">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -35,10 +42,20 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </FloatParameterType>
+      <IntegerParameterType name="Tenths" signed="false" sizeInBits="8">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.1" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="V16" parameterTypeRef="Volts16"/>
       <Parameter name="V128" parameterTypeRef="Volts128"/>
+      <Parameter name="C8" parameterTypeRef="Tenths"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="P">
@@ -49,6 +66,11 @@
       <SequenceContainer name="Q">
         <EntryList>
           <ParameterRefEntry parameterRef="V128"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="R">
+        <EntryList>
+          <ParameterRefEntry parameterRef="C8"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>
