@@ -3657,6 +3657,13 @@ Calibrators
    for the calibrators above and fails with ``NotInvertible`` for others.
    The assigned demo's ``SetScaled`` is read so.
 
+   A ``PolynomialCalibrator`` term's power is its ``exponent``, whatever
+   its place: terms may be left out, as for a power whose coefficient is
+   0, and given in any order (`reading-contradictory-86`_). Two or more
+   terms of one exponent are refused by default; ``--resolve-open
+   polynomial-terms:exponent-sum`` adds their coefficients, and
+   ``polynomial-terms:exponent-last`` takes the last of them.
+
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
    (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
@@ -9548,6 +9555,34 @@ Types and encodings
     ``valid-range-inheritance:override``, which
     ``valid-range-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
+86. .. _reading-contradictory-86:
+
+    **A polynomial's terms by place or by exponent** (`contradictory
+    86`_). A ``PolynomialCalibrator`` term's power is always its
+    ``exponent``, whatever its place in the list, under every reading:
+    a lone ``<Term coefficient="0.5" exponent="1"/>`` is 0.5x, terms of
+    exponents 0 and 2 with none of 1 are 1 + x\ :sup:`2` for coefficients
+    of 1, and terms out of order are read by their exponents. The
+    schemas' annotation of the calibrator says the first coefficient
+    goes with x\ :sup:`0`, the next with x\ :sup:`1` and so on; that
+    describes the usual layout of a complete list in increasing order,
+    not a rule, as read as a rule it would make the required
+    ``exponent`` meaningless (the user, 2026-12-19). So no reading by
+    place is offered: no reading of it is reasonable.
+
+    What two or more terms of one exponent in one polynomial mean is
+    said nowhere. By default tcs-xtce refuses such a calibrator as
+    unsupported, naming the two terms and their exponent
+    (``--resolve-open polynomial-terms:reject``). Under
+    ``polynomial-terms:exponent-sum``, tcs-xtce 0's reading, every term
+    counts, so their coefficients add: terms 1x, 2 and 3x are 2 + 4x;
+    ``polynomial-terms:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+    Under ``polynomial-terms:exponent-last`` only the last of them
+    counts, as Yamcs 5.14.2 reads a polynomial, keeping one coefficient
+    for each exponent: the same terms are 2 + 3x. Both readings are
+    applied alike in the generated Rust, C and Python and in the
+    run-time codec, encoding inverting the polynomial each gives.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -10616,6 +10651,7 @@ Alarms, algorithms and names
 .. _contradictory 81: xtce-issues.html#contradictory-81
 .. _contradictory 82: xtce-issues.html#contradictory-82
 .. _contradictory 83: xtce-issues.html#contradictory-83
+.. _contradictory 86: xtce-issues.html#contradictory-86
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -12411,6 +12447,21 @@ The issues, each with its resolutions, the default first:
      - It is looked for from the SpaceSystem the reference is in, then
        from each enclosing one in turn, as ``name-scope:upward`` looks for
        an unqualified name. Source: Yamcs.
+   * - ``polynomial-terms``
+     - ``reject``
+     - A ``PolynomialCalibrator`` with two or more ``Term`` elements of one
+       ``exponent`` is refused as unsupported (`contradictory 86`_).
+       Every reading takes a term's power from its ``exponent``, whatever
+       its place.
+   * -
+     - ``exponent-sum``
+     - Every term counts, so the coefficients of one exponent add. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``exponent-last``
+     - Only the last of the terms of one exponent counts. Source: Yamcs
+       5.14.2.
    * - ``progress-stage``
      - ``reject``
      - An ``Interlock`` with a ``verificationProgressPercentage`` and a

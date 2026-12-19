@@ -971,6 +971,67 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
     rejected("spline-order", where_, &what)
 }
 
+/// Reads a polynomial calibrator's terms by their exponents, as
+/// `polynomial-terms` says for two or more of one exponent (contradictory
+/// 86). Each term's power is its exponent, whatever its place in the
+/// list: terms may be missing, and come in any order.
+///
+/// # Arguments
+///
+/// * `terms`   - Each term's (coefficient, exponent), in the order the
+///               document gives them.
+/// * `reading` - The `polynomial-terms` reading.
+/// * `where_`  - What the calibrator belongs to, for the message.
+///
+/// # Returns
+///
+/// The terms: as given, under `exponent-sum`, where every term counts and
+/// so the coefficients of one exponent add; under `exponent-last`, only
+/// the last of those of one exponent, in its place.
+///
+/// # Errors
+///
+/// Unsupported, under `reject`, if two terms have one exponent.
+fn polynomial_terms(
+    terms: Vec<(f64, i64)>,
+    reading: &str,
+    where_: &str,
+) -> Result<Vec<(f64, i64)>> {
+    // The index of the last term of each exponent.
+    let mut last: std::collections::HashMap<i64, usize> =
+        std::collections::HashMap::new();
+    let mut repeat = None;
+    for (i, &(_, e)) in terms.iter().enumerate() {
+        if let Some(j) = last.insert(e, i) {
+            repeat.get_or_insert((j, i, e));
+        }
+    }
+    let Some((first, second, e)) = repeat else {
+        return Ok(terms);
+    };
+    match reading {
+        "exponent-sum" => Ok(terms),
+        "exponent-last" => Ok(terms
+            .iter()
+            .enumerate()
+            .filter(|&(i, t)| last[&t.1] == i)
+            .map(|(_, &t)| t)
+            .collect()),
+        _ => rejected(
+            "polynomial-terms",
+            where_,
+            &format!(
+                "a PolynomialCalibrator whose Terms {} and {} both have \
+                 exponent {e}, and XTCE doesn't say whether their \
+                 coefficients add or the later replaces the earlier \
+                 (contradictory 86)",
+                first + 1,
+                second + 1
+            ),
+        ),
+    }
+}
+
 /// Rejects, as `spline-point-order:reject` asks, a spline whose points
 /// aren't in increasing order of raw value as the document gives them:
 /// one out of order, or two at one raw value, where the readings of
@@ -4729,7 +4790,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if a spline has fewer than two points, or a math operation
-    /// is invalid; unsupported, under `calibrator-this:reject`, if a math
+    /// is invalid; unsupported, under `polynomial-terms:reject`, if two of
+    /// a polynomial's terms have one exponent, under
+    /// `calibrator-this:reject`, if a math
     /// operation uses a ThisParameterOperand, under `spline-order:reject`,
     /// if a spline's order is above 1 or its points' orders differ, under
     /// `spline-point-order:reject`, if its points aren't in increasing
@@ -4758,13 +4821,13 @@ impl Compiler<'_> {
                         ),
                     )?;
                 }
-                Ok(Calibrator::Poly(Polynomial {
-                    terms: p
-                        .term
-                        .iter()
-                        .map(|t| (t.coefficient, t.exponent))
-                        .collect(),
-                }))
+                let terms = p.term.iter().map(|t| (t.coefficient, t.exponent));
+                let terms = polynomial_terms(
+                    terms.collect(),
+                    self.resolve.get("polynomial-terms"),
+                    where_,
+                )?;
+                Ok(Calibrator::Poly(Polynomial { terms }))
             }
             x::CalibratorChoice::SplineCalibrator(s) => {
                 let order = s.order.unwrap_or(1);
