@@ -939,6 +939,12 @@ pub const ISSUES: &[Issue] = &[
     // decoding and encoding, or the nearer end point's calibrated value.
     // No reject: only a value outside relies on the point.
     issue("spline-outside", &["runtime-error", "clamp"]),
+    // Spline points out of increasing raw order, or two at one raw value
+    // (undefined 118): refused; sorted by raw value, each point's order
+    // moving with it, two at one raw value refused, as tcs-xtce 0 read
+    // it; or sorted so, the later of two at one raw value applying from
+    // that value on.
+    was("spline-point-order", &["reject", "sort", "step"], &["sort"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -2240,6 +2246,7 @@ mod tests {
         ("size-tag-unit", "bytes"),
         ("spline-extrapolate", "end-segment"),
         ("spline-order", "per-segment"),
+        ("spline-point-order", "sort"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-fixed-padding", "keep-padding"),

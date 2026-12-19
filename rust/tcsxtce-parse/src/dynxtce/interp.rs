@@ -1096,19 +1096,13 @@ fn invert(
     match cal {
         None => Ok(y),
         Some(Calibrator::Poly(p)) => {
-            let slope: f64 =
-                p.terms.iter().filter(|t| t.1 == 1).map(|t| t.0).sum();
-            let intercept: f64 =
-                p.terms.iter().filter(|t| t.1 == 0).map(|t| t.0).sum();
-            if p.terms.iter().any(|t| t.1 > 1) || slope == 0.0 {
+            if !p.invertible() {
                 return Err(PacketError::NotInvertible { field: F });
             }
-            Ok(pk::polynomial_inverse(y, intercept, slope))
+            Ok(pk::polynomial_inverse(y, p.intercept(), p.slope()))
         }
         Some(Calibrator::Spline(s)) => {
-            let inc = s.points.windows(2).all(|w| w[0].1 < w[1].1);
-            let dec = s.points.windows(2).all(|w| w[0].1 > w[1].1);
-            if s.order != 1 || !s.orders.is_empty() || !(inc || dec) {
+            if !s.invertible() {
                 return Err(PacketError::NotInvertible { field: F });
             }
             pk::spline_inverse(y, &s.points, s.extrapolate, F)

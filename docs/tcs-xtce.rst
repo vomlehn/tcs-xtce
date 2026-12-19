@@ -3385,7 +3385,12 @@ Calibrators
    for the calibrators above and fails with ``NotInvertible`` for others.
    The assigned demo's ``SetScaled`` is read so.
 
-   A spline of order above 1, or whose points' orders differ, is refused
+   A spline whose points aren't given in increasing order of raw value
+   is refused by default, as XTCE doesn't say how it is read
+   (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
+   sorts its points, and ``spline-point-order:step`` reads two at one raw
+   value as a step. A spline of order above 1, or whose points' orders
+   differ, is refused
    by default, as XTCE doesn't say how such a curve is drawn
    (`ambiguous 6`_); under ``--resolve-open spline-order:per-segment``, a
    spline's ``order`` applies to every segment, and a ``SplinePoint``'s
@@ -6567,6 +6572,31 @@ Types and encodings
      restrictive reading is the default: only a packet or a value without
      the terminator relies on the point, which the default refuses when it
      comes.
+
+118. .. _reading-undefined-118:
+
+     **Spline points out of raw order, or two at one raw value**
+     (`undefined 118`_). By default tcs-xtce refuses as unsupported a
+     ``SplineCalibrator`` whose points aren't in increasing order of raw
+     value as the document gives them, naming the calibrator and the two
+     points where the order breaks (``--resolve-open
+     spline-point-order:reject``). Under ``spline-point-order:sort``,
+     tcs-xtce 0's reading, the points are sorted by raw value, each
+     point's own ``order`` moving with it, and two points at one raw
+     value are refused as unsupported, naming ``spline-point-order:step``;
+     ``spline-point-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+     Under ``spline-point-order:step`` the points are sorted so, and of
+     two at one raw value, the later in the document applies from that
+     raw value on: points (0, 0), (10, 5), (10, 20) and (20, 30) of order
+     1 give raw 9 the value 4.5 and raw 10 the value 20. Such a spline
+     can't be inverted, so encoding a value through it fails with
+     ``NotInvertible``. ``step`` reads such a step only in a spline whose
+     segments are all of order 0 or all of order 1, and not at an end of
+     the points where a raw value outside them has a value
+     (``extrapolate``, or ``spline-outside:clamp``), as nothing says
+     which of the two points that end is; those are refused as
+     unsupported. Both readings are tcs-xtce's own, applied alike in the
+     generated Rust, C and Python and in the run-time codec.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -9949,6 +9979,7 @@ Alarms, algorithms and names
 .. _undefined 101: xtce-issues.html#undefined-101
 .. _undefined 102: xtce-issues.html#undefined-102
 .. _undefined 103: xtce-issues.html#undefined-103
+.. _undefined 118: xtce-issues.html#undefined-118
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -12125,6 +12156,23 @@ The issues, each with its resolutions, the default first:
      - ``clamp``
      - Such a raw value takes the calibrated value of the nearer end
        point. Source: tcs-xtce's own.
+   * - ``spline-point-order``
+     - ``reject``
+     - A spline calibrator whose points aren't in increasing order of raw
+       value, as the document gives them, is refused as unsupported
+       (`undefined 118`_).
+   * -
+     - ``sort``
+     - The points are sorted by raw value, each point's ``order`` moving
+       with it; two at one raw value are refused as unsupported. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``step``
+     - The points are sorted so, and of two at one raw value the later in
+       the document applies from that value on, in a spline of order 0 or
+       1 throughout, not at an end where a value outside the points is
+       given. Source: tcs-xtce's own.
    * - ``starting-index``
      - ``reject``
      - An array type with a dimension whose ``StartingIndex`` isn't a

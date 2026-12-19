@@ -6699,3 +6699,160 @@ fn unused_bits_takes_whole_byte_repeats_as_aligned() {
     let got = refused(&repeated_fixed(), "unused-bits:reject");
     assert!(got.contains("unused-bits"), "{got}");
 }
+
+/// Builds a document whose container P holds V, an 8-bit raw value
+/// calibrated by a spline whose points are given as written.
+///
+/// # Arguments
+///
+/// * `attrs`  - The SplineCalibrator's attributes, such as `order="0"`.
+/// * `points` - Each point's (raw, calibrated), in document order.
+///
+/// # Returns
+///
+/// The document.
+fn point_order_doc(attrs: &str, points: &[(i32, i32)]) -> String {
+    let pts: String = points
+        .iter()
+        .map(|(r, c)| format!(r#"<SplinePoint raw="{r}" calibrated="{c}"/>"#))
+        .collect();
+    container(
+        &format!(
+            r#"<FloatParameterType name="T" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><SplineCalibrator {attrs}>{pts}
+            </SplineCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        r#"<Parameter name="V" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="V"/>"#,
+        "",
+    )
+}
+
+/// Decodes one-byte packets of a [`point_order_doc`] with the run-time
+/// codec, the generated Python run and the generated C run, and checks
+/// that all give the values wanted.
+///
+/// # Arguments
+///
+/// * `doc`   - The document.
+/// * `flags` - A `--resolve-open` value.
+/// * `raws`  - The raw values decoded.
+/// * `want`  - The engineering value of each, as Python prints it.
+fn spline_values(doc: &str, flags: &'static str, raws: &[u8], want: &[&str]) {
+    let m = runtime(doc, flags);
+    let ps = ["/Sat/V".to_string()];
+    for (r, w) in raws.iter().zip(want) {
+        let got = unpacked(&m, "/Sat/P", &[*r], &ps, debug).unwrap();
+        assert_eq!(got, [format!("Float({w})")], "{flags}: raw {r}");
+    }
+    let script = format!(
+        "for r in {raws:?}:\n    print(attempt(lambda: \
+         sat.P.decode(bytes([r])).v))\n"
+    );
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, want, "{flags}");
+    }
+    let g = generated(doc, flags);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let list: Vec<String> = raws.iter().map(u8::to_string).collect();
+    let main = format!(
+        "int main(void) {{\n\tstatic const uint8_t r[] = {{{}}};\n\
+         \tfor (size_t i = 0; i < sizeof r; ++i) {{\n\t\tsat_P p;\n\
+         \t\tif (sat_P_decode(&p, &r[i], 1, NULL) != 0)\n\t\t\treturn 1;\n\
+         \t\tprintf(\"%.1f\\n\", p.v);\n\t}}\n\treturn 0;\n}}\n",
+        list.join(", ")
+    );
+    if let Some(got) = run_c(&cs, &main) {
+        let got: Vec<&str> = got.lines().collect();
+        assert_eq!(got, want, "{flags}");
+    }
+    rust::emit(&g, "test.xtce", true);
+}
+
+#[test]
+fn spline_point_order() {
+    // Undefined 118: points out of increasing raw order, or two at one
+    // raw value. Out of order alone, sort and step agree, and reject
+    // refuses.
+    let back = point_order_doc("", &[(10, 20), (0, 0)]);
+    let why = refused(&back, "spline-point-order:reject");
+    assert!(why.contains("SplinePoint 2 (raw value 0)"), "{why}");
+    assert!(why.contains("(undefined 118)"), "{why}");
+    assert!(why.contains("sort, step"), "{why}");
+    assert_default_rejects(&back, "spline-point-order");
+    for flags in ["spline-point-order:sort", "spline-point-order:step"] {
+        spline_values(&back, flags, &[0, 5, 10], &["0.0", "10.0", "20.0"]);
+    }
+    // In order, every reading agrees, reject too.
+    let fwd = point_order_doc("", &[(0, 0), (10, 20)]);
+    spline_values(&fwd, "spline-point-order:reject", &[5], &["10.0"]);
+    // Two points at raw value 10: refused by reject, and by sort, which
+    // names step; step takes the later from 10 on, linear and flat.
+    let pts = [(0, 0), (10, 5), (10, 20), (20, 30)];
+    let step = point_order_doc("", &pts);
+    let why = refused(&step, "spline-point-order:reject");
+    assert!(why.contains("SplinePoints 2 and 3 are both at raw value 10"));
+    // The default, outside the tcs-xtce 0 pins these tests start from.
+    match try_compile_with(&[&step], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let why = m.render(Spelling::CommandLine);
+            assert!(why.contains("spline-point-order:reject rejects it"));
+        }
+        other => panic!("by default {:?}", other.err()),
+    }
+    let why = refused(&step, "spline-point-order:sort");
+    assert!(why.contains("spline-point-order:step"), "{why}");
+    let why = refused(&step, "spline-point-order:tcsxtce-0");
+    assert!(why.contains("spline-point-order:step"), "{why}");
+    let flags = "spline-point-order:step";
+    spline_values(
+        &step,
+        flags,
+        &[5, 9, 10, 15, 20],
+        &["2.5", "4.5", "20.0", "25.0", "30.0"],
+    );
+    let flat = point_order_doc(r#"order="0""#, &pts);
+    spline_values(
+        &flat,
+        flags,
+        &[5, 10, 15, 20],
+        &["0.0", "20.0", "20.0", "30.0"],
+    );
+    // The later in the document, even when the points are out of order
+    // too.
+    let mixed = point_order_doc("", &[(10, 20), (0, 0), (10, 5), (20, 30)]);
+    spline_values(&mixed, flags, &[5, 10, 15], &["10.0", "5.0", "17.5"]);
+    // A step can't be inverted, so encoding is refused.
+    let script = "print(attempt(lambda: sat.P(v=25.0).to_bytes().hex()))\n";
+    if let Some(got) = in_python(&step, flags, script) {
+        assert_eq!(got, ["error NotInvertible"]);
+    }
+    // What step doesn't read: a step in a spline whose segments' orders
+    // differ, and one at an end with a value outside the points.
+    let orders = step.replace(
+        r#"raw="10" calibrated="20""#,
+        r#"raw="10" calibrated="20" order="0""#,
+    );
+    let why =
+        refused(&orders, "spline-point-order:step,spline-order:per-segment");
+    assert!(why.contains("all of order 0 or all of order 1"), "{why}");
+    let end =
+        point_order_doc(r#"extrapolate="true""#, &[(0, 0), (10, 5), (10, 20)]);
+    for more in [
+        "spline-point-order:step,spline-extrapolate:end-segment",
+        "spline-point-order:step,spline-extrapolate:clamp",
+    ] {
+        let why = refused(&end, more);
+        assert!(why.contains("at an end of the spline"), "{more}: {why}");
+    }
+    let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
+    let why = refused(&end, "spline-point-order:step,spline-outside:clamp");
+    assert!(why.contains("at an end of the spline"), "{why}");
+    spline_values(&end, flags, &[5, 10], &["2.5", "20.0"]);
+    let script = "print(attempt(lambda: sat.P.decode(bytes([11])).v))\n";
+    if let Some(got) = in_python(&end, flags, script) {
+        assert_eq!(got, ["error Calibration"]);
+    }
+}

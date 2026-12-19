@@ -2093,7 +2093,9 @@ impl Polynomial {
 /// A spline calibrator.
 #[derive(Debug, Clone)]
 pub struct Spline {
-    /// Its points, each (raw, calibrated), sorted by raw.
+    /// Its points, each (raw, calibrated), sorted by raw; under
+    /// `--resolve-open spline-point-order:step` two may share a raw
+    /// value, the later applying from that value on.
     pub points: Vec<(f64, f64)>,
     /// The order of every segment, when `orders` is empty.
     pub order: i64,
@@ -2122,10 +2124,14 @@ impl Spline {
     ///
     /// # Returns
     ///
-    /// True when it is linear throughout (order 1, no per-segment orders)
-    /// and its calibrated values strictly increase or strictly decrease.
+    /// True when it is linear throughout (order 1, no per-segment orders),
+    /// its raw values strictly increase, so that it has no step, and its
+    /// calibrated values strictly increase or strictly decrease.
     pub fn invertible(&self) -> bool {
         if self.order != 1 || !self.orders.is_empty() {
+            return false;
+        }
+        if self.points.windows(2).any(|p| p[0].0 >= p[1].0) {
             return false;
         }
         let mut w = self.points.windows(2);
