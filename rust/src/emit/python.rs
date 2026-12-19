@@ -4455,8 +4455,10 @@ impl<'m> PythonEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n`     - The packet.
-    /// * `place` - Gives the expression for a Local.
+    /// * `n`    - The packet.
+    /// * `base` - Gives the expression for a Local as decoded.
+    /// * `held` - Gives it as an algorithm sees it: absent while a
+    ///            withhold reading withholds it.
     fn algorithms(&mut self, n: &Node, base: Place<'_>, held: Place<'_>) {
         // Under withheld-input:skip an algorithm given a withheld value
         // doesn't run, and so reads the others as they are.

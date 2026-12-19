@@ -760,13 +760,13 @@ fn the_run_time_codec_refuses_as_the_generators_do() {
     // The run-time codec reads the mission through the same compiler:
     // its default refuses X's condition, naming the option.
     let r = Resolutions::parse([BASE]).unwrap();
-    let e = dynxtce::Mission::read_from_with(
+    let got = match dynxtce::Mission::read_from_with(
         [("validity-withhold.xtce", doc().as_bytes())],
         &r,
-    )
-    .err()
-    .expect("the default should refuse the mission");
-    let got = e.to_string();
+    ) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("the default should refuse the mission"),
+    };
     assert!(got.contains("validity-effect:reject"), "{got}");
     assert!(
         got.contains("which feeds the algorithm giving Sum"),

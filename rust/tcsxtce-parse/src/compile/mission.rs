@@ -2588,8 +2588,9 @@ impl<'a> Compiler<'a> {
                         "{where_}: parameter {lname}, which has a \
                          ValidityCondition, feeds {what}: XTCE doesn't say \
                          whether a value whose condition doesn't hold is \
-                         absent there (undefined 119), which \x02--resolve-open \
-                         validity-effect:{r} doesn't read yet; give \
+                         absent there (undefined 119), which \
+                         \x02--resolve-open validity-effect:{r} doesn't read \
+                         yet; give \
                          \x01--resolve-open validity-effect:no-alarm or \
                          \x01--resolve-open validity-effect:mark-only"
                     );
@@ -2838,10 +2839,14 @@ impl<'a> Compiler<'a> {
                 let pname = first.get(&self.recs).name.clone();
                 let why = crate::resolve::rejection(
                     "withheld-input",
-                    &format!("{nkey}: the algorithm giving {}", alg.output_name()),
                     &format!(
-                        "it is given parameter {pname}, whose ValidityCondition \
-                         withholds it when it doesn't hold, and XTCE doesn't \
+                        "{nkey}: the algorithm giving {}",
+                        alg.output_name()
+                    ),
+                    &format!(
+                        "it is given parameter {pname}, whose \
+                         ValidityCondition withholds it when it doesn't \
+                         hold, and XTCE doesn't \
                          say whether an algorithm then runs without it or \
                          doesn't run (undefined 119)"
                     ),

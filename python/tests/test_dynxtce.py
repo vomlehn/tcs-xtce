@@ -1603,16 +1603,14 @@ class ValidityWithholdTest(unittest.TestCase):
     VALID = (True, True, "critical", 30.0, 2.0, 100.0)
     # Each reading, with what it gives the first packet: X's and Z's
     # validity, Y's level, W, Sum and Saw.
-    READINGS = [
-        ("validity-effect:no-alarm",
-         (False, True, "critical", 30.0, 2.0, 100.0)),
-        ("validity-effect:withhold,withheld-input:absent",
-         (False, None, "warning", 30.0, None, -1.0)),
-        ("validity-effect:withhold,withheld-input:skip",
-         (False, None, "warning", 30.0, None, None)),
-        ("validity-effect:withhold-calibration,withheld-input:absent",
-         (False, None, "warning", 3.0, None, -1.0)),
-    ]
+    READINGS = [("validity-effect:no-alarm",
+                 (False, True, "critical", 30.0, 2.0, 100.0)),
+                ("validity-effect:withhold,withheld-input:absent",
+                 (False, None, "warning", 30.0, None, -1.0)),
+                ("validity-effect:withhold,withheld-input:skip",
+                 (False, None, "warning", 30.0, None, None)),
+                ("validity-effect:withhold-calibration,withheld-input:absent",
+                 (False, None, "warning", 3.0, None, -1.0))]
 
     def read(self, flags: str) -> Mission:
         """Reads the mission under some readings, after BASE.
@@ -1650,10 +1648,9 @@ class ValidityWithholdTest(unittest.TestCase):
         """The default refuses X's condition, naming what it feeds, and
         withheld-input's an algorithm given X."""
         with self.assertRaisesRegex(ValueError,
-                                    "which feeds the algorithm giving Sum.*"
-                                    "validity-effect:reject"):
+                                    "which feeds the algorithm giving "
+                                    "Sum.*validity-effect:reject"):
             self.read("validity-effect:reject")
-        with self.assertRaisesRegex(ValueError,
-                                    "the algorithm giving Sum.*"
-                                    "withheld-input:reject"):
+        with self.assertRaisesRegex(
+                ValueError, "the algorithm giving Sum.*withheld-input:reject"):
             self.read("validity-effect:withhold")
