@@ -631,6 +631,14 @@ number leads to the issue itself.
      - Extrapolating a spline
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-8>`__
+   * - `9 <incomplete 9_>`__
+     - A change alarm before enough samples exist
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-incomplete-9>`__
+   * - `10 <incomplete 10_>`__
+     - A sample between those a change alarm judges
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-incomplete-10>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -746,6 +754,14 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
+   * - `27 <ambiguous 27_>`__
+     - Whether a ``BlockMetaCommand`` is one packet or one per step
+     - Commands
+     - `reading <tcs-xtce.html#reading-ambiguous-27>`__
+   * - `28 <ambiguous 28_>`__
+     - Which sample a change alarm's percentage is of
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-28>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -1084,6 +1100,10 @@ number leads to the issue itself.
      - Whether a run of alarm samples crosses a change of context
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-contradictory-83>`__
+   * - `84 <contradictory 84_>`__
+     - ``spanOfInterestInSamples`` above 1
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-84>`__
 
 Undefined
 =========
@@ -5721,6 +5741,79 @@ each fixed value not given, and refuses one given that differs) and
 refused). tcs-xtce does as ``fill-missing`` would now. See `Not
 implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
 
+Alarms, algorithms and names
+----------------------------
+
+.. _incomplete 9:
+
+Incomplete 9: A change alarm before enough samples exist
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A change alarm judges a sample by how much the value changed since the
+sample ``spanOfInterestInSamples`` before it. The first samples a
+monitor sees have no such sample before them. The schema says the alarm
+requires the span "to have passed before it is to trigger", so that it
+raises nothing then, but not what the alarm reports for those samples:
+that the value is normal, or that it has no alarm level at all, as it
+hasn't been judged. The two differ for every change alarm, on its first
+samples.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), its
+  annotation (line 5920): "The alarm also requires the spanOfInterest in
+  both samples and seconds to have passed before it is to trigger";
+  ``TimeAlarmType``'s ``ChangePerSecondAlarmRanges`` (line 6279), whose
+  annotation says nothing of it.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same annotation, ``ChangeAlarmRangesType``
+  (lines 5524 and 5526).
+* XTCE 1.1 specification: A.2, "Schema Text", p. 76, the same.
+* XTCE 1.1 schema: ``ChangeAlarmRanges`` (line 3113), its annotation
+  (line 3115).
+* 660.1-G-2: 4.3.2.3.7.3.4, "spanOfInterestInSamples Attribute", p.
+  4-61, which says which samples are used, not what comes before them.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 9 in the manual
+<tcs-xtce.html#reading-incomplete-9>`__.
+
+.. _incomplete 10:
+
+Incomplete 10: A sample between those a change alarm judges
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description reads ``spanOfInterestInSamples`` as choosing
+which samples a change alarm uses: with a span of two, "every other
+sample is used in the calculation". Read so (`contradictory 84`_), an
+alarm judges only one sample in every span, against the one a span
+before it. Neither the Element Description nor the schema says what the
+alarm reports for the samples between those judged: that the value is
+normal, that it has no alarm level at all, as it hasn't been judged, or
+that it keeps the level last reported, as nothing new is known. The
+three differ for every such alarm whose span is above 1.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), whose
+  annotation (line 5920) takes the change over the span, and says
+  nothing of samples left out.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ChangeAlarmRangesType`` (lines 5524 and
+  5526).
+* XTCE 1.1 specification: A.2, "Schema Text", p. 76, the same.
+* XTCE 1.1 schema: ``ChangeAlarmRanges`` (line 3113), its annotation
+  (line 3115).
+* 660.1-G-2: 4.3.2.3.7.3.4, "spanOfInterestInSamples Attribute", p.
+  4-61, which says which samples are used, not what the others are
+  given.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 10 in the manual
+<tcs-xtce.html#reading-incomplete-10>`__.
+
 Documents
 ---------
 
@@ -6663,6 +6756,40 @@ tcs-xtce's reading: `ambiguous 19 in the manual
 Differences between XTCE versions that bear on it: `1112-438
 <xtce-version-differences.html#v1112-438>`__.
 
+.. _ambiguous 27:
+
+Ambiguous 27: Whether a ``BlockMetaCommand`` is one packet or one per step
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``BlockMetaCommand`` groups meta-commands into an ordered list of
+steps, each with its argument values. The schema calls it "an ordered
+grouping of MetaCommands" and a command "that includes more than one
+atomic MetaCommand definition"; the Element Description says "Often,
+block commands are sent as one unit." Neither says whether that unit is
+one packet joining every step's packet, or the steps' own packets sent
+one after another: a block of two steps is two packets under one
+reading and one packet under the other.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BlockMetaCommandType`` (line 1780), its
+  annotation (line 1782); ``MetaCommandSetType``'s ``BlockMetaCommand``
+  (line 2009), its annotation (line 2011); ``MetaCommandStepListType``
+  (line 2016).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``BlockMetaCommandType`` (line 1721) and
+  ``MetaCommandStepListType`` (line 1952).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``BlockMetaCommand`` (line 156): "simply a list of
+  individual MetaCommands".
+* 660.1-G-2: 4.4.5.4.3, "BlockMetaCommand Element", p. 4-180, as
+  quoted, with an example block.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 27 in the manual
+<tcs-xtce.html#reading-ambiguous-27>`__.
+
 Alarms, algorithms and names
 ----------------------------
 
@@ -6921,6 +7048,42 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 26 in the manual
 <tcs-xtce.html#reading-ambiguous-26>`__.
+
+.. _ambiguous 28:
+
+Ambiguous 28: Which sample a change alarm's percentage is of
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` judges
+the change between two samples as a percentage. The documents call it
+the percentage change between samples, or a relative change, without
+saying which sample it is a percentage of: the earlier one, as a rise
+from 10 to 15 is 50%, or the later one, as the same rise is 33%. The
+two give different changes whenever the samples differ, and neither
+says what a percentage of a sample of 0 is.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), its
+  annotation (line 5920): "The change may also be ether relative (as a
+  percentage change) or absolute"; ``ChangeBasisType`` (line 5932), its
+  annotation, which defines ``percentageChange`` by name only.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ChangeAlarmRangesType`` (lines 5524 and
+  5526).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ChangeAlarmRanges`` (line 3113), its annotation
+  (line 3115), and its ``changeBasis``, ``percentageChange`` among its
+  values.
+* 660.1-G-2: 4.3.2.3.7.3.3, "changeBasis Attribute", p. 4-61: "the
+  percentage change between samples is calculated"; 4.3.2.3.7.5,
+  "ChangeAlarmRanges--Rate of Change", pp. 4-61 and 4-62, whose example
+  is a percentage without saying of what.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 28 in the manual
+<tcs-xtce.html#reading-ambiguous-28>`__.
 
 Contradictory
 =============
@@ -10666,6 +10829,42 @@ Locations:
 
 tcs-xtce's reading: `contradictory 71 in the manual
 <tcs-xtce.html#reading-contradictory-71>`__.
+
+.. _contradictory 84:
+
+Contradictory 84: ``spanOfInterestInSamples`` above 1
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema says a change alarm's change "is calculated over the number
+of samples specified in spanOfInterestInSamples": with a span of 2,
+each sample is compared with the one two before it. The Element
+Description says a span of 2 means "every other sample is used in the
+calculation": only every second sample is judged, against the one
+judged before it, and the samples between are left out. For a span of
+1 the two agree, as every sample is compared with the one before it;
+above 1 they judge different samples. This is a change per sample's
+span; for a change per second, whose span the Element Description says
+to ignore, see `contradictory 71`_.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), its
+  annotation (line 5920), and its ``spanOfInterestInSamples`` (line
+  5926), default 1.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ChangeAlarmRangesType`` (lines 5524 and
+  5526).
+* XTCE 1.1 specification: A.2, "Schema Text", p. 76, the same.
+* XTCE 1.1 schema: ``ChangeAlarmRanges`` (line 3113), its annotation
+  (line 3115) and its ``spanOfInterestInSamples`` (line 3136).
+* 660.1-G-2: 4.3.2.3.7.3.4, "spanOfInterestInSamples Attribute", p.
+  4-61: a value of two means "every other sample is used in the
+  calculation".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 84 in the manual
+<tcs-xtce.html#reading-contradictory-84>`__.
 
 .. _contradictory 72:
 

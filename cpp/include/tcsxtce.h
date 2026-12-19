@@ -517,6 +517,10 @@ enum {
 	 * implemented yet, or for a fraction in a base other than 10.  The
 	 * error's detail says why. */
 	XTCE_PK_UNFORMATTABLE = 24,
+	/* An alarm monitor can't judge a value's ChangeAlarmRanges, whose
+	 * change is a percentage, as a sample it takes the percentage with
+	 * is 0. */
+	XTCE_PK_PERCENT_OF_ZERO = 26,
 };
 
 /* An error: what went wrong, and where. */
@@ -3425,9 +3429,14 @@ typedef double xtce_doubles_[];
 
 /* --- alarms ------------------------------------------------------------- */
 
-/* XTCE's concern levels, least to most, and XTCE_PK_ABSENT for a field that
- * is absent. */
+/* XTCE's concern levels, least to most, XTCE_PK_ABSENT for a field that
+ * is absent, and XTCE_PK_UNJUDGED, which a generated monitor's level
+ * function gives for an alarm it can't judge and its _monitor function
+ * turns into an error, never stored as a level. */
 enum {
+	/* The alarm can't be judged: a change range's change is a percentage
+	 * of a sample of 0. */
+	XTCE_PK_UNJUDGED = -2,
 	/* The field is absent. */
 	XTCE_PK_ABSENT = -1,
 	/* No concern. */
@@ -3528,6 +3537,9 @@ typedef struct xtce_pk_alarm_state {
 	size_t len;
 	/* The slot the next sample goes in. */
 	size_t next;
+	/* How many samples have been recorded, for --resolve-open
+	 * change-span:alternate-samples, which judges every `k`th. */
+	uint64_t seen;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3544,33 +3556,63 @@ typedef struct xtce_pk_alarm_state {
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 			 uint32_t min_violations, uint32_t min_conformance);
 
-/** Works out how much a value changed since an earlier sample: as a
- * percentage of that sample when `percent`, then per second when
- * `per_second`; called as (s, values, times, cap, x, t, k, per_second,
- * percent, out), where `values` and `times` have `cap` slots.
+/* A change range's flags, or'ed, for xtce_pk_alarm_change. */
+enum {
+	/* The change is per second, not per sample. */
+	XTCE_PK_CHANGE_PER_SECOND = 1,
+	/* The change is a percentage of the earlier sample (--resolve-open
+	 * change-percent:of-earlier). */
+	XTCE_PK_CHANGE_OF_EARLIER = 2,
+	/* The change is a percentage of the later sample (--resolve-open
+	 * change-percent:of-later). */
+	XTCE_PK_CHANGE_OF_LATER = 4,
+	/* Only every `k`th sample is judged (--resolve-open
+	 * change-span:alternate-samples). */
+	XTCE_PK_CHANGE_ALTERNATE = 8,
+};
+
+/* What xtce_pk_alarm_change gives. */
+enum {
+	/* The change, in `out`. */
+	XTCE_PK_DELTA_CHANGE = 0,
+	/* No change can be worked out, as there is no time between the
+	 * samples; the range raises nothing. */
+	XTCE_PK_DELTA_UNKNOWN = 1,
+	/* The sample isn't judged, as there aren't enough earlier samples
+	 * yet. */
+	XTCE_PK_DELTA_WAIT = 2,
+	/* The change would be a percentage of a sample of 0, which has
+	 * none: an error. */
+	XTCE_PK_DELTA_PERCENT_OF_ZERO = 3,
+	/* The sample isn't judged, as it falls between the samples judged
+	 * under XTCE_PK_CHANGE_ALTERNATE. */
+	XTCE_PK_DELTA_SKIP = 4,
+};
+
+/** Works out how much a value changed since an earlier sample, as a
+ * change range's flags say: as a percentage of one of the samples, then
+ * per second; called as (s, values, times, cap, x, t, k, flags, out),
+ * where `values` and `times` have `cap` slots.
  *
- * @param s           The parameter's monitor state.
- * @param values      The samples it keeps.
- * @param times       Their times, in seconds.
- * @param x           The new value.
- * @param t           Its time, in seconds.
- * @param k           How many samples before `x` the earlier one is.
- * @param per_second  Whether to give the change per second.
- * @param percent     Whether to give the change as a percentage.
- * @param out         Filled in with the change.
- * @return            True, or false when there is no such sample, or no
- *                    change can be worked out (no time between them, or a
- *                    percentage of 0). */
-bool xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
-			  xtce_doubles_ref values, xtce_doubles_ref times,
-			  double x, double t, size_t k, bool per_second,
-			  bool percent, double* out);
-#define xtce_pk_alarm_change(s, values, times, cap, x, t, k, per_second, \
-			     percent, out)                               \
+ * @param s       The parameter's monitor state.
+ * @param values  The samples it keeps.
+ * @param times   Their times, in seconds.
+ * @param x       The new value.
+ * @param t       Its time, in seconds.
+ * @param k       How many samples before `x` the earlier one is.
+ * @param flags   XTCE_PK_CHANGE_* flags, or'ed.
+ * @param out     Filled in with the change.
+ * @return        XTCE_PK_DELTA_CHANGE, with the change in `out`, or why
+ *                there is none: another XTCE_PK_DELTA_*. */
+int xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
+			 xtce_doubles_ref values, xtce_doubles_ref times,
+			 double x, double t, size_t k, uint32_t flags,
+			 double* out);
+#define xtce_pk_alarm_change(s, values, times, cap, x, t, k, flags, out) \
 	xtce_pk_alarm_change(                                            \
 		(s), XTCE_LIT_(xtce_doubles_ref, (values), (size_t)(cap)), \
 		XTCE_LIT_(xtce_doubles_ref, (times), (size_t)(cap)), (x), \
-		(t), (k), (per_second), (percent), (out))
+		(t), (k), (flags), (out))
 
 /** Remembers a sample, replacing the oldest when all slots are full;
  * called as (s, values, times, cap, x, t), where `values` and `times` have
@@ -13208,6 +13250,12 @@ typedef struct xtce_dyn_result {
  * gives. */
 #define XTCE_DYN_ERROR_FORMAT 57
 
+/* A value a BlockMetaCommand's step gives can't be given to its
+ * argument: `at` is the block, as its xtce_dyn_block's `index`, `n` the
+ * step and `member` the value's place among those the step gives, each
+ * from 0, as xtce_dyn_block_step_argument numbers them. */
+#define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 58
+
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
 #define XTCE_DYN_RANGE_UNSIGNED_TYPE 0
@@ -15569,7 +15617,9 @@ xtce_dyn_result xtce_dyn_alarm_suspension_time(const xtce_dyn_mission* m,
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
  * sent, each with the meta-command it sends and the argument values it
- * gives.  Sending them is the application's.  Nothing allocates. */
+ * gives.  xtce_dyn_pack_block packs a block's packets, as --resolve-open
+ * block-packets reads a block; sending them is the application's.
+ * Nothing but xtce_dyn_pack_block allocates. */
 
 /* A BlockMetaCommand of a mission. */
 typedef struct xtce_dyn_block {
@@ -15685,6 +15735,40 @@ xtce_dyn_result xtce_dyn_block_step_argument(const xtce_dyn_mission* m,
 				     XTCE_MUTN_(name, name_cap), (name_len), \
 				     XTCE_MUTN_(value, value_cap),           \
 				     (value_len))
+
+/** Called with each packet of a block.
+ *
+ * @param ctx     The context.
+ * @param packet  The packet's bytes, which last only for the call.
+ * @param len     How many there are. */
+typedef void (*xtce_dyn_packet_fn)(void* ctx, const uint8_t* packet,
+				   size_t len);
+
+/** Packs a BlockMetaCommand's packets, as --resolve-open block-packets
+ * reads a block (ambiguous 27): under per-step, one for each step, in
+ * order; under joined, one holding each step's packet after the one
+ * before.  A block of more than one step is refused when the mission is
+ * read under reject.  Each step is packed with the values it gives, read
+ * from their text, and the others its meta-command gives.  Every step is
+ * packed before `f` is called, so `f` is called with none if a step can't
+ * be packed.  Packing a block allocates; it is for tools, not for
+ * programs that mustn't allocate.
+ *
+ * @param m     The mission.
+ * @param h     The block.
+ * @param f     Called with each packet, in the order it is to be sent.
+ * @param ctx   What `f` is given first.
+ * @param step  Where the step that couldn't be packed goes, from 0, or
+ *              NULL; SIZE_MAX on success, and for a failure of no step.
+ * @return      Success; XTCE_DYN_STATUS_SET with
+ *              XTCE_DYN_ERROR_BLOCK_STEP_VALUE for a value a step gives
+ *              that can't be given to its argument; what xtce_dyn_pack
+ *              gives for a step's meta-command that can't be packed; or
+ *              XTCE_DYN_STATUS_ARGUMENT with XTCE_DYN_ERROR_FOREIGN for a
+ *              handle that isn't the mission's. */
+xtce_dyn_result xtce_dyn_pack_block(const xtce_dyn_mission* m,
+				    xtce_dyn_block h, xtce_dyn_packet_fn f,
+				    void* ctx, size_t* step);
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -16436,7 +16520,11 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  * @param t        The packet's time, in seconds.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 PercentOfZero, naming the value, when a change range's
+ *                 change is a percentage of a sample of 0, which can't be
+ *                 judged; that sample isn't recorded, and the values after
+ *                 it aren't evaluated. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					const xtce_dyn_scratch* scratch,
 					xtce_dyn_monitor* mon, double t,
@@ -19244,6 +19332,41 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
 	xtce_bytes_ref out;
 	xtce_dyn_result r = xtce_dyn_pack(m.get(), n, s.get(), &out);
 	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
+}
+
+/* Why pack_block couldn't pack a block. */
+struct BlockError {
+	/* The step that couldn't be packed, from 0, or SIZE_MAX for a
+	 * failure of no step. */
+	std::size_t step;
+	/* Why not. */
+	Error error;
+};
+
+/* A block's packets, each its bytes. */
+using Packets = std::vector<std::vector<std::uint8_t>>;
+
+/** Packs a BlockMetaCommand's packets, as xtce_dyn_pack_block does: one
+ * for each step, or one joining them, as --resolve-open block-packets
+ * says.
+ *
+ * @param m  The mission.
+ * @param h  The block.
+ * @return   Its packets, in the order they are to be sent, or the step
+ *           that couldn't be packed and why. */
+inline std::expected<Packets, BlockError> pack_block(const Mission& m,
+						     xtce_dyn_block h) {
+	Packets out;
+	std::size_t step = SIZE_MAX;
+	xtce_dyn_result r = xtce_dyn_pack_block(
+		m.get(), h,
+		[](void* ctx, const std::uint8_t* p, std::size_t len) {
+			static_cast<Packets*>(ctx)->emplace_back(p, p + len);
+		},
+		&out, &step);
+	if (r.status != XTCE_DYN_STATUS_OK)
+		return std::unexpected(BlockError{step, Error(r)});
+	return out;
 }
 
 /** Gives the alarm level of each value with an alarm of the packet last

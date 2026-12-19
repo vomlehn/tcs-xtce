@@ -3501,6 +3501,79 @@ static int same_node(xtce_dyn_node a, xtce_dyn_node b)
 	return a.mission == b.mission && a.index == b.index;
 }
 
+/* The packets of a block, as xtce_dyn_pack_block gives them. */
+struct packets {
+	/* Their bytes, one packet after another. */
+	unsigned char bytes[16];
+	/* How many bytes of `bytes` are used. */
+	size_t used;
+	/* Where each packet ends in `bytes`. */
+	size_t ends[4];
+	/* How many packets there are. */
+	size_t count;
+};
+
+/** Keeps a packet of a block, as an xtce_dyn_packet_fn.
+ *
+ * @param ctx     The struct packets to keep it in.
+ * @param packet  Its bytes.
+ * @param len     How many there are. */
+static void keep_packet(void *ctx, const uint8_t *packet, size_t len)
+{
+	struct packets *p = ctx;
+
+	if (p->count == sizeof p->ends / sizeof p->ends[0]
+	    || len > sizeof p->bytes - p->used) {
+		check(false, "a block's packets fit");
+		return;
+	}
+	memcpy(p->bytes + p->used, packet, len);
+	p->used += len;
+	p->ends[p->count++] = p->used;
+}
+
+/** Checks that xtce_dyn_pack_block packs commanding.xtce's Sat/Sub/Seq as
+ * a packet for each step, as commanding-resolve-open.txt reads it, and
+ * that it refuses a block handle of no mission, and the message of a
+ * step's value that can't be given.
+ *
+ * @param m      The mission.
+ * @param seq    The block Sat/Sub/Seq.
+ * @param other  A block handle of no mission. */
+static void check_pack_block(const xtce_dyn_mission *m, xtce_dyn_block seq,
+			     xtce_dyn_block other)
+{
+	static const unsigned char want[3] = { 5, 0, 6 };
+	struct packets p = { { 0 }, 0, { 0 }, 0 };
+	xtce_dyn_result r = { 0 };
+	size_t step = 0;
+	char msg[160];
+
+	check(ok(xtce_dyn_pack_block(m, seq, keep_packet, &p, &step), m,
+		 "packing the block")
+	      && step == SIZE_MAX && p.count == 3 && p.ends[0] == 1
+	      && p.ends[1] == 2 && p.ends[2] == 3
+	      && memcmp(p.bytes, want, sizeof want) == 0,
+	      "a packet for each step: Op 5, Ping, Op 6");
+	p.count = 0;
+	check(xtce_dyn_pack_block(m, other, keep_packet, &p, &step).error
+	      == XTCE_DYN_ERROR_FOREIGN && step == SIZE_MAX && p.count == 0,
+	      "packing a block handle of no mission");
+	/* The message of a value a step gives that can't be given, which
+	 * reading the mission refuses first, so made here: block 7, step
+	 * 2, value 1. */
+	r.status = XTCE_DYN_STATUS_SET;
+	r.error = XTCE_DYN_ERROR_BLOCK_STEP_VALUE;
+	r.at = 7;
+	r.n = 1;
+	xtce_dyn_describe(&r, NULL, msg, sizeof msg);
+	check(strcmp(msg, "a value step 2 of a BlockMetaCommand gives can't "
+		     "be given to its argument (block number 7 of the "
+		     "mission, value number 1; give the mission for their "
+		     "names)") == 0,
+	      "the message of a step's value");
+}
+
 /** Checks the durations commanding.xtce gives: a CheckWindow's times, a
  * transmission constraint's timeOut and an alarm suspension's
  * suspenseTime, each read into its parts and length.
@@ -3604,6 +3677,7 @@ static void check_blocks(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		 == XTCE_DYN_ERROR_FOREIGN
 	      && xtce_dyn_block_step_count(m, other) == 0,
 	      "a block handle of no mission");
+	check_pack_block(m, seq, other);
 	check(xtce_dyn_block_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
 					  &seq, NULL, 0, NULL).status
 	      == XTCE_DYN_STATUS_LOOKUP, "a meta-command isn't a block");

@@ -523,6 +523,16 @@ impl Mission {
                         )
                         .unwrap_or(Ok(()))
                     }
+                    // The message names the value itself.
+                    (PacketError::PercentOfZero { .. }, _) => {
+                        crate::packet::write_error_message(
+                            "PercentOfZero",
+                            name,
+                            "",
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
+                    }
                     // A codec read at run time names the library's
                     // settings, not the tcs-xtce program's options.
                     _ => {
@@ -3296,7 +3306,9 @@ impl Mission {
         }
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
-            alarms::levels(
+            // Without a monitor, no change range is judged, so none
+            // fails.
+            let _ = alarms::levels(
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
@@ -3312,7 +3324,9 @@ impl Mission {
     /// member and element has its own. A sample whose ValidityCondition
     /// doesn't hold is neither counted nor recorded, except under
     /// `--resolve-open validity-effect:mark-only`, nor is an element not
-    /// decoded.
+    /// decoded. Under `--resolve-open change-too-few:no-level`, a sample a
+    /// change range has too few samples before to judge has no level
+    /// (`None`): it is recorded, but not counted.
     ///
     /// # Arguments
     ///
@@ -3323,7 +3337,11 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch or monitor is another mission's.
+    /// Foreign, if the scratch or monitor is another mission's; Packet,
+    /// with the error `PercentOfZero` naming the value, when a change
+    /// range's change is a percentage of a sample of 0, which can't be
+    /// judged (see `--resolve-open change-percent`): that sample isn't
+    /// recorded, and the values after it aren't evaluated.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,
@@ -3337,12 +3355,19 @@ impl Mission {
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
             let m = Some((monitor, &self.monitored, t));
-            alarms::levels(
+            let got = alarms::levels(
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 m,
                 &mut f,
             );
+            if let Err(name) = got {
+                return Err(RunError::Packet(CodecError {
+                    error: PacketError::PercentOfZero { field: "field" },
+                    field: self.plan.name_id(name),
+                    detail: interp::NO_DETAIL,
+                }));
+            }
         }
         Ok(())
     }

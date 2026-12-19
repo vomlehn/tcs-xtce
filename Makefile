@@ -266,6 +266,20 @@ FTS_GEN  := cpp/tests/mission/float_type_size.h
 TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
+# Change alarms over a span of two samples, read with --resolve-open
+# change-span:alternate-samples, so that samples fall between those judged
+# (incomplete 10). Its Rust and C are generated with change-unjudged:normal,
+# no-level and carry-previous, for rust/tests/change_unjudged.rs and
+# cpp/tests/change_unjudged_test.c.
+UJ       := tests/mission/change-unjudged.xtce
+UJ_TOOL  := $(TCS_XTCE) $(UJ) --source-name $(UJ)
+UJ_RES   := change-span:alternate-samples,change-too-few:normal
+UJ_GEN   := rust/tests/mission/change_unjudged_normal.rs \
+            rust/tests/mission/change_unjudged_no_level.rs \
+            rust/tests/mission/change_unjudged_carry.rs \
+            cpp/tests/mission/change_unjudged_normal.h \
+            cpp/tests/mission/change_unjudged_no_level.h \
+            cpp/tests/mission/change_unjudged_carry.h
 # Strings whose size another value gives, with space left after their
 # content (undefined 6). Its Rust and C are generated with
 # --resolve-open unused-bits:unchecked and unused-bits:must-be-zero, for
@@ -352,7 +366,7 @@ $(XSD):
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN) $(BA_GEN) $(NF_GEN)
+          $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(UJ_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -548,6 +562,21 @@ $(FTS_GEN): $(FTS) $(TCS_XTCE)
 	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
 		--resolve-open float-type-size:type-size
 
+$(UJ_GEN) &: $(UJ) $(TCS_XTCE)
+	for lang in rust c; do \
+		ext=rs; dir=rust/tests/mission; \
+		if [ $$lang = c ]; then ext=h; dir=cpp/tests/mission; fi; \
+		$(UJ_TOOL) $$dir/change_unjudged_normal.$$ext --lang $$lang \
+			--resolve-open $(UJ_RES),change-unjudged:normal && \
+		$(UJ_TOOL) $$dir/change_unjudged_no_level.$$ext --lang $$lang \
+			--resolve-open $(UJ_RES),change-unjudged:no-level && \
+		$(UJ_TOOL) $$dir/change_unjudged_carry.$$ext --lang $$lang \
+			--resolve-open \
+			$(UJ_RES),change-unjudged:carry-previous || \
+		exit 1; \
+	done
+	@touch $(UJ_GEN)
+
 $(MRI_GEN) &: $(MRI) $(TCS_XTCE)
 	$(TCS_XTCE) $(MRI) --source-name $(MRI) \
 		rust/tests/mission/multi_range_inside.rs --lang rust \
@@ -568,19 +597,19 @@ $(BA_GEN) &: $(BA) $(TCS_XTCE)
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
          $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN)
+         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(UJ_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
       $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) fmt-check
+      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(UJ_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(NF_GEN)
+     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(NF_GEN) $(UJ_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -1033,7 +1062,7 @@ fmt: $(TCS_XTCE) pyalign
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
            $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           $(BA_GEN) $(NF_GEN) pyalign
+           $(BA_GEN) $(NF_GEN) $(UJ_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

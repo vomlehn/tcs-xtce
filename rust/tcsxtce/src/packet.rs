@@ -21,6 +21,7 @@
 #[cfg(feature = "alloc")]
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
+pub use crate::flat::algorithm::{ChangeRule, Delta, Percent};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
@@ -145,12 +146,16 @@ pub enum PacketError {
         field: &'static str,
         reason: &'static str,
     },
+    /// An alarm monitor can't judge `field`'s ChangeAlarmRanges, whose
+    /// change is a percentage, as a sample it takes the percentage with
+    /// is 0 (ambiguous 28).
+    PercentOfZero { field: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 24] = [
+    pub const KINDS: [&'static str; 25] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -175,6 +180,7 @@ impl PacketError {
         "Unterminated",
         "Undecodable",
         "Unformattable",
+        "PercentOfZero",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -209,6 +215,7 @@ impl PacketError {
             Self::Unterminated { .. } => "Unterminated",
             Self::Undecodable { .. } => "Undecodable",
             Self::Unformattable { .. } => "Unformattable",
+            Self::PercentOfZero { .. } => "PercentOfZero",
         }
     }
 
@@ -270,6 +277,7 @@ impl PacketError {
                 field,
                 reason: second,
             },
+            "PercentOfZero" => Self::PercentOfZero { field },
             _ => return None,
         })
     }
@@ -317,7 +325,8 @@ impl PacketError {
             | Self::BadChecksum { field: n }
             | Self::Unset { field: n }
             | Self::Unused { field: n }
-            | Self::NoSpace { field: n } => (n, ""),
+            | Self::NoSpace { field: n }
+            | Self::PercentOfZero { field: n } => (n, ""),
         }
     }
 }
@@ -418,6 +427,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             f,
             "the value of {n} can't be shown as text as its type's \
              NumberFormat asks: {second}"
+        ),
+        "PercentOfZero" => write!(
+            f,
+            "the alarm of {n} can't be judged: its ChangeAlarmRanges \
+             takes the change as a percentage (changeBasis \
+             percentageChange), but a sample it takes the percentage with \
+             is 0, which has no percentage; give the alarm changeBasis \
+             absoluteChange if {n} may be 0"
         ),
         "OutOfRange" => write!(
             f,
@@ -7570,32 +7587,22 @@ impl<S: AsRef<[f64]> + AsMut<[f64]>> AlarmStateIn<S> {
         self.core.update(l, min_violations, min_conformance) as u8
     }
 
-    /// Works out how much a value changed since an earlier sample.
+    /// Works out how much a value changed since an earlier sample, as a
+    /// change range's rule says.
     ///
     /// # Arguments
     ///
-    /// * `x`          - The value.
-    /// * `t`          - Its time, in seconds.
-    /// * `k`          - How many samples back the earlier one is, 1 to
-    ///                  the most kept.
-    /// * `per_second` - Whether to divide the change by the time between.
-    /// * `percent`    - Whether the change is a percentage of the earlier
-    ///                  value.
+    /// * `x`    - The value.
+    /// * `t`    - Its time, in seconds.
+    /// * `rule` - How the change is worked out: its `span`, how many
+    ///            samples back the earlier one is, is 1 to the most kept.
     ///
     /// # Returns
     ///
-    /// The change, or `None` when there is no such sample or no change can
-    /// be worked out (no time between them, or a percentage of 0).
-    pub fn change(
-        &self,
-        x: f64,
-        t: f64,
-        k: usize,
-        per_second: bool,
-        percent: bool,
-    ) -> Option<f64> {
+    /// The change, or why there is none (see [`Delta`]).
+    pub fn change(&self, x: f64, t: f64, rule: ChangeRule) -> Delta {
         let (v, ts) = (self.values.as_ref(), self.times.as_ref());
-        self.core.change(v, ts, x, t, k, per_second, percent)
+        self.core.change(v, ts, x, t, rule)
     }
 
     /// Remembers a sample, for change ranges, forgetting the oldest once
@@ -9729,8 +9736,13 @@ mod tests {
             a.push(x, t);
             v.push(x, t);
         }
-        assert_eq!(a.change(8.0, 3.0, 2, true, false), Some(3.0));
-        assert_eq!(v.change(8.0, 3.0, 2, true, false), Some(3.0));
+        let rule = ChangeRule {
+            span: 2,
+            per_second: true,
+            ..ChangeRule::default()
+        };
+        assert_eq!(a.change(8.0, 3.0, rule), Delta::Change(3.0));
+        assert_eq!(v.change(8.0, 3.0, rule), Delta::Change(3.0));
         let kept: Vec<_> = v.samples().collect();
         assert_eq!(kept, [(2.0, 1.0), (4.0, 2.0)]);
         assert_eq!(v.update(2, 1, 1), 2);

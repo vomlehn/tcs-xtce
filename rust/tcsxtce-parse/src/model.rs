@@ -2755,20 +2755,92 @@ pub struct Change {
     pub bands: Vec<Band>,
     /// Whether the change is per second.
     pub per_second: bool,
-    /// Whether it is a percentage of the earlier value.
+    /// Whether it is a percentage of one of the samples.
     pub percent: bool,
+    /// Whether that percentage is of the later sample, as `--resolve-open
+    /// change-percent:of-later` reads it, rather than the earlier.
+    pub of_later: bool,
     /// The samples back the earlier value is.
     pub samples: i64,
     /// Whether the bands are compared with the change's absolute value,
     /// as `--resolve-open change-sign:absolute` reads ChangeAlarmRanges,
     /// rather than with the signed change.
     pub absolute: bool,
+    /// Whether a sample with too few samples before it to judge has no
+    /// level at all, as `--resolve-open change-too-few:no-level` reads
+    /// it, rather than the change ranges raising nothing.
+    pub no_level: bool,
+    /// Whether only every `samples`th sample is judged, as
+    /// `--resolve-open change-span:alternate-samples` reads a
+    /// spanOfInterestInSamples above 1, rather than each sample being
+    /// compared with the one `samples` before it.
+    pub alternate: bool,
+    /// Under `alternate`, whether a sample between those judged has no
+    /// level at all, as `--resolve-open change-unjudged:no-level` reads
+    /// it.
+    pub unjudged_none: bool,
+    /// Under `alternate`, whether a sample between those judged keeps
+    /// the level last reported, as `--resolve-open
+    /// change-unjudged:carry-previous` reads it. Neither this nor
+    /// `unjudged_none` is `change-unjudged:normal`: the change ranges
+    /// raise nothing.
+    pub unjudged_carry: bool,
 }
 value_record!(
     Change,
     "Change",
-    [bands, per_second, percent, samples, absolute]
+    [
+        bands,
+        per_second,
+        percent,
+        of_later,
+        samples,
+        absolute,
+        no_level,
+        alternate,
+        unjudged_none,
+        unjudged_carry
+    ]
 );
+
+impl Change {
+    /// Gives the flags C and Python give the runtime's [`ChangeRule`]
+    /// for the change.
+    ///
+    /// [`ChangeRule`]: crate::packet::ChangeRule
+    ///
+    /// # Returns
+    ///
+    /// The `CHANGE_*` flags, or'ed.
+    pub fn flags(&self) -> u32 {
+        use tcsxtce::flat::algorithm as al;
+        let mut f = 0;
+        if self.per_second {
+            f |= al::CHANGE_PER_SECOND;
+        }
+        if self.percent {
+            f |= if self.of_later {
+                al::CHANGE_OF_LATER
+            } else {
+                al::CHANGE_OF_EARLIER
+            };
+        }
+        if self.alternate {
+            f |= al::CHANGE_ALTERNATE;
+        }
+        f
+    }
+
+    /// Gives the runtime's rule for working out the change.
+    ///
+    /// # Returns
+    ///
+    /// The rule.
+    pub fn rule(&self) -> crate::packet::ChangeRule {
+        let span = self.samples.max(0) as usize;
+        crate::packet::ChangeRule::from_flags(span, self.flags())
+    }
+}
 
 /// The criteria of an AlarmConditions level.
 #[derive(Debug, Clone)]
@@ -2940,6 +3012,35 @@ impl Alarm {
     /// Whether any of its definitions' does.
     pub fn stateful(&self) -> bool {
         self.defs().iter().any(|d| d.stateful())
+    }
+
+    /// Says whether a sample may have no level, as its change ranges
+    /// have too few samples before it to judge it, under
+    /// `--resolve-open change-too-few:no-level`, or it falls between the
+    /// samples judged, under `change-unjudged:no-level`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any of its definitions' change ranges give no level then.
+    pub fn waits(&self) -> bool {
+        self.defs().iter().any(|d| {
+            d.change
+                .as_ref()
+                .is_some_and(|c| c.no_level || c.unjudged_none)
+        })
+    }
+
+    /// Says whether a sample may keep the level last reported, as it
+    /// falls between the samples its change ranges judge, under
+    /// `--resolve-open change-unjudged:carry-previous`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any of its definitions' change ranges carry it then.
+    pub fn carries(&self) -> bool {
+        self.defs()
+            .iter()
+            .any(|d| d.change.as_ref().is_some_and(|c| c.unjudged_carry))
     }
 
     /// Gives the samples of the value that its change ranges look back at.

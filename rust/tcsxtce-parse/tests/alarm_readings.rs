@@ -2,9 +2,10 @@
 //! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`),
 //! minViolations and minConformance when the level changes
 //! (`alarm-level-change`), the sign of a change alarm's change
-//! (`change-sign`) and whether a string alarm's pattern matches the whole
-//! string (`alarm-match`): each default refusal, and each other reading's
-//! effect on the run-time codec.
+//! (`change-sign`), which sample its percentage is of (`change-percent`)
+//! and whether a string alarm's pattern matches the whole string
+//! (`alarm-match`): each default refusal, and each other reading's effect
+//! on the run-time codec.
 
 mod xtce;
 
@@ -222,6 +223,223 @@ fn change_alarms_follow_change_sign() {
     let got = resolved(&fall, "change-sign:absolute").unwrap_err();
     assert!(got.contains("give change-sign:signed"), "{got}");
     assert!(got.contains("(contradictory 27)"), "{got}");
+}
+
+/// ChangeAlarmRanges on the percentage change from the sample before,
+/// with a warning range of a rise of 40% or more, inside.
+const PERCENT_WARNING: &str = r#"<ChangeAlarmRanges
+    changeType="changePerSample" changeBasis="percentageChange"
+    spanOfInterestInSamples="1" rangeForm="inside">
+    <WarningRange minInclusive="40"/></ChangeAlarmRanges>"#;
+
+/// Gives X's alarm level in each of a run of packets, as
+/// [`levels`] does, or the error the monitor gives for one.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `samples` - X's value in each packet, one a second.
+///
+/// # Returns
+///
+/// Each level, as text, or the error's kind and message.
+fn levels_or_error(m: &Mission, samples: &[u8]) -> Vec<String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut monitor = m.monitor();
+    let mut out = Vec::new();
+    for (t, x) in samples.iter().enumerate() {
+        let mut scratch = m.scratch();
+        m.unpack(p, &[*x], &mut scratch).unwrap();
+        let mut got = None;
+        let r =
+            m.monitor_alarms(&scratch, &mut monitor, t as f64, |_, _, l| {
+                got = Some(format!("{l:?}"))
+            });
+        out.push(match r {
+            Ok(()) => got.unwrap_or_default(),
+            Err(e) => m.describe(&e),
+        });
+    }
+    out
+}
+
+#[test]
+fn percentage_change_alarms_follow_change_percent() {
+    // Ambiguous 28: nothing says which sample the percentage is of.
+    let text = alarmed("", PERCENT_WARNING);
+    let absolute = alarmed("", &change(r#"minInclusive="5""#));
+    assert_rejects(&text, &absolute, "change-percent:reject");
+    let got = resolved(&text, "change-percent:reject").unwrap_err();
+    assert!(got.contains("percentageChange"), "{got}");
+    assert!(got.contains("(ambiguous 28)"), "{got}");
+    assert!(got.contains("of-earlier, of-later"), "{got}");
+    // A rise from 10 to 14 is 40% of the earlier sample and 28.6% of the
+    // later one; from 14 to 20, 42.9% and 30%.
+    let earlier = runtime(&text, "change-percent:of-earlier");
+    let want = ["Some(Normal)", "Some(Warning)", "Some(Warning)"];
+    assert_eq!(levels(&earlier, &[10, 14, 20]), want);
+    let later = runtime(&text, "change-percent:of-later");
+    let want = ["Some(Normal)", "Some(Normal)", "Some(Normal)"];
+    assert_eq!(levels(&later, &[10, 14, 20]), want);
+    // A rise from 10 to 17 is 70% and 41%: in alarm under both.
+    for m in [&earlier, &later] {
+        let want = ["Some(Normal)", "Some(Warning)"];
+        assert_eq!(levels(m, &[10, 17]), want);
+    }
+}
+
+#[test]
+fn a_percentage_of_a_sample_of_0_fails_the_monitor() {
+    // Ambiguous 28: a change from 0 has no percentage under either
+    // reading, and one to 0 none of the later sample; tcs-xtce 0 let it
+    // raise nothing.
+    let text = alarmed("", PERCENT_WARNING);
+    for reading in ["change-percent:of-earlier", "change-percent:of-later"] {
+        let m = runtime(&text, reading);
+        let got = levels_or_error(&m, &[0, 5]);
+        assert_eq!(got[0], "Some(Normal)", "{reading}");
+        assert!(got[1].contains("the alarm of X can't be judged"), "{got:?}");
+        assert!(got[1].contains("a sample it takes"), "{got:?}");
+        assert!(got[1].contains("absoluteChange"), "{got:?}");
+    }
+    // A fall to 0 is -100% of the earlier sample, and nothing of the
+    // later.
+    let earlier = runtime(&text, "change-percent:of-earlier");
+    let want = ["Some(Normal)", "Some(Normal)"];
+    assert_eq!(levels_or_error(&earlier, &[5, 0]), want);
+    let later = runtime(&text, "change-percent:of-later");
+    let got = levels_or_error(&later, &[5, 0]);
+    assert!(got[1].contains("can't be judged"), "{got:?}");
+}
+
+#[test]
+fn change_alarms_before_enough_samples_follow_change_too_few() {
+    // Incomplete 9: the schema waits for the samples a change is taken
+    // over, but doesn't say what the level is until then. A change of 5
+    // or less either way is a warning.
+    let both = r#"minInclusive="-5" maxInclusive="5""#;
+    let text = alarmed("", &change(both));
+    assert_rejects(&text, &alarmed("", WARNING), "change-too-few:reject");
+    let got = resolved(&text, "change-too-few:reject").unwrap_err();
+    assert!(got.contains("its ChangeAlarmRanges can't judge"), "{got}");
+    assert!(got.contains("(incomplete 9)"), "{got}");
+    assert!(got.contains("normal, no-level"), "{got}");
+    let normal = runtime(&text, "change-too-few:normal");
+    let want = ["Some(Normal)", "Some(Warning)", "Some(Normal)"];
+    assert_eq!(levels(&normal, &[10, 12, 30]), want);
+    // The first sample has no level, but is recorded: the second's change
+    // is taken from it.
+    let no_level = runtime(&text, "change-too-few:no-level");
+    let want = ["None", "Some(Warning)", "Some(Normal)"];
+    assert_eq!(levels(&no_level, &[10, 12, 30]), want);
+    // Nor is it counted: under minViolations="2", a first sample of 10,
+    // in the static warning range, and a second of 12 raise the warning
+    // under normal, as both are in alarm, but not under no-level.
+    let static_too = format!("{WARNING}{}", change(r#"minInclusive="100""#));
+    let counted = alarmed(r#"minViolations="2""#, &static_too);
+    let normal = runtime(&counted, "change-too-few:normal");
+    let want = ["Some(Normal)", "Some(Warning)"];
+    assert_eq!(levels(&normal, &[10, 12]), want);
+    let no_level = runtime(&counted, "change-too-few:no-level");
+    let want = ["None", "Some(Normal)"];
+    assert_eq!(levels(&no_level, &[10, 12]), want);
+}
+
+#[test]
+fn change_spans_above_1_follow_change_span() {
+    // Contradictory 84: the schema compares each sample with the one
+    // spanOfInterestInSamples before it, the Element Description judges
+    // only one sample in every that many. A change of 1 or less either
+    // way is a warning.
+    let span = |n: u32| {
+        format!(
+            r#"<ChangeAlarmRanges changeType="changePerSample"
+                 spanOfInterestInSamples="{n}" rangeForm="inside">
+                 <WarningRange minInclusive="-1" maxInclusive="1"/>
+                 </ChangeAlarmRanges>"#
+        )
+    };
+    let two = alarmed("", &span(2));
+    assert_rejects(&two, &alarmed("", &span(1)), "change-span:reject");
+    let got = resolved(&two, "change-span:reject").unwrap_err();
+    assert!(got.contains("spanOfInterestInSamples of 2"), "{got}");
+    assert!(got.contains("(contradictory 84)"), "{got}");
+    assert!(got.contains("each-sample, alternate-samples"), "{got}");
+    // The fourth sample, 21, is 1 from the second, 20: judged under
+    // each-sample, but between the samples judged under alternate-samples.
+    let samples = [10, 20, 10, 21, 40];
+    let each = runtime(&two, "change-span:each-sample");
+    let n = "Some(Normal)";
+    let w = "Some(Warning)";
+    assert_eq!(levels(&each, &samples), [n, n, w, w, n]);
+    let alternate =
+        runtime(&two, "change-span:alternate-samples,change-unjudged:normal");
+    assert_eq!(levels(&alternate, &samples), [n, n, w, n, n]);
+    let no_level = runtime(
+        &two,
+        "change-span:alternate-samples,change-too-few:no-level,\
+         change-unjudged:no-level",
+    );
+    let got = levels(&no_level, &samples);
+    assert_eq!(got, ["None", "None", w, "None", n]);
+}
+
+#[test]
+fn samples_between_those_judged_follow_change_unjudged() {
+    // Incomplete 10: under change-span:alternate-samples, XTCE doesn't say
+    // what level a sample between those judged has. A change of 1 or less
+    // either way is a warning, over a span of 2.
+    let two = alarmed(
+        "",
+        r#"<ChangeAlarmRanges changeType="changePerSample"
+             spanOfInterestInSamples="2" rangeForm="inside">
+             <WarningRange minInclusive="-1" maxInclusive="1"/>
+             </ChangeAlarmRanges>"#,
+    );
+    let alternate = "change-span:alternate-samples";
+    // Only alternate-samples meets such a sample, so only it is refused.
+    let each = "change-span:each-sample,change-too-few:normal,\
+                change-unjudged:reject";
+    assert_eq!(resolved(&two, each), Ok(()));
+    let got = resolved(
+        &two,
+        "change-span:alternate-samples,change-too-few:normal,\
+         change-unjudged:reject",
+    )
+    .unwrap_err();
+    assert!(got.contains("change-unjudged:reject rejects it"), "{got}");
+    assert!(got.contains("only one sample in every 2"), "{got}");
+    assert!(got.contains("(incomplete 10)"), "{got}");
+    assert!(got.contains("normal, no-level, carry-previous"), "{got}");
+    // The third sample, 10, is judged against the first, 10: a warning.
+    // The fourth, 30, falls between those judged; the fifth, 40, is
+    // judged against the third.
+    let samples = [10, 20, 10, 30, 40];
+    let (n, w) = ("Some(Normal)", "Some(Warning)");
+    let with = |reading: &str| {
+        runtime(&two, &format!("{alternate},change-unjudged:{reading}"))
+    };
+    assert_eq!(levels(&with("normal"), &samples), [n, n, w, n, n]);
+    assert_eq!(levels(&with("no-level"), &samples), [n, n, w, "None", n]);
+    // The fourth keeps the third's warning, though it isn't judged.
+    let carry = with("carry-previous");
+    assert_eq!(levels(&carry, &samples), [n, n, w, w, n]);
+    // Nor is it counted: under minConformance="2", the fifth sample is
+    // the first in a run of normal samples, so the warning stays when the
+    // fourth wasn't counted, as it would go had the fourth been normal.
+    let counted = alarmed(
+        r#"minConformance="2""#,
+        r#"<ChangeAlarmRanges changeType="changePerSample"
+             spanOfInterestInSamples="2" rangeForm="inside">
+             <WarningRange minInclusive="-1" maxInclusive="1"/>
+             </ChangeAlarmRanges>"#,
+    );
+    let flags = format!("{alternate},change-unjudged:carry-previous");
+    let carry = runtime(&counted, &flags);
+    assert_eq!(levels(&carry, &samples), [n, n, w, w, w]);
+    let flags = format!("{alternate},change-unjudged:normal");
+    let normal = runtime(&counted, &flags);
+    assert_eq!(levels(&normal, &samples), [n, n, w, w, n]);
 }
 
 /// A mission whose parameter X is a string of 4 bytes with a critical

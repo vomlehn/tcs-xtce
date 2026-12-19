@@ -24,7 +24,9 @@ from typing import Optional
 
 from ._buffer import ManagedBuffer
 from ._native import (
-    BATCH_LENGTH_BYTES, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
+    BATCH_LENGTH_BYTES, CHANGE_ALTERNATE, CHANGE_OF_EARLIER, CHANGE_OF_LATER,
+    CHANGE_PER_SECOND, DELTA_CHANGE, DELTA_PERCENT_OF_ZERO, DELTA_SKIP,
+    DELTA_UNKNOWN, DELTA_WAIT, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
     ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
     alarm_index, alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string,
     check_size, checksum, code_unit, decode_text, derive_bool,
@@ -88,8 +90,9 @@ class PacketError(ValueError):
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
-    ``Undecodable`` or ``Unformattable``.  The messages are the Rust
-    runtime's, with ``{0}`` and ``{1}`` for the names in ``what``.
+    ``Undecodable``, ``Unformattable`` or ``PercentOfZero``.  The messages
+    are the Rust runtime's, with ``{0}`` and ``{1}`` for the names in
+    ``what``.
 
     Attributes:
         kind: The error's name.

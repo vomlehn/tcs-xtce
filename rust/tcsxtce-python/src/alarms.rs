@@ -6,6 +6,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyFloat, PyInt, PyString};
 
+use tcsxtce::flat::algorithm;
 use tcsxtce::packet as pk;
 
 use crate::numbers::{number, rounding};
@@ -264,26 +265,22 @@ impl AlarmState {
     ///
     /// # Arguments
     ///
-    /// * `x`          - The sample's value.
-    /// * `t`          - Its time, in seconds.
-    /// * `k`          - How many samples before it to compare with.
-    /// * `per_second` - Whether to give the change per second.
-    /// * `percent`    - Whether to give it as a percentage of the earlier
-    ///                  value.
+    /// * `x`     - The sample's value.
+    /// * `t`     - Its time, in seconds.
+    /// * `k`     - How many samples before it to compare with.
+    /// * `flags` - `CHANGE_*` flags, or'ed: per second, a percentage of
+    ///             the earlier or the later sample, and only every `k`th
+    ///             sample judged.
     ///
     /// # Returns
     ///
-    /// The change, or None when there is no such sample, or no change can
-    /// be worked out.
-    fn change(
-        &self,
-        x: f64,
-        t: f64,
-        k: usize,
-        per_second: bool,
-        percent: bool,
-    ) -> Option<f64> {
-        self.s.change(x, t, k, per_second, percent)
+    /// `(DELTA_CHANGE, change)`, or why there is none, with 0.0:
+    /// `DELTA_UNKNOWN`, no time between the samples; `DELTA_WAIT`, not
+    /// enough earlier samples yet; `DELTA_PERCENT_OF_ZERO`, a percentage
+    /// of a sample of 0; `DELTA_SKIP`, a sample between those judged.
+    fn change(&self, x: f64, t: f64, k: usize, flags: u32) -> (i32, f64) {
+        let rule = pk::ChangeRule::from_flags(k, flags);
+        self.s.change(x, t, rule).code()
     }
 
     /// Remembers a sample, for change ranges, forgetting the oldest
@@ -743,6 +740,15 @@ fn describe_enum(
 /// Fails if one can't be added.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<AlarmState>()?;
+    m.add("CHANGE_PER_SECOND", algorithm::CHANGE_PER_SECOND)?;
+    m.add("CHANGE_OF_EARLIER", algorithm::CHANGE_OF_EARLIER)?;
+    m.add("CHANGE_OF_LATER", algorithm::CHANGE_OF_LATER)?;
+    m.add("CHANGE_ALTERNATE", algorithm::CHANGE_ALTERNATE)?;
+    m.add("DELTA_CHANGE", algorithm::DELTA_CHANGE)?;
+    m.add("DELTA_UNKNOWN", algorithm::DELTA_UNKNOWN)?;
+    m.add("DELTA_WAIT", algorithm::DELTA_WAIT)?;
+    m.add("DELTA_SKIP", algorithm::DELTA_SKIP)?;
+    m.add("DELTA_PERCENT_OF_ZERO", algorithm::DELTA_PERCENT_OF_ZERO)?;
     m.add_function(wrap_pyfunction!(in_band, m)?)?;
     m.add_function(wrap_pyfunction!(enum_alarm, m)?)?;
     m.add_function(wrap_pyfunction!(dfa_match, m)?)?;

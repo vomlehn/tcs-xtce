@@ -14,6 +14,7 @@ use tcsxtce_parse::model::{
     PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
     TailSeek, Term, Transform, VType,
 };
+use tcsxtce_parse::packet::Percent;
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
@@ -39,7 +40,7 @@ use super::common::{
     stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
     validity_inputs, validity_of, Doc, FormatValue, IntRole, Lang, Place,
     RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    MONITOR_PARAMS,
+    MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -3987,6 +3988,7 @@ impl<'m> PythonEmitter<'m> {
                 summary: &monitor_summary(Lang::Python, &n.key),
                 params: &MONITOR_PARAMS,
                 returns: Some(&returns),
+                raises: &[("PacketError", MONITOR_FAILS)],
                 ..Doc::default()
             },
         );
@@ -4203,7 +4205,13 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(if raws.0.is_empty() {
+                returns: Some(if live && a.alarm.waits() {
+                    "The level, or None when its change ranges have too few \
+                     samples before this one to judge it (--resolve-open \
+                     change-too-few:no-level) or it falls between the \
+                     samples they judge (change-unjudged:no-level), or the \
+                     packet's raw values weren't kept."
+                } else if raws.0.is_empty() {
                     "The level."
                 } else {
                     "The level, or None when the packet's raw values weren't \
@@ -4218,6 +4226,12 @@ impl<'m> PythonEmitter<'m> {
         }
         self.line("lv = 0", 2);
         let al = &a.alarm;
+        if live && al.waits() {
+            self.line("wait = False", 2);
+        }
+        if live && al.carries() {
+            self.line("carry = False", 2);
+        }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
             let cond = |t: &[Term]| {
@@ -4269,12 +4283,24 @@ impl<'m> PythonEmitter<'m> {
                 }
                 Step::Hit => self.line("hit = True", depth),
                 Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
-                Step::Def(ad) => self.alarm_def(ad, kind, place, depth, live),
+                Step::Def(ad) => {
+                    self.alarm_def(ad, kind, place, depth, live, &a.pattern)
+                }
             }
         }
         if live {
             if al.history() != 0 {
                 self.line("s.push(pk.int_float(x), t)", 2);
+            }
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if wait:", 2);
+                self.line("return None", 3);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if carry:", 2);
+                self.line("return pk.AlarmLevel(s.level)", 3);
             }
             self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
         } else {
@@ -4451,13 +4477,15 @@ impl<'m> PythonEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `ad`    - The alarm definition.
-    /// * `kind`  - The kind of value `x` is.
-    /// * `place` - Gives the expression for a Local.
-    /// * `depth` - The statements' indentation level.
-    /// * `live`  - Whether to apply its change ranges (on AlarmState `s`, at
-    ///             time `t`) and set `mv` and `mc` to its minViolations and
-    ///             minConformance.
+    /// * `ad`      - The alarm definition.
+    /// * `kind`    - The kind of value `x` is.
+    /// * `place`   - Gives the expression for a Local.
+    /// * `depth`   - The statements' indentation level.
+    /// * `live`    - Whether to apply its change ranges (on AlarmState `s`,
+    ///               at time `t`) and set `mv` and `mc` to its
+    ///               minViolations and minConformance.
+    /// * `pattern` - The value's name, `[]` where each index goes, which a
+    ///               change range that can't be judged names.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -4465,21 +4493,68 @@ impl<'m> PythonEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: bool,
+        pattern: &str,
     ) {
         let start = self.out.len();
         for r in raises(ad, kind, live) {
             match r {
                 Raise::Change(c) => {
+                    let rule = c.rule();
+                    let mut flags = Vec::new();
+                    if rule.per_second {
+                        flags.push("pk.CHANGE_PER_SECOND");
+                    }
+                    match rule.percent {
+                        Percent::OfEarlier => {
+                            flags.push("pk.CHANGE_OF_EARLIER")
+                        }
+                        Percent::OfLater => flags.push("pk.CHANGE_OF_LATER"),
+                        _ => {}
+                    }
+                    if rule.alternate {
+                        flags.push("pk.CHANGE_ALTERNATE");
+                    }
+                    let flags = if flags.is_empty() {
+                        "0".to_string()
+                    } else {
+                        flags.join(" | ")
+                    };
                     self.line(
                         &format!(
-                            "d = s.change(pk.int_float(x), t, {}, {}, {})",
-                            c.samples,
-                            pb(c.per_second),
-                            pb(c.percent)
+                            "got, d = s.change(pk.int_float(x), t, {}, \
+                             {flags})",
+                            rule.span
                         ),
                         depth,
                     );
-                    self.line("if d is not None:", depth);
+                    self.line("if got == pk.DELTA_PERCENT_OF_ZERO:", depth);
+                    self.line(
+                        &format!(
+                            "raise pk.PacketError(\"PercentOfZero\", {})",
+                            pstr(pattern)
+                        ),
+                        depth + 1,
+                    );
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("if got == pk.DELTA_WAIT:", depth);
+                        self.line("wait = True", depth + 1);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none || c.unjudged_carry {
+                        self.line("if got == pk.DELTA_SKIP:", depth);
+                        self.line(
+                            if c.unjudged_none {
+                                "wait = True"
+                            } else {
+                                "carry = True"
+                            },
+                            depth + 1,
+                        );
+                    }
+                    self.line("if got == pk.DELTA_CHANGE:", depth);
                     if c.absolute {
                         // change-sign:absolute compares the change's size.
                         self.line("d = abs(d)", depth + 1);

@@ -60,6 +60,7 @@ __pycache__/
 /rust/tests/mission/check_span_*.rs
 /rust/tests/mission/check-span-to-field.xtce
 /rust/tests/mission/type_width.rs
+/rust/tests/mission/change_unjudged_*.rs
 /rust/tests/mission/string_leftover_*.rs
 /rust/tests/mission/negative_raw.rs
 /rust/tests/mission/forward_given.rs
@@ -76,6 +77,7 @@ __pycache__/
 /cpp/tests/mission/float_type_size.h
 /cpp/tests/mission/multi_range_inside.h
 /cpp/tests/mission/algorithm_output_value_*.h
+/cpp/tests/mission/change_unjudged_*.h
 /python/tests/mission/demo*.py
 /examples/simple-string/rust/src/simple_string.rs
 /examples/simple-string/c/simple_string.h

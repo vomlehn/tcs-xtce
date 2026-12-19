@@ -1563,9 +1563,22 @@ class CommandingTest(unittest.TestCase):
             self.m.block(self.m.top, "/Sat/Sub/Cmd")
         other = Mission([(MISSION / "commanding.xtce").read_bytes()],
                         resolve_open=COMMANDING_READINGS)
-        for f in (other.block_path, other.block_steps):
+        for f in (other.block_path, other.block_steps, other.pack_block):
             with self.assertRaises(ValueError):
                 f(seq)
+
+    def test_a_blocks_packets(self):
+        # Ambiguous 27: a packet for each step under block-packets:per-step,
+        # one joining them under block-packets:joined.
+        seq = self.m.block(self.m.top, "/Sat/Sub/Seq")
+        per_step = self.m.pack_block(seq)
+        self.assertEqual(len(per_step), 3)
+        readings = [r for r in COMMANDING_READINGS
+                    if not r.startswith("block-packets:")]
+        joined = Mission([(MISSION / "commanding.xtce").read_bytes()],
+                         resolve_open=readings + ["block-packets:joined"])
+        seq = joined.block(joined.top, "/Sat/Sub/Seq")
+        self.assertEqual(joined.pack_block(seq), [b"".join(per_step)])
 
     def test_a_container_has_none(self):
         ack = self.m.container(self.m.top, "/Sat/Ack")

@@ -286,6 +286,14 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 60): refused, or the step replaced by that block's
     // steps.
     issue("block-nesting", &["reject", "expand"]),
+    // Whether a BlockMetaCommand of more than one step is one packet or
+    // one for each step (ambiguous 27): refused, a packet for each, as
+    // tcs-xtce 0's block API gave its steps, or one joining them all.
+    was(
+        "block-packets",
+        &["reject", "per-step", "joined"],
+        &["per-step"],
+    ),
     // A BlockMetaCommand's step that names an abstract meta-command
     // (undefined 60): refused, the only reading, as an abstract
     // meta-command isn't instantiated.
@@ -345,6 +353,15 @@ pub const ISSUES: &[Issue] = &[
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.
     was("calibrator-this", &["reject", "raw"], &["raw"]),
+    // Which sample a ChangeAlarmRanges' percentageChange is a percentage
+    // of (ambiguous 28): refused, the earlier, as tcs-xtce 0 read it, or
+    // the later. A sample of 0 that a percentage would be of is refused at
+    // run time under both, which tcs-xtce 0 let raise nothing.
+    was(
+        "change-percent",
+        &["reject", "of-earlier", "of-later"],
+        &["of-earlier"],
+    ),
     // A change per second's spanOfInterestInSamples (contradictory 71):
     // refused, or waited for, as the schema says and tcs-xtce 0 read it.
     // The Element Description's reading, which ignores it, needs
@@ -361,6 +378,31 @@ pub const ISSUES: &[Issue] = &[
         "change-sign",
         &["reject", "signed", "absolute"],
         &["signed"],
+    ),
+    // A ChangeAlarmRanges of a change per sample with a
+    // spanOfInterestInSamples above 1 (contradictory 84): refused, each
+    // sample compared with the one that many before it, as the schema
+    // says and tcs-xtce 0 read it, or only one sample in every that many
+    // judged, as the Element Description says.
+    was(
+        "change-span",
+        &["reject", "each-sample", "alternate-samples"],
+        &["each-sample"],
+    ),
+    // What a change alarm gives a sample with fewer than
+    // spanOfInterestInSamples samples before it (incomplete 9): refused,
+    // normal, as tcs-xtce 0 read it, or no level at all.
+    was(
+        "change-too-few",
+        &["reject", "normal", "no-level"],
+        &["normal"],
+    ),
+    // What level a change alarm gives a sample between those judged under
+    // change-span:alternate-samples (incomplete 10): refused, normal,
+    // no level at all, or the level last reported.
+    issue(
+        "change-unjudged",
+        &["reject", "normal", "no-level", "carry-previous"],
     ),
     // A character set's own byte order against byteOrder, written or
     // the schema's default (contradictory 1): refused, the character
@@ -2220,6 +2262,7 @@ mod tests {
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
+        ("block-packets", "per-step"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
         ("boolean-value", "boolean"),
@@ -2228,8 +2271,11 @@ mod tests {
         ("calibrated-rounding", "half-up"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
+        ("change-percent", "of-earlier"),
         ("change-rate-span", "samples"),
         ("change-sign", "signed"),
+        ("change-span", "each-sample"),
+        ("change-too-few", "normal"),
         ("charset-byte-order", "charset-wins"),
         ("check-location", "ignore"),
         ("check-size", "low-bits"),

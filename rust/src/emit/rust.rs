@@ -16,6 +16,7 @@ use tcsxtce_parse::model::{
     Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
     NARROW_MAX_BYTES,
 };
+use tcsxtce_parse::packet::Percent;
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -44,7 +45,7 @@ use super::common::{
     stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
     validity_inputs, validity_of, wire_region, Doc, FormatValue, IntRole,
     IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, MONITOR_PARAMS,
+    RegionSyntax, Rounding, MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -5426,23 +5427,25 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: &params,
+                errors: Some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
         self.line(
             "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
-             f64, out: &mut pk::Alarms<N>) {",
+             f64, out: &mut pk::Alarms<N>) -> pk::Result<()> {",
             1,
         );
         self.line(&format!("let () = pk::Room::<N, {count}>::CHECK;"), 2);
         self.line("out.clear();", 2);
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
-                self.line(&format!("self.monitor_{}(m, t, out);", a.name), 2);
+                self.line(&format!("self.monitor_{}(m, t, out)?;", a.name), 2);
             } else {
                 self.line(&format!("self.alarm_{}(out);", a.name), 2);
             }
         }
+        self.line("Ok(())", 2);
         self.line("}", 1);
         self.algorithms(n, &place);
         self.validity(n, &place, raws, raws_name);
@@ -5490,6 +5493,7 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[2..] },
+                errors: live.then_some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
@@ -5497,7 +5501,8 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "fn monitor_{}<const N: usize>(&self, m: &mut \
-                     AlarmMonitor, t: f64, out: &mut pk::Alarms<N>) {{",
+                     AlarmMonitor, t: f64, out: &mut pk::Alarms<N>) -> \
+                     pk::Result<()> {{",
                     a.name
                 ),
                 1,
@@ -5525,11 +5530,10 @@ impl<'m> RustEmitter<'m> {
             } else {
                 format!("out.push({pat}, &[], None); ")
             };
+            let ret = if live { "return Ok(());" } else { "return;" };
             self.line(&format!("let f = &{};", place(&a.local)), 2);
             self.line(
-                &format!(
-                    "let Some(v0) = f.as_ref() else {{ {absent}return; }};"
-                ),
+                &format!("let Some(v0) = f.as_ref() else {{ {absent}{ret} }};"),
                 2,
             );
         } else {
@@ -5619,7 +5623,7 @@ impl<'m> RustEmitter<'m> {
             } else {
                 format!("&mut m.{}", w.ident)
             };
-            format!("self.watch_{}({x}, {s}, t)", a.name)
+            format!("self.watch_{}({x}, {s}, t)?", a.name)
         } else {
             format!("self.level_{}({x})", a.name)
         };
@@ -5640,10 +5644,14 @@ impl<'m> RustEmitter<'m> {
             ),
             depth,
         );
-        while depth > 1 {
+        while depth > 2 {
             self.line("}", depth - 1);
             depth -= 1;
         }
+        if live {
+            self.line("Ok(())", 2);
+        }
+        self.line("}", 1);
     }
 
     /// Writes the method that gives the level one value's alarm gives
@@ -5682,10 +5690,18 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(
+                returns: Some(if live && a.alarm.waits() {
                     "The level, 0 (normal) to 5 (severe), or `None` when a \
-                     value it reads is absent.",
-                ),
+                     value it reads is absent, or when its change ranges \
+                     have too few samples before this one to judge it \
+                     (--resolve-open change-too-few:no-level) or it falls \
+                     between the samples they judge \
+                     (change-unjudged:no-level)."
+                } else {
+                    "The level, 0 (normal) to 5 (severe), or `None` when a \
+                     value it reads is absent."
+                }),
+                errors: live.then_some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
@@ -5694,7 +5710,7 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "fn watch_{}(&self, x: {ty}, s: &mut pk::AlarmState<{}>, \
-                     t: f64) -> Option<u8> {{",
+                     t: f64) -> pk::Result<Option<u8>> {{",
                     a.name, w.history
                 ),
                 1,
@@ -5713,6 +5729,12 @@ impl<'m> RustEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
+        if live && al.waits() {
+            self.line("let mut wait = false;", 2);
+        }
+        if live && al.carries() {
+            self.line("let mut carry = false;", 2);
+        }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
             let cond = |t: &[Term]| {
@@ -5768,7 +5790,9 @@ impl<'m> RustEmitter<'m> {
                 }
                 Step::Hit => self.line("hit = true;", depth),
                 Step::ResetPersist => self.line("(mv, mc) = (1, 1);", depth),
-                Step::Def(ad) => self.alarm_def(ad, vt, place, depth, live),
+                Step::Def(ad) => {
+                    self.alarm_def(ad, vt, place, depth, live, &a.pattern)
+                }
             }
         }
         if live {
@@ -5778,7 +5802,19 @@ impl<'m> RustEmitter<'m> {
                     2,
                 );
             }
-            self.line("Some(s.update(lv, mv, mc))", 2);
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if wait {", 2);
+                self.line("return Ok(None);", 3);
+                self.line("}", 2);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if carry {", 2);
+                self.line("return Ok(Some(s.level()));", 3);
+                self.line("}", 2);
+            }
+            self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
         } else {
             self.line("Some(lv)", 2);
         }
@@ -5974,13 +6010,16 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `ad`    - The alarm definition.
-    /// * `vt`    - The value's type (an array's element's).
-    /// * `place` - Gives the expression for a Local, for context criteria.
-    /// * `depth` - The indentation of the statements.
-    /// * `live`  - Whether to check its change ranges, on AlarmState `s` at
-    ///             time `t`, and set `mv` and `mc` to its minViolations and
-    ///             minConformance.
+    /// * `ad`      - The alarm definition.
+    /// * `vt`      - The value's type (an array's element's).
+    /// * `place`   - Gives the expression for a Local, for context
+    ///               criteria.
+    /// * `depth`   - The indentation of the statements.
+    /// * `live`    - Whether to check its change ranges, on AlarmState `s`
+    ///               at time `t`, and set `mv` and `mc` to its
+    ///               minViolations and minConformance.
+    /// * `pattern` - The value's name, `[]` where each index goes, which a
+    ///               change range that can't be judged names.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -5988,26 +6027,71 @@ impl<'m> RustEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: bool,
+        pattern: &str,
     ) {
         for r in raises(ad, &vt.kind, live) {
             match r {
                 Raise::Change(c) => {
-                    // change-sign:absolute compares the change's size.
-                    let abs = if c.absolute { ".map(f64::abs)" } else { "" };
+                    let rule = c.rule();
+                    let percent = match rule.percent {
+                        Percent::OfLater => "OfLater",
+                        Percent::OfEarlier => "OfEarlier",
+                        _ => "None",
+                    };
                     self.line(
                         &format!(
-                            "if let Some(d) = s.change({}, t, {}, {}, {}){abs} \
-                             {{",
+                            "match s.change({}, t, pk::ChangeRule {{ span: \
+                             {}, per_second: {}, percent: pk::Percent::\
+                             {percent}, alternate: {} }}) {{",
                             math_value(vt, "x", Lang::Rust),
-                            c.samples,
-                            tf(c.per_second),
-                            tf(c.percent)
+                            rule.span,
+                            tf(rule.per_second),
+                            tf(rule.alternate),
                         ),
                         depth,
                     );
-                    for b in &c.bands {
-                        self.band(b, "d", None, depth + 1);
+                    if c.bands.is_empty() {
+                        self.line("pk::Delta::Change(_) => {}", depth + 1);
+                    } else {
+                        self.line("pk::Delta::Change(d) => {", depth + 1);
+                        if c.absolute {
+                            // change-sign:absolute compares the change's
+                            // size.
+                            self.line("let d = d.abs();", depth + 2);
+                        }
+                        for b in &c.bands {
+                            self.band(b, "d", None, depth + 2);
+                        }
+                        self.line("}", depth + 1);
                     }
+                    self.line(
+                        &format!(
+                            "pk::Delta::PercentOfZero => return \
+                             Err(pk::PacketError::PercentOfZero {{ field: \
+                             {} }}),",
+                            rstr(pattern)
+                        ),
+                        depth + 1,
+                    );
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("pk::Delta::Wait => wait = true,", depth + 1);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none {
+                        self.line("pk::Delta::Skip => wait = true,", depth + 1);
+                    } else if c.unjudged_carry {
+                        self.line(
+                            "pk::Delta::Skip => carry = true,",
+                            depth + 1,
+                        );
+                    }
+                    // No time between the samples, or too few of them
+                    // under change-too-few:normal: the range raises
+                    // nothing.
+                    self.line("_ => {}", depth + 1);
                     self.line("}", depth);
                 }
                 Raise::Persist(mv, mc) => {
@@ -6390,12 +6474,13 @@ impl<'m> RustEmitter<'m> {
                     root.key
                 ),
                 params: &params,
+                errors: Some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
         self.line(
             "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
-             f64, out: &mut pk::Alarms<N>) {",
+             f64, out: &mut pk::Alarms<N>) -> pk::Result<()> {",
             1,
         );
         self.line(&format!("let () = pk::Room::<N, {most}>::CHECK;"), 2);

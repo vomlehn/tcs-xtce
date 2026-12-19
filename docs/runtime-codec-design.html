@@ -1312,7 +1312,13 @@ A BlockMetaCommand is looked up by path, as a meta-command is, by
 <tt class="docutils literal">xtce_dyn_block_step</tt> gives each step's meta-command, as an
 <tt class="docutils literal">xtce_dyn_node</tt>, and how many argument values it gives, which
 <tt class="docutils literal">xtce_dyn_block_step_argument</tt> writes, through the verifiers' code.
-None of them allocates.
+None of them allocates. <tt class="docutils literal">xtce_dyn_pack_block</tt> packs a block's
+packets, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">block-packets</span></tt> reads a block, and gives
+each to a function; it allocates, and is for tools. A step's value
+that can't be given to its argument fails with
+<tt class="docutils literal">XTCE_DYN_ERROR_BLOCK_STEP_VALUE</tt>, naming the block, step and value
+in the result's numbers, and the step that failed goes into the
+caller's <tt class="docutils literal">size_t</tt>.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
 last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>

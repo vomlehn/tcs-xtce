@@ -2216,8 +2216,223 @@ for t, x in enumerate((10, 3, 20)):
         let m = generated(&doc, flags);
         let rs = rust::emit(&m, "test.xtce", true);
         let cs = c::emit(&m, "test.xtce", None).unwrap();
-        assert_eq!(rs.contains(".map(f64::abs)"), abs, "{flags}");
+        assert_eq!(rs.contains("let d = d.abs();"), abs, "{flags}");
         assert_eq!(cs.contains("if (d < 0) d = -d;"), abs, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_percent() {
+    // Ambiguous 28: a rise from 10 to 14 is 40% of the earlier sample,
+    // in the warning range, and 28.6% of the later one, not; a change
+    // from 0 can't be judged under either.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            changeBasis="percentageChange" rangeForm="inside">
+            <WarningRange minInclusive="40"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-percent:reject");
+    assert!(why.contains("(ambiguous 28)"), "{why}");
+    assert_default_rejects(&doc, "change-percent");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 14)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name)
+m = sat.AlarmMonitor()
+sat.P.decode(bytes([0])).monitor(m, 0.0)
+print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
+"#;
+    for (flags, want, flag, c_flag) in [
+        (
+            "change-percent:of-earlier",
+            ["NORMAL", "WARNING", "error PercentOfZero"],
+            "OfEarlier",
+            "XTCE_PK_CHANGE_OF_EARLIER",
+        ),
+        (
+            "change-percent:of-later",
+            ["NORMAL", "NORMAL", "error PercentOfZero"],
+            "OfLater",
+            "XTCE_PK_CHANGE_OF_LATER",
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert!(rs.contains(&format!("pk::Percent::{flag}")), "{flags}");
+        assert!(rs.contains("pk::PacketError::PercentOfZero"), "{flags}");
+        assert!(cs.contains(c_flag), "{flags}");
+        assert!(cs.contains("XTCE_PK_PERCENT_OF_ZERO"), "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_span() {
+    // Contradictory 84: a span of 2 compares each sample with the one 2
+    // before it under the schema, and judges only one sample in every 2
+    // under the Element Description. A change of 1 or less either way is a
+    // warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            spanOfInterestInSamples="2" rangeForm="inside"><WarningRange
+            minInclusive="-1" maxInclusive="1"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-span:reject");
+    assert!(why.contains("(contradictory 84)"), "{why}");
+    assert_default_rejects(&doc, "change-span");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 20, 10, 21, 40)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name)
+"#;
+    for (flags, want, alternate) in [
+        (
+            "change-span:each-sample",
+            ["NORMAL", "NORMAL", "WARNING", "WARNING", "NORMAL"],
+            false,
+        ),
+        (
+            "change-span:alternate-samples,change-unjudged:normal",
+            ["NORMAL", "NORMAL", "WARNING", "NORMAL", "NORMAL"],
+            true,
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert_eq!(rs.contains("alternate: true"), alternate, "{flags}");
+        assert_eq!(cs.contains("XTCE_PK_CHANGE_ALTERNATE"), alternate);
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_unjudged() {
+    // Incomplete 10: under change-span:alternate-samples, the fourth
+    // sample, 30, falls between those judged, the third and the fifth. A
+    // change of 1 or less either way over 2 samples is a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            spanOfInterestInSamples="2" rangeForm="inside"><WarningRange
+            minInclusive="-1" maxInclusive="1"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why =
+        refused(&doc, "change-span:alternate-samples,change-unjudged:reject");
+    assert!(why.contains("(incomplete 10)"), "{why}");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 20, 10, 30, 40)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name if level is not None else None)
+"#;
+    for (flags, fourth, skip) in [
+        (
+            "change-span:alternate-samples,change-unjudged:normal",
+            "NORMAL",
+            "",
+        ),
+        (
+            "change-span:alternate-samples,change-unjudged:no-level",
+            "None",
+            "wait = true",
+        ),
+        (
+            "change-span:alternate-samples,change-unjudged:carry-previous",
+            "WARNING",
+            "carry = true",
+        ),
+    ] {
+        let want = ["NORMAL", "NORMAL", "WARNING", fourth, "NORMAL"];
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        let skips = !skip.is_empty();
+        let rust_skip = format!("pk::Delta::Skip => {skip},");
+        assert_eq!(rs.contains(&rust_skip), skips, "{flags}");
+        assert_eq!(cs.contains("if (got == XTCE_PK_DELTA_SKIP)"), skips);
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_too_few() {
+    // Incomplete 9: the first sample has no earlier one to take a change
+    // from. A change of 5 or less either way is a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            rangeForm="inside"><WarningRange minInclusive="-5"
+            maxInclusive="5"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-too-few:reject");
+    assert!(why.contains("(incomplete 9)"), "{why}");
+    assert_default_rejects(&doc, "change-too-few");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 12, 30)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name if level is not None else None)
+"#;
+    for (flags, want, waits) in [
+        (
+            "change-too-few:normal",
+            ["NORMAL", "WARNING", "NORMAL"],
+            false,
+        ),
+        (
+            "change-too-few:no-level",
+            ["None", "WARNING", "NORMAL"],
+            true,
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert_eq!(rs.contains("pk::Delta::Wait => wait = true,"), waits);
+        assert_eq!(cs.contains("if (got == XTCE_PK_DELTA_WAIT)"), waits);
         if support::have_cc() {
             support::assert_compiles(&cs, &["c", "c++"]);
         }

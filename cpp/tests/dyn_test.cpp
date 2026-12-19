@@ -989,7 +989,14 @@ void check_blocks(const tcsxtce::Mission& m, xtce_dyn_node cmd) {
 		      (*steps)[1].arguments.empty() &&
 		      (*steps)[2].arguments == Values{{"Op", "6"}},
 	      "Cmd with Op 5, Ping, Cmd with Op 6");
+	auto packed = tcsxtce::pack_block(m, *seq);
+	check(packed && *packed == tcsxtce::Packets{{5}, {0}, {6}},
+	      "a packet for each step: Op 5, Ping, Op 6");
 	xtce_dyn_block other{0, 0};
+	auto refused = tcsxtce::pack_block(m, other);
+	check(!refused && refused.error().step == SIZE_MAX &&
+		      refused.error().error.error() == XTCE_DYN_ERROR_FOREIGN,
+	      "packing a block handle of no mission");
 	auto foreign = m.block_steps(other);
 	auto none = m.block(m.top(), "/Sat/Sub/Cmd");
 	check(!m.block_path(other) && foreign && foreign->empty() && !none,

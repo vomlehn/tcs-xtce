@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Change alarms over a span of two samples, for what level a sample
+     between those judged has under change-span:alternate-samples
+     (incomplete 10). The Makefile generates its Rust and C with
+     change-unjudged:normal, change-unjudged:no-level and
+     change-unjudged:carry-previous; rust/tests/change_unjudged.rs tests
+     the Rust, and cpp/tests/change_unjudged_test.c tests the C.
+
+     Container P holds X and Y, each an 8-bit unsigned value whose change
+     of 1 or less either way since the sample two before it is a warning.
+     Only one sample in every two is judged, the first being the third.
+     Y's alarm returns to normal only after two normal samples in a row
+     (minConformance="2"), which shows whether a sample between those
+     judged is counted. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Unjudged">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Quick" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <ChangeAlarmRanges changeType="changePerSample"
+              spanOfInterestInSamples="2" rangeForm="inside">
+            <WarningRange minInclusive="-1" maxInclusive="1"/>
+          </ChangeAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <IntegerParameterType name="Slow" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm minConformance="2">
+          <ChangeAlarmRanges changeType="changePerSample"
+              spanOfInterestInSamples="2" rangeForm="inside">
+            <WarningRange minInclusive="-1" maxInclusive="1"/>
+          </ChangeAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="X" parameterTypeRef="Quick"/>
+      <Parameter name="Y" parameterTypeRef="Slow"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

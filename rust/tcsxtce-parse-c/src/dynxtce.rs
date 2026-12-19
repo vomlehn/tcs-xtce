@@ -61,6 +61,7 @@ use tcsxtce_parse::setting::{render, Spelling};
 
 mod blocks;
 mod commanding;
+use blocks::describe_step_value;
 pub use blocks::*;
 pub use commanding::*;
 
@@ -568,6 +569,11 @@ pub const XTCE_DYN_ERROR_NO_FORMAT: i32 = 56;
 /// `XTCE_PK_UNFORMATTABLE` `n` numbers the reason, which
 /// `xtce_dyn_describe` gives.
 pub const XTCE_DYN_ERROR_FORMAT: i32 = 57;
+/// A value a BlockMetaCommand's step gives can't be given to its
+/// argument: `at` is the block, as its `xtce_dyn_block`'s `index`, `n` the
+/// step and `member` the value's place among those the step gives, each
+/// from 0, as `xtce_dyn_block_step_argument` numbers them.
+pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 58;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -752,7 +758,7 @@ const MESSAGES: [(i32, &str); 38] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 24] = [
+const PACKET_KINDS: [(i32, &str); 25] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -776,6 +782,7 @@ const PACKET_KINDS: [(i32, &str); 24] = [
     (pk::XTCE_PK_UNTERMINATED, "Unterminated"),
     (pk::XTCE_PK_UNDECODABLE, "Undecodable"),
     (pk::XTCE_PK_UNFORMATTABLE, "Unformattable"),
+    (pk::XTCE_PK_PERCENT_OF_ZERO, "PercentOfZero"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1398,6 +1405,7 @@ fn describe(
                 ),
             }
         }
+        XTCE_DYN_ERROR_BLOCK_STEP_VALUE => describe_step_value(r, m, f),
         XTCE_DYN_ERROR_RAW_INPUT => {
             let input = u32::try_from(r.n).unwrap_or(0);
             let why = packet_error(r.packet).map(|e| e.kind());
@@ -1467,7 +1475,9 @@ fn describe(
 /// naming the field or node it is about if the mission is given.  A
 /// lookup's or a document's message lacks the path and the reader's
 /// words, which the result doesn't hold, and which the lookup's and the
-/// read's `why` give.  It allocates nothing.
+/// read's `why` give.  It allocates nothing, but for the message of a
+/// block's step's value, given the mission, which reads the value again
+/// to say why it can't be given.
 ///
 /// # Arguments
 ///
@@ -5629,7 +5639,9 @@ pub fn xtce_dyn_monitor_free(mon: Option<repr_c::Box<xtce_dyn_monitor>>) {
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind
+/// `PercentOfZero`, naming the value, when a change range's change is a
+/// percentage of a sample of 0, which can't be judged.
 #[ffi_export]
 pub fn xtce_dyn_monitor_alarms(
     m: &xtce_dyn_mission,

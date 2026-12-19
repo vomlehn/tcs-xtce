@@ -4645,12 +4645,16 @@ Block commands and imported meta-commands
    take its place, and each of its arguments has a value, from the step,
    or, as ``--resolve-open block-step-values`` allows, an
    ``ArgumentAssignment`` or an ``initialValue`` (see
-   `reading-undefined-60`_). Sending the steps is the application's. A
-   ``MetaCommandRef`` gives the meta-command it names a second name in
-   its SpaceSystem, which references and ``Mission::meta_command``
-   follow to it, as ``--resolve-open meta-command-ref:alias`` reads it
-   (see `reading-undefined-61`_). The C and Python bridges
-   give the same.
+   `reading-undefined-60`_). Sending the steps is the application's;
+   ``Mission::pack_block`` packs them, as one packet for each step or one
+   joining them, as ``--resolve-open block-packets`` says (see
+   `reading-ambiguous-27`_), and a block of more than one step is refused
+   by default. A ``MetaCommandRef`` gives the meta-command it names a
+   second name in its SpaceSystem, which references and
+   ``Mission::meta_command`` follow to it, as ``--resolve-open
+   meta-command-ref:alias`` reads it (see `reading-undefined-61`_). The C
+   and Python bridges give the same: ``xtce_dyn_pack_block`` and
+   ``Mission.pack_block`` pack a block.
 
 Segments
    ``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` and
@@ -4927,14 +4931,23 @@ Alarms
      level, up or down (`undefined 44`_), and read so under
      ``--resolve-open alarm-level-change:immediate``.
    * ``ChangeAlarmRanges``: the ranges apply to how much the value
-     changed since the sample ``spanOfInterestInSamples`` before it,
-     per sample or (``changePerSecond``, the default) per second between
-     the two samples' times, and with ``changeBasis="percentageChange"``
-     as a percentage of the earlier value. Until there is such a sample,
-     or when the times are equal or the earlier value is 0, the change
-     raises nothing. A range that isn't symmetric about zero is refused
-     by default, as the schema compares the change's absolute value with
-     it and the Element Description's examples the signed change
+     changed since the sample ``spanOfInterestInSamples`` before it, or
+     for a span above 1 as ``--resolve-open change-span`` says
+     (`contradictory 84`_), per sample or (``changePerSecond``, the
+     default) per second between the two samples' times, and with
+     ``changeBasis="percentageChange"`` as a percentage of the earlier
+     or the later sample, as
+     ``--resolve-open change-percent`` says (`ambiguous 28`_); a
+     percentage of a sample of 0 fails the monitor with
+     ``PercentOfZero``. Until there is such a sample, the value's level is
+     as ``--resolve-open change-too-few`` says (`incomplete 9`_): the
+     change raises nothing, or the value has no level; between the
+     samples judged under ``change-span:alternate-samples``, as
+     ``--resolve-open change-unjudged`` says (`incomplete 10`_); when the
+     times are equal, the change raises nothing. A range that isn't symmetric about
+     zero is refused by default, as the schema compares the change's
+     absolute value with it and the Element Description's examples the
+     signed change
      (`contradictory 27`_): ``--resolve-open change-sign:signed`` compares
      the signed change, ``change-sign:absolute`` its absolute value.
    * ``ChangePerSecondAlarmRanges`` of relative times: the same, per
@@ -5049,7 +5062,7 @@ Validity conditions
    value it reads, the alarm is evaluated as usual.
 
    The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
-   absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
+   absent, is over 6, and ``TrSticky`` only when ``TrPct`` is over 1; the
    test tools print ``... | validity: al_temp=invalid`` after the alarms.
 
    These conditions are unsupported, as an alarm context that a packet
@@ -8660,6 +8673,54 @@ Types and encodings
     ``number-format-negative``'s readings yet. The runtimes' formats,
     which a program can make itself, take them.
 
+Alarms, algorithms and names
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+9. .. _reading-incomplete-9:
+
+   **A change alarm before enough samples exist** (`incomplete 9`_).
+   By default tcs-xtce refuses, as unsupported, every
+   ``ChangeAlarmRanges`` and ``ChangePerSecondAlarmRanges``, naming the
+   alarm (``--resolve-open change-too-few:reject``), as every one meets
+   samples with too few before them: its first ones.
+   ``--resolve-open change-too-few:normal`` lets the change ranges raise
+   nothing on such a sample, so that the value's level is normal unless
+   another part of its alarm raises one, as tcs-xtce always has;
+   ``tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+   ``change-too-few:no-level`` gives the value no level at all on such a
+   sample, as it isn't judged, whatever the rest of its alarm says: the
+   monitor reports it as it reports an absent value (``None``,
+   ``XTCE_PK_ABSENT``), records the sample for the changes to come, and
+   leaves the runs that ``minViolations`` and ``minConformance`` count
+   as they were. A monitor's first sample, and each sample until
+   ``spanOfInterestInSamples`` are kept, has too few. Under
+   ``--resolve-open change-span:alternate-samples``, these are the
+   samples before the first one judged; a sample between those judged
+   after it is `reading-incomplete-10`_'s.
+
+10. .. _reading-incomplete-10:
+
+    **A sample between those a change alarm judges** (`incomplete
+    10`_). Under ``--resolve-open change-span:alternate-samples``, by
+    default tcs-xtce refuses, as unsupported, every ``ChangeAlarmRanges``
+    of a change per sample whose ``spanOfInterestInSamples`` is above 1,
+    naming the alarm (``--resolve-open change-unjudged:reject``), as each
+    meets samples between those it judges. Under the other readings of
+    ``change-span`` no sample falls between, and nothing is refused.
+    ``change-unjudged:normal`` lets the change ranges raise nothing on
+    such a sample, so that the value's level is normal unless another
+    part of its alarm raises one. ``change-unjudged:no-level`` gives the
+    value no level at all on such a sample, as ``change-too-few:no-level``
+    does a sample with too few before it: the monitor reports it as it
+    reports an absent value (``None``, ``XTCE_PK_ABSENT``), records the
+    sample for the changes to come, and leaves the runs that
+    ``minViolations`` and ``minConformance`` count as they were.
+    ``change-unjudged:carry-previous`` gives the value the level the
+    monitor last reported for it, as nothing new is known: the sample is
+    recorded, and isn't counted. The samples before the first one judged
+    have too few before them, and are ``change-too-few``'s
+    (`reading-incomplete-9`_), not this issue's.
+
 Documents
 ~~~~~~~~~
 
@@ -9036,6 +9097,30 @@ Commands
     block-names:separate`` allows it, and a step or reference with the
     name then means the meta-command.
 
+27. .. _reading-ambiguous-27:
+
+    **Whether a** ``BlockMetaCommand`` **is one packet or one per step**
+    (`ambiguous 27`_). By default tcs-xtce refuses, as
+    unsupported, a ``BlockMetaCommand`` of more than one step, its
+    nested blocks' steps counted under ``block-nesting:expand``, naming
+    it (``--resolve-open block-packets:reject``); a block of one step is
+    one packet under both readings. ``--resolve-open
+    block-packets:per-step`` sends each step as a packet of its own, in
+    order, as tcs-xtce's block API has always presented a block: steps,
+    each with its meta-command and argument values, for the application
+    to pack and send; ``tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+    ``block-packets:joined`` sends the steps as one packet, the steps'
+    packets one after another, in order, with nothing between them.
+    ``Mission::pack_block`` packs a block as its reading says, each
+    step's arguments given the step's values and the others their
+    ``ArgumentAssignment``\ s' or ``initialValue``\ s, and gives each
+    packet to a function the caller passes: once for each step under
+    ``per-step``, once under ``joined``; ``Mission.pack_block`` gives
+    them in Python as a list, ``xtce_dyn_pack_block`` to a C function,
+    and ``tcsxtce::pack_block`` in C++ as a vector. Packing a block
+    allocates, as it reads the steps' values from their text; it is for
+    tools.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -9130,6 +9215,31 @@ Alarms, algorithms and names
     tcs-xtce 0 read it; ``multi-range-inside:tcsxtce-0`` and
     ``all:tcsxtce-0`` give it too. Under it, ``multi-range-outside:reject``
     refuses the document instead.
+
+28. .. _reading-ambiguous-28:
+
+    **Which sample a change alarm's percentage is of** (`ambiguous
+    28`_). By default tcs-xtce refuses, as unsupported, a
+    ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"``, naming
+    it (``--resolve-open change-percent:reject``), as the readings give
+    different changes whenever two samples differ. ``--resolve-open
+    change-percent:of-earlier`` takes the change as a percentage of the
+    earlier sample, the one ``spanOfInterestInSamples`` back, so that a
+    rise from 10 to 15 is 50%, as tcs-xtce always has; ``tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``change-percent:of-later`` takes it as
+    a percentage of the later sample, the one just taken, so that the
+    same rise is 33%. A percentage is of the sample's size, so a fall is
+    negative under both.
+
+    Under both, a percentage that would be of a sample of 0 can't be
+    judged: the alarm monitor fails, naming the value, with the error
+    ``PercentOfZero`` (``XTCE_PK_PERCENT_OF_ZERO`` in C), from the
+    generated code's ``monitor``, ``Mission::monitor_alarms`` and their C
+    and Python forms; that sample isn't recorded, and the values after it
+    in the packet aren't evaluated. The earlier sample of 0 is refused
+    under both readings; under ``of-later`` a later sample of 0 is too,
+    as nothing is a percentage of it. Before, tcs-xtce let a change from
+    0 raise nothing, which hid the sample's alarm.
 
 Contradictory
 -------------
@@ -10307,6 +10417,33 @@ Alarms, algorithms and names
     change-rate-span:reject``); a change per sample is taken. The reading
     of tcs-xtce 0 is ``change-rate-span:samples``, which
     ``change-rate-span:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+84. .. _reading-contradictory-84:
+
+    ``spanOfInterestInSamples`` **above 1** (`contradictory 84`_). By
+    default tcs-xtce refuses, as unsupported, a ``ChangeAlarmRanges`` of
+    a change per sample (``changeType="changePerSample"``) whose
+    ``spanOfInterestInSamples`` is above 1, naming it (``--resolve-open
+    change-span:reject``); at 1 the readings agree. A change per second's
+    span is `reading-contradictory-71`_'s.
+    ``--resolve-open change-span:each-sample`` follows the schema, "the
+    change is calculated over the number of samples specified in
+    spanOfInterestInSamples" (XTCE 1.3 schema, ``ChangeAlarmRangesType``,
+    line 5920): each sample is compared with the one that many before
+    it, as tcs-xtce always has; ``tcsxtce-0`` and ``all:tcsxtce-0`` give
+    it too. ``change-span:alternate-samples`` follows the Element
+    Description, for which a span of two means "every other sample is used
+    in the calculation" (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61): with a span
+    of N, only one sample in every N that a monitor records is judged,
+    the first being sample N, counted from 0, each against the one N
+    before it, which was judged before; the samples between are recorded
+    but not judged; what level they have is ``--resolve-open
+    change-unjudged``'s (see `reading-incomplete-10`_), and the samples
+    before the first one judged are ``change-too-few``'s (see
+    `reading-incomplete-9`_).
+    A sample whose ValidityCondition doesn't hold isn't recorded, and so
+    isn't counted.
+
 72. .. _reading-contradictory-72:
 
     **Argument types and command parameter types of one name** (`contradictory
@@ -10496,6 +10633,8 @@ Alarms, algorithms and names
 .. _incomplete 6: xtce-issues.html#incomplete-6
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
+.. _incomplete 9: xtce-issues.html#incomplete-9
+.. _incomplete 10: xtce-issues.html#incomplete-10
 .. _incomplete 11: xtce-issues.html#incomplete-11
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
@@ -10534,6 +10673,8 @@ Alarms, algorithms and names
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
+.. _ambiguous 27: xtce-issues.html#ambiguous-27
+.. _ambiguous 28: xtce-issues.html#ambiguous-28
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10616,6 +10757,7 @@ Alarms, algorithms and names
 .. _contradictory 81: xtce-issues.html#contradictory-81
 .. _contradictory 82: xtce-issues.html#contradictory-82
 .. _contradictory 83: xtce-issues.html#contradictory-83
+.. _contradictory 84: xtce-issues.html#contradictory-84
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -11115,6 +11257,20 @@ The issues, each with its resolutions, the default first:
      - The step is replaced by that block's steps, in order. Source:
        tcs-xtce's own, as the schema says only that a step is "a
        MetaCommand with associated arguments".
+   * - ``block-packets``
+     - ``reject``
+     - A ``BlockMetaCommand`` of more than one step is refused as
+       unsupported (`ambiguous 27`_).
+   * -
+     - ``per-step``
+     - Each step is a packet of its own, sent in order. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the schema's
+       "ordered grouping of MetaCommands" (``BlockMetaCommandType``).
+   * -
+     - ``joined``
+     - The steps' packets, in order and with nothing between them, are
+       one packet. Source: the Element Description's "sent as one unit"
+       (4.4.5.4.3, p. 4-180).
    * - ``block-step-abstract``
      - ``reject``
      - A ``BlockMetaCommand``'s step that names an abstract meta-command is
@@ -11271,6 +11427,22 @@ The issues, each with its resolutions, the default first:
        calibrator computes it. It was the default before 1.0;
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as the schema's
        "the calibrator's value only" names neither value.
+   * - ``change-percent``
+     - ``reject``
+     - A ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"`` is
+       refused as unsupported (`ambiguous 28`_).
+   * -
+     - ``of-earlier``
+     - The change is a percentage of the earlier sample; one of 0 fails
+       the monitor with ``PercentOfZero``. It was the default before 1.0;
+       ``tcsxtce-0`` takes it, though tcs-xtce 0 let a change from 0
+       raise nothing. Source: tcs-xtce's own, as the documents name
+       neither sample.
+   * -
+     - ``of-later``
+     - The change is a percentage of the later sample, the one just
+       taken; an earlier or a later sample of 0 fails the monitor with
+       ``PercentOfZero``. Source: tcs-xtce's own.
    * - ``change-rate-span``
      - ``reject``
      - A ``ChangeAlarmRanges`` of a change per second is refused as
@@ -11304,6 +11476,57 @@ The issues, each with its resolutions, the default first:
      - The change's absolute value is compared with the ranges; a range
        with a negative bound that isn't symmetric about zero is refused
        as unsupported. Source: the schema's ``ChangeAlarmRangesType``.
+   * - ``change-span``
+     - ``reject``
+     - A ``ChangeAlarmRanges`` of a change per sample whose
+       ``spanOfInterestInSamples`` is above 1 is refused as unsupported
+       (`contradictory 84`_).
+   * -
+     - ``each-sample``
+     - Each sample is compared with the one ``spanOfInterestInSamples``
+       before it. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``ChangeAlarmRangesType``.
+   * -
+     - ``alternate-samples``
+     - Only one sample in every ``spanOfInterestInSamples`` is judged,
+       against the one that many before it; those between are given what
+       ``change-unjudged`` gives. Source: the Element Description
+       (4.3.2.3.7.3.4, p. 4-61).
+   * - ``change-too-few``
+     - ``reject``
+     - Every ``ChangeAlarmRanges`` and ``ChangePerSecondAlarmRanges`` is
+       refused as unsupported, as each meets samples with too few before
+       them (`incomplete 9`_).
+   * -
+     - ``normal``
+     - The change ranges raise nothing on a sample with too few before
+       it. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``ChangeAlarmRangesType``, which waits for
+       the samples before it triggers.
+   * -
+     - ``no-level``
+     - A sample with too few before it has no level, as an absent value
+       has none; it is recorded, but not counted. Source: tcs-xtce's own.
+   * - ``change-unjudged``
+     - ``reject``
+     - Under ``change-span:alternate-samples``, every
+       ``ChangeAlarmRanges`` of a change per sample whose
+       ``spanOfInterestInSamples`` is above 1 is refused as unsupported,
+       as each meets samples between those it judges
+       (`incomplete 10`_).
+   * -
+     - ``normal``
+     - The change ranges raise nothing on a sample between those judged.
+       Source: tcs-xtce's own, as ``change-too-few:normal`` reads the
+       schema's waiting.
+   * -
+     - ``no-level``
+     - A sample between those judged has no level, as an absent value
+       has none; it is recorded, but not counted. Source: tcs-xtce's own.
+   * -
+     - ``carry-previous``
+     - A sample between those judged has the level last reported; it is
+       recorded, but not counted. Source: tcs-xtce's own.
    * - ``charset-byte-order``
      - ``reject``
      - A character set such as ``UTF-16LE`` whose byte order contradicts

@@ -946,7 +946,13 @@ it:
   ``xtce_dyn_block_step`` gives each step's meta-command, as an
   ``xtce_dyn_node``, and how many argument values it gives, which
   ``xtce_dyn_block_step_argument`` writes, through the verifiers' code.
-  None of them allocates.
+  None of them allocates. ``xtce_dyn_pack_block`` packs a block's
+  packets, as ``--resolve-open block-packets`` reads a block, and gives
+  each to a function; it allocates, and is for tools. A step's value
+  that can't be given to its argument fails with
+  ``XTCE_DYN_ERROR_BLOCK_STEP_VALUE``, naming the block, step and value
+  in the result's numbers, and the step that failed goes into the
+  caller's ``size_t``.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
   last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``

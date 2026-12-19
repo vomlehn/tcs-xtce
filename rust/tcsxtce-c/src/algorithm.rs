@@ -7,7 +7,7 @@
 use core::ffi::c_int;
 
 use safer_ffi::prelude::*;
-use tcsxtce::flat::algorithm::{self, AlarmState};
+use tcsxtce::flat::algorithm::{self, AlarmState, ChangeRule};
 use tcsxtce::packet;
 
 use crate::error::Name;
@@ -109,6 +109,9 @@ pub struct xtce_pk_alarm_state {
     pub len: usize,
     /// The slot the next sample goes in.
     pub next: usize,
+    /// How many samples have been recorded, for `--resolve-open
+    /// change-span:alternate-samples`, which judges every `span`th.
+    pub seen: u64,
 }
 
 impl xtce_pk_alarm_state {
@@ -131,6 +134,7 @@ impl xtce_pk_alarm_state {
             level: s.level,
             len: s.len,
             next: s.next,
+            seen: s.seen,
         };
         got
     }
@@ -147,6 +151,7 @@ impl xtce_pk_alarm_state {
             level: self.level,
             len: self.len,
             next: self.next,
+            seen: self.seen,
         }
     }
 }
@@ -177,26 +182,42 @@ pub fn xtce_pk_alarm_update(
     s.with(|x| x.update(level, min_violations, min_conformance))
 }
 
-/// Works out how much a value changed since an earlier sample: as a
-/// percentage of that sample when `percent`, then per second when
-/// `per_second`.
+/// A change range's flag: the change is per second, not per sample.
+pub const XTCE_PK_CHANGE_PER_SECOND: u32 = algorithm::CHANGE_PER_SECOND;
+/// A change range's flag: the change is a percentage of the earlier
+/// sample (`--resolve-open change-percent:of-earlier`).
+pub const XTCE_PK_CHANGE_OF_EARLIER: u32 = algorithm::CHANGE_OF_EARLIER;
+/// A change range's flag: the change is a percentage of the later sample
+/// (`--resolve-open change-percent:of-later`).
+pub const XTCE_PK_CHANGE_OF_LATER: u32 = algorithm::CHANGE_OF_LATER;
+/// A change range's flag: only every `k`th sample is judged
+/// (`--resolve-open change-span:alternate-samples`).
+pub const XTCE_PK_CHANGE_ALTERNATE: u32 = algorithm::CHANGE_ALTERNATE;
+
+/// Works out how much a value changed since an earlier sample, as a
+/// change range's flags say: as a percentage of one of the samples, then
+/// per second.
 ///
 /// # Arguments
 ///
-/// * `s`          - The parameter's monitor state.
-/// * `values`     - The samples it keeps, one a slot.
-/// * `times`      - Their times, in seconds.
-/// * `x`          - The new value.
-/// * `t`          - Its time, in seconds.
-/// * `k`          - How many samples before `x` the earlier one is.
-/// * `per_second` - Whether to give the change per second.
-/// * `percent`    - Whether to give the change as a percentage.
-/// * `out`        - Filled in with the change.
+/// * `s`      - The parameter's monitor state.
+/// * `values` - The samples it keeps, one a slot.
+/// * `times`  - Their times, in seconds.
+/// * `x`      - The new value.
+/// * `t`      - Its time, in seconds.
+/// * `k`      - How many samples before `x` the earlier one is.
+/// * `flags`  - `XTCE_PK_CHANGE_*` flags, or'ed.
+/// * `out`    - Filled in with the change.
 ///
 /// # Returns
 ///
-/// True, or false when there is no such sample, or no change can be
-/// worked out (no time between them, or a percentage of 0).
+/// `XTCE_PK_DELTA_CHANGE` (0), with the change in `out`, or why there
+/// is none: `XTCE_PK_DELTA_UNKNOWN` (1), no time between the samples;
+/// `XTCE_PK_DELTA_WAIT` (2), not enough earlier samples yet;
+/// `XTCE_PK_DELTA_PERCENT_OF_ZERO` (3), a percentage of a sample of 0;
+/// or `XTCE_PK_DELTA_SKIP` (4), a sample between those judged under
+/// `XTCE_PK_CHANGE_ALTERNATE`.
+/// The codes are the header's.
 #[ffi_export]
 #[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 pub fn xtce_pk_alarm_change(
@@ -206,18 +227,16 @@ pub fn xtce_pk_alarm_change(
     x: f64,
     t: f64,
     k: usize,
-    per_second: bool,
-    percent: bool,
+    flags: u32,
     out: &mut f64,
-) -> bool {
+) -> c_int {
     let (values, times) = (values.as_slice(), times.as_slice());
-    match s.rust().change(values, times, x, t, k, per_second, percent) {
-        Some(d) => {
-            *out = d;
-            true
-        }
-        None => false,
+    let rule = ChangeRule::from_flags(k, flags);
+    let (code, d) = s.rust().change(values, times, x, t, rule).code();
+    if code == algorithm::DELTA_CHANGE {
+        *out = d;
     }
+    code
 }
 
 /// Remembers a sample, replacing the oldest when all slots are full.

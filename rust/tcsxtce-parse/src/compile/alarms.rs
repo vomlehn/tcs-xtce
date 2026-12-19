@@ -811,16 +811,35 @@ impl Compiler<'_> {
                 );
             }
             let absolute = change_sign(cr, &self.resolve, where_)?;
+            let percent =
+                cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
+            let of_later = percent && change_percent(&self.resolve, where_)?;
+            let no_level =
+                change_too_few(&self.resolve, where_, "ChangeAlarmRanges")?;
+            let samples = cr
+                .span_of_interest_in_samples
+                .filter(|n| *n != 0)
+                .unwrap_or(1);
+            // A change per second's span is contradictory 71's.
+            let alternate = !per_second
+                && samples > 1
+                && change_span(&self.resolve, where_, samples)?;
+            let (unjudged_none, unjudged_carry) = if alternate {
+                change_unjudged(&self.resolve, where_, samples)?
+            } else {
+                (false, false)
+            };
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second,
-                percent: cr.change_basis
-                    == Some(x::ChangeBasisType::PercentageChange),
-                samples: cr
-                    .span_of_interest_in_samples
-                    .filter(|n| *n != 0)
-                    .unwrap_or(1),
+                percent,
+                of_later,
+                samples,
                 absolute,
+                no_level,
+                alternate,
+                unjudged_none,
+                unjudged_carry,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -859,6 +878,11 @@ impl Compiler<'_> {
                 where_,
                 "a ChangePerSecondAlarmRanges's change per time",
             )?;
+            let no_level = change_too_few(
+                &self.resolve,
+                where_,
+                "ChangePerSecondAlarmRanges",
+            )?;
             d.change = Some(Change {
                 bands: range_bands(
                     RangesRef::Time(cr),
@@ -867,8 +891,13 @@ impl Compiler<'_> {
                 ),
                 per_second: true,
                 percent: false,
+                of_later: false,
                 samples: 1,
                 absolute: false,
+                no_level,
+                alternate: false,
+                unjudged_none: false,
+                unjudged_carry: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1201,6 +1230,157 @@ fn symmetric(r: &x::FloatRangeType) -> bool {
         && r.min_inclusive.is_none()
         && r.max_inclusive.is_none();
     none || inclusive || exclusive
+}
+
+/// Reads which sample a ChangeAlarmRanges' percentage change is a
+/// percentage of, as `--resolve-open change-percent` says (ambiguous
+/// 28): XTCE says only that it is "the percentage change between
+/// samples".
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+///
+/// # Returns
+///
+/// Whether the percentage is of the later sample, rather than the
+/// earlier.
+///
+/// # Errors
+///
+/// Unsupported, under `change-percent:reject`.
+fn change_percent(res: &Resolutions, where_: &str) -> Result<bool> {
+    match res.get("change-percent") {
+        "reject" => rejected(
+            "change-percent",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage \
+             (changeBasis percentageChange), and XTCE doesn't say whether \
+             it is a percentage of the earlier sample or of the later one \
+             (ambiguous 28)",
+        ),
+        r => Ok(r == "of-later"),
+    }
+}
+
+/// Reads what a change alarm gives a sample with fewer samples before it
+/// than it compares with, as `--resolve-open change-too-few` says
+/// (incomplete 9): the schema says only that the alarm waits for them
+/// before it triggers.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+/// * `ranges` - The ranges' element, for the message.
+///
+/// # Returns
+///
+/// Whether such a sample has no level at all, rather than the ranges
+/// raising nothing.
+///
+/// # Errors
+///
+/// Unsupported, under `change-too-few:reject`.
+fn change_too_few(
+    res: &Resolutions,
+    where_: &str,
+    ranges: &str,
+) -> Result<bool> {
+    match res.get("change-too-few") {
+        "reject" => rejected(
+            "change-too-few",
+            where_,
+            &format!(
+                "its {ranges} can't judge a monitor's first samples, which \
+                 have too few samples before them to take a change from, \
+                 and XTCE doesn't say whether such a sample's level is \
+                 normal or it has none (incomplete 9)"
+            ),
+        ),
+        r => Ok(r == "no-level"),
+    }
+}
+
+/// Reads which samples a ChangeAlarmRanges of a change per sample with a
+/// spanOfInterestInSamples above 1 judges, as `--resolve-open
+/// change-span` says (contradictory 84): the schema takes the change over
+/// that many samples, the Element Description uses only one sample in
+/// every that many.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether only one sample in every `samples` is judged, rather than
+/// each.
+///
+/// # Errors
+///
+/// Unsupported, under `change-span:reject`.
+fn change_span(res: &Resolutions, where_: &str, samples: i64) -> Result<bool> {
+    match res.get("change-span") {
+        "reject" => rejected(
+            "change-span",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges has a spanOfInterestInSamples of \
+                 {samples}, which the schema reads as comparing each sample \
+                 with the one {samples} before it and the Element \
+                 Description as judging only one sample in every \
+                 {samples} (contradictory 84)"
+            ),
+        ),
+        r => Ok(r == "alternate-samples"),
+    }
+}
+
+/// Reads what level a sample between those a ChangeAlarmRanges judges
+/// under `--resolve-open change-span:alternate-samples` has, as
+/// `--resolve-open change-unjudged` says (incomplete 10): the Element
+/// Description judges one sample in every spanOfInterestInSamples, and
+/// says nothing of the others.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether such a sample has no level, and whether it keeps the level
+/// last reported; neither when the change ranges raise nothing for it.
+///
+/// # Errors
+///
+/// Unsupported, under `change-unjudged:reject`.
+fn change_unjudged(
+    res: &Resolutions,
+    where_: &str,
+    samples: i64,
+) -> Result<(bool, bool)> {
+    match res.get("change-unjudged") {
+        "reject" => rejected(
+            "change-unjudged",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges judges only one sample in every \
+                 {samples}, as --resolve-open change-span:alternate-samples \
+                 reads its spanOfInterestInSamples, and XTCE doesn't say \
+                 what level the samples between those judged have \
+                 (incomplete 10)"
+            ),
+        ),
+        "no-level" => Ok((true, false)),
+        "carry-previous" => Ok((false, true)),
+        _ => Ok((false, false)),
+    }
 }
 
 /// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open
