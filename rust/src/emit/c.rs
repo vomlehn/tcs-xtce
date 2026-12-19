@@ -39,20 +39,20 @@ use super::codec_plan::{
 use super::common::{
     binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
-    flt, has_inputs, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
-    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    checksum_mask, doc_header, empty, eng_bounds, field_comment, field_range,
+    fixed_array, flt, has_inputs, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, int_role, int_width,
+    inverter_inputs, invertible, items_hooks, late_requires, leaf_calibrators,
+    lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    math_value, notes, num_lit, outward, past_type, past_type_bounds,
+    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -2156,11 +2156,12 @@ impl<'m> CEmitter<'m> {
                         }
                         self.line(
                             &format!(
-                                "{} {}; /* {} ({}) */",
+                                "{} {}; /* {} */",
                                 cx.ctype(&m.vtype),
                                 m.ident,
-                                m.name,
-                                m.vtype.key
+                                field_comment(
+                                    &m.name, "", &m.vtype, m.optional
+                                )
                             ),
                             1,
                         );
@@ -4947,11 +4948,6 @@ impl<'m> CEmitter<'m> {
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
             let vt = l.vt();
-            let doc = if vt.doc.is_empty() {
-                String::new()
-            } else {
-                format!("; {}", vt.doc)
-            };
             if l.optional {
                 self.line(
                     &format!(
@@ -4963,10 +4959,9 @@ impl<'m> CEmitter<'m> {
             }
             self.line(
                 &format!(
-                    "{} {name}; /* {} ({}{doc}) */",
+                    "{} {name}; /* {} */",
                     cx.ctype(vt),
-                    l.key,
-                    vt.key
+                    field_comment(&l.key, "", vt, l.optional)
                 ),
                 1,
             );

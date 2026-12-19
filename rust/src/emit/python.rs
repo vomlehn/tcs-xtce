@@ -27,18 +27,18 @@ use super::codec_plan::{
 use super::common::{
     self, alarms_summary, algorithms_summary, bound_call, bound_check,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
-    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
-    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
-    outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refuses_excluded, refuses_overflow,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
-    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_comment,
+    field_range, fixed_array, flt, header_lines, hook_doc, ident, inputs,
+    int_role, invertible, items_hooks, late_requires, le, lit_f64, lit_repr,
+    lit_truth, lsb_bytes, mark, mask_hex, member_sources, monitor_summary,
+    notes, num_str, outward, patched_at, pattern_name, pick_words, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
+    unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -2676,7 +2676,10 @@ impl<'m> PythonEmitter<'m> {
             };
             self.line(&format!("{}: {ty} = {init}", m.ident), 1);
             self.line(
-                &format!("\"\"\"``{}`` ({})\"\"\"", m.name, m.vtype.key),
+                &format!(
+                    "\"\"\"{}\"\"\"",
+                    field_comment(&m.name, "``", &m.vtype, m.optional)
+                ),
                 1,
             );
         }
@@ -3413,18 +3416,11 @@ impl<'m> PythonEmitter<'m> {
                     1,
                 );
             }
-            let doc = if vt.doc.is_empty() {
-                String::new()
-            } else {
-                format!("; {}", vt.doc)
-            };
-            let cond = if l.optional {
-                "; present only when its include condition holds"
-            } else {
-                ""
-            };
             self.line(
-                &format!("\"\"\"``{}`` ({}{doc}{cond})\"\"\"", l.key, vt.key),
+                &format!(
+                    "\"\"\"{}\"\"\"",
+                    field_comment(&l.key, "``", vt, l.optional)
+                ),
                 1,
             );
         }

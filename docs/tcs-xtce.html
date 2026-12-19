@@ -1646,6 +1646,60 @@ room for a terminating NUL, which decoding writes. Encoding uses <tt class="docu
 not the NUL. In the names of list types, <tt class="docutils literal">&lt;T&gt;</tt> is the element's C type
 without the prefix and any <tt class="docutils literal">_t</tt> (<tt class="docutils literal">demo_int16_list6</tt>,
 <tt class="docutils literal">demo_str8_list4</tt>).</p>
+<p><strong>Field comments.</strong> Every field of a packet struct, and every member of
+an aggregate, carries a comment naming it in XTCE, and every packet
+type and kind its <tt class="docutils literal">NAME</tt> (see <a class="reference internal" href="#methods">Methods</a>). Both are stable: tools that
+read generated code, such as a test suite's adapters, may rely on their
+form, and a change to it is an incompatible change. The comment's text
+is:</p>
+<pre class="literal-block">
+Q NAME Q (TYPE[; NOTE][; present only when its include condition holds])
+</pre>
+<p>with no spaces around <tt class="docutils literal">NAME</tt>, where:</p>
+<ul class="simple">
+<li><tt class="docutils literal">Q</tt> marks the name: a backquote in Rust, two backquotes in Python,
+nothing in C and C++.</li>
+<li><tt class="docutils literal">NAME</tt> is the field's qualified XTCE name: the parameter's
+(<tt class="docutils literal">/Demo/Temperature</tt>); a command argument's, the meta-command's
+qualified name, <tt class="docutils literal">#</tt> and the argument's name (<tt class="docutils literal">/Demo/Arm#Force</tt>);
+a segment of a container's or stream's bits, the container's
+qualified name or the stream's name as the entry gives it, then
+<tt class="docutils literal">#segment</tt> and the segment's number from 0
+(<tt class="docutils literal">/Demo/SegPart#segment0</tt>, <tt class="docutils literal">Downlink#segment0</tt>). For an aggregate
+member it is the member's name (<tt class="docutils literal">X</tt>). XTCE names have no
+spaces, so <tt class="docutils literal">NAME</tt> ends at the first space.</li>
+<li><tt class="docutils literal">TYPE</tt> is the qualified name of the field's type (<tt class="docutils literal">/Demo/U8</tt>), or
+for a segment the name before <tt class="docutils literal">#</tt>, a space and <tt class="docutils literal">segment</tt>. It ends at the
+first <tt class="docutils literal">;</tt>, or at the closing <tt class="docutils literal">)</tt> if there is none.</li>
+<li><tt class="docutils literal">NOTE</tt> says what the type adds, such as <tt class="docutils literal">absolute time, seconds
+since epoch TAI</tt>.</li>
+<li><tt class="docutils literal">; present only when its include condition holds</tt> ends the comment
+of a field or member that may be absent (an <tt class="docutils literal">Option</tt>, a field with
+<tt class="docutils literal">has_&lt;field&gt;</tt>, or <tt class="docutils literal">Optional</tt>).</li>
+</ul>
+<p>Each language puts it where its own comments go: Rust in a <tt class="docutils literal">///</tt>
+line before the field; C and C++ in a <tt class="docutils literal">/* */</tt> comment after the
+member on its line, or on the lines before the member where that line
+would pass 80 columns; Python in a docstring on the line after the
+field. For <tt class="docutils literal">/Demo/Temperature</tt>:</p>
+<pre class="code text literal-block">
+/// `/Demo/Temperature` (/Demo/TemperatureType)
+pub temperature: f64,
+
+double temperature; /* /Demo/Temperature (/Demo/TemperatureType) */
+
+temperature: float = 0.0
+&quot;&quot;&quot;``/Demo/Temperature`` (/Demo/TemperatureType)&quot;&quot;&quot;
+</pre>
+<p>A comment too long for its line goes on over the next lines, each
+starting with <tt class="docutils literal">///</tt> in Rust, with a space, <tt class="docutils literal">*</tt> and a space in C, and
+with the field's indentation in Python; joining the lines with single
+spaces, without those marks, gives the text above.</p>
+<p>The <tt class="docutils literal">NAME</tt> constant is the qualified name of the container or
+meta-command, or for a kind its root's: Rust's <tt class="docutils literal">const NAME: &amp;'static
+str</tt>, C's <tt class="docutils literal">#define T_NAME <span class="pre">&quot;...&quot;</span></tt> and Python's <tt class="docutils literal">NAME:
+ClassVar[str]</tt>, as in <tt class="docutils literal">/Demo/Housekeeping</tt>. The tests in
+<tt class="docutils literal">rust/tests/field_comments.rs</tt> fail if either form changes.</p>
 <p><strong>Aggregates.</strong> An <tt class="docutils literal">AggregateParameterType</tt> or
 <tt class="docutils literal">AggregateArgumentType</tt> becomes a struct named like the type
 (<tt class="docutils literal">PositionType</tt>, <tt class="docutils literal">demo_PositionType</tt> in C), with one field per

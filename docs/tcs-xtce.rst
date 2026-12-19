@@ -1220,6 +1220,64 @@ not the NUL. In the names of list types, ``<T>`` is the element's C type
 without the prefix and any ``_t`` (``demo_int16_list6``,
 ``demo_str8_list4``).
 
+**Field comments.** Every field of a packet struct, and every member of
+an aggregate, carries a comment naming it in XTCE, and every packet
+type and kind its ``NAME`` (see `Methods`_). Both are stable: tools that
+read generated code, such as a test suite's adapters, may rely on their
+form, and a change to it is an incompatible change. The comment's text
+is::
+
+   Q NAME Q (TYPE[; NOTE][; present only when its include condition holds])
+
+with no spaces around ``NAME``, where:
+
+* ``Q`` marks the name: a backquote in Rust, two backquotes in Python,
+  nothing in C and C++.
+* ``NAME`` is the field's qualified XTCE name: the parameter's
+  (``/Demo/Temperature``); a command argument's, the meta-command's
+  qualified name, ``#`` and the argument's name (``/Demo/Arm#Force``);
+  a segment of a container's or stream's bits, the container's
+  qualified name or the stream's name as the entry gives it, then
+  ``#segment`` and the segment's number from 0
+  (``/Demo/SegPart#segment0``, ``Downlink#segment0``). For an aggregate
+  member it is the member's name (``X``). XTCE names have no
+  spaces, so ``NAME`` ends at the first space.
+* ``TYPE`` is the qualified name of the field's type (``/Demo/U8``), or
+  for a segment the name before ``#``, a space and ``segment``. It ends at the
+  first ``;``, or at the closing ``)`` if there is none.
+* ``NOTE`` says what the type adds, such as ``absolute time, seconds
+  since epoch TAI``.
+* ``; present only when its include condition holds`` ends the comment
+  of a field or member that may be absent (an ``Option``, a field with
+  ``has_<field>``, or ``Optional``).
+
+Each language puts it where its own comments go: Rust in a ``///``
+line before the field; C and C++ in a ``/* */`` comment after the
+member on its line, or on the lines before the member where that line
+would pass 80 columns; Python in a docstring on the line after the
+field. For ``/Demo/Temperature``:
+
+.. code-block:: text
+
+   /// `/Demo/Temperature` (/Demo/TemperatureType)
+   pub temperature: f64,
+
+   double temperature; /* /Demo/Temperature (/Demo/TemperatureType) */
+
+   temperature: float = 0.0
+   """``/Demo/Temperature`` (/Demo/TemperatureType)"""
+
+A comment too long for its line goes on over the next lines, each
+starting with ``///`` in Rust, with a space, ``*`` and a space in C, and
+with the field's indentation in Python; joining the lines with single
+spaces, without those marks, gives the text above.
+
+The ``NAME`` constant is the qualified name of the container or
+meta-command, or for a kind its root's: Rust's ``const NAME: &'static
+str``, C's ``#define T_NAME "..."`` and Python's ``NAME:
+ClassVar[str]``, as in ``/Demo/Housekeeping``. The tests in
+``rust/tests/field_comments.rs`` fail if either form changes.
+
 **Aggregates.** An ``AggregateParameterType`` or
 ``AggregateArgumentType`` becomes a struct named like the type
 (``PositionType``, ``demo_PositionType`` in C), with one field per

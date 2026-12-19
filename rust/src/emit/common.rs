@@ -2386,6 +2386,44 @@ pub fn int_encoding(vt: &VType) -> &IntEnc {
     }
 }
 
+/// Gives the comment each generated field and aggregate member carries,
+/// in every language: its XTCE name, then in parentheses its type's
+/// qualified name, the type's note if it has one, and whether the field
+/// may be absent. The manual ("Field comments" in docs/tcs-xtce.rst)
+/// declares the form stable, for tools that read generated code: change
+/// it only with the manual and the tests that check it.
+///
+/// # Arguments
+///
+/// * `name`     - The field's qualified XTCE name, or the member's name.
+/// * `quote`    - What the language marks the name with on each side:
+///                `` ` `` in Rust, ```` `` ```` in Python, nothing in C.
+/// * `vt`       - The field's type.
+/// * `optional` - Whether it is present only when its include condition
+///                holds.
+///
+/// # Returns
+///
+/// The comment's text, without the language's comment markers.
+pub fn field_comment(
+    name: &str,
+    quote: &str,
+    vt: &VType,
+    optional: bool,
+) -> String {
+    let doc = if vt.doc.is_empty() {
+        String::new()
+    } else {
+        format!("; {}", vt.doc)
+    };
+    let cond = if optional {
+        "; present only when its include condition holds"
+    } else {
+        ""
+    };
+    format!("{quote}{name}{quote} ({}{doc}{cond})", vt.key)
+}
+
 /// Gives the generated name of an enumeration or aggregate type.
 ///
 /// # Arguments
