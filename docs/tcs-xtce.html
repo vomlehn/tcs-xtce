@@ -1471,8 +1471,9 @@ fields and each setting's reading as an enumeration of its own
 (<tt class="docutils literal">FractionRounding</tt>, <tt class="docutils literal">NegativeBase</tt>, <tt class="docutils literal">Symbols</tt>, <tt class="docutils literal">ExponentForm</tt>,
 <tt class="docutils literal">UnboundedFraction</tt>, <tt class="docutils literal">ZeroSign</tt>, <tt class="docutils literal">IntegerOverflow</tt>,
 <tt class="docutils literal">NoInteger</tt> and <tt class="docutils literal">TwosAffixes</tt>), with <tt class="docutils literal">size_in_bits</tt>, the size of
-a two's complement; <tt class="docutils literal"><span class="pre">NumberFormat::DEFAULT</span></tt> is every attribute left
-out, and every reading <tt class="docutils literal">reject</tt>.
+a two's complement, and <tt class="docutils literal">float_bits</tt>, the size of the float a value
+is, 32 for single precision; <tt class="docutils literal"><span class="pre">NumberFormat::DEFAULT</span></tt> is every
+attribute left out, every reading <tt class="docutils literal">reject</tt>, and a float size of 64.
 <tt class="docutils literal"><span class="pre">format_int(&amp;format,</span> i128, field, &amp;mut [u8])</tt>, <tt class="docutils literal">format_uint</tt>
 (<tt class="docutils literal">u128</tt>) and <tt class="docutils literal">format_float</tt> (<tt class="docutils literal">f64</tt>) write the text and return
 its length, or a <tt class="docutils literal">PacketError</tt>: <tt class="docutils literal">Unformattable</tt>, its message
@@ -1493,8 +1494,10 @@ whose <tt class="docutils literal">detail</tt> says why for <tt class="docutils 
 each with the schema's default, and the readings as <tt class="docutils literal">rounding</tt>,
 <tt class="docutils literal">negative</tt>, <tt class="docutils literal">symbols</tt>, <tt class="docutils literal">exponent</tt>, <tt class="docutils literal">unbounded</tt>, <tt class="docutils literal">zero</tt>,
 <tt class="docutils literal">overflow</tt>, <tt class="docutils literal">no_integer</tt> and <tt class="docutils literal">twos_affixes</tt>, each named as
-<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> names it and <tt class="docutils literal">&quot;reject&quot;</tt> by default; its <tt class="docutils literal">format(value, <span class="pre">field=&quot;value&quot;)</span></tt> returns the text or
-raises <tt class="docutils literal">PacketError</tt>.</dd>
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> names it and <tt class="docutils literal">&quot;reject&quot;</tt> by default, with
+<tt class="docutils literal">size_in_bits</tt> (0) and <tt class="docutils literal">float_bits</tt> (64) as in Rust; its
+<tt class="docutils literal">format(value, <span class="pre">field=&quot;value&quot;)</span></tt> returns the text or raises
+<tt class="docutils literal">PacketError</tt>.</dd>
 <dt>The run-time codec</dt>
 <dd><tt class="docutils literal"><span class="pre">Type::number_format()</span></tt> gives a type's format, with the readings
 the mission was read with, and <tt class="docutils literal"><span class="pre">Type::format(Datum,</span> &amp;mut [u8])</tt>
@@ -7270,7 +7273,10 @@ to three integer digits, so that 12345 is <tt class="docutils literal">12.345E3<
 after the first integer digits are the fraction, shown and rounded
 as <tt class="docutils literal">minimumFractionDigits</tt>, <tt class="docutils literal">maximumFractionDigits</tt> and the
 other readings say; a carry may raise the power, so that 9.96 with
-one fraction digit is <tt class="docutils literal">1E1</tt>. Scientific notation with a
+one fraction digit is <tt class="docutils literal">1E1</tt>. <tt class="docutils literal">showThousandsGrouping</tt> and
+<tt class="docutils literal">maximumIntegerDigits</tt> apply to the integer digits before the
+<tt class="docutils literal">E</tt> as they do in normal notation, so that 12345678 with four
+integer digits and grouping is <tt class="docutils literal">1,234.5678E4</tt>. Scientific notation with a
 <tt class="docutils literal">minimumIntegerDigits</tt> of 0, engineering notation with a
 <tt class="docutils literal">minimumIntegerDigits</tt> other than 1 or with a
 <tt class="docutils literal">maximumFractionDigits</tt>, and either in another base aren't
@@ -8891,10 +8897,16 @@ and Python and in the run-time codec.</p>
 tcs-xtce refuses by default as unsupported a type whose values can be
 negative where its <tt class="docutils literal">NumberFormat</tt> has any prefix or suffix, the
 default <tt class="docutils literal">negativePrefix</tt> of <tt class="docutils literal">-</tt> included (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">number-format-twos-affixes:reject</span></tt>). Under <tt class="docutils literal"><span class="pre">digits-only</span></tt> a
+<span class="pre">number-format-twos-affixes:reject</span></tt>); the runtimes refuse with
+<tt class="docutils literal">Unformattable</tt> a value of such a format, negative or positive,
+that would take a prefix or suffix. A type none of whose values can
+be negative shows no two's complement, and its positive values take
+the positive prefix and suffix under every reading; its generated
+format's <tt class="docutils literal">negative</tt> is <tt class="docutils literal">reject</tt>. Under <tt class="docutils literal"><span class="pre">digits-only</span></tt> a
 negative value shows the digits of its two's complement alone, so
 that -1 in an 8-bit integer is <tt class="docutils literal">ff</tt> in hexadecimal, and a positive
-value still takes the positive prefix and suffix. The reading is
+value still takes the positive prefix and suffix, so that 5 with a
+<tt class="docutils literal">positivePrefix</tt> of <tt class="docutils literal">+</tt> is <tt class="docutils literal">+5</tt>. The reading is
 tcs-xtce's own, applied alike in the generated Rust, C and Python
 and in the run-time codec.</p>
 </li>
@@ -8906,9 +8918,11 @@ integer type held in an integer encoding without a calibrator: a
 calibrated type, a float type, or one held as text
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">number-format-twos-size:reject</span></tt>). Under
 <tt class="docutils literal"><span class="pre">type-size</span></tt> the two's complement is taken at the type's own
-<tt class="docutils literal">sizeInBits</tt>, its schema default of 32 where it isn't written, so
-that -1 in a float type of 64 bits shown in hexadecimal is sixteen
-<tt class="docutils literal">f</tt>. A value beyond that size is refused with <tt class="docutils literal">OutOfRange</tt>. The
+<tt class="docutils literal">sizeInBits</tt>, so that -1 in a float type of 64 bits shown in
+hexadecimal is sixteen <tt class="docutils literal">f</tt>; a type that doesn't write one, itself
+or through its base type, is refused as unsupported, naming it, as
+its schema default isn't assumed. A value beyond that size is
+refused with <tt class="docutils literal">OutOfRange</tt>. The
 reading is tcs-xtce's own, applied alike in the generated Rust, C
 and Python and in the run-time codec.</p>
 </li>
@@ -9165,8 +9179,15 @@ same double, as Rust's own formatting gives them, so that 0.1 is
 <tt class="docutils literal">0.1</tt> and 1/3 is <tt class="docutils literal">0.3333333333333333</tt>; a whole value shows its
 exact integer digits, as it has no fraction, and in scientific
 notation its fewest digits, so that the double nearest 1e23 is
-<tt class="docutils literal">1E23</tt>. The digits are those of the double that holds the value,
-even for a type of 32 bits. The reading is tcs-xtce's own, applied
+<tt class="docutils literal">1E23</tt>. The digits are those of the float the value is: a single
+precision value's own fewest digits, so that the 32-bit float
+nearest 0.1 is <tt class="docutils literal">0.1</tt>, not the double's <tt class="docutils literal">0.10000000149011612</tt>. A
+value is single precision where the type's <tt class="docutils literal">sizeInBits</tt> is 32 under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt>, or, under its other
+readings, where it is held in a 32-bit <tt class="docutils literal">IEEE754</tt> encoding with no
+calibrator; the runtimes' formats say so with a float size of 32,
+and show a value that isn't a single precision one as the double it
+is. The reading is tcs-xtce's own, applied
 alike in the generated Rust, C and Python and in the run-time
 codec.</p>
 </li>
@@ -12432,8 +12453,9 @@ unsupported, as XTCE leaves its form to the locale (<a class="reference external
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">e-notation</span></tt></td>
-<td>The digits, <tt class="docutils literal">E</tt> and the power of ten, as <tt class="docutils literal">1.23E4</tt>. Source:
-Java's <tt class="docutils literal">DecimalFormat</tt>.</td>
+<td>The digits, <tt class="docutils literal">E</tt> and the power of ten, as <tt class="docutils literal">1.23E4</tt>, the
+digits before the point grouped and limited as in normal
+notation. Source: Java's <tt class="docutils literal">DecimalFormat</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">number-format-negative</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12508,13 +12530,15 @@ tcs-xtce's own.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An integer or float type whose text can show a fraction,
 grouped digits, or a <tt class="docutils literal">numberBase</tt> other than <tt class="docutils literal">Decimal</tt> is
-refused as unsupported, as XTCE leaves their characters to the
-locale or doesn't give them (<a class="reference external" href="xtce-issues.html#undefined-124">undefined 124</a>).</td>
+refused as unsupported, and a NaN or an infinity with
+<tt class="docutils literal">Unformattable</tt>, as XTCE leaves their characters to the locale
+or doesn't give them (<a class="reference external" href="xtce-issues.html#undefined-124">undefined 124</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">period-comma-lower</span></tt></td>
 <td>A period before the fraction, a comma between groups of three,
-<tt class="docutils literal">NaN</tt>, <tt class="docutils literal">INF</tt> and <tt class="docutils literal"><span class="pre">-INF</span></tt>, <tt class="docutils literal">a</tt> to <tt class="docutils literal">f</tt>, and no mark of the
+zeros added in front included, <tt class="docutils literal">NaN</tt>, <tt class="docutils literal">INF</tt> and <tt class="docutils literal"><span class="pre">-INF</span></tt>
+without prefix or suffix, <tt class="docutils literal">a</tt> to <tt class="docutils literal">f</tt>, and no mark of the
 base. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">number-format-twos-affixes</span></tt></td>
@@ -12522,12 +12546,13 @@ base. Source: tcs-xtce's own.</td>
 <td>Under <tt class="docutils literal"><span class="pre">number-format-negative:twos-complement</span></tt>, an integer or
 float type whose values can be negative is refused as
 unsupported where its <tt class="docutils literal">NumberFormat</tt> has a prefix or suffix, as
-XTCE doesn't say which a two's complement shows (<a class="reference external" href="xtce-issues.html#incomplete-15">incomplete
-15</a>).</td>
+XTCE doesn't say which a two's complement, or a positive value
+beside one, shows (<a class="reference external" href="xtce-issues.html#incomplete-15">incomplete 15</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">digits-only</span></tt></td>
-<td>The two's complement's digits alone. Source: tcs-xtce's own.</td>
+<td>The two's complement's digits alone, and a positive value's
+prefix and suffix. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">number-format-twos-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12538,8 +12563,8 @@ unsupported, as nothing gives the size of its two's complement
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">type-size</span></tt></td>
-<td>The type's own <tt class="docutils literal">sizeInBits</tt>, 32 where it isn't written.
-Source: tcs-xtce's own.</td>
+<td>The type's own <tt class="docutils literal">sizeInBits</tt>; a type that doesn't write one is
+refused. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">number-format-unbounded</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12550,8 +12575,8 @@ is refused as unsupported, as XTCE doesn't say which digits
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">shortest</tt></td>
-<td>The fewest digits that read back as the same double. Source:
-tcs-xtce's own.</td>
+<td>The fewest digits that read back as the same float, a single
+precision value's own. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">number-format-zero</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

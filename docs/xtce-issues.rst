@@ -2671,15 +2671,20 @@ shows, but not every character of its text:
 
 * the character that separates the fraction from the integer part;
 * the character between groups of integer digits that
-  ``showThousandsGrouping`` asks for, and how many digits a group has,
-  which the schema leaves to the locale;
-* how NaN and the infinities are written;
+  ``showThousandsGrouping`` asks for, how many digits a group has, which
+  the schema leaves to the locale, and whether the zeros
+  ``minimumIntegerDigits`` adds in front are grouped with the rest;
+* how NaN and the infinities are written, and whether they take the
+  prefixes and suffixes;
 * whether the hexadecimal digits from 10 to 15 are upper or lower case;
 * whether a value in a ``numberBase`` other than ``Decimal`` shows a
   mark of its base, such as ``0x``, beside its prefix.
 
 Every value with a fraction, with more than three integer digits and
 grouping, that isn't finite, or in another base reaches one of them.
+
+Known and not built: grouping in a hexadecimal, octal or binary
+``numberBase``, which tcs-xtce refuses as unsupported.
 
 Locations:
 
@@ -2711,8 +2716,14 @@ A ``NumberFormat``'s ``notation`` may be ``scientific`` or
 looks like: how the power of ten is marked (``E``, ``e``, ``x10^``),
 whether a positive power has a sign or a fixed number of digits, how
 many integer digits the digits before it have, nor how the digit
-counts of the ``NumberFormat`` apply to them. The schema leaves "the
-precise characters" to the locale.
+counts and ``showThousandsGrouping`` of the ``NumberFormat`` apply to
+them. The schema leaves "the precise characters" to the locale.
+
+Known and not built, which tcs-xtce refuses as unsupported: either
+notation in a hexadecimal, octal or binary ``numberBase``; scientific
+notation with a ``minimumIntegerDigits`` of 0; and engineering notation
+with a ``minimumIntegerDigits`` other than 1 or with a
+``maximumFractionDigits``.
 
 Locations:
 
@@ -5841,7 +5852,8 @@ Under a reading of `incomplete 11`_ that shows a negative value in a
 hexadecimal, octal or binary ``numberBase`` as its two's complement, its
 digits already carry its sign; nothing says whether the
 ``negativePrefix`` (``-`` unless given) and ``negativeSuffix`` show
-around them as well, or the positive ones, or none.
+around them as well, or the positive ones, or none; nor whether a
+positive value in such a format still takes the positive ones.
 
 Locations: those of `incomplete 11`_, whose ``negativePrefix`` and
 ``negativeSuffix`` are described alike for every base.
@@ -6512,7 +6524,9 @@ fully characterize the value". A float held as a binary double has two
 sets of digits that do so: its exact value, every digit of its binary
 fraction (0.1 is 0.1000000000000000055511151231257827021181583404541015625),
 and the fewest decimal digits that read back as the same double (0.1).
-Either can be read as "all required digits".
+Either can be read as "all required digits". A value of a 32-bit float
+has fewest digits of its own as well (0.1), apart from those of the
+double that holds it (0.10000000149011612).
 
 Locations:
 

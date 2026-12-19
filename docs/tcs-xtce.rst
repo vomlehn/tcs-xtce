@@ -1046,8 +1046,9 @@ Rust
    (``FractionRounding``, ``NegativeBase``, ``Symbols``, ``ExponentForm``,
    ``UnboundedFraction``, ``ZeroSign``, ``IntegerOverflow``,
    ``NoInteger`` and ``TwosAffixes``), with ``size_in_bits``, the size of
-   a two's complement; ``NumberFormat::DEFAULT`` is every attribute left
-   out, and every reading ``reject``.
+   a two's complement, and ``float_bits``, the size of the float a value
+   is, 32 for single precision; ``NumberFormat::DEFAULT`` is every
+   attribute left out, every reading ``reject``, and a float size of 64.
    ``format_int(&format, i128, field, &mut [u8])``, ``format_uint``
    (``u128``) and ``format_float`` (``f64``) write the text and return
    its length, or a ``PacketError``: ``Unformattable``, its message
@@ -1068,8 +1069,10 @@ Python
    each with the schema's default, and the readings as ``rounding``,
    ``negative``, ``symbols``, ``exponent``, ``unbounded``, ``zero``,
    ``overflow``, ``no_integer`` and ``twos_affixes``, each named as
-   ``--resolve-open`` names it and ``"reject"`` by default; its ``format(value, field="value")`` returns the text or
-   raises ``PacketError``.
+   ``--resolve-open`` names it and ``"reject"`` by default, with
+   ``size_in_bits`` (0) and ``float_bits`` (64) as in Rust; its
+   ``format(value, field="value")`` returns the text or raises
+   ``PacketError``.
 The run-time codec
    ``Type::number_format()`` gives a type's format, with the readings
    the mission was read with, and ``Type::format(Datum, &mut [u8])``
@@ -7054,7 +7057,10 @@ Types and encodings
      after the first integer digits are the fraction, shown and rounded
      as ``minimumFractionDigits``, ``maximumFractionDigits`` and the
      other readings say; a carry may raise the power, so that 9.96 with
-     one fraction digit is ``1E1``. Scientific notation with a
+     one fraction digit is ``1E1``. ``showThousandsGrouping`` and
+     ``maximumIntegerDigits`` apply to the integer digits before the
+     ``E`` as they do in normal notation, so that 12345678 with four
+     integer digits and grouping is ``1,234.5678E4``. Scientific notation with a
      ``minimumIntegerDigits`` of 0, engineering notation with a
      ``minimumIntegerDigits`` other than 1 or with a
      ``maximumFractionDigits``, and either in another base aren't
@@ -8783,10 +8789,16 @@ Types and encodings
     tcs-xtce refuses by default as unsupported a type whose values can be
     negative where its ``NumberFormat`` has any prefix or suffix, the
     default ``negativePrefix`` of ``-`` included (``--resolve-open
-    number-format-twos-affixes:reject``). Under ``digits-only`` a
+    number-format-twos-affixes:reject``); the runtimes refuse with
+    ``Unformattable`` a value of such a format, negative or positive,
+    that would take a prefix or suffix. A type none of whose values can
+    be negative shows no two's complement, and its positive values take
+    the positive prefix and suffix under every reading; its generated
+    format's ``negative`` is ``reject``. Under ``digits-only`` a
     negative value shows the digits of its two's complement alone, so
     that -1 in an 8-bit integer is ``ff`` in hexadecimal, and a positive
-    value still takes the positive prefix and suffix. The reading is
+    value still takes the positive prefix and suffix, so that 5 with a
+    ``positivePrefix`` of ``+`` is ``+5``. The reading is
     tcs-xtce's own, applied alike in the generated Rust, C and Python
     and in the run-time codec.
 
@@ -8800,9 +8812,11 @@ Types and encodings
     calibrated type, a float type, or one held as text
     (``--resolve-open number-format-twos-size:reject``). Under
     ``type-size`` the two's complement is taken at the type's own
-    ``sizeInBits``, its schema default of 32 where it isn't written, so
-    that -1 in a float type of 64 bits shown in hexadecimal is sixteen
-    ``f``. A value beyond that size is refused with ``OutOfRange``. The
+    ``sizeInBits``, so that -1 in a float type of 64 bits shown in
+    hexadecimal is sixteen ``f``; a type that doesn't write one, itself
+    or through its base type, is refused as unsupported, naming it, as
+    its schema default isn't assumed. A value beyond that size is
+    refused with ``OutOfRange``. The
     reading is tcs-xtce's own, applied alike in the generated Rust, C
     and Python and in the run-time codec.
 
@@ -9074,8 +9088,15 @@ Types and encodings
      ``0.1`` and 1/3 is ``0.3333333333333333``; a whole value shows its
      exact integer digits, as it has no fraction, and in scientific
      notation its fewest digits, so that the double nearest 1e23 is
-     ``1E23``. The digits are those of the double that holds the value,
-     even for a type of 32 bits. The reading is tcs-xtce's own, applied
+     ``1E23``. The digits are those of the float the value is: a single
+     precision value's own fewest digits, so that the 32-bit float
+     nearest 0.1 is ``0.1``, not the double's ``0.10000000149011612``. A
+     value is single precision where the type's ``sizeInBits`` is 32 under
+     ``--resolve-open float-type-size:type-size``, or, under its other
+     readings, where it is held in a 32-bit ``IEEE754`` encoding with no
+     calibrator; the runtimes' formats say so with a float size of 32,
+     and show a value that isn't a single precision one as the double it
+     is. The reading is tcs-xtce's own, applied
      alike in the generated Rust, C and Python and in the run-time
      codec.
 
@@ -12414,8 +12435,9 @@ The issues, each with its resolutions, the default first:
        125`_).
    * -
      - ``e-notation``
-     - The digits, ``E`` and the power of ten, as ``1.23E4``. Source:
-       Java's ``DecimalFormat``.
+     - The digits, ``E`` and the power of ten, as ``1.23E4``, the
+       digits before the point grouped and limited as in normal
+       notation. Source: Java's ``DecimalFormat``.
    * - ``number-format-negative``
      - ``reject``
      - An integer or float type whose ``NumberFormat`` has a
@@ -12477,23 +12499,26 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An integer or float type whose text can show a fraction,
        grouped digits, or a ``numberBase`` other than ``Decimal`` is
-       refused as unsupported, as XTCE leaves their characters to the
-       locale or doesn't give them (`undefined 124`_).
+       refused as unsupported, and a NaN or an infinity with
+       ``Unformattable``, as XTCE leaves their characters to the locale
+       or doesn't give them (`undefined 124`_).
    * -
      - ``period-comma-lower``
      - A period before the fraction, a comma between groups of three,
-       ``NaN``, ``INF`` and ``-INF``, ``a`` to ``f``, and no mark of the
+       zeros added in front included, ``NaN``, ``INF`` and ``-INF``
+       without prefix or suffix, ``a`` to ``f``, and no mark of the
        base. Source: tcs-xtce's own.
    * - ``number-format-twos-affixes``
      - ``reject``
      - Under ``number-format-negative:twos-complement``, an integer or
        float type whose values can be negative is refused as
        unsupported where its ``NumberFormat`` has a prefix or suffix, as
-       XTCE doesn't say which a two's complement shows (`incomplete
-       15`_).
+       XTCE doesn't say which a two's complement, or a positive value
+       beside one, shows (`incomplete 15`_).
    * -
      - ``digits-only``
-     - The two's complement's digits alone. Source: tcs-xtce's own.
+     - The two's complement's digits alone, and a positive value's
+       prefix and suffix. Source: tcs-xtce's own.
    * - ``number-format-twos-size``
      - ``reject``
      - Under ``number-format-negative:twos-complement``, a calibrated,
@@ -12502,8 +12527,8 @@ The issues, each with its resolutions, the default first:
        (`incomplete 16`_).
    * -
      - ``type-size``
-     - The type's own ``sizeInBits``, 32 where it isn't written.
-       Source: tcs-xtce's own.
+     - The type's own ``sizeInBits``; a type that doesn't write one is
+       refused. Source: tcs-xtce's own.
    * - ``number-format-unbounded``
      - ``reject``
      - An integer or float type whose ``NumberFormat`` has no
@@ -12512,8 +12537,8 @@ The issues, each with its resolutions, the default first:
        "fully characterize the value" (`ambiguous 103`_).
    * -
      - ``shortest``
-     - The fewest digits that read back as the same double. Source:
-       tcs-xtce's own.
+     - The fewest digits that read back as the same float, a single
+       precision value's own. Source: tcs-xtce's own.
    * - ``number-format-zero``
      - ``reject``
      - An integer or float type whose values can be zero is refused as
