@@ -287,7 +287,7 @@ pub const ISSUES: &[Issue] = &[
     // steps.
     issue("block-nesting", &["reject", "expand"]),
     // Whether a BlockMetaCommand of more than one step is one packet or
-    // one for each step (ambiguous 27): refused, a packet for each, as
+    // one for each step (ambiguous 110): refused, a packet for each, as
     // tcs-xtce 0's block API gave its steps, or one joining them all.
     was(
         "block-packets",
@@ -380,7 +380,7 @@ pub const ISSUES: &[Issue] = &[
         &["signed"],
     ),
     // A ChangeAlarmRanges of a change per sample with a
-    // spanOfInterestInSamples above 1 (contradictory 84): refused, each
+    // spanOfInterestInSamples above 1 (contradictory 88): refused, each
     // sample compared with the one that many before it, as the schema
     // says and tcs-xtce 0 read it, or only one sample in every that many
     // judged, as the Element Description says.
@@ -390,7 +390,7 @@ pub const ISSUES: &[Issue] = &[
         &["each-sample"],
     ),
     // What a change alarm gives a sample with fewer than
-    // spanOfInterestInSamples samples before it (incomplete 9): refused,
+    // spanOfInterestInSamples samples before it (incomplete 18): refused,
     // normal, as tcs-xtce 0 read it, or no level at all.
     was(
         "change-too-few",
@@ -398,7 +398,7 @@ pub const ISSUES: &[Issue] = &[
         &["normal"],
     ),
     // What level a change alarm gives a sample between those judged under
-    // change-span:alternate-samples (incomplete 10): refused, normal,
+    // change-span:alternate-samples (incomplete 19): refused, normal,
     // no level at all, or the level last reported.
     issue(
         "change-unjudged",

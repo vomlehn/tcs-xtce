@@ -2283,7 +2283,7 @@ print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
 
 #[test]
 fn change_span() {
-    // Contradictory 84: a span of 2 compares each sample with the one 2
+    // Contradictory 88: a span of 2 compares each sample with the one 2
     // before it under the schema, and judges only one sample in every 2
     // under the Element Description. A change of 1 or less either way is a
     // warning.
@@ -2299,7 +2299,7 @@ fn change_span() {
         "",
     );
     let why = refused(&doc, "change-span:reject");
-    assert!(why.contains("(contradictory 84)"), "{why}");
+    assert!(why.contains("(contradictory 88)"), "{why}");
     assert_default_rejects(&doc, "change-span");
     let script = r#"m = sat.AlarmMonitor()
 for t, x in enumerate((10, 20, 10, 21, 40)):
@@ -2334,7 +2334,7 @@ for t, x in enumerate((10, 20, 10, 21, 40)):
 
 #[test]
 fn change_unjudged() {
-    // Incomplete 10: under change-span:alternate-samples, the fourth
+    // Incomplete 19: under change-span:alternate-samples, the fourth
     // sample, 30, falls between those judged, the third and the fifth. A
     // change of 1 or less either way over 2 samples is a warning.
     let doc = container(
@@ -2350,7 +2350,7 @@ fn change_unjudged() {
     );
     let why =
         refused(&doc, "change-span:alternate-samples,change-unjudged:reject");
-    assert!(why.contains("(incomplete 10)"), "{why}");
+    assert!(why.contains("(incomplete 19)"), "{why}");
     let script = r#"m = sat.AlarmMonitor()
 for t, x in enumerate((10, 20, 10, 30, 40)):
     ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
@@ -2392,7 +2392,7 @@ for t, x in enumerate((10, 20, 10, 30, 40)):
 
 #[test]
 fn change_too_few() {
-    // Incomplete 9: the first sample has no earlier one to take a change
+    // Incomplete 18: the first sample has no earlier one to take a change
     // from. A change of 5 or less either way is a warning.
     let doc = container(
         r#"<IntegerParameterType name="A" signed="false">
@@ -2406,7 +2406,7 @@ fn change_too_few() {
         "",
     );
     let why = refused(&doc, "change-too-few:reject");
-    assert!(why.contains("(incomplete 9)"), "{why}");
+    assert!(why.contains("(incomplete 18)"), "{why}");
     assert_default_rejects(&doc, "change-too-few");
     let script = r#"m = sat.AlarmMonitor()
 for t, x in enumerate((10, 12, 30)):

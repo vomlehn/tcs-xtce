@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Change alarms over a span of two samples, for what level a sample
      between those judged has under change-span:alternate-samples
-     (incomplete 10). The Makefile generates its Rust and C with
+     (incomplete 19). The Makefile generates its Rust and C with
      change-unjudged:normal, change-unjudged:no-level and
      change-unjudged:carry-previous; rust/tests/change_unjudged.rs tests
      the Rust, and cpp/tests/change_unjudged_test.c tests the C.

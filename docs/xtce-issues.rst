@@ -631,14 +631,14 @@ number leads to the issue itself.
      - Extrapolating a spline
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-8>`__
-   * - `9 <incomplete 9_>`__
+   * - `18 <incomplete 18_>`__
      - A change alarm before enough samples exist
      - Alarms, algorithms and names
-     - `reading <tcs-xtce.html#reading-incomplete-9>`__
-   * - `10 <incomplete 10_>`__
+     - `reading <tcs-xtce.html#reading-incomplete-18>`__
+   * - `19 <incomplete 19_>`__
      - A sample between those a change alarm judges
      - Alarms, algorithms and names
-     - `reading <tcs-xtce.html#reading-incomplete-10>`__
+     - `reading <tcs-xtce.html#reading-incomplete-19>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -754,10 +754,10 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
-   * - `27 <ambiguous 27_>`__
+   * - `110 <ambiguous 110_>`__
      - Whether a ``BlockMetaCommand`` is one packet or one per step
      - Commands
-     - `reading <tcs-xtce.html#reading-ambiguous-27>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-110>`__
    * - `28 <ambiguous 28_>`__
      - Which sample a change alarm's percentage is of
      - Alarms, algorithms and names
@@ -1100,10 +1100,10 @@ number leads to the issue itself.
      - Whether a run of alarm samples crosses a change of context
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-contradictory-83>`__
-   * - `84 <contradictory 84_>`__
+   * - `88 <contradictory 88_>`__
      - ``spanOfInterestInSamples`` above 1
      - Alarms, algorithms and names
-     - `reading <tcs-xtce.html#reading-contradictory-84>`__
+     - `reading <tcs-xtce.html#reading-contradictory-88>`__
 
 Undefined
 =========
@@ -5744,10 +5744,10 @@ implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
 Alarms, algorithms and names
 ----------------------------
 
-.. _incomplete 9:
+.. _incomplete 18:
 
-Incomplete 9: A change alarm before enough samples exist
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Incomplete 18: A change alarm before enough samples exist
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A change alarm judges a sample by how much the value changed since the
 sample ``spanOfInterestInSamples`` before it. The first samples a
@@ -5776,17 +5776,17 @@ Locations:
   4-61, which says which samples are used, not what comes before them.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `incomplete 9 in the manual
-<tcs-xtce.html#reading-incomplete-9>`__.
+tcs-xtce's reading: `incomplete 18 in the manual
+<tcs-xtce.html#reading-incomplete-18>`__.
 
-.. _incomplete 10:
+.. _incomplete 19:
 
-Incomplete 10: A sample between those a change alarm judges
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Incomplete 19: A sample between those a change alarm judges
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The Element Description reads ``spanOfInterestInSamples`` as choosing
 which samples a change alarm uses: with a span of two, "every other
-sample is used in the calculation". Read so (`contradictory 84`_), an
+sample is used in the calculation". Read so (`contradictory 88`_), an
 alarm judges only one sample in every span, against the one a span
 before it. Neither the Element Description nor the schema says what the
 alarm reports for the samples between those judged: that the value is
@@ -5811,8 +5811,8 @@ Locations:
   given.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `incomplete 10 in the manual
-<tcs-xtce.html#reading-incomplete-10>`__.
+tcs-xtce's reading: `incomplete 19 in the manual
+<tcs-xtce.html#reading-incomplete-19>`__.
 
 Documents
 ---------
@@ -6756,10 +6756,10 @@ tcs-xtce's reading: `ambiguous 19 in the manual
 Differences between XTCE versions that bear on it: `1112-438
 <xtce-version-differences.html#v1112-438>`__.
 
-.. _ambiguous 27:
+.. _ambiguous 110:
 
-Ambiguous 27: Whether a ``BlockMetaCommand`` is one packet or one per step
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ambiguous 110: Whether a ``BlockMetaCommand`` is one packet or one per step
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A ``BlockMetaCommand`` groups meta-commands into an ordered list of
 steps, each with its argument values. The schema calls it "an ordered
@@ -6787,8 +6787,8 @@ Locations:
   quoted, with an example block.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 27 in the manual
-<tcs-xtce.html#reading-ambiguous-27>`__.
+tcs-xtce's reading: `ambiguous 110 in the manual
+<tcs-xtce.html#reading-ambiguous-110>`__.
 
 Alarms, algorithms and names
 ----------------------------
@@ -10830,10 +10830,10 @@ Locations:
 tcs-xtce's reading: `contradictory 71 in the manual
 <tcs-xtce.html#reading-contradictory-71>`__.
 
-.. _contradictory 84:
+.. _contradictory 88:
 
-Contradictory 84: ``spanOfInterestInSamples`` above 1
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Contradictory 88: ``spanOfInterestInSamples`` above 1
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The schema says a change alarm's change "is calculated over the number
 of samples specified in spanOfInterestInSamples": with a span of 2,
@@ -10863,8 +10863,8 @@ Locations:
   calculation".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `contradictory 84 in the manual
-<tcs-xtce.html#reading-contradictory-84>`__.
+tcs-xtce's reading: `contradictory 88 in the manual
+<tcs-xtce.html#reading-contradictory-88>`__.
 
 .. _contradictory 72:
 

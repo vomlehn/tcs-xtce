@@ -268,7 +268,7 @@ TW_RES   := calibrated-rounding:half-away,wide-calibration:double
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 # Change alarms over a span of two samples, read with --resolve-open
 # change-span:alternate-samples, so that samples fall between those judged
-# (incomplete 10). Its Rust and C are generated with change-unjudged:normal,
+# (incomplete 19). Its Rust and C are generated with change-unjudged:normal,
 # no-level and carry-previous, for rust/tests/change_unjudged.rs and
 # cpp/tests/change_unjudged_test.c.
 UJ       := tests/mission/change-unjudged.xtce

@@ -1568,7 +1568,7 @@ class CommandingTest(unittest.TestCase):
                 f(seq)
 
     def test_a_blocks_packets(self):
-        # Ambiguous 27: a packet for each step under block-packets:per-step,
+        # Ambiguous 110: a packet for each step under block-packets:per-step,
         # one joining them under block-packets:joined.
         seq = self.m.block(self.m.top, "/Sat/Sub/Seq")
         per_step = self.m.pack_block(seq)

@@ -1,4 +1,4 @@
-//! Tests of `--resolve-open change-unjudged` (incomplete 10) in the
+//! Tests of `--resolve-open change-unjudged` (incomplete 19) in the
 //! generated Rust of `tests/mission/change-unjudged.xtce`: what level a
 //! sample between those a change alarm judges has, under
 //! `change-span:alternate-samples`. The Makefile generates the Rust with

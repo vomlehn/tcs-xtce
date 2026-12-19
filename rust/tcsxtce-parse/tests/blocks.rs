@@ -252,7 +252,7 @@ fn block_packets(text: &str, path: &str, reading: &str) -> Vec<Vec<u8>> {
 
 #[test]
 fn a_blocks_packets_follow_block_packets() {
-    // Ambiguous 27: XTCE doesn't say whether a block is one packet or one
+    // Ambiguous 110: XTCE doesn't say whether a block is one packet or one
     // for each step. Set's Op is assigned 7, and its Level is 3 unless
     // the step gives it.
     let steps = [
@@ -268,7 +268,7 @@ fn a_blocks_packets_follow_block_packets() {
     let got = resolved(&text, "block-packets:reject").unwrap_err();
     assert!(got.contains("BlockMetaCommand /Sat/Sub/Timed"), "{got}");
     assert!(got.contains("it has 4 steps"), "{got}");
-    assert!(got.contains("(ambiguous 27)"), "{got}");
+    assert!(got.contains("(ambiguous 110)"), "{got}");
     assert!(got.contains("per-step, joined"), "{got}");
     let path = "/Sat/Sub/Timed";
     let per_step = block_packets(&text, path, "block-packets:per-step");

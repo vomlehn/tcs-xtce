@@ -1164,15 +1164,15 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-8">reading</a></td>
 </tr>
-<tr><td><a class="reference internal" href="#incomplete-9">9</a></td>
+<tr><td><a class="reference internal" href="#incomplete-18">18</a></td>
 <td>A change alarm before enough samples exist</td>
 <td>Alarms, algorithms and names</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-9">reading</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-18">reading</a></td>
 </tr>
-<tr><td><a class="reference internal" href="#incomplete-10">10</a></td>
+<tr><td><a class="reference internal" href="#incomplete-19">19</a></td>
 <td>A sample between those a change alarm judges</td>
 <td>Alarms, algorithms and names</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-10">reading</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-19">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1324,10 +1324,10 @@ normal</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">reading</a></td>
 </tr>
-<tr><td><a class="reference internal" href="#ambiguous-27">27</a></td>
+<tr><td><a class="reference internal" href="#ambiguous-110">110</a></td>
 <td>Whether a <tt class="docutils literal">BlockMetaCommand</tt> is one packet or one per step</td>
 <td>Commands</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-27">reading</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-110">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#ambiguous-28">28</a></td>
 <td>Which sample a change alarm's percentage is of</td>
@@ -1763,10 +1763,10 @@ normal</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-83">reading</a></td>
 </tr>
-<tr><td><a class="reference internal" href="#contradictory-84">84</a></td>
+<tr><td><a class="reference internal" href="#contradictory-88">88</a></td>
 <td><tt class="docutils literal">spanOfInterestInSamples</tt> above 1</td>
 <td>Alarms, algorithms and names</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-84">reading</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-88">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -5787,8 +5787,8 @@ implemented in the manual</a>.</p>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
 <h2><a class="toc-backref" href="#toc-entry-17">Alarms, algorithms and names</a></h2>
-<div class="section" id="incomplete-9-a-change-alarm-before-enough-samples-exist">
-<span id="incomplete-9"></span><h3>Incomplete 9: A change alarm before enough samples exist</h3>
+<div class="section" id="incomplete-18-a-change-alarm-before-enough-samples-exist">
+<span id="incomplete-18"></span><h3>Incomplete 18: A change alarm before enough samples exist</h3>
 <p>A change alarm judges a sample by how much the value changed since the
 sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it. The first samples a
 monitor sees have no such sample before them. The schema says the alarm
@@ -5815,13 +5815,13 @@ annotation says nothing of it.</li>
 4-61, which says which samples are used, not what comes before them.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-9">incomplete 9 in the manual</a>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-18">incomplete 18 in the manual</a>.</p>
 </div>
-<div class="section" id="incomplete-10-a-sample-between-those-a-change-alarm-judges">
-<span id="incomplete-10"></span><h3>Incomplete 10: A sample between those a change alarm judges</h3>
+<div class="section" id="incomplete-19-a-sample-between-those-a-change-alarm-judges">
+<span id="incomplete-19"></span><h3>Incomplete 19: A sample between those a change alarm judges</h3>
 <p>The Element Description reads <tt class="docutils literal">spanOfInterestInSamples</tt> as choosing
 which samples a change alarm uses: with a span of two, &quot;every other
-sample is used in the calculation&quot;. Read so (<a class="reference internal" href="#contradictory-84">contradictory 84</a>), an
+sample is used in the calculation&quot;. Read so (<a class="reference internal" href="#contradictory-88">contradictory 88</a>), an
 alarm judges only one sample in every span, against the one a span
 before it. Neither the Element Description nor the schema says what the
 alarm reports for the samples between those judged: that the value is
@@ -5845,7 +5845,7 @@ nothing of samples left out.</li>
 given.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-10">incomplete 10 in the manual</a>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-19">incomplete 19 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="documents">
@@ -6660,8 +6660,8 @@ p. 3-2, lists neither.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-19">ambiguous 19 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-438">1112-438</a>.</p>
 </div>
-<div class="section" id="ambiguous-27-whether-a-blockmetacommand-is-one-packet-or-one-per-step">
-<span id="ambiguous-27"></span><h3>Ambiguous 27: Whether a <tt class="docutils literal">BlockMetaCommand</tt> is one packet or one per step</h3>
+<div class="section" id="ambiguous-110-whether-a-blockmetacommand-is-one-packet-or-one-per-step">
+<span id="ambiguous-110"></span><h3>Ambiguous 110: Whether a <tt class="docutils literal">BlockMetaCommand</tt> is one packet or one per step</h3>
 <p>A <tt class="docutils literal">BlockMetaCommand</tt> groups meta-commands into an ordered list of
 steps, each with its argument values. The schema calls it &quot;an ordered
 grouping of MetaCommands&quot; and a command &quot;that includes more than one
@@ -6687,7 +6687,7 @@ individual MetaCommands&quot;.</li>
 quoted, with an example block.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-27">ambiguous 27 in the manual</a>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-110">ambiguous 110 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
@@ -10102,8 +10102,8 @@ samples and seconds&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-71">contradictory 71 in the manual</a>.</p>
 </div>
-<div class="section" id="contradictory-84-spanofinterestinsamples-above-1">
-<span id="contradictory-84"></span><h3>Contradictory 84: <tt class="docutils literal">spanOfInterestInSamples</tt> above 1</h3>
+<div class="section" id="contradictory-88-spanofinterestinsamples-above-1">
+<span id="contradictory-88"></span><h3>Contradictory 88: <tt class="docutils literal">spanOfInterestInSamples</tt> above 1</h3>
 <p>The schema says a change alarm's change &quot;is calculated over the number
 of samples specified in spanOfInterestInSamples&quot;: with a span of 2,
 each sample is compared with the one two before it. The Element
@@ -10131,7 +10131,7 @@ annotation (line 5920), and its <tt class="docutils literal">spanOfInterestInSam
 calculation&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-84">contradictory 84 in the manual</a>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-88">contradictory 88 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-72-argument-types-and-command-parameter-types-of-one-name">
 <span id="contradictory-72"></span><h3>Contradictory 72: Argument types and command parameter types of one name</h3>

@@ -318,7 +318,7 @@ $(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
 		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
 
 # The codecs of tests/mission/change-unjudged.xtce, generated three ways
-# (incomplete 10): UJ_NORMAL, UJ_NO_LEVEL and UJ_CARRY choose the header.
+# (incomplete 19): UJ_NORMAL, UJ_NO_LEVEL and UJ_CARRY choose the header.
 UJ_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
 UJ_SRC  := tests/change_unjudged_test.c
 UJ_H    := tests/mission/change_unjudged

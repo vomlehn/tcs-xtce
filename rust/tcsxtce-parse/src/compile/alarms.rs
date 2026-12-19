@@ -1266,7 +1266,7 @@ fn change_percent(res: &Resolutions, where_: &str) -> Result<bool> {
 
 /// Reads what a change alarm gives a sample with fewer samples before it
 /// than it compares with, as `--resolve-open change-too-few` says
-/// (incomplete 9): the schema says only that the alarm waits for them
+/// (incomplete 18): the schema says only that the alarm waits for them
 /// before it triggers.
 ///
 /// # Arguments
@@ -1296,7 +1296,7 @@ fn change_too_few(
                 "its {ranges} can't judge a monitor's first samples, which \
                  have too few samples before them to take a change from, \
                  and XTCE doesn't say whether such a sample's level is \
-                 normal or it has none (incomplete 9)"
+                 normal or it has none (incomplete 18)"
             ),
         ),
         r => Ok(r == "no-level"),
@@ -1305,7 +1305,7 @@ fn change_too_few(
 
 /// Reads which samples a ChangeAlarmRanges of a change per sample with a
 /// spanOfInterestInSamples above 1 judges, as `--resolve-open
-/// change-span` says (contradictory 84): the schema takes the change over
+/// change-span` says (contradictory 88): the schema takes the change over
 /// that many samples, the Element Description uses only one sample in
 /// every that many.
 ///
@@ -1333,7 +1333,7 @@ fn change_span(res: &Resolutions, where_: &str, samples: i64) -> Result<bool> {
                  {samples}, which the schema reads as comparing each sample \
                  with the one {samples} before it and the Element \
                  Description as judging only one sample in every \
-                 {samples} (contradictory 84)"
+                 {samples} (contradictory 88)"
             ),
         ),
         r => Ok(r == "alternate-samples"),
@@ -1342,7 +1342,7 @@ fn change_span(res: &Resolutions, where_: &str, samples: i64) -> Result<bool> {
 
 /// Reads what level a sample between those a ChangeAlarmRanges judges
 /// under `--resolve-open change-span:alternate-samples` has, as
-/// `--resolve-open change-unjudged` says (incomplete 10): the Element
+/// `--resolve-open change-unjudged` says (incomplete 19): the Element
 /// Description judges one sample in every spanOfInterestInSamples, and
 /// says nothing of the others.
 ///
@@ -1374,7 +1374,7 @@ fn change_unjudged(
                  {samples}, as --resolve-open change-span:alternate-samples \
                  reads its spanOfInterestInSamples, and XTCE doesn't say \
                  what level the samples between those judged have \
-                 (incomplete 10)"
+                 (incomplete 19)"
             ),
         ),
         "no-level" => Ok((true, false)),

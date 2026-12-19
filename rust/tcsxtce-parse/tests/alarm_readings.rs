@@ -314,7 +314,7 @@ fn a_percentage_of_a_sample_of_0_fails_the_monitor() {
 
 #[test]
 fn change_alarms_before_enough_samples_follow_change_too_few() {
-    // Incomplete 9: the schema waits for the samples a change is taken
+    // Incomplete 18: the schema waits for the samples a change is taken
     // over, but doesn't say what the level is until then. A change of 5
     // or less either way is a warning.
     let both = r#"minInclusive="-5" maxInclusive="5""#;
@@ -322,7 +322,7 @@ fn change_alarms_before_enough_samples_follow_change_too_few() {
     assert_rejects(&text, &alarmed("", WARNING), "change-too-few:reject");
     let got = resolved(&text, "change-too-few:reject").unwrap_err();
     assert!(got.contains("its ChangeAlarmRanges can't judge"), "{got}");
-    assert!(got.contains("(incomplete 9)"), "{got}");
+    assert!(got.contains("(incomplete 18)"), "{got}");
     assert!(got.contains("normal, no-level"), "{got}");
     let normal = runtime(&text, "change-too-few:normal");
     let want = ["Some(Normal)", "Some(Warning)", "Some(Normal)"];
@@ -347,7 +347,7 @@ fn change_alarms_before_enough_samples_follow_change_too_few() {
 
 #[test]
 fn change_spans_above_1_follow_change_span() {
-    // Contradictory 84: the schema compares each sample with the one
+    // Contradictory 88: the schema compares each sample with the one
     // spanOfInterestInSamples before it, the Element Description judges
     // only one sample in every that many. A change of 1 or less either
     // way is a warning.
@@ -363,7 +363,7 @@ fn change_spans_above_1_follow_change_span() {
     assert_rejects(&two, &alarmed("", &span(1)), "change-span:reject");
     let got = resolved(&two, "change-span:reject").unwrap_err();
     assert!(got.contains("spanOfInterestInSamples of 2"), "{got}");
-    assert!(got.contains("(contradictory 84)"), "{got}");
+    assert!(got.contains("(contradictory 88)"), "{got}");
     assert!(got.contains("each-sample, alternate-samples"), "{got}");
     // The fourth sample, 21, is 1 from the second, 20: judged under
     // each-sample, but between the samples judged under alternate-samples.
@@ -386,7 +386,7 @@ fn change_spans_above_1_follow_change_span() {
 
 #[test]
 fn samples_between_those_judged_follow_change_unjudged() {
-    // Incomplete 10: under change-span:alternate-samples, XTCE doesn't say
+    // Incomplete 19: under change-span:alternate-samples, XTCE doesn't say
     // what level a sample between those judged has. A change of 1 or less
     // either way is a warning, over a span of 2.
     let two = alarmed(
@@ -409,7 +409,7 @@ fn samples_between_those_judged_follow_change_unjudged() {
     .unwrap_err();
     assert!(got.contains("change-unjudged:reject rejects it"), "{got}");
     assert!(got.contains("only one sample in every 2"), "{got}");
-    assert!(got.contains("(incomplete 10)"), "{got}");
+    assert!(got.contains("(incomplete 19)"), "{got}");
     assert!(got.contains("normal, no-level, carry-previous"), "{got}");
     // The third sample, 10, is judged against the first, 10: a warning.
     // The fourth, 30, falls between those judged; the fifth, 40, is

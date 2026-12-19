@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn alternate_samples_judge_one_sample_in_every_span() {
-        // Contradictory 84: with a span of 2, the Element Description
+        // Contradictory 88: with a span of 2, the Element Description
         // judges samples 2, 4, ..., each against the one 2 before it; the
         // schema judges each sample from 2 on.
         let (mut v, mut t) = ([0.0; 2], [0.0; 2]);
