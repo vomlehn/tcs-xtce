@@ -5,8 +5,8 @@ tcs-xtce Design: Machinery for XTCE-defined Actions
 Status: a design under review, 2026-12-18. Nothing here is built.
 The architecture (decisions 1-10) was decided by the user on
 2026-12-18, each as recommended; the alternatives stay below as the
-record of why. Of the UAC points, U1-U6 were decided on 2026-12-18 as
-recommended; the rest (decisions 11 and 12) are still open: each gives
+record of why. Of the UAC points, U1-U6, U23-U27 and U43-U45 were
+decided on 2026-12-18; the rest (decisions 11 and 12) are still open: each gives
 its readings and a recommendation, and waits for the user.
 The user
 asked for it on 2026-12-18: "tcs-xtce needs to have all the additional
@@ -96,12 +96,14 @@ Batch 2: time, generated code, naming and order (decided)
     of their own, ahead of the first phase (recommended was with the
     first phase's pull request).
 
-Batch 3: the UAC points (U1-U6 decided, the rest open)
-------------------------------------------------------
+Batch 3: the UAC points (14 decided, the rest open)
+---------------------------------------------------
 
-11. **The 43 new UAC points** of `UAC points`_, in seven batches, each
+11. **The 45 new UAC points** of `UAC points`_, in seven batches, each
     with readings, sources and a recommendation. Batch U-1 (U1-U6) was
-    decided on 2026-12-18 as recommended; U7-U43 are open.
+    decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
+    same day with the review session's batches 4 and 5; the rest are
+    open.
 12. **Listed issues that now need a reading.** Five issues the manual
     settles today by reporting data without acting on it (contradictory
     64, 65 and 68: "no reading needed"; 63 and 67: reported as given,
@@ -292,7 +294,7 @@ R21. Report a command's significance at send time, the matching
 R22. ``Interlock``: block later commands to its SpaceSystem
      (``scopeToSpaceSystem``, undefined 58) until the command reaches
      ``verificationToWaitFor``, or the percentage given (XTCE 1.3
-     6.1.3.2.7; Green Book 4.4.5.3.5; contradictory 67). Gap 7.
+     6.1.3.2.7; Green Book 4.4.5.3.5; contradictory 67; `U44`_). Gap 7.
 
 R23. ``suspendable`` constraints and interlocks: the program may
      suspend them, and tcs-xtce refuses to for one that isn't.
@@ -836,8 +838,9 @@ That is 27 issues, five of them (marked \*) needing a new reading.
 New points
 ----------
 
-43 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
-2026-12-18, as recommended, and are not yet listed there; the rest are
+45 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
+2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
+reserved issue numbers; none is listed there yet; the rest are
 not classified, listed or read: per the rules, each waits for the user. Each gives the
 point, its sources, the readings, and a recommendation; "reject" means
 the default refuses the document, or at run time reports the case as an
@@ -1080,6 +1083,13 @@ U23. A stage with no verifier, where something waits for it (an
      Readings: (a) passed when the stage before it passes; (b) never
      reached; (c) passed at release. Recommendation: reject where it
      matters but for the two cases the Green Book gives; offer (a).
+     **Decided 2026-12-18** (the review session's batch 4): reserved as
+     incomplete 12, ``--resolve-open stage-without-verifier``, for an
+     ``Interlock`` or an alarm suspension naming a stage with no
+     verifier; the Green Book answers it only for a parameter to set
+     (4.4.5.3.7, p. 4-178: assumed reached). Readings: ``reject``, the
+     default; ``assumed``, reached when the stage before it is. No
+     "never reached" reading. Built in phase 5.
 
 Batch U-5: verifier windows (U24-U29)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1089,14 +1099,39 @@ Batch U-5: verifier windows (U24-U29)
 U24. An interlock when its command fails or a window times out (suite's
      interlock-on-failure). Readings: (a) released; (b) held until the
      program suspends it; (c) held for good. Recommendation: (b)
-     default, (a) offered.
+     default, (a) offered. **Decided 2026-12-18** (the review session's
+     batch 4): reserved as undefined 120, ``--resolve-open
+     interlock-on-failure``, for a command that fails or whose awaited
+     stage's window closes (schema lines 2228-2250). Readings:
+     ``reject``, the default; ``release-on-end``, released at any final
+     outcome; ``hold``, held until an operator lifts it, only where the
+     interlock is ``suspendable``. For ``verificationToWaitFor="failed"``:
+     ``reject``, or released only by failure. Built in phase 5.
 
 .. _U25:
 
 U25. A window that closes without a pass (suite's end-on-timeout).
      Readings: (a) the stage times out and verification ends; (b) the
      stage times out and later stages are still watched.
-     Recommendation: (a) default; offer (b).
+     Recommendation: (a) default; offer (b). **Decided 2026-12-18**
+     (the review session's batch 5): reserved as undefined 121, with
+     two ``--resolve-open`` names. ``end-on-timeout``, a verifier's
+     window closing without a pass (schema lines 1888-1890):
+     ``reject``, the default; ``fails``, the command fails;
+     ``stage-timed-out``, that stage times out and later ones are still
+     checked; ``abandon``, later stages dropped. ``--match-implementation
+     yamcs`` gives ``stage-timed-out``: Yamcs 5.14.2, run unmodified on
+     a virtual clock, reports a Complete verifier's window closing as a
+     timeout and then gives the command no final outcome at all
+     (``XtceStaxReader.java`` lines 3811-3821 leave ``onTimeout`` unset
+     for plain XTCE; ``CommandVerificationHandler.onVerifierFinished``
+     ends a command only on a failure). That last part is not copied,
+     since it silently loses the outcome: the processor still ends the
+     command after its last stage. ``failed-verifier-end``, a ``FailedVerifier``
+     passing (schema lines 2216-2218; see also `U31`_): ``reject``, the
+     default; ``ends-all``, the rest cancelled; ``continue``, the others
+     go on. The suite's failed-ends-checks candidate is folded in. Built
+     in phase 4.
 
 .. _U26:
 
@@ -1107,6 +1142,13 @@ U26. ``timeLastVerifierPassed`` before any verifier has passed: the
      rather than open. Recommendation: classify as incomplete with (a)
      as the only reading, reject offered for strictness; the user
      decides the default, since reject would refuse most missions.
+     **Decided 2026-12-18** (the review session's batch 5), together
+     with `U27`_: reserved as undefined 122, ``--resolve-open
+     window-origin``, for ``timeLastVerifierPassed`` when none has
+     passed, when the stage before has no verifier, or when it is
+     skipped by an ``ArgumentRestrictionList`` (schema line 2152; Green
+     Book p. 4-177). Readings: ``reject``, the default; ``last-any``,
+     the latest pass of any stage, release if none. Built in phase 4.
 
 .. _U27:
 
@@ -1114,7 +1156,10 @@ U27. ``timeLastVerifierPassed`` when several have passed, or out of
      stage order (several Complete verifiers; a later stage passing
      first). Readings: (a) the latest pass in time; (b) the pass of the
      stage before in stage order. Recommendation: reject where they
-     differ; offer (b).
+     differ; offer (b). **Decided 2026-12-18** with `U26`_ as undefined
+     122, ``window-origin``: reading (a), named ``last-any``, offered;
+     (b), the previous stage only, dropped. A later stage passing before
+     an earlier one is `U45`_.
 
 .. _U28:
 
@@ -1184,7 +1229,7 @@ U35. When a ``ContextSignificance`` is evaluated (suite's C2): at issue,
      issue; (b) at release; (c) both, confirmation asked again when
      they differ. Recommendation: (c) default; offer (a).
 
-Batch U-7: sending and setting (U36-U43)
+Batch U-7: sending and setting (U36-U45)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. _U36:
@@ -1256,7 +1301,38 @@ U43. What an ``ArgumentRestrictionList`` does. A verifier's and a
      only when the arguments match; (b) it is skipped when they match.
      Recommendation: (a), the annotations of the elements actually used;
      the unused type is worth listing as an issue in the documents.
-     (Raised by the review session, checked here.)
+     (Raised by the review session, checked here.) **Decided
+     2026-12-18** (the review session's batch 4): reserved as ambiguous
+     102, ``--resolve-open argument-restriction``, for an
+     ``ArgumentRestrictionList`` of several entries (schema lines 1941,
+     2372): ``reject``, the default, refusing more than one entry;
+     ``all``, the check applies when every entry matches; ``any``, when
+     one does. An entry naming an argument a base meta-command fixed, or
+     an array or aggregate argument, is refused unless a reading covers
+     it. The unused ``ArgumentRestrictionListType`` (line 1666) is noted
+     in the issue. Built in phases 4 and 5.
+
+.. _U44:
+
+U44. How far an ``Interlock`` reaches: only the next command, or every
+     command until it is released. The schema (line 2230) and the
+     specification (XTCE 1.3 6.1.3.2.7, p. 15) differ from the Green
+     Book (4.4.5.3.5, p. 4-173), whose example blocks all commands.
+     **Decided 2026-12-18** (the review session's batch 4): reserved as
+     contradictory 87, ``--resolve-open interlock-extent``. Readings:
+     ``reject``, the default; ``next-only``; ``until-released``. Built
+     in phase 5.
+
+.. _U45:
+
+U45. Stage order: a Complete verifier's condition true before Accepted
+     has passed. The schema calls the verifier set unordered (lines
+     2420-2422) while naming the stages in a processing order.
+     **Decided 2026-12-18** (the review session's batch 5): reserved as
+     undefined 123, ``--resolve-open stage-order``. Readings:
+     ``reject``, the default; ``independent``, each stage in its own
+     window; ``in-order``, a later stage counts only after the earlier
+     passes. Built in phase 4.
 
 Testing
 =======
