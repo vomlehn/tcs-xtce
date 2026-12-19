@@ -66,8 +66,7 @@ class RuntimeTest(unittest.TestCase):
         for f, x in ((NumberFormat(show_thousands_grouping=True), 1),
                      (NumberFormat(notation="scientific"), 1),
                      (NumberFormat(maximum_fraction_digits=2), 1.5),
-                     (NumberFormat(), math.nan),
-                     (NumberFormat(), -0.0),
+                     (NumberFormat(), math.nan), (NumberFormat(), -0.0),
                      (NumberFormat(positive_prefix="+"), 0)):
             with self.assertRaises(PacketError) as e:
                 f.format(x)
@@ -88,9 +87,9 @@ class DynamicTest(unittest.TestCase):
     def setUp(self):
         """Reads the mission with half-even rounding."""
         doc = (MISSION / "number-format.xtce").read_bytes()
-        self.m = Mission([doc], resolve_open=[
-            "number-format-rounding:half-even",
-            "calibrated-rounding:half-even"])
+        self.m = Mission([doc],
+                         resolve_open=["number-format-rounding:half-even",
+                                       "calibrated-rounding:half-even"])
 
     def test_values(self):
         """Each type shows as its NumberFormat asks."""
@@ -102,8 +101,7 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.format(ty(top, "/Nf/Volts"), 2.5), "2")
         self.assertEqual(m.format(ty(top, "/Nf/Volts"), 3.5), "4")
         self.assertEqual(m.format(ty(top, "/Nf/Gain"), 12), "+12")
-        self.assertEqual(m.format(ty(top, "/Nf/Count"), 10**30),
-                         "1" + "0" * 30)
+        self.assertEqual(m.format(ty(top, "/Nf/Count"), 10**30), "1" + "0" * 30)
 
     def test_refusals(self):
         """No ToString, a value that isn't a number, and NaN."""
