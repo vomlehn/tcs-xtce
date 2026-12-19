@@ -5704,6 +5704,23 @@ Known limitations
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
   them with a calibrator read from the engineering value to the raw
   value. A calibrator that is its own inverse is read either way.
+* Some readings are read by the run-time codec but not yet held by the
+  generated code, and generating code for a mission that relies on one
+  is refused: ``--resolve-open boolean-value:string`` for any boolean
+  (`reading-ambiguous-22`_), and ``--resolve-open unlisted-enum:accept``
+  for a boolean held in more than one bit (`reading-undefined-13`_).
+  Each such refusal keeps its plain explanation and holds, as a stable
+  phrase that tools, such as a conformance suite marking a case
+  untestable in generated code, may match::
+
+      --resolve-open P:R isn't supported in generated code
+
+  where ``P:R`` is the issue's tag and the reading. A refusal of a
+  feature, rather than a reading, that only the run-time codec reads
+  would name the feature before ``isn't supported in generated code``;
+  there is none yet. The library's error gives the setting in its own
+  terms, such as ``Resolutions::parse(["P:R"]) isn't supported in
+  generated code``, and ``tcs-xtce`` gives the form above.
 
 
 XTCE extensions

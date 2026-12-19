@@ -6320,7 +6320,8 @@ fn unlisted_boolean_values() {
         store.set(slot, Datum::Int(7)).unwrap();
         assert_eq!(store.get(slot), Some(Datum::Int(7)), "{bits}");
         assert!(store.set(slot, Datum::Int(-1)).is_err(), "{bits}");
-        // The generators refuse it, naming the flags.
+        // The generators refuse it, naming the flags, in the stable form
+        // a tool may match, in each front end's terms.
         for lang in ["rust", "c", "python"] {
             let e = tcs_xtce::emit::generate(
                 &generated(&doc, flags),
@@ -6329,10 +6330,12 @@ fn unlisted_boolean_values() {
                 false,
                 None,
             )
-            .unwrap_err()
-            .to_string();
-            assert!(e.contains("unlisted-enum:accept"), "{lang}: {e}");
-            assert!(e.contains("give unlisted-enum:runtime-error"), "{e}");
+            .unwrap_err();
+            assert_generated_refusal(
+                &e,
+                "unlisted-enum:accept",
+                "unlisted-enum:runtime-error",
+            );
         }
     }
     let m = runtime(&boolean_doc(8), flags);
@@ -6353,6 +6356,44 @@ fn unlisted_boolean_values() {
     let cs = c::emit(&g, "test.xtce", None).unwrap();
     assert!(cs.contains("raw.hi != 0 || raw.lo > 1u"));
     assert!(rust::emit(&g, "test.xtce", true).contains("1 => true"));
+}
+
+/// Checks that a generator's refusal of a reading only the run-time
+/// codec reads has the stable form the manual gives, in the program's
+/// terms and the library's.
+///
+/// # Arguments
+///
+/// * `e`       - The refusal.
+/// * `reading` - The reading in force that the generated code doesn't
+///               hold, as `P:R`.
+/// * `relaxes` - The reading the refusal offers instead.
+fn assert_generated_refusal(
+    e: &tcs_xtce::emit::Error,
+    reading: &str,
+    relaxes: &str,
+) {
+    // The phrase is spelled out, not taken from the generator, as tools
+    // match these words: changing them breaks this test.
+    let cli = e.render(Spelling::CommandLine);
+    let want =
+        format!("--resolve-open {reading} isn't supported in generated code");
+    assert!(cli.contains(&want), "{cli}");
+    assert!(
+        cli.contains(&format!("give --resolve-open {relaxes}")),
+        "{cli}"
+    );
+    let lib = e.to_string();
+    assert_eq!(lib, e.render(Spelling::Library));
+    let want = format!(
+        "Resolutions::parse([\"{reading}\"]) isn't supported in generated \
+         code"
+    );
+    assert!(lib.contains(&want), "{lib}");
+    assert!(
+        lib.contains(&format!("give Resolutions::parse([\"{relaxes}\"])")),
+        "{lib}"
+    );
 }
 
 #[test]
@@ -6410,8 +6451,11 @@ fn boolean_value() {
             let e = m.describe(&e);
             assert!(e.contains("boolean-value:boolean"), "{e}");
             // Nor do the generators write it yet.
-            let e = generated_ok.unwrap_err().to_string();
-            assert!(e.contains("give boolean-value:boolean"), "{e}");
+            assert_generated_refusal(
+                &generated_ok.unwrap_err(),
+                "boolean-value:string",
+                "boolean-value:boolean",
+            );
         } else {
             assert!(generated_ok.is_ok(), "{flags}");
         }
