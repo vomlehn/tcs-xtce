@@ -72,8 +72,7 @@ def require_correctly_rounded() -> None:
                           "maturin's --features coremath-c")
 
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
-           "Packet", "PacketError", "PacketKind", "ScanError",
-           "SyncStatus"]
+           "Packet", "PacketError", "PacketKind", "ScanError", "SyncStatus"]
 
 # The names imported from tcsxtce._native above are the rest of the module's
 # API: what generated code calls.
