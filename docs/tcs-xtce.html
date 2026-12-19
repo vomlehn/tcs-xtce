@@ -2385,6 +2385,12 @@ several entries, is followed by the value in parentheses, without
 spaces, so that the text says which: the demo's <tt class="docutils literal">Error</tt> names 16 to
 31, and 17 is <tt class="docutils literal">Error(17)</tt>. A label that names one value has no
 number.</li>
+<li>A label is written as it is if it can't be taken for anything else:
+if it starts with an ASCII letter or <tt class="docutils literal">_</tt>, has only ASCII letters,
+digits and <tt class="docutils literal">_</tt>, and is not <tt class="docutils literal">none</tt>. Any other label is quoted and
+escaped as a string is, so a label <tt class="docutils literal">2</tt> is <tt class="docutils literal">&quot;2&quot;</tt>, never the number
+<tt class="docutils literal">2</tt>, and <tt class="docutils literal">LOW POWER</tt> is <tt class="docutils literal">&quot;LOW POWER&quot;</tt>; with a value it is
+<tt class="docutils literal">&quot;LOW <span class="pre">POWER&quot;(17)</span></tt>.</li>
 <li>Strings are double-quoted. <tt class="docutils literal">&quot;</tt> and <tt class="docutils literal">\</tt> are escaped with a
 backslash, and control characters are written as <tt class="docutils literal">\xNN</tt>.</li>
 <li>Binary values are written as <tt class="docutils literal">0x</tt> followed by lowercase hex.</li>
@@ -2422,6 +2428,8 @@ bool      = &quot;true&quot; / &quot;false&quot;
 string    = DQUOTE *(char / &quot;\&quot; DQUOTE / &quot;\\&quot; / &quot;\x&quot; 2lowerhex) DQUOTE
 bytes     = &quot;0x&quot; *(2lowerhex)
 enum      = label / label &quot;(&quot; integer &quot;)&quot; / integer
+label     = bare / string
+bare      = (ALPHA / &quot;_&quot;) *(ALPHA / DIGIT / &quot;_&quot;)    ; not &quot;none&quot;
 array     = &quot;[&quot; [value *(&quot;, &quot; value)] &quot;]&quot;
 aggregate = &quot;{&quot; [field *(&quot;, &quot; field)] &quot;}&quot;
 </pre>
@@ -2457,15 +2465,11 @@ success, and fills in the <tt class="docutils literal">xtce_pk_scan_error</tt> i
 the C functions read the text where it is, and Rust's allocates only
 the <tt class="docutils literal">String</tt>, <tt class="docutils literal">Vec</tt> and arrays of code generated with dynamic
 allocations.</p>
-<p>Some texts are ambiguous, as describe writes labels as they are:</p>
-<ul class="simple">
-<li>An enumeration label is matched as the longest label the text starts
-with that is followed by what may end a value (<tt class="docutils literal">,</tt>, <tt class="docutils literal">}</tt>, <tt class="docutils literal">]</tt> or
-the end of the text), or by <tt class="docutils literal">(</tt> for one that names several values.
-A label that holds such a character, or that reads as a number, can
-make a text that two values describe as.</li>
-<li>An optional field holding a label <tt class="docutils literal">none</tt> is read as absent.</li>
-</ul>
+<p>Every text is read one way: a label is bare only where it can't be
+taken for a number, <tt class="docutils literal">none</tt> or the end of a value, and quoted
+otherwise, and a quoted label is read only as the label it quotes. A
+label written the other way is refused: <tt class="docutils literal">&quot;Safe&quot;</tt> for <tt class="docutils literal">Safe</tt>, or
+<tt class="docutils literal">LOW POWER</tt> unquoted.</p>
 </div>
 <div class="section" id="integers-of-more-than-64-bits">
 <h2><a class="toc-backref" href="#toc-entry-27">Integers of more than 64 bits</a></h2>

@@ -4891,7 +4891,7 @@ impl<'m> CEmitter<'m> {
         );
         self.line(&format!("const char* l = {t}_label(x);"), 1);
         self.line("if (l) {", 1);
-        self.line("xtce_pk_text_puts(t, l);", 2);
+        self.line("xtce_pk_text_label(t, l);", 2);
         if !vt.labels.is_empty() {
             // A label that names several values says which.
             self.line(

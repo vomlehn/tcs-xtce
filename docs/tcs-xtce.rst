@@ -1945,6 +1945,12 @@ language. The cross-language tests compare it directly.
   spaces, so that the text says which: the demo's ``Error`` names 16 to
   31, and 17 is ``Error(17)``. A label that names one value has no
   number.
+* A label is written as it is if it can't be taken for anything else:
+  if it starts with an ASCII letter or ``_``, has only ASCII letters,
+  digits and ``_``, and is not ``none``. Any other label is quoted and
+  escaped as a string is, so a label ``2`` is ``"2"``, never the number
+  ``2``, and ``LOW POWER`` is ``"LOW POWER"``; with a value it is
+  ``"LOW POWER"(17)``.
 * Strings are double-quoted. ``"`` and ``\`` are escaped with a
   backslash, and control characters are written as ``\xNN``.
 * Binary values are written as ``0x`` followed by lowercase hex.
@@ -1984,6 +1990,8 @@ fields::
    string    = DQUOTE *(char / "\" DQUOTE / "\\" / "\x" 2lowerhex) DQUOTE
    bytes     = "0x" *(2lowerhex)
    enum      = label / label "(" integer ")" / integer
+   label     = bare / string
+   bare      = (ALPHA / "_") *(ALPHA / DIGIT / "_")    ; not "none"
    array     = "[" [value *(", " value)] "]"
    aggregate = "{" [field *(", " field)] "}"
 
@@ -2021,14 +2029,11 @@ the C functions read the text where it is, and Rust's allocates only
 the ``String``, ``Vec`` and arrays of code generated with dynamic
 allocations.
 
-Some texts are ambiguous, as describe writes labels as they are:
-
-* An enumeration label is matched as the longest label the text starts
-  with that is followed by what may end a value (``,``, ``}``, ``]`` or
-  the end of the text), or by ``(`` for one that names several values.
-  A label that holds such a character, or that reads as a number, can
-  make a text that two values describe as.
-* An optional field holding a label ``none`` is read as absent.
+Every text is read one way: a label is bare only where it can't be
+taken for a number, ``none`` or the end of a value, and quoted
+otherwise, and a quoted label is read only as the label it quotes. A
+label written the other way is refused: ``"Safe"`` for ``Safe``, or
+``LOW POWER`` unquoted.
 
 
 Integers of more than 64 bits

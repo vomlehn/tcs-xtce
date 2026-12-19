@@ -24,9 +24,14 @@
 //! string    = DQUOTE *(char / "\" DQUOTE / "\\" / "\x" 2hexlower) DQUOTE
 //! bytes     = "0x" *(2hexlower)
 //! enum      = label / label "(" integer ")" / integer
+//! label     = bare / string
+//! bare      = (ALPHA / "_") *(ALPHA / DIGIT / "_")   ; but not "none"
 //! array     = "[" [value *(", " value)] "]"
 //! aggregate = "{" [field *(", " field)] "}"
 //! ```
+//!
+//! A label is bare if it can be (see [`label_is_bare`]), and otherwise
+//! quoted as a string is, so `2` is the number and `"2"` the label.
 //!
 //! A kind (a packet of an inheritance tree) is written as its member is.
 //! `label "(" integer ")"` is for a label that names several values (by
@@ -41,6 +46,7 @@
 use core::fmt::{self, Write as _};
 
 use crate::fixed::{FixedBytes, FixedString, FixedVec};
+use crate::packet::{describe_str, DESCRIBE_NONE};
 use crate::value::write_double;
 #[cfg(feature = "alloc")]
 use alloc::{string::String, vec::Vec};
@@ -450,6 +456,133 @@ pub fn names_several<L: LabelEntry>(labels: &[L], name: &[u8]) -> bool {
     count > 1
 }
 
+/// Says whether a byte may be in a label that describe writes as it is.
+///
+/// # Arguments
+///
+/// * `b` - The byte.
+///
+/// # Returns
+///
+/// True for an ASCII letter, digit or `_`.
+fn bare_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+/// Says whether describe writes a label as it is, rather than quoted: a
+/// label is bare if it starts with an ASCII letter or `_`, has only ASCII
+/// letters, digits and `_`, and is not `none`, which describe writes for
+/// an absent value. Any other label, such as `2`, `LOW POWER` or `none`,
+/// is quoted as describe quotes strings, so that no label can be taken
+/// for a number, for `none`, or for the end of the value.
+///
+/// # Arguments
+///
+/// * `name` - The label.
+///
+/// # Returns
+///
+/// True if it is written bare.
+pub fn label_is_bare(name: &[u8]) -> bool {
+    match name.split_first() {
+        Some((&first, rest)) => {
+            (first.is_ascii_alphabetic() || first == b'_')
+                && rest.iter().all(|&b| bare_byte(b))
+                && name != DESCRIBE_NONE.as_bytes()
+        }
+        None => false,
+    }
+}
+
+/// Writes a label as describe does: bare, or quoted as a string where
+/// [`label_is_bare`] says it must be.
+///
+/// # Arguments
+///
+/// * `name` - The label.
+/// * `out`  - Where to write it.
+///
+/// # Returns
+///
+/// `Ok(())` once written.
+///
+/// # Errors
+///
+/// Any error from `out`.
+pub fn write_label<W: fmt::Write + ?Sized>(
+    name: &str,
+    out: &mut W,
+) -> fmt::Result {
+    if label_is_bare(name.as_bytes()) {
+        out.write_str(name)
+    } else {
+        describe_str(name, out)
+    }
+}
+
+/// Gives the length of the quoted string text starts with, quotes
+/// included: up to the first `"` that no `\` escapes.
+///
+/// # Arguments
+///
+/// * `text` - The text, which starts with `"`.
+///
+/// # Returns
+///
+/// The length; 0 if the string does not end.
+fn quoted_len(text: &[u8]) -> usize {
+    let mut i = 1;
+    while let Some(&b) = text.get(i) {
+        match b {
+            b'"' => return i + 1,
+            b'\\' => i += 2,
+            _ => i += 1,
+        }
+    }
+    0
+}
+
+/// Compares what is written with the bytes expected, keeping no copy.
+struct Compare<'a> {
+    /// The bytes expected.
+    want: &'a [u8],
+    /// How many of them have been matched.
+    at: usize,
+    /// Whether everything written so far matched.
+    same: bool,
+}
+
+impl fmt::Write for Compare<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let end = self.at + s.len();
+        self.same &= self.want.get(self.at..end) == Some(s.as_bytes());
+        self.at = end;
+        Ok(())
+    }
+}
+
+/// Says whether a quoted string is the one describe writes for a label.
+///
+/// # Arguments
+///
+/// * `text` - The quoted string, quotes included.
+/// * `name` - The label.
+///
+/// # Returns
+///
+/// True if describe writes the label as `text`.
+fn quoted_is(text: &[u8], name: &[u8]) -> bool {
+    let Ok(name) = core::str::from_utf8(name) else {
+        return false;
+    };
+    let mut c = Compare {
+        want: text,
+        at: 0,
+        same: true,
+    };
+    describe_str(name, &mut c).is_ok() && c.same && c.at == text.len()
+}
+
 /// Writes a value of an enumeration as describe does: its label; its
 /// label and the value in parentheses, `Error(17)`, where the label
 /// names several values; or the number, where it has no label.
@@ -477,7 +610,7 @@ where
     match found {
         Some(l) => {
             let name = core::str::from_utf8(l.name()).unwrap_or("");
-            out.write_str(name)?;
+            write_label(name, out)?;
             if names_several(labels, l.name()) {
                 write!(out, "({v})")?;
             }
@@ -1040,35 +1173,52 @@ impl<'t, 'n> Scanner<'t, 'n> {
         let rest = &self.text[self.pos..];
         // The longest label the text starts with that ends where a value
         // may end, or before `(` for one that names several.
+        // The label's text: a quoted string, or a run of the bytes a
+        // bare label has.
+        let quoted = rest.first() == Some(&b'"');
+        let len = if quoted {
+            quoted_len(rest)
+        } else {
+            rest.iter().take_while(|&&b| bare_byte(b)).count()
+        };
         let mut best: Option<&'n L> = None;
         // A label that names several values, written without its value.
         let mut bare: Option<&'n L> = None;
         for l in labels {
             let name = l.name();
-            if name.is_empty() || !rest.starts_with(name) {
+            if len == 0 || label_is_bare(name) == quoted {
                 continue;
             }
-            let after = rest.get(name.len()).copied();
-            let several = names_several(labels, name);
-            let ends = if several {
-                after == Some(b'(')
+            let same = if quoted {
+                quoted_is(&rest[..len], name)
             } else {
-                ends_value(after)
+                &rest[..len] == name
             };
-            if ends && best.is_none_or(|b| b.name().len() < name.len()) {
-                best = Some(l);
+            if !same {
+                continue;
             }
-            if several && ends_value(after) {
+            let after = rest.get(len).copied();
+            if !names_several(labels, name) {
+                if ends_value(after) {
+                    best = Some(l);
+                }
+            } else if after == Some(b'(') {
+                best = Some(l);
+            } else if ends_value(after) {
                 bare = Some(l);
             }
         }
         if let (None, Some(l)) = (best, bare) {
-            let name = l.name();
-            let at = self.pos + name.len();
+            let at = self.pos + len;
             // Names are given as `&'n str` by every caller but C, whose
             // names are checked UTF-8 when its table is read.
-            let label = core::str::from_utf8(name).unwrap_or(ty);
+            let label = core::str::from_utf8(l.name()).unwrap_or(ty);
             self.fail(ScanErrorKind::LabelValue, at, field, label, 0, 0);
+            return None;
+        }
+        if quoted && best.is_none() {
+            // Only labels are quoted, so this is none of them.
+            self.fail(ScanErrorKind::Label, self.pos, field, ty, 0, 0);
             return None;
         }
         let Some(l) = best else {
@@ -1099,7 +1249,7 @@ impl<'t, 'n> Scanner<'t, 'n> {
             return None;
         };
         let name = l.name();
-        self.pos += name.len();
+        self.pos += len;
         if !names_several(labels, name) {
             return Some(l.lo());
         }
@@ -1689,6 +1839,59 @@ mod tests {
         ];
         assert!(names_several(two, b"A"));
         assert!(!names_several(MODE, b"Safe"));
+    }
+
+    #[test]
+    fn labels_that_need_quotes() {
+        const ODD: &[Label] = &[
+            Label {
+                name: "2",
+                lo: 0,
+                hi: 0,
+            },
+            Label {
+                name: "none",
+                lo: 1,
+                hi: 1,
+            },
+            Label {
+                name: "LOW POWER",
+                lo: 2,
+                hi: 2,
+            },
+            Label {
+                name: "a\"b,}",
+                lo: 3,
+                hi: 4,
+            },
+            Label {
+                name: "OK_2",
+                lo: 5,
+                hi: 5,
+            },
+        ];
+        let mut out = String::new();
+        for v in [0i64, 1, 2, 4, 5, 2_000] {
+            describe_enum(ODD, v, &mut out).unwrap();
+            out.push(' ');
+        }
+        assert_eq!(
+            out,
+            "\"2\" \"none\" \"LOW POWER\" \"a\\\"b,}\"(4) OK_2 2000 "
+        );
+        let e = |t: &str| read(t, |s| s.enumerated::<i64, _>("m", "T", ODD));
+        assert_eq!(e("\"2\""), Ok(0));
+        assert_eq!(e("7"), Ok(7));
+        assert_eq!(e("\"none\""), Ok(1));
+        assert_eq!(e("\"LOW POWER\""), Ok(2));
+        assert_eq!(e("\"a\\\"b,}\"(3)"), Ok(3));
+        assert_eq!(e("OK_2"), Ok(5));
+        // A label that may be bare is not quoted, and one that may not is.
+        for bad in ["\"OK_2\"", "none", "LOW", "2", "\"3\"", "\"a\\\"b,}\""] {
+            assert!(e(bad).is_err(), "{bad:?}");
+        }
+        assert!(label_is_bare(b"_x9") && !label_is_bare(b"9x"));
+        assert!(!label_is_bare(b"") && !label_is_bare(b"a-b"));
     }
 
     #[test]

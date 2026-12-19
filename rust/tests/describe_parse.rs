@@ -213,3 +213,117 @@ fn python_reads_its_text_back() {
 fn quoted(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
+
+/// A mission whose enumeration has labels describe must quote: one that
+/// reads as a number, `none`, one with a space, and one with a quote,
+/// separators and a range; and one it writes bare.
+const ODD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Odd">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <EnumeratedParameterType name="OddType">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="2"/>
+          <Enumeration value="1" label="none"/>
+          <Enumeration value="2" label="LOW POWER"/>
+          <Enumeration value="3" maxValue="4" label="a&quot;b,}"/>
+          <Enumeration value="5" label="OK_2"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Mode" parameterTypeRef="OddType"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Labelled">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Mode"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
+"#;
+
+/// What describe writes for [`ODD`]'s mode 0 to 6, each read back.
+const ODD_TEXT: &str = "Labelled{mode=\"2\"}\nLabelled{mode=\"none\"}\n\
+    Labelled{mode=\"LOW POWER\"}\nLabelled{mode=\"a\\\"b,}\"(3)}\n\
+    Labelled{mode=\"a\\\"b,}\"(4)}\nLabelled{mode=OK_2}\n\
+    Labelled{mode=6}\n";
+
+/// Generates [`ODD`]'s code.
+///
+/// # Arguments
+///
+/// * `lang` - `c` or `python`.
+///
+/// # Returns
+///
+/// The code.
+///
+/// # Panics
+///
+/// If tcs-xtce fails.
+fn odd(lang: &str) -> String {
+    let d = tempfile::tempdir().unwrap();
+    let mission = d.path().join("odd.xtce");
+    std::fs::write(&mission, ODD).unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
+        .arg(&mission)
+        .args([
+            "-",
+            "--lang",
+            lang,
+            "--resolve-open",
+            "unlisted-enum:accept",
+        ])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{lang}: {err}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn c_quotes_labels_that_need_it() {
+    let main = r#"
+#include <string.h>
+int main(void) {
+	int v;
+	for (v = 0; v <= 6; ++v) {
+		odd_Labelled p, q;
+		char a[128], b[128];
+		odd_Labelled_init(&p);
+		p.mode = (odd_OddType)v;
+		odd_Labelled_describe(&p, a, sizeof a);
+		if (odd_Labelled_parse(&q, a, strlen(a), NULL) != 0)
+			return 1;
+		odd_Labelled_describe(&q, b, sizeof b);
+		if (strcmp(a, b) != 0 || q.mode != p.mode)
+			return 2;
+		printf("%s\n", a);
+	}
+	return 0;
+}
+"#;
+    let Some(out) = support::run_c(&odd("c"), main) else {
+        return;
+    };
+    assert_eq!(out, ODD_TEXT);
+}
+
+#[test]
+fn python_quotes_labels_that_need_it() {
+    let script = "import sat\n\
+        from tcsxtce.packet import enum_value\n\
+        for v in range(7):\n    \
+            p = sat.Labelled(mode=enum_value(sat.OddType, v))\n    \
+            t = p.describe()\n    \
+            assert sat.Labelled.parse(t) == p, t\n    \
+            print(t)\n";
+    let Some(out) = support::run_python(&odd("python"), script) else {
+        return;
+    };
+    assert_eq!(out, ODD_TEXT);
+}

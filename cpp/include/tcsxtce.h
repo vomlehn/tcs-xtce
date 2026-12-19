@@ -3633,6 +3633,15 @@ void xtce_pk_text_double(xtce_pk_text* t, double x);
 void xtce_pk_text_str(xtce_pk_text* t, xtce_bytes_ref s);
 #define xtce_pk_text_str(t, s, n) xtce_pk_text_str((t), XTCE_REF(s, n))
 
+/** Appends an enumeration's label as describe writes it: as it is, or in
+ * double quotes, escaped as xtce_pk_text_str escapes, where the label
+ * could be taken for something else (a number, `none`, or text with
+ * other than ASCII letters, digits and `_`).
+ *
+ * @param t  The text.
+ * @param s  The label. */
+void xtce_pk_text_label(xtce_pk_text* t, const char* s);
+
 /** Appends bytes as "0x" followed by lower-case hex digits; called as (t,
  * b, n).
  *
