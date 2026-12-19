@@ -1267,8 +1267,8 @@ def seconds(n: int) -> dict:
     Returns:
         The duration's dict.
     """
-    return {"negative": False, "years": 0, "months": 0, "days": 0,
-            "hours": 0, "minutes": 0, "seconds": n, "nanoseconds": 0,
+    return {"negative": False, "years": 0, "months": 0, "days": 0, "hours": 0,
+            "minutes": 0, "seconds": n, "nanoseconds": 0,
             "fixed_nanoseconds": n * 10**9}
 
 
@@ -1406,13 +1406,12 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(len(s), 2)
 
     def test_alarm_suspensions(self):
-        self.assertEqual(self.m.alarm_suspensions(self.cmd),
-                         [{"by": "/Sat/Sub/Cmd", "parameter": param("T"),
-                           "time": "PT10S", "trigger_on": "complete",
-                           "time_duration": seconds(10)},
-                          {"by": "/Sat/Sub/Cmd", "parameter": param("F"),
-                           "time": "PT1S", "trigger_on": "release",
-                           "time_duration": seconds(1)}])
+        self.assertEqual(
+            self.m.alarm_suspensions(self.cmd),
+            [{"by": "/Sat/Sub/Cmd", "parameter": param("T"), "time": "PT10S",
+              "trigger_on": "complete", "time_duration": seconds(10)},
+             {"by": "/Sat/Sub/Cmd", "parameter": param("F"), "time": "PT1S",
+              "trigger_on": "release", "time_duration": seconds(1)}])
 
     def test_a_meta_command_by_the_name_a_reference_gives(self):
         self.assertEqual(self.m.meta_command(self.m.top, "/Sat/Sub/Ping"),
