@@ -37,22 +37,22 @@ use super::codec_plan::{
     WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
-    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
-    flt, has_inputs, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, past_type, past_type_bounds, patched_at, pattern_name, pick_words,
-    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    alarms_return, binary_cap, bound_call, bound_check, bytes_inputs,
+    chars_outside, check_fields, check_fixed, check_unused, checks_hooks,
+    checks_range, checksum_mask, doc_header, empty, eng_bounds, field_comment,
+    field_range, fixed_array, flt, has_inputs, header_lines, hex_items,
+    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, int_role,
+    int_width, inverter_inputs, invertible, items_hooks, late_requires,
+    leaf_calibrators, lit_f64, lit_int, lit_truth, lsb_bytes, mark, mask_hex,
+    math_value, notes, num_lit, outward, past_type, past_type_bounds,
+    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -700,22 +700,6 @@ fn num_c(n: &Num, signed: bool) -> String {
     lit_c(&num_lit(n), signed)
 }
 
-/// Writes a double literal, infinities included.
-///
-/// # Arguments
-///
-/// * `x` - The value.
-///
-/// # Returns
-///
-/// The literal, or `HUGE_VAL` or `-HUGE_VAL`.
-fn cflt(x: f64) -> String {
-    if x.is_infinite() {
-        return if x > 0.0 { "HUGE_VAL" } else { "-HUGE_VAL" }.into();
-    }
-    flt(x)
-}
-
 /// Builds the expression for a member or element inside a value.
 ///
 /// # Arguments
@@ -1054,7 +1038,7 @@ impl<'m> Cx<'m> {
         }
         match k {
             "int" => lit_c(v, vt.signed()),
-            "float" => flt(lit_f64(v)),
+            "float" => flt(Lang::C, lit_f64(v)),
             "enum" => lit_c(v, true),
             "bool" => tf(lit_truth(v)).into(),
             _ => cstr(lit_bytes(v)),
@@ -1697,7 +1681,7 @@ impl<'m> Cx<'m> {
             _ => {
                 let bound = |v: &Option<Num>| match v {
                     None => "false, 0.0".to_string(),
-                    Some(v) => format!("true, {}", cflt(v.as_f64())),
+                    Some(v) => format!("true, {}", flt(Lang::C, v.as_f64())),
                 };
                 (
                     format!(
@@ -2156,11 +2140,12 @@ impl<'m> CEmitter<'m> {
                         }
                         self.line(
                             &format!(
-                                "{} {}; /* {} ({}) */",
+                                "{} {}; /* {} */",
                                 cx.ctype(&m.vtype),
                                 m.ident,
-                                m.name,
-                                m.vtype.key
+                                field_comment(
+                                    &m.name, "", &m.vtype, m.optional
+                                )
                             ),
                             1,
                         );
@@ -2232,7 +2217,7 @@ impl<'m> CEmitter<'m> {
                     let terms: Vec<String> = poly
                         .terms
                         .iter()
-                        .map(|(c, e)| format!("{{{}, {e}}}", flt(*c)))
+                        .map(|(c, e)| format!("{{{}, {e}}}", flt(Lang::C, *c)))
                         .collect();
                     self.tables[k].count = poly.terms.len();
                     self.line(
@@ -2250,7 +2235,13 @@ impl<'m> CEmitter<'m> {
                     let pts: Vec<String> = s
                         .points
                         .iter()
-                        .map(|(a, b)| format!("{{{}, {}}}", flt(*a), flt(*b)))
+                        .map(|(a, b)| {
+                            format!(
+                                "{{{}, {}}}",
+                                flt(Lang::C, *a),
+                                flt(Lang::C, *b)
+                            )
+                        })
                         .collect();
                     self.tables[k].count = s.points.len();
                     self.line(
@@ -2305,6 +2296,8 @@ impl<'m> CEmitter<'m> {
                 (s.tag_unit as u8).to_string(),
                 tf(s.must_fill).to_string(),
                 tf(s.always_terminated).to_string(),
+                // Set only by xtce_pk_string_spec_sized.
+                "false".to_string(),
             ];
             self.line(
                 &format!(
@@ -2391,11 +2384,13 @@ impl<'m> CEmitter<'m> {
             return;
         }
         self.line("{", depth);
-        self.line(&format!("double raw = {x};"), depth + 1);
-        self.raw_refuse(vt, "raw", "r->err", f, depth + 1);
+        // A name of its own: `x` may read a local named `raw`, which a
+        // `double raw` here would hide, leaving it read uninitialized.
+        self.line(&format!("double cal_raw = {x};"), depth + 1);
+        self.raw_refuse(vt, "cal_raw", "r->err", f, depth + 1);
         self.apply_cal(
             vt.calibrator.as_ref(),
-            "raw",
+            "cal_raw",
             dst,
             f,
             depth + 1,
@@ -2651,7 +2646,7 @@ impl<'m> CEmitter<'m> {
                 // points takes the nearer end point's value; a NaN stays
                 // one, as in the other languages.
                 let clamped = s.clamp_range().map(|(lo, hi)| {
-                    let (lo, hi) = (flt(lo), flt(hi));
+                    let (lo, hi) = (flt(Lang::C, lo), flt(Lang::C, hi));
                     format!(
                         "(({x}) < {lo} ? {lo} : ({x}) > {hi} ? {hi} : ({x}))"
                     )
@@ -2744,8 +2739,8 @@ impl<'m> CEmitter<'m> {
             Calibrator::Poly(p) => self.line(
                 &format!(
                     "{dst} = xtce_pk_polynomial_inverse({y}, {}, {});",
-                    flt(p.intercept()),
-                    flt(p.slope())
+                    flt(Lang::C, p.intercept()),
+                    flt(Lang::C, p.slope())
                 ),
                 depth,
             ),
@@ -2831,12 +2826,12 @@ impl<'m> CEmitter<'m> {
         if let Some(m) = &d.minus {
             self.size_guards(m, err, r, depth);
         }
-        let (x, slope, intercept) = size_span(d, value(d), value);
+        let (x, slope, intercept) = size_span(Lang::C, d, value(d), value);
         self.line(&format!("size_t {out};"), depth);
         let args = format!(
             "{x}, {}, {}, {}, {}, {f}, {err}, &{out}",
-            flt(slope),
-            flt(intercept),
+            flt(Lang::C, slope),
+            flt(Lang::C, intercept),
             d.unit,
             d.max
         );
@@ -3124,7 +3119,7 @@ impl<'m> CEmitter<'m> {
         r: CRef<'_>,
     ) {
         let cx = self.cx;
-        let (lo, lim) = eng_bounds(vt);
+        let (lo, lim) = eng_bounds(Lang::C, vt);
         self.line("double y, v;", depth);
         self.calibrate(vt, x, "y", f, depth, r);
         self.line(
@@ -3202,7 +3197,7 @@ impl<'m> CEmitter<'m> {
                 self.line(&text, d);
                 self.close_bound(d, depth);
                 if e.time && (e.scale, e.offset) != (1.0, 0.0) {
-                    let t = scaled_time(e, dst);
+                    let t = scaled_time(Lang::C, e, dst);
                     self.line(&format!("{dst} = {t};"), depth);
                 }
                 self.keep_wire_end(kept, "r", "data", depth);
@@ -3539,7 +3534,7 @@ impl<'m> CEmitter<'m> {
             &format!(
                 "XTCE_PK_TRY(xtce_pk_size_source({len}, {}, {f}, w->err, \
                  &{z}));",
-                size_args(&fl.size)
+                size_args(Lang::C, &fl.size)
             ),
             depth + 1,
         );
@@ -4354,7 +4349,7 @@ impl<'m> CEmitter<'m> {
                 );
                 let (ctx, d) = self.open_bound(bound, "w", &h, depth, true);
                 if e.time {
-                    let x = unscaled_time(e, x);
+                    let x = unscaled_time(Lang::C, e, x);
                     self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_write_time_to{ctx}, {x}, \
@@ -4809,6 +4804,33 @@ impl<'m> CEmitter<'m> {
             }
         }
         self.blank();
+        if !vt.labels.is_empty() {
+            self.line(
+                &format!(
+                    "/* The labels of {}, in the order it lists them, and \
+                     the values each names. */",
+                    vt.key
+                ),
+                0,
+            );
+            self.line(
+                &format!("static const xtce_pk_label {t}_labels[] = {{"),
+                0,
+            );
+            for lab in &vt.labels {
+                self.line(
+                    &format!(
+                        "{{{}, {}, {}}},",
+                        islit(lab.value),
+                        islit(lab.max_value),
+                        cs(&lab.label)
+                    ),
+                    1,
+                );
+            }
+            self.line("};", 0);
+            self.blank();
+        }
         self.doc(
             &format!("Names a value of enumeration {}.", vt.key),
             &[("x", "The value.")],
@@ -4861,14 +4883,96 @@ impl<'m> CEmitter<'m> {
         );
         self.line(&format!("const char* l = {t}_label(x);"), 1);
         self.line("if (l) {", 1);
-        self.line("xtce_pk_text_puts(t, l);", 2);
-        self.line("} else {", 1);
-        if wide {
-            self.describe_wide(vt, "x", 2);
-        } else {
-            self.line("xtce_pk_text_int(t, x);", 2);
+        self.line("xtce_pk_text_label(t, l);", 2);
+        if !vt.labels.is_empty() {
+            // A label that names several values says which.
+            self.line(
+                &format!(
+                    "if (xtce_pk_labels_several({t}_labels, \
+                     XTCE_PK_COUNT({t}_labels), l)) {{"
+                ),
+                2,
+            );
+            self.line("xtce_pk_text_putc(t, '(');", 3);
+            self.enum_number(vt, 3);
+            self.line("xtce_pk_text_putc(t, ')');", 3);
+            self.line("}", 2);
         }
+        self.line("} else {", 1);
+        self.enum_number(vt, 2);
         self.line("}", 1);
+        self.line("}", 0);
+        self.enum_scan(vt);
+    }
+
+    /// Writes the statement appending an enumeration's value `x` to the
+    /// text `t` as a number.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The enumeration type.
+    /// * `depth` - The indentation level.
+    fn enum_number(&mut self, vt: &VType, depth: usize) {
+        if vt.wide() {
+            self.describe_wide(vt, "x", depth);
+        } else {
+            self.line("xtce_pk_text_int(t, x);", depth);
+        }
+    }
+
+    /// Writes an enumeration's `_labels` table, before its `_describe`, and
+    /// its `_scan`, which reads a value back from the text `_describe`
+    /// writes.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The enumeration type.
+    fn enum_scan(&mut self, vt: &VType) {
+        let t = format!("{}{}", self.cx.p, ident(vt));
+        let wide = vt.wide();
+        self.blank();
+        self.doc(
+            &format!(
+                "Reads a value of enumeration {} from the text _describe \
+                 writes, which `s` is at: a label, or a number no label \
+                 names.",
+                vt.key
+            ),
+            &[
+                ("s", "The scan, which keeps the first error."),
+                ("f", "The field being read, for the error."),
+            ],
+            Some("The value; 0 after an error."),
+        );
+        self.line(
+            &format!(
+                "static inline {t} {t}_scan(xtce_pk_scan* s, const char* f) {{"
+            ),
+            0,
+        );
+        if !vt.labels.is_empty() {
+            self.line("int64_t v = 0;", 1);
+            self.line(
+                &format!(
+                    "if (xtce_pk_scan_label(s, {t}_labels, \
+                     XTCE_PK_COUNT({t}_labels), {}, f, &v))",
+                    cs(&vt.key)
+                ),
+                1,
+            );
+            let v = match (wide, vt.signed()) {
+                (false, _) => "v",
+                (true, true) => "xtce_i128_from_i64(v)",
+                (true, false) => "xtce_u128_from_u64((uint64_t)v)",
+            };
+            self.line(&format!("return {v};"), 2);
+        }
+        let read = match (wide, vt.signed()) {
+            (false, _) => "xtce_pk_scan_int(s, INT64_MIN, INT64_MAX, f)",
+            (true, true) => "xtce_pk_scan_i128(s, f)",
+            (true, false) => "xtce_pk_scan_u128(s, f)",
+        };
+        self.line(&format!("return {read};"), 1);
         self.line("}", 0);
     }
 
@@ -4890,11 +4994,7 @@ impl<'m> CEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/* {what} {}.", n.key), 0);
-        let fixed = n
-            .fixed
-            .0
-            .iter()
-            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        let fixed = n.fixed.0.iter().map(|(lc, v)| (cx.local(lc), v));
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "") {
             self.line(&format!(" * {text}"), 0);
         }
@@ -4945,11 +5045,6 @@ impl<'m> CEmitter<'m> {
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
             let vt = l.vt();
-            let doc = if vt.doc.is_empty() {
-                String::new()
-            } else {
-                format!("; {}", vt.doc)
-            };
             if l.optional {
                 self.line(
                     &format!(
@@ -4961,10 +5056,9 @@ impl<'m> CEmitter<'m> {
             }
             self.line(
                 &format!(
-                    "{} {name}; /* {} ({}{doc}) */",
+                    "{} {name}; /* {} */",
                     cx.ctype(vt),
-                    l.key,
-                    vt.key
+                    field_comment(&l.key, "", vt, l.optional)
                 ),
                 1,
             );
@@ -5007,6 +5101,64 @@ impl<'m> CEmitter<'m> {
         self.line("/* The number of fields with a ValidityCondition. */", 0);
         self.line(&format!("#define {t}_VALIDITY {}", n.validity.len()), 0);
         self.packet_prototypes(&t, &n.key, false, &n.fields);
+    }
+
+    /// Declares a packet type's `_scan` and defines its `_parse`, which
+    /// read it back from the text its `_describe` writes.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The C type of the packet.
+    /// * `what` - What it is, for the headers: "/Demo/Housekeeping packet".
+    fn parse_prototypes(&mut self, t: &str, what: &str) {
+        self.doc(
+            &format!(
+                "Reads a {what} from the text _describe writes, which `s` \
+                 is at, into a packet _init has set; the raw values \
+                 decoding keeps, which _describe leaves out, stay unset."
+            ),
+            &[
+                ("s", "The scan, which keeps the first error."),
+                ("p", "Receives the packet's fields."),
+            ],
+            None,
+        );
+        self.line(
+            &format!("static inline void {t}_scan(xtce_pk_scan* s, {t}* p);"),
+            0,
+        );
+        self.doc(
+            &format!(
+                "Reads a {what} from the text _describe writes: all of it, \
+                 exactly as _describe writes it, and nothing else."
+            ),
+            &[
+                ("out", "Receives the packet."),
+                ("text", "The text, which needn't be NUL-terminated."),
+                ("len", "The number of bytes at `text`."),
+                (
+                    "err",
+                    "Receives what was expected, where, and what was \
+                     found, on failure; may be NULL.",
+                ),
+            ],
+            Some(
+                "0 on success, else the XTCE_PK_SCAN_ code of the error, \
+                 which is also stored in `*err`.",
+            ),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_parse({t}* out, const char* text, \
+                 size_t len, xtce_pk_scan_error* err) {{"
+            ),
+            0,
+        );
+        self.line("xtce_pk_scan s = xtce_pk_scan_init(text, len, err);", 1);
+        self.line(&format!("{t}_init(out);"), 1);
+        self.line(&format!("{t}_scan(&s, out);"), 1);
+        self.line("return xtce_pk_scan_end(&s);", 1);
+        self.line("}", 0);
     }
 
     /// Declares the functions of a packet type, with their headers.
@@ -5195,6 +5347,7 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
+        self.parse_prototypes(t, &what);
         let alarms_out = format!(
             "Receives the alarms, {t}_ALARMS of them at most: the caller \
              owns it, made once at setup."
@@ -5203,7 +5356,8 @@ impl<'m> CEmitter<'m> {
             &format!(
                 "Evaluates the alarms of a {what}'s values.  Alarms that \
                  depend on earlier samples count only this one (see \
-                 _monitor).  {ALARMS_RETURN}"
+                 _monitor).  {}",
+                alarms_return(cx.m)
             ),
             &[("p", "The packet."), ("out", &alarms_out)],
             Some("The number of alarms stored in `out`."),
@@ -6761,8 +6915,10 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             }
-            let args =
-                format!("{sized}.len, {}, {cname}, w->err, &{s}", size_args(d));
+            let args = format!(
+                "{sized}.len, {}, {cname}, w->err, &{s}",
+                size_args(Lang::C, d)
+            );
             self.line(&format!("XTCE_PK_TRY(xtce_pk_size_source({args}));"), 1);
             let (lo, hi) = field_range(l.vt());
             let mut checks = Vec::new();
@@ -6922,6 +7078,41 @@ impl<'m> CEmitter<'m> {
         self.line("xtce_pk_text_putc(t, '}');", 1);
         self.line("return t->len;", 1);
         self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!("static inline void {t}_scan(xtce_pk_scan* s, {t}* p) {{"),
+            0,
+        );
+        self.line("(void)p;", 1);
+        self.line(
+            &format!(
+                "xtce_pk_scan_lit(s, {}, NULL);",
+                cs(&format!("{}{{", n.ident))
+            ),
+            1,
+        );
+        for (i, (name, lc)) in n.fields.iter().enumerate() {
+            let sep = if i > 0 { ", " } else { "" };
+            self.line(
+                &format!(
+                    "xtce_pk_scan_lit(s, {}, {});",
+                    cs(&format!("{sep}{name}=")),
+                    cs(name)
+                ),
+                1,
+            );
+            let l = cx.local(lc);
+            if l.optional {
+                self.line("if (!xtce_pk_scan_none(s)) {", 1);
+                self.line(&format!("p->has_{name} = true;"), 2);
+                self.scan_value(l.vt(), &format!("p->{name}"), name, 2);
+                self.line("}", 1);
+            } else {
+                self.scan_value(l.vt(), &format!("p->{name}"), name, 1);
+            }
+        }
+        self.line("xtce_pk_scan_lit(s, \"}\", NULL);", 1);
+        self.line("}", 0);
         self.alarms(n, &t);
     }
 
@@ -6945,8 +7136,8 @@ impl<'m> CEmitter<'m> {
             OutForm::Int { lo, hi, rounding } => self.line(
                 &format!(
                     "xtce_pk_output_int(&out[{i}], {}, {}, {});",
-                    flt(*lo),
-                    flt(*hi),
+                    flt(Lang::C, *lo),
+                    flt(Lang::C, *hi),
                     mode(rounding)
                 ),
                 depth,
@@ -7264,7 +7455,7 @@ impl<'m> CEmitter<'m> {
         );
         self.line("unsigned ix[XTCE_PK_MAX_RANK] = {0};", 1);
         self.line("(void)p;", 1);
-        let valid = match validity_of(n, &a.local) {
+        let valid = match validity_of(n, a) {
             Some(v) => format!("{t}_valid_{v}(p) != 0"),
             None => "1".into(),
         };
@@ -8796,7 +8987,9 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
-        self.line("size_t used;", 1);
+        // Set, though decode_prefix sets it on success, since GCC can't
+        // always see that (-Wmaybe-uninitialized).
+        self.line("size_t used = 0;", 1);
         self.line(
             &format!("return {t}_decode_prefix(out, data, len, &used, err);"),
             1,
@@ -8872,7 +9065,9 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
-        self.line("size_t used;", 1);
+        // Set, though decode_prefix sets it on success, since GCC can't
+        // always see that (-Wmaybe-uninitialized).
+        self.line("size_t used = 0;", 1);
         self.line(
             &format!(
                 "XTCE_PK_TRY({t}_decode_prefix(out, b->buf + b->pos, \
@@ -9012,6 +9207,129 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Writes the statements reading a value back from the canonical text
+    /// its describe writes, with the scan `s`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for where the value goes.
+    /// * `field` - The field, member or element's name, for errors.
+    /// * `depth` - The indentation level.
+    fn scan_value(&mut self, vt: &VType, x: &str, field: &str, depth: usize) {
+        let p = self.cx.p;
+        let f = cs(field);
+        match (vt.kind.as_str(), &vt.enc) {
+            ("aggregate", Encoding::Aggregate(e)) => {
+                self.line(&format!("xtce_pk_scan_lit(s, \"{{\", {f});"), depth);
+                let fields = e.members.iter().filter(|m| m.fixed.is_none());
+                for (j, m) in fields.enumerate() {
+                    let sep = if j > 0 { ", " } else { "" };
+                    self.line(
+                        &format!(
+                            "xtce_pk_scan_lit(s, {}, {});",
+                            cs(&format!("{sep}{}=", m.ident)),
+                            cs(&m.ident)
+                        ),
+                        depth,
+                    );
+                    let at = format!("{x}.{}", m.ident);
+                    if m.optional {
+                        self.line("if (!xtce_pk_scan_none(s)) {", depth);
+                        self.line(
+                            &format!("{x}.has_{} = true;", m.ident),
+                            depth + 1,
+                        );
+                        self.scan_value(&m.vtype, &at, &m.ident, depth + 1);
+                        self.line("}", depth);
+                    } else {
+                        self.scan_value(&m.vtype, &at, &m.ident, depth);
+                    }
+                    // Given in the text, as decoding gives it.
+                    if m.fill.is_some() {
+                        self.line(
+                            &format!("{x}.has_{} = true;", m.ident),
+                            depth,
+                        );
+                    }
+                }
+                self.line(&format!("xtce_pk_scan_lit(s, \"}}\", {f});"), depth);
+            }
+            ("array", Encoding::Array(e)) => {
+                self.line(&format!("xtce_pk_scan_lit(s, \"[\", {f});"), depth);
+                self.line(&format!("{x}.len = 0;"), depth);
+                let cap = format!("sizeof {x}.data / sizeof {x}.data[0]");
+                self.line(
+                    &format!(
+                        "while (xtce_pk_scan_next(s, {x}.len, {cap}, {f})) {{"
+                    ),
+                    depth,
+                );
+                self.scan_value(
+                    &e.elem,
+                    &format!("{x}.data[{x}.len]"),
+                    field,
+                    depth + 1,
+                );
+                self.line(&format!("{x}.len++;"), depth + 1);
+                self.line("}", depth);
+            }
+            ("binary", _) if variable(vt) => self.line(
+                &format!(
+                    "{x}.len = xtce_pk_scan_bytes(s, {x}.data, sizeof \
+                     {x}.data, false, {f});"
+                ),
+                depth,
+            ),
+            ("binary", _) => self.line(
+                &format!(
+                    "xtce_pk_scan_bytes(s, {x}.data, sizeof {x}.data, true, \
+                     {f});"
+                ),
+                depth,
+            ),
+            ("float", _) => {
+                self.line(&format!("{x} = xtce_pk_scan_double(s, {f});"), depth)
+            }
+            ("string", _) => self.line(
+                &format!(
+                    "{x}.len = xtce_pk_scan_str(s, {x}.data, sizeof {x}.data, \
+                     {f});"
+                ),
+                depth,
+            ),
+            ("enum", _) => self
+                .line(&format!("{x} = {p}{}_scan(s, {f});", ident(vt)), depth),
+            ("bool", _) => {
+                self.line(&format!("{x} = xtce_pk_scan_bool(s, {f});"), depth)
+            }
+            _ if vt.wide() => {
+                let w = if vt.signed() { "i128" } else { "u128" };
+                self.line(&format!("{x} = xtce_pk_scan_{w}(s, {f});"), depth)
+            }
+            _ if vt.signed() => {
+                let w = vt.width();
+                self.line(
+                    &format!(
+                        "{x} = (int{w}_t)xtce_pk_scan_int(s, INT{w}_MIN, \
+                         INT{w}_MAX, {f});"
+                    ),
+                    depth,
+                )
+            }
+            _ => {
+                let w = vt.width();
+                self.line(
+                    &format!(
+                        "{x} = (uint{w}_t)xtce_pk_scan_uint(s, UINT{w}_MAX, \
+                         {f});"
+                    ),
+                    depth,
+                )
+            }
+        }
+    }
+
     /// Writes a macro for a constant of a wide enumeration, wrapped to fit
     /// 80 columns, as the macro's lines are not reflowed.
     ///
@@ -9107,6 +9425,39 @@ impl<'m> CEmitter<'m> {
         self.switch(&t, &members, "describe", "buf, cap");
         self.line("if (cap) buf[0] = 0;", 1);
         self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!("static inline void {t}_scan(xtce_pk_scan* s, {t}* p) {{"),
+            0,
+        );
+        let names: Vec<String> = members.iter().map(|m| cs(&m.ident)).collect();
+        self.line(
+            &format!(
+                "static const char* const names[] = {{{}}};",
+                names.join(", ")
+            ),
+            1,
+        );
+        self.line(
+            &format!(
+                "switch (xtce_pk_scan_packet(s, {}, names, {})) {{",
+                cs(&k.ident),
+                members.len()
+            ),
+            1,
+        );
+        for (i, mem) in members.iter().enumerate() {
+            let m = &mem.ident;
+            self.line(&format!("case {i}:"), 1);
+            self.line(&format!("p->tag = {t}_{m}_tag;"), 2);
+            self.line(&format!("{p}{m}_init(&p->u.{m});"), 2);
+            self.line(&format!("{p}{m}_scan(s, &p->u.{m});"), 2);
+            self.line("break;", 2);
+        }
+        self.line("default:", 1);
+        self.line("break;", 2);
+        self.line("}", 1);
         self.line("}", 0);
         self.blank();
         self.line(
@@ -9688,6 +10039,23 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         for l in &c.positions {
             self.line(&format!("size_t p{} = 0;", l.id), depth);
             self.line(&format!("(void)p{};", l.id), depth);
+        }
+        if let Some(text) = &c.undecodable {
+            // A condition on an argument decoding hasn't read yet
+            // (contradictory 79), whose value isn't declared yet: an
+            // error, and the entry, never reached, still written for the
+            // values it declares.
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_fail(r->err, XTCE_PK_UNDECODABLE, \
+                     {}, {}));",
+                    cs(at.where_),
+                    cs(text)
+                ),
+                depth,
+            );
+            self.line("if (0) {", depth);
+            return;
         }
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();

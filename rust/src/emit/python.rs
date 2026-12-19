@@ -25,20 +25,20 @@ use super::codec_plan::{
     WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    self, alarms_summary, algorithms_summary, bound_call, bound_check,
-    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
-    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
-    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
-    outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refuses_excluded, refuses_overflow,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
-    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    self, alarms_return, alarms_summary, algorithms_summary, bound_call,
+    bound_check, check_fields, check_fixed, check_unused, checks_hooks,
+    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
+    field_comment, field_range, fixed_array, flt, header_lines, hook_doc,
+    ident, inputs, int_role, invertible, items_hooks, late_requires, le,
+    lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, member_sources,
+    monitor_summary, notes, num_str, outward, patched_at, pattern_name,
+    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, unscaled_time, validity_inputs, validity_of, Doc, IntRole,
+    Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
+    Rounding, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -84,8 +84,8 @@ fn derive(alg: &Algorithm, x: &str) -> String {
         OutForm::Double => format!("pk.derive_float({x})"),
         OutForm::Int { lo, hi, rounding } => format!(
             "pk.derive_int({x}, {}, {}, {}, {name})",
-            flt(*lo),
-            flt(*hi),
+            flt(Lang::Python, *lo),
+            flt(Lang::Python, *hi),
             mode(rounding)
         ),
         OutForm::Enum { labels, rounding } => {
@@ -383,7 +383,7 @@ fn start_value(vt: &VType, v: Option<&Lit>) -> String {
 /// where the Python fails too.
 fn literal(vt: &VType, v: &Lit) -> String {
     match vt.kind.as_str() {
-        "float" => flt(lit_f64(v)),
+        "float" => flt(Lang::Python, lit_f64(v)),
         "enum" => format!("pk.enum_value({}, {})", ident(vt), py_str(v)),
         "bool" => pb(lit_truth(v)).into(),
         "string" => match v {
@@ -754,6 +754,78 @@ fn describer(vt: &VType) -> String {
     }
 }
 
+/// Gives the range of integers a value's field holds, as Rust and C hold
+/// it: the width of an integer's type, 64 bits for an enumeration, and
+/// 128 for a wide one.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type, an integer or an enumeration.
+///
+/// # Returns
+///
+/// The least and the greatest, as Python literals.
+fn int_range(vt: &VType) -> (String, String) {
+    let bits: u32 = match vt.kind.as_str() {
+        "int" => vt.width() as u32,
+        _ if vt.wide() => 128,
+        _ => 64,
+    };
+    if vt.signed() || (vt.kind != "int" && !vt.wide()) {
+        let top = num_bigint::BigInt::from(1) << (bits - 1);
+        (format!("{}", -top.clone()), format!("{}", top - 1))
+    } else {
+        let top = num_bigint::BigInt::from(1) << bits;
+        ("0".into(), format!("{}", top - 1))
+    }
+}
+
+/// Gives an expression reading a value from the canonical text its
+/// describe writes, with the scanner `s`.
+///
+/// # Arguments
+///
+/// * `vt`       - The value's type.
+/// * `field`    - The field, member or element's name, for errors.
+/// * `optional` - Whether the value may be absent, `none`.
+///
+/// # Returns
+///
+/// The expression.
+fn scanner(vt: &VType, field: &str, optional: bool) -> String {
+    let f = pstr(field);
+    if optional {
+        return format!(
+            "(None if s.none() else {})",
+            scanner(vt, field, false)
+        );
+    }
+    match vt.kind.as_str() {
+        "array" => format!(
+            "pk.scan_list(s, {f}, lambda: {})",
+            scanner(vt.elem(), field, false)
+        ),
+        "aggregate" => format!("{}._scan(s, {f})", ident(vt)),
+        "int" => {
+            let (lo, hi) = int_range(vt);
+            format!("s.int({f}, {lo}, {hi})")
+        }
+        "float" => format!("s.float({f})"),
+        "bool" => format!("s.boolean({f})"),
+        "string" => format!("s.string({f})"),
+        "binary" => format!("s.bytes({f})"),
+        _ => {
+            let (lo, hi) = int_range(vt);
+            let t = ident(vt);
+            format!(
+                "pk.enum_value({t}, s.enumerated({f}, {}, _LABELS_{t}, {lo}, \
+                 {hi}))",
+                pstr(&vt.key)
+            )
+        }
+    }
+}
+
 /// Joins conditions with `and`, each in parentheses.
 ///
 /// # Arguments
@@ -1116,7 +1188,11 @@ impl<'m> Cx<'m> {
                     None => e.raw.to_string(),
                 };
                 let x = if e.time {
-                    scaled_time(e, &format!("r.time_from({h}, {raw}, {f})"))
+                    scaled_time(
+                        Lang::Python,
+                        e,
+                        &format!("r.time_from({h}, {raw}, {f})"),
+                    )
                 } else {
                     format!("r.binary_from({h}, {raw}, {}, {f})", e.cap)
                 };
@@ -1284,7 +1360,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(vt);
+                let (lo, lim) = eng_bounds(Lang::Python, vt);
                 format!(
                     "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
                     self.round_mode(vt)
@@ -1500,7 +1576,7 @@ impl<'m> Cx<'m> {
                     None => e.raw.to_string(),
                 };
                 let x = if e.time {
-                    unscaled_time(e, x)
+                    unscaled_time(Lang::Python, e, x)
                 } else {
                     x.to_string()
                 };
@@ -2025,7 +2101,7 @@ impl ValueExprs for Cx<'_> {
     }
 
     fn double(&self, x: f64) -> String {
-        flt(x)
+        flt(Lang::Python, x)
     }
 
     fn int64(&self, n: i64) -> String {
@@ -2456,6 +2532,24 @@ impl<'m> PythonEmitter<'m> {
                 2,
             );
         }
+        if let Some(fd) = feeder {
+            self.blank();
+            self.line("@property", 1);
+            self.line(&format!("def feeder(self) -> \"{}\":", fd.ident), 1);
+            self.doc(
+                2,
+                Doc {
+                    summary: &format!(
+                        "Gives stream ``{}``, which this one's input comes \
+                         from, as this one holds it.",
+                        fd.key
+                    ),
+                    returns: Some("The stream."),
+                    ..Doc::default()
+                },
+            );
+            self.line("return self._feeder", 2);
+        }
     }
 
     /// Writes a tuple of items, wrapped to fit 80 columns.
@@ -2676,10 +2770,20 @@ impl<'m> PythonEmitter<'m> {
             };
             self.line(&format!("{}: {ty} = {init}", m.ident), 1);
             self.line(
-                &format!("\"\"\"``{}`` ({})\"\"\"", m.name, m.vtype.key),
+                &format!(
+                    "\"\"\"{}\"\"\"",
+                    field_comment(&m.name, "``", &m.vtype, m.optional)
+                ),
                 1,
             );
         }
+        let fields: Vec<(String, VType, bool)> = e
+            .members
+            .iter()
+            .filter(|m| m.fixed.is_none())
+            .map(|m| (m.ident.clone(), (*m.vtype).clone(), m.optional))
+            .collect();
+        self.scan(ident(vt), &vt.key, Some("field"), &fields);
     }
 
     /// Writes the statements decoding entries with BitReader `r`; each value
@@ -2830,7 +2934,7 @@ impl<'m> PythonEmitter<'m> {
                         self.line(
                             &format!(
                                 "{s} = pk.size_source({len}, {}, {f})",
-                                size_args(&fl.size)
+                                size_args(Lang::Python, &fl.size)
                             ),
                             depth + 1,
                         );
@@ -3361,11 +3465,7 @@ impl<'m> PythonEmitter<'m> {
         self.line("@dataclass(slots=True)", 0);
         self.line(&format!("class {}(pk.Packet):", n.ident), 0);
         self.line(&format!("\"\"\"{what} ``{}``.", n.key), 1);
-        let fixed = n
-            .fixed
-            .0
-            .iter()
-            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        let fixed = n.fixed.0.iter().map(|(lc, v)| (cx.local(lc), v));
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "``") {
             self.blank();
             self.line(&text, 1);
@@ -3413,18 +3513,11 @@ impl<'m> PythonEmitter<'m> {
                     1,
                 );
             }
-            let doc = if vt.doc.is_empty() {
-                String::new()
-            } else {
-                format!("; {}", vt.doc)
-            };
-            let cond = if l.optional {
-                "; present only when its include condition holds"
-            } else {
-                ""
-            };
             self.line(
-                &format!("\"\"\"``{}`` ({}{doc}{cond})\"\"\"", l.key, vt.key),
+                &format!(
+                    "\"\"\"{}\"\"\"",
+                    field_comment(&l.key, "``", vt, l.optional)
+                ),
                 1,
             );
         }
@@ -3547,7 +3640,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "d{id} = pk.size_source({sized}, {}, {cname})",
-                    size_args(d)
+                    size_args(Lang::Python, d)
                 ),
                 2,
             );
@@ -3666,6 +3759,103 @@ impl<'m> PythonEmitter<'m> {
         self.validity(n, &place);
         self.algorithms(n, &place);
         self.describe(n);
+        self.scan(&n.ident, &n.key, None, &self.scan_fields(n));
+    }
+
+    /// Gives a packet's fields as `scan` reads them: each one's name,
+    /// type and whether it is optional.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// The fields, in the order describe writes them.
+    fn scan_fields(&self, n: &Node) -> Vec<(String, VType, bool)> {
+        n.fields
+            .iter()
+            .map(|(name, lc)| {
+                let l = self.cx.local(lc);
+                (name.clone(), (**l.vt()).clone(), l.optional)
+            })
+            .collect()
+    }
+
+    /// Writes a packet's or an aggregate's `_scan`, which reads it from
+    /// the text its describe writes.
+    ///
+    /// # Arguments
+    ///
+    /// * `id`     - The class's name.
+    /// * `key`    - The qualified name of its container, meta-command or
+    ///              aggregate type.
+    /// * `field`  - For an aggregate, the parameter naming the field it is
+    ///              read for; `None` for a packet, which starts with its
+    ///              name.
+    /// * `fields` - Its fields, as `scan_fields` gives them.
+    fn scan(
+        &mut self,
+        id: &str,
+        key: &str,
+        field: Option<&str>,
+        fields: &[(String, VType, bool)],
+    ) {
+        self.blank();
+        self.line("@classmethod", 1);
+        let (sig, open, close) = match field {
+            Some(f) => (
+                format!("def _scan(cls, s: pk.Scanner, {f}: str) -> {id}:"),
+                format!("s.lit(\"{{\", {f})"),
+                format!("s.lit(\"}}\", {f})"),
+            ),
+            None => (
+                format!("def _scan(cls, s: pk.Scanner) -> {id}:"),
+                format!("s.lit({}, \"\")", pstr(&format!("{id}{{"))),
+                "s.lit(\"}\", \"\")".to_string(),
+            ),
+        };
+        self.line(&sig, 1);
+        let mut params = vec![("s", "The scanner, at its text.")];
+        if let Some(f) = field {
+            params.push((f, "The field it is read for, for the error."));
+        }
+        self.doc(
+            2,
+            Doc {
+                summary: &format!(
+                    "Reads a ``{key}`` from the text describe writes; the \
+                     raw values decoding keeps, which describe leaves out, \
+                     are None."
+                ),
+                params: &params,
+                returns: Some("The value."),
+                raises: &[(
+                    "pk.ScanError",
+                    "Where the text is not exactly what describe writes.",
+                )],
+                ..Doc::default()
+            },
+        );
+        self.line("v = cls()", 2);
+        self.line(&open, 2);
+        for (i, (name, vt, optional)) in fields.iter().enumerate() {
+            let sep = if i > 0 { ", " } else { "" };
+            self.line(
+                &format!(
+                    "s.lit({}, {})",
+                    pstr(&format!("{sep}{name}=")),
+                    pstr(name)
+                ),
+                2,
+            );
+            self.line(
+                &format!("v.{name} = {}", scanner(vt, name, *optional)),
+                2,
+            );
+        }
+        self.line(&close, 2);
+        self.line("return v", 2);
     }
 
     /// Writes a packet's `describe()`.
@@ -3728,7 +3918,8 @@ impl<'m> PythonEmitter<'m> {
         let returns = format!(
             "(name, alarm level) for each value with an alarm, the name \
              with its indices, such as ``grid[2][5]``, and the level None \
-             when the value is absent.  {ALARMS_RETURN}"
+             when the value is absent.  {}",
+            alarms_return(cx.m)
         );
         self.line("def alarms(self) -> list:", 1);
         self.doc(
@@ -3830,7 +4021,7 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
-        let valid = match validity_of(n, &a.local) {
+        let valid = match validity_of(n, a) {
             Some(v) => format!("self._valid_{v}() is not False"),
             None => "True".into(),
         };
@@ -4779,6 +4970,21 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         if let Some(o) = o.as_ref().filter(|o| o.first) {
             self.line(&format!("{} = r.pos", o.start), at.depth);
             self.line(&format!("{} = {}", o.far, o.start), at.depth);
+        }
+        if let Some(text) = &c.undecodable {
+            // A condition on an argument decoding hasn't read yet
+            // (contradictory 79): an error, and the entry, never reached,
+            // still written.
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Undecodable\", {}, {})",
+                    pstr(at.where_),
+                    pstr(text)
+                ),
+                at.depth,
+            );
+            self.line("if False:", at.depth);
+            return;
         }
         let t: Vec<String> = Alternative::untaken(a, |f| format!("not {f}"))
             .into_iter()

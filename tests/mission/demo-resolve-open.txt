@@ -34,7 +34,7 @@ context-alarms:first-active
 string-fixed-padding:keep-padding
 fixed-value-check:ignore
 included-assignment:checked
-instance-past:in-packet
+instance-past:from-latest
 min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored
@@ -57,3 +57,4 @@ transform-check:before
 unlisted-enum:runtime-error
 unused-bits:unchecked
 valid-range:runtime-error
+validity-effect:no-alarm

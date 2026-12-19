@@ -511,6 +511,24 @@ Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.
 
+## Fixes
+
+Faults fixed, by version, the newest first.
+
+**0.8.2: algorithm outputs and validity are reported by their XTCE names.**
+A silent wrong answer: in 0.8.1 and earlier, the run-time codec's
+`Mission::derived` (`xtce_dyn_derived` in C, `derived` in C++ and Python)
+reported each algorithm output by the identifier generated code gives its
+parameter, not by the parameter's name, and `Mission::validity`
+(`xtce_dyn_validity`, `validity`) did the same for each field. The two
+differ where the name is reserved in generated code, such as `w`, `r`,
+`value` or `len` (reported as `w_`, `r_`, `value_`, `len_`), or isn't in
+snake case, such as `seqCount` or `W` (reported as `seq_count`, `w`, or a
+longer name where two collide). An application that looked an output or
+a field up by its XTCE name silently found nothing. 0.8.2 reports each by
+its name as the document gives it, as the alarms already were; generated
+code keeps its identifiers.
+
 ## Deliverables
 
 - **crates.io:**
@@ -527,7 +545,8 @@ dual licensed as above, without any additional terms or conditions.
     the digest. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `tcsxtce`, the same version: crates.io; Cargo fetches it.
+    - `tcsxtce`, the version it names exactly: crates.io; Cargo fetches
+      it.
     - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
       crates.io; Cargo fetches them.
   - [`tcs-xtce-format`](https://crates.io/crates/tcs-xtce-format), which
@@ -544,8 +563,8 @@ dual licensed as above, without any additional terms or conditions.
     definitions, and `xtce-digest`. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the same
-      version: crates.io; Cargo fetches them.
+    - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the versions it
+      names exactly: crates.io; Cargo fetches them.
     - `clap`, `num-bigint` and `num-traits`: crates.io; Cargo fetches
       them.
     - rustfmt, for `--lang rust`: [rustup](https://rustup.rs) or the

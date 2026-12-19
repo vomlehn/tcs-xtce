@@ -313,6 +313,20 @@ fn values_are_checked_when_set() {
 }
 
 #[test]
+fn a_raw_value_refused_keeps_the_one_set_before() {
+    // A refused set_raw once left the slot with no raw value at all.
+    let m = demo();
+    let mut store = m.store();
+    let seq = m.parameter(m.top(), "/Demo/SeqCount").unwrap();
+    store.set_raw(seq, Datum::Int(7)).unwrap();
+    assert!(matches!(
+        store.set_raw(seq, Datum::Float(1.5)),
+        Err(SetError::Kind { .. })
+    ));
+    assert_eq!(store.get_raw(seq), Some(Datum::Int(7)));
+}
+
+#[test]
 fn a_command_unpacks_into_its_arguments() {
     let m = demo();
     let top = m.top();
@@ -903,8 +917,9 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
     assert_eq!(pack(&m, p, &store).unwrap(), data);
 }
 
-/// The Samples vector, whose label fills its size.
-const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a";
+/// The Samples vector, whose label "hi" is followed by its terminator
+/// within its size.
+const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a";
 
 #[test]
 fn a_size_the_program_sets_must_agree_with_the_packet() {
@@ -2013,6 +2028,62 @@ fn with_fixed_a_fixed_member_has_no_alarm() {
     });
     assert!(fixed, "LimitKind is fixed in each copy");
     assert!(many.alarms.is_empty(), "{:?}", many.alarms.len());
+}
+
+/// A document whose command X holds two copies of C's container, C
+/// assigning the one argument, a, its container holds, then X's own d.
+const ONLY_FIXED: &str = r#"<SpaceSystem name="Demo"
+    xmlns="http://www.omg.org/spec/XTCE/20250214"><CommandMetaData>
+  <ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+    <MetaCommand name="B" abstract="true">
+      <ArgumentList><Argument name="a" argumentTypeRef="U8"/></ArgumentList>
+      <CommandContainer name="BPacket"><EntryList>
+        <ArgumentRefEntry argumentRef="a"/></EntryList></CommandContainer>
+    </MetaCommand>
+    <MetaCommand name="C">
+      <BaseMetaCommand metaCommandRef="B"><ArgumentAssignmentList>
+        <ArgumentAssignment argumentName="a" argumentValue="7"/>
+      </ArgumentAssignmentList></BaseMetaCommand>
+      <CommandContainer name="CPacket"><EntryList/>
+        <BaseContainer containerRef="BPacket"/></CommandContainer>
+    </MetaCommand>
+    <MetaCommand name="X">
+      <ArgumentList><Argument name="d" argumentTypeRef="U8"/></ArgumentList>
+      <CommandContainer name="XPacket"><EntryList>
+        <ContainerRefEntry containerRef="CPacket"><RepeatEntry>
+          <Count><FixedValue>COUNT</FixedValue></Count></RepeatEntry>
+        </ContainerRefEntry>
+        <ArgumentRefEntry argumentRef="d"/></EntryList></CommandContainer>
+    </MetaCommand>
+  </MetaCommandSet></CommandMetaData></SpaceSystem>"#;
+
+#[test]
+fn with_fixed_a_copy_of_fixed_values_alone_is_written() {
+    // Each copy holds only what C fixes, so the copies have no fields.
+    for (count, reading, packed) in [
+        (2, "repeat-count:count-all", "070705"),
+        (2, "repeat-count:count-extra", "07070705"),
+    ] {
+        let text = ONLY_FIXED.replace("COUNT", &count.to_string());
+        let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+            "all:tcsxtce-0",
+            "included-assignment:fixed",
+            reading,
+        ])
+        .unwrap();
+        let m =
+            Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+        let x = m.meta_command(m.top(), "/Demo/X").unwrap();
+        let mut store = m.store();
+        store.set(m.entry(x, "d").unwrap(), Datum::Int(5)).unwrap();
+        let got = pack(&m, x, &store).map_err(|e| m.describe(&e));
+        assert_eq!(got, Ok(bytes(packed)), "{reading}");
+        let mut scratch = m.scratch();
+        assert_eq!(m.unpack(x, &bytes(packed), &mut scratch).unwrap(), x);
+    }
 }
 
 #[test]

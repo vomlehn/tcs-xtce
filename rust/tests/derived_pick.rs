@@ -190,7 +190,11 @@ fn the_defaults_refuse_both_points() {
         "{got}"
     );
     assert!(got.contains("forward-condition:reject rejects it"), "{got}");
-    assert!(got.contains("other resolution, decode-then-test"), "{got}");
+    assert!(
+        got.contains("give --resolve-open forward-condition:decode-then-test"),
+        "{got}"
+    );
+    assert!(!got.contains("given-value"), "{got}");
     // Narrow, which isn't abstract and which Narrower derives from.
     assert!(got.contains("container /Pick/Narrow: it isn't"), "{got}");
     assert!(got.contains("other resolutions, derived, base"), "{got}");

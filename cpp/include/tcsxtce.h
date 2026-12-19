@@ -501,6 +501,16 @@ enum {
 	 * alternative was chosen, and the value would be lost
 	 * (--resolve-open excluded-value:runtime-error). */
 	XTCE_PK_EXCLUDED = 21,
+	/* When decoding, a string holds no terminator within the bytes it
+	 * is given, where one must end it (--resolve-open
+	 * missing-terminator:runtime-error, or a fixed size its terminator
+	 * always follows under string-size-includes:counted-apart). */
+	XTCE_PK_UNTERMINATED = 22,
+	/* When decoding, an include condition compares an argument whose
+	 * entry comes after it in the command, which decoding hasn't read
+	 * yet: such a command can be built but not decoded (--resolve-open
+	 * forward-condition:given-value). */
+	XTCE_PK_UNDECODABLE = 23,
 };
 
 /* An error: what went wrong, and where. */
@@ -509,8 +519,9 @@ typedef struct xtce_pk_error {
 	int code;
 	/* The field or container involved, a string constant. */
 	const char* field;
-	/* The criterion of a Mismatch or why an Excluded's field is left
-	 * out, a string constant. */
+	/* The criterion of a Mismatch, why an Excluded's field is left
+	 * out, or the include condition an Undecodable can't test, a string
+	 * constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -537,8 +548,9 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param e       The error to fill in, or NULL to record nothing.
  * @param code    The XTCE_PK_* error code.
  * @param field   The field or container involved, a string constant.
- * @param detail  The criterion of a Mismatch or why an Excluded's
- *                field is left out, a string constant, or NULL.
+ * @param detail  The criterion of a Mismatch, why an Excluded's field
+ *                is left out, or the include condition an Undecodable
+ *                can't test, a string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		 const char* detail);
@@ -562,6 +574,10 @@ int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 
 /* --- reading ----------------------------------------------------------- */
 
+/* The most gaps a reader keeps waiting to be checked; one skipped over
+ * when as many wait is checked at once. */
+#define XTCE_PK_MAX_GAPS 8
+
 /* Reads big-endian bit fields from `len` bytes at `data`; `pos` is in bits,
  * and `end` is the furthest bit read.  `lsb` reads strings and binary data
  * least significant bit first (see xtce_pk_read_set_lsb).  The functions
@@ -584,6 +600,16 @@ typedef struct xtce_pk_reader {
 	/* Whether bits no entry occupies must be zero (see
 	 * xtce_pk_read_set_check_unused). */
 	bool check_unused;
+	/* Where the reads since the last move began. */
+	size_t mark;
+	/* Gaps that moves skipped over, waiting to be checked once the
+	 * packet is read (a later entry may fill them), as pairs of their
+	 * first bit and the bit after their last; the first ngaps pairs are
+	 * used. 16 is 2 * XTCE_PK_MAX_GAPS, written out so that
+	 * tcsxtce-h-check can compare it with the library's. */
+	size_t gaps[16];
+	/* How many pairs of gaps are used. */
+	size_t ngaps;
 } xtce_pk_reader;
 
 /** Gives a mask of the low `bits` bits.
@@ -2960,16 +2986,23 @@ typedef struct xtce_pk_string_spec {
 	 * be filled: encoding refuses a shorter string. */
 	bool must_fill;
 	/* Whether a terminator always follows the string, even one that
-	 * fills a fixed size. */
+	 * fills a fixed size or a size another value gives: decoding a field
+	 * without one fails with XTCE_PK_UNTERMINATED. */
 	bool always_terminated;
+	/* Whether another value gives the field's size, as
+	 * xtce_pk_string_spec_sized makes it: the bytes after its terminator
+	 * are then bits no entry occupies, which decoding checks are zero
+	 * when xtce_pk_read_set_check_unused asks (undefined 6). */
+	bool sized;
 } xtce_pk_string_spec;
 
 /** Makes the spec of a string whose size another field gives.
  *
  * @param spec   The string's spec.
  * @param bytes  The string's size in bytes.
- * @return       `spec`, with the field exactly `bytes` bytes; a string
- *               with no terminator gets an empty one, not NULL. */
+ * @return       `spec`, with the field exactly `bytes` bytes and sized
+ *               set; a string with no terminator gets an empty one, not
+ *               NULL. */
 xtce_pk_string_spec xtce_pk_string_spec_sized(const xtce_pk_string_spec* spec,
 					      size_t bytes);
 
@@ -3013,8 +3046,10 @@ size_t xtce_pk_find_unit(xtce_bytes_ref b, xtce_bytes_ref term, size_t unit);
  * @param n     Filled in with how many bytes of content there are.
  * @return      0; XTCE_PK_TOO_LONG if the content doesn't fit in `b` or
  *              its size tag exceeds the field; XTCE_PK_TRUNCATED if the
- *              packet ends first; or XTCE_PK_BAD_SIZE for a terminator of
- *              more than 16 bytes. */
+ *              packet ends first; XTCE_PK_BAD_SIZE for a terminator of
+ *              more than 16 bytes; or XTCE_PK_UNUSED if the bits left
+ *              within its size after its content aren't zero when
+ *              xtce_pk_read_set_check_unused asks. */
 int xtce_pk_read_wire(xtce_pk_reader* r, const xtce_pk_string_spec* spec,
 		      const char* f, xtce_bytes_mut b, size_t* n);
 #define xtce_pk_read_wire(r, spec, f, b, cap, n) \
@@ -3598,6 +3633,15 @@ void xtce_pk_text_double(xtce_pk_text* t, double x);
 void xtce_pk_text_str(xtce_pk_text* t, xtce_bytes_ref s);
 #define xtce_pk_text_str(t, s, n) xtce_pk_text_str((t), XTCE_REF(s, n))
 
+/** Appends an enumeration's label as describe writes it: as it is, or in
+ * double quotes, escaped as xtce_pk_text_str escapes, where the label
+ * could be taken for something else (a number, `none`, or text with
+ * other than ASCII letters, digits and `_`).
+ *
+ * @param t  The text.
+ * @param s  The label. */
+void xtce_pk_text_label(xtce_pk_text* t, const char* s);
+
 /** Appends bytes as "0x" followed by lower-case hex digits; called as (t,
  * b, n).
  *
@@ -3797,6 +3841,290 @@ size_t xtce_pk_describe_outputs(xtce_pk_outputs_ref o, xtce_bytes_mut buf);
 		XTCE_LIT_(xtce_pk_outputs_ref, (o), (size_t)(n)),          \
 		XTCE_MUTN_(buf, cap))
 
+/* --- reading canonical text back ----------------------------------------
+ *
+ * A generated type's T_parse reads the text its T_describe writes back
+ * into a value, through these functions, which hold the grammar
+ * (docs/tcs-xtce.rst, "Reading canonical text back"); generated code
+ * calls them in the order of the type's fields.  A scan keeps the first
+ * error it meets, and once it has one every function does nothing and
+ * gives 0, false or an empty value, so generated code need not test
+ * each step.  Nothing is allocated. */
+
+/* Why a text is not one a T_describe writes, in an xtce_pk_scan_error's
+ * code. */
+enum {
+	/* Not the exact text in `expected`, such as ", mode=". */
+	XTCE_PK_SCAN_TEXT = 1,
+	/* Not an integer as describe writes it (no "+", no leading zero),
+	 * or one outside `lo` to `hi`, the range the field holds. */
+	XTCE_PK_SCAN_INTEGER,
+	/* Not a float as describe writes it: the fewest digits that read
+	 * back as the same double, NaN, INF or -INF. */
+	XTCE_PK_SCAN_FLOAT,
+	/* Neither true nor false. */
+	XTCE_PK_SCAN_BOOL,
+	/* Not a string in double quotes as describe writes it. */
+	XTCE_PK_SCAN_STRING,
+	/* Not 0x and two lower-case hex digits a byte. */
+	XTCE_PK_SCAN_BYTES,
+	/* Neither a label of the enumeration `expected` nor a number. */
+	XTCE_PK_SCAN_LABEL,
+	/* A number the enumeration `expected` has a label for, which
+	 * describe writes as the label. */
+	XTCE_PK_SCAN_LISTED,
+	/* The label `expected` names several values, and is not followed by
+	 * "(", one of them and ")". */
+	XTCE_PK_SCAN_LABEL_VALUE,
+	/* Not the name of a packet of the kind `expected` and "{". */
+	XTCE_PK_SCAN_PACKET,
+	/* More `expected` (bytes, elements) than the field holds, `hi`. */
+	XTCE_PK_SCAN_TOO_LONG,
+	/* Other than the `hi` bytes the field always holds. */
+	XTCE_PK_SCAN_LENGTH,
+	/* Text after the value. */
+	XTCE_PK_SCAN_TRAILING
+};
+
+/* The number of elements of an array, such as an enumeration's
+ * _labels. */
+#define XTCE_PK_COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+/* How many bytes of the text an xtce_pk_scan_error keeps. */
+#define XTCE_PK_SCAN_FOUND 24
+
+/* Why a text is not one a T_describe writes: what was expected, where,
+ * and what was there instead. */
+typedef struct xtce_pk_scan_error {
+	/* An XTCE_PK_SCAN_* code; 0 for none. */
+	int code;
+	/* Where, in bytes from the start of the text. */
+	size_t at;
+	/* The field, member or element being read, a string constant, or
+	 * NULL. */
+	const char* field;
+	/* The text, enumeration, label, kind or count the code names, a
+	 * string constant, or NULL. */
+	const char* expected;
+	/* The least integer the field holds (XTCE_PK_SCAN_INTEGER). */
+	xtce_i128 lo;
+	/* The greatest integer the field holds (XTCE_PK_SCAN_INTEGER), the
+	 * most it holds (_TOO_LONG) or the bytes it always holds
+	 * (_LENGTH). */
+	xtce_u128 hi;
+	/* The text from `at`: its first `found_len` bytes, not
+	 * NUL-terminated. 24 is XTCE_PK_SCAN_FOUND, written out so that
+	 * tcsxtce-h-check can compare it with the library's. */
+	uint8_t found[24];
+	/* How many bytes of `found` are kept. */
+	size_t found_len;
+	/* Whether the text goes on after them. */
+	bool found_cut;
+} xtce_pk_scan_error;
+
+/* Reads a T_describe's text: where reading has got to, and the first
+ * error met.  Used by one thread at a time. */
+typedef struct xtce_pk_scan {
+	/* The text. */
+	const uint8_t* text;
+	/* Its length in bytes. */
+	size_t len;
+	/* Where reading has got to, in bytes from the start. */
+	size_t pos;
+	/* The XTCE_PK_SCAN_* code of the first error; 0 until one. */
+	int code;
+	/* Where the error is described, or NULL. */
+	xtce_pk_scan_error* err;
+} xtce_pk_scan;
+
+/* Names C strings the library reads: `len` of them at `ptr`, which is
+ * never NULL. */
+typedef struct xtce_pk_names_ref {
+	/* The first. */
+	const char* const* ptr;
+	/* How many there are. */
+	size_t len;
+} xtce_pk_names_ref;
+
+/** Makes a scan at the start of a text, with no error; called as (text,
+ * len, err).
+ *
+ * @param text  The text, which must outlive the scan.
+ * @param err   Where the first error is described, or NULL; its code is
+ *              set to 0.
+ * @return      The scan. */
+xtce_pk_scan xtce_pk_scan_init(xtce_bytes_ref text, xtce_pk_scan_error* err);
+#define xtce_pk_scan_init(text, len, err) \
+	xtce_pk_scan_init(XTCE_REF0((text), (len)), (err))
+
+/** Ends a scan: refuses text after the value.
+ *
+ * @param s  The scan.
+ * @return   0 if the whole text was read without an error, else the
+ *           XTCE_PK_SCAN_* code of the first error. */
+int xtce_pk_scan_end(xtce_pk_scan* s);
+
+/** Reads an exact text, such as a packet's name and "{".
+ *
+ * @param s      The scan.
+ * @param lit    The text, a string constant.
+ * @param field  The field it begins or ends, or NULL.
+ * @return       Whether it was there and was read. */
+bool xtce_pk_scan_lit(xtce_pk_scan* s, const char* lit, const char* field);
+
+/** Reads "none", an absent optional value's text, if it is there.
+ *
+ * @param s  The scan.
+ * @return   Whether it was read; false, reading nothing, if something
+ *           else is there or after an error. */
+bool xtce_pk_scan_none(xtce_pk_scan* s);
+
+/** Reads an integer from `lo` to `hi`, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param lo     The least value the field holds.
+ * @param hi     The greatest.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+int64_t xtce_pk_scan_int(xtce_pk_scan* s, int64_t lo, int64_t hi,
+			 const char* field);
+
+/** Reads an integer from 0 to `hi`, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param hi     The greatest value the field holds.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+uint64_t xtce_pk_scan_uint(xtce_pk_scan* s, uint64_t hi, const char* field);
+
+/** Reads a signed integer of 128 bits, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+xtce_i128 xtce_pk_scan_i128(xtce_pk_scan* s, const char* field);
+
+/** Reads an unsigned integer of 128 bits, as describe writes it.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+xtce_u128 xtce_pk_scan_u128(xtce_pk_scan* s, const char* field);
+
+/** Reads a float as describe writes it.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; 0 after an error. */
+double xtce_pk_scan_double(xtce_pk_scan* s, const char* field);
+
+/** Reads true or false.
+ *
+ * @param s      The scan.
+ * @param field  The field.
+ * @return       The value; false after an error. */
+bool xtce_pk_scan_bool(xtce_pk_scan* s, const char* field);
+
+/** Reads a string in double quotes, as describe writes it, into a buffer,
+ * NUL-terminated; called as (s, buf, cap, field).
+ *
+ * @param s      The scan.
+ * @param out    The buffer: one byte more than the most the field holds.
+ * @param field  The field.
+ * @return       The string's length, without the NUL; 0 after an
+ *               error. */
+size_t xtce_pk_scan_str(xtce_pk_scan* s, xtce_bytes_mut out,
+			const char* field);
+#define xtce_pk_scan_str(s, buf, cap, field) \
+	xtce_pk_scan_str((s), XTCE_MUT((buf), (cap)), (field))
+
+/** Reads bytes, "0x" and two lower-case hex digits a byte, into a
+ * buffer; called as (s, buf, cap, exact, field).
+ *
+ * @param s      The scan.
+ * @param out    The buffer: the most bytes the field holds.
+ * @param exact  Whether the field always holds `cap` bytes, no fewer.
+ * @param field  The field.
+ * @return       How many bytes were read; 0 after an error. */
+size_t xtce_pk_scan_bytes(xtce_pk_scan* s, xtce_bytes_mut out, bool exact,
+			  const char* field);
+#define xtce_pk_scan_bytes(s, buf, cap, exact, field) \
+	xtce_pk_scan_bytes((s), XTCE_MUT((buf), (cap)), (exact), (field))
+
+/** Steps through an array's elements, after its "[": call it before each
+ * one, with how many have been read.  It reads the ", " before every
+ * element but the first, and the "]" at the end.
+ *
+ * @param s      The scan.
+ * @param n      How many elements have been read.
+ * @param max    The most the field holds.
+ * @param field  The field.
+ * @return       Whether an element follows; false at the "]", which it
+ *               has read, or after an error. */
+bool xtce_pk_scan_next(xtce_pk_scan* s, size_t n, size_t max,
+		       const char* field);
+
+/** Reads a label of an enumeration, with its value in parentheses where
+ * it names several, if one is there; if a number is there instead,
+ * checks that the enumeration has no label for it and leaves it to be
+ * read as the field's integer; called as (s, labels, n, type, field,
+ * out).
+ *
+ * @param s       The scan.
+ * @param labels  The enumeration's labels, in the order it lists them.
+ * @param type    The enumeration's name, a string constant.
+ * @param field   The field.
+ * @param out     Set to the label's value when one is read.
+ * @return        Whether a label was read; false if a number follows,
+ *                or after an error. */
+bool xtce_pk_scan_label(xtce_pk_scan* s, xtce_pk_labels_ref labels,
+			const char* type, const char* field, int64_t* out);
+#define xtce_pk_scan_label(s, labels, n, type, field, out)                 \
+	xtce_pk_scan_label((s),                                            \
+			   XTCE_LIT_(xtce_pk_labels_ref, (labels),         \
+				     (size_t)(n)),                         \
+			   (type), (field), (out))
+
+/** Finds which packet of a kind the text describes, from the name before
+ * its "{", without reading it; called as (s, kind, names, n).
+ *
+ * @param s      The scan.
+ * @param kind   The kind's name, a string constant.
+ * @param names  The names of its packets, string constants.
+ * @return       The index of the name; `n` after an error. */
+size_t xtce_pk_scan_packet(xtce_pk_scan* s, const char* kind,
+			   xtce_pk_names_ref names);
+#define xtce_pk_scan_packet(s, kind, names, n)                             \
+	xtce_pk_scan_packet((s), (kind),                                   \
+			    XTCE_LIT_(xtce_pk_names_ref, (names),          \
+				      (size_t)(n)))
+
+/** Says whether a label of an enumeration names several values, so that
+ * describe writes the value in parentheses after it; called as (labels,
+ * n, label).
+ *
+ * @param labels  The enumeration's labels.
+ * @param label   The label.
+ * @return        Whether its entries hold more than one value. */
+bool xtce_pk_labels_several(xtce_pk_labels_ref labels, const char* label);
+#define xtce_pk_labels_several(labels, n, label)                           \
+	xtce_pk_labels_several(                                            \
+		XTCE_LIT_(xtce_pk_labels_ref, (labels), (size_t)(n)),      \
+		(label))
+
+/** Writes a scan error's message into a buffer, as snprintf does: where,
+ * in which field, what was expected and what was found; called as (e,
+ * buf, cap), where `buf` may be NULL when `cap` is 0.
+ *
+ * @param e    The error.
+ * @param buf  Where to write the message, NUL-terminated.
+ * @return     The message's length, as snprintf returns it: more than
+ *             the buffer's size less one if it was cut short. */
+int xtce_pk_scan_error_message(const xtce_pk_scan_error* e,
+			       xtce_bytes_mut buf);
+#define xtce_pk_scan_error_message(e, buf, cap) \
+	xtce_pk_scan_error_message((e), XTCE_MUT0((buf), (cap)))
+
 /* --- streams ----------------------------------------------------------- */
 
 /* How a PCM stream's levels become data bits: the level is the bit
@@ -3923,6 +4251,10 @@ typedef struct xtce_pk_frame_sync {
 	uint64_t searched;
 	/* 1 if AutoInvert has inverted the stream, else 0. */
 	uint8_t flip;
+	/* How many times it has entered each state, indexed by
+	 * XTCE_PK_SEARCH to XTCE_PK_CHECK; starting in Search isn't
+	 * counted. */
+	uint64_t entered[4];
 	/* An InvertAlgorithm: what a bit is once AutoInvert has inverted
 	 * the stream, in place of its complement (NULL for that). */
 	uint8_t (*invert)(uint8_t bit);
@@ -3951,6 +4283,32 @@ enum {
 	/* Checking the frames after a pattern missed in Lock. */
 	XTCE_PK_CHECK
 };
+
+/* Where a FixedFrameStream's synchronizer stands between the bytes pushed
+ * to it, as xtce_pk_frame_sync_status gives it. */
+typedef struct xtce_pk_sync_status {
+	/* XTCE_PK_SEARCH, XTCE_PK_VERIFY, XTCE_PK_LOCK or XTCE_PK_CHECK. */
+	int state;
+	/* In Verify or Check, the good patterns in a row found so far, the
+	 * one that started Verify counting; 0 in Search and Lock. */
+	unsigned good;
+	/* Whether AutoInvert has inverted the stream. */
+	bool inverted;
+	/* How many times it has entered each state, indexed by
+	 * XTCE_PK_SEARCH to XTCE_PK_CHECK; starting in Search isn't
+	 * counted, so a caller that looks now and then can tell which
+	 * changes it didn't see. */
+	uint64_t entered[4];
+} xtce_pk_sync_status;
+
+/** Gives where a FixedFrameStream's synchronizer stands: its state, how
+ * far Verify or Check has got, whether AutoInvert has inverted the
+ * stream, and how many times it has entered each state.  It allocates
+ * nothing.
+ *
+ * @param s  The synchronizer.
+ * @return   Its status. */
+xtce_pk_sync_status xtce_pk_frame_sync_status(const xtce_pk_frame_sync* s);
 
 /** Starts finding the frames of a FixedFrameStream, in Search; called as
  * (s, spec, bits, cap, frame).
@@ -12470,8 +12828,9 @@ typedef struct xtce_dyn_result {
 	 * (COPIES), the criterion, as the mission numbers names
 	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), the
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
-	 * is left out, as the mission numbers names (PACKET with
-	 * XTCE_PK_EXCLUDED; SIZE_MAX for none, and for the other PACKET
+	 * is left out, or the include condition that can't be tested, as
+	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
+	 * XTCE_PK_UNDECODABLE; SIZE_MAX for none, and for the other PACKET
 	 * errors). */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
@@ -12680,6 +13039,11 @@ typedef struct xtce_dyn_result {
  * input's name, as the mission numbers names, and `packet`, an
  * XTCE_PK_ code, why. */
 #define XTCE_DYN_ERROR_RAW_INPUT 54
+/* What was asked about has no duration of the kind asked for: a
+ * verifier's window given by algorithms, or with no timeToStartChecking,
+ * a transmission constraint with no timeOut, or an XTCE_DYN_CHECK_ code
+ * that isn't known. */
+#define XTCE_DYN_ERROR_NO_DURATION 55
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -13808,13 +14172,16 @@ typedef int32_t xtce_dyn_window;
  * and stops, their names and their inputs. */
 #define XTCE_DYN_WINDOW_ALGORITHMS 1
 
-/* Which of a CheckWindowAlgorithms' algorithms: an XTCE_DYN_CHECK_
- * constant, in the schema's order of its elements. */
+/* Which end of a verifier's window: an XTCE_DYN_CHECK_ constant, in the
+ * schema's order of CheckWindowAlgorithms' elements, which CheckWindow's
+ * attributes follow too. */
 typedef int32_t xtce_dyn_check;
 
-/* StartCheck, which gives when checking starts. */
+/* StartCheck, which gives when checking starts, or a CheckWindow's
+ * timeToStartChecking. */
 #define XTCE_DYN_CHECK_START 0
-/* StopTime, which gives when it stops. */
+/* StopTime, which gives when it stops, or a CheckWindow's
+ * timeToStopChecking. */
 #define XTCE_DYN_CHECK_STOP 1
 
 /* What an input of a custom algorithm is, as its InputSet gives it: an
@@ -14215,6 +14582,41 @@ typedef struct xtce_dyn_suspension_info {
 	 * XTCE_DYN_VERIFICATION_RELEASE when not given. */
 	xtce_dyn_verification trigger_on;
 } xtce_dyn_suspension_info;
+
+/* A length of time an XTCE document gives as an xs:duration: a
+ * CheckWindow's times, a transmission constraint's timeOut or an alarm
+ * suspension's suspenseTime, read into its parts exactly.  Its text, as
+ * written, is the owner's text: XTCE_DYN_TEXT_START, _STOP, _TIME_OUT or
+ * _TIME. */
+typedef struct xtce_dyn_duration {
+	/* Whether it is negative: written with a leading -. */
+	bool negative;
+	/* Its years, 0 when not given. */
+	uint64_t years;
+	/* Its months, 0 when not given. */
+	uint64_t months;
+	/* Its days, 0 when not given. */
+	uint64_t days;
+	/* Its hours, 0 when not given. */
+	uint64_t hours;
+	/* Its minutes, 0 when not given. */
+	uint64_t minutes;
+	/* Its whole seconds, 0 when not given. */
+	uint64_t seconds;
+	/* The fraction of its seconds, in nanoseconds, below
+	 * 1,000,000,000. */
+	uint32_t nanoseconds;
+	/* Whether its length is fixed: it has no years, months or days,
+	 * whose length XTCE leaves to the system (incomplete 4). */
+	bool fixed;
+	/* Its length's whole seconds, where fixed; 0 otherwise.  Negative
+	 * for a negative duration. */
+	int64_t fixed_seconds;
+	/* Its length's nanoseconds past those, where fixed, with the sign
+	 * of fixed_seconds, as protobuf's Duration has them; 0
+	 * otherwise. */
+	int32_t fixed_nanoseconds;
+} xtce_dyn_duration;
 
 /** Gives how many verifiers a meta-command has: its bases' combined with
  * its own as --resolve-open verifier-inheritance reads them.
@@ -14930,6 +15332,52 @@ xtce_dyn_result xtce_dyn_alarm_suspension_text(const xtce_dyn_mission* m,
 	xtce_dyn_alarm_suspension_text((m), (h), (i), (which),        \
 				       XTCE_MUTN_(buf, cap), (len))
 
+/** Gives the numbers of one end of the CheckWindow of one of a
+ * meta-command's verifiers: when checking starts or stops.
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The verifier's place.
+ * @param check  Which end: XTCE_DYN_CHECK_START or _STOP.
+ * @param out    Where its numbers go, or NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_VERIFIER, or
+ *               XTCE_DYN_ERROR_NO_DURATION for a window given by
+ *               algorithms, a start not given, or a `check` that isn't
+ *               known. */
+xtce_dyn_result xtce_dyn_verifier_duration(const xtce_dyn_mission* m,
+					   xtce_dyn_node h, size_t i,
+					   xtce_dyn_check check,
+					   xtce_dyn_duration* out);
+
+/** Gives the numbers of the timeOut of one of a meta-command's
+ * transmission constraints.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The constraint's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_CONSTRAINT, or
+ *             XTCE_DYN_ERROR_NO_DURATION for a constraint with no
+ *             timeOut. */
+xtce_dyn_result xtce_dyn_constraint_time_out(const xtce_dyn_mission* m,
+					     xtce_dyn_node h, size_t i,
+					     xtce_dyn_duration* out);
+
+/** Gives the numbers of the suspenseTime of one of a meta-command's alarm
+ * suspensions.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The suspension's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN or XTCE_DYN_ERROR_NO_SUSPENSION. */
+xtce_dyn_result xtce_dyn_alarm_suspension_time(const xtce_dyn_mission* m,
+					       xtce_dyn_node h, size_t i,
+					       xtce_dyn_duration* out);
+
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
  * sent, each with the meta-command it sends and the argument values it
@@ -15574,8 +16022,9 @@ xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
 				   xtce_dyn_store* s, xtce_dyn_slot h,
 				   xtce_dyn_datum* out, bool* has);
 
-/** Gives a slot's raw value: what its encoding holds, before calibration;
- * its engineering value if it has no other.
+/** Gives a slot's raw value: what its encoding holds, before calibration,
+ * or for a time held in an integer or float encoding the count it holds,
+ * an integer or a float; its engineering value if it has no other.
  *
  * @param m    The mission.
  * @param s    The store.
@@ -15727,7 +16176,8 @@ typedef struct xtce_dyn_output {
 /** Called with each output of an algorithm.
  *
  * @param ctx   The context.
- * @param name  The output's name, without a NUL.
+ * @param name  Its output parameter's XTCE name, as the document gives
+ *              it (not generated code's identifier), without a NUL.
  * @param len   Its bytes.
  * @param o     Its value, which lasts only for the call. */
 typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
@@ -15736,7 +16186,8 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
 /** Called with each field's validity.
  *
  * @param ctx    The context.
- * @param name   The field's name, without a NUL.
+ * @param name   The field's XTCE name, as the document gives it (not
+ *               generated code's identifier), without a NUL.
  * @param len    Its bytes.
  * @param valid  1 if its ValidityCondition holds, 0 if it doesn't, or -1
  *               when the field or a value the condition reads is absent. */
@@ -15881,6 +16332,21 @@ void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
 			    xtce_dyn_frame_fn f, void* ctx);
 #define xtce_dyn_deframer_push(d, data, len, f, ctx) \
 	xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx))
+
+/** Gives where the synchronizer of a stream, or of one its input comes
+ * from, stands: its state, how far Verify or Check has got, whether
+ * AutoInvert has inverted the stream, and how many times it has entered
+ * each state.  It allocates nothing.
+ *
+ * @param d      The stream.
+ * @param depth  Which stream: 0 for this one, 1 for the one its input
+ *               comes from, 2 for that one's, and so on.
+ * @param out    Where the status goes; left alone when there is none.
+ * @return       Whether there is a status: false where there is no stream
+ *               that deep, or it has no sync states (a VariableFrameStream
+ *               or a CustomStream). */
+bool xtce_dyn_deframer_status(const xtce_dyn_deframer* d, size_t depth,
+			      xtce_pk_sync_status* out);
 
 /** Gives the container each frame of a stream is; called as (m, path, out, is,
  * why, why_cap, why_len).
@@ -17092,6 +17558,12 @@ public:
 		std::vector<AlgorithmInput> start_inputs;
 		/* What its StopTime is given, in order. */
 		std::vector<AlgorithmInput> stop_inputs;
+		/* A CheckWindow's timeToStartChecking, read into its parts;
+		 * nothing if not given or for a window of algorithms. */
+		std::optional<xtce_dyn_duration> start_duration;
+		/* A CheckWindow's timeToStopChecking, read into its parts;
+		 * nothing for a window of algorithms. */
+		std::optional<xtce_dyn_duration> stop_duration;
 	};
 
 	/* One significance of a meta-command, as data. */
@@ -17124,6 +17596,8 @@ public:
 		std::optional<std::string> time_out;
 		/* Whether it may be suspended. */
 		bool suspendable;
+		/* Its timeOut, read into its parts, if given. */
+		std::optional<xtce_dyn_duration> time_out_duration;
 	};
 
 	/* A meta-command's Interlock, as data: it holds back the next
@@ -17188,6 +17662,8 @@ public:
 		/* Its verifierToTriggerOn: an XTCE_DYN_VERIFICATION_
 		 * code. */
 		xtce_dyn_verification trigger_on;
+		/* Its suspenseTime, read into its parts. */
+		xtce_dyn_duration time_duration;
 	};
 
 	/* One step of a BlockMetaCommand, as data. */
@@ -17901,9 +18377,27 @@ private:
 			v.intercept,
 			{},
 			{},
+			std::nullopt,
+			std::nullopt,
 		};
 		if (v.window == XTCE_DYN_WINDOW_ALGORITHMS || v.has_start)
 			out.start = std::move(start);
+		if (v.window == XTCE_DYN_WINDOW_TIMES) {
+			for (xtce_dyn_check check :
+			     { XTCE_DYN_CHECK_START, XTCE_DYN_CHECK_STOP }) {
+				if (check == XTCE_DYN_CHECK_START &&
+				    !v.has_start)
+					continue;
+				xtce_dyn_duration d{};
+				r = xtce_dyn_verifier_duration(get(), h, i,
+							       check, &d);
+				if (r.status != XTCE_DYN_STATUS_OK)
+					return std::unexpected(Error(r));
+				(check == XTCE_DYN_CHECK_STOP
+					 ? out.stop_duration
+					 : out.start_duration) = d;
+			}
+		}
 		for (xtce_dyn_check check :
 		     { XTCE_DYN_CHECK_START, XTCE_DYN_CHECK_STOP }) {
 			bool stop = check == XTCE_DYN_CHECK_STOP;
@@ -18091,8 +18585,15 @@ private:
 			});
 		if (!a) return std::unexpected(a.error());
 		Constraint out{std::move(by), std::move(*c), std::move(*a),
-			       std::nullopt, v.suspendable};
-		if (v.has_time_out) out.time_out = std::move(time_out);
+			       std::nullopt, v.suspendable, std::nullopt};
+		if (v.has_time_out) {
+			out.time_out = std::move(time_out);
+			xtce_dyn_duration d{};
+			r = xtce_dyn_constraint_time_out(get(), h, i, &d);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+			out.time_out_duration = d;
+		}
 		return out;
 	}
 
@@ -18209,12 +18710,17 @@ private:
 			});
 		if (!t) return std::unexpected(t.error());
 		auto& [by, parameter, path, time] = *t;
+		xtce_dyn_duration d{};
+		r = xtce_dyn_alarm_suspension_time(get(), h, i, &d);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
 		return AlarmSuspension{std::move(by),
 				       {std::move(parameter), std::move(path),
 					v.parameter.instance,
 					v.parameter.calibrated},
 				       std::move(time),
-				       v.trigger_on};
+				       v.trigger_on,
+				       d};
 	}
 };
 
@@ -18410,6 +18916,20 @@ public:
 			const_cast<void*>(static_cast<const void*>(&f)));
 	}
 
+	/** Gives where the synchronizer of the stream, or of one its input
+	 * comes from, stands, without allocating.
+	 *
+	 * @param depth  Which stream: 0 for this one, 1 for the one its
+	 *               input comes from, 2 for that one's, and so on.
+	 * @return       The status, or none where there is no stream that
+	 *               deep or it has no sync states. */
+	std::optional<xtce_pk_sync_status> status(std::size_t depth = 0) const {
+		xtce_pk_sync_status s{};
+		if (!xtce_dyn_deframer_status(get(), depth, &s))
+			return std::nullopt;
+		return s;
+	}
+
 private:
 	/** Holds a stream.
 	 *
@@ -18570,7 +19090,7 @@ Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each field's name and validity, nothing
+ * @param f        Called with each field's XTCE name and validity, nothing
  *                 when the field or a value the condition reads is
  *                 absent.
  * @return         Nothing, or why they couldn't be given. */
@@ -18593,8 +19113,8 @@ Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each output's name and value, which lasts
- *                 only for the call.
+ * @param f        Called with each output parameter's XTCE name and
+ *                 value, which lasts only for the call.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> derived(const Mission& m, const Scratch& scratch, F&& f) {

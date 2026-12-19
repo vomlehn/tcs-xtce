@@ -1422,3 +1422,31 @@ pub fn round_trip(
         .map(|b| b.to_vec())
         .map_err(|e| e.to_string())
 }
+
+/// Maps the XTCE names the run-time codec reports algorithm outputs and
+/// fields' validity by to the identifiers generated code gives them, for
+/// tests that compare the two.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// Each output parameter's and field's XTCE name, and its identifier.
+pub fn generated_idents(
+    m: &dynxtce::Mission,
+) -> std::collections::HashMap<String, String> {
+    let model = m.model();
+    let mut idents = std::collections::HashMap::new();
+    for n in &model.nodes {
+        let n = n.get(&model.recs);
+        for a in &n.algorithms {
+            idents.insert(a.output_name().to_string(), a.name.clone());
+        }
+        for (ident, l, _) in &n.validity {
+            idents.insert(l.get(&model.recs).name.clone(), ident.clone());
+        }
+    }
+    idents
+}

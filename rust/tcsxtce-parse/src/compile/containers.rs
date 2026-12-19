@@ -617,6 +617,7 @@ impl<'a> Compiler<'a> {
             &where_,
         )?;
         let be = sc.binary_encoding.as_ref();
+        self.check_locations(be, &where_)?;
         let cs: Vec<(SegRef<'a>, bool)> = sc
             .entry_list
             .items
@@ -822,6 +823,7 @@ impl<'a> Compiler<'a> {
                         group: 0,
                         choice: Choice::Exclusive,
                         alt: Alt::Entry,
+                        forward: false,
                     }));
                 }
             }
@@ -1158,6 +1160,7 @@ impl<'a> Compiler<'a> {
                     base: qname(base),
                     container: qname(&k),
                 },
+                forward: false,
             }));
         }
         Ok(out)
@@ -2049,6 +2052,7 @@ impl<'a> Compiler<'a> {
                             selector: pkey.clone(),
                             parameter: qname(key),
                         },
+                        forward: false,
                     }));
                     continue;
                 }
@@ -2068,6 +2072,7 @@ impl<'a> Compiler<'a> {
                     selector: pkey.clone(),
                     parameter: qname(key),
                 },
+                forward: false,
             }));
             chosen.push(lc);
         }
@@ -2797,7 +2802,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// Repeats and binds the value a repeated container is, and adds it to
-    /// the values.
+    /// the values. Its copies start with their values' initial values,
+    /// as `--resolve-open repeat-initial` reads them (undefined 64).
     ///
     /// # Arguments
     ///
@@ -2824,6 +2830,8 @@ impl<'a> Compiler<'a> {
         values: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Item> {
+        let start = self.copy_initial(local.get(&self.recs).vt(), &mut vec![]);
+        local.get_mut(&mut self.recs).initial = start;
         let local = self.repeat(local, rp, path, where_)?;
         let local = self.bind(local, values, where_, arg_key)?;
         values.push(local);

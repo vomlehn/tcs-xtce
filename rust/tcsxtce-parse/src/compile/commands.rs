@@ -292,27 +292,6 @@ fn cc_criteria(
         .and_then(|b| b.restriction_criteria.as_ref())
 }
 
-/// Refuses a CommandContainer's own ancillary data, as
-/// [`super::refuse_own_ancillary`] does an element's.
-///
-/// # Arguments
-///
-/// * `cc`     - The CommandContainer.
-/// * `where_` - What includes it, for error messages.
-///
-/// # Errors
-///
-/// As [`super::refuse_own_ancillary`].
-fn refuse_cc_ancillary(
-    cc: &x::CommandContainerType,
-    where_: &str,
-) -> Result<()> {
-    super::refuse_own_ancillary(
-        &|w| cc.write_xml(w, "CommandContainer"),
-        &format!("{where_}: command container {}", cc.name),
-    )
-}
-
 /// Views the entries of a CommandContainer.
 ///
 /// # Arguments
@@ -457,6 +436,39 @@ pub fn arg_key_of(
     }
 }
 
+/// Lists the arguments whose entries come after an entry in an entry
+/// list, for [`Compiler::later_args`]: each by its key, with the Local
+/// [`Compiler::args_ahead`] made for its first such entry, if it made one.
+///
+/// # Arguments
+///
+/// * `entries` - The entries of the entry list.
+/// * `at`      - The entry's place in `entries`.
+/// * `ahead`   - The Locals made ahead, by their entries' places.
+/// * `key`     - Gives the key of an argument from its name.
+///
+/// # Returns
+///
+/// The arguments; one whose name doesn't resolve is left out, for its
+/// entry to report.
+fn later_args(
+    entries: &[Entry<'_>],
+    at: usize,
+    ahead: &HashMap<usize, Shared<Local>>,
+    key: &dyn Fn(&str) -> Result<String>,
+) -> HashMap<String, Option<Shared<Local>>> {
+    let mut out = HashMap::new();
+    for (j, en) in entries.iter().enumerate().skip(at + 1) {
+        let Kind::Arg { name, .. } = en.kind else {
+            continue;
+        };
+        if let Ok(k) = key(name) {
+            out.entry(k).or_insert_with(|| ahead.get(&j).copied());
+        }
+    }
+    out
+}
+
 /// Gives the key of a meta-command's node in `nodes`, apart from those
 /// of containers, which may have the same names.
 ///
@@ -579,6 +591,33 @@ fn assignment_require(
 }
 
 impl<'a> Compiler<'a> {
+    /// Refuses what tcs-xtce doesn't support in a CommandContainer: its
+    /// own ancillary data, as [`super::refuse_own_ancillary`] does an
+    /// element's; and handles its checks that name no field for their
+    /// value, as [`Compiler::check_locations`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `cc`     - The CommandContainer.
+    /// * `where_` - What includes it, for messages.
+    ///
+    /// # Errors
+    ///
+    /// As [`super::refuse_own_ancillary`] and
+    /// [`Compiler::check_locations`].
+    fn cc_unsupported(
+        &mut self,
+        cc: &x::CommandContainerType,
+        where_: &str,
+    ) -> Result<()> {
+        let what = format!("{where_}: command container {}", cc.name);
+        super::refuse_own_ancillary(
+            &|w| cc.write_xml(w, "CommandContainer"),
+            &what,
+        )?;
+        self.check_locations(cc.binary_encoding.as_ref(), &what)
+    }
+
     /// Resolves a reference to a meta-command.
     ///
     /// # Arguments
@@ -1044,6 +1083,24 @@ impl<'a> Compiler<'a> {
                 node.get_mut(&mut self.recs).base = None;
             }
         }
+        // A check in the container its CommandContainer extends, its
+        // BaseMetaCommand's or a base of that, may or may not cover its own
+        // entries (undefined 81).
+        let extended = match (&mc.command_container, &base) {
+            (Some(_), Some(b)) => b.chain(&self.recs),
+            _ => Vec::new(),
+        };
+        for n in extended {
+            let edc = self.node_edc.get(&n.index()).cloned().flatten();
+            if !edc_items(edc.and_then(|e| e.0)).is_empty() {
+                let key = n.get(&self.recs).key.clone();
+                return base_check_transform(
+                    &where_,
+                    &format!("the CommandContainer of {key}"),
+                    "ErrorDetectCorrect",
+                );
+            }
+        }
         self.included_checks = Vec::new();
         self.tc_conditional = false;
         if let Some(cc) = &mc.command_container {
@@ -1121,10 +1178,7 @@ impl<'a> Compiler<'a> {
             // With command-container-base:extend, a CommandContainer without a
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
-            super::refuse_own_ancillary(
-                &|w| cc.write_xml(w, "CommandContainer"),
-                &format!("command container {}", cc.name),
-            )?;
+            self.cc_unsupported(cc, &where_)?;
             let entries = tc_entries(cc);
             let from = values.len();
             if has_transform(be) {
@@ -1381,6 +1435,54 @@ impl<'a> Compiler<'a> {
         n.own_criteria = own;
     }
 
+    /// Makes ahead, under `--resolve-open forward-condition:given-value`,
+    /// the Local of each argument entry that an IncludeCondition before it
+    /// may compare (contradictory 79): the first entry of each argument
+    /// that holds it whole and once, neither repeated nor part of an
+    /// array, and comes after an entry with an IncludeCondition. Its
+    /// entry then encodes that Local, so that the condition compares the
+    /// value the program gives it. None under the other readings.
+    ///
+    /// # Arguments
+    ///
+    /// * `entries` - The entries of the entry list.
+    /// * `scope`   - The arguments visible, as `arg_scope` gives them.
+    /// * `where_`  - What the command is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The Locals, by the places of their entries in `entries`.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if an entry names no argument the command has.
+    fn args_ahead(
+        &mut self,
+        entries: &[Entry<'a>],
+        scope: &ArgScope<'a>,
+        where_: &str,
+    ) -> Result<HashMap<usize, Shared<Local>>> {
+        let mut out = HashMap::new();
+        if !self.resolve.is("forward-condition", "given-value") {
+            return Ok(out);
+        }
+        let Some(first) = entries.iter().position(|en| en.cond.is_some())
+        else {
+            return Ok(out);
+        };
+        let mut seen = HashSet::new();
+        for (i, en) in entries.iter().enumerate().skip(first + 1) {
+            let Kind::Arg { name, rp, dl, .. } = en.kind else {
+                continue;
+            };
+            if !seen.insert(name) || rp.is_some() || dl.is_some() {
+                continue;
+            }
+            out.insert(i, self.arg_local(scope, name, where_)?);
+        }
+        Ok(out)
+    }
+
     /// Compiles a CommandContainer's entries, or those of a container it
     /// includes, into items.
     ///
@@ -1461,12 +1563,25 @@ impl<'a> Compiler<'a> {
         // How many times each meta-command's container is included so far.
         let mut included: HashMap<String, i64> = HashMap::new();
         let pending = self.tail_fills.len();
-        for en in entries {
+        let mut ahead = self.args_ahead(entries, scope, where_)?;
+        for (i, en) in entries.iter().enumerate() {
             let entry_fills = self.tail_fills.len();
             let cond = match en.cond {
-                Some(c) => Some(self.match_(c, path, values, where_, arg_key)?),
+                Some(c) => {
+                    // An argument whose entry comes later (contradictory
+                    // 79), which given-value reads.
+                    self.later_args = later_args(entries, i, &ahead, &ak);
+                    let got = self.match_(c, path, values, where_, arg_key);
+                    self.later_args.clear();
+                    Some(got?)
+                }
                 None => None,
             };
+            let forward = cond.as_ref().is_some_and(|c| {
+                c.iter()
+                    .flat_map(|t| t.locals(&self.recs))
+                    .any(|l| ahead.values().any(|a| a.same(&l)))
+            });
             let loc =
                 self.location(en.loc, start, path, values, where_, arg_key)?;
             let mut out = loc;
@@ -1603,7 +1718,10 @@ impl<'a> Compiler<'a> {
                             ),
                         );
                     }
-                    let local = if matches!(en.kind, Kind::Arg { .. }) {
+                    let local = if let Some(l) = ahead.remove(&i) {
+                        // Made ahead, for a condition before it.
+                        l
+                    } else if matches!(en.kind, Kind::Arg { .. }) {
                         self.arg_local(scope, name, where_)?
                     } else {
                         self.param_local(name, path)?
@@ -1680,6 +1798,7 @@ impl<'a> Compiler<'a> {
                         group: 0,
                         choice: Choice::Exclusive,
                         alt: Alt::Entry,
+                        forward,
                     }));
                 }
             }
@@ -1745,6 +1864,10 @@ impl<'a> Compiler<'a> {
         }
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
+            self.check_locations(
+                kbe,
+                &format!("{where_}: container {}", qname(key)),
+            )?;
             let is_base = base || i + 1 < chain.len();
             if is_base && !edc_items(kbe).is_empty() {
                 return base_check_transform(
@@ -2284,7 +2407,7 @@ impl<'a> Compiler<'a> {
             &ak,
             key,
         )?);
-        refuse_cc_ancillary(cc, where_)?;
+        self.cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
         let mid = values.len();
         inner.extend(self.tc_items(
@@ -2452,7 +2575,7 @@ impl<'a> Compiler<'a> {
             &ak,
             owner,
         )?);
-        refuse_cc_ancillary(cc, where_)?;
+        self.cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
         inner.extend(
             self.tc_items(

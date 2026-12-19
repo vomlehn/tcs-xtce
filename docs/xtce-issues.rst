@@ -315,7 +315,7 @@ number leads to the issue itself.
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-36>`__
    * - `37 <undefined 37_>`__
-     - What an argument with no value is sent as
+     - What an initialValue gives
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-37>`__
    * - `38 <undefined 38_>`__
@@ -570,6 +570,26 @@ number leads to the issue itself.
      - The first name of an absolute path
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-101>`__
+   * - `102 <undefined 102_>`__
+     - A terminated string with no terminator within its size
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-102>`__
+   * - `103 <undefined 103_>`__
+     - Two inputs of one ``InputSet`` with one name
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-103>`__
+   * - `104 <undefined 104_>`__
+     - An error check that names no field for its value
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-104>`__
+   * - `118 <undefined 118_>`__
+     - Spline points out of raw order, or two at one raw value
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-118>`__
+   * - `119 <undefined 119_>`__
+     - What a false ``ValidityCondition`` does
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-119>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -721,6 +741,11 @@ number leads to the issue itself.
      - What a float type's ``sizeInBits`` means
      - Types and encodings
      - `reading <tcs-xtce.html#reading-ambiguous-25>`__
+   * - `26 <ambiguous 26_>`__
+     - Whether the middle of an outside ``AlarmMultiRanges`` range is
+       normal
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-26>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -1328,9 +1353,11 @@ Undefined 6: The value of bits no entry occupies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Entries may leave gaps, a container's ``SizeInBits`` may be larger than
-its entries, and a packet is sent in whole octets, but XTCE never says
-what the bits no entry occupies hold when encoding, nor whether they are
-checked when decoding.
+its entries, a string's size that another value gives may be larger than
+its characters and the terminator or size tag that ends them, and a
+packet is sent in whole octets, but XTCE never says what the bits no
+entry occupies hold when encoding, nor whether they are checked when
+decoding.
 
 Locations:
 
@@ -1341,7 +1368,12 @@ Locations:
   ``Offset`` (line 5549 and following), "an optional offset in bits
   between repeats", and a container's size from ``ContainerType``'s
   ``BinaryEncoding`` (lines 472 and 474), "provide the size (when it can't
-  be derived)"; none gives the value of the bits left over.
+  be derived)"; and a string's from ``VariableStringType`` (line 4292 and
+  following), whose ``DynamicValue`` or ``DiscreteLookupList`` gives "the
+  container entry list allocation in bits" (line 4299), and whose
+  ``LeadingSize`` or ``TerminationChar`` says how "the string content is
+  encoded or decoded within" it (line 4314); none gives the value of the
+  bits left over.
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: not addressed; the same annotations,
   ``LocationInContainerInBitsType`` (lines 548 and 550) and
@@ -2538,6 +2570,97 @@ Locations:
 tcs-xtce's reading: `undefined 99 in the manual
 <tcs-xtce.html#reading-undefined-99>`__.
 
+.. _undefined 102:
+
+Undefined 102: A terminated string with no terminator within its size
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Variable`` string may take its size in the container from a
+``DynamicValue`` or a ``DiscreteLookupList``, and have a
+``TerminationChar`` that ends its contents within that size. Nothing
+says what a decoder does when the bytes the size gives hold no
+terminator: whether the packet is in error, or the string's contents run
+to the end of its size, as those of a fixed-size string that fills its
+field do. Nor does anything say whether an encoder may write a value that
+fills the size without a terminator. Only a packet or a value without the
+terminator relies on the point, not the document. Where the terminator
+is counted apart from the size (`undefined 12`_), it always follows that
+size, and the point doesn't arise.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 7, says only that a variable size is "determined by either a
+  termination character, or a leading size parameter".
+* XTCE 1.3 schema: ``VariableStringType`` (line 4292): an optional
+  choice of ``DynamicValue`` (line 4301) or ``DiscreteLookupList`` (line
+  4306), whose annotation (line 4299) calls the size they give the
+  container's "allocation in bits"; then a choice (line 4312) whose
+  annotation (line 4314) says the contents are encoded or decoded within
+  that allocation, of ``LeadingSize`` or ``TerminationChar`` (line 4321),
+  whose annotation (line 4323) says it marks the end of the contents,
+  nothing on an allocation without one. ``ArgumentVariableStringType``
+  (line 4250) is the same (lines 4257, 4272 and 4279).
+* XTCE 1.2 specification: not addressed; 6.1.2.1, p. 7, as in 1.3.
+* XTCE 1.2 schema: ``VariableStringType`` (line 4031): a required choice
+  (line 4036) of ``DynamicValue`` (line 4037) or ``DiscreteLookupList``
+  (line 4042), then an optional ``TerminationChar`` (line 4053), nothing
+  on an allocation without one.
+* XTCE 1.1 specification: not addressed; a string has no ``Variable``
+  size.
+* XTCE 1.1 schema: not addressed; ``StringDataEncodingType``'s
+  ``SizeInBits`` (line 2249) has no ``Variable`` size.
+* 660.1-G-2: 4.3.2.2.5.5.5, "SizeInBits/TerminationChar Element",
+  p. 4-29: a fixed-size string "may be shorter due to the presence of
+  the terminatingChar", so may fill its field; 4.3.2.2.5.5.7,
+  "Variable", pp. 4-29 to 4-31, lists the ways a variable string's length
+  is given, nothing on an allocation without a terminator.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
+
+tcs-xtce's reading: `undefined 102 in the manual
+<tcs-xtce.html#reading-undefined-102>`__.
+
+.. _undefined 118:
+
+Undefined 118: Spline points out of raw order, or two at one raw value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A spline calibrator lists its points one by one, each with a raw value,
+a calibrated value and an optional ``order`` of its own. Nothing asks
+for the points to be given in increasing order of raw value, nor
+forbids two at one raw value. A spline written out of order may be
+sorted first, but then nothing says whether a point's own ``order``
+goes with it or stays with the segment at its place in the list; and
+two points at one raw value give that raw value two calibrated values,
+which may be read as a step, the later point applying from there on,
+or as no reading at all.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SplineCalibratorType`` (line 2900), whose
+  ``SplinePoint`` (line 2907) is a list of at least two with no
+  constraint on its order or its raw values; ``SplinePointType`` (line
+  5591), its ``order`` (line 5595), which "may be used to override the
+  interpolation order for this point", and its ``raw`` (line 5600), a
+  ``double``.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``SplineCalibratorType`` (lines 2757 and
+  2764) and ``SplinePointType`` (lines 5236, 5240 and 5245).
+* XTCE 1.1 specification: not addressed; A.2, "Schema Text", pp. 50 and
+  73, reprints the 1.1 schema's elements.
+* XTCE 1.1 schema: ``SplineCalibrator``'s ``SplinePoint`` (line 1587),
+  at least two, and ``SplinePointType`` (line 2937), its ``raw``
+  (line 2942), with no constraint on either.
+* 660.1-G-2: 4.3.2.2.6.2.6.1, "SplinePoint", pp. 4-41 and 4-42: each
+  point maps a raw value to a calibrated value, its examples in
+  increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
+  "SplinePoint--order Attribute", p. 4-42.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 118 in the manual
+<tcs-xtce.html#reading-undefined-118>`__.
+
 Containers and streams
 ----------------------
 
@@ -3028,12 +3151,25 @@ tcs-xtce's reading: `undefined 36 in the manual
 
 .. _undefined 37:
 
-Undefined 37: What an argument with no value is sent as
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Undefined 37: What an initialValue gives
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-An argument's ``initialValue`` takes precedence over its type's, but XTCE
-never says that it is sent when the operator gives none, nor that a command
-can't be sent without one.
+An argument's or parameter's ``initialValue`` takes precedence over its
+type's, and is the value it starts with, but XTCE says no more of what it
+gives:
+
+* XTCE never says that an argument's is sent when the operator gives none,
+  nor that a command can't be sent without one, nor what an argument with
+  none is sent as.
+* It doesn't say what a packet gives a parameter with one that the packet
+  leaves out, such as an entry whose ``IncludeCondition`` doesn't hold: no
+  value, the ``initialValue``, or the value the last packet that held it
+  gave.
+* It doesn't say which a derived meta-command sends where its
+  ``ArgumentAssignment`` gives an argument of its base another value than
+  the argument's ``initialValue``: the assigned value, the
+  ``initialValue`` being only where the argument starts, or neither, the
+  two disagreeing.
 
 Locations:
 
@@ -3245,6 +3381,13 @@ says the copies have "the same physical meaning" but are not to be
 "construed to be equivalent to arrays", while the ``initialValue`` is
 given for one value of the type.
 
+The same holds of a ``ContainerRefEntry`` with a ``RepeatEntry``: the
+container it names is included several times, and the parameters or
+arguments of its entries may have ``initialValue`` attributes. Nothing
+says whether every copy of the container starts with them, only the
+first, or none, so a command that includes such a container repeatedly
+has no stated starting value for the copies its program leaves unset.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
@@ -3258,7 +3401,12 @@ Locations:
   fixed or dynamic"; ``ArgumentRepeatType`` (line 5566).
   ``ParameterType``'s ``initialValue`` (lines 1104 and 1106) and
   ``ArgumentType``'s (lines 1689 and 1691), which give one value of the
-  type and say nothing of repeats.
+  type and say nothing of repeats. ``ContainerRefEntryType`` (line 496)
+  extends ``SequenceEntryType``, and ``ArgumentContainerRefEntryType``
+  (line 311), a command container's ``ContainerRefEntry`` (line 1819),
+  extends ``ArgumentSequenceEntryType``: both take the same
+  ``RepeatEntry``, and say nothing of the included entries' initial
+  values.
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same ``RepeatEntry`` annotations (lines 645 and
   647, 682 and 684); ``RepeatType`` (lines 5194 and 5196);
@@ -3562,6 +3710,61 @@ Locations:
 
 tcs-xtce's reading: `undefined 97 in the manual
 <tcs-xtce.html#reading-undefined-97>`__.
+
+.. _undefined 104:
+
+Undefined 104: An error check that names no field for its value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A container's ``ErrorDetectCorrect`` may hold a ``CRC``, ``Checksum``,
+``XOR`` or ``Parity``, each saying how a check is computed and over which
+of the container's bits. In XTCE 1.3 each names the parameter whose field
+holds the check's value with ``parameterRef``, but that attribute is
+optional, and the schema explains that it is so because some
+implementations make or verify such fields without using their XTCE
+definition. In XTCE 1.1 and 1.2 no check has a ``parameterRef`` at all.
+Where none is given, nothing says where the check's value lies in the
+packet, so it can be neither written when encoding nor compared when
+decoding; nor does anything say whether a reader should then refuse the
+container, leave the check to other software, or place the value
+somewhere of its own choosing.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 7, mentions error detection only as part of a parameter's data
+  encoding.
+* XTCE 1.3 schema: a container's ``BinaryEncoding`` (line 472), of
+  ``ContainerBinaryDataEncodingType`` (line 3892), has an optional
+  ``ErrorDetectCorrect`` (line 3897) of ``ErrorDetectCorrectType`` (line
+  4820), a choice of ``Checksum``, ``CRC``, ``XOR`` and ``Parity`` (lines
+  4825, 4830, 4835 and 4840). The ``parameterRef`` of ``ChecksumType``
+  (lines 2541 and 2543), ``CRCType`` (lines 3970 and 3972),
+  ``ParityType`` (lines 4216 and 4218) and ``XORType`` (lines 5718 and
+  5720) is optional, each annotation saying why: not every implementation
+  uses the XTCE definition to verify or create such a field. Nothing says
+  what a check without one means.
+* XTCE 1.2 specification: not addressed, as in 1.3.
+* XTCE 1.2 schema: a container's ``BinaryEncoding`` (line 435), of
+  ``BinaryDataEncodingType`` (line 3695), has the ``ErrorDetectCorrect``
+  of ``DataEncodingType`` (line 3757), whose ``ErrorDetectCorrectType``
+  (line 4541) offers ``Checksum``, ``CRC`` and ``Parity`` (lines 4546 to
+  4548), none with a ``parameterRef``, so no check names a field.
+* XTCE 1.1 specification: not addressed; it too mentions error detection
+  only as part of a parameter's data encoding.
+* XTCE 1.1 schema: a container's ``BinaryEncoding`` (line 312), of
+  ``BinaryDataEncodingType`` (line 2282), has the ``ErrorDetectCorrect``
+  of ``DataEncodingType`` (line 2152), whose ``ErrorDetectCorrectType``
+  (line 2496) has a ``Parity`` and a ``CRC`` (lines 2501 and 2525),
+  neither naming a field.
+* 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
+  pp. 4-24 and 4-25, gives where a check starts and what it covers, and,
+  for a parity, a bit position at the end of the item, with nothing on
+  where a container's check value is held.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
+
+tcs-xtce's reading: `undefined 104 in the manual
+<tcs-xtce.html#reading-undefined-104>`__.
 
 
 Commands
@@ -4878,7 +5081,10 @@ Description that negative instances "reference recorded values in the
 past". Nothing says what a recorded value is: an earlier value of the
 parameter in the same packet, which is all a codec has while it decodes
 one, or one received before, in an earlier packet, which needs the
-parameter's past values kept. Nor does anything say what it is while a
+parameter's past values kept. Nor does anything say where the count
+starts: -1 may be the value before the latest one decoded, or the value
+before instance 0, which differ where instance 0 is the first value in
+the packet. Nor does anything say what it is while a
 container is being identified, before the packet's values are known. A
 positive ``instance``, "forward in time", is a value yet to come; the
 Element Description says it "can be specified ... but this is not
@@ -5068,6 +5274,89 @@ Locations:
 
 tcs-xtce's reading: `undefined 101 in the manual
 <tcs-xtce.html#reading-undefined-101>`__.
+
+.. _undefined 103:
+
+Undefined 103: Two inputs of one ``InputSet`` with one name
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An algorithm's ``InputSet`` lists what the algorithm is given:
+parameters, each by an ``InputParameterInstanceRef`` with an optional
+``inputName``; in a command, arguments, each by an
+``InputArgumentInstanceRef``, which has no name of its own; and
+``Constant``\ s, each with a ``constantName``. Nothing says that the
+names of one ``InputSet``'s inputs must differ, nor what an input
+without an ``inputName`` is called. An implementation that hands an
+algorithm its inputs by name must call such an input something, and the
+name of what it reads, the last part of its reference, is the natural
+choice; then ``A/Temp`` and ``B/Temp``, or a parameter and an argument
+both called ``Temp``, have one name, as may a ``Constant`` and either.
+The schema has no constraint that would refuse two inputs of one name,
+and an algorithm given two can't tell which is which.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.6.3, "InputAlgorithm",
+  p. 11, says only that the inputs "may be named Parameter Instances or
+  constants".
+* XTCE 1.3 schema: ``InputSetType`` (line 2647) and
+  ``ArgumentInputSetType`` (line 1525), lists of inputs with no
+  constraint on their names; ``InputParameterInstanceRefType`` (line
+  2637), whose annotation calls ``inputName`` an optional "friendly"
+  name; ``ConstantType`` (line 2547), whose ``constantName`` is the name
+  the algorithm reads the value by; and ``ArgumentInstanceRefType``
+  (line 1547), with no name attribute besides ``argumentRef``.
+* XTCE 1.2 specification: the same, 6.1.2.6.3, "InputAlgorithm", p. 11.
+* XTCE 1.2 schema: the same: ``InputSetType`` (line 2512),
+  ``ArgumentInputSetType`` (line 1483),
+  ``InputParameterInstanceRefType`` (line 2502), ``ConstantType`` (line
+  2420) and ``ArgumentInstanceRefType`` (line 1500).
+* XTCE 1.1 specification: not addressed; 7.1.2.6.3, "InputAlgorithm",
+  p. 13, as in 1.3.
+* XTCE 1.1 schema: ``InputAlgorithmType``'s ``InputSet`` (line 1491),
+  whose ``ParameterInstanceRef`` has an optional ``inputName`` (line
+  1501) and whose ``Constant`` has a ``constantName`` (line 1511); there
+  are no argument inputs.
+* 660.1-G-2: not addressed; 3.4.3.5, "CustomAlgorithm Element", p.
+  3-14, says only that the element "includes a list of parameters and
+  constants".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 103 in the manual
+<tcs-xtce.html#reading-undefined-103>`__.
+
+.. _undefined 119:
+
+Undefined 119: What a false ``ValidityCondition`` does
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A parameter's ``ValidityCondition`` must hold for the parameter to be
+valid, and while it doesn't, the Element Description calls the values
+invalid. Neither says what an invalid value does to anything else: to
+its own alarm, which may still be evaluated or may have no level, and
+be counted towards ``minViolations`` or not; or to the algorithms and
+conditions that read it, which may use it as usual or see it as absent.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ParameterPropertiesType`` (line 1044), its
+  ``ValidityCondition`` (line 1054), annotation (line 1056): "Optional
+  condition that must be true for this Parameter to be valid."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``ParameterPropertiesType`` (line 1007),
+  its ``ValidityCondition`` (line 1017).
+* XTCE 1.1 specification: not addressed; its schema text, pp. 31 and
+  32, reprints the element.
+* XTCE 1.1 schema: ``ParameterPropertiesType`` (line 594), its
+  ``ValidityCondition`` (line 604), with the same annotation.
+* 660.1-G-2: 4.3.3.10, "ValidityCondition Element", p. 4-128: while the
+  condition doesn't hold, the second parameter's values "are invalid",
+  nothing on what follows.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 119 in the manual
+<tcs-xtce.html#reading-undefined-119>`__.
 
 Incomplete
 ==========
@@ -6528,6 +6817,50 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 17 in the manual
 <tcs-xtce.html#reading-ambiguous-17>`__.
+
+.. _ambiguous 26:
+
+Ambiguous 26: Whether the middle of an outside ``AlarmMultiRanges`` range is normal
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Range`` of an ``AlarmMultiRanges`` whose ``rangeForm`` is
+``outside``, the schema's default for it, puts in alarm the values below
+its minimum and above its maximum. The documents leave open what the
+values between the two are. The schema's note on ``rangeForm`` describes
+the outside form as a run of levels with normal in the middle, so those
+values would be normal. Its note on ``AlarmMultiRanges`` says values in
+no range are non-normal, and the outside form's range, as both that note
+and the Element Description spell it out, is only the two stretches
+beyond the bounds; so those values, where no other range covers them,
+would be in no range, and not normal, at a level `undefined 43`_ leaves
+open. The readings differ on every such value the type can have.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``AlarmMultiRangesType`` (lines 5835 and 5837) and its
+  ``Range`` (lines 5842 and 5844): the outside form is the two stretches
+  "(-inf, min) or (-inf,min] and [max, +inf) or (max,+inf)", and
+  "Ranges within the value spectrum non-specified are non-normal";
+  ``MultiRangeType`` (lines 6154 and 6156), "a 'barber pole'
+  definition", and its ``rangeForm`` (lines 6160 and 6162), ``outside``
+  by default, a run of levels from severe below through normal to severe
+  above.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``AlarmMultiRangesType`` (lines 5452 and
+  5454; ``Range``, lines 5459 and 5461), without the intervals;
+  ``MultiRangeType`` (lines 5736 and 5738) and its ``rangeForm`` (lines
+  5742 and 5744), the run of levels alone.
+* XTCE 1.1 specification and schema: not addressed; there is no
+  ``AlarmMultiRanges``.
+* 660.1-G-2: 4.3.2.3.8.1, "AlarmMultiRange--rangeForm", p. 4-64: for
+  outside, the ranges are the stretches below the minimum and above the
+  maximum, and nothing is said of the values between them; 4.3.2.3.8,
+  "MultiRange", p. 4-62: the most severe range gives the level.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 26 in the manual
+<tcs-xtce.html#reading-ambiguous-26>`__.
 
 Contradictory
 =============
@@ -8998,13 +9331,27 @@ A ``MathOperationCalibrator``'s ``ParameterInstanceRefOperand`` naming a
 value that comes later is not a condition but an input with no value yet
 when the calibrator runs: see `undefined 85`_.
 
+A command argument's entry has an ``IncludeCondition`` too, of
+``ArgumentMatchCriteriaType``, which may compare an argument whose entry
+comes after it in the ``CommandContainer``: a ``Payload`` sent only when a
+later ``Mode`` is 2, say. The schema doesn't forbid it, and the Element
+Description's rule against referring forward speaks of parameter
+instances, with a telemetry container as its example, and says nothing
+of arguments. A program building the command gives every argument's value
+before encoding starts, so it could test the condition against the value
+given; a ground system decoding a received command, to show or check what
+was sent, hasn't read the later argument where the condition is, and
+nothing says how it would.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
 * XTCE 1.3 schema: ``ParameterInstanceRefType`` (lines 1033 and 1035): "a 0
   value for count means use the current value of the parameter or the first
   value in a container"; ``SequenceEntryType``'s ``IncludeCondition`` (line
-  687).
+  687); ``ArgumentSequenceEntryType``'s ``IncludeCondition`` (line 724), of
+  ``ArgumentMatchCriteriaType`` (line 1639), whose comparisons may name an
+  argument through ``ArgumentInstanceRefType`` (line 1547).
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same, ``ParameterInstanceRefType`` (lines 996 and
   998) and ``IncludeCondition`` (line 650).

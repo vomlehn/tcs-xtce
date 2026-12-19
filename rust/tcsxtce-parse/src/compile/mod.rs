@@ -16,6 +16,7 @@ pub mod commands;
 pub mod container_segments;
 pub mod containers;
 pub mod criteria;
+mod exclusive;
 pub mod fit;
 mod imports;
 pub mod inherit;
@@ -1178,6 +1179,14 @@ pub struct Compiler<'a> {
     /// forward-condition:reject` refuses it, which `decode-then-test`
     /// reads.
     pub restricting: bool,
+    /// While a command entry's IncludeCondition is compiled, the keys of
+    /// the arguments whose entries come after it in the same entry list,
+    /// each with, under `--resolve-open forward-condition:given-value`,
+    /// the Local its first such entry encodes, made ahead so that the
+    /// condition compares the value the program gives (contradictory
+    /// 79); `None` under the other readings, or for an entry that is
+    /// repeated or holds part of an array. Empty at any other time.
+    pub later_args: HashMap<String, Option<Shared<crate::model::Local>>>,
     /// The values an `IndirectParameterRefEntry` may choose, by their
     /// locals' places, which may not be checksum fields (undefined 76).
     pub chosen: HashSet<usize>,
@@ -1338,6 +1347,7 @@ impl<'a> Compiler<'a> {
             ahead: HashSet::new(),
             tc_family: false,
             restricting: false,
+            later_args: HashMap::new(),
             chosen: HashSet::new(),
             claims: HashMap::new(),
             derived: None,
@@ -3160,7 +3170,9 @@ pub const ISSUES_HEADING: &str = "issues in the XTCE documents:";
 pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 
 /// Makes the error that refuses issues in the documents, listing each
-/// once, in the order found.
+/// once, in the order found. An issue met at several places, such as a
+/// type's met again where each value of that type is, is listed at the
+/// first, with the others after it.
 ///
 /// # Arguments
 ///
@@ -3170,11 +3182,33 @@ pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 ///
 /// The error.
 pub fn issues_found(errors: &[Issue]) -> Error {
-    let mut seen = HashSet::new();
-    let errors: Vec<Issue> = errors
-        .iter()
-        .filter(|e| seen.insert(e.to_string()))
-        .cloned()
+    // Each message, with where it was met, in the order first met.
+    let mut order: Vec<(&str, Vec<&Option<Location>>)> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for e in errors {
+        let i = *index.entry(&e.message).or_insert_with(|| {
+            order.push((&e.message, Vec::new()));
+            order.len() - 1
+        });
+        let places = &mut order[i].1;
+        if !places.contains(&&e.location) {
+            places.push(&e.location);
+        }
+    }
+    let errors: Vec<Issue> = order
+        .into_iter()
+        .map(|(message, places)| {
+            let others: Vec<String> = places[1..]
+                .iter()
+                .filter_map(|l| l.as_ref().map(Location::to_string))
+                .collect();
+            let message = if others.is_empty() {
+                message.to_string()
+            } else {
+                format!("{message} (also at {})", others.join(", "))
+            };
+            Issue::at(places[0].clone(), message)
+        })
         .collect();
     Error::Invalid(Reason::list(ISSUES_HEADING, errors))
 }

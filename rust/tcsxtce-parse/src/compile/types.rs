@@ -971,6 +971,87 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
     rejected("spline-order", where_, &what)
 }
 
+/// Rejects, as `spline-point-order:reject` asks, a spline whose points
+/// aren't in increasing order of raw value as the document gives them:
+/// one out of order, or two at one raw value, where the readings of
+/// undefined 118 may differ.
+///
+/// # Arguments
+///
+/// * `pts`    - Each point's raw value, calibrated value and order, in
+///              the order the document gives them.
+/// * `where_` - What the spline belongs to, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
+    let Some(i) = pts.windows(2).position(|w| w[0].0 >= w[1].0) else {
+        return Ok(());
+    };
+    let (a, b) = (pts[i].0, pts[i + 1].0);
+    let what = if a == b {
+        format!(
+            "a SplineCalibrator whose SplinePoints {} and {} are both at \
+             raw value {}, and XTCE doesn't say which applies there \
+             (undefined 118)",
+            i + 1,
+            i + 2,
+            g(a)
+        )
+    } else {
+        format!(
+            "a SplineCalibrator whose SplinePoint {} (raw value {}) comes \
+             after SplinePoint {} (raw value {}), out of increasing raw \
+             order, and XTCE doesn't say whether the points are sorted or \
+             which segments their orders then cover (undefined 118)",
+            i + 2,
+            g(b),
+            i + 1,
+            g(a)
+        )
+    };
+    rejected("spline-point-order", where_, &what)
+}
+
+/// Checks that a spline with two points at one raw value, read under
+/// `spline-point-order:step`, is one whose curve that reading fully
+/// gives: of order 0 or 1 throughout, as interpolating through several
+/// points across a step has no meaning, and with no value outside its
+/// points taken from an end where two points share a raw value, as
+/// nothing says which of them that end is.
+///
+/// # Arguments
+///
+/// * `pts`     - The points, sorted stably by raw value.
+/// * `uniform` - Whether every segment has order 0, or every one order 1.
+/// * `outside` - Whether a raw value outside the points has a value,
+///               by extrapolation or clamping.
+///
+/// # Errors
+///
+/// Why the spline isn't read, for the message.
+fn step_limits(
+    pts: &[(f64, f64, i64)],
+    uniform: bool,
+    outside: bool,
+) -> std::result::Result<(), &'static str> {
+    if !uniform {
+        return Err("read under spline-point-order:step only in a spline \
+                    whose segments are all of order 0 or all of order 1, \
+                    as a curve through several points across the step has \
+                    no meaning");
+    }
+    let n = pts.len();
+    if outside && (pts[0].0 == pts[1].0 || pts[n - 2].0 == pts[n - 1].0) {
+        return Err("one of them at an end of the spline, which \
+                    spline-point-order:step doesn't read with a value \
+                    outside the points (extrapolate, or clamp), as nothing \
+                    says which of the two that end is");
+    }
+    Ok(())
+}
+
 /// Composes a calibrator with an affine function.
 ///
 /// # Arguments
@@ -3202,14 +3283,9 @@ impl Compiler<'_> {
                  value yet to come"
             ));
         }
-        if let R::P(p) = &r {
-            super::criteria::check_past(
-                instance,
-                p.parameter_ref.trim(),
-                where_,
-                &self.resolve,
-            )?;
-        }
+        // A negative instance is checked when the size is bound to a
+        // value of the packet, where instance-past's readings can be told
+        // apart (see criteria::instance_of).
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {
@@ -4178,8 +4254,9 @@ impl Compiler<'_> {
                     "a Variable string has both a size from a DynamicValue \
                  or DiscreteLookupList and a {other}, which the XTCE \
                  Element Description (4.3.2.2.5.5.7) calls an error and \
-                 the schema lets the {other} give the size within that \
-                 bound (contradictory 7); give only one"
+                 the schema lets the {other} end the string within the \
+                 allocation that the value gives (contradictory 7); give \
+                 only one"
                 ),
             );
         }
@@ -4219,6 +4296,26 @@ impl Compiler<'_> {
             "TerminationChar"
         };
         self.string_sizes_count(&cs, &sized, Some(ends), where_)?;
+        if apart && dyn_.is_some() {
+            // The size is the entry's whole allocation, which leaves no
+            // room outside it for what counted-apart puts there.
+            let what = if leading.is_some() {
+                "size tag"
+            } else {
+                "terminator"
+            };
+            return unsupported(format!(
+                "{where_}: a Variable string whose size a DynamicValue or \
+                 DiscreteLookupList gives, ended by a {ends}, under \
+                 \x02--resolve-open string-size-includes:counted-apart; \
+                 that value gives the entry's whole allocation in bits, as \
+                 the XTCE 1.3 schema's VariableStringType says, while \
+                 counted-apart puts the {what} outside the size, so the two \
+                 conflict and no reading fits both: give \x01--resolve-open \
+                 string-size-includes:counted-in, the reading that agrees \
+                 with an allocation"
+            ));
+        }
         if let Some(ls) = leading {
             let tag = ls
                 .size_in_bits_of_size_tag
@@ -4228,18 +4325,25 @@ impl Compiler<'_> {
             if !apart {
                 return Ok(new(None, mx, None, Some(tag), dyn_));
             }
-            let dyn_ = apart_size(dyn_, tag, where_)?;
-            return Ok(new(None, mx + tag, None, Some(tag), dyn_));
+            return Ok(new(None, mx + tag, None, Some(tag), None));
         }
         let t = term(term_char, &cs, where_)?;
         if !apart {
-            return Ok(new(None, mx, Some(t), None, dyn_));
+            // Under missing-terminator:runtime-error the terminator must
+            // lie within a size a DynamicValue or DiscreteLookupList
+            // gives, so the string never fills it (undefined 102); with
+            // maxSizeInBits alone, reading stops at the bound anyway.
+            let within = dyn_.is_some()
+                && self.resolve.is("missing-terminator", "runtime-error");
+            return Ok(StringEnc {
+                always_terminated: within,
+                ..new(None, mx, Some(t), None, dyn_)
+            });
         }
         let bits = 8 * t.len() as i64;
-        let dyn_ = apart_size(dyn_, bits, where_)?;
         Ok(StringEnc {
             always_terminated: true,
-            ..new(None, mx + bits, Some(t), None, dyn_)
+            ..new(None, mx + bits, Some(t), None, None)
         })
     }
 
@@ -4621,11 +4725,14 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a spline has fewer than two points or two at the same
-    /// raw value, or a math operation is invalid; unsupported, under
-    /// `calibrator-this:reject`, if a math operation uses a
-    /// ThisParameterOperand, and under `spline-order:reject`, if a
-    /// spline's order is above 1 or its points' orders differ.
+    /// Invalid, if a spline has fewer than two points, or a math operation
+    /// is invalid; unsupported, under `calibrator-this:reject`, if a math
+    /// operation uses a ThisParameterOperand, under `spline-order:reject`,
+    /// if a spline's order is above 1 or its points' orders differ, under
+    /// `spline-point-order:reject`, if its points aren't in increasing
+    /// order of raw value, under `spline-point-order:sort`, if two are at
+    /// one raw value, and under `spline-point-order:step`, if two at one
+    /// raw value are in a spline that reading doesn't read.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -4663,17 +4770,30 @@ impl Compiler<'_> {
                     .iter()
                     .map(|p| (p.raw, p.calibrated, p.order.unwrap_or(order)))
                     .collect();
-                pts.sort_by(|a, b| {
-                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
-                });
                 if pts.len() < 2 {
                     return invalid(format!(
                         "{where_}: spline with fewer than two points"
                     ));
                 }
-                if let Some(w) = pts.windows(2).find(|w| w[0].0 == w[1].0) {
-                    return invalid(format!(
-                        "{where_}: spline with two points at raw value {}",
+                let reading = self.resolve.get("spline-point-order");
+                if reading == "reject" {
+                    reject_spline_points(&pts, where_)?;
+                }
+                // Sorted stably, so that of two points at one raw value the
+                // later in the document stays the later (undefined 118).
+                pts.sort_by(|a, b| {
+                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+                });
+                let repeated = pts.windows(2).find(|w| w[0].0 == w[1].0);
+                if let (Some(w), "sort") = (repeated, reading) {
+                    return unsupported(format!(
+                        "{where_}: a SplineCalibrator with two SplinePoints \
+                         at raw value {}, which \x02--resolve-open \
+                         spline-point-order:sort doesn't read, as XTCE \
+                         doesn't say which applies there (undefined 118): \
+                         change the document, or give \x01--resolve-open \
+                         spline-point-order:step, under which the later \
+                         point applies from that raw value on",
                         g(w[0].0)
                     ));
                 }
@@ -4693,6 +4813,18 @@ impl Compiler<'_> {
                 // spline-outside:clamp.
                 let clamp = clamp
                     || (!written && self.resolve.is("spline-outside", "clamp"));
+                if let Some(w) = repeated {
+                    if let Err(why) =
+                        step_limits(&pts, uniform, extrapolate || clamp)
+                    {
+                        return unsupported(format!(
+                            "{where_}: a SplineCalibrator with two \
+                             SplinePoints at raw value {}, {why} (undefined \
+                             118): change the document",
+                            g(w[0].0)
+                        ));
+                    }
+                }
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
                     order: orders[0],
@@ -5311,46 +5443,6 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
         table: Some((path.clone(), l)),
         ..DynSize::default()
     }
-}
-
-/// Counts a string's size tag or terminator in the size another value
-/// gives it, which under `--resolve-open string-size-includes:counted-apart`
-/// counts the characters alone.
-///
-/// # Arguments
-///
-/// * `dyn_`   - The size another value gives, if any.
-/// * `bits`   - The bits of the size tag or the terminator.
-/// * `where_` - What the string belongs to, for error messages.
-///
-/// # Returns
-///
-/// The size, with `bits` added to its LinearAdjustment's intercept, so
-/// that it gives the whole field.
-///
-/// # Errors
-///
-/// Unsupported, if `bits` isn't whole bytes, as a size another value
-/// gives is used in whole bytes.
-fn apart_size(
-    dyn_: Option<DynSize>,
-    bits: i64,
-    where_: &str,
-) -> Result<Option<DynSize>> {
-    let Some(mut d) = dyn_ else {
-        return Ok(None);
-    };
-    if bits % 8 != 0 {
-        return unsupported(format!(
-            "{where_}: a string whose size another value gives, with a \
-             {bits}-bit size tag, under \x02--resolve-open \
-             string-size-includes:counted-apart; tcs-xtce lays out such a \
-             string only with a tag of whole bytes, a limitation of its own \
-             (see Limitations in the manual): make the tag whole bytes"
-        ));
-    }
-    d.intercept += bits as f64;
-    Ok(Some(d))
 }
 
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it
