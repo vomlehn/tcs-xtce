@@ -4437,7 +4437,7 @@ ending XORed with <tt class="docutils literal">FinalXOR</tt>, each truncated to 
 with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflected before the final
 XOR, as in the usual model of CRCs (so CRC-32 is width 32,
 <tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both reflections), once
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">remainder-reflect</span></tt> says so: see <a class="reference external" href="xtce-issues.html#ambiguous-31">ambiguous 31</a>.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">remainder-reflect</span></tt> says so: see <a class="reference external" href="xtce-issues.html#ambiguous-109">ambiguous 109</a>.
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too (both
 together cancel, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> says
 otherwise: see <a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</li>
@@ -9104,9 +9104,9 @@ from any container, abstract or not, under each reading
 (<tt class="docutils literal">xtce_dyn_classify</tt>, <tt class="docutils literal">Mission.classify</tt>).</p>
 </li>
 </ol>
-<ol class="arabic simple" start="31">
-<li><p id="reading-ambiguous-31"><strong>What</strong> <tt class="docutils literal">reflectRemainder</tt> <strong>does to a CRC's remainder</strong>
-(<a class="reference external" href="xtce-issues.html#ambiguous-31">ambiguous 31</a>). By default tcs-xtce refuses a CRC of 2 bits or
+<ol class="arabic simple" start="109">
+<li><p id="reading-ambiguous-109"><strong>What</strong> <tt class="docutils literal">reflectRemainder</tt> <strong>does to a CRC's remainder</strong>
+(<a class="reference external" href="xtce-issues.html#ambiguous-109">ambiguous 109</a>). By default tcs-xtce refuses a CRC of 2 bits or
 more with <tt class="docutils literal"><span class="pre">reflectRemainder=&quot;true&quot;</span></tt> as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">remainder-reflect:reject</span></tt>); on a 1-bit CRC every
 reading leaves the remainder as it is. <tt class="docutils literal"><span class="pre">remainder-reflect:bit-reflect</span></tt>
@@ -12534,7 +12534,7 @@ raw value of a number held as text is.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A CRC of 2 bits or more with <tt class="docutils literal"><span class="pre">reflectRemainder=&quot;true&quot;</span></tt> is refused
 as unsupported, as reversing its remainder's bits and swapping its
-bytes give different checksums (<a class="reference external" href="xtce-issues.html#ambiguous-31">ambiguous 31</a>).</td>
+bytes give different checksums (<a class="reference external" href="xtce-issues.html#ambiguous-109">ambiguous 109</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">bit-reflect</span></tt></td>

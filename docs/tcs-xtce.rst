@@ -4139,7 +4139,7 @@ Error detection
      with ``reflectRemainder`` the remainder is reflected before the final
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
      ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections), once
-     ``--resolve-open remainder-reflect`` says so: see `ambiguous 31`_.
+     ``--resolve-open remainder-reflect`` says so: see `ambiguous 109`_.
      ``direction="leastSignificantBitFirst"`` reflects the data too (both
      together cancel, unless ``--resolve-open crc-direction`` says
      otherwise: see `undefined 51`_).
@@ -9006,24 +9006,24 @@ Containers and streams
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
 
-31. .. _reading-ambiguous-31:
+109. .. _reading-ambiguous-109:
 
-    **What** ``reflectRemainder`` **does to a CRC's remainder**
-    (`ambiguous 31`_). By default tcs-xtce refuses a CRC of 2 bits or
-    more with ``reflectRemainder="true"`` as unsupported
-    (``--resolve-open remainder-reflect:reject``); on a 1-bit CRC every
-    reading leaves the remainder as it is. ``remainder-reflect:bit-reflect``
-    reverses the remainder's bits before the final XOR, as the usual model
-    of CRCs does and as tcs-xtce always has; ``tcsxtce-0`` and
-    ``all:tcsxtce-0`` give it too. ``remainder-reflect:byte-swap`` puts
-    the remainder's bytes in the other order before the final XOR, where
-    ``bit-reflect`` reverses its bits, and leaves a one-byte remainder as
-    it is; it refuses a CRC that isn't a whole number of bytes, such as a
-    12-bit one, as unsupported, with no other reading, as such a remainder
-    has no bytes to swap. The final XOR is applied to the swapped
-    remainder. ``--resolve-open crc-direction`` (`undefined 51`_) says
-    only how the data is taken in, and this only what is done to the
-    remainder, so each of its readings goes with each of these.
+     **What** ``reflectRemainder`` **does to a CRC's remainder**
+     (`ambiguous 109`_). By default tcs-xtce refuses a CRC of 2 bits or
+     more with ``reflectRemainder="true"`` as unsupported
+     (``--resolve-open remainder-reflect:reject``); on a 1-bit CRC every
+     reading leaves the remainder as it is. ``remainder-reflect:bit-reflect``
+     reverses the remainder's bits before the final XOR, as the usual model
+     of CRCs does and as tcs-xtce always has; ``tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. ``remainder-reflect:byte-swap`` puts
+     the remainder's bytes in the other order before the final XOR, where
+     ``bit-reflect`` reverses its bits, and leaves a one-byte remainder as
+     it is; it refuses a CRC that isn't a whole number of bytes, such as a
+     12-bit one, as unsupported, with no other reading, as such a remainder
+     has no bytes to swap. The final XOR is applied to the swapped
+     remainder. ``--resolve-open crc-direction`` (`undefined 51`_) says
+     only how the data is taken in, and this only what is done to the
+     remainder, so each of its readings goes with each of these.
 
 Commands
 ~~~~~~~~
@@ -10548,7 +10548,7 @@ Alarms, algorithms and names
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
-.. _ambiguous 31: xtce-issues.html#ambiguous-31
+.. _ambiguous 109: xtce-issues.html#ambiguous-109
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -12461,7 +12461,7 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A CRC of 2 bits or more with ``reflectRemainder="true"`` is refused
        as unsupported, as reversing its remainder's bits and swapping its
-       bytes give different checksums (`ambiguous 31`_).
+       bytes give different checksums (`ambiguous 109`_).
    * -
      - ``bit-reflect``
      - The remainder's bits are reversed before the final XOR, as in the

@@ -746,10 +746,10 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
-   * - `31 <ambiguous 31_>`__
+   * - `109 <ambiguous 109_>`__
      - What ``reflectRemainder`` does to a CRC's remainder
      - Containers and streams
-     - `reading <tcs-xtce.html#reading-ambiguous-31>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-109>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -6573,9 +6573,9 @@ Locations:
 tcs-xtce's reading: `ambiguous 24 in the manual
 <tcs-xtce.html#reading-ambiguous-24>`__.
 
-.. _ambiguous 31:
+.. _ambiguous 109:
 
-Ambiguous 31: What ``reflectRemainder`` does to a CRC's remainder
+Ambiguous 109: What ``reflectRemainder`` does to a CRC's remainder
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 In XTCE 1.3, ``CRCType``'s annotation says ``reflectRemainder`` reverses
@@ -6606,8 +6606,8 @@ Locations:
 * 660.1-G-2: not addressed.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `ambiguous 31 in the manual
-<tcs-xtce.html#reading-ambiguous-31>`__.
+tcs-xtce's reading: `ambiguous 109 in the manual
+<tcs-xtce.html#reading-ambiguous-109>`__.
 
 Commands
 --------

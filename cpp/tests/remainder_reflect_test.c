@@ -1,7 +1,7 @@
 /* Tests of the codecs generated from tests/mission/remainder-reflect.xtce
  * with --resolve-open remainder-reflect:byte-swap, under which a CRC's
  * reflectRemainder="true" swaps the bytes of its remainder before the
- * final XOR (ambiguous 31).  Each packet is "1234" and its CRC, worked out
+ * final XOR (ambiguous 109).  Each packet is "1234" and its CRC, worked out
  * apart from tcs-xtce by polynomial division.  The Makefile builds this
  * file both as C and as C++.
  */

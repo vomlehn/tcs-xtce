@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CRCs with reflectRemainder="true", for the readings of what it does
-     to the remainder (ambiguous 31), the resolve-open remainder-reflect.
+     to the remainder (ambiguous 109), the resolve-open remainder-reflect.
      The Makefile generates its Rust with remainder-reflect:bit-reflect and
      with remainder-reflect:byte-swap, and its C with byte-swap;
      rust/tests/remainder_reflect.rs tests them, and generates its Python
