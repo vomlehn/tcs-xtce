@@ -50,10 +50,22 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
          parameter's latest value from an earlier packet",
     ),
     (
+        "no-value-yet-alarm",
+        "*",
+        "tcs-xtce doesn't yet evaluate an alarm on a value withheld under \
+         --resolve-open validity-effect",
+    ),
+    (
         "no-value-yet-constraint",
         "*",
         "tcs-xtce doesn't evaluate a TransmissionConstraint: it gives it \
          to the application as data",
+    ),
+    (
+        "no-value-yet-criterion",
+        "*",
+        "tcs-xtce doesn't yet give a custom criterion a value withheld \
+         under --resolve-open validity-effect",
     ),
     (
         "no-value-yet-input",
@@ -863,14 +875,26 @@ pub const ISSUES: &[Issue] = &[
     // (incomplete 3): refused, the only reading.
     issue("no-encoding", &["reject"]),
     // A parameter read before any value of it has been received
-    // (undefined 129), in each context that may read one: a
+    // (undefined 129), in each context that may read one: another
+    // parameter's AlarmConditions or CustomAlarm, a custom criterion, a
     // TransmissionConstraint's condition, an algorithm's input (a
     // periodic trigger's too), a ContextSignificance's condition and a
-    // TimeAssociation's time. tcs-xtce evaluates none of them, so reject
-    // refuses nothing yet, and the other readings, which need a
-    // processor, are refused as not implemented (see NOT_IMPLEMENTED).
+    // TimeAssociation's time. A value withheld under --resolve-open
+    // validity-effect is a value that isn't there: reject refuses an
+    // alarm or a custom criterion given one. tcs-xtce evaluates none of
+    // the other contexts, so reject refuses nothing there yet; the other
+    // readings, which need a processor or aren't built yet, are refused
+    // as not implemented (see NOT_IMPLEMENTED).
+    issue(
+        "no-value-yet-alarm",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
     issue(
         "no-value-yet-constraint",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-criterion",
         &["reject", "not-evaluated", "false", "true", "wait"],
     ),
     issue(
@@ -895,6 +919,10 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "derived", "base", "both"],
         &["derived"],
     ),
+    // Scientific and engineering notation in a ToString's NumberFormat
+    // (undefined 125): refused where a type has either, or written as
+    // Java's DecimalFormat writes it, as 1.23E4.
+    issue("number-format-exponent", &["reject", "e-notation"]),
     // A negative value shown in a hexadecimal, octal or binary numberBase
     // by its type's ToString (incomplete 11): refused where the type can
     // have one, its sign and magnitude, or its two's complement at the
@@ -902,6 +930,18 @@ pub const ISSUES: &[Issue] = &[
     issue(
         "number-format-negative",
         &["reject", "sign-magnitude", "twos-complement"],
+    ),
+    // A zero integer part where a ToString's NumberFormat has a
+    // minimumIntegerDigits of 0 (incomplete 14): refused where the type
+    // can have one, or no integer digit shown, as .5, and 0 for zero.
+    issue("number-format-no-integer", &["reject", "bare-fraction"]),
+    // More integer digits than a ToString's NumberFormat's
+    // maximumIntegerDigits allows (incomplete 13): refused where the type
+    // can have them, refused where such a value is shown, or every digit
+    // shown; none is ever dropped.
+    issue(
+        "number-format-overflow",
+        &["reject", "value-error", "all-digits"],
     ),
     // A value with more fraction digits than its type's ToString's
     // maximumFractionDigits allows (incomplete 11): refused where the type
@@ -911,6 +951,31 @@ pub const ISSUES: &[Issue] = &[
         "number-format-rounding",
         &["reject", "half-even", "half-up", "truncate"],
     ),
+    // The characters a ToString's NumberFormat's text uses that XTCE
+    // leaves to the locale or doesn't give (undefined 124): the
+    // fraction's separator, the thousands groups, NaN and the infinities,
+    // the letters of hexadecimal digits and any mark of a base other than
+    // 10. Refused where a type's text can show one, or a period, a comma
+    // every three digits, NaN, INF and -INF, a to f and no mark.
+    issue("number-format-symbols", &["reject", "period-comma-lower"]),
+    // The prefix and suffix of a negative value shown as its two's
+    // complement (incomplete 15): refused where its format has any, or
+    // none shown.
+    issue("number-format-twos-affixes", &["reject", "digits-only"]),
+    // The size a negative value's two's complement is taken at, for a
+    // type without an integer encoding, or with a calibrator (incomplete
+    // 16): refused, or the type's own sizeInBits.
+    issue("number-format-twos-size", &["reject", "type-size"]),
+    // The fraction digits of a value where a ToString's NumberFormat has
+    // no maximumFractionDigits (ambiguous 103): refused where the type
+    // can have a fraction, or the fewest digits that read back as the
+    // same double.
+    issue("number-format-unbounded", &["reject", "shortest"]),
+    // The prefix and suffix of zero and of negative zero (undefined 126):
+    // refused where the type can be zero and its format has a positive
+    // prefix or suffix, or zero with the positive ones and negative zero
+    // with the negative ones.
+    issue("number-format-zero", &["reject", "by-sign"]),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
     issue("number-text", &["reject", "decimal-text"]),
@@ -972,6 +1037,16 @@ pub const ISSUES: &[Issue] = &[
     // Description says, or looked for from each enclosing SpaceSystem in
     // turn, as Yamcs does.
     was("path-scope", &["reject", "exact", "upward"], &["exact"]),
+    // Two or more of a PolynomialCalibrator's Terms with one exponent
+    // (contradictory 86): refused; accumulated, every one counted so that
+    // their coefficients add, as tcs-xtce 0 and space_packet_parser read
+    // it; or overridden, a later one replacing an earlier one, as Yamcs
+    // and COSMOS read it. A term's power is always its exponent.
+    was(
+        "polynomial-terms",
+        &["reject", "accumulate", "override"],
+        &["accumulate"],
+    ),
     // An Interlock's verificationProgressPercentage with a stage other than
     // queued or executing (contradictory 67): refused, or taken with a
     // warning, as tcs-xtce 0 read it.
@@ -1270,12 +1345,21 @@ pub const ISSUES: &[Issue] = &[
         &["override"],
     ),
     // What a false ValidityCondition does (undefined 119): refused on a
-    // parameter with an alarm; the value marked invalid alone; or also
-    // given no alarm level and not counted by the alarm monitor, as
-    // tcs-xtce 0 read it.
+    // parameter that feeds an alarm, an algorithm, another parameter's
+    // alarm context or ValidityCondition, or a context calibrator's
+    // match; the value marked invalid alone; also given no alarm level
+    // and not counted by the alarm monitor, as tcs-xtce 0 read it; also
+    // absent to algorithms and to the alarm contexts and ValidityConditions
+    // of other parameters; or also absent to context calibrators' matches.
     was(
         "validity-effect",
-        &["reject", "mark-only", "no-alarm"],
+        &[
+            "reject",
+            "mark-only",
+            "no-alarm",
+            "withhold",
+            "withhold-calibration",
+        ],
         &["no-alarm"],
     ),
     // How a meta-command's Complete and Execution verifiers combine with
@@ -1293,6 +1377,11 @@ pub const ISSUES: &[Issue] = &[
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"]),
+    // What an algorithm does with an input withheld under
+    // --resolve-open validity-effect:withhold or withhold-calibration
+    // (undefined 119): refused where one may be; run without it, as when
+    // a packet doesn't hold it; or not run.
+    issue("withheld-input", &["reject", "absent", "skip"]),
     // An xi:include in a SpaceSystem, which the Green Book (4.2.4-4.2.5)
     // and the 1.3 schema (line 172) make available without saying which
     // of XInclude's features apply (incomplete 5): refused, or XInclude
@@ -2485,6 +2574,7 @@ mod tests {
         ("overlap", "overwrite"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
+        ("polynomial-terms", "accumulate"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
