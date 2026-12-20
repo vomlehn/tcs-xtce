@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Two error checks in one ErrorDetectCorrect, the first-listed one's
+     field after the other's, for the readings of the order they are
+     computed in (undefined 140), the resolve-open check-order. It is read
+     with check-span:exclude-field. The Makefile generates its Rust and C
+     with check-order:document-order; rust/tests/check_order.rs tests
+     them, and generates its Python and reads it into the run-time codec
+     itself.
+
+     Tail holds A and B, one byte each, as '1' and '2', a CRC-16
+     (CCITT-FALSE: polynomial 1021, initial remainder FFFF) in X after A,
+     over the whole container less X, and a CRC-8 (polynomial 07) in Y,
+     last, over B. The ErrorDetectCorrect lists the CRC-8 first, so that
+     document-order and as-received compute it before the CRC-16, whose
+     bits hold it, and field-order, which computes the CRC-16 first, is
+     refused. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Tail">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U16"/>
+      <Parameter name="Y" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Tail">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="8" parameterRef="Y" reference="start"
+                 bitsFromReference="24">
+              <Polynomial>07</Polynomial>
+            </CRC>
+            <CRC width="16" parameterRef="X" reference="start">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

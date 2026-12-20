@@ -3269,6 +3269,16 @@ Checks that leave out their field
    hold another check's field after its own, as encoding computes the
    checks in the order of their fields. XTCE sets no such limit.
 
+Checks computed in the order the document lists them
+   Under ``--resolve-open check-order:document-order``, a container is
+   refused as unsupported when a check it lists before another has bits
+   that hold that other check's field: the first is computed before the
+   field it covers is filled in, and tcs-xtce computes each check only
+   once, over the data as it is sent. Under ``check-order:as-received``
+   two checks whose bits hold each other's fields are refused, as no
+   order computes each over the data as it is sent. XTCE sets no such
+   limits.
+
 Locations from the next entry
    An entry located from the next entry goes back from that entry's
    place when it is located from its container's start or end; tcs-xtce
@@ -4123,7 +4133,11 @@ Error detection
    container's start, as ``SumBase``'s check covers ``SumKid`` in the
    assigned demo's ``HoldSum``.
    Values are computed in the order of their fields, so a value may cover
-   the fields of those before it, as in the demo's ``Checked``.
+   the fields of those before it, as in the demo's ``Checked``. Where a
+   container has several checks and one's bits hold another's field,
+   the order is as ``--resolve-open check-order`` says (by default
+   refused where the readings would differ; see
+   `reading-undefined-140`_).
 
    A command's included containers are checked the same way (see
    Commands).
@@ -7812,6 +7826,29 @@ Containers and streams
      container's last bits, isn't offered: no document gives a placement,
      and a wrong one would make wrong packets without a word.
 
+140. .. _reading-undefined-140:
+
+     **The order of several checks** (`undefined 140`_). Where one of a
+     container's checks has bits that hold another check's field, the
+     value of the first depends on whether the second was computed
+     first. By default tcs-xtce refuses such a container as unsupported
+     (``--resolve-open check-order:reject``), naming the checks, unless
+     the check whose field is held comes before the other both in the
+     ``ErrorDetectCorrect`` and in the packet, where every reading gives
+     the same values; checks in included containers count as the
+     container's. Under ``check-order:field-order``, tcs-xtce 0's
+     reading, the checks are computed in the order of their fields in
+     the packet, each over the fields of those before it as they will be
+     sent; ``check-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+     Under ``check-order:document-order`` they are computed in the order
+     the ``ErrorDetectCorrect`` lists them, and under
+     ``check-order:as-received`` each over the data as it is sent, the
+     checks whose fields others hold computed first. Each reading has
+     the limits `Limitations`_ gives, and every document a reading
+     accepts gives the same bytes under each reading that accepts it.
+     The readings are tcs-xtce's own, applied alike in the generated
+     Rust, C and Python and in the run-time codec.
+
 Commands
 ~~~~~~~~
 
@@ -10716,6 +10753,7 @@ Alarms, algorithms and names
 .. _undefined 124: xtce-issues.html#undefined-124
 .. _undefined 125: xtce-issues.html#undefined-125
 .. _undefined 126: xtce-issues.html#undefined-126
+.. _undefined 140: xtce-issues.html#undefined-140
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -11603,6 +11641,25 @@ The issues, each with its resolutions, the default first:
        implementations don't use XTCE to make or verify such fields. It
        was the default before 1.0, though tcs-xtce 0 gave no warning;
        ``tcsxtce-0`` takes it, with the warning.
+   * - ``check-order``
+     - ``reject``
+     - A container one of whose checks has bits that hold another's
+       field is refused as unsupported, as XTCE doesn't say in which
+       order several checks are computed (`undefined 140`_), unless the
+       held check comes first both in the document and in the packet.
+   * -
+     - ``document-order``
+     - The checks are computed in the order the ``ErrorDetectCorrect``
+       lists them. Source: tcs-xtce's own.
+   * -
+     - ``field-order``
+     - The checks are computed in the order of their fields in the
+       packet. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
+   * -
+     - ``as-received``
+     - Each check is computed over the data as it is sent, those whose
+       fields others hold first. Source: tcs-xtce's own.
    * - ``check-size``
      - ``reject``
      - A CRC's or checksum's field larger or smaller than its value is

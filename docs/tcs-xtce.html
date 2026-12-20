@@ -3612,6 +3612,15 @@ field is split into segments or is in transformed data, where the
 field's bits on the wire aren't the value's; and when its bits may
 hold another check's field after its own, as encoding computes the
 checks in the order of their fields. XTCE sets no such limit.</dd>
+<dt>Checks computed in the order the document lists them</dt>
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-order:document-order</span></tt>, a container is
+refused as unsupported when a check it lists before another has bits
+that hold that other check's field: the first is computed before the
+field it covers is filled in, and tcs-xtce computes each check only
+once, over the data as it is sent. Under <tt class="docutils literal"><span class="pre">check-order:as-received</span></tt>
+two checks whose bits hold each other's fields are refused, as no
+order computes each over the data as it is sent. XTCE sets no such
+limits.</dd>
 <dt>Locations from the next entry</dt>
 <dd>An entry located from the next entry goes back from that entry's
 place when it is located from its container's start or end; tcs-xtce
@@ -4426,7 +4435,11 @@ as it would cover a packet extending it: from the included
 container's start, as <tt class="docutils literal">SumBase</tt>'s check covers <tt class="docutils literal">SumKid</tt> in the
 assigned demo's <tt class="docutils literal">HoldSum</tt>.
 Values are computed in the order of their fields, so a value may cover
-the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>.</p>
+the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>. Where a
+container has several checks and one's bits hold another's field,
+the order is as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-order</span></tt> says (by default
+refused where the readings would differ; see
+<a class="reference internal" href="#reading-undefined-140">reading-undefined-140</a>).</p>
 <p>A command's included containers are checked the same way (see
 Commands).</p>
 <p>A check in an included container that is there only when an
@@ -7981,6 +7994,29 @@ container's last bits, isn't offered: no document gives a placement,
 and a wrong one would make wrong packets without a word.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="140">
+<li><p id="reading-undefined-140"><strong>The order of several checks</strong> (<a class="reference external" href="xtce-issues.html#undefined-140">undefined 140</a>). Where one of a
+container's checks has bits that hold another check's field, the
+value of the first depends on whether the second was computed
+first. By default tcs-xtce refuses such a container as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-order:reject</span></tt>), naming the checks, unless
+the check whose field is held comes before the other both in the
+<tt class="docutils literal">ErrorDetectCorrect</tt> and in the packet, where every reading gives
+the same values; checks in included containers count as the
+container's. Under <tt class="docutils literal"><span class="pre">check-order:field-order</span></tt>, tcs-xtce 0's
+reading, the checks are computed in the order of their fields in
+the packet, each over the fields of those before it as they will be
+sent; <tt class="docutils literal"><span class="pre">check-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+Under <tt class="docutils literal"><span class="pre">check-order:document-order</span></tt> they are computed in the order
+the <tt class="docutils literal">ErrorDetectCorrect</tt> lists them, and under
+<tt class="docutils literal"><span class="pre">check-order:as-received</span></tt> each over the data as it is sent, the
+checks whose fields others hold computed first. Each reading has
+the limits <a class="reference internal" href="#limitations">Limitations</a> gives, and every document a reading
+accepts gives the same bytes under each reading that accepts it.
+The readings are tcs-xtce's own, applied alike in the generated
+Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -11458,6 +11494,29 @@ schema's note that <tt class="docutils literal">parameterRef</tt> is optional be
 implementations don't use XTCE to make or verify such fields. It
 was the default before 1.0, though tcs-xtce 0 gave no warning;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, with the warning.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container one of whose checks has bits that hold another's
+field is refused as unsupported, as XTCE doesn't say in which
+order several checks are computed (<a class="reference external" href="xtce-issues.html#undefined-140">undefined 140</a>), unless the
+held check comes first both in the document and in the packet.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">document-order</span></tt></td>
+<td>The checks are computed in the order the <tt class="docutils literal">ErrorDetectCorrect</tt>
+lists them. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">field-order</span></tt></td>
+<td>The checks are computed in the order of their fields in the
+packet. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">as-received</span></tt></td>
+<td>Each check is computed over the data as it is sent, those whose
+fields others hold first. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
