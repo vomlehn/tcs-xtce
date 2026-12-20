@@ -177,7 +177,11 @@ MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.
 
 - **crates.io:**
   - `tcsxtce-parse`, which reads XTCE into a tree or by typed callbacks,
-    and is the run-time codec and the digest (not yet published). Needs:
+    and is the run-time codec and the digest (not yet published).
+    Its tests and examples come as source, for reference: they read
+    documents the package leaves out, so they build only in a checkout of
+    the repository.
+    Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, the same version: crates.io; Cargo fetches it.
