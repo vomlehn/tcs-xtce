@@ -1105,6 +1105,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-119">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-138">138</a></td>
+<td>What <tt class="docutils literal">perContainerUpdate</tt> counts, and a rate with one bound</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-138">planned</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-140">140</a></td>
 <td>The order of several checks in one <tt class="docutils literal">ErrorDetectCorrect</tt></td>
 <td>Containers and streams</td>
@@ -4186,6 +4191,44 @@ where a container's check value is held.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-104">undefined 104 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-138-what-percontainerupdate-counts-and-a-rate-with-one-bound">
+<span id="undefined-138"></span><h3>Undefined 138: What <tt class="docutils literal">perContainerUpdate</tt> counts, and a rate with one bound</h3>
+<p>A container's <tt class="docutils literal">DefaultRateInStream</tt> and <tt class="docutils literal">RateInStreamSet</tt> give how
+often the container is expected in a stream, between a
+<tt class="docutils literal">minimumValue</tt> and a <tt class="docutils literal">maximumValue</tt>, on a <tt class="docutils literal">basis</tt> of
+<tt class="docutils literal">perSecond</tt> or <tt class="docutils literal">perContainerUpdate</tt>. Nothing says what a
+<tt class="docutils literal">perContainerUpdate</tt> rate counts the container's appearances against:
+each update of the stream's frame container, of any container in the
+stream, or of the container's parent. Both bounds are optional with no
+default; reading a missing one as no bound needs no choice, as zero or
+infinity would say the same. The schema says the rate &quot;generally does
+not affect the processing of the received containers&quot;, and the Element
+Description that &quot;the user defines the action taken&quot;.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">RateInStreamType</tt> (line 794) and its annotation
+(line 796), its <tt class="docutils literal">basis</tt>, <tt class="docutils literal">minimumValue</tt> and <tt class="docutils literal">maximumValue</tt>;
+<tt class="docutils literal">BasisType</tt> (line 5851), whose annotation (line 5853) names
+<tt class="docutils literal">perContainerUpdate</tt> without saying what it counts; a container's
+<tt class="docutils literal">DefaultRateInStream</tt> (line 470) and <tt class="docutils literal">RateInStreamSet</tt> (line 791).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">RateInStreamType</tt> (line 757) and
+<tt class="docutils literal">BasisType</tt> (line 5468), <tt class="docutils literal">DefaultRateInStream</tt> (line 433) and
+<tt class="docutils literal">RateInStream</tt> (line 754).</li>
+<li>XTCE 1.1 specification: not addressed outside the reprinted schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">RateInStreamType</tt> (line 576), its <tt class="docutils literal">basis</tt> with
+<tt class="docutils literal">perContainerUpdate</tt> (line 584); <tt class="docutils literal">DefaultRateInStream</tt> (line 296)
+and <tt class="docutils literal">RateInStream</tt> (line 300).</li>
+<li>660.1-G-2: 4.3.4.5, &quot;DefaultRateInStream Element&quot;, p. 4-135: &quot;The user
+defines the action taken&quot;; 4.3.4.6, &quot;RateInStreamSet Element&quot;, p.
+4-136. Neither says what is counted per update.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rate-in-stream-basis</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-138">Not implemented in the
+manual</a>.</p>
 </div>
 <div class="section" id="undefined-140-the-order-of-several-checks-in-one-errordetectcorrect">
 <span id="undefined-140"></span><h3>Undefined 140: The order of several checks in one <tt class="docutils literal">ErrorDetectCorrect</tt></h3>

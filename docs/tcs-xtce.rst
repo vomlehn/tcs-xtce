@@ -5817,6 +5817,20 @@ High priority
      run-time codec starts each such value at the one fixed and refuses
      one the program sets that differs. Evidence: none; core; cost:
      small.
+   * .. _planned-undefined-138:
+
+     ``--resolve-open rate-in-stream-basis``, for `undefined 138`_, what
+     a ``perContainerUpdate`` rate in a container's
+     ``DefaultRateInStream`` or ``RateInStreamSet`` counts the
+     container's appearances against: ``reject`` would refuse such a
+     rate, ``stream-frame`` would count them per update of the stream's
+     frame container, ``any-in-stream`` per container of any kind in the
+     stream and ``parent`` per update of the container's parent; a
+     missing ``minimumValue`` or ``maximumValue`` would be no bound. It
+     waits for a processor that watches containers' rates, which
+     tcs-xtce doesn't have: until then a rate in stream is read and
+     ignored, of either basis. Evidence: none; core; cost: large, as it
+     needs the processor.
    * .. _planned-ambiguous-21:
 
      ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
@@ -10810,6 +10824,7 @@ Alarms, algorithms and names
 .. _undefined 124: xtce-issues.html#undefined-124
 .. _undefined 125: xtce-issues.html#undefined-125
 .. _undefined 126: xtce-issues.html#undefined-126
+.. _undefined 138: xtce-issues.html#undefined-138
 .. _undefined 140: xtce-issues.html#undefined-140
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2

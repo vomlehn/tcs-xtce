@@ -6075,6 +6075,19 @@ run-time codec starts each such value at the one fixed and refuses
 one the program sets that differs. Evidence: none; core; cost:
 small.</p>
 </li>
+<li><p id="planned-undefined-138"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rate-in-stream-basis</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-138">undefined 138</a>, what
+a <tt class="docutils literal">perContainerUpdate</tt> rate in a container's
+<tt class="docutils literal">DefaultRateInStream</tt> or <tt class="docutils literal">RateInStreamSet</tt> counts the
+container's appearances against: <tt class="docutils literal">reject</tt> would refuse such a
+rate, <tt class="docutils literal"><span class="pre">stream-frame</span></tt> would count them per update of the stream's
+frame container, <tt class="docutils literal"><span class="pre">any-in-stream</span></tt> per container of any kind in the
+stream and <tt class="docutils literal">parent</tt> per update of the container's parent; a
+missing <tt class="docutils literal">minimumValue</tt> or <tt class="docutils literal">maximumValue</tt> would be no bound. It
+waits for a processor that watches containers' rates, which
+tcs-xtce doesn't have: until then a rate in stream is read and
+ignored, of either basis. Evidence: none; core; cost: large, as it
+needs the processor.</p>
+</li>
 <li><p id="planned-ambiguous-21"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-init</span></tt>, for <a class="reference external" href="xtce-issues.html#ambiguous-21">ambiguous 21</a>, when a CRC's
 <tt class="docutils literal">InitRemainder</tt> is applied: <tt class="docutils literal">reject</tt> would refuse a CRC whose
 <tt class="docutils literal">InitRemainder</tt> isn't zero, <tt class="docutils literal"><span class="pre">direct-register</span></tt> would combine each
