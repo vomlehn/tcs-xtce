@@ -342,6 +342,69 @@ class DynamicTest(unittest.TestCase):
                                     r"holds: .* holds 0 to 255"):
             store.set(y, 300)
 
+    def test_polynomial_terms_of_one_exponent(self):
+        # Contradictory 86: X is 2 + 1x + 3x, two terms of exponent 1.
+        # Refused by default; 2 + 4x under accumulate and 2 + 3x under
+        # override. A lone term of exponent 2 is read by its
+        # exponent under each.
+        def doc(terms):
+            """Builds a document whose container P holds X, of type T.
+
+            Args:
+                terms: T's PolynomialCalibrator's Term elements.
+
+            Returns:
+                The document.
+            """
+            return (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                    b'20250214" name="Sat"><TelemetryMetaData>'
+                    b'<ParameterTypeSet><FloatParameterType name="T">'
+                    b'<IntegerDataEncoding sizeInBits="8">'
+                    b"<DefaultCalibrator><PolynomialCalibrator>%s"
+                    b"</PolynomialCalibrator></DefaultCalibrator>"
+                    b"</IntegerDataEncoding></FloatParameterType>"
+                    b"</ParameterTypeSet><ParameterSet>"
+                    b'<Parameter name="X" parameterTypeRef="T"/>'
+                    b"</ParameterSet><ContainerSet>"
+                    b'<SequenceContainer name="P"><EntryList>'
+                    b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+                    b"</SequenceContainer></ContainerSet>"
+                    b"</TelemetryMetaData></SpaceSystem>" % terms)
+
+        def decoded(text, reading):
+            """Decodes a packet of raw value 2 with the run-time codec.
+
+            Args:
+                text:    The document.
+                reading: The polynomial-terms reading.
+
+            Returns:
+                X's value.
+            """
+            # Encoding X rounds the inverse to an integer (undefined 14),
+            # and a square is computed by libm's pow (undefined 22).
+            m = Mission([text],
+                        resolve_open=["polynomial-terms:" + reading,
+                                      "calibrated-rounding:half-up",
+                                      "calibration-precision:libm"])
+            scratch, store = m.scratch(), m.store()
+            m.unpack(m.container(m.top, "/Sat/P"), bytes([2]), scratch)
+            store.commit(scratch)
+            return store.get(m.parameter(m.top, "/Sat/X"))
+
+        twice = doc(b'<Term coefficient="1" exponent="1"/>'
+                    b'<Term coefficient="2" exponent="0"/>'
+                    b'<Term coefficient="3" exponent="1"/>')
+        with self.assertRaisesRegex(ValueError,
+                                    "(?s)unsupported XTCE constructs:.*Terms 1 "
+                                    "and 3 both have exponent 1"):
+            Mission([twice], resolve_open=["calibrated-rounding:half-up"])
+        self.assertEqual(decoded(twice, "accumulate"), 10.0)
+        self.assertEqual(decoded(twice, "override"), 8.0)
+        square = doc(b'<Term coefficient="0.5" exponent="2"/>')
+        for reading in ("reject", "accumulate", "override"):
+            self.assertEqual(decoded(square, reading), 2.0)
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.
@@ -1600,3 +1663,70 @@ class CommandingTest(unittest.TestCase):
                   other.alarm_suspensions):
             with self.assertRaises(ValueError):
                 f(self.cmd)
+
+
+class ValidityWithholdTest(unittest.TestCase):
+    """What a false ValidityCondition does to what its value feeds
+    (undefined 119), on tests/mission/validity-withhold.xtce, as
+    rust/tests/validity_withhold.rs tries it in the Rust and generated
+    code."""
+
+    BASE = ["alarm-bounds:bound-in-alarm", "calibrated-rounding:half-up",
+            "context-alarms:first-active"]
+    # The packets: M, X, Y, Z and W. X is invalid in the first, M being
+    # 0, and valid in the second.
+    PACKETS = [bytes([0, 1, 9, 7, 3]), bytes([1, 1, 9, 7, 3])]
+    VALID = (True, True, "critical", 30.0, 2.0, 100.0)
+    # Each reading, with what it gives the first packet: X's and Z's
+    # validity, Y's level, W, Sum and Saw.
+    READINGS = [("validity-effect:no-alarm",
+                 (False, True, "critical", 30.0, 2.0, 100.0)),
+                ("validity-effect:withhold,withheld-input:absent",
+                 (False, None, "warning", 30.0, None, -1.0)),
+                ("validity-effect:withhold,withheld-input:skip",
+                 (False, None, "warning", 30.0, None, None)),
+                ("validity-effect:withhold-calibration,withheld-input:absent",
+                 (False, None, "warning", 3.0, None, -1.0))]
+
+    def read(self, flags: str) -> Mission:
+        """Reads the mission under some readings, after BASE.
+
+        Args:
+            flags: The readings, as --resolve-open gives them.
+
+        Returns:
+            The mission.
+        """
+        doc = (MISSION / "validity-withhold.xtce").read_bytes()
+        return Mission([doc], resolve_open=self.BASE + flags.split(","))
+
+    def test_each_reading(self):
+        """Each reading gives what the Rust tests expect."""
+        for flags, first in self.READINGS:
+            m = self.read(flags)
+            m.set_algorithm("Seen",
+                            lambda x: [-1.0 if x is None else x * 100.0])
+            p = m.container(m.top, "/Sat/P")
+            w = m.parameter(m.top, "/Sat/W")
+            got = []
+            for data in self.PACKETS:
+                scratch = m.scratch()
+                m.unpack(p, data, scratch)
+                store = m.store()
+                store.commit(scratch)
+                (_, x), (_, z) = m.validity(scratch)
+                ((_, y),) = m.alarms(scratch)
+                (_, s), (_, saw) = m.derived(scratch)
+                got.append((x, z, str(y), store.get(w), s, saw))
+            self.assertEqual(got, [first, self.VALID], flags)
+
+    def test_the_default_refuses(self):
+        """The default refuses X's condition, naming what it feeds, and
+        withheld-input's an algorithm given X."""
+        with self.assertRaisesRegex(ValueError,
+                                    "which feeds the algorithm giving "
+                                    "Sum.*validity-effect:reject"):
+            self.read("validity-effect:reject")
+        with self.assertRaisesRegex(
+                ValueError, "the algorithm giving Sum.*withheld-input:reject"):
+            self.read("validity-effect:withhold")

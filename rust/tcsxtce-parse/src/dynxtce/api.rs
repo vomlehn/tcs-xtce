@@ -3366,7 +3366,9 @@ impl Mission {
     ///               the document gives it, not generated code's
     ///               identifier) and value: `Absent` when an input is
     ///               absent, or a custom algorithm's function isn't set
-    ///               or gives none; a value of the
+    ///               or gives none, or, under `--resolve-open
+    ///               withheld-input:skip`, an input is withheld (see
+    ///               `validity-effect:withhold`); a value of the
     ///               output parameter's type, or `Failed`, under
     ///               `--resolve-open algorithm-output:typed`. Nothing is
     ///               called if the last unpacking failed.

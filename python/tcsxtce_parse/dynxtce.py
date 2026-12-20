@@ -178,7 +178,8 @@ each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 
 ``Mission.format(type_or_slot, value)`` shows an int or a float as text,
 as the type's ``ToString`` ``NumberFormat`` asks, with the
-``--resolve-open`` readings the mission was read with (incomplete 11).
+``--resolve-open`` readings of NumberFormat the mission was read with
+(incomplete 11 and the issues after it).
 It raises ``ValueError`` for a type without a ``ToString``,
 ``TypeError`` for a value that isn't an int or a float, and
 ``PacketError`` where the format can't show the value.

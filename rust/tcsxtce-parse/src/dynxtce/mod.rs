@@ -494,8 +494,8 @@ impl Type {
     }
 
     /// Gives how the type's values are shown as text: its ToString's
-    /// NumberFormat, with the readings of incomplete 11 the mission was
-    /// read with.
+    /// NumberFormat, with the readings of its `--resolve-open` settings
+    /// the mission was read with.
     ///
     /// # Returns
     ///
