@@ -301,12 +301,22 @@ FG       := tests/mission/forward-given.xtce
 FG_RES   := forward-condition:given-value,argument-no-value:zero
 FG_GEN   := rust/tests/mission/forward_given.rs \
             cpp/tests/mission/forward_given.h
-# Types with a ToString's NumberFormat (incomplete 11). Its Rust and C
-# are generated with --resolve-open number-format-rounding:half-even, for
-# rust/tests/number_format.rs and cpp/tests/number_format_test.c; the
-# Rust test generates its Python itself.
+# Types with a ToString's NumberFormat (incomplete 11 and the issues
+# after it). Its Rust and C are generated with a reading of each of the
+# --resolve-open settings of NumberFormat, for rust/tests/number_format.rs
+# and cpp/tests/number_format_test.c; the Rust test generates its Python
+# itself.
 NF       := tests/mission/number-format.xtce
 NF_RES   := number-format-rounding:half-even,calibrated-rounding:half-even
+NF_RES   := $(NF_RES),number-format-symbols:period-comma-lower
+NF_RES   := $(NF_RES),number-format-exponent:e-notation
+NF_RES   := $(NF_RES),number-format-unbounded:shortest
+NF_RES   := $(NF_RES),number-format-zero:by-sign
+NF_RES   := $(NF_RES),number-format-overflow:value-error
+NF_RES   := $(NF_RES),number-format-no-integer:bare-fraction
+NF_RES   := $(NF_RES),number-format-negative:twos-complement
+NF_RES   := $(NF_RES),number-format-twos-affixes:digits-only
+NF_RES   := $(NF_RES),number-format-twos-size:type-size
 NF_GEN   := rust/tests/mission/number_format.rs \
             cpp/tests/mission/number_format.h
 
@@ -326,6 +336,19 @@ MRI_GEN  := rust/tests/mission/multi_range_inside.rs \
 BA       := tests/mission/binary-alarm.xtce
 BA_GEN   := rust/tests/mission/binary_alarm.rs \
             rust/tests/mission/binary_alarm_fixed.rs
+# Fields with a ValidityCondition that feed an alarm context, another
+# ValidityCondition, a context calibrator and algorithms (undefined 119).
+# Its Rust is generated under four readings of --resolve-open
+# validity-effect and withheld-input, for rust/tests/validity_withhold.rs,
+# which generates its C and Python itself.
+VW       := tests/mission/validity-withhold.xtce
+VW_BASE  := --resolve-open alarm-bounds:bound-in-alarm \
+            --resolve-open calibrated-rounding:half-up \
+            --resolve-open context-alarms:first-active
+VW_GEN   := rust/tests/mission/validity_withhold_no_alarm.rs \
+            rust/tests/mission/validity_withhold_absent.rs \
+            rust/tests/mission/validity_withhold_skip.rs \
+            rust/tests/mission/validity_withhold_calibration.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -353,7 +376,7 @@ $(XSD):
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN) $(BA_GEN) $(NF_GEN)
+          $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(VW_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -566,17 +589,37 @@ $(BA_GEN) &: $(BA) $(TCS_XTCE)
 		--dynamic-allocations false
 	@touch $(BA_GEN)
 
+$(VW_GEN) &: $(VW) $(TCS_XTCE)
+	$(TCS_XTCE) $(VW) --source-name $(VW) \
+		rust/tests/mission/validity_withhold_no_alarm.rs --lang rust \
+		$(VW_BASE) --resolve-open validity-effect:no-alarm
+	$(TCS_XTCE) $(VW) --source-name $(VW) \
+		rust/tests/mission/validity_withhold_absent.rs --lang rust \
+		$(VW_BASE) --resolve-open validity-effect:withhold \
+		--resolve-open withheld-input:absent
+	$(TCS_XTCE) $(VW) --source-name $(VW) \
+		rust/tests/mission/validity_withhold_skip.rs --lang rust \
+		$(VW_BASE) --resolve-open validity-effect:withhold \
+		--resolve-open withheld-input:skip
+	$(TCS_XTCE) $(VW) --source-name $(VW) \
+		rust/tests/mission/validity_withhold_calibration.rs \
+		--lang rust $(VW_BASE) \
+		--resolve-open validity-effect:withhold-calibration \
+		--resolve-open withheld-input:absent
+	@touch $(VW_GEN)
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
          $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN)
+         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(VW_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
       $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) fmt-check
+      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(VW_GEN) \
+      fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
@@ -1034,7 +1077,7 @@ fmt: $(TCS_XTCE) pyalign
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
            $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           $(BA_GEN) $(NF_GEN) pyalign
+           $(BA_GEN) $(NF_GEN) $(VW_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
