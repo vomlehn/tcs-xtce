@@ -1143,7 +1143,7 @@ pub struct Compiler<'a> {
     /// found in it is reported by the packet and not again.
     pub reached: HashMap<Checked, HashSet<Key>>,
     /// The nodes, by index, refused for the layout of their own entries
-    /// (see [`Compiler::reject_layout`]): what they hold, not where they
+    /// (see `reject_layout`): what they hold, not where they
     /// are included, so refused even where nothing includes them.
     pub layout_refused: HashSet<usize>,
     /// Each document's name and lines, in the order of `roots`, for
