@@ -138,8 +138,8 @@ these differences:
   is, has the copies' slots (``Batches#Batch[0].BatchValues[1]``).
 - An entry whose value is of another shape than its parameter's or
   argument's -- a repeated entry, which holds several copies, or an
-  ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
-  of the array's elements -- has slots of its own, of the entry's shape:
+  ArrayParameterRefEntry that holds only some of the array's elements
+  -- has slots of its own, of the entry's shape:
   one for each copy a RepeatEntry's largest count allows, or one for each
   element of the subset its largest ending index allows, named with the
   array's own indices. ``Mission::entry`` and ``entry_slots`` find them,
@@ -148,6 +148,17 @@ these differences:
   apart from them. A value that only gives another's size or count, as
   an ending index does, is kept when unpacking as lengths and checksums
   are.
+- An ArrayArgumentRefEntry with a ``DimensionList`` that holds only
+  some of its argument's elements has no slots of its own: the argument
+  is what a program gives a command, and the entry only says which of
+  its elements the packet holds. Packing reads them from the
+  argument's slots, by the indexes of the argument's type, as the
+  ``DimensionList`` gives them, and unpacking writes them there,
+  leaving the argument's other elements as they were;
+  ``Mission::entry`` and ``entry_slots`` find the argument's slots. An
+  element the packet doesn't hold needn't be set. (The run-time codec
+  once kept such an entry's elements apart from the argument's, and
+  refused to pack a command whose argument was given whole.)
 - The copies of a repeated ContainerRefEntry, in a meta-command or a
   telemetry container, have slots too, named by the container:
   ``Pair[1].PairB`` is the second copy's PairB. A node that refers to
