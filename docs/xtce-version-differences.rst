@@ -6446,6 +6446,9 @@ Open points (category iii), 1.2-1.3
 
     Decided: decision 57: older documents use the existing open point named
     under Related issue, with its readings. (the user, 2026-12-17)
+    Its readings are ``--resolve-open repeat-offset-trailing``'s, reject and
+    no-trailing-gap; trailing-gap is not offered, as no document defines it.
+    (the user, 2026-12-19)
 
     Related issue: `contradictory 16 <xtce-issues.html#contradictory-16>`__.
 

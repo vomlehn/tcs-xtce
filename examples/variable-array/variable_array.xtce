@@ -92,6 +92,12 @@
                   <ParameterInstanceRef parameterRef="LineCount"/>
                 </DynamicValue>
               </Count>
+              <!-- Lines back to back: an Offset of 0, given, as XTCE
+                   leaves the Offset of a RepeatEntry without one open
+                   (contradictory 16). -->
+              <Offset>
+                <FixedValue>0</FixedValue>
+              </Offset>
             </RepeatEntry>
           </ContainerRefEntry>
         </EntryList>

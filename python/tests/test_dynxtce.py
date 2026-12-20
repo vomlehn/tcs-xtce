@@ -405,6 +405,92 @@ class DynamicTest(unittest.TestCase):
         for reading in ("reject", "accumulate", "override"):
             self.assertEqual(decoded(square, reading), 2.0)
 
+    def test_repeat_offset_readings(self):
+        # Contradictory 16: X appears twice with no Offset, then Y, its
+        # Count read as tcs-xtce 0 did (contradictory 15). Refused by
+        # default; back to back under repeat-offset-default:zero, one
+        # bit apart under one-bit, which repeat-offset-trailing:reject
+        # then refuses, as whether that bit follows the last X is open.
+        def doc(offset):
+            """Builds a document whose container P holds X twice, then Y.
+
+            Args:
+                offset: X's RepeatEntry's Offset element, or b"".
+
+            Returns:
+                The document.
+            """
+            return (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                    b'20250214" name="Sat"><TelemetryMetaData>'
+                    b'<ParameterTypeSet><IntegerParameterType name="U8"'
+                    b' signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+                    b"</IntegerParameterType></ParameterTypeSet>"
+                    b'<ParameterSet><Parameter name="X"'
+                    b' parameterTypeRef="U8"/><Parameter name="Y"'
+                    b' parameterTypeRef="U8"/></ParameterSet><ContainerSet>'
+                    b'<SequenceContainer name="P"><EntryList>'
+                    b'<ParameterRefEntry parameterRef="X"><RepeatEntry>'
+                    b"<Count><FixedValue>2</FixedValue></Count>%s"
+                    b"</RepeatEntry></ParameterRefEntry>"
+                    b'<ParameterRefEntry parameterRef="Y"/></EntryList>'
+                    b"</SequenceContainer></ContainerSet>"
+                    b"</TelemetryMetaData></SpaceSystem>" % offset)
+
+        def round_trip(text, readings, packet):
+            """Decodes a packet, checks Y, and encodes it again.
+
+            Args:
+                text:     The document.
+                readings: The --resolve-open readings.
+                packet:   The packet: X 1 and 2, then Y 3.
+
+            Returns:
+                The packet encoded again.
+            """
+            # The last X, or Y, may leave bits of the last byte unused
+            # (undefined 6).
+            m = Mission([text],
+                        resolve_open=["repeat-count:count-all",
+                                      "unused-bits:unchecked"] + readings)
+            node = m.container(m.top, "/Sat/P")
+            scratch, store = m.scratch(), m.store()
+            m.unpack(node, packet, scratch)
+            store.commit(scratch)
+            # Y shows where the gaps were put; the packet written again
+            # checks the Xs.
+            self.assertEqual(store.get(m.parameter(m.top, "/Sat/Y")), 3,
+                             readings)
+            return m.pack(node, store)
+
+        bare = doc(b"")
+        with self.assertRaisesRegex(ValueError,
+                                    "(?s)unsupported XTCE constructs:.*"
+                                    "gives no Offset.*repeat-offset-default"):
+            Mission([bare], resolve_open=["repeat-count:count-all"])
+        zero = bytes.fromhex("010203")
+        self.assertEqual(
+            round_trip(bare, ["repeat-offset-default:zero"], zero), zero)
+        one_bit = bytes.fromhex("01010180")
+        self.assertEqual(
+            round_trip(bare, ["repeat-offset-default:one-bit",
+                              "repeat-offset-trailing:no-trailing-gap"],
+                       one_bit),
+            one_bit)
+        with self.assertRaisesRegex(ValueError,
+                                    "(?s)an Offset of 1 bit,.*"
+                                    "repeat-offset-trailing"):
+            Mission([bare], resolve_open=["repeat-count:count-all",
+                                          "repeat-offset-default:one-bit"])
+        four = doc(b"<Offset><FixedValue>4</FixedValue></Offset>")
+        with self.assertRaisesRegex(ValueError,
+                                    "(?s)an Offset of 4 bits,.*"
+                                    "repeat-offset-trailing"):
+            Mission([four], resolve_open=["repeat-count:count-all"])
+        gap = bytes.fromhex("01002030")
+        self.assertEqual(
+            round_trip(four, ["repeat-offset-trailing:no-trailing-gap"], gap),
+            gap)
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.
@@ -772,11 +858,13 @@ class DynamicTest(unittest.TestCase):
                 r"which holds values .*\(/Sat/A, /Sat/B\).*"
                 r'resolve_open=\["repeat-initial:reject"\] rejects it'):
             Mission([self.REPEATED_PAIR],
-                    resolve_open=["repeat-count:count-all"])
+                    resolve_open=["repeat-count:count-all",
+                                  "repeat-offset-default:zero"])
 
     def test_each_copy_starts_with_its_initial_values(self):
         m = Mission([self.REPEATED_PAIR],
                     resolve_open=["repeat-count:count-all",
+                                  "repeat-offset-default:zero",
                                   "repeat-initial:each"])
         go = m.meta_command(m.top, "/Sat/Go")
         store = m.store()

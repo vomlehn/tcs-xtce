@@ -3818,7 +3818,11 @@ it. A <tt class="docutils literal">Count</tt> is the number of entries, as XTCE 
 Count of 1 indicates no repetition&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">repeat-count:count-extra</span></tt> reads it as the Element Description does,
 the number of repeats after the first, so 1 is two entries and 0 is
-one (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>), for segment entries as for the rest.</dd>
+one (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>), for segment entries as for the rest. An
+<tt class="docutils literal">Offset</tt> is the gap between one appearance and the next; one not
+given, and one after the last appearance, are read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-offset-default</span></tt> and
+<tt class="docutils literal"><span class="pre">repeat-offset-trailing</span></tt> say (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>).</dd>
 <dt>Sizes and counts from other fields</dt>
 <dd><tt class="docutils literal">DynamicValue</tt> with <tt class="docutils literal">ParameterInstanceRef</tt> (instance 0) or, in
 argument types, <tt class="docutils literal">ArgumentInstanceRef</tt>, and an optional
@@ -9829,8 +9833,30 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">repeat-count:count-all</span></tt>, which <tt class="docutils literal"><span class="pre">repeat-count:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-contradictory-16"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>). tcs-xtce: 0, as the
-schema says, with no gap after the last repeat.</p>
+<li><p id="reading-contradictory-16"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>). An <tt class="docutils literal">Offset</tt> is
+always the gap from the end of one appearance to the start of the
+next, never a stride from start to start, as every document that
+says anything has it. Two points are open, each a reading of its own.</p>
+<p>A <tt class="docutils literal">RepeatEntry</tt> with no <tt class="docutils literal">Offset</tt> that can appear more than once is
+refused by default as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">repeat-offset-default:reject</span></tt>); one with a fixed <tt class="docutils literal">Count</tt> of one
+appearance is read under every reading, as nothing lies between.
+<tt class="docutils literal"><span class="pre">repeat-offset-default:zero</span></tt> puts the appearances back to back, as
+XTCE 1.3's schema says and Yamcs does, in effect, as it drops every
+<tt class="docutils literal">Offset</tt>; <tt class="docutils literal"><span class="pre">repeat-offset-default:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give it too. <tt class="docutils literal"><span class="pre">repeat-offset-default:one-bit</span></tt> puts one bit between
+each appearance and the next, as the Element Description's
+<tt class="docutils literal">offsetSizeInBits</tt> &quot;(defaults to one)&quot; may be read.</p>
+<p>A <tt class="docutils literal">RepeatEntry</tt> whose <tt class="docutils literal">Offset</tt> isn't 0, whether given or, under
+<tt class="docutils literal"><span class="pre">repeat-offset-default:one-bit</span></tt>, by default, is refused by default
+as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-offset-trailing:reject</span></tt>), as
+XTCE 1.2 doesn't say whether the gap also follows the last
+appearance. <tt class="docutils literal"><span class="pre">repeat-offset-trailing:no-trailing-gap</span></tt> puts it only
+between appearances, as XTCE 1.3's schema says;
+<tt class="docutils literal"><span class="pre">repeat-offset-trailing:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it
+too. No reading puts a gap after the last appearance, as no document
+defines one. Both readings apply alike to telemetry and commands, in
+the run-time codec and in the generated Rust, C and Python.</p>
 </li>
 <li><p id="reading-contradictory-17"><strong>Criteria on a derived container's own entries</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory 17</a>). By default tcs-xtce follows the
@@ -12879,6 +12905,34 @@ copies start with (<a class="reference external" href="xtce-issues.html#undefine
 with those of its values; where another value gives the count, as
 many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-offset-default</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">RepeatEntry</tt> with no <tt class="docutils literal">Offset</tt> that can appear more than once
+is refused as unsupported, as XTCE 1.3's schema and the Element
+Description put different gaps between its appearances
+(<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">zero</tt></td>
+<td>No bits between appearances, as XTCE 1.3's schema says. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">one-bit</span></tt></td>
+<td>One bit between each appearance and the next, as the Element
+Description's <tt class="docutils literal">offsetSizeInBits</tt> &quot;(defaults to one)&quot; may be read.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-offset-trailing</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">RepeatEntry</tt> whose <tt class="docutils literal">Offset</tt> isn't 0 is refused as
+unsupported, as XTCE 1.2 doesn't say whether it also follows the
+last appearance (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-trailing-gap</span></tt></td>
+<td>The <tt class="docutils literal">Offset</tt> lies only between appearances, as XTCE 1.3's schema
+says. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeated-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -594,6 +594,19 @@ for from, so this is one reading of <a class="reference external" href="xtce-iss
 therefore needs an absolute path, or one from the SpaceSystem the
 reference is in, for any other reader that takes the Element
 Description's reading.</dd>
+<dt>A <tt class="docutils literal">RepeatEntry</tt>'s <tt class="docutils literal">Offset</tt> is dropped</dt>
+<dd>The loader reads a <tt class="docutils literal">RepeatEntry</tt>'s <tt class="docutils literal">Count</tt> and skips everything
+else in it (<tt class="docutils literal">XtceStaxReader.readRepeatEntry</tt>, lines 2781 to 2793,
+Yamcs 5.14.2), so an <tt class="docutils literal">Offset</tt> in a document is lost without a
+message, and the appearances are read back to back, as an <tt class="docutils literal">Offset</tt>
+of 0. As elements are matched by their names alone, this is so for
+documents of XTCE 1.1, 1.2 and 1.3 alike. XTCE 1.3's schema says the
+<tt class="docutils literal">Offset</tt> is the number of bits between appearances, and so does XTCE
+1.1's; Yamcs's own model of a repeat has such a gap, which it also
+leaves after the last appearance, but nothing it reads from XTCE sets
+it. A document written for Yamcs therefore has no gaps between
+repeats whatever its <tt class="docutils literal">Offset</tt> says. For an absent <tt class="docutils literal">Offset</tt> this is
+tcs-xtce's <tt class="docutils literal"><span class="pre">repeat-offset-default:zero</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>).</dd>
 <dt>A meta-command always extends its base's container</dt>
 <dd>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> always extends its base's
 container, and a <tt class="docutils literal">BaseContainer</tt> of its <tt class="docutils literal">CommandContainer</tt> isn't

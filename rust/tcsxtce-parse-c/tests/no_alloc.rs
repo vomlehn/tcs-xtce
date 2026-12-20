@@ -1240,23 +1240,7 @@ const TWO_LINEAR_TERMS: &[u8] = b"<SpaceSystem \
 fn polynomial_terms_of_one_exponent_follow_the_reading() {
     // Refused by default; float values held as integers round the
     // inverse calibrator's raw value (undefined 14).
-    let docs = [xtce_dyn_document {
-        name: None,
-        text: c_slice::Ref::from(TWO_LINEAR_TERMS),
-    }];
-    let mut m = ManuallyDrop::new(None);
-    let mut e = ManuallyDrop::new(None);
-    let r = xtce_dyn_mission_read_resolved(
-        c_slice::Ref::from(&docs[..]),
-        Some(c"calibrated-rounding:half-up".into()),
-        (&mut m).into(),
-        Some((&mut e).into()),
-    );
-    assert!(ManuallyDrop::into_inner(m).is_none());
-    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_UNSUPPORTED);
-    let e = ManuallyDrop::into_inner(e).expect("a read error");
-    let why = text(&e);
-    xtce_dyn_read_error_free(Some(e));
+    let why = refused_read(TWO_LINEAR_TERMS, c"calibrated-rounding:half-up");
     assert!(why.contains("both have exponent 1"), "{why}");
     assert!(why.contains("polynomial-terms"), "{why}");
     // Raw 2 is 2 + 4 * 2 when the coefficients add, 2 + 3 * 2 when the
@@ -1287,5 +1271,117 @@ fn polynomial_terms_of_one_exponent_follow_the_reading() {
         );
         assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
         assert_eq!((got[0].kind, got[0].f), (XTCE_DYN_KIND_FLOAT, want));
+    }
+}
+
+/// A document whose container `/Sat/P` holds `/Sat/X`, an 8-bit
+/// unsigned integer, twice with no Offset, then `/Sat/Y`, another
+/// (contradictory 16).
+const TWICE_NO_OFFSET: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"U8\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"X\" parameterTypeRef=\"U8\"/>\
+    <Parameter name=\"Y\" parameterTypeRef=\"U8\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\"><EntryList>\
+    <ParameterRefEntry parameterRef=\"X\"><RepeatEntry>\
+    <Count><FixedValue>2</FixedValue></Count></RepeatEntry>\
+    </ParameterRefEntry><ParameterRefEntry parameterRef=\"Y\"/>\
+    </EntryList></SequenceContainer></ContainerSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+/// Reads a document whose reading `--resolve-open` refuses, and gives
+/// why.
+///
+/// # Arguments
+///
+/// * `doc`     - The document.
+/// * `resolve` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// The read error's text.
+fn refused_read(doc: &[u8], resolve: &CStr) -> String {
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(doc),
+    }];
+    let mut m = ManuallyDrop::new(None);
+    let mut e = ManuallyDrop::new(None);
+    let r = xtce_dyn_mission_read_resolved(
+        c_slice::Ref::from(&docs[..]),
+        Some(resolve.into()),
+        (&mut m).into(),
+        Some((&mut e).into()),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_UNSUPPORTED);
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    let why = text(&e);
+    xtce_dyn_read_error_free(Some(e));
+    why
+}
+
+#[test]
+fn a_repeat_entrys_offset_follows_the_reading() {
+    // Refused by default, with a Count read as tcs-xtce 0 did
+    // (contradictory 15); under one-bit, whether its bit follows the last
+    // X is open too.
+    let why = refused_read(TWICE_NO_OFFSET, c"repeat-count:count-all");
+    assert!(why.contains("gives no Offset"), "{why}");
+    assert!(why.contains("repeat-offset-default"), "{why}");
+    let why = refused_read(
+        TWICE_NO_OFFSET,
+        c"repeat-count:count-all,repeat-offset-default:one-bit",
+    );
+    assert!(why.contains("an Offset of 1 bit,"), "{why}");
+    assert!(why.contains("repeat-offset-trailing"), "{why}");
+    // X 1 and 2, then Y 3: back to back, or one bit between the Xs.
+    for (reading, packet) in [
+        (
+            c"repeat-count:count-all,repeat-offset-default:zero",
+            &[1u8, 2, 3][..],
+        ),
+        (
+            c"repeat-count:count-all,repeat-offset-default:one-bit,\
+              repeat-offset-trailing:no-trailing-gap,unused-bits:unchecked",
+            &[1, 1, 1, 0x80][..],
+        ),
+    ] {
+        let mission = read_resolved(TWICE_NO_OFFSET, reading);
+        let mi = &*mission;
+        let mut node = xtce_dyn_node {
+            mission: 0,
+            index: 0,
+        };
+        let r = xtce_dyn_container(
+            mi,
+            xtce_dyn_top(mi),
+            path(c"/Sat/P"),
+            Some(&mut node),
+            no_room(),
+            None,
+        );
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
+        let mut store = made(|o| xtce_dyn_store_new(mi, o));
+        let mut scratch = made(|o| xtce_dyn_scratch_new(mi, o));
+        let r = xtce_dyn_unpack(
+            mi,
+            node,
+            c_slice::Ref::from(packet),
+            &mut scratch,
+            None,
+        );
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
+        assert_eq!(xtce_dyn_commit(&mut store, &scratch).status, 0);
+        // Y shows where the gaps were put; the packet written again
+        // checks the Xs.
+        let y = parameter(mi, c"/Sat/Y");
+        assert_eq!(get(mi, &mut store, y).i, 3);
+        let (r, out) = through_out(|o| xtce_dyn_pack(mi, node, &mut store, o));
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
+        assert_eq!(out.as_slice(), packet);
     }
 }

@@ -492,7 +492,7 @@ impl Compiler<'_> {
         }
         let gap = match rp.offset {
             Some(o) => self.int_value(o, path, "RepeatEntry Offset", where_)?,
-            None => IntValue::Int(0),
+            None => self.default_offset(&count, where_)?,
         };
         if let IntValue::Int(g) = gap {
             if g < 0 {
@@ -501,7 +501,67 @@ impl Compiler<'_> {
                 ));
             }
         }
+        if self.resolve.is("repeat-offset-trailing", "reject")
+            && !matches!(gap, IntValue::Int(0))
+        {
+            let size = match gap {
+                IntValue::Int(1) => "of 1 bit".to_string(),
+                IntValue::Int(g) => format!("of {g} bits"),
+                IntValue::Dyn(_) => "that another value gives".to_string(),
+            };
+            return crate::resolve::rejected(
+                "repeat-offset-trailing",
+                where_,
+                &format!(
+                    "its RepeatEntry has an Offset {size}, the bits between \
+                     one appearance and the next, and XTCE 1.2 doesn't say \
+                     whether those bits also follow the last appearance, \
+                     which would move every later entry; XTCE 1.3 says they \
+                     don't (contradictory 16)"
+                ),
+            );
+        }
         Ok((count, gap))
+    }
+
+    /// Gives the Offset of a RepeatEntry that has none, as
+    /// `--resolve-open repeat-offset-default` reads it (contradictory 16):
+    /// refused where the entry can appear more than once, as the
+    /// readings then lay it out differently; 0, contiguous; or one bit.
+    ///
+    /// # Arguments
+    ///
+    /// * `count`  - The number of appearances, as repeat-count reads it.
+    /// * `where_` - What the entry is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The bits between one appearance and the next.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if `repeat-offset-default:reject` refuses it.
+    fn default_offset(
+        &self,
+        count: &IntValue,
+        where_: &str,
+    ) -> Result<IntValue> {
+        if self.resolve.is("repeat-offset-default", "one-bit") {
+            return Ok(IntValue::Int(1));
+        }
+        if self.resolve.is("repeat-offset-default", "reject")
+            && !matches!(count, IntValue::Int(1))
+        {
+            return crate::resolve::rejected(
+                "repeat-offset-default",
+                where_,
+                "its RepeatEntry gives no Offset, and XTCE 1.3's schema \
+                 puts its appearances back to back, with no bits between \
+                 them, where the Element Description puts one bit between \
+                 each and the next (contradictory 16)",
+            );
+        }
+        Ok(IntValue::Int(0))
     }
 
     /// Turns the value of an entry with a RepeatEntry into an array.

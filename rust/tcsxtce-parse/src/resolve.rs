@@ -905,6 +905,25 @@ pub const ISSUES: &[Issue] = &[
     // repeated included container's values (undefined 64): refused, or
     // every copy starting with them.
     issue("repeat-initial", &["reject", "each"]),
+    // The Offset between the appearances of a RepeatEntry that gives none
+    // (contradictory 16): refused where it has more than one appearance;
+    // 0, contiguous, as XTCE 1.3's schema says and tcs-xtce 0 read it; or
+    // one bit, as the Element Description's offsetSizeInBits, which
+    // "defaults to one", may be read.
+    was(
+        "repeat-offset-default",
+        &["reject", "zero", "one-bit"],
+        &["zero"],
+    ),
+    // Whether a RepeatEntry's Offset also follows its last appearance,
+    // which XTCE 1.2 leaves unsaid (contradictory 16): refused where the
+    // Offset isn't 0, or between appearances only, as XTCE 1.3's schema
+    // says and tcs-xtce 0 read it. No source defines a gap after the last.
+    was(
+        "repeat-offset-trailing",
+        &["reject", "no-trailing-gap"],
+        &["no-trailing-gap"],
+    ),
     // A check in a repeated container (undefined 31): refused, or each
     // copy's check covering that copy.
     issue("repeated-check", &["reject", "each-copy"]),
@@ -2323,6 +2342,8 @@ mod tests {
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
+        ("repeat-offset-default", "zero"),
+        ("repeat-offset-trailing", "no-trailing-gap"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),

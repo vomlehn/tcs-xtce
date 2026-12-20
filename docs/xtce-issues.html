@@ -8563,31 +8563,56 @@ as an entry without RepeatEntry&quot;.</li>
 </div>
 <div class="section" id="contradictory-16-repeatentry-offset">
 <span id="contradictory-16"></span><h3>Contradictory 16: <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt></h3>
-<p>XTCE 1.3's schema says the offset between repeats defaults to 0,
-contiguous. The Element Description says an <tt class="docutils literal">offsetSizeInBits</tt> gives
-the offset and defaults to one; XTCE 1.2 and 1.3 have no such attribute.
-XTCE 1.1 had one, on <tt class="docutils literal">Offset</tt>, with a default of 1, without saying what
-it measures.</p>
+<p>Two points about a <tt class="docutils literal">RepeatEntry</tt>'s <tt class="docutils literal">Offset</tt> are open.</p>
+<p>What a <tt class="docutils literal">RepeatEntry</tt> with no <tt class="docutils literal">Offset</tt> puts between its appearances.
+XTCE 1.3's schema says the offset defaults to 0, contiguous. The Element
+Description says an <tt class="docutils literal">offsetSizeInBits</tt> gives the offset and defaults to
+one; XTCE 1.2 and 1.3 have no such attribute, and taken against them its
+default can be read as an offset of one bit. XTCE 1.1 had the attribute,
+on <tt class="docutils literal">Offset</tt>, with a default of 1, without saying what it measures.
+XTCE 1.2 gives the <tt class="docutils literal">Offset</tt> no default at all.</p>
+<p>Whether the <tt class="docutils literal">Offset</tt> also follows the last appearance, which would move
+every later entry. XTCE 1.2 doesn't say. XTCE 1.1 and the Element
+Description speak of the offset only &quot;between&quot; entries, which leans
+against it without saying so; XTCE 1.3's schema says the bits after the
+last appearance are not reserved. No document says they are.</p>
+<p>What the <tt class="docutils literal">Offset</tt> measures is not open: every document that says
+anything makes it a gap, from the end of one appearance to the start of
+the next, and none makes it a stride, from the start of one to the start
+of the next. XTCE 1.1's schema measures it from &quot;the last bit of one
+entry to the start bit of the next entry&quot;; the Element Description calls
+it &quot;a gap between the entries&quot;, and its example in 5.3.3 lays five
+appearances &quot;back to back&quot; with an <tt class="docutils literal">Offset</tt> of 0, which a stride of 0
+would stack on one another; XTCE 1.3's schema says 0 &quot;is contiguous&quot;.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">RepeatType</tt> (line 5549), its annotation (line
 5551): &quot;The Offset default is 0 when not specified&quot;; its <tt class="docutils literal">Offset</tt>
 (lines 5559 and 5561): &quot;The default is 0, which is contiguous&quot;, and
-&quot;Empty offset after the last repeat count is not implicitly reserved&quot;.</li>
+&quot;Empty offset after the last repeat count is not implicitly reserved&quot;.
+<tt class="docutils literal">ArgumentRepeatType</tt>'s <tt class="docutils literal">Offset</tt> (line 5576) has no annotation; the
+type is documented as the same as <tt class="docutils literal">RepeatType</tt>.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: <tt class="docutils literal">RepeatType</tt>'s <tt class="docutils literal">Offset</tt> (line 5204), with no
-annotation or default.</li>
+annotation or default; <tt class="docutils literal">ArgumentRepeatType</tt>'s (line 5217) likewise.</li>
 <li>XTCE 1.1 specification: not addressed in its text; A.2 &quot;Schema Text&quot;,
 p. 73, reprints the <tt class="docutils literal">offsetSizeInBits</tt> attribute.</li>
 <li>XTCE 1.1 schema: <tt class="docutils literal">RepeatType</tt>'s <tt class="docutils literal">Offset</tt> (lines 2923 and 2925):
-&quot;Indicates the distance between repeating entries&quot;, with
-<tt class="docutils literal">offsetSizeInBits</tt> (line 2930) <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>.</li>
+&quot;Indicates the distance between repeating entries (the last bit of one
+entry to the start bit of the next entry)&quot;, with <tt class="docutils literal">offsetSizeInBits</tt>
+(line 2930) <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>.</li>
 <li>660.1-G-2: 4.3.4.8.10.3.1, &quot;General&quot; (of &quot;RepeatEntry&quot;), p. 4-148: &quot;The
 optional offsetSizeInBits specifies the offset between repeats
-(defaults to one).&quot;</li>
+(defaults to one).&quot;; 4.3.4.8.10.3.3.1, &quot;General&quot; (of &quot;Offset
+Element&quot;), p. 4-149: &quot;The Offset element specifies a gap between the
+entries.&quot;; 5.3.3, &quot;RepeatEntry&quot;, pp. 5-7 and 5-8: an example with an
+<tt class="docutils literal">Offset</tt> of 0, &quot;'packed' back to back&quot;. No example has an <tt class="docutils literal">Offset</tt>
+other than 0, and none says what follows the last appearance.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Other implementations: Yamcs drops every <tt class="docutils literal">Offset</tt> (see <a class="reference external" href="xtce-implementation-issues.html">Issues with
+other XTCE implementations</a>).</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-16">contradictory 16 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-410">1112-410</a>, <a class="reference external" href="xtce-version-differences.html#v1112-412">1112-412</a>, <a class="reference external" href="xtce-version-differences.html#v1213-082">1213-082</a>.</p>
 </div>

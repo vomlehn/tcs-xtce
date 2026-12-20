@@ -8990,11 +8990,30 @@ Differences between XTCE versions that bear on it: `1213-080
 Contradictory 16: ``RepeatEntry`` ``Offset``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-XTCE 1.3's schema says the offset between repeats defaults to 0,
-contiguous. The Element Description says an ``offsetSizeInBits`` gives
-the offset and defaults to one; XTCE 1.2 and 1.3 have no such attribute.
-XTCE 1.1 had one, on ``Offset``, with a default of 1, without saying what
-it measures.
+Two points about a ``RepeatEntry``'s ``Offset`` are open.
+
+What a ``RepeatEntry`` with no ``Offset`` puts between its appearances.
+XTCE 1.3's schema says the offset defaults to 0, contiguous. The Element
+Description says an ``offsetSizeInBits`` gives the offset and defaults to
+one; XTCE 1.2 and 1.3 have no such attribute, and taken against them its
+default can be read as an offset of one bit. XTCE 1.1 had the attribute,
+on ``Offset``, with a default of 1, without saying what it measures.
+XTCE 1.2 gives the ``Offset`` no default at all.
+
+Whether the ``Offset`` also follows the last appearance, which would move
+every later entry. XTCE 1.2 doesn't say. XTCE 1.1 and the Element
+Description speak of the offset only "between" entries, which leans
+against it without saying so; XTCE 1.3's schema says the bits after the
+last appearance are not reserved. No document says they are.
+
+What the ``Offset`` measures is not open: every document that says
+anything makes it a gap, from the end of one appearance to the start of
+the next, and none makes it a stride, from the start of one to the start
+of the next. XTCE 1.1's schema measures it from "the last bit of one
+entry to the start bit of the next entry"; the Element Description calls
+it "a gap between the entries", and its example in 5.3.3 lays five
+appearances "back to back" with an ``Offset`` of 0, which a stride of 0
+would stack on one another; XTCE 1.3's schema says 0 "is contiguous".
 
 Locations:
 
@@ -9003,18 +9022,28 @@ Locations:
   5551): "The Offset default is 0 when not specified"; its ``Offset``
   (lines 5559 and 5561): "The default is 0, which is contiguous", and
   "Empty offset after the last repeat count is not implicitly reserved".
+  ``ArgumentRepeatType``'s ``Offset`` (line 5576) has no annotation; the
+  type is documented as the same as ``RepeatType``.
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: ``RepeatType``'s ``Offset`` (line 5204), with no
-  annotation or default.
+  annotation or default; ``ArgumentRepeatType``'s (line 5217) likewise.
 * XTCE 1.1 specification: not addressed in its text; A.2 "Schema Text",
   p. 73, reprints the ``offsetSizeInBits`` attribute.
 * XTCE 1.1 schema: ``RepeatType``'s ``Offset`` (lines 2923 and 2925):
-  "Indicates the distance between repeating entries", with
-  ``offsetSizeInBits`` (line 2930) ``default="1"``.
+  "Indicates the distance between repeating entries (the last bit of one
+  entry to the start bit of the next entry)", with ``offsetSizeInBits``
+  (line 2930) ``default="1"``.
 * 660.1-G-2: 4.3.4.8.10.3.1, "General" (of "RepeatEntry"), p. 4-148: "The
   optional offsetSizeInBits specifies the offset between repeats
-  (defaults to one)."
+  (defaults to one)."; 4.3.4.8.10.3.3.1, "General" (of "Offset
+  Element"), p. 4-149: "The Offset element specifies a gap between the
+  entries."; 5.3.3, "RepeatEntry", pp. 5-7 and 5-8: an example with an
+  ``Offset`` of 0, "'packed' back to back". No example has an ``Offset``
+  other than 0, and none says what follows the last appearance.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Other implementations: Yamcs drops every ``Offset`` (see `Issues with
+other XTCE implementations <xtce-implementation-issues.html>`__).
 
 tcs-xtce's reading: `contradictory 16 in the manual
 <tcs-xtce.html#reading-contradictory-16>`__.

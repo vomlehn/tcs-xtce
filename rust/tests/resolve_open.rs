@@ -2448,6 +2448,293 @@ fn repeat_count() {
     }
 }
 
+/// Builds a document whose container P holds N, then X repeated as
+/// `count` says with `offset` after the Count, then Y, each an 8-bit
+/// unsigned integer.
+///
+/// # Arguments
+///
+/// * `count`  - The RepeatEntry's Count element's content.
+/// * `offset` - Its Offset element, or "".
+///
+/// # Returns
+///
+/// The document.
+fn offset_doc(count: &str, offset: &str) -> String {
+    container(
+        &u(8),
+        r#"<Parameter name="N" parameterTypeRef="U8"/><Parameter name="X"
+            parameterTypeRef="U8"/><Parameter name="Y"
+            parameterTypeRef="U8"/>"#,
+        &format!(
+            r#"<ParameterRefEntry parameterRef="N"/><ParameterRefEntry
+                parameterRef="X"><RepeatEntry><Count>{count}</Count>
+                {offset}</RepeatEntry></ParameterRefEntry><ParameterRefEntry
+                parameterRef="Y"/>"#
+        ),
+        "",
+    )
+}
+
+/// The path of Y in [`offset_doc`], after the repeated X, whose value
+/// shows where the reading put the gaps; the packet written again from
+/// the values read checks the Xs.
+///
+/// # Returns
+///
+/// The path.
+fn xy() -> [String; 1] {
+    ["/Sat/Y".to_string()]
+}
+
+/// A fixed RepeatEntry Count of two appearances.
+const TWO: &str = "<FixedValue>2</FixedValue>";
+
+/// A RepeatEntry Count that N gives.
+const BY_N: &str =
+    r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/></DynamicValue>"#;
+
+/// A C program that decodes P of [`offset_doc`] with a Count of
+/// [`TWO`] from the packet `PACKET` with the generated C, prints X and Y,
+/// and encodes them again.
+const OFFSET_C_MAIN: &str = r#"int main(void) {
+	static const uint8_t a[] = {PACKET};
+	uint8_t out[sizeof a];
+	size_t len = 0;
+	sat_P p;
+	if (sat_P_decode(&p, a, sizeof a, NULL) != 0)
+		return 1;
+	printf("%u %u %u\n", p.x.data[0], p.x.data[1], p.y);
+	if (sat_P_encode(&p, out, sizeof out, &len, NULL) != 0)
+		return 2;
+	for (size_t i = 0; i < len; ++i)
+		printf("%02x", out[i]);
+	printf("\n");
+	return 0;
+}
+"#;
+
+/// Checks that P of [`offset_doc`] decodes a packet to X 1 and 2 and Y 3
+/// under some readings, and encodes them back to it, in the run-time
+/// codec, the generated Python and the generated C, and that the
+/// generated Rust holds a text.
+///
+/// # Arguments
+///
+/// * `doc`   - The document, its Count [`TWO`] or [`BY_N`].
+/// * `flags` - The readings.
+/// * `hex`   - The packet, in hexadecimal: N 2, X 1 and 2, Y 3.
+/// * `rust`  - A text the generated Rust must hold, or "" where it must
+///             skip no bits.
+fn offset_reads(doc: &str, flags: &'static str, hex: &str, rust: &str) {
+    let m = runtime(doc, flags);
+    let got = unpacked(&m, "/Sat/P", &unhex(hex), &xy(), debug);
+    assert_eq!(got.unwrap(), ["Int(3)"], "{flags}: {hex}");
+    let node = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(node, &unhex(hex), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+    let packed = m.pack(node, &store, &mut out).map_err(|e| m.describe(&e));
+    assert_eq!(packed.map(<[u8]>::to_vec), Ok(unhex(hex)), "{flags}: packed");
+    let script = format!(
+        "p = sat.P.decode(bytes.fromhex(\"{hex}\"))\n\
+         print(p.x, p.y)\n\
+         print(p.to_bytes().hex())\n"
+    );
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, ["[1, 2] 3", hex], "{flags}");
+    }
+    let g = generated(doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    if rust.is_empty() {
+        assert!(!rs.contains(".skip("), "{flags}: a gap in\n{rs}");
+    } else {
+        assert!(rs.contains(rust), "{flags}: no {rust} in\n{rs}");
+    }
+    if doc.contains(TWO) {
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let bytes: Vec<String> =
+            unhex(hex).iter().map(|b| format!("{b:#04x}")).collect();
+        let main = OFFSET_C_MAIN.replace("PACKET", &bytes.join(", "));
+        if let Some(got) = run_c(&cs, &main) {
+            assert_eq!(got, format!("1 2 3\n{hex}\n"), "{flags}");
+            assert_compiles(&cs, &["c++"]);
+        }
+    }
+}
+
+#[test]
+fn repeat_offset_default() {
+    // Contradictory 16: a RepeatEntry with no Offset has its appearances
+    // back to back by XTCE 1.3's schema and one bit apart by the Element
+    // Description's "(defaults to one)".
+    for count in [TWO, BY_N] {
+        let doc = offset_doc(count, "");
+        let why = refused(&doc, "repeat-offset-default:reject");
+        assert!(why.contains("gives no Offset"), "{why}");
+        assert!(why.contains("(contradictory 16)"), "{why}");
+        assert!(
+            why.contains("repeat-offset-default:reject rejects it"),
+            "{why}"
+        );
+        assert!(why.contains("zero, one-bit"), "{why}");
+        assert_default_rejects(&doc, "repeat-offset-default");
+        // Back to back: N 2, X 1 and 2, Y 3.
+        for flags in [
+            "repeat-offset-default:zero",
+            "repeat-offset-default:tcsxtce-0",
+            "repeat-offset-default:zero,repeat-offset-trailing:reject",
+        ] {
+            offset_reads(&doc, flags, "02010203", "");
+        }
+        // One bit between the Xs, none after the last: 02, 01, a 0 bit,
+        // 02, 03, then 7 bits of padding.
+        offset_reads(
+            &doc,
+            "repeat-offset-default:one-bit,\
+             repeat-offset-trailing:no-trailing-gap",
+            "0201010180",
+            r#"r.skip(1, "X")?"#,
+        );
+        // A gap of one bit is non-zero, so whether it follows the last
+        // appearance is open too.
+        let why = refused(
+            &doc,
+            "repeat-offset-default:one-bit,repeat-offset-trailing:reject",
+        );
+        assert!(why.contains("an Offset of 1 bit,"), "{why}");
+        assert!(
+            why.contains("repeat-offset-trailing:reject rejects it"),
+            "{why}"
+        );
+    }
+    // A single appearance has nothing between, so every reading reads it.
+    let once = offset_doc("<FixedValue>1</FixedValue>", "");
+    let m = runtime(&once, "repeat-offset-default:reject");
+    let x = ["/Sat/X".to_string(), "/Sat/Y".to_string()];
+    let got = unpacked(&m, "/Sat/P", &[1, 7, 3], &x, debug);
+    assert_eq!(got.unwrap(), ["Int(7)", "Int(3)"]);
+    generated(
+        &once,
+        "repeat-offset-default:reject,repeat-offset-trailing:reject",
+    );
+    // An Offset given is read under every reading of the default.
+    let zero = offset_doc(TWO, "<Offset><FixedValue>0</FixedValue></Offset>");
+    for reading in ["reject", "zero", "one-bit"] {
+        let flags: &'static str = Box::leak(
+            format!(
+                "repeat-offset-default:{reading},\
+                 repeat-offset-trailing:reject"
+            )
+            .into(),
+        );
+        offset_reads(&zero, flags, "02010203", "");
+    }
+}
+
+#[test]
+fn repeat_offset_trailing() {
+    // Contradictory 16: XTCE 1.2 doesn't say whether an Offset follows
+    // the last appearance too; XTCE 1.3 says it doesn't.
+    let four = "<Offset><FixedValue>4</FixedValue></Offset>";
+    for count in [TWO, BY_N] {
+        let doc = offset_doc(count, four);
+        let why = refused(&doc, "repeat-offset-trailing:reject");
+        assert!(why.contains("an Offset of 4 bits,"), "{why}");
+        assert!(why.contains("(contradictory 16)"), "{why}");
+        assert!(
+            why.contains("repeat-offset-trailing:reject rejects it"),
+            "{why}"
+        );
+        assert!(why.contains("other resolution, no-trailing-gap"), "{why}");
+        assert_default_rejects(&doc, "repeat-offset-trailing");
+        // Four bits between the Xs, none after the last: 02, 01, 0000,
+        // 02, 03, then 4 bits of padding.
+        for flags in [
+            "repeat-offset-trailing:no-trailing-gap",
+            "repeat-offset-trailing:tcsxtce-0",
+        ] {
+            offset_reads(&doc, flags, "0201002030", r#"r.skip(4, "X")?"#);
+        }
+    }
+    // An Offset another value gives may be non-zero.
+    let by_n = offset_doc(
+        TWO,
+        r#"<Offset><DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue></Offset>"#,
+    );
+    let why = refused(&by_n, "repeat-offset-trailing:reject");
+    assert!(why.contains("an Offset that another value gives"), "{why}");
+    let m = runtime(&by_n, "repeat-offset-trailing:no-trailing-gap");
+    // N 2, so 2 bits between the Xs: 02, 01, 00, 02, 03, then 6 bits
+    // of padding.
+    let got = unpacked(&m, "/Sat/P", &unhex("02010080c0"), &xy(), debug);
+    assert_eq!(got.unwrap(), ["Int(3)"]);
+}
+
+/// A document with one meta-command, C, whose argument A is sent twice
+/// with no Offset, then its argument B.
+///
+/// # Returns
+///
+/// The document.
+fn repeated_argument() -> String {
+    mission(
+        "",
+        r#"<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">
+            <ArgumentList><Argument name="A" argumentTypeRef="U8"/>
+            <Argument name="B" argumentTypeRef="U8"/></ArgumentList>
+            <CommandContainer name="CC"><EntryList><ArgumentRefEntry
+            argumentRef="A"><RepeatEntry><Count><FixedValue>2</FixedValue>
+            </Count></RepeatEntry></ArgumentRefEntry><ArgumentRefEntry
+            argumentRef="B"/></EntryList></CommandContainer></MetaCommand>
+            </MetaCommandSet>"#,
+    )
+}
+
+#[test]
+fn repeat_offset_in_commands() {
+    // The same readings for a repeated argument: A 1 and 2, then B 3.
+    let doc = repeated_argument();
+    let why = refused(&doc, "repeat-offset-default:reject");
+    assert!(why.contains("meta-command /Sat/C"), "{why}");
+    assert!(why.contains("gives no Offset"), "{why}");
+    let script = "print(sat.C(a=[1, 2], b=3).to_bytes().hex())\n";
+    for (flags, want) in [
+        ("repeat-offset-default:zero", "010203"),
+        (
+            "repeat-offset-default:one-bit,\
+             repeat-offset-trailing:no-trailing-gap",
+            "01010180",
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, [want], "{flags}");
+        }
+        // The run-time codec reads the packet and writes it again; read
+        // with another gap, its values would make a packet of another
+        // size.
+        let m = runtime(&doc, flags);
+        let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(c, &unhex(want), &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        let got = m.pack(c, &store, &mut out).map_err(|e| m.describe(&e));
+        assert_eq!(got.map(<[u8]>::to_vec), Ok(unhex(want)), "{flags}");
+    }
+    let why = refused(
+        &doc,
+        "repeat-offset-default:one-bit,repeat-offset-trailing:reject",
+    );
+    assert!(why.contains("an Offset of 1 bit,"), "{why}");
+}
+
 #[test]
 fn range_form() {
     // The schema's default rangeForm is outside; the Element Description

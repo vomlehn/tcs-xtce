@@ -3487,7 +3487,11 @@ Repeated entries
    Count of 1 indicates no repetition"); ``--resolve-open
    repeat-count:count-extra`` reads it as the Element Description does,
    the number of repeats after the first, so 1 is two entries and 0 is
-   one (`contradictory 15`_), for segment entries as for the rest.
+   one (`contradictory 15`_), for segment entries as for the rest. An
+   ``Offset`` is the gap between one appearance and the next; one not
+   given, and one after the last appearance, are read as
+   ``--resolve-open repeat-offset-default`` and
+   ``repeat-offset-trailing`` say (`contradictory 16`_).
 
 Sizes and counts from other fields
    ``DynamicValue`` with ``ParameterInstanceRef`` (instance 0) or, in
@@ -9792,8 +9796,32 @@ Containers and streams
     ``all:tcsxtce-0`` give too.
 16. .. _reading-contradictory-16:
 
-    ``RepeatEntry`` ``Offset`` (`contradictory 16`_). tcs-xtce: 0, as the
-    schema says, with no gap after the last repeat.
+    ``RepeatEntry`` ``Offset`` (`contradictory 16`_). An ``Offset`` is
+    always the gap from the end of one appearance to the start of the
+    next, never a stride from start to start, as every document that
+    says anything has it. Two points are open, each a reading of its own.
+
+    A ``RepeatEntry`` with no ``Offset`` that can appear more than once is
+    refused by default as unsupported (``--resolve-open
+    repeat-offset-default:reject``); one with a fixed ``Count`` of one
+    appearance is read under every reading, as nothing lies between.
+    ``repeat-offset-default:zero`` puts the appearances back to back, as
+    XTCE 1.3's schema says and Yamcs does, in effect, as it drops every
+    ``Offset``; ``repeat-offset-default:tcsxtce-0`` and ``all:tcsxtce-0``
+    give it too. ``repeat-offset-default:one-bit`` puts one bit between
+    each appearance and the next, as the Element Description's
+    ``offsetSizeInBits`` "(defaults to one)" may be read.
+
+    A ``RepeatEntry`` whose ``Offset`` isn't 0, whether given or, under
+    ``repeat-offset-default:one-bit``, by default, is refused by default
+    as unsupported (``--resolve-open repeat-offset-trailing:reject``), as
+    XTCE 1.2 doesn't say whether the gap also follows the last
+    appearance. ``repeat-offset-trailing:no-trailing-gap`` puts it only
+    between appearances, as XTCE 1.3's schema says;
+    ``repeat-offset-trailing:tcsxtce-0`` and ``all:tcsxtce-0`` give it
+    too. No reading puts a gap after the last appearance, as no document
+    defines one. Both readings apply alike to telemetry and commands, in
+    the run-time codec and in the generated Rust, C and Python.
 17. .. _reading-contradictory-17:
 
     **Criteria on a derived container's own entries**
@@ -12802,6 +12830,29 @@ The issues, each with its resolutions, the default first:
        with those of its values; where another value gives the count, as
        many as ``initial-array-count`` says (see
        `reading-undefined-64`_).
+   * - ``repeat-offset-default``
+     - ``reject``
+     - A ``RepeatEntry`` with no ``Offset`` that can appear more than once
+       is refused as unsupported, as XTCE 1.3's schema and the Element
+       Description put different gaps between its appearances
+       (`contradictory 16`_).
+   * -
+     - ``zero``
+     - No bits between appearances, as XTCE 1.3's schema says. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``one-bit``
+     - One bit between each appearance and the next, as the Element
+       Description's ``offsetSizeInBits`` "(defaults to one)" may be read.
+   * - ``repeat-offset-trailing``
+     - ``reject``
+     - A ``RepeatEntry`` whose ``Offset`` isn't 0 is refused as
+       unsupported, as XTCE 1.2 doesn't say whether it also follows the
+       last appearance (`contradictory 16`_).
+   * -
+     - ``no-trailing-gap``
+     - The ``Offset`` lies only between appearances, as XTCE 1.3's schema
+       says. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``repeated-check``
      - ``reject``
      - An ``ErrorDetectCorrect`` check in a repeated container, of it, a

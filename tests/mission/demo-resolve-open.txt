@@ -43,6 +43,8 @@ non-abstract-base:derived
 overlap:overwrite
 range-form:outside
 repeat-count:count-all
+repeat-offset-default:zero
+repeat-offset-trailing:no-trailing-gap
 calibrated-rounding:half-up
 segment-order:msb-first
 size-tag-unit:bytes

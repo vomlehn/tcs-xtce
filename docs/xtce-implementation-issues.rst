@@ -254,6 +254,21 @@ Relative paths searched upward
    reference is in, for any other reader that takes the Element
    Description's reading.
 
+A ``RepeatEntry``'s ``Offset`` is dropped
+   The loader reads a ``RepeatEntry``'s ``Count`` and skips everything
+   else in it (``XtceStaxReader.readRepeatEntry``, lines 2781 to 2793,
+   Yamcs 5.14.2), so an ``Offset`` in a document is lost without a
+   message, and the appearances are read back to back, as an ``Offset``
+   of 0. As elements are matched by their names alone, this is so for
+   documents of XTCE 1.1, 1.2 and 1.3 alike. XTCE 1.3's schema says the
+   ``Offset`` is the number of bits between appearances, and so does XTCE
+   1.1's; Yamcs's own model of a repeat has such a gap, which it also
+   leaves after the last appearance, but nothing it reads from XTCE sets
+   it. A document written for Yamcs therefore has no gaps between
+   repeats whatever its ``Offset`` says. For an absent ``Offset`` this is
+   tcs-xtce's ``repeat-offset-default:zero`` (`contradictory 16
+   <xtce-issues.html#contradictory-16>`__).
+
 A meta-command always extends its base's container
    A meta-command with a ``BaseMetaCommand`` always extends its base's
    container, and a ``BaseContainer`` of its ``CommandContainer`` isn't

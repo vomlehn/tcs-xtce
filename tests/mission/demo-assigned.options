@@ -39,6 +39,8 @@
 --resolve-open string-fixed-padding:keep-padding
 --resolve-open range-form:outside
 --resolve-open repeat-count:count-all
+--resolve-open repeat-offset-default:zero
+--resolve-open repeat-offset-trailing:no-trailing-gap
 --resolve-open unused-bits:unchecked
 --resolve-open valid-range:runtime-error
 --resolve-open unlisted-enum:runtime-error
