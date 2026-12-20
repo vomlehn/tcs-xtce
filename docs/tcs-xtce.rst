@@ -14295,7 +14295,8 @@ Requirements
   ``make size-report``, which compares their sizes; any clang no newer than the
   LLVM of rustc (``rustc -vV``), since rustc's own linker joins the two;
 * ``rst2html`` (python3-docutils) and ``pandoc`` for the pages ``make test``
-  checks, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
+  checks, the ``docutils`` Python module (in the same package, or
+  ``pip install docutils``) for ``make xref-check``, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
   and C++ program documentation, which ``make test`` makes to check that
   no documentation tool warns;
 * a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,

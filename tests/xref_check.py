@@ -685,8 +685,7 @@ class Checker:
         entries = self.issue_entries()
         table = re.compile(r"\.\. list-table:: The (%s) issues$"
                            % "|".join(KINDS))
-        row = re.compile(r"   \* - `(\d+) <(%s) (\d+)_>`__$"
-                         % "|".join(KINDS))
+        row = re.compile(r"   \* - `(\d+) <(%s) (\d+)_>`__$" % "|".join(KINDS))
         kind, rows = None, {}
         for n, line in enumerate(issues.lines, 1):
             m = table.match(line)
@@ -704,10 +703,10 @@ class Checker:
                 continue
             if m.group(2) != kind or m.group(1) != m.group(3):
                 self.fail(ISSUE_LIST, n,
-                          f"the row {line.strip()} in the table of the "
-                          f"{kind} issues shows one number and links to "
-                          f"another, or to another kind: make it `N <{kind} "
-                          "N_>`__ for its issue N")
+                          f"the row {line.strip()} in the table of the {kind} "
+                          "issues shows one number and links to another, or "
+                          f"to another kind: make it `N <{kind} N_>`__ for its "
+                          "issue N")
                 continue
             rows[kind].append((int(m.group(3)), n))
         for kind, found in sorted(rows.items()):
@@ -721,23 +720,22 @@ class Checker:
                               "correct the row's number, or remove it")
                 elif numbers.count(k) > 1:
                     self.fail(ISSUE_LIST, n,
-                              f"the table of the {kind} issues has more "
-                              f"than one row for {kind} {k}: remove all but "
-                              "one")
+                              f"the table of the {kind} issues has more than "
+                              f"one row for {kind} {k}: remove all but one")
             for i in sorted(entries, key=lambda e: int(e.split("-")[1])):
                 k = int(i.split("-")[1])
                 if i.startswith(kind + "-") and k not in numbers:
                     self.fail(ISSUE_LIST, line,
-                              f"the table of the {kind} issues has no row "
-                              f"for {kind} {k}: add one, in the order of "
-                              "the numbers, giving its title, area and "
-                              "reading as the other rows do")
+                              f"the table of the {kind} issues has no row for "
+                              f"{kind} {k}: add one, in the order of the "
+                              "numbers, giving its title, area and reading as "
+                              "the other rows do")
             for (a, n), (b, _) in zip(found[1:], found):
                 if a < b:
                     self.fail(ISSUE_LIST, n,
-                              f"the table of the {kind} issues has its row "
-                              f"for {kind} {a} after the one for {kind} {b}: "
-                              "put the rows in the order of their numbers")
+                              f"the table of the {kind} issues has its row for "
+                              f"{kind} {a} after the one for {kind} {b}: put "
+                              "the rows in the order of their numbers")
 
 
 def issue_refs(text):

@@ -326,8 +326,8 @@ class XrefCheckTest(unittest.TestCase):
             The failures the checker finds, as text.
         """
         head = "Issues\n======\n\n"
-        return self.tree(**{"docs/xtce-issues.rst":
-                            ISSUES.replace(head, head + table)})
+        return self.tree(
+            **{"docs/xtce-issues.rst": ISSUES.replace(head, head + table)})
 
     def test_a_table_with_a_row_for_each_issue_passes(self):
         """A table with one row for each issue, withdrawn too, in order,
@@ -336,24 +336,27 @@ class XrefCheckTest(unittest.TestCase):
 
     def test_an_issue_with_no_row_in_its_table(self):
         """An issue that its kind's table has no row for is reported."""
-        f = self.with_table(self.TABLE.replace(
-            "   * - `2 <undefined 2_>`__\n     - A longer packet\n", ""))
+        f = self.with_table(
+            self.TABLE.replace("   * - `2 <undefined 2_>`__\n     - A longer "
+                               "packet\n", ""))
         self.only(f, "docs/xtce-issues.rst:4:", "no row for undefined 2")
 
     def test_a_row_for_an_issue_the_list_lacks(self):
         """A row for an issue that isn't in the list is reported."""
-        f = self.with_table(self.TABLE.replace(
-            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n",
-            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
-            "   * - `4 <undefined 4_>`__\n     - None\n"))
+        f = self.with_table(
+            self.TABLE.replace("   * - `3 <undefined 3_>`__\n     - "
+                               "Withdrawn\n",
+                               "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
+                               "   * - `4 <undefined 4_>`__\n     - None\n"))
         self.only(f, "undefined 4, which the list doesn't have")
 
     def test_two_rows_for_one_issue(self):
         """Two rows for one issue are each reported."""
-        f = self.with_table(self.TABLE.replace(
-            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n",
-            "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
-            "   * - `3 <undefined 3_>`__\n     - Again\n"))
+        f = self.with_table(
+            self.TABLE.replace("   * - `3 <undefined 3_>`__\n     - "
+                               "Withdrawn\n",
+                               "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
+                               "   * - `3 <undefined 3_>`__\n     - Again\n"))
         self.assertEqual(len(f), 2, f)
         for one in f:
             self.assertIn("more than one row for undefined 3", one)
@@ -370,10 +373,10 @@ class XrefCheckTest(unittest.TestCase):
     def test_a_row_that_shows_one_number_and_links_another(self):
         """A row whose shown number isn't the one it links to is
         reported."""
-        f = self.with_table(self.TABLE.replace("`3 <undefined 3_>`",
-                                               "`4 <undefined 3_>`"))
-        self.assertTrue(any("shows one number and links to another" in x
-                            for x in f), f)
+        f = self.with_table(
+            self.TABLE.replace("`3 <undefined 3_>`", "`4 <undefined 3_>`"))
+        self.assertTrue(
+            any("shows one number and links to another" in x for x in f), f)
 
 
 if __name__ == "__main__":
