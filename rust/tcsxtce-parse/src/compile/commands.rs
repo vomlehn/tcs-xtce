@@ -1726,8 +1726,17 @@ impl<'a> Compiler<'a> {
                     } else {
                         self.param_local(name, path)?
                     };
+                    let (full, initial) = {
+                        let l = local.get(&self.recs);
+                        (l.vt().clone(), l.initial.clone())
+                    };
                     let local =
                         self.subset(local, dl.map(Dims::bounds), path, where_)?;
+                    // The program gives an argument whole, even where the
+                    // packet holds part of it.
+                    if matches!(en.kind, Kind::Arg { .. }) && rp.is_none() {
+                        self.whole_argument(local, &full, initial);
+                    }
                     let local = self.repeat(local, rp, path, where_)?;
                     let local = self.bind(local, values, where_, arg_key)?;
                     let mut after = Vec::new();

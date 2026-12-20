@@ -262,6 +262,7 @@ impl Compiler<'_> {
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
+                whole: None,
             },
         )
     }
@@ -841,6 +842,71 @@ impl Compiler<'_> {
         l.initial = start;
         l.fill = fill;
         Ok(local)
+    }
+
+    /// Notes the whole argument of an ArrayArgumentRefEntry whose
+    /// DimensionList gives part of it, so that the generated command's
+    /// field holds the whole argument, which the program gives, and
+    /// encoding and decoding gather and scatter the part the packet holds
+    /// (see [`crate::model::WholeArgument`]). Only an argument and a part
+    /// both of a fixed size are noted, as the run-time codec reads only
+    /// those from the argument's own slots; the field of any other holds
+    /// the part, as before.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`   - The entry's value, its type already the part's (see
+    ///               [`Self::subset`]).
+    /// * `full`    - The argument's own type.
+    /// * `initial` - The value the argument starts with.
+    pub fn whole_argument(
+        &mut self,
+        local: Shared<Local>,
+        full: &Arc<VType>,
+        initial: Option<Lit>,
+    ) {
+        let part = local.get(&self.recs).vt().clone();
+        if Arc::ptr_eq(&part, full) {
+            return;
+        }
+        let (Encoding::Array(w), Encoding::Array(p)) = (&full.enc, &part.enc)
+        else {
+            return;
+        };
+        let fixed = |a: &ArrayEnc| {
+            !a.irregular
+                && matches!(a.count, Count::Int(_))
+                && !a.shape.is_empty()
+        };
+        if !fixed(w) || !fixed(p) || w.shape.len() != p.shape.len() {
+            return;
+        }
+        if p.shape == w.shape && p.starts == w.starts {
+            return;
+        }
+        // Both list their dimensions in the order the elements are laid
+        // out, the last fastest, so the part's elements are taken in
+        // that order and each is placed by its indexes in the whole's.
+        let total: i64 = p.shape.iter().product();
+        let mut at = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
+        for place in 0..total {
+            let mut rest = place;
+            let mut flat = 0;
+            let mut stride = 1;
+            for k in (0..p.shape.len()).rev() {
+                let i = p.starts[k] + rest % p.shape[k] - w.starts[k];
+                rest /= p.shape[k];
+                flat += i * stride;
+                stride *= w.shape[k];
+            }
+            at.push(usize::try_from(flat).expect("an index inside the array"));
+        }
+        local.get_mut(&mut self.recs).whole =
+            Some(Arc::new(crate::model::WholeArgument {
+                vtype: full.clone(),
+                initial,
+                at,
+            }));
     }
 
     /// Gives the initial value of an array entry that holds part of the

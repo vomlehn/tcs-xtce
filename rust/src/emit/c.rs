@@ -24,7 +24,7 @@ use tcsxtce_parse::model::{
     Hook, HookInput, Index, Input, Item, Kind, Lit, Local, Member, MemberFill,
     Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
     Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
-    NARROW_MAX_BYTES,
+    WholeArgument, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
@@ -1998,9 +1998,15 @@ impl<'m> CEmitter<'m> {
         for n in &self.cx.m.nodes {
             for it in walk_copies(&n.all_items(recs), recs) {
                 if let Item::Value(v) = it {
-                    for vt in tree(v.local.get(recs).vt()) {
-                        if seen.insert(addr::<VType>(&vt)) {
-                            out.push(vt);
+                    let l = v.local.get(recs);
+                    // The field holding a whole argument, and the part
+                    // of it the packet holds.
+                    let whole = l.whole.as_ref().map(|w| &w.vtype);
+                    for top in whole.into_iter().chain([l.vt()]) {
+                        for vt in tree(top) {
+                            if seen.insert(addr::<VType>(&vt)) {
+                                out.push(vt);
+                            }
                         }
                     }
                 }
@@ -5089,7 +5095,7 @@ impl<'m> CEmitter<'m> {
         self.line(&format!("typedef struct {t} {{"), 0);
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
-            let vt = l.vt();
+            let vt = l.field_vt();
             if l.optional {
                 self.line(
                     &format!(
@@ -5241,8 +5247,8 @@ impl<'m> CEmitter<'m> {
             let l = cx.local(lc);
             if !l.optional {
                 cx.initial(
-                    l.vt(),
-                    l.initial.as_ref(),
+                    l.field_vt(),
+                    l.field_initial(),
                     &format!("p->{name}"),
                     &mut sets,
                 );
@@ -6169,7 +6175,11 @@ impl<'m> CEmitter<'m> {
 
     /// Writes the statements writing a value: a field, a computed size or
     /// count, or a fixed constant. An absent optional field that must be
-    /// there fails with XTCE_PK_MISSING.
+    /// there fails with XTCE_PK_MISSING. A field holding a whole argument
+    /// of which the packet holds part (see
+    /// [`tcsxtce_parse::model::WholeArgument`]) writes that part, failing
+    /// with XTCE_PK_BAD_SIZE unless it holds every element of the
+    /// argument.
     ///
     /// # Arguments
     ///
@@ -6206,7 +6216,51 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            self.write_value(&src.vt, &acc.expr, &f, depth, r, None);
+            match &l.whole {
+                Some(w) => {
+                    // Take the part the packet holds from the whole
+                    // argument.
+                    let id = l.id;
+                    let x = &acc.expr;
+                    self.line("{", depth);
+                    let d = depth + 1;
+                    self.line(
+                        &format!(
+                            "static const size_t at[] = {{{}}};",
+                            at_list(w)
+                        ),
+                        d,
+                    );
+                    self.line(&format!("{} part{id};", cx.ctype(&src.vt)), d);
+                    self.line(
+                        &format!(
+                            "if ({x}.len != {}) return xtce_pk_fail(w->err, \
+                             XTCE_PK_BAD_SIZE, {f}, NULL);",
+                            w.count()
+                        ),
+                        d,
+                    );
+                    self.line(&format!("part{id}.len = {};", w.at.len()), d);
+                    self.line(
+                        &format!(
+                            "for (size_t k = 0; k < {}; k++) {{",
+                            w.at.len()
+                        ),
+                        d,
+                    );
+                    self.line(
+                        &format!("part{id}.data[k] = {x}.data[at[k]];"),
+                        d + 1,
+                    );
+                    self.line("}", d);
+                    let part = format!("part{id}");
+                    self.write_value(&src.vt, &part, &f, d, r, None);
+                    self.line("}", depth);
+                }
+                None => {
+                    self.write_value(&src.vt, &acc.expr, &f, depth, r, None)
+                }
+            }
         } else if let Source::Derived = src.source {
             let vt = &src.vt;
             // A copy of the type shares its calibrators' tables.
@@ -6768,6 +6822,46 @@ impl<'m> CEmitter<'m> {
         Some((format!("({p})"), lc.vt().enc.bits()))
     }
 
+    /// Writes the statements that put the part of an argument a packet
+    /// holds, decoded into `v<id>`, into the field holding the whole
+    /// argument (see [`tcsxtce_parse::model::WholeArgument`]): the
+    /// elements the packet doesn't hold are those the field starts with,
+    /// or zero where the argument has no starting value. An optional
+    /// field is set only when it is present.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The value: the part.
+    /// * `w`     - The whole argument.
+    /// * `x`     - The C expression of the field.
+    /// * `depth` - The indentation level.
+    fn scatter(&mut self, l: &Local, w: &WholeArgument, x: &str, depth: usize) {
+        let id = l.id;
+        let mut sets = Vec::new();
+        self.cx.initial(&w.vtype, w.initial.as_ref(), x, &mut sets);
+        let open = if l.optional {
+            format!("if (h{id}) {{")
+        } else {
+            "{".into()
+        };
+        self.line(&open, depth);
+        let d = depth + 1;
+        let at = at_list(w);
+        self.line(&format!("static const size_t at[] = {{{at}}};"), d);
+        self.line(&format!("memset(&{x}, 0, sizeof {x});"), d);
+        for st in &sets {
+            self.line(st, d);
+        }
+        self.line(&format!("{x}.len = {};", w.count()), d);
+        self.line(
+            &format!("for (size_t k = 0; k < {}; k++) {{", w.at.len()),
+            d,
+        );
+        self.line(&format!("{x}.data[at[k]] = v{id}.data[k];"), d + 1);
+        self.line("}", d);
+        self.line("}", depth);
+    }
+
     /// Writes the statements storing the decoded values in a packet's
     /// struct.
     ///
@@ -6782,7 +6876,15 @@ impl<'m> CEmitter<'m> {
             if l.optional {
                 self.line(&format!("{out}->has_{name} = h{};", l.id), depth);
             }
-            self.line(&format!("{out}->{name} = v{};", l.id), depth);
+            match &l.whole {
+                Some(w) => {
+                    let x = format!("{out}->{name}");
+                    self.scatter(l, w, &x, depth);
+                }
+                None => {
+                    self.line(&format!("{out}->{name} = v{};", l.id), depth)
+                }
+            }
         }
         let raws = record_raws(n, self.cx.recs);
         if !raws.is_empty() {
@@ -7112,12 +7214,12 @@ impl<'m> CEmitter<'m> {
             let l = cx.local(lc);
             if l.optional {
                 self.line(&format!("if (p->has_{name}) {{"), 1);
-                self.describe_value(l.vt(), &format!("p->{name}"), 2);
+                self.describe_value(l.field_vt(), &format!("p->{name}"), 2);
                 self.line("} else {", 1);
                 self.line("xtce_pk_text_puts(t, \"none\");", 2);
                 self.line("}", 1);
             } else {
-                self.describe_value(l.vt(), &format!("p->{name}"), 1);
+                self.describe_value(l.field_vt(), &format!("p->{name}"), 1);
             }
         }
         self.line("xtce_pk_text_putc(t, '}');", 1);
@@ -7150,10 +7252,10 @@ impl<'m> CEmitter<'m> {
             if l.optional {
                 self.line("if (!xtce_pk_scan_none(s)) {", 1);
                 self.line(&format!("p->has_{name} = true;"), 2);
-                self.scan_value(l.vt(), &format!("p->{name}"), name, 2);
+                self.scan_value(l.field_vt(), &format!("p->{name}"), name, 2);
                 self.line("}", 1);
             } else {
-                self.scan_value(l.vt(), &format!("p->{name}"), name, 1);
+                self.scan_value(l.field_vt(), &format!("p->{name}"), name, 1);
             }
         }
         self.line("xtce_pk_scan_lit(s, \"}\", NULL);", 1);
@@ -9800,6 +9902,21 @@ impl<'m> Dispatch<'m> for CEmitter<'m> {
 /// True for a gap another value gives, or a fixed one but 0.
 fn has_gap(e: &ArrayEnc) -> bool {
     !matches!(e.gap, Count::Int(0))
+}
+
+/// Writes the places, among a whole argument's elements, of the elements
+/// of the part of it a packet holds, as the items of a C array.
+///
+/// # Arguments
+///
+/// * `w` - The whole argument.
+///
+/// # Returns
+///
+/// The items, separated by commas.
+fn at_list(w: &WholeArgument) -> String {
+    let items: Vec<String> = w.at.iter().map(usize::to_string).collect();
+    items.join(", ")
 }
 
 /// Says how encoding code reaches a packet's fields.

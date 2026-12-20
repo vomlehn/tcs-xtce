@@ -1277,7 +1277,7 @@ fn view_of(
         return None;
     };
     let n = usize::try_from(n).ok()?;
-    if n == 0 || e.varies_inside() || part.len() % n != 0 {
+    if n == 0 || e.varies_inside() || !part.len().is_multiple_of(n) {
         return None;
     }
     let each = part.len() / n;

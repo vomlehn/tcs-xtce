@@ -337,10 +337,13 @@ BA_GEN   := rust/tests/mission/binary_alarm.rs \
             rust/tests/mission/binary_alarm_fixed.rs
 # Commands whose packets hold part of an array argument. Its Rust is
 # generated for rust/tests/array_arg_subset.rs, which generates its C and
-# Python itself.
+# Python itself: with the last index fastest, with the first fastest, and
+# with the last fastest and no allocation.
 AAS      := tests/mission/array-arg-subset.xtce
-AAS_RES  := argument-no-value:zero,array-order:row-major
-AAS_GEN  := rust/tests/mission/array_arg_subset.rs
+AAS_RES  := argument-no-value:zero,array-order
+AAS_GEN  := rust/tests/mission/array_arg_subset.rs \
+            rust/tests/mission/array_arg_subset_cm.rs \
+            rust/tests/mission/array_arg_subset_fixed.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -581,9 +584,17 @@ $(BA_GEN) &: $(BA) $(TCS_XTCE)
 		--dynamic-allocations false
 	@touch $(BA_GEN)
 
-$(AAS_GEN): $(AAS) $(TCS_XTCE)
-	$(TCS_XTCE) $(AAS) --source-name $(AAS) $(AAS_GEN) --lang rust \
-		--resolve-open $(AAS_RES)
+$(AAS_GEN) &: $(AAS) $(TCS_XTCE)
+	$(TCS_XTCE) $(AAS) --source-name $(AAS) \
+		rust/tests/mission/array_arg_subset.rs --lang rust \
+		--resolve-open $(AAS_RES):row-major
+	$(TCS_XTCE) $(AAS) --source-name $(AAS) \
+		rust/tests/mission/array_arg_subset_cm.rs --lang rust \
+		--resolve-open $(AAS_RES):column-major
+	$(TCS_XTCE) $(AAS) --source-name $(AAS) \
+		rust/tests/mission/array_arg_subset_fixed.rs --lang rust \
+		--resolve-open $(AAS_RES):row-major --dynamic-allocations false
+	@touch $(AAS_GEN)
 
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \

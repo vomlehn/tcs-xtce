@@ -3204,6 +3204,13 @@ pub struct Local {
     /// and with the type of its raw value, because a comparison with
     /// `useCalibratedValue` false reads it; at most [`RAW_MEMBERS`].
     pub raw_members: Vec<(Vec<PathStep>, Arc<VType>)>,
+    /// For an ArrayArgumentRefEntry whose DimensionList gives part of its
+    /// argument, both of a fixed size: the whole argument, which the
+    /// generated command's field holds while the packet holds only the
+    /// part `vtype` gives. `None` for every other value, whose field
+    /// holds what the packet holds. Not part of the model the parsers
+    /// compare: only the generators use it.
+    pub whole: Option<Arc<WholeArgument>>,
 }
 shared_record!(
     Local,
@@ -3220,6 +3227,44 @@ shared_record!(
         raw_members
     ]
 );
+
+/// The whole argument that a generated command's field holds where the
+/// command's packet holds only part of it, by an ArrayArgumentRefEntry
+/// with a DimensionList: the program gives the argument whole, as it
+/// gives any argument, and encoding gathers the part from it, decoding
+/// scatters the part back into it.
+#[derive(Debug, Clone)]
+pub struct WholeArgument {
+    /// The argument's own type: an array of a fixed size.
+    pub vtype: Arc<VType>,
+    /// The value the argument starts with: its initialValue, else its
+    /// type's; decoding gives the elements the packet doesn't hold this
+    /// value's.
+    pub initial: Option<Lit>,
+    /// For each element of the part, in the order the packet holds them,
+    /// its place among the whole argument's elements, both counted from
+    /// 0 in the order the elements are laid out.
+    pub at: Vec<usize>,
+}
+
+impl WholeArgument {
+    /// Gives how many elements the whole argument has.
+    ///
+    /// # Returns
+    ///
+    /// The count.
+    ///
+    /// # Panics
+    ///
+    /// If its type isn't an array, which [`WholeArgument::vtype`] always
+    /// is.
+    pub fn count(&self) -> i64 {
+        match &self.vtype.enc {
+            Encoding::Array(a) => a.max_count(),
+            _ => panic!("a whole argument that isn't an array"),
+        }
+    }
+}
 
 /// The most members and elements of one value whose raw values are kept.
 pub const RAW_MEMBERS: usize = 64;
@@ -5222,6 +5267,38 @@ impl Local {
     /// while it is made.
     pub fn vt(&self) -> &Arc<VType> {
         self.vtype.as_ref().expect("a value with a type")
+    }
+
+    /// Gives the type of the generated packet's field for the value: the
+    /// whole argument's where the packet holds part of it (see
+    /// [`Local::whole`]), else the value's own.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Panics
+    ///
+    /// For a value with no type yet, as [`Local::vt`] does.
+    pub fn field_vt(&self) -> &Arc<VType> {
+        match &self.whole {
+            Some(w) => &w.vtype,
+            None => self.vt(),
+        }
+    }
+
+    /// Gives the value the generated packet's field for the value starts
+    /// with: the whole argument's where the packet holds part of it (see
+    /// [`Local::whole`]), else the value's own.
+    ///
+    /// # Returns
+    ///
+    /// The value, if it has one.
+    pub fn field_initial(&self) -> Option<&Lit> {
+        match &self.whole {
+            Some(w) => w.initial.as_ref(),
+            None => self.initial.as_ref(),
+        }
     }
 }
 
