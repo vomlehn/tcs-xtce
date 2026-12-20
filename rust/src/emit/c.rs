@@ -8214,7 +8214,7 @@ impl<'m> CEmitter<'m> {
                 &format!(
                     "static const xtce_pk_frame_spec {t}_spec = {{{}, \
                      {t}_pattern, {t}_mask, {}, {}, {}, {}, {}, {}, \
-                     UINT64_C({}), {pcm}, {}}};",
+                     UINT64_C({}), {pcm}, {}, {}, {}}};",
                     st.frame_bits,
                     st.pattern_bits,
                     st.location,
@@ -8223,7 +8223,9 @@ impl<'m> CEmitter<'m> {
                     st.verify,
                     st.check,
                     st.invert_after,
-                    tf(st.inverted)
+                    tf(st.inverted),
+                    st.invert_fails,
+                    tf(st.invert_revert)
                 ),
                 0,
             );

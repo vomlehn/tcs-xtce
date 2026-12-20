@@ -374,13 +374,73 @@ impl Compiler<'_> {
             );
         }
         if let Some(a) = auto_invert {
-            out.invert_after = a
-                .bad_frames_to_auto_invert
-                .filter(|b| *b != 0)
-                .unwrap_or(1024)
-                * out.frame_bits;
+            let bad = a.bad_frames_to_auto_invert.filter(|b| *b != 0);
+            let n = bad.unwrap_or(1024);
+            self.auto_invert(&mut out, n, &where_)?;
         }
         Ok((Mut::new(&mut self.recs, out), refs))
+    }
+
+    /// Reads a fixed stream's AutoInvert as `--resolve-open
+    /// auto-invert-count` and `auto-invert-lock-loss` say (undefined
+    /// 139): what `badFramesToAutoInvert` counts, frames' worth of bits
+    /// searched without finding the pattern (`bits-searched`) or failed
+    /// attempts to verify a pattern found (`failed-verify`); and whether
+    /// losing the lock undoes the inversion (`revert`) or not (`keep`).
+    /// Their `reject` refuses every AutoInvert, as the readings differ
+    /// wherever one can invert the stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its frame size set.
+    /// * `n`      - Its `badFramesToAutoInvert`, 1024 when not given.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under either `reject`.
+    fn auto_invert(
+        &self,
+        out: &mut Stream,
+        n: i64,
+        where_: &str,
+    ) -> Result<()> {
+        match self.resolve.get("auto-invert-count") {
+            "bits-searched" => out.invert_after = n * out.frame_bits,
+            "failed-verify" => out.invert_fails = n,
+            _ => {
+                return crate::resolve::rejected(
+                    "auto-invert-count",
+                    where_,
+                    &format!(
+                        "an AutoInvert with badFramesToAutoInvert=\"{n}\" \
+                         (1024 when not given), and XTCE doesn't say what it \
+                         counts (ambiguous 114): frames' worth of bits \
+                         searched without finding the sync pattern, as the \
+                         schema's note on searching \"for some number of \
+                         bits\" suggests, or attempts to verify a pattern \
+                         found that failed, which invert the stream after \
+                         different stretches of data"
+                    ),
+                );
+            }
+        }
+        match self.resolve.get("auto-invert-lock-loss") {
+            "keep" => out.invert_revert = false,
+            "revert" => out.invert_revert = true,
+            _ => {
+                return crate::resolve::rejected(
+                    "auto-invert-lock-loss",
+                    where_,
+                    "an AutoInvert, and XTCE doesn't say whether losing the \
+                     lock on a stream it has inverted undoes the inversion \
+                     (ambiguous 114): kept, the next search goes on with \
+                     the bits inverted; undone, it starts with them as they \
+                     come",
+                );
+            }
+        }
+        Ok(())
     }
 
     /// Finds a compiled stream by reference.

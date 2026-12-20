@@ -7671,6 +7671,11 @@ pub struct FrameSpec<'a> {
     pub verify: u32,
     pub check: u32,
     pub invert_after: u64,
+    /// How many times Verify fails, since the stream was last locked or
+    /// inverted, before AutoInvert inverts it; 0 never.
+    pub invert_fails: u32,
+    /// Whether losing the lock undoes AutoInvert's inversion.
+    pub invert_revert: bool,
     pub pcm: Pcm,
     pub inverted: bool,
 }
@@ -7727,8 +7732,10 @@ pub const fn frame_sync_bits(
 /// locks; in Lock, it gives each frame whose pattern it found, and a missed
 /// pattern sends it to Check, where `check` good patterns in a row lock it
 /// again and a missed one sends it back to Search.  Searching `invert_after`
-/// bits (when not 0) without finding a pattern inverts the bits.  It keeps
-/// up to `BITS` bits and gives frames of `BYTES` bytes; the generated stream
+/// bits (when not 0) without finding a pattern inverts the bits, as does
+/// failing Verify `invert_fails` times (when not 0) since the stream was last
+/// locked or inverted; with `invert_revert`, losing the lock undoes the
+/// inversion.  It keeps up to `BITS` bits and gives frames of `BYTES` bytes; the generated stream
 /// types choose both.
 pub type FrameSync<'a, const BITS: usize, const BYTES: usize> =
     FrameSyncIn<'a, [u8; BITS], [u8; BYTES]>;
@@ -9753,6 +9760,8 @@ mod tests {
             verify: 1,
             check: 1,
             invert_after: 0,
+            invert_fails: 0,
+            invert_revert: false,
             pcm: Pcm::Nrzl,
             inverted: false,
         };

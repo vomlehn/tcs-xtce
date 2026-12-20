@@ -13,6 +13,8 @@ algorithm-names:share
 argument-calibrated:as-telemetry
 argument-no-value:zero
 array-order:row-major
+auto-invert-count:bits-searched
+auto-invert-lock-loss:keep
 bcd-size:nibbles
 binary-partial:right-aligned
 binary-span:exact-bits

@@ -1318,6 +1318,11 @@ normal</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-114">114</a></td>
+<td>What <tt class="docutils literal">badFramesToAutoInvert</tt> counts</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-114">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -6724,6 +6729,34 @@ when its base isn't abstract.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-24">ambiguous 24 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-114-what-badframestoautoinvert-counts">
+<span id="ambiguous-114"></span><h3>Ambiguous 114: What <tt class="docutils literal">badFramesToAutoInvert</tt> counts</h3>
+<p>A fixed frame stream's <tt class="docutils literal">AutoInvert</tt> inverts the incoming bits when the
+sync pattern isn't found. Its annotation speaks of searching &quot;for some
+number of bits&quot;, while its attribute <tt class="docutils literal">badFramesToAutoInvert</tt> counts
+frames: frames' worth of bits searched without finding the pattern, or
+frames found bad, such as failed attempts to verify a pattern found,
+which invert the stream after different stretches of data. Nor does
+anything say whether losing the lock later undoes the inversion.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">AutoInvertType</tt> (line 2932), its annotation (line
+2934) and <tt class="docutils literal">badFramesToAutoInvert</tt> (line 2939), default 1024; a
+<tt class="docutils literal">SyncStrategy</tt>'s <tt class="docutils literal">AutoInvert</tt> (line 3079).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">AutoInvertType</tt> (line 2789) and
+<tt class="docutils literal">badFramesToAutoInvert</tt> (line 2796), the same.</li>
+<li>XTCE 1.1 specification: not addressed outside the reprinted schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">AutoInvert</tt> (line 1844), the same annotation, and
+<tt class="docutils literal">badFramesToAutoInvert</tt> (line 1852).</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#ambiguous-10">ambiguous 10</a>, the Check state, and <a class="reference internal" href="#undefined-29">undefined 29</a>, a
+stream's other settings.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-114">ambiguous 114 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">

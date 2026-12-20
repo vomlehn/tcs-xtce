@@ -234,6 +234,23 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "assignment-wins"],
         &["assignment-wins"],
     ),
+    // What an AutoInvert's badFramesToAutoInvert counts (ambiguous 114):
+    // refused wherever a stream has an AutoInvert, frames' worth of bits
+    // searched without finding the sync pattern, as tcs-xtce 0 counted, or
+    // failed attempts to verify a pattern found.
+    was(
+        "auto-invert-count",
+        &["reject", "bits-searched", "failed-verify"],
+        &["bits-searched"],
+    ),
+    // Whether losing the lock on a stream AutoInvert has inverted undoes
+    // the inversion (ambiguous 114): refused wherever a stream has an
+    // AutoInvert, kept, as tcs-xtce 0 kept it, or undone.
+    was(
+        "auto-invert-lock-loss",
+        &["reject", "keep", "revert"],
+        &["keep"],
+    ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
     was("base-assignments", &["reject", "optional"], &["optional"]),
@@ -2278,6 +2295,8 @@ mod tests {
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("assignment-initial", "assignment-wins"),
+        ("auto-invert-count", "bits-searched"),
+        ("auto-invert-lock-loss", "keep"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
         ("bcd-size", "nibbles"),

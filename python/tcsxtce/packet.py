@@ -524,29 +524,35 @@ class FrameSync:
     def __init__(self, frame_bits: int, pattern: int, mask: int,
                  pattern_bits: int, location: int, max_errors: int,
                  aperture: int, verify: int, check: int, invert_after: int,
-                 pcm: str = "NRZL", inverted: bool = False) -> None:
+                 pcm: str = "NRZL", inverted: bool = False,
+                 invert_fails: int = 0, invert_revert: bool = False) -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
-            frame_bits:   The frame's length in bits.
-            pattern:      The sync pattern.
-            mask:         The pattern's bits that must match, as set bits.
-            pattern_bits: The pattern's length in bits.
-            location:     Where the pattern is, in bits from the frame's
-                          start.
-            max_errors:   The most bits of the pattern that may be wrong.
-            aperture:     How many bits a pattern may be from where it
-                          should.
-            verify:       The patterns in a row that lock from Search.
-            check:        The patterns in a row that lock again from Check.
-            invert_after: The bits searched without a pattern that invert
-                          the stream, or 0 never to invert it.
-            pcm:          The stream's PCM type.
-            inverted:     Whether its levels are inverted.
+            frame_bits:    The frame's length in bits.
+            pattern:       The sync pattern.
+            mask:          The pattern's bits that must match, as set bits.
+            pattern_bits:  The pattern's length in bits.
+            location:      Where the pattern is, in bits from the frame's
+                           start.
+            max_errors:    The most bits of the pattern that may be wrong.
+            aperture:      How many bits a pattern may be from where it
+                           should.
+            verify:        The patterns in a row that lock from Search.
+            check:         The patterns in a row that lock again from Check.
+            invert_after:  The bits searched without a pattern that invert
+                           the stream, or 0 never to invert it so.
+            pcm:           The stream's PCM type.
+            inverted:      Whether its levels are inverted.
+            invert_fails:  The times Verify fails, since the stream was last
+                           locked or inverted, that invert it, or 0 never to
+                           invert it so.
+            invert_revert: Whether losing the lock undoes the inversion.
         """
         self._sync = _FrameSync(frame_bits, pattern, mask, pattern_bits,
                                 location, max_errors, aperture, verify, check,
-                                invert_after, pcm, inverted)
+                                invert_after, pcm, inverted, invert_fails,
+                                invert_revert)
         self.invert = None
 
     def push(self, data) -> list:

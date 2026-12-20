@@ -5458,10 +5458,16 @@ Streams
    ``--resolve-open sync-check:consecutive``, which also counts the
    pattern Search found toward Verify's frames, and sends a miss in
    Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
-   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_). With ``AutoInvert``, searching
-   ``badFramesToAutoInvert`` frames' worth of bits in vain inverts the
-   bits. The demo's ``Downlink`` has 128-bit frames led by the CCSDS
-   sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
+   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_).
+   With ``AutoInvert``, under ``--resolve-open
+   auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
+   frames' worth of bits in vain inverts the bits, and under
+   ``auto-invert-count:failed-verify`` that many failed attempts to verify
+   a pattern found do, counted since the stream last locked or was
+   inverted; under ``auto-invert-lock-loss:revert`` losing the lock then
+   undoes the inversion, and under ``keep`` it doesn't (see
+   `reading-ambiguous-114`_). The demo's ``Downlink`` has 128-bit
+   frames led by the CCSDS sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
    with a byte masked out, and ``Beacon`` inverted Bi-phase-S frames led
    by a 72-bit one, which may slip up to 100 bits. A frame is given once
    the bits that could hold the next pattern have come.
@@ -9243,6 +9249,33 @@ Containers and streams
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
 
+114. .. _reading-ambiguous-114:
+
+     **What** ``badFramesToAutoInvert`` **counts** (`ambiguous 114`_).
+     The schema's note on ``AutoInvert`` speaks of searching "for some
+     number of bits" (XTCE 1.3 schema, line 2934), while
+     ``badFramesToAutoInvert``, 1024 by default, counts frames. By
+     default tcs-xtce refuses a fixed frame stream with an
+     ``AutoInvert`` as unsupported (``--resolve-open
+     auto-invert-count:reject``). Under
+     ``auto-invert-count:bits-searched``, tcs-xtce 0's reading, Search
+     inverts the bits after ``badFramesToAutoInvert`` frames' worth of
+     bits without finding the sync pattern; under ``failed-verify``,
+     after that many failed attempts to verify a pattern Search found,
+     counted since the stream last locked or was inverted.
+
+     Nor does XTCE say whether losing the lock undoes the inversion, so
+     the same stream is refused as well by default (``--resolve-open
+     auto-invert-lock-loss:reject``). Under
+     ``auto-invert-lock-loss:keep``, tcs-xtce 0's reading, the next
+     search goes on with the bits inverted; under ``revert``, the bits
+     are taken as they come again. ``tcsxtce-0`` and ``all:tcsxtce-0``
+     give ``bits-searched`` and ``keep``. The readings are tcs-xtce's
+     own, applied alike in the generated Rust, C and Python and in the
+     run-time codec: the ``FrameSpec`` of Rust, ``xtce_pk_frame_spec`` of
+     C and ``FrameSync`` of Python carry them as ``invert_after``,
+     ``invert_fails`` and ``invert_revert``.
+
 Commands
 ~~~~~~~~
 
@@ -10805,6 +10838,7 @@ Alarms, algorithms and names
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _ambiguous 103: xtce-issues.html#ambiguous-103
+.. _ambiguous 114: xtce-issues.html#ambiguous-114
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11269,6 +11303,34 @@ The issues, each with its resolutions, the default first:
        default before 1.0; ``tcsxtce-0`` takes it, though the run-time
        codec then refuses to pack the ``initialValue`` against the
        assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.
+   * - ``auto-invert-count``
+     - ``reject``
+     - A fixed frame stream with an ``AutoInvert`` is refused as
+       unsupported, as XTCE doesn't say what ``badFramesToAutoInvert``
+       counts (`ambiguous 114`_).
+   * -
+     - ``bits-searched``
+     - Search inverts the bits after that many frames' worth of bits
+       without finding the sync pattern. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the schema's note on searching
+       "for some number of bits".
+   * -
+     - ``failed-verify``
+     - The bits are inverted after that many failed attempts to verify a
+       pattern found, since the stream last locked or was inverted.
+       Source: the attribute's name, which counts bad frames.
+   * - ``auto-invert-lock-loss``
+     - ``reject``
+     - A fixed frame stream with an ``AutoInvert`` is refused as
+       unsupported, as XTCE doesn't say whether losing the lock undoes
+       the inversion (`ambiguous 114`_).
+   * -
+     - ``keep``
+     - The inversion stays after the lock is lost. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``revert``
+     - Losing the lock undoes the inversion. Source: tcs-xtce's own.
    * - ``base-assignments``
      - ``reject``
      - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
