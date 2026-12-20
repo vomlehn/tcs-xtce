@@ -1153,12 +1153,21 @@ pub const ISSUES: &[Issue] = &[
         &["override"],
     ),
     // What a false ValidityCondition does (undefined 119): refused on a
-    // parameter with an alarm; the value marked invalid alone; or also
-    // given no alarm level and not counted by the alarm monitor, as
-    // tcs-xtce 0 read it.
+    // parameter that feeds an alarm, an algorithm, another parameter's
+    // alarm context or ValidityCondition, or a context calibrator's
+    // match; the value marked invalid alone; also given no alarm level
+    // and not counted by the alarm monitor, as tcs-xtce 0 read it; also
+    // absent to algorithms and to the alarm contexts and ValidityConditions
+    // of other parameters; or also absent to context calibrators' matches.
     was(
         "validity-effect",
-        &["reject", "mark-only", "no-alarm"],
+        &[
+            "reject",
+            "mark-only",
+            "no-alarm",
+            "withhold",
+            "withhold-calibration",
+        ],
         &["no-alarm"],
     ),
     // How a meta-command's Complete and Execution verifiers combine with
@@ -1176,6 +1185,11 @@ pub const ISSUES: &[Issue] = &[
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"]),
+    // What an algorithm does with an input withheld under
+    // --resolve-open validity-effect:withhold or withhold-calibration
+    // (undefined 119): refused where one may be; run without it, as when
+    // a packet doesn't hold it; or not run.
+    issue("withheld-input", &["reject", "absent", "skip"]),
     // An xi:include in a SpaceSystem, which the Green Book (4.2.4-4.2.5)
     // and the 1.3 schema (line 172) make available without saying which
     // of XInclude's features apply (incomplete 5): refused, or XInclude
