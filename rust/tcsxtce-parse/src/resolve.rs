@@ -709,6 +709,17 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "with-base"],
         &["with-base"],
     ),
+    // Where the values a message's MatchCriteria compare are, among
+    // messages whose containers differ (incomplete 21): refused where a
+    // compared parameter isn't at one place in a base the containers all
+    // share; in each message's own container, tried in turn, as tcs-xtce 0
+    // read it; or only in such a shared base, refusing the document
+    // otherwise.
+    was(
+        "message-match-layout",
+        &["reject", "each-candidate", "shared-base"],
+        &["each-candidate"],
+    ),
     // What a MetaCommandRef imports (undefined 61): refused where the
     // meta-command's references would name something else from the
     // referring SpaceSystem, or a second name for the meta-command,
@@ -2339,6 +2350,7 @@ mod tests {
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
         ("message-container", "with-base"),
+        ("message-match-layout", "each-candidate"),
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
         ("missing-terminator", "fill-allocation"),

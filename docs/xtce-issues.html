@@ -1168,6 +1168,11 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-8">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-21">21</a></td>
+<td>Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-21">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5971,6 +5976,35 @@ each fixed value not given, and refuses one given that differs) and
 <tt class="docutils literal"><span class="pre">must-give</span></tt> (every fixed value must be given, and one that differs is
 refused). tcs-xtce does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would now. See <a class="reference external" href="tcs-xtce.html#planned-incomplete-7">Not
 implemented in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-21-where-a-message-s-matchcriteria-find-their-values">
+<span id="incomplete-21"></span><h3>Incomplete 21: Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</h3>
+<p>A <tt class="docutils literal">Message</tt> picks out its container by its <tt class="docutils literal">MatchCriteria</tt>, which
+XTCE 1.3 says compare &quot;elements in a container&quot;, and the Element
+Description says identify &quot;the items of interest in a BaseContainer&quot;,
+while a message's container's base &quot;should be ignored&quot;. Where messages
+told apart by one parameter have different containers, each laying the
+parameter out itself, nothing says where the criteria find it: in each
+message's own container, decoding the packet by each in turn, or at one
+place in a base container all their containers share.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.4, &quot;MessageSet&quot;, p. 10: messages are
+&quot;an alternative method of uniquely identifying containers within a
+Service&quot;, their criteria comparing &quot;elements in a container&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MessageType</tt> (line 766), its <tt class="docutils literal">MatchCriteria</tt>
+(line 770) and <tt class="docutils literal">ContainerRef</tt> (line 771).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.2.4, p. 10.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">MessageType</tt> (line 729), the same.</li>
+<li>XTCE 1.1 specification: 7.1.2.4, &quot;MessageSet&quot;, p. 11, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">Message</tt> (line 236), the same.</li>
+<li>660.1-G-2: 4.3.5, &quot;MessageSet&quot;, p. 4-155, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 20, and through Annex A, the XTCE 1.2
+schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#contradictory-60">contradictory 60</a>, whether a message's container keeps its
+base's entries, and <a class="reference internal" href="#undefined-24">undefined 24</a>, which of several matches wins.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-21">incomplete 21 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="documents">

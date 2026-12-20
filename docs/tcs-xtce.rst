@@ -8871,6 +8871,30 @@ Types and encodings
     reading is tcs-xtce's own, applied alike in the generated Rust, C
     and Python and in the run-time codec.
 
+Containers and streams
+~~~~~~~~~~~~~~~~~~~~~~
+
+21. .. _reading-incomplete-21:
+
+    **Where a message's criteria find their values** (`incomplete
+    21`_). Messages are told apart by their ``MatchCriteria``; those
+    that tell a packet apart with one another are a ``MessageSet``'s, or
+    a service's. Where their containers differ, and the criteria compare
+    a parameter that the containers don't all lay out at one place in a
+    container they share, tcs-xtce refuses each such message as
+    unsupported by default (``--resolve-open
+    message-match-layout:reject``), naming the parameter and the
+    messages. Under ``message-match-layout:each-candidate``, tcs-xtce
+    0's reading, each message's criteria are tested in its own
+    container, as a container derived from it, each where its container
+    lays the parameter out; ``message-match-layout:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. Under ``shared-base`` the parameter
+    must be laid out in a base container the messages' containers all
+    derive from, and a message whose isn't is refused, naming
+    ``each-candidate``; it accepts the documents ``reject`` does, where
+    both readings agree. The readings are tcs-xtce's own, applied alike
+    in the generated Rust, C and Python and in the run-time codec.
+
 Documents
 ~~~~~~~~~
 
@@ -10800,6 +10824,7 @@ Alarms, algorithms and names
 .. _incomplete 14: xtce-issues.html#incomplete-14
 .. _incomplete 15: xtce-issues.html#incomplete-15
 .. _incomplete 16: xtce-issues.html#incomplete-16
+.. _incomplete 21: xtce-issues.html#incomplete-21
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -12419,6 +12444,22 @@ The issues, each with its resolutions, the default first:
        entries and criteria. Source: the schema, ``MessageType``'s
        ``ContainerRef``. It was the default before 1.0; ``tcsxtce-0`` takes
        it.
+   * - ``message-match-layout``
+     - ``reject``
+     - A message whose criteria compare a parameter that the containers
+       of the messages told apart with it don't all lay out at one place
+       in a container they share is refused as unsupported
+       (`incomplete 21`_).
+   * -
+     - ``each-candidate``
+     - Each message's criteria are tested in its own container. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``shared-base``
+     - The parameter must be laid out in a base the containers share.
+       Source: the Element Description's "items of interest in a
+       BaseContainer" (4.3.5, p. 4-155).
    * - ``meta-command-ref``
      - ``reject``
      - A ``MetaCommandRef`` whose meta-command makes a reference by path

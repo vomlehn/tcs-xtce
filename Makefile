@@ -354,6 +354,14 @@ AI       := tests/mission/auto-invert.xtce
 AI_RES   := sync-check:consecutive,auto-invert-count:failed-verify
 AI_RES   := $(AI_RES),auto-invert-lock-loss:revert
 AI_GEN   := rust/tests/mission/auto_invert.rs
+# Messages told apart by a parameter their containers lay out
+# (incomplete 21). Its Rust is generated with --resolve-open
+# message-match-layout:each-candidate, for
+# rust/tests/message_match_layout.rs, which generates its C and Python
+# itself.
+MML      := tests/mission/message-match-layout.xtce
+MML_RES  := message-match-layout:each-candidate,message-container:with-base
+MML_GEN  := rust/tests/mission/message_match_layout.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -381,7 +389,7 @@ $(XSD):
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN) $(BA_GEN) $(CO_GEN) $(AI_GEN) $(NF_GEN)
+          $(MRI_GEN) $(BA_GEN) $(CO_GEN) $(AI_GEN) $(MML_GEN) $(NF_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -607,18 +615,22 @@ $(AI_GEN): $(AI) $(TCS_XTCE)
 	$(TCS_XTCE) $(AI) --source-name $(AI) $@ --lang rust \
 		--resolve-open $(AI_RES)
 
+$(MML_GEN): $(MML) $(TCS_XTCE)
+	$(TCS_XTCE) $(MML) --source-name $(MML) $@ --lang rust \
+		--resolve-open $(MML_RES)
+
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
          $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
          $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(CO_GEN) $(AI_GEN) \
-         $(NF_GEN)
+         $(MML_GEN) $(NF_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
       $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(CO_GEN) $(AI_GEN) \
+      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(CO_GEN) $(AI_GEN) $(MML_GEN) \
       $(NF_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
@@ -1077,7 +1089,7 @@ fmt: $(TCS_XTCE) pyalign
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
            $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           $(BA_GEN) $(CO_GEN) $(AI_GEN) $(NF_GEN) pyalign
+           $(BA_GEN) $(CO_GEN) $(AI_GEN) $(MML_GEN) $(NF_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

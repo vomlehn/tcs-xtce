@@ -1018,13 +1018,20 @@ impl<'a> Compiler<'a> {
         }
         // A node whose base failed fails too. Errors list the root causes
         // only; skipping names every node left out, root causes first.
-        // The containers others derive from.
+        // The containers others derive from, messages among them: a
+        // message is a packet derived from its container.
         let mut bases: Vec<String> = Vec::new();
         for (_, (path, sc)) in self.containers.iter() {
             if let Some(b) = &sc.base_container {
                 if let Ok(k) = self.container_key(&b.container_ref, path) {
                     bases.push(qname(&k));
                 }
+            }
+        }
+        for (_, (path, m)) in self.messages.iter() {
+            let r = &m.container_ref.container_ref;
+            if let Ok(k) = self.container_key(r, path) {
+                bases.push(qname(&k));
             }
         }
         let mut roots: Vec<Issue> = Vec::new();
