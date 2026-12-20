@@ -1136,6 +1136,11 @@ pub struct Compiler<'a> {
     /// which read a checksum field as received: its raw value, which
     /// decoding keeps beside the record's fields.
     pub received: bool,
+    /// The keys of the values of each concrete packet, for
+    /// `--resolve-open alarm-reevaluation` (incomplete 17), which asks
+    /// whether a parameter comes in a packet without another; filled in
+    /// before the packets' alarms are bound.
+    pub packet_values: Vec<HashSet<String>>,
     /// The Mark placed before each segment of a checksum field split into
     /// segments, by the segment's record.
     pub seg_marks: HashMap<usize, i64>,
@@ -1342,6 +1347,7 @@ impl<'a> Compiler<'a> {
             included_checks: Vec::new(),
             tc_conditional: false,
             received: false,
+            packet_values: Vec::new(),
             seg_marks: HashMap::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),

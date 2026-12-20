@@ -354,7 +354,7 @@ fn many_outputs_derive_without_allocating() {
         <AlgorithmSet><CustomAlgorithm name="Many">
           <InputSet><InputParameterInstanceRef parameterRef="X"/></InputSet>
           <OutputSet>{outs}</OutputSet>
-          <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/>
+          <TriggerSet><OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </CustomAlgorithm></AlgorithmSet>"#
         ),

@@ -54,6 +54,7 @@ string-size-includes:counted-in
 string-sizes:tag-or-terminator
 sync-check:consecutive
 transform-check:before
+trigger-update:every-sample
 unlisted-enum:runtime-error
 unused-bits:unchecked
 valid-range:runtime-error

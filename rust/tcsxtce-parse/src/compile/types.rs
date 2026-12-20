@@ -4952,8 +4952,10 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if an operand isn't a number, an operator has too few
-    /// operands, or more or fewer than one value is left; and, under
+    /// Invalid, if an operand isn't a number, an operator has too few
+    /// operands, or no value is left; Unsupported, under `--resolve-open
+    /// stack-result:reject`, the default, if more than one is left (under
+    /// `stack-result:top` the top one is the result), and, under
     /// `--resolve-open double-overflow:reject`, the default, if a
     /// ValueOperand is a number too large for a double.
     pub fn math_operation(
@@ -5071,12 +5073,25 @@ impl Compiler<'_> {
                 }
             }
         }
-        if stack.len() != 1 {
+        // None left is no result at all, which no reading gives one; more
+        // than one (undefined 131) may be read as giving the top.
+        if stack.is_empty() {
             return invalid(format!(
-                "{where_}: MathOperationCalibrator leaves {} values on its \
-                 stack, not one",
-                stack.len()
+                "{where_}: MathOperationCalibrator leaves no value on its \
+                 stack, where it must leave one, its result"
             ));
+        }
+        if stack.len() > 1 && self.resolve.is("stack-result", "reject") {
+            return crate::resolve::rejected(
+                "stack-result",
+                where_,
+                &format!(
+                    "its MathOperation leaves {} values on its stack, and \
+                     XTCE doesn't say whether that is wrong or the value on \
+                     top is the result (undefined 131)",
+                    stack.len()
+                ),
+            );
         }
         Ok(MathOp {
             expr: stack.pop().unwrap(),

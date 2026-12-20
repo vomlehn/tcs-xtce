@@ -30,6 +30,7 @@ use crate::model::{CalCase, Calibrator, Dfa, Key, Member};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{OutForm, PathStep, Records};
 use crate::names::{camel, snake, upper, Namer, RUNTIME_NAMES};
+use crate::pyfmt::repr;
 use crate::xml::Pos;
 
 /// Why `included-assignment:reject` rejects a value an argument
@@ -51,6 +52,24 @@ enum Use {
     Read,
     /// Any other use.
     Other,
+}
+
+/// What may trigger an algorithm in a packet, for
+/// [`Compiler::triggered`].
+#[derive(Debug, Default)]
+struct Hits {
+    /// Whether an OnContainerUpdateTrigger names the packet's own
+    /// container.
+    container: bool,
+    /// The key of a container the packet's derives from that an
+    /// OnContainerUpdateTrigger names.
+    base: Option<String>,
+    /// Whether the packet holds a parameter an OnParameterUpdateTrigger
+    /// names.
+    parameter: bool,
+    /// Whether the packet holds an input of a CustomAlgorithm without a
+    /// TriggerSet.
+    input: bool,
 }
 
 /// Says whether a list of Locals holds one.
@@ -1194,6 +1213,19 @@ impl<'a> Compiler<'a> {
         let mut monitored: Vec<(String, i64, i64)> = Vec::new();
         for n in &concrete {
             self.finish(n);
+        }
+        // What each telemetry packet holds, which binding alarms asks.
+        self.packet_values = concrete
+            .iter()
+            .filter(|n| n.get(&self.recs).kind == "tm")
+            .map(|n| {
+                self.known(n)
+                    .iter()
+                    .map(|l| l.get(&self.recs).key.clone())
+                    .collect()
+            })
+            .collect();
+        for n in &concrete {
             self.fit_initials(n)?;
             self.bind_alarms(n)?;
             self.bind_validity(n)?;
@@ -2123,6 +2155,7 @@ impl<'a> Compiler<'a> {
                 self.drop_criteria(n, why);
                 continue;
             }
+            self.reject_reevaluation(&terms, own, &w)?;
             let d = self.bound_def(d, a, own, scope, known, where_)?;
             contexts.push((AlarmContext::Bound(terms), d));
         }
@@ -2199,6 +2232,65 @@ impl<'a> Compiler<'a> {
                              and X <= 10",
                             i + 1,
                             j + 1
+                        ),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses, under `--resolve-open alarm-reevaluation:reject`
+    /// (incomplete 17), criteria of an alarm that read another parameter
+    /// which some packet holds without the alarm's own: there, reading the
+    /// alarm again on each update of a parameter it names would evaluate
+    /// it where its own value isn't, which reading it on its own updates,
+    /// with its own packet's values, doesn't.
+    ///
+    /// # Arguments
+    ///
+    /// * `terms`  - The criteria, bound.
+    /// * `own`    - The field the alarm's value is in.
+    /// * `where_` - Names the criteria, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag and the parameter.
+    fn reject_reevaluation(
+        &self,
+        terms: &[Term],
+        own: Own<'_>,
+        where_: &str,
+    ) -> Result<()> {
+        if !self.resolve.is("alarm-reevaluation", "reject") {
+            return Ok(());
+        }
+        let mine = own.local.get(&self.recs).key.clone();
+        for t in terms {
+            for l in t.locals(&self.recs) {
+                let other = l.get(&self.recs).key.clone();
+                if other == mine {
+                    continue;
+                }
+                let apart = self
+                    .packet_values
+                    .iter()
+                    .any(|p| p.contains(&other) && !p.contains(&mine));
+                if apart {
+                    return crate::resolve::rejected_offering(
+                        "alarm-reevaluation",
+                        where_,
+                        &format!(
+                            "they read {}, which comes in a packet without \
+                             {}, and XTCE doesn't say whether such an alarm \
+                             is evaluated again only when its own parameter \
+                             is updated or also when one it reads is \
+                             (incomplete 17)",
+                            l.get(&self.recs).name,
+                            own.local.get(&self.recs).name
+                        ),
+                        &crate::resolve::implemented_others(
+                            "alarm-reevaluation",
                         ),
                     );
                 }
@@ -2635,6 +2727,7 @@ impl<'a> Compiler<'a> {
             if let Some(why) = self.same_instance(&terms, own, &w) {
                 return unsupported(why);
             }
+            self.reject_reevaluation(&terms, own, &w)?;
             conditions.push((*lv, AlarmCriteria::Bound(terms)));
         }
         Ok(AlarmDef {
@@ -2688,6 +2781,326 @@ impl<'a> Compiler<'a> {
         None
     }
 
+    /// Finds how a packet may trigger an algorithm, by each of its
+    /// triggers, or, for a CustomAlgorithm without a TriggerSet, by its
+    /// inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `alg`   - The algorithm.
+    /// * `path`  - The key of the SpaceSystem it is defined in.
+    /// * `keys`  - The keys of the packet's values.
+    /// * `chain` - The keys of the packet's container and those it
+    ///             derives from.
+    /// * `nkey`  - The key of the packet's own container.
+    ///
+    /// # Returns
+    ///
+    /// What triggers it in the packet.
+    ///
+    /// # Errors
+    ///
+    /// What resolving an OnParameterUpdateTrigger's parameter gives.
+    fn trigger_hits(
+        &self,
+        alg: &x::AlgorithmSetChoice,
+        path: &super::Key,
+        keys: &[String],
+        chain: &[String],
+        nkey: &str,
+    ) -> Result<Hits> {
+        let mut hits = Hits::default();
+        let triggers = match alg {
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                let Some(t) = c.trigger_set.as_ref() else {
+                    for i in set_inputs(c.input_set.as_ref()) {
+                        let InputRef::Param(p) = i else { continue };
+                        if let Ok((k, _)) =
+                            self.param_ref(&p.parameter_ref, path)
+                        {
+                            hits.input |= keys.contains(&qname(&k));
+                        }
+                    }
+                    return Ok(hits);
+                };
+                t
+            }
+            x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                &m.math_operation.trigger_set
+            }
+        };
+        for ch in &triggers.items {
+            match ch {
+                x::TriggerSetChoice::OnParameterUpdateTrigger(t) => {
+                    let (k, _) = self.param_ref(&t.parameter_ref, path)?;
+                    hits.parameter |= keys.contains(&qname(&k));
+                }
+                x::TriggerSetChoice::OnContainerUpdateTrigger(t) => {
+                    if let Ok(k) = self.container_key(&t.container_ref, path) {
+                        let k = qname(&k);
+                        if k == nkey {
+                            hits.container = true;
+                        } else if chain.contains(&k) {
+                            hits.base = Some(k);
+                        }
+                    }
+                }
+                x::TriggerSetChoice::OnPeriodicRateTrigger(_) => {}
+            }
+        }
+        Ok(hits)
+    }
+
+    /// Decides whether a packet triggers an algorithm, by the readings
+    /// of what XTCE leaves open about triggers: trigger-abstract-container
+    /// (ambiguous 105), trigger-none (undefined 127) and trigger-update
+    /// (ambiguous 104).
+    ///
+    /// # Arguments
+    ///
+    /// * `hits`   - What triggers it in the packet.
+    /// * `where_` - What the algorithm is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the packet triggers it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag, where an issue's `reject` refuses it:
+    /// where the readings would trigger it differently.
+    fn triggered(&self, hits: Hits, where_: &str) -> Result<bool> {
+        if let Some(base) = &hits.base {
+            match self.resolve.get("trigger-abstract-container") {
+                "derived-too" => return Ok(true),
+                "reject" if !hits.container => {
+                    return crate::resolve::rejected(
+                        "trigger-abstract-container",
+                        where_,
+                        &format!(
+                            "its OnContainerUpdateTrigger names container \
+                             {base}, which this packet's container derives \
+                             from, and XTCE doesn't say whether a container \
+                             derived from the one named triggers it \
+                             (ambiguous 105)"
+                        ),
+                    );
+                }
+                _ => {}
+            }
+        }
+        if hits.container {
+            return Ok(true);
+        }
+        let mut parameter = hits.parameter;
+        if hits.input {
+            match self.resolve.get("trigger-none") {
+                "never" => {}
+                "any-input" => parameter = true,
+                _ => {
+                    return crate::resolve::rejected(
+                        "trigger-none",
+                        where_,
+                        "it has no TriggerSet, and this packet holds one of \
+                         its inputs, and XTCE doesn't say whether an \
+                         algorithm without triggers runs on an update of \
+                         its inputs or never (undefined 127)",
+                    );
+                }
+            }
+        }
+        if !parameter {
+            return Ok(false);
+        }
+        if self.resolve.is("trigger-update", "reject") {
+            return crate::resolve::rejected_offering(
+                "trigger-update",
+                where_,
+                "this packet triggers it only by updating a parameter, and \
+                 XTCE doesn't say whether a value equal to the last one is \
+                 an update (ambiguous 104)",
+                &crate::resolve::implemented_others("trigger-update"),
+            );
+        }
+        Ok(true)
+    }
+
+    /// Refuses, as `--resolve-open trigger-container:reject` does
+    /// (ambiguous 106), a CustomAlgorithm with a triggerContainer, which
+    /// XTCE calls the "First telemetry container from which the output
+    /// parameter should be calculated" without saying what that does.
+    ///
+    /// # Arguments
+    ///
+    /// * `custom` - The algorithm, if it is a CustomAlgorithm.
+    /// * `where_` - What it is, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag, if it has one.
+    fn reject_trigger_container(
+        &self,
+        custom: Option<&x::InputOutputTriggerAlgorithmType>,
+        where_: &str,
+    ) -> Result<()> {
+        let Some(c) = custom.and_then(|c| c.trigger_container.as_ref()) else {
+            return Ok(());
+        };
+        crate::resolve::rejected(
+            "trigger-container",
+            where_,
+            &format!(
+                "it has triggerContainer {}, which XTCE calls the first \
+                 container from which its output is calculated, without \
+                 saying whether that is a trigger, a container its inputs \
+                 must come from or one to wait for (ambiguous 106); leave \
+                 it out",
+                repr(c)
+            ),
+        )
+    }
+
+    /// Lists the algorithms an algorithm's outputs trigger: those with an
+    /// OnParameterUpdateTrigger on one of them, and, under `--resolve-open
+    /// trigger-none:any-input`, the CustomAlgorithms without a TriggerSet
+    /// that take one as an input.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Returns
+    ///
+    /// Each algorithm triggered, with the output that triggers it; a
+    /// reference that names nothing, which compiling refuses elsewhere,
+    /// triggers nothing.
+    fn triggered_by(&self, key: &[String]) -> Vec<(super::Key, String)> {
+        let (path, alg) = self.algorithms.get(key).unwrap().clone();
+        let outputs: Vec<String> = match alg {
+            x::AlgorithmSetChoice::MathAlgorithm(m) => self
+                .resolve_param(&m.math_operation.output_parameter_ref, &path)
+                .ok()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => c
+                .output_set
+                .iter()
+                .flat_map(|s| s.output_parameter_ref.iter())
+                .filter_map(|o| {
+                    self.resolve_param(&o.parameter_ref, &path).ok()
+                })
+                .collect::<Vec<_>>(),
+        }
+        .iter()
+        .map(|k| qname(k))
+        .collect();
+        let any_input = self.resolve.is("trigger-none", "any-input");
+        let mut out = Vec::new();
+        for (k, (p, a)) in self.algorithms.iter() {
+            let mut refs: Vec<&str> = Vec::new();
+            match a {
+                x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                    for ch in &m.math_operation.trigger_set.items {
+                        if let x::TriggerSetChoice::OnParameterUpdateTrigger(
+                            t,
+                        ) = ch
+                        {
+                            refs.push(&t.parameter_ref);
+                        }
+                    }
+                }
+                x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                    match &c.trigger_set {
+                        Some(t) => {
+                            for ch in &t.items {
+                                if let x::TriggerSetChoice::
+                                    OnParameterUpdateTrigger(t) = ch
+                                {
+                                    refs.push(&t.parameter_ref);
+                                }
+                            }
+                        }
+                        None if any_input => {
+                            for i in set_inputs(c.input_set.as_ref()) {
+                                if let InputRef::Param(i) = i {
+                                    refs.push(&i.parameter_ref);
+                                }
+                            }
+                        }
+                        None => {}
+                    }
+                }
+            }
+            for r in refs {
+                let Ok((pk, _)) = self.param_ref(r, p) else {
+                    continue;
+                };
+                let pk = qname(&pk);
+                if outputs.contains(&pk) {
+                    out.push((k.clone(), pk));
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    /// Finds a loop of algorithms through an algorithm, each one's output
+    /// triggering the next, the last's the first (undefined 130).
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Returns
+    ///
+    /// The loop's links, each as "A's output P triggers B", the first
+    /// from the algorithm itself; `None` if it is in no loop.
+    fn algorithm_loop(&self, key: &[String]) -> Option<String> {
+        // A breadth-first search from the algorithm, each algorithm
+        // reached once, with the link it was first reached by.
+        let mut came: Vec<(super::Key, String, super::Key)> = Vec::new();
+        let mut seen: Vec<super::Key> = Vec::new();
+        let mut queue: std::collections::VecDeque<super::Key> =
+            std::collections::VecDeque::from([key.to_vec()]);
+        while let Some(a) = queue.pop_front() {
+            for (b, out) in self.triggered_by(&a) {
+                if b.as_slice() == key {
+                    // Back at the start: follow the links back.
+                    let mut links = vec![(a.clone(), out, b)];
+                    let mut at = a;
+                    while at.as_slice() != key {
+                        let (from, o, to) = came
+                            .iter()
+                            .find(|(_, _, to)| *to == at)
+                            .cloned()
+                            .expect("a link to each algorithm reached");
+                        links.push((from.clone(), o, to));
+                        at = from;
+                    }
+                    links.reverse();
+                    let words: Vec<String> = links
+                        .iter()
+                        .map(|(f, o, t)| {
+                            format!(
+                                "{}'s output {o} triggers {}",
+                                qname(f),
+                                qname(t)
+                            )
+                        })
+                        .collect();
+                    return Some(words.join(", "));
+                }
+                if !seen.contains(&b) {
+                    seen.push(b.clone());
+                    came.push((a.clone(), out, b.clone()));
+                    queue.push_back(b);
+                }
+            }
+        }
+        None
+    }
+
     /// Finds the MathAlgorithms and CustomAlgorithms that a packet
     /// triggers, and adds them to its `algorithms`. One the packet can't
     /// compute is dropped, as criteria it can't evaluate are, and an
@@ -2722,13 +3135,9 @@ impl<'a> Compiler<'a> {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
         for (key, (path, alg)) in algs {
-            let (custom, triggers) = match alg {
-                x::AlgorithmSetChoice::CustomAlgorithm(c) => {
-                    (Some(c), c.trigger_set.as_ref())
-                }
-                x::AlgorithmSetChoice::MathAlgorithm(m) => {
-                    (None, Some(&m.math_operation.trigger_set))
-                }
+            let custom = match alg {
+                x::AlgorithmSetChoice::CustomAlgorithm(c) => Some(c),
+                x::AlgorithmSetChoice::MathAlgorithm(_) => None,
             };
             let where_ = format!(
                 "{nkey}: {} {}",
@@ -2744,25 +3153,41 @@ impl<'a> Compiler<'a> {
             if self.trigger_error(&key).is_some() {
                 continue;
             }
-            let mut triggered = false;
-            for ch in triggers.iter().flat_map(|t| t.items.iter()) {
-                match ch {
-                    x::TriggerSetChoice::OnParameterUpdateTrigger(t) => {
-                        let (k, _) = self.param_ref(&t.parameter_ref, &path)?;
-                        triggered |= keys.contains(&qname(&k));
-                    }
-                    x::TriggerSetChoice::OnContainerUpdateTrigger(t) => {
-                        if let Ok(k) =
-                            self.container_key(&t.container_ref, &path)
-                        {
-                            triggered |= chain.contains(&qname(&k));
-                        }
-                    }
-                    x::TriggerSetChoice::OnPeriodicRateTrigger(_) => {}
+            let hits = self.trigger_hits(alg, &path, &keys, &chain, &nkey)?;
+            let triggered = match self.triggered(hits, &where_) {
+                Ok(t) => t,
+                Err(e) => {
+                    let at = algorithm_at(alg);
+                    let e = self.locate(e, &key, at);
+                    self.drop_error(n, e)?;
+                    continue;
                 }
-            }
+            };
             if !triggered {
                 continue;
+            }
+            if let Err(e) = self.reject_trigger_container(custom, &where_) {
+                let e = self.locate(e, &key, algorithm_at(alg));
+                self.drop_error(n, e)?;
+                continue;
+            }
+            if self.resolve.is("algorithm-loop", "reject") {
+                if let Some(links) = self.algorithm_loop(&key) {
+                    let e = crate::resolve::rejected::<()>(
+                        "algorithm-loop",
+                        &where_,
+                        &format!(
+                            "it is in a loop of algorithms whose outputs \
+                             trigger each other: {links}; and XTCE doesn't \
+                             say how often such algorithms run (undefined \
+                             130)"
+                        ),
+                    )
+                    .unwrap_err();
+                    let e = self.locate(e, &key, algorithm_at(alg));
+                    self.drop_error(n, e)?;
+                    continue;
+                }
             }
             if let Some(c) = custom {
                 self.custom_algorithm(
