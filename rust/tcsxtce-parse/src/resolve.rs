@@ -905,6 +905,15 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "count-all", "count-extra"],
         &["count-all"],
     ),
+    // Whether encoding the copies of an entry with a RepeatEntry takes a
+    // value for each copy or one value for them all (ambiguous 107):
+    // refused where the count can be above 1; a value for each copy, as
+    // tcs-xtce 0 read it; or one value, written into every copy.
+    was(
+        "repeat-encode",
+        &["reject", "each-copy", "same-value"],
+        &["each-copy"],
+    ),
     // A repeated parameter's or argument's initialValue, or those of a
     // repeated included container's values (undefined 64): refused, or
     // every copy starting with them.
@@ -2341,6 +2350,7 @@ mod tests {
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
+        ("repeat-encode", "each-copy"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),

@@ -2579,10 +2579,17 @@ impl<'m> Cx<'m> {
                         self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
+                // Copies that encoding writes one value into
+                // (repeat-encode:same-value) are given that one.
+                let (want, each) = if e.same {
+                    ("1", ".cycle().take(n)")
+                } else {
+                    ("n", "")
+                };
                 format!(
-                    "{{ let n = {}; if {x}.len() != n {{ {bad} }} for (i, {}) \
-                     in \
-                     {x}.iter().enumerate() {{ {gap} {} }} }}",
+                    "{{ let n = {}; if {x}.len() != {want} {{ {bad} }} for \
+                     (i, {}) in \
+                     {x}.iter(){each}.enumerate() {{ {gap} {} }} }}",
                     self.count(e, r, f),
                     elem_pattern(&e.elem),
                     {
@@ -5085,7 +5092,7 @@ impl<'m> RustEmitter<'m> {
                 0,
             );
         }
-        for note in notes(n) {
+        for note in notes(n, recs) {
             self.line("///", 0);
             for text in tcs_xtce_format::textwrap::wrap(&note, 72, "", "") {
                 self.line(&format!("/// {text}"), 0);
@@ -7561,15 +7568,22 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             (cx.count(e, r, &f), gap)
         });
         self.e.line("{", d);
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one.
+        let (want, each) = if e.same {
+            ("1", ".cycle().take(n)")
+        } else {
+            ("n", "")
+        };
         self.e.line(&format!("let n = {n};"), d + 1);
-        self.e.line(&format!("if {x}.len() != n {{"), d + 1);
+        self.e.line(&format!("if {x}.len() != {want} {{"), d + 1);
         self.e.line(
             &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
             d + 2,
         );
         self.e.line("}", d + 1);
         self.e.line(
-            &format!("for (i, c{id}) in {x}.iter().enumerate() {{"),
+            &format!("for (i, c{id}) in {x}.iter(){each}.enumerate() {{"),
             d + 1,
         );
         if let Some(g) = gap {

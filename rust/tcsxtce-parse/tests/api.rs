@@ -807,7 +807,11 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
         <ParameterRefEntry parameterRef="A"/></EntryList>
       </CommandContainer></CommandContainerSet>
     </CommandMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
+    let m = read_with(
+        doc,
+        "valid-range:runtime-error,repeat-count:count-all,\
+         repeat-encode:each-copy",
+    );
     let cmd = m.meta_command(m.top(), "/Sat/Twice").unwrap();
     for name in ["Pair", "Pair[0].A"] {
         let e = m.entry_slots(cmd, name).unwrap_err();
@@ -899,7 +903,11 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
         </SequenceContainer>
       </ContainerSet>
     </TelemetryMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
+    let m = read_with(
+        doc,
+        "valid-range:runtime-error,repeat-count:count-all,\
+         repeat-encode:each-copy",
+    );
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let e = m.entry_slots(p, "Pair").unwrap_err();
     assert_eq!(
@@ -1108,7 +1116,7 @@ fn requires_messages_show_floats_and_text() {
     let m = read_with(
         &doc,
         "string-fixed-padding:keep-padding,included-assignment:checked,\
-         repeat-count:count-all",
+         repeat-count:count-all,repeat-encode:each-copy",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
@@ -1766,7 +1774,7 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
 /// for the issues it reaches.
 const INCLUDES_READINGS: &str =
     "valid-range:runtime-error,repeat-count:count-all,\
-    base-assignments:optional,argument-no-value:zero";
+    repeat-encode:each-copy,base-assignments:optional,argument-no-value:zero";
 
 /// A mission whose commands include containers in each way that names
 /// their copies: twice, nested, repeated, along with a repeat of the same

@@ -1438,6 +1438,13 @@ pub struct ArrayEnc {
     /// order, and indices the document gives, or that name an element,
     /// are reversed to match ([`ArrayEnc::doc_dims`]).
     pub column_major: bool,
+    /// Whether encoding writes one value into every element: the copies
+    /// of an entry with a RepeatEntry, as `--resolve-open
+    /// repeat-encode:same-value` reads them. The value to encode then
+    /// holds that one element, and the count is the fixed count or the
+    /// value that gives it, never the value's length. Decoding gives
+    /// every copy, as it does for any array.
+    pub same: bool,
 }
 value_record!(
     ArrayEnc,
@@ -1451,7 +1458,8 @@ value_record!(
         shape,
         sizes,
         irregular,
-        column_major
+        column_major,
+        same
     ]
 );
 
