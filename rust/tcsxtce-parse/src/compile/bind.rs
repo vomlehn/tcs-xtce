@@ -2200,6 +2200,7 @@ impl Compiler<'_> {
         &mut self,
         pkey: &Key,
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
+        self.reach(super::Checked::Param, pkey);
         let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
             &p.parameter_type_ref,

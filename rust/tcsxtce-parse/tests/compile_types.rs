@@ -1492,16 +1492,26 @@ fn issues_in_what_nothing_uses_are_refused() {
         "unresolved parameter reference 'Nope'",
         "an algorithm",
     );
-    // What can't be done in an unused type, a 1-bit signed integer, is
-    // no matter.
-    compile(&one_param(
+    // What tcs-xtce refuses in a type, a 1-bit signed integer that the
+    // readings of undefined 21 hold differently, is refused in an unused
+    // type too, as in a used one.
+    let wide = one_param(
         &format!(
             "{u8}<IntegerParameterType name='Wide' signed='true'>\
              <IntegerDataEncoding sizeInBits='1' \
              encoding='twosComplement'/></IntegerParameterType>"
         ),
         "U8",
-    ));
+    );
+    let got = unsupported(&wide);
+    assert!(got.contains("type /Sat/Wide: a 1-bit"), "{got}");
+    // --skip-unsupported leaves it out, listing it with what it skipped.
+    let m = compile_skipping(&wide);
+    assert!(
+        m.skipped.iter().any(|s| s.contains("/Sat/Wide")),
+        "{:?}",
+        m.skipped
+    );
 }
 
 #[test]
@@ -2106,13 +2116,21 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
     // label its digits spell, and an array of any length; a strict reading
     // of "JSON syntax" refuses each (undefined 53).
     // An enumeration's 8 bits hold values no label lists; booleans are
-    // true or false (ambiguous 22).
-    const LABELS: &str = "unlisted-enum:accept,boolean-value:boolean";
+    // true or false (ambiguous 22); and the types no argument has, a
+    // string with a fixed size and a terminator and a time held as an
+    // integer, are read as tcs-xtce 0 read them, as they are checked too.
+    const LABELS: &str = "unlisted-enum:accept,boolean-value:boolean,\
+                          string-size-includes:counted-in,\
+                          calibrated-rounding:half-up";
     // The strict JSON reading and tcs-xtce 0's, with the same.
-    const STRICT: &str =
-        "json-initial:strict,unlisted-enum:accept,boolean-value:boolean";
-    const TCSXTCE_0: &str =
-        "json-initial:tcsxtce-0,unlisted-enum:accept,boolean-value:boolean";
+    const STRICT: &str = "json-initial:strict,unlisted-enum:accept,\
+                          boolean-value:boolean,\
+                          string-size-includes:counted-in,\
+                          calibrated-rounding:half-up";
+    const TCSXTCE_0: &str = "json-initial:tcsxtce-0,unlisted-enum:accept,\
+                             boolean-value:boolean,\
+                             string-size-includes:counted-in,\
+                             calibrated-rounding:half-up";
     let seven = JSON_TYPES.replace(r#"label="On""#, r#"label="7""#);
     let types = |t: &str, elem: &str, dims: &[i64]| {
         json_array(elem, dims, "").replace(JSON_TYPES, t)

@@ -16,7 +16,8 @@ use super::criteria::{
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
 use super::{
-    issues_found, qname, AlgorithmDef, Compiler, TypeTable, UNSUPPORTED_HEADING,
+    issues_found, qname, AlgorithmDef, Checked, Compiler, TypeTable,
+    UNSUPPORTED_HEADING,
 };
 use crate::dump::{Dict, Shared};
 use crate::model::{
@@ -931,11 +932,12 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
 }
 
 impl<'a> Compiler<'a> {
-    /// Checks every parameter type, argument type, parameter and
-    /// algorithm once, used or not, so that an issue in one that nothing
-    /// uses fails the run as one in a packet does; what tcs-xtce can't do
-    /// in one is left for where it is used. Everything compiling them
-    /// makes is undone, so that compiling the packets goes as without it.
+    /// Checks every parameter type, argument type, parameter, algorithm
+    /// and service once, used or not, so that an issue in one that nothing
+    /// uses fails the run as one in a packet does, and what tcs-xtce
+    /// refuses in one is refused where no packet reaches it (see
+    /// [`Compiler::unreached_refusals`]). Everything compiling them makes
+    /// is undone, so that compiling the packets goes as without it.
     ///
     /// # Errors
     ///
@@ -959,8 +961,8 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Checks each parameter type, argument type, parameter and
-    /// algorithm, for [`Compiler::check_all`].
+    /// Checks each parameter type, argument type, parameter, algorithm
+    /// and service, for [`Compiler::check_all`].
     ///
     /// # Errors
     ///
@@ -969,41 +971,50 @@ impl<'a> Compiler<'a> {
         for key in self.ptypes.keys().to_vec() {
             let at = self.ptypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Param);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Type(TypeTable::Param), &key, at)?;
         }
         for key in self.atypes.keys().to_vec() {
             let at = self.atypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Arg);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Type(TypeTable::Arg), &key, at)?;
         }
         for key in self.params.keys().to_vec() {
             let at = self.params.get(&key).unwrap().1.at;
             let r = self.param_parts(&key);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Param, &key, at)?;
         }
         for key in self.algorithms.keys().to_vec() {
             let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
             let r = self.check_algorithm(&key);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Algorithm, &key, at)?;
+        }
+        for key in self.services.keys().to_vec() {
+            let at = self.services.get(&key).unwrap().1.at;
+            let r = self.service_containers(&key);
+            self.keep_issue(r, Checked::Service, &key, at)?;
         }
         Ok(())
     }
 
-    /// Keeps an issue that checking found, for `compile` to refuse.
+    /// Keeps an issue or a refusal that checking found, for `compile` to
+    /// refuse.
     ///
     /// # Arguments
     ///
-    /// * `r`   - What checking gave.
-    /// * `key` - The key of what was checked.
-    /// * `at`  - Where its element starts.
+    /// * `r`    - What checking gave.
+    /// * `kind` - What kind of definition was checked.
+    /// * `key`  - The key of what was checked.
+    /// * `at`   - Where its element starts.
     ///
     /// # Errors
     ///
     /// Cycle, for a loop; an issue goes on `invalid`, and what isn't
-    /// supported is left for where it is used.
+    /// supported on `unused_refusals`, which `compile` reports where no
+    /// packet reports it.
     fn keep_issue<T>(
         &mut self,
         r: Result<T>,
+        kind: Checked,
         key: &super::Key,
         at: Pos,
     ) -> Result<()> {
@@ -1016,15 +1027,43 @@ impl<'a> Compiler<'a> {
                         .map(|i| i.located(place.clone())),
                 );
             }
+            // What only laying a type out refuses is left for a packet.
+            Err(Error::Unsupported(_)) if self.unlaid => {}
+            Err(Error::Unsupported(m)) => {
+                let m = m.located(self.place(key, at));
+                self.unused_refusals.push((kind, key.clone(), m));
+            }
             Err(e @ Error::Cycle(_)) => return Err(e),
-            _ => {}
+            Ok(_) => {}
         }
+        self.unlaid = false;
         Ok(())
     }
 
+    /// Lists what `check_all` refused as unsupported in definitions that
+    /// compiling the packets didn't reach, which no packet's refusal
+    /// names: a type, parameter or algorithm that nothing uses is refused
+    /// as one a packet uses is.
+    ///
+    /// # Returns
+    ///
+    /// Each refusal once, in the order checked.
+    fn unreached_refusals(&mut self) -> Vec<Issue> {
+        let found = std::mem::take(&mut self.unused_refusals);
+        let unreached: Vec<Issue> = found
+            .into_iter()
+            .filter(|(kind, key, _)| {
+                !self.reached.get(kind).is_some_and(|s| s.contains(key))
+            })
+            .flat_map(|(_, _, m)| m.into_issues())
+            .collect();
+        // A type's refusal is met again at each parameter of the type.
+        super::merged(&unreached)
+    }
+
     /// Checks what an algorithm names, whether or not a packet triggers
-    /// it: its outputs, the inputs of a CustomAlgorithm, and the
-    /// operation of a MathAlgorithm.
+    /// it: its outputs and what each becomes, the inputs of a
+    /// CustomAlgorithm, and the operation of a MathAlgorithm.
     ///
     /// # Arguments
     ///
@@ -1039,8 +1078,10 @@ impl<'a> Compiler<'a> {
         match alg {
             x::AlgorithmSetChoice::MathAlgorithm(m) => {
                 let mo = &m.math_operation;
-                self.resolve_param(&mo.output_parameter_ref, &path)?;
+                let pkey =
+                    self.resolve_param(&mo.output_parameter_ref, &path)?;
                 let where_ = format!("MathAlgorithm {}", qname(key));
+                self.output_form(&pkey, &where_)?;
                 let m =
                     self.math_operation(&triggered_items(mo), &path, &where_)?;
                 super::types::reject_open_operators(
@@ -1051,12 +1092,14 @@ impl<'a> Compiler<'a> {
                 )?;
             }
             x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                let where_ = format!("CustomAlgorithm {}", qname(key));
                 for o in c
                     .output_set
                     .iter()
                     .flat_map(|s| s.output_parameter_ref.iter())
                 {
-                    self.resolve_param(&o.parameter_ref, &path)?;
+                    let pkey = self.resolve_param(&o.parameter_ref, &path)?;
+                    self.output_form(&pkey, &where_)?;
                 }
                 for i in set_inputs(c.input_set.as_ref()) {
                     if let InputRef::Param(p) = i {
@@ -1188,6 +1231,7 @@ impl<'a> Compiler<'a> {
         for key in self.messages.keys().to_vec() {
             self.msg_node(&key)?;
         }
+        self.check_unused_abstract();
         // A node whose base failed fails too. Errors list the root causes
         // only; skipping names every node left out, root causes first.
         // The containers others derive from.
@@ -1204,21 +1248,23 @@ impl<'a> Compiler<'a> {
         for n in &self.order {
             let n_index = n.index();
             let n = n.get(&self.recs);
-            // An abstract container that nothing derives from is only ever
-            // included, where it is compiled with what surrounds it.
+            // An abstract container that nothing derives from is compiled
+            // with what surrounds it where it is included, and a
+            // CommandContainerSet container where a command includes it,
+            // which reports what it can't use: what compiling it on its
+            // own refuses may need what surrounds it. One that nothing
+            // includes is refused only for the layout of its own entries,
+            // as an unused definition is for what it holds.
+            let included = n.kind == "tm"
+                && ((n.abstract_ && !bases.contains(&n.key))
+                    || tc_only.iter().any(|k| qname(k) == n.key));
+            let reached = self
+                .reached
+                .get(&Checked::Container)
+                .is_some_and(|s| s.contains(&super::unqname(&n.key)));
             if n.error.is_some()
-                && n.abstract_
-                && n.kind == "tm"
-                && !bases.contains(&n.key)
-            {
-                continue;
-            }
-            // A CommandContainerSet container that can't be decoded on
-            // its own, which commands may still include, is left out, its
-            // lookup saying why: the commands report what they can't use.
-            if n.error.is_some()
-                && n.kind == "tm"
-                && tc_only.iter().any(|k| qname(k) == n.key)
+                && included
+                && (reached || !self.layout_refused.contains(&n_index))
             {
                 continue;
             }
@@ -1267,6 +1313,8 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        // What nothing reached is refused as what a packet reaches is.
+        roots.extend(self.unreached_refusals());
         // Issues are refused before what is unsupported is listed.
         if !self.invalid.is_empty() {
             return Err(issues_found(&self.invalid));
@@ -1882,6 +1930,44 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Refuses what a packet's layout would refuse in an abstract
+    /// container that nothing derives from or includes, and in an
+    /// abstract meta-command that nothing derives from, which no packet
+    /// lays out: their content is refused as an unused definition's is.
+    fn check_unused_abstract(&mut self) {
+        for n in self.order.clone() {
+            let nb = n.get(&self.recs);
+            if !nb.abstract_
+                || nb.error.is_some()
+                || !nb.children.is_empty()
+                || self
+                    .reached
+                    .get(&Checked::Container)
+                    .is_some_and(|s| s.contains(&super::unqname(&nb.key)))
+            {
+                continue;
+            }
+            let what = if nb.kind == "tm" {
+                "container"
+            } else {
+                "meta-command"
+            };
+            let where_ = format!("{what} {}", nb.key);
+            if let Err(e) = self.layout_refusals(&n, &where_) {
+                let base = format!("base {where_}");
+                match e {
+                    Error::Invalid(_) => {
+                        let _ = self.node_failed(&n, e);
+                    }
+                    e => {
+                        self.layout_refused.insert(n.index());
+                        self.refuse_node(&n, &e, &base);
+                    }
+                }
+            }
+        }
+    }
+
     /// Marks a packet refused as unsupported, and every packet derived
     /// from it, so that it is listed with what isn't supported, or left
     /// out under `skip_unsupported`.
@@ -2319,7 +2405,10 @@ impl<'a> Compiler<'a> {
     /// from both when the context's criteria hold and it raises nothing.
     /// Two contexts can't both hold where each compares the same value
     /// with a constant by `==`, the constants differing, or one by `==`
-    /// and the other by `!=` with the same constant; any others may.
+    /// and the other by `!=` with the same constant; any others may. A
+    /// disabled context whose criteria hold ends the search with no alarm
+    /// under every reading, so it differs neither from a DefaultAlarm
+    /// nor from a context after it.
     ///
     /// # Arguments
     ///
@@ -2336,14 +2425,14 @@ impl<'a> Compiler<'a> {
         has_default: bool,
         where_: &str,
     ) -> Result<()> {
-        let terms: Vec<&[Term]> = contexts
+        let terms: Vec<(&[Term], bool)> = contexts
             .iter()
-            .filter_map(|(c, _)| match c {
-                AlarmContext::Bound(t) => Some(t.as_slice()),
+            .filter_map(|(c, d)| match c {
+                AlarmContext::Bound(t) => Some((t.as_slice(), d.disabled)),
                 AlarmContext::Unbound(_) => None,
             })
             .collect();
-        if !terms.is_empty() && has_default {
+        if terms.iter().any(|(_, off)| !off) && has_default {
             return crate::resolve::rejected(
                 "context-alarms",
                 where_,
@@ -2353,9 +2442,9 @@ impl<'a> Compiler<'a> {
                  on to the default (contradictory 82)",
             );
         }
-        for (i, a) in terms.iter().enumerate() {
-            for (j, b) in terms.iter().enumerate().skip(i + 1) {
-                if !self.exclusive(a, b) {
+        for (i, (a, a_off)) in terms.iter().enumerate() {
+            for (j, (b, _)) in terms.iter().enumerate().skip(i + 1) {
+                if !a_off && !self.exclusive(a, b) {
                     return crate::resolve::rejected(
                         "context-alarms",
                         where_,
@@ -3433,6 +3522,7 @@ impl<'a> Compiler<'a> {
             if !triggered {
                 continue;
             }
+            self.reach(Checked::Algorithm, &key);
             if let Some(c) = custom {
                 self.custom_algorithm(
                     n, &key, &path, c, &scope, &known, &mut names, &where_,

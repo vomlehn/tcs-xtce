@@ -1175,11 +1175,20 @@ supported, a backreference or look-around, is unsupported instead).</li>
 </ul>
 <p><tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt> is not an issue but
 unsupported (see Ancillary data under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
-<p>The parser checks every parameter type, argument type, parameter and
-algorithm, whether or not anything uses it: an issue in one that nothing
-uses fails the run too, while what tcs-xtce can't do in one matters only
-where it is used. It lists every issue it finds, under <tt class="docutils literal">issues in the
-XTCE documents</tt>, and writes nothing.</p>
+<p>The parser checks every definition, whether or not anything uses it, as
+a compiler refuses an invalid function that nothing calls: every
+parameter type, argument type, parameter, algorithm, service, container
+and meta-command. An issue in one that nothing uses fails the run, and
+what tcs-xtce refuses in one, as unsupported or as a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+<tt class="docutils literal">reject</tt>, is refused as it is where a packet uses it, or, under
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, listed with what was skipped. Two things are left
+for where a packet uses a definition, as only a packet gives them a
+meaning: a type without a data encoding (<tt class="docutils literal"><span class="pre">no-encoding</span></tt> and
+<tt class="docutils literal"><span class="pre">time-no-encoding</span></tt>), refused only where a packet lays it out; and what
+binds a definition to a packet's values, such as an alarm's context
+criteria, a ValidityCondition, an algorithm's inputs and the checks
+(ErrorDetectCorrect) of an abstract container. It lists every issue it
+finds, under <tt class="docutils literal">issues in the XTCE documents</tt>, and writes nothing.</p>
 <p>Each issue, each construct listed as unsupported and each loop starts
 with where the definition it is in starts: the file, then the line and
 column of its start tag, as an error reading the XML gives them, such as
@@ -6529,13 +6538,16 @@ read documents written for other implementations.</p>
 <h2><a class="toc-backref" href="#toc-entry-48">Undefined</a></h2>
 <div class="section" id="conformance">
 <h3>Conformance</h3>
-<ol class="arabic simple" start="59">
+<ol class="arabic" start="59">
 <li><p id="reading-undefined-59"><strong>What it is to interpret an element</strong> (<a class="reference external" href="xtce-issues.html#undefined-59">undefined 59</a>). tcs-xtce
 interprets an element by reading it, checking it and either using it
 to lay out, encode and decode packets or reporting it as data. An
 element that tells a ground system what to do, such as a verifier, a
 transmission constraint or an interlock, is reported as data, and
 acting on it is the commanding system's work.</p>
+<p>Why no option: nothing tcs-xtce encodes, decodes or refuses depends on what
+interpreting means, as it acts on no element that tells a ground system what
+to do; an option would select nothing it does.</p>
 </li>
 </ol>
 </div>
@@ -6544,6 +6556,12 @@ acting on it is the commanding system's work.</p>
 <ol class="arabic">
 <li><p id="reading-undefined-1"><strong>Where bit 0 is</strong> (<a class="reference external" href="xtce-issues.html#undefined-1">undefined 1</a>). tcs-xtce: the first bit sent, the
 most significant bit of the first octet, as CCSDS and Yamcs have it.</p>
+<p>Why no option: the Element Description numbers a container's bits in the
+order they are sent, defining <tt class="docutils literal">bitOrder</tt> by which bit comes first in the
+stream (4.3.2.2.5.2, p. 4-24), counting parity offsets from the first bit
+sent (4.3.2.2.5.3, p. 4-25) and placing entries one after another with no gap
+(4.3.4.8.10.2.2, pp. 4-147 and 4-148), so bit 0 can only be the first bit
+sent.</p>
 </li>
 <li><p id="reading-undefined-2"><strong>Fields of different bit order in one octet</strong> (<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>). By
 default tcs-xtce refuses a packet in which fields of different
@@ -6708,9 +6726,13 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal">overlap:overwrite</tt>, which <tt class="docutils literal"><span class="pre">overlap:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too.</p>
 </li>
-<li><p id="reading-undefined-9"><strong>A value outside any container</strong> (<a class="reference external" href="xtce-issues.html#undefined-9">undefined 9</a>). The run-time codec
-encodes one as a container holding only it, from bit 0, padded with
+<li><p id="reading-undefined-9"><strong>A value outside any container</strong> (<a class="reference external" href="xtce-issues.html#undefined-9">undefined 9</a>). No reading of
+XTCE, but tcs-xtce's own API convention: the run-time codec encodes
+such a value as a container holding only it, from bit 0, padded with
 zeros to whole octets.</p>
+<p>Why no option: how a value is encoded alone is tcs-xtce's API contract, not a
+reading of XTCE, which has no notion of encoding a value on its own, so no
+document can rely on it.</p>
 </li>
 <li><p id="reading-undefined-10"><strong>How a</strong> <tt class="docutils literal">FixedValueEntry</tt> <strong>is ordered, and whether it is
 checked</strong> (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>). tcs-xtce writes it big endian, most
@@ -8240,6 +8262,10 @@ is <tt class="docutils literal"><span class="pre">alarm-kinds:most-severe</span>
 </li>
 <li><p id="reading-undefined-42"><strong>Which level a</strong> <tt class="docutils literal">CustomAlarm</tt> <strong>raises</strong> (<a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>).
 tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
+<p>Why no option: the schema has a <tt class="docutils literal">CustomAlarm</tt>'s algorithm return a boolean
+and gives no level (XTCE 1.3 schema, <tt class="docutils literal">CustomAlarmType</tt>, lines 4722 and
+4729), and tcs-xtce's hook returns a level, so the application that writes
+the hook already chooses the level it means.</p>
 </li>
 <li><p id="reading-undefined-43"><strong>The level of a value outside every range of</strong> <tt class="docutils literal">AlarmMultiRanges</tt>
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value is at watch, the lowest
@@ -9072,8 +9098,11 @@ is <tt class="docutils literal"><span class="pre">fixed-value-short:zero-extend<
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-4"><strong>Array and aggregate layout</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). tcs-xtce packs array
-elements and aggregate members with no padding between them, as every
-implementation does.</p>
+elements and aggregate members with no padding between them.</p>
+<p>Why no option: the XTCE 1.2 and 1.3 schemas call an aggregate's members
+contiguous and packed (XTCE 1.3 schema, <tt class="docutils literal">AggregateDataType</tt>, lines 3165 and
+3172), and no document gives a size to pad array elements by, so packing is
+the only layout that can be computed from what XTCE says.</p>
 </li>
 </ol>
 </div>
@@ -9310,6 +9339,10 @@ marker. One good marker within the frames isn't offered yet.</p>
 <li><p id="reading-ambiguous-11"><strong>What</strong> <tt class="docutils literal">reflectData</tt> <strong>reflects</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>). tcs-xtce
 takes it as the usual model of CRCs does, reflecting the bits of each
 byte.</p>
+<p>Why no option: reading <tt class="docutils literal">reflectData</tt> as a byte order of the CRC's input
+would need a word size to order the bytes within, and XTCE never gives one,
+so reflecting the bits of each byte is the only reading that can be
+computed. <tt class="docutils literal">reflectRemainder</tt> is a separate point, with its own option.</p>
 </li>
 </ol>
 <ol class="arabic" start="20">
@@ -9450,12 +9483,38 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">alarm-bounds:bound-in-alarm</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-bounds:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). tcs-xtce: a
-disabled context alarm disables the parameter's alarm only when it is
-the one chosen, as an empty definition; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">alarm-disabled:reached</span></tt> disables it whenever it is reached.</p>
+<li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). The XTCE 1.3
+schema's annotation of <tt class="docutils literal">disabled</tt> (on <tt class="docutils literal">AlarmType</tt>, the only
+source that speaks of it) has a disabled alarm definition leave the
+parameter's alarm empty and cut short the context matches after it
+and the default, so that no alarm is active. So, under every reading
+of <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>, a disabled <tt class="docutils literal">ContextAlarm</tt> whose
+<tt class="docutils literal">ContextMatch</tt> holds and that the search reaches ends the search
+with no alarm: under <tt class="docutils literal"><span class="pre">context-alarms:most-severe</span></tt> that holds even
+when other contexts whose matches hold raise levels, and under
+<tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt> neither the contexts after it nor the
+default are tried. What the annotation leaves open is whether a
+disabled context whose own <tt class="docutils literal">ContextMatch</tt> doesn't hold cuts short
+the rest too. tcs-xtce: it disables the parameter's alarm only when
+it is chosen, the first context in list order whose <tt class="docutils literal">ContextMatch</tt>
+holds, or, under <tt class="docutils literal"><span class="pre">most-severe</span></tt> and <tt class="docutils literal"><span class="pre">fall-through</span></tt>, any context
+whose <tt class="docutils literal">ContextMatch</tt> holds and that the search reaches;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-disabled:reached</span></tt> disables it whenever the
+search reaches the disabled context, whether or not its match holds.
+A context is reached when it is evaluated, in list order, before the
+search ends: under <tt class="docutils literal"><span class="pre">first-active</span></tt> when no context before it holds,
+under <tt class="docutils literal"><span class="pre">fall-through</span></tt> when none before it that holds raises a level,
+and under <tt class="docutils literal"><span class="pre">most-severe</span></tt> always, as that search evaluates every
+context; so under <tt class="docutils literal"><span class="pre">most-severe</span></tt> and <tt class="docutils literal">reached</tt>, a disabled
+context anywhere in the list disables the parameter's alarm.
+Disabled, no alarm is active, so the definition's <tt class="docutils literal">minViolations</tt>
+and <tt class="docutils literal">minConformance</tt> count as 1, and a level raised before clears
+at once.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-disabled:reject</span></tt>); the reading above is
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-disabled:reject</span></tt>): a disabled
+context followed by another context or a default, or, under
+<tt class="docutils literal"><span class="pre">most-severe</span></tt>, in a list with another context or a default. The
+reading above is
 <tt class="docutils literal"><span class="pre">alarm-disabled:chosen</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-disabled:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
@@ -9581,12 +9640,23 @@ manual).</p>
 </li>
 <li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). tcs-xtce reads
 the <tt class="docutils literal">byteOrder</tt> attribute, as XTCE 1.3 has it.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+p. 16), and the XTCE 1.3 schema has only the <tt class="docutils literal">byteOrder</tt> attribute
+(line 3992), into which the Element Description itself says the element was
+reworked (4.3.2.2.5.4, p. 4-25); XTCE 1.1's <tt class="docutils literal">ByteOrderList</tt> matters only
+for XTCE 1.1 documents.</p>
 </li>
 <li><p id="reading-contradictory-4"><strong>The character sets</strong> (<a class="reference external" href="xtce-issues.html#contradictory-4">contradictory 4</a>). tcs-xtce supports the
 schema's ten.</p>
+<p>Why no option: the XTCE 1.3 schema's enumeration (lines 4391 to 4420) is the
+list of values a document may hold, and the Element Description lists the
+same ten (4.3.2.2.5.5.2, p. 4-28); the text's &quot;(UTF-8 or UTF-16)&quot; (6.1.2.1,
+p. 7) is unchanged from XTCE 1.1, whose schema had only those two.</p>
 </li>
 <li><p id="reading-contradictory-5"><strong>A location example</strong> (<a class="reference external" href="xtce-issues.html#contradictory-5">contradictory 5</a>). tcs-xtce does the
 arithmetic: 60.</p>
+<p>Why no option: the example's own words and the schemas' <tt class="docutils literal">previousEntry</tt>
+give 60; its 50 is a slip in the sum, as 44 plus 16 is 60.</p>
 </li>
 </ol>
 <ol class="arabic" start="50">
@@ -9717,6 +9787,9 @@ reading either.</p>
 follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.
 Where an encoding has no <tt class="docutils literal">DefaultCalibrator</tt> and no context
 matches, see <a class="reference internal" href="#reading-undefined-94">reading-undefined-94</a>.</p>
+<p>Why no option: no valid document can give a context calibrator without its
+<tt class="docutils literal">Calibrator</tt> (XTCE 1.3 schema, line 4709), so none can rely on an empty
+change for a calibrator; the alarm side is <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>'s.</p>
 </li>
 <li><p id="reading-contradictory-14"><tt class="docutils literal">ErrorDetectCorrect</tt> <strong>in a data encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>).
 tcs-xtce refuses a <tt class="docutils literal">Parity</tt> there as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -9728,15 +9801,22 @@ used nowhere else, for an element XTCE 1.3 deprecates there. A CRC,
 checksum or XOR there is refused too (see <a class="reference internal" href="#reading-undefined-63">reading-undefined-63</a>).</p>
 </li>
 </ol>
-<ol class="arabic simple" start="36">
+<ol class="arabic" start="36">
 <li><p id="reading-contradictory-36"><strong>Table 4-6's signedness</strong> (<a class="reference external" href="xtce-issues.html#contradictory-36">contradictory 36</a>). tcs-xtce reads its
 example's <tt class="docutils literal">IntegerDataEncoding</tt>, which gives no <tt class="docutils literal">encoding</tt>, as
 unsigned.</p>
+<p>Why no option: the schema's default <tt class="docutils literal">encoding</tt>, <tt class="docutils literal">unsigned</tt> (XTCE 1.3
+schema, line 4157), decides the example, which gives none; the table's title
+is a copy of Table 4-5's.</p>
 </li>
 <li><p id="reading-contradictory-37"><strong>Table 4-1's</strong> <tt class="docutils literal">&#64;initialValue</tt> <strong>row</strong> (<a class="reference external" href="xtce-issues.html#contradictory-37">contradictory 37</a>). No
 reading needed: tcs-xtce takes the row to be about <tt class="docutils literal">initialValue</tt>,
 which a type inherits as it inherits any attribute (see Parameter and
 argument types under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, and <a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</p>
+<p>Why no option: the row's rule is a copy of the row above it; read as being
+about <tt class="docutils literal">initialValue</tt>, it agrees with the schema, under which a derived
+type inherits every attribute of its base type and may redefine any of them
+(XTCE 1.3 schema, line 3241).</p>
 </li>
 </ol>
 <ol class="arabic" start="39">
@@ -9754,6 +9834,10 @@ is <tt class="docutils literal"><span class="pre">boolean-strings:capitalized</s
 follows the schema: an <tt class="docutils literal">Epoch</tt> is <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">J2000</tt>, <tt class="docutils literal">UNIX</tt>,
 <tt class="docutils literal">GPS</tt>, a date or a date and time (see Times under <a class="reference internal" href="#supported-xtce">Supported
 XTCE</a>).</p>
+<p>Why no option: the XTCE 1.3 schema's union (line 4044) decides for an XTCE
+1.3 document; the Element Description describes XTCE 1.1's <tt class="docutils literal">EpochType</tt>,
+and its own list of XTCE 1.2's changes says the type was updated (2.3.2,
+p. 2-2).</p>
 </li>
 <li><p id="reading-contradictory-41"><strong>Escapes in a string</strong> <tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).
 tcs-xtce reads C's simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal,
@@ -9765,6 +9849,9 @@ and Initial values under <a class="reference internal" href="#supported-xtce">Su
 <li><p id="reading-contradictory-42"><strong>Element Description examples the schema refuses</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-42">contradictory 42</a>). tcs-xtce follows the schema: its reader checks
 a document against the XTCE 1.3 schema, and refuses these examples.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+p. 16), so an example the schema refuses is invalid, with nothing to read;
+those valid in XTCE 1.1 matter only for XTCE 1.1 documents.</p>
 </li>
 </ol>
 <ol class="arabic" start="47">
@@ -9787,23 +9874,39 @@ name would accept a document that every XTCE schema refuses, and so
 contradict the schema, which tcs-xtce never does.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="49">
+<ol class="arabic" start="49">
 <li><p id="reading-contradictory-49"><strong>Who maps an enumeration's values to labels</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-49">contradictory 49</a>). tcs-xtce maps labels to values as the
 <tt class="docutils literal">EnumerationList</tt> gives them (see Parameter and argument types under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<p>Why no option: the <tt class="docutils literal">EnumerationList</tt> is the only mapping a document can
+give (XTCE 1.3 schema, <tt class="docutils literal">ValueEnumerationType</tt>, lines 5679 to 5693; Element
+Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, pp. 4-78 and 4-79), and the
+sentence in 4.3.2.4.3.3 (p. 4-77) names no other.</p>
 </li>
 </ol>
 <ol class="arabic" start="51">
 <li><p id="reading-contradictory-51"><strong>Which types may have a</strong> <tt class="docutils literal">baseType</tt> (<a class="reference external" href="xtce-issues.html#contradictory-51">contradictory 51</a>). tcs-xtce
 follows the schema: a time type may have a <tt class="docutils literal">baseType</tt> of its own kind.</p>
+<p>Why no option: the XTCE 1.2 and 1.3 schemas give the time types a
+<tt class="docutils literal">baseType</tt> on purpose, with an annotation saying what it is for (XTCE 1.3
+schema, <tt class="docutils literal">BaseTimeDataType</tt>, line 3337), so tcs-xtce accepts one in an XTCE
+1.3 document; XTCE 1.1's rule belongs to the reading of XTCE 1.1 and 1.2
+documents.</p>
 </li>
 <li><p id="reading-contradictory-52"><strong>Calibrators as named and aliased items</strong> (<a class="reference external" href="xtce-issues.html#contradictory-52">contradictory 52</a>). tcs-xtce
 follows the schema, whose reader refuses an <tt class="docutils literal">AliasSet</tt> on a calibrator.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+p. 16), and the XTCE 1.3 schema's <tt class="docutils literal">BaseCalibratorType</tt> (line 2791) has no
+<tt class="docutils literal">AliasSet</tt>; the Element Description describes XTCE 1.1's
+<tt class="docutils literal">CalibratorType</tt>, which matters only for XTCE 1.1 documents.</p>
 </li>
 <li><p id="reading-contradictory-53"><tt class="docutils literal">changeThreshold</tt> <strong>called a flag</strong> (<a class="reference external" href="xtce-issues.html#contradictory-53">contradictory 53</a>). tcs-xtce
 follows the schema, whose reader takes a number, and otherwise ignores
 <tt class="docutils literal">changeThreshold</tt>, which changes no bits.</p>
+<p>Why no option: tcs-xtce computes nothing from <tt class="docutils literal">changeThreshold</tt>, so none
+of its output depends on the reading; the schema's types (XTCE 1.3 schema,
+lines 4075 and 4167) decide only what a document may hold.</p>
 </li>
 <li><p id="reading-contradictory-54"><strong>What</strong> <tt class="docutils literal">signed</tt> <strong>means, and its values</strong> (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>).
 tcs-xtce follows the schema: <tt class="docutils literal">signed</tt> is a boolean that says whether a
@@ -9817,11 +9920,17 @@ though not yet implemented (see <a class="reference internal" href="#not-impleme
 <li><p id="reading-contradictory-55"><strong>A</strong> <tt class="docutils literal"><span class="pre">UTF-16</span></tt> <strong>example without room for its mark</strong> (<a class="reference external" href="xtce-issues.html#contradictory-55">contradictory
 55</a>). tcs-xtce follows the schema: the mark is inside the size, so the
 example's 176 bits hold 10 characters.</p>
+<p>Why no option: the schema (XTCE 1.3 schema, line 4397) and the Element
+Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part
+of the string's size; only the example miscounts.</p>
 </li>
 <li><p id="reading-contradictory-56"><strong>A parameter without a</strong> <tt class="docutils literal">dataSource</tt> (<a class="reference external" href="xtce-issues.html#contradictory-56">contradictory 56</a>). No reading
 needed: tcs-xtce ignores <tt class="docutils literal">dataSource</tt> (see <a class="reference internal" href="#not-implemented">Not implemented</a>), and a
 parameter in a packet must have an encoding, whatever its data source
 (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>).</p>
+<p>Why no option: tcs-xtce ignores <tt class="docutils literal">dataSource</tt>, and a parameter in a packet
+needs an encoding whatever its source, so none of its output depends on the
+reading.</p>
 </li>
 <li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>).
 tcs-xtce 0 followed the schema: a calibrator maps the raw value to the
@@ -9950,6 +10059,11 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 </li>
 <li><p id="reading-contradictory-16"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>). tcs-xtce: 0, as the
 schema says, with no gap after the last repeat.</p>
+<p>Why no option: an XTCE 1.3 document's <tt class="docutils literal">Offset</tt> has the default its schema
+states, 0, with no space reserved after the last repeat (lines 5551 and
+5561); the <tt class="docutils literal">offsetSizeInBits</tt> with a default of 1 that the Element
+Description describes is XTCE 1.1's, and matters only for XTCE 1.1
+documents.</p>
 </li>
 <li><p id="reading-contradictory-17"><strong>Criteria on a derived container's own entries</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory 17</a>). By default tcs-xtce follows the
@@ -9990,6 +10104,12 @@ sent before, which is the commanding system's to know.</p>
 <li><p id="reading-contradictory-19"><tt class="docutils literal">IndirectParameterRefEntry</tt> (<a class="reference external" href="xtce-issues.html#contradictory-19">contradictory 19</a>). tcs-xtce follows
 the second reading, an entry whose parameter the value of a
 <tt class="docutils literal">ParameterInstance</tt> names.</p>
+<p>Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+<tt class="docutils literal">aliasNameSpace</tt> attribute (line 581), which has a use only when the
+instance's value names a parameter, and the Element Description (4.3.4.8.8,
+pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+one-line annotation (lines 562 and 1836) differs, and a previous value has
+no meaning as bits being decoded.</p>
 </li>
 <li><p id="reading-contradictory-20"><strong>Segment</strong> <tt class="docutils literal">order</tt> (<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>). tcs-xtce accepts 0, and
 puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits;
@@ -10058,11 +10178,13 @@ matches, starting from the root of the included container's tree. No
 public document includes an abstract container so.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="43">
+<ol class="arabic" start="43">
 <li><p id="reading-contradictory-43"><strong>The stream example's sync pattern</strong> (<a class="reference external" href="xtce-issues.html#contradictory-43">contradictory 43</a>). tcs-xtce
 truncates the pattern from the left, as the schema says, so the
 example's pattern is <tt class="docutils literal">1D</tt>, surely not what was meant (see Streams
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<p>Why no option: the schema's rule (XTCE 1.3 schema, line 3107) is explicit,
+and only the example's length disagrees with it.</p>
 </li>
 <li><p id="reading-contradictory-44"><strong>An</strong> <tt class="docutils literal">IncludeCondition</tt> <strong>the 5.5 example doesn't have</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce reads the entry as
@@ -10075,22 +10197,39 @@ reads it (<a class="reference external" href="xtce-issues.html#contradictory-22"
 reads it as XTCE 1.1 words it: an entry with an <tt class="docutils literal">IncludeCondition</tt>
 is included only when its condition holds, and one without is always
 included (see Include conditions under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<p>Why no option: read literally, the clause would make an <tt class="docutils literal">IncludeCondition</tt>
+do nothing, which the schema's next sentence (XTCE 1.3 schema, line 689),
+XTCE 1.1's annotation (XTCE 1.1 schema, line 392) and the Element
+Description (4.3.4.8.10.4, p. 4-149; 5.3.4, p. 5-8) all deny.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="48">
+<ol class="arabic" start="48">
 <li><p id="reading-contradictory-48"><strong>Slips in the Element Description</strong> (<a class="reference external" href="xtce-issues.html#contradictory-48">contradictory 48</a>). No
 reading needed: editorial. tcs-xtce reads <tt class="docutils literal">signMagnitude</tt>, which
 the Element Description's list of integer encodings leaves out, as
 the schemas define it.</p>
+<p>Why no option: the slips are editorial but one. Where a <tt class="docutils literal">Parity</tt> with
+<tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> sits matters only for a <tt class="docutils literal">Parity</tt> in a data encoding,
+which <a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>'s refusal covers (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">encoding-parity:reject</span></tt>); a container's <tt class="docutils literal">Parity</tt> is held in the field its
+<tt class="docutils literal">parameterRef</tt> names.</p>
 </li>
 </ol>
 <ol class="arabic" start="58">
 <li><p id="reading-contradictory-58"><strong>Where an array's dimensions are sized</strong> (<a class="reference external" href="xtce-issues.html#contradictory-58">contradictory 58</a>). tcs-xtce
 follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
 sizes, and an entry's <tt class="docutils literal">DimensionList</tt> takes a subset of them.</p>
+<p>Why no option: the XTCE 1.3 schema requires the type's <tt class="docutils literal">DimensionList</tt>
+(line 890) and lets an entry's only take a subset of it (lines 414 and 416),
+and the Element Description's own 2.3.2 (p. 2-2) lists the change; its
+description is XTCE 1.1's, which matters only for XTCE 1.1 documents.</p>
 </li>
 <li><p id="reading-contradictory-59"><strong>The form of a CRC's polynomial</strong> (<a class="reference external" href="xtce-issues.html#contradictory-59">contradictory 59</a>). tcs-xtce follows
 the schema: the polynomial is <tt class="docutils literal">hexBinary</tt>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+p. 16), and the XTCE 1.3 schema's CRC <tt class="docutils literal">Polynomial</tt> is <tt class="docutils literal">hexBinary</tt>
+(line 3924); the Element Description describes XTCE 1.1's form, which
+matters only for XTCE 1.1 documents.</p>
 </li>
 <li><p id="reading-contradictory-60"><strong>A message's container and its</strong> <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-60">contradictory 60</a>).
 By default tcs-xtce refuses as unsupported a message whose container
@@ -10251,6 +10390,10 @@ above is <tt class="docutils literal"><span class="pre">command-container-base:n
 <ol class="arabic" start="62">
 <li><p id="reading-contradictory-62"><tt class="docutils literal">SystemName</tt> <strong>on an argument</strong> (<a class="reference external" href="xtce-issues.html#contradictory-62">contradictory 62</a>). tcs-xtce follows
 the schema, whose reader refuses a <tt class="docutils literal">SystemName</tt> on an argument.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+p. 16), which gives <tt class="docutils literal">SystemName</tt> only to <tt class="docutils literal">ParameterProperties</tt> and
+<tt class="docutils literal">MetaCommand</tt> (XTCE 1.3 schema, lines 1049 and 2049), so an argument with
+one is invalid, with nothing to read.</p>
 </li>
 <li><p id="reading-contradictory-63"><strong>The significance levels, and what they mean</strong> (<a class="reference external" href="xtce-issues.html#contradictory-63">contradictory 63</a>).
 tcs-xtce follows the XTCE 1.2 and 1.3 schemas: a <tt class="docutils literal">consequenceLevel</tt>
@@ -10260,6 +10403,9 @@ as given, with no meaning attached; what a level demands is the
 application's to decide. The specifications' levels (<tt class="docutils literal">none</tt>,
 <tt class="docutils literal">watch</tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt> and <tt class="docutils literal">severe</tt>) are refused by
 the reader.</p>
+<p>Why no option: tcs-xtce reports a <tt class="docutils literal">consequenceLevel</tt> as written and never
+acts on it, so none of its output depends on the reading; a program that
+acts on it meets the point itself.</p>
 </li>
 <li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>). No
 reading needed: tcs-xtce reports a transmission constraint's condition
@@ -10275,6 +10421,9 @@ reading needed: tcs-xtce reports a transmission constraint's
 <tt class="docutils literal">timeOut</tt> as data and never acts on it (see Sending a command under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so the application decides whether the command
 fails or may be sent when the time runs out.</p>
+<p>Why no option: tcs-xtce reports a transmission constraint's <tt class="docutils literal">timeOut</tt> as
+written and never acts on it, so none of its output depends on the reading;
+a program that acts on it meets the point itself.</p>
 </li>
 <li><p id="reading-contradictory-66"><strong>Inheriting constraints, verifiers and parameters to set</strong> (<a class="reference external" href="xtce-issues.html#contradictory-66">contradictory
 66</a>). For verifiers, a stage of one verifier is the derived
@@ -10314,6 +10463,9 @@ reading needed: tcs-xtce reports a verifier's container and its
 take the container's arrival as passing the verifier, as the schema
 says, or as starting its check, as the Element Description's example
 does.</p>
+<p>Why no option: tcs-xtce reports a verifier's <tt class="docutils literal">ContainerRef</tt> as written and
+never acts on it, so none of its output depends on the reading; a program
+that acts on it meets the point itself.</p>
 </li>
 </ol>
 <ol class="arabic" start="74">
@@ -10357,6 +10509,10 @@ tcs-xtce follows the schemas: a step's values are in an
 <tt class="docutils literal">ArgumentAssignmentList</tt>. A step with the Element Description's
 <tt class="docutils literal">ArgumentList</tt> is refused, with a message that says it is that
 example's form and what to write instead.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+p. 16), which has only the <tt class="docutils literal">ArgumentAssignmentList</tt> (XTCE 1.3 schema,
+<tt class="docutils literal">MetaCommandStepType</tt>, line 2033), so the example's form is invalid, with
+nothing to read; tcs-xtce's refusal already says what to write.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="80">
@@ -10487,6 +10643,12 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 </li>
 <li><p id="reading-contradictory-31"><strong>What a math algorithm is</strong> (<a class="reference external" href="xtce-issues.html#contradictory-31">contradictory 31</a>). tcs-xtce follows
 the schema: a whole postfix expression.</p>
+<p>Why no option: the schema's structure allows any number of operations (XTCE
+1.3 schema, <tt class="docutils literal">MathOperationType</tt>, lines 5312 and 5314), as the Element
+Description's example shows (5.11, p. 5-31), and the specification's
+sentence (6.1.2.6.1, p. 11) is garbled on its own terms, ending with an
+operand where an operator is meant; no document is read differently by the
+two, only accepted or not.</p>
 </li>
 <li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). Every reading
 follows the XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt> as far as it
@@ -10593,6 +10755,10 @@ invalid under every reading.</p>
 <li><p id="reading-contradictory-69"><strong>The Header's</strong> <tt class="docutils literal">validationStatus</tt> (<a class="reference external" href="xtce-issues.html#contradictory-69">contradictory 69</a>). tcs-xtce
 follows the schema, whose reader takes only its values, and otherwise
 ignores the <tt class="docutils literal">Header</tt>.</p>
+<p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+p. 16), whose enumeration decides the values (XTCE 1.3 schema,
+<tt class="docutils literal">ValidationStatusType</tt>, line 5668), and tcs-xtce computes nothing from the
+<tt class="docutils literal">Header</tt>, so none of its output depends on the meaning.</p>
 </li>
 <li><p id="reading-contradictory-70"><strong>Aliases in references</strong> (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>). tcs-xtce follows the
 Element Description: no reference names an item through an alias, and a
@@ -10627,6 +10793,11 @@ of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">change-rate-span
 <li><p id="reading-contradictory-72"><strong>Argument types and command parameter types of one name</strong> (<a class="reference external" href="xtce-issues.html#contradictory-72">contradictory
 72</a>). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
 parameter type may share a name.</p>
+<p>Why no option: the XTCE 1.3 schema's <tt class="docutils literal">argumentTypeNameKey</tt> selects only
+argument types (lines 92 and 96), so an argument type and a parameter type
+may share a name, and a reference names which of the two it means
+(<tt class="docutils literal">argumentTypeRef</tt> or <tt class="docutils literal">parameterTypeRef</tt>), so no lookup is ambiguous;
+XTCE 1.2's key belongs to the reading of XTCE 1.1 and 1.2 documents.</p>
 </li>
 <li><p id="reading-contradictory-73"><strong>A fixed string with neither a terminator nor a size tag</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). By default tcs-xtce refuses such a string as
@@ -10668,18 +10839,29 @@ of them are active or in the alarm state, the default alarm should be
 considered next&quot;. A monitored parameter's <tt class="docutils literal">minViolations</tt> and
 <tt class="docutils literal">minConformance</tt> are those of the definition whose level is given:
 under <tt class="docutils literal"><span class="pre">most-severe</span></tt>, the first of those giving the most severe
-level; under <tt class="docutils literal"><span class="pre">fall-through</span></tt>, the last one tried.</p>
+level; under <tt class="docutils literal"><span class="pre">fall-through</span></tt>, the last one tried. Under every
+reading, a disabled <tt class="docutils literal">ContextAlarm</tt> (<tt class="docutils literal"><span class="pre">disabled=&quot;true&quot;</span></tt>) whose
+<tt class="docutils literal">ContextMatch</tt> holds, and that the search reaches, ends the search
+with no alarm, as the XTCE 1.3 schema's annotation of <tt class="docutils literal">disabled</tt>
+has it cut short the remaining contexts and the default: so under
+<tt class="docutils literal"><span class="pre">most-severe</span></tt> it gives no alarm even when other contexts whose
+matches hold raise levels, and under <tt class="docutils literal"><span class="pre">fall-through</span></tt> neither the
+contexts after it nor the default are tried. Whether one whose match
+doesn't hold does too is <a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>.</p>
 <p>By default tcs-xtce refuses as unsupported an alarm the readings may
 give different levels (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:reject</span></tt>): one
-with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, as
+with an enabled <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, as
 <tt class="docutils literal"><span class="pre">fall-through</span></tt> alone goes on to the default when the context raises
 nothing, and one with two <tt class="docutils literal">ContextAlarm</tt> elements whose
-<tt class="docutils literal">ContextMatch</tt> may hold at once. Two can't hold at once, and are
-accepted, when their comparisons of some one parameter with
-constants leave no value that meets them all, as contexts chosen by
-a mode do, or ranges that don't overlap: the test
-<a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a> describes. tcs-xtce looks no further, so
-other criteria that exclude each other are refused too. The reading of tcs-xtce 0 is
+<tt class="docutils literal">ContextMatch</tt> may hold at once, the first of them enabled. A
+disabled context whose match holds gives no alarm under every
+reading, so it is accepted with a default, and before another
+context. Two can't hold at once, and are accepted, when their
+comparisons of some one parameter with constants leave no value
+that meets them all, as contexts chosen by a mode do, or ranges that
+don't overlap: the test <a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a> describes. tcs-xtce
+looks no further, so other criteria that exclude each other are
+refused too. The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
