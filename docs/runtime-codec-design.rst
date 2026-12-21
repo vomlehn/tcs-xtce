@@ -700,7 +700,14 @@ The interface
   and the calibrator, if any. expectb uses it to check a script's
   literals when it parses the script.
 - Values are engineering values, after calibration. ``Store::get_raw``
-  and ``Store::set_raw`` give and take raw values. A comparison with
+  and ``Store::set_raw`` give and take raw values: the encoded value,
+  which for an uncalibrated value too can differ in kind from the
+  engineering value. A boolean's raw value is the integer its integer
+  encoding holds, 0 or 1 (or the other integer kept under
+  ``--resolve-open unlisted-enum:accept``), or the text its string
+  encoding holds, its ``oneStringValue`` or ``zeroStringValue``; an
+  enumeration's is its integer; and a float's, in an integer encoding,
+  the integer. A comparison with
   ``useCalibratedValue="false"`` reads the raw value that unpacking
   read or packing wrote, kept beside the slot (``Values::kept``, sized
   with the plan).

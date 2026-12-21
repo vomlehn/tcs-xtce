@@ -4744,7 +4744,9 @@ Segments
    each segment holds can't be told. Segments that add up to more than
    their container, but less than two copies of it, are refused by
    default (``--resolve-open container-segment-bits:reject``), as XTCE
-   doesn't say which of them is left short (see `reading-ambiguous-20`_).
+   doesn't say which of them is left short; ``first-bits`` leaves the
+   last short and ``last-bits`` the first, and the short segment takes
+   only the bits of the container it holds (see `reading-ambiguous-20`_).
 
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the
@@ -9233,12 +9235,27 @@ Containers and streams
     else in the order they come. They differ only when the segments add
     up to more than the container, so that one of them holds fewer bits
     than its ``sizeInBits``: the last, laid from the start, or the first,
-    counted back from the end. tcs-xtce refuses such segments
-    (``--resolve-open container-segment-bits:reject``, its only
-    resolution so far), naming the issue, until it is settled how many
-    bits of the packet that short segment takes. Segments that add up to
-    less than their container hold only part of it, the rest being in
-    other packets, and are fields of their own whichever reading is
+    counted back from the end. tcs-xtce refuses such segments by default
+    (``--resolve-open container-segment-bits:reject``), naming the issue.
+    It refuses only segments that add up to more than their container,
+    though less than two copies of it; those adding up to two copies or
+    more are refused whatever the reading (see Segments under `Supported
+    XTCE`_).
+    ``container-segment-bits:first-bits`` lays the segments from the
+    container's start, so that the last of them, in the order their
+    ``order`` attributes give or else the order they come, is short;
+    ``last-bits`` counts them back from its end, so that the first is.
+
+    The user decided how many bits of the packet the short segment takes:
+    only the bits of the container it holds, not its ``sizeInBits``, and
+    the next entry follows right after them. 660.1-G-2 (4.3.4.8.6)
+    describes a segment's size as cut back at the container's end, which
+    leaves no bits over for the segment to hold. Where the segments have
+    so many bits more than the container that the one left short would
+    hold none of them, so that another would be short too, tcs-xtce
+    refuses them as unsupported under either reading. Segments that add
+    up to less than their container hold only part of it, the rest being
+    in other packets, and are fields of their own whichever reading is
     taken. A segment with more bits than its container is refused as an
     issue, whichever end it is counted from.
 
@@ -11873,8 +11890,21 @@ The issues, each with its resolutions, the default first:
      - ``ContainerSegmentRefEntry`` segments of a container that add up to
        more than the container, though less than two copies of it, are
        refused as unsupported, as XTCE doesn't say which of them holds
-       fewer bits than its ``sizeInBits`` (`ambiguous 20`_). It is the
-       only resolution so far (see `reading-ambiguous-20`_).
+       fewer bits than its ``sizeInBits`` (`ambiguous 20`_; see
+       `reading-ambiguous-20`_).
+   * -
+     - ``first-bits``
+     - The segments are laid from the container's start, in the order
+       of their ``order`` attributes or else the order they come, and the
+       last is short. It takes only the bits of the container it holds,
+       as the user decided. Source: 660.1-G-2 4.3.4.8.6, which cuts a
+       segment's size back at the container's end.
+   * -
+     - ``last-bits``
+     - The segments are counted back from the container's end, and the
+       first is short, taking only the bits of the container it holds.
+       Source: 660.1-G-2 4.3.4.8.6, which cuts a segment's size back at
+       the container's end.
    * - ``context-alarms``
      - ``reject``
      - An alarm with a ``ContextAlarm`` and a ``DefaultAlarm``, or with
