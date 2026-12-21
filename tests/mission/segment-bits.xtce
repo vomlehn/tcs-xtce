@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Containers put back together from ContainerSegmentRefEntry segments
+     that add up to more than the container, for the readings of which
+     segment is left short (ambiguous 20), the resolve-open
+     container-segment-bits. The Makefile generates its Rust and C with
+     container-segment-bits:first-bits, under which the last segment is
+     short, and with last-bits, under which the first is;
+     rust/tests/segment_bits.rs tests the Rust, generates its Python and
+     reads it into the run-time codec itself, and
+     cpp/tests/segment_bits_test.c tests the C, as C and as C++. A short
+     segment takes only the bits of its container it holds.
+
+     Abn holds A, B and N, a byte each. Plain holds two 16-bit segments
+     of it around X; Ordered holds the same with order="2" first, so that
+     the second segment in the packet is Abn's first part. Wa holds W, of
+     16 bits, and A; Split holds a 12-bit and a 20-bit segment of it
+     around X, W split between them. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Bits">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="W" parameterTypeRef="U16"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Abn">
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="N"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Wa">
+        <EntryList>
+          <ParameterRefEntry parameterRef="W"/>
+          <ParameterRefEntry parameterRef="A"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Plain">
+        <EntryList>
+          <ContainerSegmentRefEntry containerRef="Abn" sizeInBits="16"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ContainerSegmentRefEntry containerRef="Abn" sizeInBits="16"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Ordered">
+        <EntryList>
+          <ContainerSegmentRefEntry containerRef="Abn" sizeInBits="16"
+                                    order="2"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ContainerSegmentRefEntry containerRef="Abn" sizeInBits="16"
+                                    order="1"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Split">
+        <EntryList>
+          <ContainerSegmentRefEntry containerRef="Wa" sizeInBits="12"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ContainerSegmentRefEntry containerRef="Wa" sizeInBits="20"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
