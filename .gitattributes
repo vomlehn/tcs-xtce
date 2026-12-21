@@ -1,3 +1,8 @@
 # Test documents for the XTCE digest: their exact bytes (line ends, a BOM,
 # invalid UTF-8) are what is being tested.
 tests/digest/*.xtce -text
+
+# A list of patterns: both sides' lines are kept, so two branches that
+# each add a pattern do not conflict (union is safe here, as order and
+# duplicates do not matter to git).
+.gitignore merge=union

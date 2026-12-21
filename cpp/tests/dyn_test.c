@@ -2357,6 +2357,130 @@ static void run_derived_names(const char *dir)
 	free(doc);
 }
 
+/** Seen's function for validity-withhold.xtce: X times 100, or 0.5 when
+ * it isn't given X.
+ *
+ * @param ctx  Unused.
+ * @param in   The inputs: x.
+ * @param out  Where Saw goes.
+ * @param m    How many outputs: 1.
+ * @return     True: it always gives Saw. */
+static bool seen(void *ctx, const xtce_dyn_inputs *in, double *out, size_t m)
+{
+	double x = number(in, 0);
+
+	(void)ctx;
+	(void)m;
+	*out = isnan(x) ? 0.5 : x * 100.0;
+	return true;
+}
+
+/** Checks what a false ValidityCondition does to what its value feeds
+ * (undefined 119) under each reading of --resolve-open validity-effect
+ * and withheld-input, on validity-withhold.xtce, as
+ * rust/tests/validity_withhold.rs does in the other forms: the packet
+ * 00 01 09 07 03 holds M 0, so X is invalid. Outputs absent show as -1.
+ *
+ * @param dir  The directory of the missions' files. */
+static void run_validity_withhold(const char *dir)
+{
+	static const unsigned char packet[] = {0, 1, 9, 7, 3};
+	static const char base[] =
+		"alarm-bounds:bound-in-alarm,calibrated-rounding:half-up,"
+		"context-alarms:first-active";
+	/* Each reading, and the validity, level of Y, W and outputs it
+	 * gives. */
+	static const struct {
+		/* The readings, after base. */
+		const char *flags;
+		/* X's and Z's validity. */
+		const char *valid;
+		/* Y's level. */
+		int level;
+		/* W. */
+		double w;
+		/* Sum and Saw. */
+		const char *outputs;
+	} cases[] = {
+		{"validity-effect:no-alarm", "X=0,Z=1", XTCE_PK_CRITICAL, 30.0,
+		 "Sum=2,Saw=100"},
+		{"validity-effect:withhold,withheld-input:absent", "X=0,Z=-1",
+		 XTCE_PK_WARNING, 30.0, "Sum=-1,Saw=0.5"},
+		{"validity-effect:withhold,withheld-input:skip", "X=0,Z=-1",
+		 XTCE_PK_WARNING, 30.0, "Sum=-1,Saw=-1"},
+		{"validity-effect:withhold-calibration,withheld-input:absent",
+		 "X=0,Z=-1", XTCE_PK_WARNING, 3.0, "Sum=-1,Saw=0.5"},
+	};
+	char path[4096], flags[256];
+	size_t len, i;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+
+	snprintf(path, sizeof path, "%s/validity-withhold.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_scratch *scratch = NULL;
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_node p, got;
+		xtce_dyn_slot w;
+		xtce_dyn_datum d;
+		bool has = false;
+		struct alarm_value y = {"Y", 99};
+		struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+		snprintf(flags, sizeof flags, "%s,%s", base, cases[i].flags);
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1, flags, &m,
+						       NULL),
+			NULL, flags))
+			continue;
+		ok(xtce_dyn_set_outputs(m, "Seen", seen, NULL, NULL, NULL, 0,
+					NULL),
+		   m, "set Seen");
+		ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL), m, "P");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/W", &w, NULL,
+				      0, NULL), m, "W");
+		ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+		   m, "unpack P");
+		ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+		   m, "validity");
+		ok(xtce_dyn_alarms(m, scratch, keep_level, &y), m,
+		   "alarms");
+		ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+		   m, "derived");
+		ok(xtce_dyn_commit(store, scratch), m, "commit");
+		ok(xtce_dyn_store_get(m, store, w, &d, &has), m, "get W");
+		check(strcmp(valid.text, cases[i].valid) == 0, valid.text);
+		check(y.level == cases[i].level, flags);
+		check(has && d.kind == XTCE_DYN_KIND_FLOAT
+		      && d.f == cases[i].w, flags);
+		check(strcmp(outputs.text, cases[i].outputs) == 0,
+		      outputs.text);
+		xtce_dyn_store_free(store);
+		xtce_dyn_scratch_free(scratch);
+		xtce_dyn_mission_free(m);
+	}
+	{
+		/* The default refuses X's condition. */
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+
+		check(xtce_dyn_mission_read_resolved(docs, 1, base, &m, &why)
+				      .status != XTCE_DYN_STATUS_OK
+			      && read_error_says(why, "validity-effect:reject"),
+		      "the default refuses X's ValidityCondition");
+		xtce_dyn_mission_free(m);
+	}
+	free(doc);
+}
+
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
@@ -3920,6 +4044,7 @@ int main(int argc, char **argv)
 	run_raw_u128();
 	run_raw_input_refused();
 	run_derived_names(argv[1]);
+	run_validity_withhold(argv[1]);
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

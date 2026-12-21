@@ -45,6 +45,7 @@ infrastructure = [
 	".github",
 	"bin",
 	"docs",
+	"mk",
 	"packaging",
 	"references",
 ]

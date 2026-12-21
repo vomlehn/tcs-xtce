@@ -486,12 +486,34 @@ pub(crate) fn with_inputs<T>(
                     return Err(why);
                 }
             }
-            None if l.optional => {}
+            // Absent: as one with an IncludeCondition may be, or as one
+            // withheld by its ValidityCondition is, under
+            // withheld-input:absent, which makes the input optional.
+            None if l.optional || optional(hook, n, vals) => {}
             None => return Err(PacketError::Missing { field: F }),
         }
     }
     let hook = hook.get(vals.recs());
     Ok(f(&Inputs::new(&hook.inputs, inputs, vals)))
+}
+
+/// Says whether a custom algorithm's input may be absent, as its hook
+/// says.
+///
+/// # Arguments
+///
+/// * `hook` - The algorithm's hook.
+/// * `n`    - The input's place among its inputs.
+/// * `vals` - The values of the packet, for the model's records.
+///
+/// # Returns
+///
+/// Whether it may.
+fn optional(hook: &Shared<Hook>, n: usize, vals: &dyn Look) -> bool {
+    hook.get(vals.recs())
+        .inputs
+        .get(n)
+        .is_some_and(|i| i.optional)
 }
 
 /// Finds the first construct of a type that the interpreter can't run.
@@ -1006,13 +1028,17 @@ fn choose<'c>(
     c: &'c crate::model::ContextCal,
     vals: &dyn Look,
 ) -> pk::Result<Option<&'c Calibrator>> {
+    // Under validity-effect:withhold-calibration the cases see a value
+    // withheld by its ValidityCondition as absent (undefined 119).
+    let held = crate::dynxtce::alarms::Held::new(vals, &c.held, None);
+    let seen: &dyn Look = if c.held.is_empty() { vals } else { &held };
     for case in &c.cases {
         let CalCase::Bound(terms, cal) = case else {
             unreachable!("a bound context calibrator")
         };
         let mut ok = true;
         for t in terms {
-            if !term(t, vals)? {
+            if !term(t, seen)? {
                 ok = false;
                 break;
             }
