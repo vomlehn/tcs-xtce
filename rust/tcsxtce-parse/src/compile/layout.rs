@@ -1610,6 +1610,27 @@ impl super::Compiler<'_> {
         if node.get(&self.recs).abstract_ {
             return Ok(());
         }
+        self.layout_refusals(node, where_)
+    }
+
+    /// Makes the checks of [`Compiler::reject_layout`] of a packet, or of
+    /// an abstract container or meta-command that nothing derives from or
+    /// includes, laid out as a packet of its own so that what it holds is
+    /// refused as a packet's is.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `where_` - What it is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::reject_layout`]'s.
+    pub(super) fn layout_refusals(
+        &self,
+        node: &crate::dump::Shared<crate::model::Node>,
+        where_: &str,
+    ) -> Result<()> {
         let items = node.packet_items(&self.recs);
         check_rest_last(&items, where_, &self.recs)?;
         let yamcs = self.resolve.departs("partial-byte-order").is_some();

@@ -4422,6 +4422,19 @@ impl<'m> PythonEmitter<'m> {
                 Step::Hit => self.line("hit = True", depth),
                 Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
                 Step::Def(ad) => self.alarm_def(ad, kind, place, depth, live),
+                Step::Off => {
+                    if live {
+                        self.line(
+                            "mv, mc = 1, 1  # Disabled: no alarm is active.",
+                            depth,
+                        );
+                    } else {
+                        self.line(
+                            "pass  # Disabled: no alarm is active.",
+                            depth,
+                        );
+                    }
+                }
             }
         }
         if live {
