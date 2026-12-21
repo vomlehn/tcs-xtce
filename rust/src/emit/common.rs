@@ -20,6 +20,8 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
 
+use super::expr::{Exprs, PlaceOf};
+
 pub use tcsxtce_parse::compile::mission::{
     checks_hooks, items_hooks, term_hooks, terms_hooks,
 };
@@ -1828,27 +1830,124 @@ pub fn raws_read<'a>(
 ///
 /// # Arguments
 ///
-/// * `lc`    - The field's Local.
-/// * `terms` - The condition's criteria, bound to the packet.
-/// * `recs`  - The records of the model.
+/// * `lc`     - The field's Local.
+/// * `terms`  - The condition's criteria, bound to the packet.
+/// * `recs`   - The records of the model.
+/// * `absent` - Says whether the code may find a value absent: one with
+///              an IncludeCondition, or one it reads as withheld by its
+///              own ValidityCondition (see [`Exprs::holding`]).
 ///
 /// # Returns
 ///
-/// The optional ones' Locals, each once, the field first.
+/// Those that may be absent, each once, the field first.
 pub fn validity_inputs(
     lc: &Shared<Local>,
     terms: &[Term],
     recs: &Records,
+    absent: &dyn Fn(&Shared<Local>) -> bool,
 ) -> Vec<Shared<Local>> {
     let mut out: Vec<Shared<Local>> = Vec::new();
     let all = std::iter::once(*lc)
         .chain(terms.iter().flat_map(|t| t.paths(recs)).map(|p| p.0));
     for x in all {
-        if x.get(recs).optional && !out.contains(&x) {
+        if absent(&x) && !out.contains(&x) {
             out.push(x);
         }
     }
     out
+}
+
+/// Gives how code evaluated after decoding (alarms, algorithms and
+/// validity) reaches a value: as absent, when the writer reads it as
+/// withheld (see [`Exprs::holding`]) and the packet's function evaluating
+/// its ValidityCondition says the condition doesn't hold.
+///
+/// # Arguments
+///
+/// * `e`       - The writer.
+/// * `n`       - The packet.
+/// * `base`    - Gives how the code reaches a value itself.
+/// * `lc`      - The value.
+/// * `invalid` - Gives the boolean expression calling the function of a
+///               field, by its name, and true when it says the condition
+///               doesn't hold.
+///
+/// # Returns
+///
+/// How the code reaches it.
+pub fn post_place<E: Exprs>(
+    e: &E,
+    n: &Node,
+    base: PlaceOf<'_, E::Acc>,
+    lc: &Shared<Local>,
+    invalid: &dyn Fn(&str) -> String,
+) -> E::Acc {
+    let acc = base(lc);
+    if !e.held_read(lc) {
+        return acc;
+    }
+    let inv = n
+        .validity
+        .iter()
+        .find(|v| v.1 == *lc)
+        .map(|v| invalid(&v.0));
+    e.held_acc(acc, lc, inv.as_deref())
+}
+
+/// Says whether a packet's fields include one that a false
+/// ValidityCondition withholds from what is evaluated after decoding,
+/// as `--resolve-open validity-effect:withhold` reads it.
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn withholds(n: &Node, recs: &Records) -> bool {
+    n.validity.iter().any(|v| v.1.get(recs).withheld)
+}
+
+/// Lists the fields that a false ValidityCondition withholds which an
+/// algorithm is given, for `--resolve-open withheld-input:skip`, which
+/// doesn't run it when one is withheld.
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `alg`  - The algorithm.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their names in `n.validity`, each once; empty unless `n` skips such
+/// algorithms.
+pub fn skipped_by<'n>(
+    n: &'n Node,
+    alg: &tcsxtce_parse::model::Algorithm,
+    recs: &Records,
+) -> Vec<&'n str> {
+    if !n.skip_withheld {
+        return Vec::new();
+    }
+    let mut reads: Vec<Shared<Local>> = alg
+        .inputs
+        .iter()
+        .filter_map(|i| match i {
+            Input::Value(l, ..) => Some(*l),
+            Input::Const(_) => None,
+        })
+        .collect();
+    if let Some(e) = &alg.expr {
+        reads.extend(inputs(e, recs));
+    }
+    n.validity
+        .iter()
+        .filter(|v| v.1.get(recs).withheld && reads.contains(&v.1))
+        .map(|v| v.0.as_str())
+        .collect()
 }
 
 /// Gives the name of the field whose validity takes away an alarm's

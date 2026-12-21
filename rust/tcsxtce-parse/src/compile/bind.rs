@@ -263,6 +263,7 @@ impl Compiler<'_> {
                 raw: None,
                 raw_members: Vec::new(),
                 whole: None,
+                withheld: false,
             },
         )
     }
@@ -1469,12 +1470,24 @@ impl Compiler<'_> {
                          by == and by !=",
                     );
                 }
+                // Under validity-effect:withhold-calibration (undefined
+                // 119) the cases see a value withheld by its
+                // ValidityCondition as absent.
+                let read: Vec<Term> = cases
+                    .iter()
+                    .flat_map(|c| match c {
+                        CalCase::Bound(t, _) => t.clone(),
+                        CalCase::Unbound(..) => Vec::new(),
+                    })
+                    .collect();
+                let held = self.held_validity(&read, scope, where_, arg_key)?;
                 Ok(Calibrator::Context(ContextCal {
                     cases,
                     default,
                     bound: true,
                     refuse_unmatched: c.refuse_unmatched,
                     no_default: c.no_default,
+                    held,
                 }))
             }
             Calibrator::Math(m) => Ok(Calibrator::Math(MathOp {
