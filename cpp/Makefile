@@ -233,6 +233,7 @@ $(BUILD)/repeat_same_test_cxx: $(REP_SRC) $(REP_H)_same.h $(REP_DEPS) \
 		| $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DREP_SAME \
 		-x c++ $< -x none $(RT_LIBS) -o $@
+
 # The codecs generated with --resolve-open string-fixed-padding:strip-nul
 # and nul-width:whole-character.
 NW_DEPS := tests/mission/nul_width.h include/tcsxtce.h $(TCSXTCE_LIB)
@@ -243,6 +244,32 @@ $(BUILD)/nul_width_test: tests/nul_width_test.c $(NW_DEPS) | $(BUILD)
 $(BUILD)/nul_width_test_cxx: tests/nul_width_test.c $(NW_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
+
+# The codecs of tests/mission/unlisted-alarm.xtce, generated two ways
+# (undefined 46): UA_DEFAULT_LEVEL and UA_WARNING choose the header.
+UA_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UA_SRC  := tests/unlisted_alarm_test.c
+UA_H    := tests/mission/unlisted_alarm
+
+$(BUILD)/ua_default_level_test: $(UA_SRC) $(UA_H)_default_level.h \
+		$(UA_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_DEFAULT_LEVEL \
+		$< $(RT_LIBS) -o $@
+
+$(BUILD)/ua_default_level_test_cxx: $(UA_SRC) $(UA_H)_default_level.h \
+		$(UA_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
+		-DUA_DEFAULT_LEVEL -x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/ua_warning_test: $(UA_SRC) $(UA_H)_warning.h $(UA_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_WARNING $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_warning_test_cxx: $(UA_SRC) $(UA_H)_warning.h $(UA_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_WARNING \
+		-x c++ $< -x none $(RT_LIBS) -o $@
 
 # The codecs of tests/mission/string-leftover.xtce, generated with
 # --resolve-open unused-bits:unchecked and unused-bits:must-be-zero
@@ -452,6 +479,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/repeat_each_test $(BUILD)/repeat_each_test_cxx \
       $(BUILD)/repeat_same_test $(BUILD)/repeat_same_test_cxx \
       $(BUILD)/nul_width_test $(BUILD)/nul_width_test_cxx \
+      $(BUILD)/ua_default_level_test $(BUILD)/ua_default_level_test_cxx \
+      $(BUILD)/ua_warning_test $(BUILD)/ua_warning_test_cxx \
       $(BUILD)/negative_raw_test $(BUILD)/negative_raw_test_cxx \
       $(BUILD)/forward_given_test $(BUILD)/forward_given_test_cxx \
       $(BUILD)/number_format_test $(BUILD)/number_format_test_cxx \
@@ -490,6 +519,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/repeat_same_test_cxx
 	$(BUILD)/nul_width_test
 	$(BUILD)/nul_width_test_cxx
+	$(BUILD)/ua_default_level_test
+	$(BUILD)/ua_default_level_test_cxx
+	$(BUILD)/ua_warning_test
+	$(BUILD)/ua_warning_test_cxx
 	$(BUILD)/negative_raw_test
 	$(BUILD)/negative_raw_test_cxx
 	$(BUILD)/forward_given_test

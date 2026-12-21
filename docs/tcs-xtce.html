@@ -6250,6 +6250,16 @@ then, <tt class="docutils literal"><span class="pre">instance-past</span></tt>'s
 <tt class="docutils literal"><span class="pre">from-instance-zero</span></tt>, read it within the packet, and <tt class="docutils literal">reject</tt>
 refuses it where those two differ. Evidence: none; not core; cost:
 medium.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">idle-pattern:fill-gaps</span></tt>, the schema's reading of
+<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>, in which a container's <tt class="docutils literal">idlePattern</tt> is
+written into the bits no entry occupies when encoding, and checked
+when decoding under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>. XTCE doesn't say
+how wide one repeat of the pattern is, which bit of it comes first,
+whether a derived container's bits take its base's pattern, nor where
+the repeats start: at the container's start, or at each gap's. Until
+those are read, <tt class="docutils literal"><span class="pre">idle-pattern:reject</span></tt> refuses a non-zero pattern
+where there are such bits, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> leaves them zero.
+Evidence: none; core; cost: small.</li>
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
 neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
 unsupported, or, with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, left out with a
@@ -6346,8 +6356,9 @@ Validity conditions),
 integer or float encoding's <tt class="docutils literal">changeThreshold</tt> (see
 <a class="reference internal" href="#reading-contradictory-53">reading-contradictory-53</a>), and
 <tt class="docutils literal">AncillaryData</tt> other than tcs-xtce's own (see Ancillary data). A
-container's <tt class="docutils literal">idlePattern</tt> is ignored too, as unallocated bits are
-zero (see <a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>); so are an <tt class="docutils literal">OutputParameterRef</tt>'s
+container's <tt class="docutils literal">idlePattern</tt> is ignored too under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">idle-pattern:whole-container</span></tt>, as unallocated bits are zero (see
+<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>); so are an <tt class="docutils literal">OutputParameterRef</tt>'s
 <tt class="docutils literal">outputName</tt>, as an algorithm's outputs are named by their
 parameters, and a <tt class="docutils literal">PCMStream</tt>'s <tt class="docutils literal">bitRateInBPS</tt>, as streams only
 find frames. A string type's <tt class="docutils literal">characterWidth</tt> is ignored too: the
@@ -8343,9 +8354,24 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">alarm-nesting:most-severe</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-nesting:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-undefined-46"><strong>Raw values no label lists, in an alarm</strong> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined 46</a>).
-tcs-xtce gives them the <tt class="docutils literal">defaultAlarmLevel</tt>, normal unless the
-document says otherwise.</p>
+<li><p id="reading-undefined-46"><strong>Raw values no label lists, in an alarm</strong> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined 46</a>). Only
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt> lets a packet hold such a
+value; the other readings of <a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a> refuse it first. Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum-alarm:default-level</span></tt> tcs-xtce gives it
+the alarm's <tt class="docutils literal">defaultAlarmLevel</tt>, normal unless the document says
+otherwise, as for a label that no <tt class="docutils literal">EnumerationAlarm</tt> names. Under
+<tt class="docutils literal"><span class="pre">unlisted-enum-alarm:watch</span></tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>
+or <tt class="docutils literal">severe</tt> it is at that level, as the schema calls such a value an
+alarm case, while labels that no <tt class="docutils literal">EnumerationAlarm</tt> names keep the
+<tt class="docutils literal">defaultAlarmLevel</tt>. Normal isn't offered as a level of its own, as
+the schema makes such a value an alarm case. The run-time codec and the
+generated Python, Rust, C and C++ give the same levels.</p>
+<p>By default tcs-xtce refuses, under <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt>, an alarm on
+an enumerated type whose integer encoding can hold a raw value no label
+lists as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum-alarm:reject</span></tt>);
+the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:default-level</span></tt>,
+which <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too.</p>
 </li>
 <li><p id="reading-undefined-47"><strong>Undefined operations</strong> (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). The schema names
 conditions in which an operator is undefined, such as <tt class="docutils literal">/</tt> by 0, and
@@ -10342,10 +10368,22 @@ no meaning as bits being decoded.</p>
 puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:lsb-first</span></tt> puts them in the least.</p>
 </li>
-<li><p id="reading-contradictory-21"><tt class="docutils literal">idlePattern</tt> (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). tcs-xtce follows the Element
+<li><p id="reading-contradictory-21"><tt class="docutils literal">idlePattern</tt> (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">idle-pattern:whole-container</span></tt> tcs-xtce follows the Element
 Description, under which the pattern is that of a whole container
 sent when there is no telemetry, which a packet codec never makes, so
 it ignores it, and unallocated bits are zero (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>).</p>
+<p>By default tcs-xtce refuses as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">idle-pattern:reject</span></tt>) a packet that may have bits no entry occupies
+(gaps, padding to a <tt class="docutils literal">SizeInBits</tt>, or the bits that round it up to
+whole octets, as <tt class="docutils literal"><span class="pre">unused-bits</span></tt> counts them) where its container, or a
+container it is derived from, has an <tt class="docutils literal">idlePattern</tt> other than 0, as
+the schema puts the pattern in those bits. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">idle-pattern:whole-container</span></tt>, which <tt class="docutils literal"><span class="pre">idle-pattern:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. An <tt class="docutils literal">idlePattern</tt> that isn't an integer
+as XTCE writes one (<tt class="docutils literal">FixedIntegerValueType</tt>: base 10, or hexadecimal
+after <tt class="docutils literal">0x</tt>, octal after <tt class="docutils literal">0o</tt> or binary after <tt class="docutils literal">0b</tt>) is refused as
+invalid under either reading.</p>
 </li>
 <li><p id="reading-contradictory-22"><strong>Including an abstract container that others derive from</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). By default tcs-xtce refuses a container that
@@ -12652,6 +12690,20 @@ after the one calibrated, is refused as unsupported (<a class="reference externa
 resolution, as no reading is reasonable (see
 <a class="reference internal" href="#reading-undefined-85">reading-undefined-85</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">idle-pattern</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A packet that may have bits no entry occupies, where its container
+or one it is derived from has an <tt class="docutils literal">idlePattern</tt> other than 0, is
+rejected.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-container</span></tt></td>
+<td>An <tt class="docutils literal">idlePattern</tt> is the pattern of a whole container sent when
+there is no telemetry, which a packet codec never makes, and is
+ignored; unallocated bits are zero (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Green
+Book, 4.3.4.4 (p. 4-135).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">included-assignment</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A value an argument assignment fixes in a conditional or repeated copy of
@@ -14098,6 +14150,26 @@ code keeps the raw value, and the run-time codec's Python <tt class="docutils li
 gives its number. The run-time codec keeps a boolean's raw value
 other than 0 and 1 as that integer, and encodes it back unchanged;
 the generators refuse a boolean held in more than one bit.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">unlisted-enum-alarm</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt>, an alarm on an enumerated type whose
+integer encoding can hold a raw value that no label lists is
+rejected.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">default-level</span></tt></td>
+<td>Such a value is at the alarm's <tt class="docutils literal">defaultAlarmLevel</tt> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined
+46</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own, as the schema's <tt class="docutils literal">defaultAlarmLevel</tt> is
+for values no alarm matches.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">watch</tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
+<td>It is at that level; labels no <tt class="docutils literal">EnumerationAlarm</tt> names keep the
+<tt class="docutils literal">defaultAlarmLevel</tt>. Normal isn't offered, as the schema makes
+such a value an alarm case. Source: the schema's
+<tt class="docutils literal">EnumerationAlarmType</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

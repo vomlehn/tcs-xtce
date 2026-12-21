@@ -5989,6 +5989,16 @@ Low priority
      ``from-instance-zero``, read it within the packet, and ``reject``
      refuses it where those two differ. Evidence: none; not core; cost:
      medium.
+   * ``--resolve-open idle-pattern:fill-gaps``, the schema's reading of
+     `contradictory 21`_, in which a container's ``idlePattern`` is
+     written into the bits no entry occupies when encoding, and checked
+     when decoding under ``unused-bits:must-be-zero``. XTCE doesn't say
+     how wide one repeat of the pattern is, which bit of it comes first,
+     whether a derived container's bits take its base's pattern, nor where
+     the repeats start: at the container's start, or at each gap's. Until
+     those are read, ``idle-pattern:reject`` refuses a non-zero pattern
+     where there are such bits, and ``whole-container`` leaves them zero.
+     Evidence: none; core; cost: small.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -6083,8 +6093,9 @@ Ignored, without a warning
    integer or float encoding's ``changeThreshold`` (see
    `reading-contradictory-53`_), and
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
-   container's ``idlePattern`` is ignored too, as unallocated bits are
-   zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
+   container's ``idlePattern`` is ignored too under ``--resolve-open
+   idle-pattern:whole-container``, as unallocated bits are zero (see
+   `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
    find frames. A string type's ``characterWidth`` is ignored too: the
@@ -8203,9 +8214,25 @@ Alarms, algorithms and names
     ``all:tcsxtce-0`` give too.
 46. .. _reading-undefined-46:
 
-    **Raw values no label lists, in an alarm** (`undefined 46`_).
-    tcs-xtce gives them the ``defaultAlarmLevel``, normal unless the
-    document says otherwise.
+    **Raw values no label lists, in an alarm** (`undefined 46`_). Only
+    ``--resolve-open unlisted-enum:accept`` lets a packet hold such a
+    value; the other readings of `undefined 13`_ refuse it first. Under
+    ``--resolve-open unlisted-enum-alarm:default-level`` tcs-xtce gives it
+    the alarm's ``defaultAlarmLevel``, normal unless the document says
+    otherwise, as for a label that no ``EnumerationAlarm`` names. Under
+    ``unlisted-enum-alarm:watch``, ``warning``, ``distress``, ``critical``
+    or ``severe`` it is at that level, as the schema calls such a value an
+    alarm case, while labels that no ``EnumerationAlarm`` names keep the
+    ``defaultAlarmLevel``. Normal isn't offered as a level of its own, as
+    the schema makes such a value an alarm case. The run-time codec and the
+    generated Python, Rust, C and C++ give the same levels.
+
+    By default tcs-xtce refuses, under ``unlisted-enum:accept``, an alarm on
+    an enumerated type whose integer encoding can hold a raw value no label
+    lists as unsupported (``--resolve-open unlisted-enum-alarm:reject``);
+    the reading of tcs-xtce 0 is ``unlisted-enum-alarm:default-level``,
+    which ``unlisted-enum-alarm:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    too.
 47. .. _reading-undefined-47:
 
     **Undefined operations** (`undefined 47`_). The schema names
@@ -10321,10 +10348,23 @@ Containers and streams
     ``--resolve-open segment-order:lsb-first`` puts them in the least.
 21. .. _reading-contradictory-21:
 
-    ``idlePattern`` (`contradictory 21`_). tcs-xtce follows the Element
+    ``idlePattern`` (`contradictory 21`_). Under ``--resolve-open
+    idle-pattern:whole-container`` tcs-xtce follows the Element
     Description, under which the pattern is that of a whole container
     sent when there is no telemetry, which a packet codec never makes, so
     it ignores it, and unallocated bits are zero (`undefined 6`_).
+
+    By default tcs-xtce refuses as unsupported (``--resolve-open
+    idle-pattern:reject``) a packet that may have bits no entry occupies
+    (gaps, padding to a ``SizeInBits``, or the bits that round it up to
+    whole octets, as ``unused-bits`` counts them) where its container, or a
+    container it is derived from, has an ``idlePattern`` other than 0, as
+    the schema puts the pattern in those bits. The reading of tcs-xtce 0 is
+    ``idle-pattern:whole-container``, which ``idle-pattern:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too. An ``idlePattern`` that isn't an integer
+    as XTCE writes one (``FixedIntegerValueType``: base 10, or hexadecimal
+    after ``0x``, octal after ``0o`` or binary after ``0b``) is refused as
+    invalid under either reading.
 22. .. _reading-contradictory-22:
 
     **Including an abstract container that others derive from**
@@ -12726,6 +12766,18 @@ The issues, each with its resolutions, the default first:
        after the one calibrated, is refused as unsupported (`undefined 85`_). It is the only
        resolution, as no reading is reasonable (see
        `reading-undefined-85`_).
+   * - ``idle-pattern``
+     - ``reject``
+     - A packet that may have bits no entry occupies, where its container
+       or one it is derived from has an ``idlePattern`` other than 0, is
+       rejected.
+   * -
+     - ``whole-container``
+     - An ``idlePattern`` is the pattern of a whole container sent when
+       there is no telemetry, which a packet codec never makes, and is
+       ignored; unallocated bits are zero (`contradictory 21`_). It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: the Green
+       Book, 4.3.4.4 (p. 4-135).
    * - ``included-assignment``
      - ``reject``
      - A value an argument assignment fixes in a conditional or repeated copy of
@@ -13944,6 +13996,23 @@ The issues, each with its resolutions, the default first:
        gives its number. The run-time codec keeps a boolean's raw value
        other than 0 and 1 as that integer, and encodes it back unchanged;
        the generators refuse a boolean held in more than one bit.
+   * - ``unlisted-enum-alarm``
+     - ``reject``
+     - Under ``unlisted-enum:accept``, an alarm on an enumerated type whose
+       integer encoding can hold a raw value that no label lists is
+       rejected.
+   * -
+     - ``default-level``
+     - Such a value is at the alarm's ``defaultAlarmLevel`` (`undefined
+       46`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own, as the schema's ``defaultAlarmLevel`` is
+       for values no alarm matches.
+   * -
+     - ``watch``, ``warning``, ``distress``, ``critical``, ``severe``
+     - It is at that level; labels no ``EnumerationAlarm`` names keep the
+       ``defaultAlarmLevel``. Normal isn't offered, as the schema makes
+       such a value an alarm case. Source: the schema's
+       ``EnumerationAlarmType``.
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a

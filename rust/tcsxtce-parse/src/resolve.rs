@@ -624,6 +624,16 @@ pub const ISSUES: &[Issue] = &[
     // algorithm or calibrator runs (undefined 85): refused, the only
     // reading, as it has no value yet.
     issue("hook-input-order", &["reject"]),
+    // A container's non-zero idlePattern where it may have bits no entry
+    // occupies (contradictory 21): refused, as the schema puts the
+    // pattern in those bits; or the pattern of a whole idle container,
+    // as the Element Description says and tcs-xtce 0 read it, which a
+    // packet codec never makes, leaving the bits zero.
+    was(
+        "idle-pattern",
+        &["reject", "whole-container"],
+        &["whole-container"],
+    ),
     was(
         "included-assignment",
         &["reject", "checked", "fixed"],
@@ -1174,6 +1184,24 @@ pub const ISSUES: &[Issue] = &[
         "unlisted-enum",
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
+    ),
+    // The alarm level of an enumeration's raw value that no label lists,
+    // which unlisted-enum:accept keeps (undefined 46): refused where the
+    // type's encoding can hold one, or the alarm's defaultAlarmLevel, as
+    // tcs-xtce 0 read it, or a level of its own, one reading per level
+    // above normal, as the schema makes it an alarm case.
+    was(
+        "unlisted-enum-alarm",
+        &[
+            "reject",
+            "default-level",
+            "watch",
+            "warning",
+            "distress",
+            "critical",
+            "severe",
+        ],
+        &["default-level"],
     ),
     was(
         "unused-bits",
@@ -2435,6 +2463,7 @@ mod tests {
         ("float-compare", "double"),
         ("float-overflow", "ieee-overflow"),
         ("float-type-size", "encoding-size"),
+        ("idle-pattern", "whole-container"),
         ("included-assignment", "checked"),
         ("instance-past", "from-latest"),
         ("instance-zero", "last"),
@@ -2479,6 +2508,7 @@ mod tests {
         ("transform-check", "before"),
         ("undefined-arithmetic", "float-result"),
         ("unlisted-enum", "runtime-error"),
+        ("unlisted-enum-alarm", "default-level"),
         ("unused-bits", "unchecked"),
         ("utf-byte-order", "follow-byte-order"),
         ("valid-range", "runtime-error"),

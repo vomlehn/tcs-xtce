@@ -1202,6 +1202,10 @@ pub struct Compiler<'a> {
     /// The ErrorDetectCorrect of the containers each node includes, by
     /// the node's address.
     pub node_included: HashMap<usize, Vec<Included<'a>>>,
+    /// The nodes of the containers with an idlePattern other than 0, by
+    /// the node's address, which `--resolve-open idle-pattern:reject`
+    /// refuses where they may have bits no entry occupies.
+    pub idle: HashSet<usize>,
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
     pub node_assign: HashMap<usize, commands::Assign>,
@@ -1406,6 +1410,7 @@ impl<'a> Compiler<'a> {
             derived: None,
             candidates: None,
             node_included: HashMap::new(),
+            idle: HashSet::new(),
             node_assign: HashMap::new(),
             node_pos: HashMap::new(),
             fitted: HashMap::new(),

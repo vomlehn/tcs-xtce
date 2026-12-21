@@ -681,28 +681,44 @@ fn reject_runtime_checks(
             }
         }
     }
-    if vt.kind == "enum" && res.is("unlisted-enum", "reject") {
-        if let Encoding::Int(e) = &vt.enc {
-            let (lo, hi) = int_range(e);
-            let ranges: Vec<_> = vt
-                .labels
-                .iter()
-                .map(|l| {
-                    let last = l.value.max(l.max_value);
-                    (Some(BigInt::from(l.value)), Some(BigInt::from(last)))
-                })
-                .collect();
-            if !int_ranges_cover(&ranges, &lo, &hi) {
-                return rejected(
-                    "unlisted-enum",
-                    where_,
-                    "its encoding can hold a value that no label lists, \
-                     which XTCE doesn't say what to make of (undefined 13)",
-                );
-            }
-        }
+    if vt.kind == "enum"
+        && res.is("unlisted-enum", "reject")
+        && labels_cover(vt) == Some(false)
+    {
+        return rejected(
+            "unlisted-enum",
+            where_,
+            "its encoding can hold a value that no label lists, which \
+             XTCE doesn't say what to make of (undefined 13)",
+        );
     }
     Ok(())
+}
+
+/// Tells whether an enumerated type's labels list every raw value its
+/// integer encoding can hold.
+///
+/// # Arguments
+///
+/// * `vt` - The compiled enumerated type.
+///
+/// # Returns
+///
+/// Whether they do, or `None` if its encoding isn't an integer's.
+pub(crate) fn labels_cover(vt: &VType) -> Option<bool> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    let (lo, hi) = int_range(e);
+    let ranges: Vec<_> = vt
+        .labels
+        .iter()
+        .map(|l| {
+            let last = l.value.max(l.max_value);
+            (Some(BigInt::from(l.value)), Some(BigInt::from(last)))
+        })
+        .collect();
+    Some(int_ranges_cover(&ranges, &lo, &hi))
 }
 
 /// Finds the smallest and largest value an integer encoding holds.

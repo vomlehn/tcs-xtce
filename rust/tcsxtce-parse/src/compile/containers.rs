@@ -4272,6 +4272,11 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<()> {
         let where_ = where_.to_string();
+        if let Some(p) = &sc.idle_pattern {
+            if idle_pattern(p, &where_)? != num_bigint::BigInt::from(0) {
+                self.idle.insert(node.index());
+            }
+        }
         let nkey = node.get(&self.recs).key.clone();
         let mut base = None;
         let mut scope: Vec<Shared<Local>> = Vec::new();
@@ -4398,6 +4403,56 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// Reads a container's idlePattern, an XTCE `FixedIntegerValueType`: an
+/// xs:integer, base 10 digits with an optional sign, or a
+/// `HexadecimalType` (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`)
+/// or `BinaryType` (`0[bB][0-1]+`). White space around it is dropped, as
+/// XML Schema collapses an integer's.
+///
+/// # Arguments
+///
+/// * `text`   - The attribute's text.
+/// * `where_` - What the container is, for the message.
+///
+/// # Returns
+///
+/// Its value.
+///
+/// # Errors
+///
+/// Invalid, if it isn't in one of those forms.
+fn idle_pattern(text: &str, where_: &str) -> Result<num_bigint::BigInt> {
+    let s = text.trim();
+    let b = s.as_bytes();
+    let radix = match b {
+        [b'0', b'x' | b'X', _, ..] => 16,
+        [b'0', b'o' | b'O', _, ..] => 8,
+        [b'0', b'b' | b'B', _, ..] => 2,
+        _ => 10,
+    };
+    let v = if radix == 10 {
+        let body = s.strip_prefix(['+', '-']).unwrap_or(s);
+        super::plain_digits(body, 10).map(|v| {
+            if s.starts_with('-') {
+                -v
+            } else {
+                v
+            }
+        })
+    } else {
+        super::plain_digits(&s[2..], radix)
+    };
+    match v {
+        Some(v) => Ok(v),
+        None => invalid(format!(
+            "{where_}: idlePattern {} is not an integer as XTCE writes one: \
+             base 10 digits with an optional sign, or hexadecimal digits \
+             after 0x, octal after 0o, or binary after 0b",
+            repr(text)
+        )),
     }
 }
 

@@ -1029,6 +1029,9 @@ impl Compiler<'_> {
                 ));
             }
         }
+        if vt.kind == "enum" {
+            unlisted_alarm(&mut d, vt, &self.resolve, where_)?;
+        }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             let p = &sa.match_pattern;
             let search = self.resolve.is("alarm-match", "search");
@@ -1296,6 +1299,67 @@ fn change_sign(
             Ok(true)
         }
         _ => Ok(false),
+    }
+}
+
+/// Gives an enumeration's raw values that no label lists the level that
+/// `--resolve-open unlisted-enum-alarm` chooses (undefined 46), where
+/// `unlisted-enum:accept` lets a packet hold one: the schema makes such a
+/// value an alarm case without saying at which level, and
+/// `defaultAlarmLevel` is for values no EnumerationAlarm matches,
+/// without saying whether such a value is one. Under `default-level`
+/// they keep `defaultAlarmLevel`. Under a level's name they take that
+/// level: the labels that no EnumerationAlarm names are given the
+/// alarm's `defaultAlarmLevel` as alarms of their own, and the alarm's
+/// default becomes the level, which every value in no label then takes.
+///
+/// # Arguments
+///
+/// * `d`      - The alarm, its label alarms and default level compiled.
+/// * `vt`     - The enumerated type it watches.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What the type is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, under `unlisted-enum-alarm:reject`, the default, if the
+/// type's encoding can hold a raw value no label lists.
+fn unlisted_alarm(
+    d: &mut AlarmDef,
+    vt: &VType,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<()> {
+    if !res.is("unlisted-enum", "accept")
+        || super::types::labels_cover(vt) == Some(true)
+    {
+        return Ok(());
+    }
+    match res.get("unlisted-enum-alarm") {
+        "reject" => rejected(
+            "unlisted-enum-alarm",
+            where_,
+            "it has an alarm, and its encoding can hold a raw value that \
+             no label lists, which --resolve-open unlisted-enum:accept \
+             keeps; the XTCE schema makes such a value an alarm case \
+             without saying at which level, and the alarm's \
+             defaultAlarmLevel may or may not be meant for it (undefined \
+             46)",
+        ),
+        "default-level" => Ok(()),
+        level => {
+            let alarmed = d.labels.clone();
+            for lab in &vt.labels {
+                let named = alarmed
+                    .iter()
+                    .any(|l| (l.0, l.1) == (lab.value, lab.max_value));
+                if !named {
+                    d.labels.push((lab.value, lab.max_value, d.default));
+                }
+            }
+            d.default = level_index(level);
+            Ok(())
+        }
     }
 }
 

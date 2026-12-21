@@ -1006,8 +1006,12 @@ class DynamicTest(unittest.TestCase):
             m.decode(mode, bytes([5]))
         with self.assertRaises(SetError):
             m.encode(mode, [5])
+        # Its alarms on such types take defaultAlarmLevel, as tcs-xtce 0
+        # read them (undefined 46).
         lax = Mission([(MISSION / "demo.xtce").read_bytes()],
-                      resolve_open=DEMO_READINGS + ["unlisted-enum:accept"])
+                      resolve_open=DEMO_READINGS
+                      + ["unlisted-enum:accept",
+                         "unlisted-enum-alarm:default-level"])
         lax_mode = lax.parameter_type(lax.top, "/Demo/ModeType")
         self.assertEqual(lax.decode(lax_mode, bytes([5])), ([5], 1))
         self.assertEqual(lax.encode(lax_mode, [5]), bytes([5]))
