@@ -175,6 +175,10 @@ fn a_1_bit_crc_is_read_under_every_reading() {
     }
 }
 
+/// The reading of what Crc32's reflectData="true" does (ambiguous 11),
+/// which the Makefile gives the generated Rust and C too.
+const DATA_REFLECT: &str = "data-reflect:reflect-bits";
+
 /// Reads the mission into the run-time codec with a reading.
 ///
 /// # Arguments
@@ -185,6 +189,8 @@ fn a_1_bit_crc_is_read_under_every_reading() {
 ///
 /// The mission.
 fn runtime(flags: &str) -> dynxtce::Mission {
+    // Crc32 has reflectData="true" (ambiguous 11).
+    let flags = format!("{flags},{DATA_REFLECT}");
     let r = Resolutions::parse(flags.split(',')).unwrap();
     dynxtce::Mission::read_from_with(
         [("remainder-reflect.xtce", doc().as_bytes())],
@@ -324,7 +330,11 @@ except pk.PacketError as e:
 "#
         ));
     }
-    let m = compile_with(&[&doc()], &Options::current(flags));
+    let opts = Options {
+        resolve: vec![flags, DATA_REFLECT],
+        ..Options::current("")
+    };
+    let m = compile_with(&[&doc()], &opts);
     let code = python::emit(&m, "remainder-reflect.xtce").unwrap();
     let Some(out) = support::run_python(&code, &script) else {
         return;

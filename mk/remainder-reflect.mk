@@ -6,11 +6,13 @@
 # A mission of CRCs with reflectRemainder="true", for the readings of what
 # it does to the remainder (ambiguous 109). Its Rust is generated with
 # --resolve-open remainder-reflect:bit-reflect and
-# remainder-reflect:byte-swap, and its C with byte-swap, for
+# remainder-reflect:byte-swap, and its C with byte-swap, each with
+# data-reflect:reflect-bits for its reflectData (ambiguous 11), for
 # rust/tests/remainder_reflect.rs and cpp/tests/remainder_reflect_test.c;
 # the Rust test generates its Python itself.
 REM      := tests/mission/remainder-reflect.xtce
-REM_TOOL := $(TCS_XTCE) $(REM) --source-name $(REM)
+REM_TOOL := $(TCS_XTCE) $(REM) --source-name $(REM) \
+            --resolve-open data-reflect:reflect-bits
 REM_GEN  := rust/tests/mission/remainder_reflect_bits.rs \
             rust/tests/mission/remainder_reflect_bytes.rs \
             cpp/tests/mission/remainder_reflect.h

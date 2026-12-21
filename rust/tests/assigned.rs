@@ -656,8 +656,9 @@ fn a_check_narrower_than_its_field_needs_zeros_above_it() {
 #[test]
 fn reflect_data_counts_without_a_written_direction() {
     // crc-direction:direction-wins: ReflCrc's CRC-8 has reflectData and
-    // no direction, so its data is reflected: 01 is taken as 80, whose
-    // CRC-8 (polynomial 07) is 89; unreflected it would be 07.
+    // no direction, so its data is reflected, data-reflect:reflect-bits
+    // reflecting the bits of each byte (ambiguous 11): 01 is taken as 80,
+    // whose CRC-8 (polynomial 07) is 89; unreflected it would be 07.
     let p = Reflected { refl_data: 1 };
     assert_eq!(p.to_bytes().unwrap(), [1, 0x89]);
     assert_eq!(Reflected::decode(&[1, 0x89]).unwrap(), p);

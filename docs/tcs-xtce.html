@@ -4552,7 +4552,8 @@ first, with a last partial word padded with zero bits:</p>
 <li><tt class="docutils literal">CRC</tt>: the <tt class="docutils literal">width</tt>-bit CRC (1 to 64) of <tt class="docutils literal">Polynomial</tt> (without
 its top bit, as XTCE writes it), starting from <tt class="docutils literal">InitRemainder</tt> and
 ending XORed with <tt class="docutils literal">FinalXOR</tt>, each truncated to the width. With
-<tt class="docutils literal">reflectData</tt> each byte is taken least significant bit first, and
+<tt class="docutils literal">reflectData</tt> each byte is taken least significant bit first, once
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect</span></tt> says so (see <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>), and
 with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflected before the final
 XOR, as in the usual model of CRCs (so CRC-32 is width 32,
 <tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both reflections), once
@@ -9891,13 +9892,22 @@ marker. One good marker within the frames isn't offered yet.</p>
 <tt class="docutils literal"><span class="pre">sync-check:consecutive</span></tt>, which <tt class="docutils literal"><span class="pre">sync-check:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-ambiguous-11"><strong>What</strong> <tt class="docutils literal">reflectData</tt> <strong>reflects</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>). tcs-xtce
-takes it as the usual model of CRCs does, reflecting the bits of each
-byte.</p>
-<p>Why no option: reading <tt class="docutils literal">reflectData</tt> as a byte order of the CRC's input
-would need a word size to order the bytes within, and XTCE never gives one,
-so reflecting the bits of each byte is the only reading that can be
-computed. <tt class="docutils literal">reflectRemainder</tt> is a separate point, with its own option.</p>
+<li><p id="reading-ambiguous-11"><strong>What</strong> <tt class="docutils literal">reflectData</tt> <strong>reflects</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>). By default
+tcs-xtce refuses as unsupported a CRC with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:reject</span></tt>), as XTCE 1.3 gives it two
+meanings that compute different checksums. Under
+<tt class="docutils literal"><span class="pre">data-reflect:reflect-bits</span></tt>, tcs-xtce 0's reading, the bits of each
+byte of the data are reflected, each byte taken least significant bit
+first, as <tt class="docutils literal">CRCType</tt>'s annotation says (&quot;reverse the bit order in
+the incoming data&quot;, XTCE 1.3 schema, line 3921) and as in the usual
+model of CRCs; <tt class="docutils literal"><span class="pre">data-reflect:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+it too. How it combines with a <tt class="docutils literal">direction</tt> is a separate point (see
+<a class="reference internal" href="#reading-undefined-51">reading-undefined-51</a>), as is what <tt class="docutils literal">reflectRemainder</tt> does (see
+<a class="reference internal" href="#reading-ambiguous-109">reading-ambiguous-109</a>).</p>
+<p>A reading of <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> as the byte order of the data, as
+the attribute's own annotation has it (&quot;Endianness of the input data,
+true=little&quot;, line 3947), is not offered yet: it needs the size of
+the words whose bytes are put in order, which XTCE never gives.</p>
 </li>
 </ol>
 <ol class="arabic" start="20">
@@ -13000,6 +13010,19 @@ data, and both together reflect it once.</td>
 <td>A <tt class="docutils literal">direction</tt> written in the document decides alone whether the
 data is reflected, and <tt class="docutils literal">reflectData</tt> is used only without one;
 the schema's default <tt class="docutils literal">direction</tt> doesn't count as written.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">data-reflect</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A CRC with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is refused as unsupported, as
+reflecting the bits of each byte of its data and taking its data as
+little-endian give different checksums (<a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">reflect-bits</span></tt></td>
+<td>The bits of each byte of the data are reflected, each byte taken
+least significant bit first, as in the usual model of CRCs. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: <tt class="docutils literal">CRCType</tt>'s
+annotation.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

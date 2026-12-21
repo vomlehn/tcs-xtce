@@ -471,6 +471,38 @@ class DynamicTest(unittest.TestCase):
         frames = m.stream("/Sat/S").push(bytes.fromhex("1d011d021d03"))
         self.assertEqual([f.hex() for f in frames], ["1d01", "1d02"])
 
+    def test_a_crc_with_reflect_data(self):
+        # Ambiguous 11: refused by default; reflect-bits takes 01 as 80,
+        # whose CRC-8 (polynomial 07) is 89, where unreflected it is 07.
+        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                b'20250214" name="Sat"><TelemetryMetaData>'
+                b'<ParameterTypeSet><IntegerParameterType name="U8" '
+                b'signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+                b"</IntegerParameterType></ParameterTypeSet>"
+                b'<ParameterSet><Parameter name="A" parameterTypeRef="U8"/>'
+                b'<Parameter name="K" parameterTypeRef="U8"/>'
+                b"</ParameterSet><ContainerSet>"
+                b'<SequenceContainer name="P"><BinaryEncoding>'
+                b'<ErrorDetectCorrect><CRC width="8" parameterRef="K" '
+                b'reflectData="true"><Polynomial>07</Polynomial></CRC>'
+                b"</ErrorDetectCorrect></BinaryEncoding><EntryList>"
+                b'<ParameterRefEntry parameterRef="A"/>'
+                b'<ParameterRefEntry parameterRef="K"/></EntryList>'
+                b"</SequenceContainer></ContainerSet>"
+                b"</TelemetryMetaData></SpaceSystem>")
+        with self.assertRaisesRegex(ValueError,
+                                    r"(?s)unsupported XTCE constructs:.*"
+                                    r"\(ambiguous 11\).*data-reflect"):
+            Mission([text])
+        m = Mission([text], resolve_open=["data-reflect:reflect-bits"])
+        scratch, store = m.scratch(), m.store()
+        m.unpack(m.container(m.top, "/Sat/P"), bytes([1, 0x89]), scratch)
+        store.commit(scratch)
+        self.assertEqual(store.get(m.parameter(m.top, "/Sat/K")), 0x89)
+        with self.assertRaises(PacketError):
+            m.unpack(m.container(m.top, "/Sat/P"), bytes([1, 0x07]),
+                     m.scratch())
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.

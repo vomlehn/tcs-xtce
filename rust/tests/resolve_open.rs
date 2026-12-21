@@ -8119,3 +8119,68 @@ print(g.to_bytes().hex())
         assert_eq!(got.lines().collect::<Vec<_>>(), want);
     }
 }
+
+/// Builds a document whose container P holds A, an unsigned byte, and K,
+/// the CRC-8 (polynomial 07) of A, with reflectData="true".
+///
+/// # Returns
+///
+/// The document.
+fn reflected_crc_doc() -> String {
+    container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/>
+           <Parameter name="K" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>
+           <ParameterRefEntry parameterRef="K"/>"#,
+        r#"<BinaryEncoding><ErrorDetectCorrect><CRC width="8"
+           parameterRef="K" reflectData="true"><Polynomial>07</Polynomial>
+           </CRC></ErrorDetectCorrect></BinaryEncoding>"#,
+    )
+}
+
+#[test]
+fn data_reflect() {
+    // Ambiguous 11: reflectData="true" reverses the bits of each byte of
+    // the data, or is the endianness of the data. Refused by default;
+    // reflect-bits, tcs-xtce 0's reading, takes 01 as 80, whose CRC-8 is
+    // 89, where unreflected it would be 07.
+    let doc = reflected_crc_doc();
+    let why = refused(&doc, "data-reflect:reject");
+    assert!(why.contains("(ambiguous 11)"), "{why}");
+    assert!(why.contains("reflectData=\"true\""), "{why}");
+    assert!(why.contains("data-reflect:reject rejects it"), "{why}");
+    assert_default_rejects(&doc, "data-reflect");
+    // Without reflectData, or with it false, every reading agrees.
+    for plain in [
+        doc.replace(r#" reflectData="true""#, ""),
+        doc.replace(r#"reflectData="true""#, r#"reflectData="false""#),
+    ] {
+        let m = runtime(&plain, "data-reflect:reject");
+        let ka = ["/Sat/A".to_string(), "/Sat/K".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[1, 0x07], &ka, debug).unwrap();
+        assert_eq!(got, ["Int(1)", "Int(7)"]);
+    }
+    for flags in ["data-reflect:reflect-bits", "data-reflect:tcsxtce-0"] {
+        let m = runtime(&doc, flags);
+        let ka = ["/Sat/A".to_string(), "/Sat/K".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[1, 0x89], &ka, debug).unwrap();
+        assert_eq!(got, ["Int(1)", "Int(137)"], "{flags}");
+        let bad = unpacked(&m, "/Sat/P", &[1, 0x07], &ka, debug);
+        assert!(bad.is_err(), "{flags}: {bad:?}");
+        // The Python packet gives A alone, its CRC field being computed.
+        let script = "print(vals(sat.P.decode(bytes([1, 0x89]))))\n\
+                      print(attempt(lambda: sat.P.decode(bytes([1, 7]))))\n";
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got[0], "[1]", "{flags}");
+            assert!(got[1].contains("BadChecksum"), "{flags}: {got:?}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("reflect_data: true"), "{flags}");
+        let code = c::emit(&g, "test.xtce", None).unwrap();
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+    }
+}

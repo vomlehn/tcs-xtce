@@ -1358,3 +1358,30 @@ fn a_sync_pattern_longer_than_its_length_follows_the_reading() {
     assert!(why.contains("sync-pattern-length"), "{why}");
     read_resolved(LONG_SYNC, c"sync-pattern-length:truncate-left");
 }
+
+/// A document whose container `/Sat/P` holds A, an unsigned byte, and K,
+/// the CRC-8 (polynomial 07) of A with reflectData="true" (ambiguous 11).
+const REFLECTED_CRC: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"U8\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"A\" parameterTypeRef=\"U8\"/>\
+    <Parameter name=\"K\" parameterTypeRef=\"U8\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\"><BinaryEncoding>\
+    <ErrorDetectCorrect><CRC width=\"8\" parameterRef=\"K\" \
+    reflectData=\"true\"><Polynomial>07</Polynomial></CRC>\
+    </ErrorDetectCorrect></BinaryEncoding><EntryList>\
+    <ParameterRefEntry parameterRef=\"A\"/>\
+    <ParameterRefEntry parameterRef=\"K\"/></EntryList>\
+    </SequenceContainer></ContainerSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn a_crc_with_reflect_data_follows_the_reading() {
+    let why = refused_unsupported(REFLECTED_CRC, c"");
+    assert!(why.contains("(ambiguous 11)"), "{why}");
+    assert!(why.contains("data-reflect"), "{why}");
+    read_resolved(REFLECTED_CRC, c"data-reflect:reflect-bits");
+}

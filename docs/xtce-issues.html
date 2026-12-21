@@ -7135,10 +7135,9 @@ unannotated.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-11">ambiguous 11 in the manual</a>.</p>
-<p>Why no option: reading <tt class="docutils literal">reflectData</tt> as a byte order of the CRC's input would
-need a word size to order the bytes within, and XTCE never gives one, so
-reflecting the bits of each byte is the only reading that can be computed.
-<tt class="docutils literal">reflectRemainder</tt> is a separate point, with its own option.</p>
+<p>For a CRC with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt>, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect</span></tt>
+gives a choice of readings. <tt class="docutils literal">reflectRemainder</tt> is a separate point
+(<a class="reference internal" href="#ambiguous-109">ambiguous 109</a>), with its own option, <tt class="docutils literal"><span class="pre">remainder-reflect</span></tt>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-027">1213-027</a>, <a class="reference external" href="xtce-version-differences.html#v1213-028">1213-028</a>.</p>
 </div>
 <div class="section" id="ambiguous-20-which-bits-of-a-container-a-segment-holds">

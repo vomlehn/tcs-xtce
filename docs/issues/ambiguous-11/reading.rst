@@ -1,10 +1,19 @@
 11. .. _reading-ambiguous-11:
 
-    **What** ``reflectData`` **reflects** (`ambiguous 11`_). tcs-xtce
-    takes it as the usual model of CRCs does, reflecting the bits of each
-    byte.
+    **What** ``reflectData`` **reflects** (`ambiguous 11`_). By default
+    tcs-xtce refuses as unsupported a CRC with ``reflectData="true"``
+    (``--resolve-open data-reflect:reject``), as XTCE 1.3 gives it two
+    meanings that compute different checksums. Under
+    ``data-reflect:reflect-bits``, tcs-xtce 0's reading, the bits of each
+    byte of the data are reflected, each byte taken least significant bit
+    first, as ``CRCType``'s annotation says ("reverse the bit order in
+    the incoming data", XTCE 1.3 schema, line 3921) and as in the usual
+    model of CRCs; ``data-reflect:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    it too. How it combines with a ``direction`` is a separate point (see
+    `reading-undefined-51`_), as is what ``reflectRemainder`` does (see
+    `reading-ambiguous-109`_).
 
-    Why no option: reading ``reflectData`` as a byte order of the CRC's input
-    would need a word size to order the bytes within, and XTCE never gives one,
-    so reflecting the bits of each byte is the only reading that can be
-    computed. ``reflectRemainder`` is a separate point, with its own option.
+    A reading of ``reflectData="true"`` as the byte order of the data, as
+    the attribute's own annotation has it ("Endianness of the input data,
+    true=little", line 3947), is not offered yet: it needs the size of
+    the words whose bytes are put in order, which XTCE never gives.

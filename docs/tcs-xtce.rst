@@ -4256,7 +4256,8 @@ Error detection
    * ``CRC``: the ``width``-bit CRC (1 to 64) of ``Polynomial`` (without
      its top bit, as XTCE writes it), starting from ``InitRemainder`` and
      ending XORed with ``FinalXOR``, each truncated to the width. With
-     ``reflectData`` each byte is taken least significant bit first, and
+     ``reflectData`` each byte is taken least significant bit first, once
+     ``--resolve-open data-reflect`` says so (see `ambiguous 11`_), and
      with ``reflectRemainder`` the remainder is reflected before the final
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
      ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections), once

@@ -766,8 +766,9 @@ static void padded_check(void) {
 }
 
 /** Checks a CRC-8 with reflectData and no direction, whose data
- * crc-direction:direction-wins reflects: 01 is taken as 80, whose CRC-8
- * (polynomial 07) is 89; unreflected it would be 07. */
+ * crc-direction:direction-wins reflects, data-reflect:reflect-bits
+ * reflecting the bits of each byte (ambiguous 11): 01 is taken as 80,
+ * whose CRC-8 (polynomial 07) is 89; unreflected it would be 07. */
 static void reflected_check(void) {
 	static uint8_t buf[asg_Reflected_MAX_BYTES];
 	const uint8_t want[] = {1, 0x89};

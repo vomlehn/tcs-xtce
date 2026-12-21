@@ -692,6 +692,14 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "cancel", "reflect-once", "direction-wins"],
         &["cancel"],
     ),
+    // What a CRC's reflectData="true" does to its data (ambiguous 11):
+    // refused, or the bits of each byte reflected, as the usual model of
+    // CRCs and tcs-xtce 0 read it.
+    was(
+        "data-reflect",
+        &["reject", "reflect-bits"],
+        &["reflect-bits"],
+    ),
     // Which of the containers derived from one, or the meta-commands
     // derived from one, a packet is when the criteria of more than one
     // hold (undefined 24 and 36): refused where the criteria of two
@@ -2829,6 +2837,7 @@ mod tests {
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
         ("crc-direction", "cancel"),
+        ("data-reflect", "reflect-bits"),
         ("derived-match", "first"),
         ("double-overflow", "infinity"),
         ("enum-number", "label-first"),

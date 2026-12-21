@@ -305,6 +305,20 @@ impl<'a> Compiler<'a> {
                 // Nothing says how direction and reflectData combine
                 // (undefined 51).
                 let reflect = c.reflect_data.unwrap_or(false);
+                // Whether reflectData reflects the bits of each byte or
+                // names a byte order (ambiguous 11).
+                if reflect && self.resolve.is("data-reflect", "reject") {
+                    return crate::resolve::rejected(
+                        "data-reflect",
+                        where_,
+                        "a CRC with reflectData=\"true\", which XTCE 1.3's \
+                         CRCType annotation says reverses the bit order of \
+                         the incoming data, the bits of each byte as in the \
+                         usual model of CRCs, while the attribute's own \
+                         annotation calls it the endianness of the input \
+                         data, a byte order (ambiguous 11)",
+                    );
+                }
                 // The readings differ only where both are given.
                 if reflect
                     && c.direction.is_some()
