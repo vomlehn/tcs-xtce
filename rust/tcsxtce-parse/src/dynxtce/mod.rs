@@ -1438,6 +1438,15 @@ pub struct Mission {
     /// Whether each of a node's `fixed_checks` is made by one of
     /// `assignment_criteria`, by the node's place and in the same order.
     fixed_by_assignment: Vec<Vec<bool>>,
+    /// The places among the model's criteria of those any
+    /// ArgumentAssignment makes, whatever the readings: the others that
+    /// fix a value are RestrictionCriteria, whose values `--resolve-open
+    /// restriction-encode` reads (incomplete 7).
+    all_assignment_criteria: std::collections::HashSet<usize>,
+    /// Whether each of a node's `fixed_checks` is made by a
+    /// RestrictionCriteria, not an ArgumentAssignment, by the node's place
+    /// and in the same order.
+    fixed_by_restriction: Vec<Vec<bool>>,
     /// The packet lengths and checksums of each node, by its place: each
     /// one's slot and its Local's number.
     computed_slots: Vec<Vec<(usize, i64)>>,
@@ -2518,15 +2527,17 @@ impl Mission {
         // assignment, which the pin still does.
         let wins = c.resolve.is("assignment-initial", "assignment-wins")
             && c.resolve.pinned("assignment-initial").is_none();
+        let all_assignment_criteria: std::collections::HashSet<usize> = c
+            .node_assign
+            .values()
+            .flat_map(|a| a.gate.values().chain(a.own.values()))
+            .filter_map(|t| match t {
+                crate::model::Term::Criterion(c) => Some(c.index()),
+                _ => None,
+            })
+            .collect();
         let assignment_criteria = if wins {
-            c.node_assign
-                .values()
-                .flat_map(|a| a.gate.values().chain(a.own.values()))
-                .filter_map(|t| match t {
-                    crate::model::Term::Criterion(c) => Some(c.index()),
-                    _ => None,
-                })
-                .collect()
+            all_assignment_criteria.clone()
         } else {
             std::collections::HashSet::new()
         };
@@ -2669,6 +2680,8 @@ impl Mission {
             fixed_checks: Vec::new(),
             assignment_criteria,
             fixed_by_assignment: Vec::new(),
+            all_assignment_criteria,
+            fixed_by_restriction: Vec::new(),
             computed_slots: Vec::new(),
             hooks,
             most_outputs,

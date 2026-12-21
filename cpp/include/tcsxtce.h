@@ -13358,6 +13358,15 @@ typedef struct xtce_dyn_result {
  * from 0, as xtce_dyn_block_step_argument numbers them. */
 #define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 58
 
+/* A value in slot `at` that criterion `n` of a RestrictionCriteria fixes
+ * isn't set, which --resolve-open restriction-encode:must-give and
+ * restriction-encode:reject refuse (incomplete 7). */
+#define XTCE_DYN_ERROR_NOT_GIVEN 59
+
+/* The program set the field of an error check in slot `at`, which
+ * --resolve-open check-encode:reject refuses (undefined 93). */
+#define XTCE_DYN_ERROR_CHECK_GIVEN 60
+
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
 #define XTCE_DYN_RANGE_UNSIGNED_TYPE 0

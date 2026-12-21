@@ -7943,10 +7943,12 @@ impl Enc<'_, '_> {
     ///
     /// The runtime's, if the bits it covers aren't all written.
     fn patch(&mut self, c: &Check, early: bool) -> CodecResult<()> {
-        if c.late.is_some() || c.stop.is_some() != early {
+        let l = c.local.get(self.plan.recs());
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if c.late.is_some() || c.stop.is_some() != early || !l.computed() {
             return Ok(());
         }
-        let l = c.local.get(self.plan.recs());
         let Encoding::Int(e) = &l.vt().enc else {
             unreachable!("an integer")
         };

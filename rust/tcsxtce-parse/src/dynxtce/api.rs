@@ -119,6 +119,23 @@ pub enum RunError {
         /// as [`Mission::field_name`] numbers names.
         criterion: u32,
     },
+    /// The program set the field of an error check, which `--resolve-open
+    /// check-encode:reject` refuses, as XTCE doesn't say who fills it in
+    /// (undefined 93).
+    CheckGiven {
+        /// The field's slot.
+        slot: SlotId,
+    },
+    /// A value a RestrictionCriteria of the node fixes isn't set, which
+    /// `--resolve-open restriction-encode:must-give` and
+    /// `restriction-encode:reject` refuse (incomplete 7).
+    NotGiven {
+        /// The value's slot.
+        slot: SlotId,
+        /// The number of the criterion's name, `container: criterion`,
+        /// as [`Mission::field_name`] numbers names.
+        criterion: u32,
+    },
     /// A custom algorithm's input reads the engineering value of a value
     /// the program set raw, and no engineering value of the value's type
     /// gives that raw value, so the input has none to read.
@@ -331,6 +348,21 @@ impl fmt::Display for RunError {
                      {criterion} of the mission; {NAME})"
                 )
             }
+            RunError::CheckGiven { slot } => write!(
+                f,
+                "the field of an error check is set, which the mission's \
+                 reading of --resolve-open check-encode refuses (slot \
+                 number {} of the mission; {NAME})",
+                slot.index
+            ),
+            RunError::NotGiven { slot, criterion } => write!(
+                f,
+                "a value a criterion of its container fixes isn't set, \
+                 which the mission's reading of --resolve-open \
+                 restriction-encode refuses (slot number {} and criterion \
+                 number {criterion} of the mission; {NAME})",
+                slot.index
+            ),
             RunError::RawInput { place, input, .. } => {
                 let (what, n) = match place {
                     Place::Slot(slot) => ("slot", slot.index as i64),
@@ -600,6 +632,46 @@ impl Mission {
                     // A run-time message names settings in the library's
                     // terms, whichever front end reads it.
                     crate::setting::render(hint, Spelling::Library,)
+                )
+            }
+            RunError::CheckGiven { slot } if slot.mission == self.id => {
+                self.write_place(&Place::Slot(*slot), f)?;
+                let why = "XTCE doesn't say whether encoding computes an \
+                     error check's field or writes the value the program \
+                     gives (undefined 93), and so \x02--resolve-open \
+                     check-encode:reject refuses a value set for it: leave \
+                     it unset to have it computed, or give \x01--resolve-open \
+                     check-encode:compute to have one that agrees taken, or \
+                     \x01check-encode:caller-value to have it written as set";
+                write!(
+                    f,
+                    " is set, but it is an error check's field; {}",
+                    crate::setting::render(why, Spelling::Library)
+                )
+            }
+            RunError::NotGiven { slot, criterion }
+                if slot.mission == self.id =>
+            {
+                self.write_place(&Place::Slot(*slot), f)?;
+                let name = self.plan.name(*criterion);
+                let (n, t) = name.split_once(": ").unwrap_or((name, "?"));
+                let why = if self.resolve.is("restriction-encode", "reject") {
+                    "XTCE doesn't say whether encoding fills in a value a \
+                     RestrictionCriteria fixes or needs it given \
+                     (incomplete 7), which \x02--resolve-open \
+                     restriction-encode:reject refuses: set it, or give \
+                     \x01--resolve-open restriction-encode:fill-missing to \
+                     have it filled in"
+                } else {
+                    "\x02--resolve-open restriction-encode:must-give needs \
+                     each value a RestrictionCriteria fixes given: set it, \
+                     or give \x01--resolve-open \
+                     restriction-encode:fill-missing to have it filled in"
+                };
+                write!(
+                    f,
+                    " isn't set, though {n} requires {t}; {}",
+                    crate::setting::render(why, Spelling::Library)
                 )
             }
             RunError::Copies { fault, slot, other }
@@ -3304,6 +3376,7 @@ impl Mission {
         // to check against one the program sets.
         let mut fixed_checks = Vec::with_capacity(self.nodes.len());
         let mut fixed_by_assignment = Vec::with_capacity(self.nodes.len());
+        let mut fixed_by_restriction = Vec::with_capacity(self.nodes.len());
         for n in &self.nodes {
             let nb = n.node.get(recs);
             // Each fixing criterion, with the container it is of.
@@ -3339,6 +3412,7 @@ impl Mission {
                 .collect();
             let mut checks = Vec::new();
             let mut by_assignment = Vec::new();
+            let mut by_restriction = Vec::new();
             for (l, lit) in &nb.fixed.0 {
                 let Some((slot, 1)) = self.slot_run(l.get(recs)) else {
                     continue;
@@ -3359,12 +3433,16 @@ impl Mission {
                 checks.push((slot, v, id));
                 by_assignment
                     .push(self.assignment_criteria.contains(&cs.index()));
+                by_restriction
+                    .push(!self.all_assignment_criteria.contains(&cs.index()));
             }
             fixed_checks.push(checks);
             fixed_by_assignment.push(by_assignment);
+            fixed_by_restriction.push(by_restriction);
         }
         self.fixed_checks = fixed_checks;
         self.fixed_by_assignment = fixed_by_assignment;
+        self.fixed_by_restriction = fixed_by_restriction;
         // The packet lengths and checksums of each node.
         self.computed_slots = self
             .nodes
@@ -3913,7 +3991,9 @@ impl Mission {
 
     /// Checks, after packing, that each packet length or checksum the
     /// program set for a node agrees with what packing wrote: only when
-    /// it set one, the bytes are decoded again to read them.
+    /// it set one, the bytes are decoded again to read them. Under
+    /// `--resolve-open check-encode:reject` a checksum the program set is
+    /// refused whatever its value (undefined 93).
     ///
     /// # Arguments
     ///
@@ -3925,7 +4005,8 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Computed, naming the slot, for one that doesn't agree.
+    /// Computed, naming the slot, for one that doesn't agree; CheckGiven,
+    /// naming the slot, for a checksum set under `check-encode:reject`.
     fn check_computed(
         &self,
         node: usize,
@@ -3935,8 +4016,18 @@ impl Mission {
         bytes: &[u8],
     ) -> Result<(), RunError> {
         let set = &self.computed_slots[node];
-        if !set.iter().any(|&(slot, _)| store.program_set[slot]) {
+        let Some(&(given, _)) =
+            set.iter().find(|&&(slot, _)| store.program_set[slot])
+        else {
             return Ok(());
+        };
+        if self.resolve.is("check-encode", "reject") {
+            return Err(RunError::CheckGiven {
+                slot: SlotId {
+                    mission: self.id,
+                    index: given,
+                },
+            });
         }
         interp::decode(n, bytes, &self.plan, ws).map_err(RunError::Packet)?;
         for &(slot, id) in set {
@@ -3959,7 +4050,10 @@ impl Mission {
     /// argument assignment's, that the program set, or that still holds
     /// its initialValue, has the value it fixes: one set as an
     /// engineering value is that value, and one set raw is the raw value
-    /// encoding it gives. One unpacking filled is written over.
+    /// encoding it gives. One unpacking filled is written over. One a
+    /// RestrictionCriteria fixes that has no value is filled in under
+    /// `--resolve-open restriction-encode:fill-missing`, and refused under
+    /// its other readings (incomplete 7).
     ///
     /// # Arguments
     ///
@@ -3971,7 +4065,9 @@ impl Mission {
     /// # Errors
     ///
     /// Requires, naming the slot, its value and the criterion, for one
-    /// that doesn't.
+    /// that doesn't; NotGiven, naming the slot and the criterion, for one
+    /// a RestrictionCriteria fixes that is unset, unless
+    /// `restriction-encode:fill-missing`.
     fn check_fixed(
         &self,
         node: usize,
@@ -3983,6 +4079,21 @@ impl Mission {
             // An initialValue the store still holds is checked too,
             // though the program didn't give it.
             if !store.program_set[*slot] && !store.from_initial[*slot] {
+                // One unpacking filled has a value, which is written
+                // over; one with none is filled in only under
+                // fill-missing.
+                if self.fixed_by_restriction[node][k]
+                    && store.values.val(*slot as i64).is_none()
+                    && !self.resolve.is("restriction-encode", "fill-missing")
+                {
+                    return Err(RunError::NotGiven {
+                        slot: SlotId {
+                            mission: self.id,
+                            index: *slot,
+                        },
+                        criterion: *criterion,
+                    });
+                }
                 continue;
             }
             // Under assignment-initial:assignment-wins, an assignment

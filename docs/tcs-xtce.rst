@@ -4171,10 +4171,13 @@ Error detection
    (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
    leaves it out, with a warning. A document converted from XTCE 1.1 or
    1.2, which had no ``parameterRef``, needs one added for the check to be
-   made. The
-   field is not a field of the generated struct: encoding computes it once
-   the packet is written, and decoding computes it and fails with
-   ``BadChecksum`` if the field differs. It must be an uncalibrated
+   made. Decoding computes the check and fails with ``BadChecksum`` if the
+   field differs. Who fills in the field when encoding is as
+   ``--resolve-open check-encode`` says (`reading-undefined-93`_): by
+   default, and under ``check-encode:compute``, the field is not a field
+   of the generated struct, and encoding computes it once the packet is
+   written; under ``check-encode:caller-value`` it is a field like any
+   other, and encoding writes the value the program gives. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, or, with
    ``--resolve-open check-field:raw-bits``, any value on an
    ``IntegerDataEncoding`` most significant bit first, whose raw bits hold
@@ -5904,31 +5907,6 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 High priority
-   * .. _planned-undefined-93:
-
-     ``--resolve-open check-encode``, for `undefined 93`_, who fills in
-     an error check's field when encoding: ``reject`` would refuse to
-     encode a container with an error check that names its field,
-     ``compute`` would compute the check and write it into the field,
-     refusing a value given for it that differs, and ``caller-value``
-     would write the value the program gives. Until then, encoding
-     computes it, as ``compute`` would (see "Error
-     detection" under `Supported XTCE`_): the generated code has no field
-     for it, and the run-time codec refuses a value the program sets that
-     differs from the one it computes. Evidence: none; core; cost: small.
-   * .. _planned-incomplete-7:
-
-     ``--resolve-open restriction-encode``, for `incomplete 7`_,
-     encoding a container whose ``RestrictionCriteria``, its own or a
-     base's, fixes values: ``reject`` would refuse to encode it,
-     ``fill-missing`` would set each fixed value the program doesn't give
-     and refuse one given that differs, and ``must-give`` would need every
-     fixed value given and refuse one that differs. Until then, encoding
-     does as ``fill-missing`` would: the generated code has no field for
-     a value a criterion fixes, and writes it as a constant, and the
-     run-time codec starts each such value at the one fixed and refuses
-     one the program sets that differs. Evidence: none; core; cost:
-     small.
    * .. _planned-undefined-138:
 
      ``--resolve-open rate-in-stream-basis``, for `undefined 138`_, what
@@ -5943,25 +5921,6 @@ High priority
      tcs-xtce doesn't have: until then a rate in stream is read and
      ignored, of either basis. Evidence: none; core; cost: large, as it
      needs the processor.
-   * ``--resolve-open signed-encoding``, for `contradictory 54`_:
-     ``reject`` would refuse an integer type where the readings give it
-     different values: where its ``signed`` disagrees with its raw
-     encoding under the Element Description's rule, such as
-     ``signed="false"`` with ``twosComplement``, and a raw value with its
-     top bit set can occur, as only there do ``keep-raw`` and ``wrap``
-     differ; ``keep-raw`` would take
-     ``signed`` as only a hint and the value as the encoding's, so that an
-     8-bit ``twosComplement`` ``FF`` is -1; and ``wrap`` would let the
-     type's sign govern, reading the raw bits as unsigned for an unsigned
-     type and as two's complement for a signed one, so that ``FF`` is 255
-     for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is -1
-     for ``signed="true"``. Its default would be ``keep-raw``, with
-     ``reject`` and ``wrap`` selectable: an exception, approved by the
-     user, to the rule that the most restrictive reading is the default,
-     as ``keep-raw`` is the schema's reading and what tcs-xtce does now.
-     Until then, an uncalibrated value is the encoding's, as under
-     ``keep-raw``, and ``signed`` gives the range of a calibrated one (see
-     `reading-contradictory-54`_). Evidence: none; core; cost: small.
 
 Medium priority
    * Under ``--resolve-open dynamic-match:first`` and

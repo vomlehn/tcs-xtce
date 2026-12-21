@@ -574,6 +574,13 @@ pub const XTCE_DYN_ERROR_FORMAT: i32 = 57;
 /// step and `member` the value's place among those the step gives, each
 /// from 0, as `xtce_dyn_block_step_argument` numbers them.
 pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 58;
+/// A value in slot `at` that criterion `n` of a RestrictionCriteria fixes
+/// isn't set, which `--resolve-open restriction-encode:must-give` and
+/// `restriction-encode:reject` refuse (incomplete 7).
+pub const XTCE_DYN_ERROR_NOT_GIVEN: i32 = 59;
+/// The program set the field of an error check in slot `at`, which
+/// `--resolve-open check-encode:reject` refuses (undefined 93).
+pub const XTCE_DYN_ERROR_CHECK_GIVEN: i32 = 60;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -1044,6 +1051,17 @@ fn run_error(
             at: Mission::slot_raw(*slot).1,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COMPUTED)
         },
+        RunError::CheckGiven { slot } => xtce_dyn_result {
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_CHECK_GIVEN)
+        },
+        RunError::NotGiven { slot, criterion } => xtce_dyn_result {
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            n: *criterion as usize,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_NOT_GIVEN)
+        },
         RunError::Requires {
             place,
             got,
@@ -1442,6 +1460,36 @@ fn describe(
                     "a value is set, but not to what the packet works out \
                      (slot number {} of the mission; give the mission for \
                      its name)",
+                    r.at
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_CHECK_GIVEN => {
+            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
+                Some((m, slot)) => {
+                    m.write_error(&RunError::CheckGiven { slot }, f)
+                }
+                None => write!(
+                    f,
+                    "the field of an error check is set, which the \
+                     mission's reading of --resolve-open check-encode \
+                     refuses (slot number {} of the mission; give the \
+                     mission for its name)",
+                    r.at
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_NOT_GIVEN => {
+            let criterion = u32::try_from(r.n).unwrap_or(0);
+            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
+                Some((m, slot)) => {
+                    m.write_error(&RunError::NotGiven { slot, criterion }, f)
+                }
+                None => write!(
+                    f,
+                    "a value a criterion of its container fixes isn't set \
+                     (slot number {} and criterion number {criterion} of \
+                     the mission; give the mission for their names)",
                     r.at
                 ),
             }

@@ -3302,6 +3302,13 @@ pub struct Local {
     pub optional: bool,
     /// Whether it holds a checksum.
     pub checksum: bool,
+    /// Whether, though it holds a checksum, encoding writes the value the
+    /// program gives rather than computing it, under `--resolve-open
+    /// check-encode:caller-value` (undefined 93): the generated struct
+    /// then has a field for it. Decoding verifies the checksum either way.
+    /// Not part of the model the parsers compare: `checksum` and the
+    /// readings in force give it.
+    pub caller_value: bool,
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
@@ -5420,14 +5427,15 @@ impl Local {
         self.raw_members.iter().position(|(p, _)| p == path)
     }
 
-    /// Says whether generated code computes the value: it is not a field
-    /// of the generated struct.
+    /// Says whether encoding computes the value: it is not a field of the
+    /// generated struct, and the run-time codec fills it in.
     ///
     /// # Returns
     ///
-    /// True for a checksum field.
+    /// True for a checksum field, unless encoding writes the value the
+    /// program gives (`check-encode:caller-value`).
     pub fn computed(&self) -> bool {
-        self.checksum
+        self.checksum && !self.caller_value
     }
 
     /// Gives the value's type.

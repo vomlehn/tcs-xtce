@@ -4475,10 +4475,13 @@ default, as no XTCE document says which field then holds its value
 (<a class="reference internal" href="#reading-undefined-104">reading-undefined-104</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-location:ignore</span></tt>
 leaves it out, with a warning. A document converted from XTCE 1.1 or
 1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added for the check to be
-made. The
-field is not a field of the generated struct: encoding computes it once
-the packet is written, and decoding computes it and fails with
-<tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
+made. Decoding computes the check and fails with <tt class="docutils literal">BadChecksum</tt> if the
+field differs. Who fills in the field when encoding is as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode</span></tt> says (<a class="reference internal" href="#reading-undefined-93">reading-undefined-93</a>): by
+default, and under <tt class="docutils literal"><span class="pre">check-encode:compute</span></tt>, the field is not a field
+of the generated struct, and encoding computes it once the packet is
+written; under <tt class="docutils literal"><span class="pre">check-encode:caller-value</span></tt> it is a field like any
+other, and encoding writes the value the program gives. It must be an uncalibrated
 unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, any value on an
 <tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
@@ -6166,29 +6169,6 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dl class="docutils">
 <dt>High priority</dt>
 <dd><ul class="first last simple">
-<li><p id="planned-undefined-93"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>, who fills in
-an error check's field when encoding: <tt class="docutils literal">reject</tt> would refuse to
-encode a container with an error check that names its field,
-<tt class="docutils literal">compute</tt> would compute the check and write it into the field,
-refusing a value given for it that differs, and <tt class="docutils literal"><span class="pre">caller-value</span></tt>
-would write the value the program gives. Until then, encoding
-computes it, as <tt class="docutils literal">compute</tt> would (see &quot;Error
-detection&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): the generated code has no field
-for it, and the run-time codec refuses a value the program sets that
-differs from the one it computes. Evidence: none; core; cost: small.</p>
-</li>
-<li><p id="planned-incomplete-7"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode</span></tt>, for <a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>,
-encoding a container whose <tt class="docutils literal">RestrictionCriteria</tt>, its own or a
-base's, fixes values: <tt class="docutils literal">reject</tt> would refuse to encode it,
-<tt class="docutils literal"><span class="pre">fill-missing</span></tt> would set each fixed value the program doesn't give
-and refuse one given that differs, and <tt class="docutils literal"><span class="pre">must-give</span></tt> would need every
-fixed value given and refuse one that differs. Until then, encoding
-does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would: the generated code has no field for
-a value a criterion fixes, and writes it as a constant, and the
-run-time codec starts each such value at the one fixed and refuses
-one the program sets that differs. Evidence: none; core; cost:
-small.</p>
-</li>
 <li><p id="planned-undefined-138"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rate-in-stream-basis</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-138">undefined 138</a>, what
 a <tt class="docutils literal">perContainerUpdate</tt> rate in a container's
 <tt class="docutils literal">DefaultRateInStream</tt> or <tt class="docutils literal">RateInStreamSet</tt> counts the
@@ -6202,25 +6182,6 @@ tcs-xtce doesn't have: until then a rate in stream is read and
 ignored, of either basis. Evidence: none; core; cost: large, as it
 needs the processor.</p>
 </li>
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>, for <a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>:
-<tt class="docutils literal">reject</tt> would refuse an integer type where the readings give it
-different values: where its <tt class="docutils literal">signed</tt> disagrees with its raw
-encoding under the Element Description's rule, such as
-<tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> with <tt class="docutils literal">twosComplement</tt>, and a raw value with its
-top bit set can occur, as only there do <tt class="docutils literal"><span class="pre">keep-raw</span></tt> and <tt class="docutils literal">wrap</tt>
-differ; <tt class="docutils literal"><span class="pre">keep-raw</span></tt> would take
-<tt class="docutils literal">signed</tt> as only a hint and the value as the encoding's, so that an
-8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1; and <tt class="docutils literal">wrap</tt> would let the
-type's sign govern, reading the raw bits as unsigned for an unsigned
-type and as two's complement for a signed one, so that <tt class="docutils literal">FF</tt> is 255
-for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt>, and an <tt class="docutils literal">unsigned</tt> encoding's <tt class="docutils literal">FF</tt> is -1
-for <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>. Its default would be <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, with
-<tt class="docutils literal">reject</tt> and <tt class="docutils literal">wrap</tt> selectable: an exception, approved by the
-user, to the rule that the most restrictive reading is the default,
-as <tt class="docutils literal"><span class="pre">keep-raw</span></tt> is the schema's reading and what tcs-xtce does now.
-Until then, an uncalibrated value is the encoding's, as under
-<tt class="docutils literal"><span class="pre">keep-raw</span></tt>, and <tt class="docutils literal">signed</tt> gives the range of a calibrated one (see
-<a class="reference internal" href="#reading-contradictory-54">reading-contradictory-54</a>). Evidence: none; core; cost: small.</li>
 </ul>
 </dd>
 <dt>Medium priority</dt>
@@ -8169,6 +8130,35 @@ The readings are tcs-xtce's own, applied alike in the generated
 Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic" start="93">
+<li><p id="reading-undefined-93"><strong>Who fills in an error check's field when encoding</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>). Decoding computes the check and refuses a packet
+whose field differs, with <tt class="docutils literal">BadChecksum</tt>, under every reading: the
+point is about encoding only. Refusing a document isn't offered, as
+it would refuse nearly every document with a check, telemetry as well
+as commands, though only encoding relies on the point.</p>
+<p>By default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode:reject</span></tt>) the generated
+code has no field for the check and computes it, as there is nothing
+the program could give; the run-time codec computes it where the
+program leaves the field unset, and refuses to pack where the program
+set it, with <tt class="docutils literal">CheckGiven</tt> (<tt class="docutils literal">XTCE_DYN_ERROR_CHECK_GIVEN</tt> in C),
+whatever the value, as only there do the readings differ.</p>
+<p><tt class="docutils literal"><span class="pre">check-encode:compute</span></tt> computes the check and writes it into the
+field, as the example command of 660.1-G-2 (9.3.2.2, p. 9-6) says of
+its checksum, that the system calculates it and inserts it; the
+run-time codec takes a value the program set that agrees with the one
+computed, and refuses one that differs with <tt class="docutils literal">Computed</tt>. tcs-xtce 0
+did this; <tt class="docutils literal"><span class="pre">check-encode:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it.</p>
+<p><tt class="docutils literal"><span class="pre">check-encode:caller-value</span></tt> writes the value the program gives, as
+for any other field: the generated struct has a field for it, and the
+run-time codec refuses a packet whose field is unset with <tt class="docutils literal">Unset</tt>.
+It is for a program that computes the check itself, or that sends a
+wrong one on purpose, to test a receiver. Source: the XTCE 1.3
+schema's annotation of the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt>,
+<tt class="docutils literal">CRCType</tt>, <tt class="docutils literal">ParityType</tt> and <tt class="docutils literal">XORType</tt>, which says that not
+every implementation creates the field from the definition.</p>
+</li>
+</ol>
 <ol class="arabic" start="92">
 <li><p id="reading-undefined-92"><strong>A packet longer than its container</strong> (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trailing-data:runtime-error</span></tt>, the default, decoding
@@ -9478,6 +9468,35 @@ both readings agree. The readings are tcs-xtce's own, applied alike
 in the generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic" start="7">
+<li><p id="reading-incomplete-7"><strong>Encoding a container whose</strong> <tt class="docutils literal">RestrictionCriteria</tt> <strong>fixes
+values</strong> (<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Only the run-time codec meets the point.
+The generated code has no field for a value a <tt class="docutils literal">RestrictionCriteria</tt>
+fixes and writes it as a constant, so no such value is ever left
+unset there, and the code is the same under every reading. The
+run-time codec holds such a value in a slot the program may set or
+leave unset. A value set to the one fixed is packed, and one set to
+another is refused with <tt class="docutils literal">Requires</tt>, under every reading, as no
+source says a value given is replaced.</p>
+<p>Where the program leaves such a value unset, tcs-xtce refuses to pack
+it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode:reject</span></tt>), as the
+readings differ only there; the error, <tt class="docutils literal">NotGiven</tt>
+(<tt class="docutils literal">XTCE_DYN_ERROR_NOT_GIVEN</tt> in C), names the value, the criterion
+and the issue. <tt class="docutils literal"><span class="pre">restriction-encode:fill-missing</span></tt> packs the value
+fixed, as the Element Description says of a command's criteria, that
+the system finds the values that make them true (660.1-G-2, 4.4.5.2.4.8,
+p. 4-168), and as tcs-xtce 0 did; <tt class="docutils literal"><span class="pre">restriction-encode:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">restriction-encode:must-give</span></tt>
+refuses it with <tt class="docutils literal">NotGiven</tt>, as for any other value the program
+leaves unset. A value unpacking left in the store counts as given,
+and is written over with the one fixed, as under every reading. A
+value an <tt class="docutils literal">ArgumentAssignment</tt> fixes isn't a
+<tt class="docutils literal">RestrictionCriteria</tt>'s, and is filled in under every reading.
+Refusing the document isn't offered: every derived container has such
+a value, so only an encoding that leaves one unset relies on the
+point, which <tt class="docutils literal">reject</tt> refuses when it comes.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="documents">
 <h3>Documents</h3>
@@ -10608,13 +10627,42 @@ of its output depends on the reading; the schema's types (XTCE 1.3 schema,
 lines 4075 and 4167) decide only what a document may hold.</p>
 </li>
 <li><p id="reading-contradictory-54"><strong>What</strong> <tt class="docutils literal">signed</tt> <strong>means, and its values</strong> (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>).
-tcs-xtce follows the schema: <tt class="docutils literal">signed</tt> is a boolean that says whether a
-calibrated integer's value is signed, and the encoding alone says how the
-raw value is held. This covers <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> too: a signed
-type may have a BCD encoding, whose raw digits are unsigned, and a
-calibrator may give it negative values.</p>
-<p>A choice of readings, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>, is planned
-though not yet implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+The XML form is not in doubt: tcs-xtce reads <tt class="docutils literal">signed</tt> as the
+schema's <tt class="docutils literal">xs:boolean</tt>, <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. What it means is
+chosen by <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>, and only for an
+uncalibrated integer type, argument and parameter types alike. A
+calibrated type's <tt class="docutils literal">signed</tt> is the sign of the value its calibrator
+gives, which both sources allow, and its raw value is the encoding's
+under every reading; that covers <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> too, whose
+raw digits are unsigned while a calibrator may give negative values.</p>
+<p>The readings differ only for an uncalibrated type whose <tt class="docutils literal">signed</tt>
+disagrees with its encoding: <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> on a
+<tt class="docutils literal">twosComplement</tt>, <tt class="docutils literal">signMagnitude</tt> or <tt class="docutils literal">onesComplement</tt> encoding,
+or <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>, which is the schema's default, on an
+<tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> one.</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">signed-encoding:keep-raw</span></tt>, the default, follows the schema:
+<tt class="docutils literal">signed</tt> says nothing of the raw value, and the value is the
+encoding's, so that an 8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1
+whatever <tt class="docutils literal">signed</tt> says. tcs-xtce 0 read it so, and
+<tt class="docutils literal"><span class="pre">signed-encoding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it. It is
+the default though <tt class="docutils literal">reject</tt> is offered, an exception the user
+approved to the rule that the most restrictive reading is the
+default: <tt class="docutils literal">reject</tt> would refuse every uncalibrated type on an
+<tt class="docutils literal">unsigned</tt> encoding that leaves <tt class="docutils literal">signed</tt> at its default, which
+is most of them.</li>
+<li><tt class="docutils literal"><span class="pre">signed-encoding:reject</span></tt> refuses such a type, naming the issue.</li>
+<li><tt class="docutils literal"><span class="pre">signed-encoding:wrap</span></tt> lets the type's <tt class="docutils literal">signed</tt> govern, as the
+Element Description ties it to the encoding: the encoding's bits
+are read as unsigned for an unsigned type and as two's complement
+for a signed one, and written the same way, so that <tt class="docutils literal">FF</tt> is 255
+for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> on a <tt class="docutils literal">twosComplement</tt> encoding, and -1 for
+<tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt> on an <tt class="docutils literal">unsigned</tt> one. A signed type on a
+<tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> encoding is refused, as decimal digits have
+no two's complement form; so is a signed type on a 1-bit encoding
+while <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:reject</span></tt> refuses a 1-bit two's
+complement value (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>).</li>
+</ul>
 </li>
 <li><p id="reading-contradictory-55"><strong>A</strong> <tt class="docutils literal"><span class="pre">UTF-16</span></tt> <strong>example without room for its mark</strong> (<a class="reference external" href="xtce-issues.html#contradictory-55">contradictory
 55</a>). tcs-xtce follows the schema: the mark is inside the size, so the
@@ -12679,6 +12727,28 @@ computes (<a class="reference external" href="xtce-issues.html#undefined-31">und
 <td>It reads the value the check computes, once the check is verified on
 decoding and written on encoding.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-encode</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>The run-time codec refuses to pack a packet whose error check field
+the program set, with <tt class="docutils literal">CheckGiven</tt>, as XTCE doesn't say whether
+the encoder computes the field or writes the value given
+(<a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>); one left unset is computed, and generated code
+computes it. Decoding verifies the check.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">compute</tt></td>
+<td>Encoding computes the check and writes it into the field; the
+run-time codec refuses a value set for it that differs. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the example
+command of 660.1-G-2, 9.3.2.2, p. 9-6, whose checksum &quot;is calculated
+by the system&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">caller-value</span></tt></td>
+<td>Encoding writes the value the program gives, and the generated
+struct has a field for it. Source: the schema's annotation of an
+error check's <tt class="docutils literal">parameterRef</tt> (XTCE 1.3 schema, line 2543).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-field</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A checksum field that isn't an uncalibrated unsigned binary integer,
@@ -14425,6 +14495,25 @@ checks cover the copy, an included container's that container.</td>
 (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). It is the only resolution, as no reasonable
 reading exists (see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">restriction-encode</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Packing with the run-time codec is refused where a value a
+<tt class="docutils literal">RestrictionCriteria</tt> fixes is left unset, with <tt class="docutils literal">NotGiven</tt>, as
+XTCE doesn't say whether it is filled in or must be given
+(<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Reading the document isn't refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">fill-missing</span></tt></td>
+<td>Such a value is packed as the one fixed. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element Description's
+reading of a command's criteria, as assertions the system makes true
+(4.4.5.2.4.8, p. 4-168).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">must-give</span></tt></td>
+<td>Such a value must be given, as any other value must, and is refused
+with <tt class="docutils literal">NotGiven</tt> where it isn't. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">restriction-pattern</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string type's <tt class="docutils literal">restrictionPattern</tt> is refused as unsupported,
@@ -14533,6 +14622,26 @@ schema's <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 
 <td>A <tt class="docutils literal">VariableFrameStream</tt>'s flag of fewer than 2 bits is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). It is the only resolution, as no
 reasonable reading exists (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">signed-encoding</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">keep-raw</span></tt></td>
+<td>An uncalibrated integer type's value is its encoding's, whatever its
+<tt class="docutils literal">signed</tt> says (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>). The default, though <tt class="docutils literal">reject</tt>
+is offered, as the user approved; it was the default before 1.0, and
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the XTCE 1.3 schema's annotation of
+<tt class="docutils literal">signed</tt> (line 3664).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An uncalibrated integer type whose <tt class="docutils literal">signed</tt> disagrees with its
+encoding is refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">wrap</tt></td>
+<td>The encoding's bits are read and written as the type's <tt class="docutils literal">signed</tt>
+says: unsigned for an unsigned type, two's complement for a signed
+one; a signed type on a BCD encoding is refused. Source: the Element
+Description's <tt class="docutils literal">signed</tt> (660.1-G-2, 4.3.2.4.4.4, p. 4-86).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">signed-one-bit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

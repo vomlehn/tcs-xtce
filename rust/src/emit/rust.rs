@@ -4832,10 +4832,12 @@ impl<'m> RustEmitter<'m> {
         early: bool,
         place: Place<'_>,
     ) {
-        if !patched_at(c, early) {
+        let lc = self.cx.local(&c.local);
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if !patched_at(c, early) || !lc.computed() {
             return;
         }
-        let lc = self.cx.local(&c.local);
         let e = lc.vt().enc.bits();
         let (start, end) = self.region(c, "w");
         // A field split into segments: each gets its bits of the value.
@@ -4906,6 +4908,10 @@ impl<'m> RustEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let recs = self.cx.recs;
         let lc = self.cx.local(&c.local);
+        if !lc.computed() {
+            // check-encode:caller-value: the program gives it.
+            return;
+        }
         let (start, end) = self.region(c, "w");
         let late = c.late.expect("a late check").get(recs);
         let t = late.start;

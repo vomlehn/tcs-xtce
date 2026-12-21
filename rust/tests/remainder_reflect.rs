@@ -189,8 +189,7 @@ fn a_1_bit_crc_is_read_under_every_reading() {
 ///
 /// The mission.
 fn runtime(flags: &str) -> dynxtce::Mission {
-    let r =
-        Resolutions::parse(flags.split(',').chain([CRC_INIT])).unwrap();
+    let r = Resolutions::parse(flags.split(',').chain([CRC_INIT])).unwrap();
     dynxtce::Mission::read_from_with(
         [("remainder-reflect.xtce", doc().as_bytes())],
         &r,

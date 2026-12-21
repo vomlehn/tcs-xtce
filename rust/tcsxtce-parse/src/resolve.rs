@@ -4,8 +4,9 @@
 //! ambiguous or contradictory" in docs/tcs-xtce.rst.
 //!
 //! Every issue but those in [`NO_REJECT`] has the resolution `reject`,
-//! its default, which rejects a document only where the issue's readings
-//! would give it different results, as unsupported rather than invalid.
+//! its default but for those in [`REJECT_NOT_DEFAULT`], which rejects a
+//! document only where the issue's readings would give it different
+//! results, as unsupported rather than invalid.
 //! An issue may be pinned to the resolution a tcs-xtce major version took
 //! by default with `tcsxtce-<major>`, or every issue at once with
 //! `all:tcsxtce-<major>`.
@@ -40,6 +41,13 @@ pub const NO_REJECT: [&str; 5] = [
     "trailing-data",
     "undefined-arithmetic",
 ];
+
+/// The issues that have the resolution `reject` but whose default is
+/// another, as the user approved for each (2026-12-20): `signed-encoding`
+/// (contradictory 54) keeps the schema's reading, which tcs-xtce has
+/// always taken, as its refusal would refuse every integer type whose
+/// encoding is unsigned and whose `signed` is left at its default.
+pub const REJECT_NOT_DEFAULT: [&str; 1] = ["signed-encoding"];
 
 /// The resolutions the user chose for an issue that tcs-xtce lists but
 /// doesn't implement yet, each with the tag, the resolution and why:
@@ -606,6 +614,15 @@ pub const ISSUES: &[Issue] = &[
     // the value the check computes, once the checks are verified or
     // written.
     issue("check-criteria", &["reject", "computed"]),
+    // Who fills in an error check's field when a packet is encoded
+    // (undefined 93): refused where the program gives it, in the run-time
+    // codec, computed, as tcs-xtce 0 did, or written as the program gives
+    // it. Decoding verifies the check under every reading.
+    was(
+        "check-encode",
+        &["reject", "compute", "caller-value"],
+        &["compute"],
+    ),
     // A checksum field that isn't an uncalibrated unsigned binary integer
     // in whole bytes, most significant bit first (undefined 75): refused,
     // or the check held in the field's raw bits.
@@ -1272,6 +1289,16 @@ pub const ISSUES: &[Issue] = &[
     // A RepeatEntry on a checksum field (undefined 31): refused, the only
     // reading so far.
     issue("repeated-check-field", &["reject"]),
+    // Encoding a container whose RestrictionCriteria, its own or a base's
+    // or an included container's, fix a value the program leaves unset
+    // (incomplete 7): refused, the value filled in, as tcs-xtce 0 did, or
+    // refused as not given. Only the run-time codec meets it: generated
+    // code writes each such value as a constant, under every reading.
+    was(
+        "restriction-encode",
+        &["reject", "fill-missing", "must-give"],
+        &["fill-missing"],
+    ),
     // A string type's restrictionPattern (undefined 18): refused, or the
     // string alarms' pattern syntax matching the whole string or a part.
     issue("restriction-pattern", &["reject", "whole", "search"]),
@@ -1313,6 +1340,15 @@ pub const ISSUES: &[Issue] = &[
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"]),
+    // What an uncalibrated integer type's signed does where it disagrees
+    // with its encoding (contradictory 54): nothing, the value being the
+    // encoding's, as the schema says and tcs-xtce 0 did; refused; or the
+    // bits read as the type's sign says. One of REJECT_NOT_DEFAULT.
+    was(
+        "signed-encoding",
+        &["keep-raw", "reject", "wrap"],
+        &["keep-raw"],
+    ),
     // A 1-bit signed integer (undefined 21): refused, a two's complement
     // one as 0 or -1, or each encoding's own arithmetic.
     issue("signed-one-bit", &["reject", "twos", "arithmetic"]),
@@ -2649,7 +2685,12 @@ mod tests {
                 continue;
             }
             assert!(is.resolutions.contains(&"reject"), "{}", is.tag);
-            assert_eq!(is.resolutions[0], "reject", "{}", is.tag);
+            let first = if REJECT_NOT_DEFAULT.contains(&is.tag) {
+                is.versions[0]
+            } else {
+                "reject"
+            };
+            assert_eq!(is.resolutions[0], first, "{}", is.tag);
             assert!(!is.versions.is_empty(), "{}", is.tag);
             assert!(is.since <= running_major());
             for v in is.versions {
@@ -2923,6 +2964,7 @@ mod tests {
         ("change-sign", "signed"),
         ("change-too-few", "normal"),
         ("charset-byte-order", "charset-wins"),
+        ("check-encode", "compute"),
         ("check-location", "ignore"),
         ("check-order", "field-order"),
         ("check-size", "low-bits"),
@@ -2973,9 +3015,11 @@ mod tests {
         ("remainder-reflect", "bit-reflect"),
         ("repeat-count", "count-all"),
         ("repeat-encode", "each-copy"),
+        ("restriction-encode", "fill-missing"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
+        ("signed-encoding", "keep-raw"),
         ("significance-inheritance", "override"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),

@@ -6790,11 +6790,13 @@ impl<'m> CEmitter<'m> {
         early: bool,
         place: Place<'_>,
     ) {
-        if !patched_at(c, early) {
-            return;
-        }
         let cx = self.cx;
         let lc = cx.local(&c.local);
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if !patched_at(c, early) || !lc.computed() {
+            return;
+        }
         let e = lc.vt().enc.bits();
         // Only if the field is there, when it may be absent: `l<id>` is
         // then SIZE_MAX until it is written.
@@ -6876,6 +6878,10 @@ impl<'m> CEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let cx = self.cx;
         let lc = cx.local(&c.local);
+        if !lc.computed() {
+            // check-encode:caller-value: the program gives it.
+            return;
+        }
         let late = c.late.expect("a late check").get(cx.recs);
         let t = late.start;
         // Only if the field is there, when it may be absent: `l<id>` is

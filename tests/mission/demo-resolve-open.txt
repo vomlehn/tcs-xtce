@@ -29,6 +29,7 @@ change-sample-span:total
 change-sign:signed
 change-too-few:normal
 charset-byte-order:charset-wins
+check-encode:compute
 check-size:low-bits
 check-span:to-field
 crc-init:direct-register
@@ -49,6 +50,7 @@ overlap:overwrite
 range-form:outside
 repeat-count:count-all
 repeat-encode:each-copy
+restriction-encode:fill-missing
 calibrated-rounding:half-up
 segment-order:msb-first
 size-tag-unit:bytes

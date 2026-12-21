@@ -334,6 +334,90 @@ class DynamicTest(unittest.TestCase):
             with self.assertRaisesRegex(SetError, "more than its encoding"):
                 store.set_raw(x, 256)
 
+
+    def test_check_encode_readings(self):
+        """Packs P, whose XOR's field is K, under each reading of
+        --resolve-open check-encode (undefined 93), with K unset and set
+        to the XOR: reject, the default, computes K unset and refuses K
+        set; compute takes both; caller-value refuses K unset and writes
+        K set."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="A" parameterTypeRef="U8"/>'
+               b'<Parameter name="K" parameterTypeRef="U8"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><BinaryEncoding>'
+               b'<ErrorDetectCorrect><XOR parameterRef="K"/>'
+               b"</ErrorDetectCorrect></BinaryEncoding><EntryList>"
+               b'<ParameterRefEntry parameterRef="A"/>'
+               b'<ParameterRefEntry parameterRef="K"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        both = bytes([0x5a, 0x5a])
+        for readings, unset, given in (
+                ([], both, None), (["check-encode:reject"], both, None),
+                (["check-encode:compute"], both, both),
+                (["check-encode:caller-value"], None, both)):
+            with self.subTest(readings=readings):
+                m = Mission([doc], resolve_open=readings)
+                p = m.container(m.top, "/Sat/P")
+                store = m.store()
+                store.set(m.parameter(m.top, "/Sat/A"), 0x5a)
+                if unset is None:
+                    with self.assertRaises(PacketError):
+                        m.pack(p, store)
+                else:
+                    self.assertEqual(m.pack(p, store), unset)
+                store.set(m.parameter(m.top, "/Sat/K"), 0x5a)
+                if given is None:
+                    with self.assertRaisesRegex(PacketError,
+                                                "^/Sat/K is set.*undefined 93"):
+                        m.pack(p, store)
+                else:
+                    self.assertEqual(m.pack(p, store), given)
+
+    def test_restriction_encode_readings(self):
+        """Packs Hk, whose base's RestrictionCriteria fixes Apid at 5,
+        with Apid unset under each reading of --resolve-open
+        restriction-encode (incomplete 7): fill-missing packs 5, and
+        reject, the default, and must-give refuse it; Apid set to 5 packs
+        under every reading."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="Apid" parameterTypeRef="U8"/>'
+               b'<Parameter name="V" parameterTypeRef="U8"/></ParameterSet>'
+               b"<ContainerSet>"
+               b'<SequenceContainer name="Header" abstract="true">'
+               b'<EntryList><ParameterRefEntry parameterRef="Apid"/>'
+               b"</EntryList></SequenceContainer>"
+               b'<SequenceContainer name="Hk"><EntryList>'
+               b'<ParameterRefEntry parameterRef="V"/></EntryList>'
+               b'<BaseContainer containerRef="Header"><RestrictionCriteria>'
+               b'<Comparison parameterRef="Apid" value="5"/>'
+               b"</RestrictionCriteria></BaseContainer></SequenceContainer>"
+               b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        for readings, fills in (([], False),
+                                (["restriction-encode:fill-missing"], True),
+                                (["restriction-encode:must-give"], False),
+                                (["restriction-encode:reject"], False)):
+            with self.subTest(readings=readings):
+                m = Mission([doc], resolve_open=readings)
+                hk = m.container(m.top, "/Sat/Hk")
+                store = m.store()
+                store.set(m.parameter(m.top, "/Sat/V"), 9)
+                if fills:
+                    self.assertEqual(m.pack(hk, store), bytes([5, 9]))
+                else:
+                    with self.assertRaisesRegex(PacketError,
+                                                "^/Sat/Apid isn't set"):
+                        m.pack(hk, store)
+                store.set(m.parameter(m.top, "/Sat/Apid"), 5)
+                self.assertEqual(m.pack(hk, store), bytes([5, 9]))
     def test_a_value_outside_its_type_is_refused_when_set(self):
         # X is unsigned, calibrated through y = x - 10: -1 would be raw 9,
         # which decodes to another value. Y is an uncalibrated 8-bit one.
