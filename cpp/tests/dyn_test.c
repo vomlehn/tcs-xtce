@@ -1014,18 +1014,23 @@ typedef struct batch2_case {
  * @param dir  The directory of the missions' files. */
 static void run_readings_batch2(const char *dir)
 {
+	/* The crc-init reading the check-order missions are read with, as
+	 * their CRCs start from FFFF (ambiguous 21). */
+#define CRC_INIT "crc-init:direct-register"
 	static const batch2_case cases[] = {
-		{"check-order.xtce", "check-span:to-field",
+		{"check-order.xtce", "check-span:to-field," CRC_INIT,
 		 "undefined 140"},
-		{"check-order.xtce", "check-span:to-field,"
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
 		 "check-order:document-order", "check-order:document-order"},
-		{"check-order.xtce", "check-span:to-field,"
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
 		 "check-order:field-order", NULL},
-		{"check-order.xtce", "check-span:to-field,"
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
 		 "check-order:as-received", NULL},
-		{"check-order-tail.xtce", "check-span:exclude-field,"
+		{"check-order-tail.xtce",
+		 "check-span:exclude-field," CRC_INIT ","
 		 "check-order:document-order", NULL},
-		{"check-order-tail.xtce", "check-span:exclude-field,"
+		{"check-order-tail.xtce",
+		 "check-span:exclude-field," CRC_INIT ","
 		 "check-order:field-order", "check-span:exclude-field"},
 		{"auto-invert.xtce", "sync-check:consecutive,"
 		 "auto-invert-lock-loss:keep", "ambiguous 114"},
@@ -1045,6 +1050,7 @@ static void run_readings_batch2(const char *dir)
 		{"message-match-layout.xtce", "message-container:with-base,"
 		 "message-match-layout:each-candidate", NULL},
 	};
+#undef CRC_INIT
 	static const uint8_t ox[2] = {1, 7}, sb[2] = {2, 9};
 	size_t i;
 
@@ -1143,9 +1149,12 @@ static void run_non_abstract_base(void)
 	xtce_dyn_node header, body, got, also;
 
 	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, sizeof doc - 1);
+	/* The byte after Header's is Body's x, which unpacking as Header
+	 * leaves (undefined 92). */
 	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-					       "non-abstract-base:both", &m,
-					       NULL),
+					       "non-abstract-base:both,"
+					       "trailing-data:ignore-trailing",
+					       &m, NULL),
 		NULL, "a base that isn't abstract, read as both"))
 		return;
 	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
@@ -3684,7 +3693,7 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(xtce_dyn_constraint_count(m, cmd) == 2, "two constraints");
 	check(ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own constraint")
 	      && c.conditions == 3 && c.arguments == 1 && c.has_time_out
-	      && c.suspendable
+	      && c.suspendable && c.send_when_true
 	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_BY,
 		      "/Sat/Sub/Cmd")
 	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_TIME_OUT,
@@ -3712,7 +3721,7 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      == XTCE_DYN_ERROR_NO_RESTRICTION, "past the last restriction");
 	check(ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
 	      && c.conditions == 1 && c.arguments == 0 && !c.has_time_out
-	      && !c.suspendable
+	      && !c.suspendable && c.send_when_true
 	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_BY, "/Sat/Base")
 	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_TIME_OUT, ""),
 	      "the base's constraint");
@@ -3721,6 +3730,46 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(xtce_dyn_constraint_text(m, cmd, 0, XTCE_DYN_TEXT_SCOPE, NULL, 0,
 				       NULL).error
 	      == XTCE_DYN_ERROR_NO_TEXT, "an Interlock's text of a constraint");
+}
+
+/** Checks the readings of --resolve-open constraint-sense (contradictory
+ * 64) on commanding.xtce, read with its readings but that one: reject
+ * refuses its constraints, and block-when-true gives each constraint as
+ * holding the command while its condition is true. send-when-true, which
+ * its readings give, is checked by check_constraints.
+ *
+ * @param docs      The document.
+ * @param readings  Its readings, a --resolve-open value. */
+static void check_constraint_sense(xtce_dyn_document *docs,
+				   const char *readings)
+{
+	char resolve[2048];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_constraint_info c;
+	xtce_dyn_result r;
+
+	snprintf(resolve, sizeof resolve, "%s,constraint-sense:reject",
+		 readings);
+	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "constraint-sense:reject refuses a TransmissionConstraint");
+	xtce_dyn_read_error_free(err);
+	snprintf(resolve, sizeof resolve,
+		 "%s,constraint-sense:block-when-true", readings);
+	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL);
+	if (!ok(r, NULL, "read with constraint-sense:block-when-true"))
+		return;
+	check(ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
+				       &cmd, NULL, 0, NULL),
+		 m, "the meta-command")
+	      && ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own")
+	      && !c.send_when_true
+	      && ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
+	      && !c.send_when_true,
+	      "constraint-sense:block-when-true: held while true");
+	xtce_dyn_mission_free(m);
 }
 
 /** Checks a meta-command's Interlock, as commanding.xtce gives it.
@@ -4069,6 +4118,7 @@ static void run_commanding(const char *dir)
 		free(doc);
 		return;
 	}
+	check_constraint_sense(docs, readings);
 	free(readings);
 	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd", &cmd,
 				     NULL, 0, NULL),

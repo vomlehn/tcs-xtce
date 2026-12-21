@@ -495,6 +495,10 @@ pub struct xtce_dyn_constraint_info {
     pub has_time_out: bool,
     /// Whether it may be suspended.
     pub suspendable: bool,
+    /// Whether the command is held until the condition is true
+    /// (`--resolve-open constraint-sense:send-when-true`), rather than
+    /// while it is true (`constraint-sense:block-when-true`).
+    pub send_when_true: bool,
 }
 
 /// A meta-command's Interlock: its numbers. Its texts are written by
@@ -2388,6 +2392,7 @@ pub fn xtce_dyn_constraint(
                 arguments: c.arguments.len(),
                 has_time_out: c.time_out.is_some(),
                 suspendable: c.suspendable,
+                send_when_true: c.send_when_true,
             },
         )
     }))

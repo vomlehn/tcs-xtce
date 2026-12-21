@@ -4660,7 +4660,8 @@ pub struct Significance {
 }
 
 /// One of a meta-command's transmission constraints, as data: a
-/// condition that must hold before the command may be sent.
+/// condition that holds the command back, either while it is true or
+/// until it is, as [`Constraint::send_when_true`] says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Constraint {
     /// The qualified name of the meta-command that gives it.
@@ -4674,6 +4675,12 @@ pub struct Constraint {
     pub time_out: Option<Duration>,
     /// Whether it may be suspended.
     pub suspendable: bool,
+    /// Whether the command is held until the condition is true, under
+    /// `--resolve-open constraint-sense:send-when-true`, rather than while
+    /// it is true, under `constraint-sense:block-when-true`
+    /// (contradictory 64): which an application that sends commands is
+    /// to apply.
+    pub send_when_true: bool,
 }
 
 /// A meta-command's Interlock, as data: it holds back the next command

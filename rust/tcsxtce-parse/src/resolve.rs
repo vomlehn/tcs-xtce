@@ -699,6 +699,19 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // Which way a meta-command's TransmissionConstraint works
+    // (contradictory 64): refused; the command held while its condition is
+    // true, as the specification and the schema say; or held until it is
+    // true, as the Element Description says and Yamcs does. tcs-xtce gives
+    // the constraint to the application as data either way, with the
+    // reading; tcs-xtce 0 gave it without one, and its model called the
+    // condition one "that must hold before the command may be sent", which
+    // the pin reads as send-when-true.
+    was(
+        "constraint-sense",
+        &["reject", "block-when-true", "send-when-true"],
+        &["send-when-true"],
+    ),
     // Which bits of a container its ContainerSegmentRefEntry segments
     // hold when they add up to more than the container (ambiguous 20):
     // refused, or laid from the container's start, the last segment short,
@@ -2918,6 +2931,7 @@ mod tests {
         ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
+        ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
         ("crc-direction", "cancel"),

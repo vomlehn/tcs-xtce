@@ -14869,6 +14869,10 @@ typedef struct xtce_dyn_constraint_info {
 	bool has_time_out;
 	/* Whether it may be suspended. */
 	bool suspendable;
+	/* Whether the command is held until the condition is true
+	 * (--resolve-open constraint-sense:send-when-true), rather than
+	 * while it is true (constraint-sense:block-when-true). */
+	bool send_when_true;
 } xtce_dyn_constraint_info;
 
 /* A meta-command's Interlock: its numbers.  Its texts are written by
@@ -18030,6 +18034,10 @@ public:
 		bool suspendable;
 		/* Its timeOut, read into its parts, if given. */
 		std::optional<xtce_dyn_duration> time_out_duration;
+		/* Whether the command is held until the condition is true
+		 * (--resolve-open constraint-sense:send-when-true), rather
+		 * than while it is true (constraint-sense:block-when-true). */
+		bool send_when_true;
 	};
 
 	/* A meta-command's Interlock, as data: it holds back the next
@@ -19017,7 +19025,8 @@ private:
 			});
 		if (!a) return std::unexpected(a.error());
 		Constraint out{std::move(by), std::move(*c), std::move(*a),
-			       std::nullopt, v.suspendable, std::nullopt};
+			       std::nullopt, v.suspendable, std::nullopt,
+			       v.send_when_true};
 		if (v.has_time_out) {
 			out.time_out = std::move(time_out);
 			xtce_dyn_duration d{};

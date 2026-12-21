@@ -34,6 +34,9 @@ def readings(name: str) -> list[str]:
 DEMO_READINGS = readings("demo-resolve-open.txt")
 # The readings commanding.xtce is read with.
 COMMANDING_READINGS = readings("commanding-resolve-open.txt")
+# The crc-init reading check-order.xtce and check-order-tail.xtce are read
+# with, as their CRCs start from FFFF (ambiguous 21).
+CRC_INIT = "crc-init:direct-register"
 
 
 def ms(s: float):
@@ -513,7 +516,11 @@ class DynamicTest(unittest.TestCase):
                b'<Comparison parameterRef="kind" value="1"/>'
                b"</RestrictionCriteria></BaseContainer></SequenceContainer>"
                b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
-        m = Mission([doc], resolve_open=["non-abstract-base:both"])
+        # The byte after Header's is Body's x, which unpacking as Header
+        # leaves (undefined 92).
+        m = Mission([doc],
+                    resolve_open=["non-abstract-base:both",
+                                  "trailing-data:ignore-trailing"])
         header = m.container(m.top, "/Sat/Header")
         body = m.container(m.top, "/Sat/Body")
         scratch = m.scratch()
@@ -528,18 +535,20 @@ class DynamicTest(unittest.TestCase):
     # message-match-layout (incomplete 21), the readings it is read with,
     # and None where it is read, or text its refusal holds.
     BATCH2 = [
-        ("check-order.xtce", ["check-span:to-field"], "undefined 140"),
+        ("check-order.xtce", ["check-span:to-field", CRC_INIT],
+         "undefined 140"),
         ("check-order.xtce",
-         ["check-span:to-field", "check-order:document-order"],
+         ["check-span:to-field", CRC_INIT, "check-order:document-order"],
          "check-order:document-order"),
-        ("check-order.xtce", ["check-span:to-field", "check-order:field-order"],
-         None),
-        ("check-order.xtce", ["check-span:to-field", "check-order:as-received"],
+        ("check-order.xtce",
+         ["check-span:to-field", CRC_INIT, "check-order:field-order"], None),
+        ("check-order.xtce",
+         ["check-span:to-field", CRC_INIT, "check-order:as-received"], None),
+        ("check-order-tail.xtce",
+         ["check-span:exclude-field", CRC_INIT, "check-order:document-order"],
          None),
         ("check-order-tail.xtce",
-         ["check-span:exclude-field", "check-order:document-order"], None),
-        ("check-order-tail.xtce",
-         ["check-span:exclude-field", "check-order:field-order"],
+         ["check-span:exclude-field", CRC_INIT, "check-order:field-order"],
          "check-span:exclude-field"),
         ("auto-invert.xtce",
          ["sync-check:consecutive", "auto-invert-lock-loss:keep"],
@@ -1696,11 +1705,29 @@ class CommandingTest(unittest.TestCase):
                   "conditions": [compare(param("Mode"), "==", value("On")),
                                  compare(param("T"), "<", value("2"))]},
               "arguments": [("Op", "7")], "time_out": "PT3S",
-              "suspendable": True, "time_out_duration": seconds(3)},
+              "suspendable": True, "time_out_duration": seconds(3),
+              "send_when_true": True},
              {"by": "/Sat/Base",
               "condition": compare(param("On"), "==", value("true")),
               "arguments": [], "time_out": None, "suspendable": False,
-              "time_out_duration": None}])
+              "time_out_duration": None, "send_when_true": True}])
+
+    def test_constraint_sense_readings(self):
+        """--resolve-open constraint-sense (contradictory 64): reject
+        refuses a TransmissionConstraint, and block-when-true gives each
+        constraint as holding the command while its condition is true;
+        send-when-true, the readings', is checked above."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "constraint-sense:reject"])
+        self.assertIn("constraint-sense:reject", str(e.exception))
+        m = Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "constraint-sense:block-when-true"])
+        c = m.constraints(m.meta_command(m.top, "/Sat/Sub/Cmd"))
+        self.assertEqual([x["send_when_true"] for x in c], [False, False])
 
     def test_the_interlock(self):
         self.assertEqual(self.m.interlock(self.cmd),
