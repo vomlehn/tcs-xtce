@@ -2315,7 +2315,10 @@ impl<'a> Compiler<'a> {
     /// from both when the context's criteria hold and it raises nothing.
     /// Two contexts can't both hold where each compares the same value
     /// with a constant by `==`, the constants differing, or one by `==`
-    /// and the other by `!=` with the same constant; any others may.
+    /// and the other by `!=` with the same constant; any others may. A
+    /// disabled context whose criteria hold ends the search with no alarm
+    /// under every reading, so it differs neither from a DefaultAlarm
+    /// nor from a context after it.
     ///
     /// # Arguments
     ///
@@ -2332,14 +2335,14 @@ impl<'a> Compiler<'a> {
         has_default: bool,
         where_: &str,
     ) -> Result<()> {
-        let terms: Vec<&[Term]> = contexts
+        let terms: Vec<(&[Term], bool)> = contexts
             .iter()
-            .filter_map(|(c, _)| match c {
-                AlarmContext::Bound(t) => Some(t.as_slice()),
+            .filter_map(|(c, d)| match c {
+                AlarmContext::Bound(t) => Some((t.as_slice(), d.disabled)),
                 AlarmContext::Unbound(_) => None,
             })
             .collect();
-        if !terms.is_empty() && has_default {
+        if terms.iter().any(|(_, off)| !off) && has_default {
             return crate::resolve::rejected(
                 "context-alarms",
                 where_,
@@ -2349,9 +2352,9 @@ impl<'a> Compiler<'a> {
                  on to the default (contradictory 82)",
             );
         }
-        for (i, a) in terms.iter().enumerate() {
-            for (j, b) in terms.iter().enumerate().skip(i + 1) {
-                if !self.exclusive(a, b) {
+        for (i, (a, a_off)) in terms.iter().enumerate() {
+            for (j, (b, _)) in terms.iter().enumerate().skip(i + 1) {
+                if !a_off && !self.exclusive(a, b) {
                     return crate::resolve::rejected(
                         "context-alarms",
                         where_,

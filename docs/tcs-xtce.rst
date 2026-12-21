@@ -9353,13 +9353,39 @@ Alarms, algorithms and names
     ``all:tcsxtce-0`` give too.
 14. .. _reading-ambiguous-14:
 
-    **What** ``disabled`` **cuts short** (`ambiguous 14`_). tcs-xtce: a
-    disabled context alarm disables the parameter's alarm only when it is
-    the one chosen, as an empty definition; ``--resolve-open
-    alarm-disabled:reached`` disables it whenever it is reached.
+    **What** ``disabled`` **cuts short** (`ambiguous 14`_). The XTCE 1.3
+    schema's annotation of ``disabled`` (on ``AlarmType``, the only
+    source that speaks of it) has a disabled alarm definition leave the
+    parameter's alarm empty and cut short the context matches after it
+    and the default, so that no alarm is active. So, under every reading
+    of `contradictory 82`_, a disabled ``ContextAlarm`` whose
+    ``ContextMatch`` holds and that the search reaches ends the search
+    with no alarm: under ``context-alarms:most-severe`` that holds even
+    when other contexts whose matches hold raise levels, and under
+    ``context-alarms:fall-through`` neither the contexts after it nor the
+    default are tried. What the annotation leaves open is whether a
+    disabled context whose own ``ContextMatch`` doesn't hold cuts short
+    the rest too. tcs-xtce: it disables the parameter's alarm only when
+    it is chosen, the first context in list order whose ``ContextMatch``
+    holds, or, under ``most-severe`` and ``fall-through``, any context
+    whose ``ContextMatch`` holds and that the search reaches;
+    ``--resolve-open alarm-disabled:reached`` disables it whenever the
+    search reaches the disabled context, whether or not its match holds.
+    A context is reached when it is evaluated, in list order, before the
+    search ends: under ``first-active`` when no context before it holds,
+    under ``fall-through`` when none before it that holds raises a level,
+    and under ``most-severe`` always, as that search evaluates every
+    context; so under ``most-severe`` and ``reached``, a disabled
+    context anywhere in the list disables the parameter's alarm.
+    Disabled, no alarm is active, so the definition's ``minViolations``
+    and ``minConformance`` count as 1, and a level raised before clears
+    at once.
 
     By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open alarm-disabled:reject``); the reading above is
+    unsupported (``--resolve-open alarm-disabled:reject``): a disabled
+    context followed by another context or a default, or, under
+    ``most-severe``, in a list with another context or a default. The
+    reading above is
     ``alarm-disabled:chosen``, which ``alarm-disabled:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
 15. .. _reading-ambiguous-15:
@@ -10826,21 +10852,33 @@ Alarms, algorithms and names
     considered next". A monitored parameter's ``minViolations`` and
     ``minConformance`` are those of the definition whose level is given:
     under ``most-severe``, the first of those giving the most severe
-    level; under ``fall-through``, the last one tried.
+    level; under ``fall-through``, the last one tried. Under every
+    reading, a disabled ``ContextAlarm`` (``disabled="true"``) whose
+    ``ContextMatch`` holds, and that the search reaches, ends the search
+    with no alarm, as the XTCE 1.3 schema's annotation of ``disabled``
+    has it cut short the remaining contexts and the default: so under
+    ``most-severe`` it gives no alarm even when other contexts whose
+    matches hold raise levels, and under ``fall-through`` neither the
+    contexts after it nor the default are tried. Whether one whose match
+    doesn't hold does too is `ambiguous 14`_.
 
     By default tcs-xtce refuses as unsupported an alarm the readings may
     give different levels (``--resolve-open context-alarms:reject``): one
-    with a ``ContextAlarm`` and a ``DefaultAlarm``, as
+    with an enabled ``ContextAlarm`` and a ``DefaultAlarm``, as
     ``fall-through`` alone goes on to the default when the context raises
     nothing, and one with two ``ContextAlarm`` elements whose
-    ``ContextMatch`` may hold at once. Two can't hold at once, and are
-    accepted, when their comparisons of some one parameter with
-    constants leave no value that meets them all, as contexts chosen by
-    a mode do, or ranges that don't overlap: the test
-    `reading-undefined-24`_ describes. tcs-xtce looks no further, so
-    other criteria that exclude each other are refused too. The reading of tcs-xtce 0 is
+    ``ContextMatch`` may hold at once, the first of them enabled. A
+    disabled context whose match holds gives no alarm under every
+    reading, so it is accepted with a default, and before another
+    context. Two can't hold at once, and are accepted, when their
+    comparisons of some one parameter with constants leave no value
+    that meets them all, as contexts chosen by a mode do, or ranges that
+    don't overlap: the test `reading-undefined-24`_ describes. tcs-xtce
+    looks no further, so other criteria that exclude each other are
+    refused too. The reading of tcs-xtce 0 is
     ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
+
 83. .. _reading-contradictory-83:
 
     **Whether a run of alarm samples crosses a change of context**
