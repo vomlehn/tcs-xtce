@@ -2282,6 +2282,13 @@ pub struct ContextCal {
     /// Whether the document gives no DefaultCalibrator, though `default`
     /// may hold one made for a time's scale and offset.
     pub no_default: bool,
+    /// Under `--resolve-open validity-effect:withhold-calibration`, the
+    /// ValidityConditions, bound to the values decoded before the value
+    /// calibrated, of the values the cases read that a false condition
+    /// withholds, and of those these conditions read in turn: the cases
+    /// see a value whose condition doesn't hold as absent. Empty
+    /// otherwise. Not part of the canonical text.
+    pub held: Vec<Validity>,
 }
 value_record!(
     ContextCal,
@@ -3204,6 +3211,13 @@ pub struct Local {
     /// and with the type of its raw value, because a comparison with
     /// `useCalibratedValue` false reads it; at most [`RAW_MEMBERS`].
     pub raw_members: Vec<(Vec<PathStep>, Arc<VType>)>,
+    /// Whether it is a field whose parameter's ValidityCondition, when it
+    /// doesn't hold, makes the field absent to the algorithms and the
+    /// conditions evaluated after decoding (and, under `withhold-
+    /// calibration`, to context calibrators' matches), as `--resolve-open
+    /// validity-effect:withhold` and `withhold-calibration` read it. Not
+    /// part of the canonical text.
+    pub withheld: bool,
 }
 shared_record!(
     Local,
@@ -3438,6 +3452,10 @@ impl ToTree for Term {
         }
     }
 }
+
+/// A field's ValidityCondition: (field name, the field's value, the
+/// condition's criteria, bound to the packet's values).
+pub type Validity = (String, Shared<Local>, Vec<Term>);
 
 // --- containers ---------------------------------------------------------
 
@@ -4626,7 +4644,7 @@ pub struct Node {
     pub alarms: Vec<AlarmSite>,
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
-    pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
+    pub validity: Vec<Validity>,
     /// Why the alarms, alarm contexts and ValidityConditions it can't
     /// evaluate were dropped: compiling refuses them unless
     /// `skip_unsupported` is set.
@@ -4676,6 +4694,11 @@ pub struct Node {
     /// forward-condition:decode-then-test` reads them (contradictory 17),
     /// rather than before. Not part of the canonical text.
     pub criteria_after: bool,
+    /// Whether an algorithm one of whose inputs a false ValidityCondition
+    /// withholds doesn't run, its outputs absent, as `--resolve-open
+    /// withheld-input:skip` asks, rather than running without it
+    /// (`absent`). Not part of the canonical text.
+    pub skip_withheld: bool,
 }
 shared_record!(
     Node,
@@ -4930,6 +4953,35 @@ impl Term {
                 .terms
                 .iter()
                 .flat_map(|x| x.reads(recs))
+                .collect(),
+        }
+    }
+
+    /// Finds the values that the custom criteria in the term give their
+    /// functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Their Locals, in the term's order, repeats included.
+    pub fn custom_reads(&self, recs: &Records) -> Vec<Shared<Local>> {
+        match self {
+            Term::Criterion(_) => Vec::new(),
+            Term::Custom(_) => self.locals(recs),
+            Term::AllOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.custom_reads(recs))
+                .collect(),
+            Term::AnyOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.custom_reads(recs))
                 .collect(),
         }
     }

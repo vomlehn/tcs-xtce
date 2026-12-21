@@ -1714,3 +1714,70 @@ class CommandingTest(unittest.TestCase):
                   other.alarm_suspensions):
             with self.assertRaises(ValueError):
                 f(self.cmd)
+
+
+class ValidityWithholdTest(unittest.TestCase):
+    """What a false ValidityCondition does to what its value feeds
+    (undefined 119), on tests/mission/validity-withhold.xtce, as
+    rust/tests/validity_withhold.rs tries it in the Rust and generated
+    code."""
+
+    BASE = ["alarm-bounds:bound-in-alarm", "calibrated-rounding:half-up",
+            "context-alarms:first-active"]
+    # The packets: M, X, Y, Z and W. X is invalid in the first, M being
+    # 0, and valid in the second.
+    PACKETS = [bytes([0, 1, 9, 7, 3]), bytes([1, 1, 9, 7, 3])]
+    VALID = (True, True, "critical", 30.0, 2.0, 100.0)
+    # Each reading, with what it gives the first packet: X's and Z's
+    # validity, Y's level, W, Sum and Saw.
+    READINGS = [("validity-effect:no-alarm",
+                 (False, True, "critical", 30.0, 2.0, 100.0)),
+                ("validity-effect:withhold,withheld-input:absent",
+                 (False, None, "warning", 30.0, None, -1.0)),
+                ("validity-effect:withhold,withheld-input:skip",
+                 (False, None, "warning", 30.0, None, None)),
+                ("validity-effect:withhold-calibration,withheld-input:absent",
+                 (False, None, "warning", 3.0, None, -1.0))]
+
+    def read(self, flags: str) -> Mission:
+        """Reads the mission under some readings, after BASE.
+
+        Args:
+            flags: The readings, as --resolve-open gives them.
+
+        Returns:
+            The mission.
+        """
+        doc = (MISSION / "validity-withhold.xtce").read_bytes()
+        return Mission([doc], resolve_open=self.BASE + flags.split(","))
+
+    def test_each_reading(self):
+        """Each reading gives what the Rust tests expect."""
+        for flags, first in self.READINGS:
+            m = self.read(flags)
+            m.set_algorithm("Seen",
+                            lambda x: [-1.0 if x is None else x * 100.0])
+            p = m.container(m.top, "/Sat/P")
+            w = m.parameter(m.top, "/Sat/W")
+            got = []
+            for data in self.PACKETS:
+                scratch = m.scratch()
+                m.unpack(p, data, scratch)
+                store = m.store()
+                store.commit(scratch)
+                (_, x), (_, z) = m.validity(scratch)
+                ((_, y),) = m.alarms(scratch)
+                (_, s), (_, saw) = m.derived(scratch)
+                got.append((x, z, str(y), store.get(w), s, saw))
+            self.assertEqual(got, [first, self.VALID], flags)
+
+    def test_the_default_refuses(self):
+        """The default refuses X's condition, naming what it feeds, and
+        withheld-input's an algorithm given X."""
+        with self.assertRaisesRegex(ValueError,
+                                    "which feeds the algorithm giving "
+                                    "Sum.*validity-effect:reject"):
+            self.read("validity-effect:reject")
+        with self.assertRaisesRegex(
+                ValueError, "the algorithm giving Sum.*withheld-input:reject"):
+            self.read("validity-effect:withhold")
