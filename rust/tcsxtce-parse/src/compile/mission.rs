@@ -4065,15 +4065,32 @@ impl<'a> Compiler<'a> {
         // calibrator its double goes through first.
         type Outs = Vec<(String, OutForm, Option<Calibrator>)>;
         let got: Result<(Vec<Input>, Outs)> = (|| {
-            let inputs = self.hook_inputs(
-                hook,
-                &set_inputs(alg.input_set.as_ref()),
-                path,
-                scope,
-                where_,
-                None,
-                None,
-            )?;
+            // An input that is the algorithm's own output, in this packet
+            // (instance 0), is a value only running it gives: refused as
+            // one the packet computes, before looking for it among the
+            // values decoded, which haven't got it.
+            let set = set_inputs(alg.input_set.as_ref());
+            for o in alg
+                .output_set
+                .iter()
+                .flat_map(|s| s.output_parameter_ref.iter())
+            {
+                let okey = self.resolve_param(&o.parameter_ref, path)?;
+                for i in &set {
+                    let InputRef::Param(p) = i else { continue };
+                    if p.instance.unwrap_or(0) == 0
+                        && self.resolve_param(&p.parameter_ref, path)? == okey
+                    {
+                        return unsupported(format!(
+                            "{where_}: input {} is computed by the packet, \
+                             as the algorithm's own output",
+                            qname(&okey)
+                        ));
+                    }
+                }
+            }
+            let inputs =
+                self.hook_inputs(hook, &set, path, scope, where_, None, None)?;
             for x in input_locals(&inputs) {
                 if !holds(known, &x) {
                     return unsupported(format!(

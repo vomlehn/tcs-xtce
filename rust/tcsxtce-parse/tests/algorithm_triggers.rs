@@ -356,6 +356,32 @@ fn a_loop_through_an_algorithm_without_triggers() {
     assert!(why.contains("computed by the packet"), "{why}");
 }
 
+#[test]
+fn an_algorithm_whose_input_is_its_own_output() {
+    // A container trigger makes no loop of the input, but the packet
+    // still can't give C its own output before C runs: refused as an
+    // input the packet computes, not as a criterion not yet decoded.
+    let c = custom(
+        "",
+        r#"<TriggerSet><OnContainerUpdateTrigger containerRef="Plain"/>
+        </TriggerSet>"#,
+    )
+    .replace(
+        r#"parameterRef="A"/></InputSet>"#,
+        r#"parameterRef="O"/>
+        <InputParameterInstanceRef parameterRef="A"/></InputSet>"#,
+    );
+    let why = refused(&doc(&c), "");
+    assert!(
+        why.contains(
+            "input /Sat/O is computed by the packet, as the algorithm's \
+             own output"
+        ),
+        "{why}"
+    );
+    assert!(!why.contains("criterion"), "{why}");
+}
+
 /// A container P of U8 A whose MathAlgorithm M leaves A, 1 and 2 on its
 /// stack.
 ///
