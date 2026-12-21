@@ -8927,8 +8927,9 @@ octal is <tt class="docutils literal"><span class="pre">-11</span></tt>; under <
 the value's two's complement at the size of the type's integer
 encoding, so that -1 in an 8-bit integer is <tt class="docutils literal">ff</tt> in hexadecimal,
 its prefixes and suffixes as <a class="reference internal" href="#reading-incomplete-15">reading-incomplete-15</a> says, and its
-size for other types as <a class="reference internal" href="#reading-incomplete-16">reading-incomplete-16</a> says. By default (<tt class="docutils literal"><span class="pre">number-format-negative:reject</span></tt>) tcs-xtce
-refuses as unsupported such a type whose values can be negative;
+size for other types as <a class="reference internal" href="#reading-incomplete-16">reading-incomplete-16</a> says. By default
+(<tt class="docutils literal"><span class="pre">number-format-negative:reject</span></tt>) tcs-xtce refuses as
+unsupported such a type whose values can be negative;
 an unsigned type is not refused. A negative value shown with the
 format is refused with <tt class="docutils literal">Unformattable</tt>.</li>
 </ul>
@@ -14824,7 +14825,8 @@ and fontconfig's headers;</li>
 <tt class="docutils literal">make <span class="pre">size-report</span></tt>, which compares their sizes; any clang no newer than the
 LLVM of rustc (<tt class="docutils literal">rustc <span class="pre">-vV</span></tt>), since rustc's own linker joins the two;</li>
 <li><tt class="docutils literal">rst2html</tt> (python3-docutils) and <tt class="docutils literal">pandoc</tt> for the pages <tt class="docutils literal">make test</tt>
-checks, and Doxygen, with Graphviz's <tt class="docutils literal">dot</tt> for its graphs, for the C
+checks, the <tt class="docutils literal">docutils</tt> Python module (in the same package, or
+<tt class="docutils literal">pip install docutils</tt>) for <tt class="docutils literal">make <span class="pre">xref-check</span></tt>, and Doxygen, with Graphviz's <tt class="docutils literal">dot</tt> for its graphs, for the C
 and C++ program documentation, which <tt class="docutils literal">make test</tt> makes to check that
 no documentation tool warns;</li>
 <li>a checkout of <a class="reference external" href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>,
