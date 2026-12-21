@@ -53,7 +53,7 @@
           <ParameterInstanceRefOperand parameterRef="X"/>
           <Operator>/</Operator>
           <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="X"/>
+            <OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>
@@ -64,7 +64,7 @@
           <Operator>-</Operator>
           <Operator>ln</Operator>
           <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="X"/>
+            <OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>

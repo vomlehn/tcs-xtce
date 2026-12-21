@@ -532,10 +532,10 @@ class DynamicTest(unittest.TestCase):
         ("check-order.xtce",
          ["check-span:to-field", "check-order:document-order"],
          "check-order:document-order"),
-        ("check-order.xtce",
-         ["check-span:to-field", "check-order:field-order"], None),
-        ("check-order.xtce",
-         ["check-span:to-field", "check-order:as-received"], None),
+        ("check-order.xtce", ["check-span:to-field", "check-order:field-order"],
+         None),
+        ("check-order.xtce", ["check-span:to-field", "check-order:as-received"],
+         None),
         ("check-order-tail.xtce",
          ["check-span:exclude-field", "check-order:document-order"], None),
         ("check-order-tail.xtce",
@@ -557,8 +557,7 @@ class DynamicTest(unittest.TestCase):
          "incomplete 21"),
         ("message-match-layout.xtce",
          ["message-container:with-base", "message-match-layout:shared-base"],
-         "message-match-layout:each-candidate"),
-    ]
+         "message-match-layout:each-candidate")]
 
     def test_batch2_readings_are_taken_or_refused(self):
         for name, readings, refusal in self.BATCH2:
@@ -576,8 +575,9 @@ class DynamicTest(unittest.TestCase):
         # containers lay out the value compared each themselves are told
         # apart.
         doc = (MISSION / "message-match-layout.xtce").read_bytes()
-        m = Mission([doc], resolve_open=["message-container:with-base",
-                                         "message-match-layout:each-candidate"])
+        m = Mission([doc],
+                    resolve_open=["message-container:with-base",
+                                  "message-match-layout:each-candidate"])
         scratch = m.scratch()
         for container, data, want in [
                 ("/Msg/Own/CX", b"\x01\x07", "/Msg/Own/OX"),

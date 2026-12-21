@@ -8013,8 +8013,8 @@ pub const fn frame_sync_bits(
 /// bits (when not 0) without finding a pattern inverts the bits, as does
 /// failing Verify `invert_fails` times (when not 0) since the stream was last
 /// locked or inverted; with `invert_revert`, losing the lock undoes the
-/// inversion.  It keeps up to `BITS` bits and gives frames of `BYTES` bytes; the generated stream
-/// types choose both.
+/// inversion.  It keeps up to `BITS` bits and gives frames of `BYTES`
+/// bytes; the generated stream types choose both.
 pub type FrameSync<'a, const BITS: usize, const BYTES: usize> =
     FrameSyncIn<'a, [u8; BITS], [u8; BYTES]>;
 

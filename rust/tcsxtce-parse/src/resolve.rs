@@ -2590,10 +2590,11 @@ mod tests {
 
     /// Readings the manual names as not implemented yet: each
     /// `tag:reading`, which its "Not implemented" list describes.
-    const PLANNED: [&str; 5] = [
+    const PLANNED: [&str; 6] = [
         "alarm-context-count:count-per-context",
         "check-span:zero-field",
         "forward-condition:history",
+        "idle-pattern:fill-gaps",
         "inherited-size:own-packet",
         "instance-past:history",
     ];
