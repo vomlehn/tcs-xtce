@@ -211,7 +211,7 @@ fn a_paths_first_step_may_name_its_own_space_system() {
             let m = m.to_string();
             ["self-name:reject", "path-scope:reject"]
                 .iter()
-                .find(|t| m.contains(&format!("{t} rejects it")))
+                .find(|t| m.contains(&format!("[\"{t}\"]) rejects it")))
                 .map_or(m.clone(), |t| t.to_string())
         }
         Err(e) => format!("{}: {e}", e.class()),
