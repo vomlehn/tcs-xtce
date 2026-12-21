@@ -69,6 +69,7 @@ __pycache__/
 /rust/tests/mission/check_order*.rs
 /rust/tests/mission/auto_invert.rs
 /rust/tests/mission/message_match_layout.rs
+/rust/tests/mission/segment_bits_*.rs
 /rust/tests/mission/validity_withhold_*.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
@@ -79,6 +80,7 @@ __pycache__/
 /cpp/tests/mission/number_format.h
 /cpp/tests/mission/float_type_size.h
 /cpp/tests/mission/multi_range_inside.h
+/cpp/tests/mission/segment_bits_*.h
 /cpp/tests/mission/algorithm_output_value_*.h
 /python/tests/mission/demo*.py
 /examples/simple-string/rust/src/simple_string.rs
