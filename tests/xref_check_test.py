@@ -411,18 +411,17 @@ Readings
 # The files of the one issue, undefined 1, by their names in its directory.
 ISSUE_ONE = {
     "table-header.rst": "* - No.\n  - Issue\n",
-    "undefined-1/table-row.rst":
-        "* - `1 <undefined 1_>`__\n  - Where bit 0 is\n  - Bit layout\n",
-    "undefined-1/section.rst":
-        ".. _undefined 1:\n\nUndefined 1: Where bit 0 is\n"
-        "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n"
-        "tcs-xtce's reading: `undefined 1 in the manual\n"
-        "<tcs-xtce.html#reading-undefined-1>`__.\n",
-    "undefined-1/reading.rst":
-        "1. .. _reading-undefined-1:\n\n"
-        "   **Where bit 0 is** (`undefined 1`_).\n",
-    "undefined-1/place.txt": "section-area: Bit layout\n",
-}
+    "undefined-1/table-row.rst": "* - `1 <undefined 1_>`__\n  - Where bit 0 "
+                                 "is\n  - Bit layout\n",
+    "undefined-1/section.rst": ".. _undefined 1:\n\nUndefined 1: Where bit 0 "
+                               "is\n"
+                               "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n"
+                               "tcs-xtce's reading: `undefined 1 in the "
+                               "manual\n"
+                               "<tcs-xtce.html#reading-undefined-1>`__.\n",
+    "undefined-1/reading.rst": "1. .. _reading-undefined-1:\n\n"
+                               "   **Where bit 0 is** (`undefined 1`_).\n",
+    "undefined-1/place.txt": "section-area: Bit layout\n"}
 
 
 class IncludedIssuesTest(unittest.TestCase):
@@ -446,8 +445,8 @@ class IncludedIssuesTest(unittest.TestCase):
         for name, text in ISSUE_ONE.items():
             files["docs/issues/" + name] = text
         files["docs/issue_includes.py"] = (
-            Path(__file__).with_name("..") / "docs" / "issue_includes.py"
-        ).resolve().read_text(encoding="utf-8")
+            Path(__file__).with_name("..") / "docs"
+            / "issue_includes.py").resolve().read_text(encoding="utf-8")
         files.update(changes)
         with tempfile.TemporaryDirectory() as top:
             for rel, text in files.items():
@@ -465,9 +464,10 @@ class IncludedIssuesTest(unittest.TestCase):
     def test_a_failure_names_the_issues_file(self):
         """A failure in an included file is reported at its place in that
         file, not in the document that includes it."""
-        f = self.tree(**{"docs/issues/undefined-1/reading.rst":
-                         ISSUE_ONE["undefined-1/reading.rst"].replace(
-                             "(`undefined 1`_)", "(undefined 1)")})
+        f = self.tree(
+            **{"docs/issues/undefined-1/reading.rst": ISSUE_ONE[
+                   "undefined-1/reading.rst"].replace("(`undefined 1`_)",
+                                                      "(undefined 1)")})
         self.assertEqual(len(f), 1, f)
         self.assertIn("docs/issues/undefined-1/reading.rst:1:", f[0])
         self.assertIn("doesn't link back", f[0])
@@ -481,13 +481,11 @@ class IncludedIssuesTest(unittest.TestCase):
 
     def test_a_file_in_the_directory_of_another_issue(self):
         """A section in the directory of a different issue is reported."""
-        f = self.tree(**{
-            "docs/issues/undefined-2/section.rst":
-                ISSUE_ONE["undefined-1/section.rst"]})
-        self.assertTrue(any(
-            "docs/issues/undefined-2/section.rst:1:" in x
-            and "doesn't start with a line for that issue" in x
-            for x in f), f)
+        f = self.tree(**{"docs/issues/undefined-2/section.rst": ISSUE_ONE[
+                             "undefined-1/section.rst"]})
+        self.assertTrue(any("docs/issues/undefined-2/section.rst:1:" in x
+                            and "doesn't start with a line for that issue" in x
+                            for x in f), f)
 
     def test_a_loop_of_includes(self):
         """A document that includes itself is reported, with the loop."""

@@ -145,15 +145,14 @@ def expand_includes(root, rel, stack=()):
             includes a file that isn't there; the message says which.
     """
     if rel in stack:
-        raise ValueError(
-            "includes loop: " + " includes ".join(stack + (rel,))
-            + ": remove the include that closes the loop")
+        raise ValueError("includes loop: " + " includes ".join(stack + (rel,))
+                         + ": remove the include that closes the loop")
     path = root / rel
     if not path.is_file():
-        raise ValueError(
-            f"{stack[-1] if stack else rel} includes {rel}, which doesn't "
-            "exist: correct the name, or run docs/issue_includes.py, which "
-            "makes the lists of the issues' files")
+        raise ValueError(f"{stack[-1] if stack else rel} includes {rel}, which "
+                         "doesn't exist: correct the name, or run "
+                         "docs/issue_includes.py, which makes the lists of "
+                         "the issues' files")
     lines, origins = [], []
     copied = path.with_suffix(".origins")
     copied = (copied.read_text(encoding="utf-8").splitlines()
@@ -327,9 +326,9 @@ class Checker:
             "issue_includes", self.root / ISSUE_INCLUDES)
         if not (self.root / ISSUE_INCLUDES).is_file():
             self.fail(ISSUE_FILES, 1,
-                      f"{ISSUE_FILES} has files of issues but {ISSUE_INCLUDES}"
-                      ", which makes the lists the documents include from "
-                      "them, is missing: restore it")
+                      f"{ISSUE_FILES} has files of issues but "
+                      f"{ISSUE_INCLUDES}, which makes the lists the documents "
+                      "include from them, is missing: restore it")
             return
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -855,11 +854,9 @@ class Checker:
     def check_issue_files(self):
         """Checks that each file in an issue's directory is for the issue
         the directory is named for."""
-        first = {
-            "table-row.rst": r"\* - `{n} <{kind} {n}_>`__",
-            "section.rst": r"\.\. _{kind} {n}:",
-            "reading.rst": r"{n}\. \.\. _reading-{kind}-{n}:",
-        }
+        first = {"table-row.rst": r"\* - `{n} <{kind} {n}_>`__",
+                 "section.rst": r"\.\. _{kind} {n}:",
+                 "reading.rst": r"{n}\. \.\. _reading-{kind}-{n}:"}
         dirs = re.compile(re.escape(ISSUE_FILES) + r"(%s)-(\d+)/([^/]+)$"
                           % "|".join(KINDS))
         for rel in self.files:
@@ -872,7 +869,7 @@ class Checker:
             if not lines or not re.fullmatch(want, lines[0]):
                 self.fail(rel, 1,
                           f"{name} in the directory of {kind} {n} doesn't "
-                          f"start with a line for that issue (matching "
+                          "start with a line for that issue (matching "
                           f"{want}): move the file to the directory of the "
                           "issue it is for, or correct its first line")
 

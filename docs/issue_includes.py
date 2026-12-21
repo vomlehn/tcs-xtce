@@ -49,15 +49,9 @@ KINDS = ("undefined", "incomplete", "ambiguous", "contradictory")
 # The areas the issues are grouped under, in the order the documents give
 # them. An issue's section or reading names one; a new area is added here,
 # at its place in the order.
-AREAS = (
-    "Conformance",
-    "Bit layout",
-    "Types and encodings",
-    "Containers and streams",
-    "Documents",
-    "Commands",
-    "Alarms, algorithms and names",
-)
+AREAS = ("Conformance", "Bit layout", "Types and encodings",
+         "Containers and streams", "Documents", "Commands",
+         "Alarms, algorithms and names")
 
 # What makes the files, said at the head of each of them that can say it.
 NOTICE = (".. Made by docs/issue_includes.py from the files in docs/issues/; "
@@ -70,8 +64,7 @@ ISSUE_DIR = re.compile(r"(%s)-([1-9]\d*)" % "|".join(KINDS))
 UNORDERED = 10 ** 6
 
 # The keys of a place.txt.
-PLACE_KEYS = ("section-area", "section-order", "reading-area",
-              "reading-order")
+PLACE_KEYS = ("section-area", "section-order", "reading-area", "reading-order")
 
 
 class IssueFileError(Exception):
@@ -109,11 +102,11 @@ def issue_dirs(issues):
             continue
         m = ISSUE_DIR.fullmatch(d.name)
         if m is None:
-            raise IssueFileError(
-                f"{d} is a directory whose name isn't an issue's, which is "
-                "<kind>-<number> with the kind one of "
-                f"{', '.join(KINDS)} and no leading zero, such as "
-                "ambiguous-108: rename it, or move it out of docs/issues")
+            raise IssueFileError(f"{d} is a directory whose name isn't an "
+                                 "issue's, which is <kind>-<number> with the "
+                                 f"kind one of {', '.join(KINDS)} and no "
+                                 "leading zero, such as ambiguous-108: rename "
+                                 "it, or move it out of docs/issues")
         found[(m.group(1), int(m.group(2)))] = d
     return found
 
@@ -139,21 +132,20 @@ def read_place(d):
     for n, line in enumerate(read_lines(path), 1):
         key, sep, value = line.partition(": ")
         if not sep or key not in PLACE_KEYS or not value.strip():
-            raise IssueFileError(
-                f"{path}:{n}: '{line}' isn't 'key: value' with a key of "
-                f"{', '.join(PLACE_KEYS)}: correct the line")
+            raise IssueFileError(f"{path}:{n}: '{line}' isn't 'key: value' "
+                                 f"with a key of {', '.join(PLACE_KEYS)}: "
+                                 "correct the line")
         if key.endswith("-order"):
             if not value.isdecimal():
-                raise IssueFileError(
-                    f"{path}:{n}: the order '{value}' isn't a whole "
-                    "number: give one, such as 125")
+                raise IssueFileError(f"{path}:{n}: the order '{value}' isn't a "
+                                     "whole number: give one, such as 125")
             place[key] = int(value)
         else:
             if value not in AREAS:
-                raise IssueFileError(
-                    f"{path}:{n}: the area '{value}' isn't one of "
-                    f"{', '.join(AREAS)}: correct it, or add the area to "
-                    "AREAS in docs/issue_includes.py")
+                raise IssueFileError(f"{path}:{n}: the area '{value}' isn't "
+                                     f"one of {', '.join(AREAS)}: correct it, "
+                                     "or add the area to AREAS in "
+                                     "docs/issue_includes.py")
             place[key] = value
     return place
 
@@ -195,20 +187,19 @@ def entries(dirs, part):
         if not (d / f"{part}.rst").is_file():
             continue
         place = read_place(d)
-        area = place.get(f"{part}-area") or place.get("section-area") \
-            or row_area(d)
+        area = (place.get(f"{part}-area") or place.get("section-area")
+                or row_area(d))
         if area not in AREAS:
-            raise IssueFileError(
-                f"{d}: no area for its {part}: give '{part}-area: <area>' "
-                "in its place.txt, the area being one of "
-                f"{', '.join(AREAS)}")
+            raise IssueFileError(f"{d}: no area for its {part}: give "
+                                 f"'{part}-area: <area>' in its place.txt, the "
+                                 f"area being one of {', '.join(AREAS)}")
         order = place.get(f"{part}-order", UNORDERED)
         per_kind[kind].setdefault(area, []).append(
             (order, n, f"{d.name}/{part}.rst"))
     out = {}
     for kind, areas in per_kind.items():
-        out[kind] = [(a, [f for _, _, f in sorted(areas[a])])
-                     for a in AREAS if a in areas]
+        out[kind] = [(a, [f for _, _, f in sorted(areas[a])]) for a in AREAS
+                     if a in areas]
     return out
 
 
@@ -254,7 +245,7 @@ def rows_of(d, header, names):
     Args:
         d:      docs/issues.
         header: The file, in d, of the header row.
-        names: The rows' files, relative to d, in order.
+        names:  The rows' files, relative to d, in order.
 
     Returns:
         The lines: the header row, then each row.
@@ -297,14 +288,12 @@ def write_all(docs):
     sections = entries(dirs, "section")
     readings = entries(dirs, "reading")
     for kind in KINDS:
-        rows = [f"{d.name}/table-row.rst"
-                for (k, _), d in sorted(dirs.items())
+        rows = [f"{d.name}/table-row.rst" for (k, _), d in sorted(dirs.items())
                 if k == kind and (d / "table-row.rst").is_file()]
         write_if_changed(issues / f"{kind}-rows.rst",
                          rows_of(issues, "table-header.rst", rows))
-        write_if_changed(
-            issues / f"{kind}-sections.rst",
-            headed_includes(issues, sections[kind], "-", False)[0])
+        write_if_changed(issues / f"{kind}-sections.rst",
+                         headed_includes(issues, sections[kind], "-", False)[0])
         lines, origins = headed_includes(issues, readings[kind], "~", True)
         write_if_changed(issues / f"{kind}-readings.rst", lines)
         write_if_changed(issues / f"{kind}-readings.origins", origins)
