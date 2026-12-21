@@ -7402,7 +7402,13 @@ Containers and streams
     bits in the field: a smaller value with zeros above it, and a larger
     one cut to the field's size, as CRC tools hold a truncated CRC, and
     a decoded field is checked against those bits of the value computed.
-    It is tcs-xtce's own reading. ``check-size:tcsxtce-0`` and
+    It is tcs-xtce's own reading. Decoding a field larger than its value
+    needs the field's bits above the value to be zero, as encoding writes
+    them (``zero-above`` behaviour): a field with any of them set fails
+    with ``BadChecksum``, as one whose low bits differ from the value
+    does. Checking the low bits alone, leaving those above free, isn't
+    offered, as no document needs it: a protocol that packs other data
+    above a check would give that data a field of its own. ``check-size:tcsxtce-0`` and
     ``all:tcsxtce-0`` give tcs-xtce 0's behaviour exactly: ``low-bits``
     for a smaller value, and a refusal, as unsupported, of a larger one,
     as tcs-xtce 0 refused it; ``check-size:low-bits`` takes it.
@@ -7714,7 +7720,14 @@ Containers and streams
     ``direction="leastSignificantBitFirst"`` reflects the data too, so
     with ``reflectData`` the two together cancel (see Error detection
     under `Supported XTCE`_, and `ambiguous 11`_); ``--resolve-open
-    crc-direction`` chooses otherwise.
+    crc-direction`` chooses otherwise. Under ``direction-wins`` only a
+    ``direction`` written in the document decides; the schema's default,
+    ``mostSignificantBitFirst``, doesn't count as given, so a CRC with
+    ``reflectData="true"`` and no ``direction`` reflects its data, as it
+    does under every reading, and ``reject`` takes it. Counting the
+    default isn't offered: ``reflectData`` would then never matter under
+    ``direction-wins``, and a reading under which an attribute the schema
+    gives can never matter isn't a reasonable one.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open crc-direction:reject``); the reading above is
@@ -8669,6 +8682,28 @@ Alarms, algorithms and names
     in the document, which ``self-name:tcsxtce-0`` and ``all:tcsxtce-0``
     give too; that isn't a reading of its own, as it differs from
     ``reject`` only in the kind of refusal.
+
+    The same holds for a relative path's first step. A path is taken
+    from the SpaceSystem it is written in, and under ``--resolve-open
+    path-scope:upward`` from each one enclosing it too, up to the top of
+    the tree; a step names an item of the SpaceSystem it is taken from.
+    Under ``includes-self`` the SpaceSystem the path is written in counts
+    itself, after its own items, so inside the root ``T`` the path
+    ``T/P`` names ``/T/P``, and inside ``/T/S`` the path ``S/P`` names
+    ``/T/S/P``, under every ``path-scope`` reading. A SpaceSystem
+    enclosing it needs no such counting: from the one above it, the same
+    path names the same item, which is why ``path-scope:upward`` finds
+    those paths under either reading of this point, and why, from inside
+    ``/T/S``, ``T/P`` names nothing under ``path-scope:exact``, which
+    takes the path from ``/T/S`` alone. Under ``reject`` such a path is
+    refused as unsupported where the readings differ, under
+    ``path-scope:exact`` or ``reject``, naming the absolute path to write
+    instead; under ``path-scope:upward`` it is taken.
+    ``self-name:tcsxtce-0`` and ``all:tcsxtce-0`` leave the first step
+    unread so, as tcs-xtce 0
+    did: unresolved under ``path-scope:exact``, refused as
+    ``path-scope:reject`` says, and found from the top of the tree under
+    ``path-scope:upward``.
 
 89. .. _reading-undefined-89:
 
@@ -10229,7 +10264,11 @@ Types and encodings
    change (see Parameter and argument types under `Supported XTCE`_);
    ``--resolve-open base-type-merge:replace-or-merge`` reads types as Yamcs
    does, and as the schema's "any of which may be redefined" has it for
-   attributes.
+   attributes. A derived type's ``validRangeAppliesToCalibrated``, for
+   one, is its base type's under the Element Description's rules, with a
+   warning where it gives another, and its own under
+   ``replace-or-merge``, with the ``ValidRange`` or ``ValidRangeSet`` it
+   is on.
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open base-type-merge:reject``); the reading above is
@@ -10526,9 +10565,19 @@ Types and encodings
     where it lies in one of the type's ranges and in one of its base
     type's, and a type none of whose ranges overlaps any of its base
     type's is refused as invalid, as no value would be valid. The XTCE
-    1.3 schema says nothing of it. In every reading a type
-    whose ``ValidRangeSet`` has no ranges has its base type's, and its
-    ``validRangeAppliesToCalibrated`` is its base type's.
+    1.3 schema says nothing of it. A ``ValidRangeSet`` with no ranges
+    isn't valid XTCE, as the schema requires at least one ``ValidRange``
+    in it, and is refused when the document is read. Its
+    ``validRangeAppliesToCalibrated`` is as ``--resolve-open
+    base-type-merge`` reads it (see `reading-contradictory-9`_): its base
+    type's under ``table-rules``, its own under ``replace-or-merge``.
+    Under ``prepend`` and ``intersect``, a type whose ranges apply to
+    calibrated values where its base type's apply to raw ones, or the
+    other way, is refused as unsupported under either reading: the ranges
+    they give apply to one kind of value only, so one set's ranges would
+    be checked against the other kind of value, and bounding ranges of one
+    kind of value by ranges of the other means nothing. Give both the same
+    ``validRangeAppliesToCalibrated``, or the resolution ``override``.
 
     By default tcs-xtce refuses as unsupported an argument type that has
     a ``ValidRangeSet`` where its base type has one with ranges, the case
@@ -12623,8 +12672,8 @@ The issues, each with its resolutions, the default first:
    * -
      - ``low-bits``
      - The field holds the value's low bits: a smaller value with zeros
-       above it, a larger one cut to the field's size, as CRC tools hold
-       a truncated CRC. It was the default before 1.0, for a smaller
+       above it, which decoding needs to be zero, a larger one cut to the
+       field's size, as CRC tools hold a truncated CRC. It was the default before 1.0, for a smaller
        value; ``tcsxtce-0`` takes it for a smaller value, and refuses a
        larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.
    * - ``check-span``
@@ -12856,8 +12905,9 @@ The issues, each with its resolutions, the default first:
        data, and both together reflect it once.
    * -
      - ``direction-wins``
-     - A ``direction`` given decides alone whether the data is reflected,
-       and ``reflectData`` is used only without one.
+     - A ``direction`` written in the document decides alone whether the
+       data is reflected, and ``reflectData`` is used only without one;
+       the schema's default ``direction`` doesn't count as written.
    * - ``derived-match``
      - ``reject``
      - A container or meta-command derived from one, whose criteria may
@@ -14030,12 +14080,17 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An unqualified SpaceSystem reference that only the name of a
        SpaceSystem the search looks in matches, such as ``T`` inside the
-       root ``T``, is rejected (`undefined 86`_). ``tcsxtce-0`` refuses it
-       as unresolved, an issue in the document, as tcs-xtce 0 did.
+       root ``T``, is rejected (`undefined 86`_), and so is a relative
+       path whose first step only the SpaceSystem it is written in
+       matches, such as ``T/P`` inside ``T``, where the readings differ.
+       ``tcsxtce-0`` refuses either as tcs-xtce 0 did: the reference as
+       unresolved, an issue in the document, and the path as
+       ``path-scope`` says.
    * -
      - ``includes-self``
      - Each SpaceSystem searched counts itself as a node of the tree, so
-       the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).
+       the reference names it, and a path's first step may name it.
+       Source: the Green Book, 3.3.1 a) (p. 3-2).
    * - ``sending-inheritance``
      - ``reject``
      - A meta-command whose base gives a ``TransmissionConstraintList``,
@@ -14617,7 +14672,9 @@ The issues, each with its resolutions, the default first:
      - Its ranges further bound its base type's: a value is valid where it
        lies in one of its ranges and in one of its base type's; a type
        none of whose ranges overlaps any of its base type's is refused as
-       invalid. Source: the XTCE 1.1 schema, the annotation of
+       invalid, and one whose ranges apply to calibrated values where its
+       base type's apply to raw ones, or the other way, as unsupported,
+       as under ``prepend``. Source: the XTCE 1.1 schema, the annotation of
        ``IntegerArgumentType``'s and ``FloatArgumentType``'s
        ``ValidRangeSet`` (lines 903 and 925), "Used to further bound
        argument values inside the ValidRange for the overall Data
@@ -14630,7 +14687,10 @@ The issues, each with its resolutions, the default first:
    * -
      - ``prepend``
      - Its ranges come before its base type's, and a value in any of them
-       is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
+       is valid; a type whose ranges apply to calibrated values where its
+       base type's apply to raw ones, or the other way, is refused as
+       unsupported, as one set's ranges would be checked against the
+       other kind of value. Source: the Green Book, 4.4.4.2 (p. 4-161).
    * - ``validity-effect``
      - ``reject``
      - A ``ValidityCondition`` on a parameter that feeds its own alarm,

@@ -5250,7 +5250,8 @@ the root SpaceSystem ``T`` is found as ``T`` from inside itself or below
 it; if not, only ``/T`` names it, as no SpaceSystem has it as an item.
 Under a reading that searches the local SpaceSystem alone
 (`contradictory 29`_), the same question asks whether that SpaceSystem
-is found by its own name.
+is found by its own name. It asks it of a relative path's first step
+too: inside the root ``T``, whether ``T/P`` names ``/T/P``.
 
 Locations:
 

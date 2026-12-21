@@ -2506,6 +2506,53 @@ impl<'a> Compiler<'a> {
         let name_scope = self.resolve.get("name-scope");
         let path_scope = self.resolve.get("path-scope");
         let absolute = self.resolve.get("absolute-path");
+        if let Some(own) = self.own_first_step(r, cur) {
+            // A relative path whose first step names no SpaceSystem in
+            // the one it is written in, but is that SpaceSystem's own
+            // name (undefined 86): under includes-self that SpaceSystem
+            // counts itself, after its own items, so the path is taken
+            // from it without its first step. From a SpaceSystem that
+            // encloses it, the same path names the same key, so only the
+            // one it is written in needs counting.
+            let first = &candidates_with(r, cur, false, false, absolute)[0];
+            if found(first).is_none() {
+                if let Some(key) = found(&own) {
+                    let key = key?;
+                    if self.resolve.is("self-name", "includes-self") {
+                        return Ok(key);
+                    }
+                    // reject: refused unless the search without it finds
+                    // the same, as path-scope:upward does from the
+                    // SpaceSystem above.
+                    if let Scoped::Found(Ok(k)) =
+                        scoped(r, cur, name_scope, path_scope, absolute, &found)
+                    {
+                        if k == key {
+                            return Ok(k);
+                        }
+                    }
+                    return crate::resolve::rejected(
+                        "self-name",
+                        &format!(
+                            "{what} reference {} in {}",
+                            repr(r),
+                            qname(cur)
+                        ),
+                        &format!(
+                            "its first step {} names no SpaceSystem in {}, \
+                             but {} is named so itself, and XTCE doesn't \
+                             say whether a SpaceSystem is a node of the \
+                             tree its references search (undefined 86): \
+                             name it by its path, {}",
+                            repr(cur.last().expect("a SpaceSystem's key")),
+                            qname(cur),
+                            qname(cur),
+                            qname(&key)
+                        ),
+                    );
+                }
+            }
+        }
         match scoped(r, cur, name_scope, path_scope, absolute, found) {
             Scoped::Found(k) => return k,
             Scoped::Refused { tag, tried, value } => {
@@ -2579,6 +2626,35 @@ impl<'a> Compiler<'a> {
             repr(r),
             qname(cur)
         ))
+    }
+
+    /// Gives the key a relative path names with its first step taken as
+    /// the SpaceSystem it is written in, where that step is that
+    /// SpaceSystem's own name (undefined 86), unless `--resolve-open
+    /// self-name` is pinned to tcs-xtce 0, which didn't read it so.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`   - The reference, trimmed.
+    /// * `cur` - The key of the SpaceSystem it is written in.
+    ///
+    /// # Returns
+    ///
+    /// The key of the rest of the path from `cur`, or `None` if `r` isn't
+    /// a relative path of more than one step whose first is `cur`'s name.
+    fn own_first_step(&self, r: &str, cur: &[String]) -> Option<Key> {
+        let (first, rest) = r.split_once('/')?;
+        let own = cur.last()?;
+        if first != own
+            || rest.is_empty()
+            || self.resolve.pinned("self-name") == Some(0)
+        {
+            return None;
+        }
+        let absolute = self.resolve.get("absolute-path");
+        candidates_with(rest, cur, false, false, absolute)
+            .into_iter()
+            .next()
     }
 
     /// Refuses a reference that names nothing, if a step of its path

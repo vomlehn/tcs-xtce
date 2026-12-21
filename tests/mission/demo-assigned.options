@@ -18,6 +18,7 @@
 --resolve-open size-absent:runtime-error
 --resolve-open check-field:raw-bits
 --resolve-open check-size:low-bits
+--resolve-open crc-direction:direction-wins
 --resolve-open check-span:to-field
 --resolve-open message-container:with-base
 --resolve-open segment-repeat-order:count-up
