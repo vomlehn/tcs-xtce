@@ -6215,6 +6215,244 @@ for t in range(2):
     }
 }
 
+/// A DefaultAlarm raising a warning for X from 0 to 5.
+const WARN_0_5: &str = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+    <WarningRange minInclusive="0" maxInclusive="5"/>
+    </StaticAlarmRanges></DefaultAlarm>"#;
+
+/// Checks the level of X in each of some packets of a [`context_doc`]
+/// mission under some resolutions, with the run-time codec, its monitor,
+/// the generated Python and the generated C, run; and that the
+/// generated Rust and C say where a disabled definition gives no alarm.
+///
+/// # Arguments
+///
+/// * `doc`     - The mission.
+/// * `flags`   - The resolutions.
+/// * `packets` - Each packet's M and X.
+/// * `want`    - Each level's name, such as `NORMAL`.
+///
+/// # Panics
+///
+/// If any of them gives another level.
+fn assert_context_levels(
+    doc: &str,
+    flags: &'static str,
+    packets: &[[u8; 2]],
+    want: &[&str],
+) {
+    let cap = |s: &str| {
+        let (a, b) = s.split_at(1);
+        format!("Some({a}{})", b.to_lowercase())
+    };
+    let some: Vec<String> = want.iter().map(|w| cap(w)).collect();
+    let m = runtime(doc, flags);
+    assert_eq!(context_levels(&m, packets, false), some, "{flags}");
+    // Monitored alone, each packet's level is the same.
+    for (p, w) in packets.iter().zip(&some) {
+        assert_eq!(
+            context_levels(&m, &[*p], true),
+            std::slice::from_ref(w),
+            "{flags}"
+        );
+    }
+    let list: Vec<String> =
+        packets.iter().map(|[m, x]| format!("({m}, {x})")).collect();
+    let script = format!(
+        "for m, x in ({},):\n    (_, level), = \
+         sat.P.decode(bytes([m, x])).alarms()\n    print(level.name)\n",
+        list.join(", ")
+    );
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, want, "{flags}");
+    }
+    let g = generated(doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("// Disabled: no alarm is active."), "{flags}");
+    if have_cc() {
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains("/* Disabled: no alarm is active. */"));
+        assert_compiles(&cs, &["c", "c++"]);
+        let levels: Vec<String> =
+            want.iter().map(|w| format!("XTCE_PK_{w}")).collect();
+        assert_eq!(c_levels(&cs, packets), levels, "{flags}");
+    }
+}
+
+/// Builds a generated header's packet P from each of some M and X
+/// values, compiled as C, linked with `cpp/build/libtcsxtce.a` and run,
+/// and gives the level its alarms give X.
+///
+/// # Arguments
+///
+/// * `code`    - The header, of a [`context_doc`] mission.
+/// * `packets` - Each packet's M and X.
+///
+/// # Returns
+///
+/// Each level, as the name of its constant, such as `XTCE_PK_NORMAL`.
+///
+/// # Panics
+///
+/// If the program doesn't build or run.
+fn c_levels(code: &str, packets: &[[u8; 2]]) -> Vec<String> {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("sat.h"), code).unwrap();
+    let rows: Vec<String> = packets
+        .iter()
+        .map(|[m, x]| format!("{{{m}, {x}}}"))
+        .collect();
+    let main = format!(
+        r#"#include <stdio.h>
+#include "sat.h"
+
+static const char* const names[] = {{
+	"XTCE_PK_NORMAL", "XTCE_PK_WATCH", "XTCE_PK_WARNING",
+	"XTCE_PK_DISTRESS", "XTCE_PK_CRITICAL", "XTCE_PK_SEVERE"
+}};
+
+int main(void) {{
+	static const sat_P ps[] = {{{}}};
+	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {{
+		xtce_pk_alarm out[sat_P_ALARMS];
+		sat_P_alarms(&ps[i], out);
+		printf("%s\n", names[out[0].level]);
+	}}
+	return 0;
+}}
+"#,
+        rows.join(", ")
+    );
+    std::fs::write(d.path().join("main.c"), main).unwrap();
+    let exe = d.path().join("levels");
+    let include = format!("-I{}", support::top().join("cpp/include").display());
+    // libtcsxtce, the packet runtime the header's functions call.
+    let lib = support::top().join("cpp/build/libtcsxtce.a");
+    assert!(
+        lib.exists(),
+        "{} is missing: run `make -C cpp tcsxtce-lib` first",
+        lib.display()
+    );
+    let out = std::process::Command::new("cc")
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", &include, "-o"])
+        .arg(&exe)
+        .arg(d.path().join("main.c"))
+        .arg(&lib)
+        .arg("-lm")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let out = std::process::Command::new(&exe).output().unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn a_disabled_context_whose_match_holds_gives_no_alarm() {
+    // The XTCE 1.3 schema's annotation of disabled: a disabled alarm
+    // cuts short the contexts after it and the default, so no alarm is
+    // active. M == 1 (SAFE) is disabled, and the default warns for X
+    // from 0 to 5: X = 3 in SAFE gives no alarm under every reading of
+    // contradictory 82, and a warning otherwise. fall-through went on to
+    // the default.
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    let doc = context_doc(&off, WARN_0_5);
+    let packets = [[1, 3], [0, 3], [1, 12]];
+    let want = ["NORMAL", "WARNING", "NORMAL"];
+    for flags in [
+        "context-alarms:first-active,alarm-disabled:chosen",
+        "context-alarms:most-severe,alarm-disabled:chosen",
+        "context-alarms:fall-through,alarm-disabled:chosen",
+    ] {
+        assert_context_levels(&doc, flags, &packets, &want);
+    }
+    // Under reached, the search reaches the disabled context first, so
+    // no alarm is active even outside SAFE.
+    let want = ["NORMAL", "NORMAL", "NORMAL"];
+    for flags in [
+        "context-alarms:first-active,alarm-disabled:reached",
+        "context-alarms:most-severe,alarm-disabled:reached",
+        "context-alarms:fall-through,alarm-disabled:reached",
+    ] {
+        assert_context_levels(&doc, flags, &packets, &want);
+    }
+    // So the readings of contradictory 82 agree, and reject takes it.
+    generated(&doc, "context-alarms:reject,alarm-disabled:chosen");
+    // A disabled context before another that may hold at once is read
+    // alike too, but not after it.
+    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
+    generated(
+        &context_doc(&(off.clone() + &crit), ""),
+        "context-alarms:reject,alarm-disabled:chosen",
+    );
+    let why = refused(
+        &context_doc(&(crit + &off), ""),
+        "context-alarms:reject,alarm-disabled:chosen",
+    );
+    assert!(why.contains("(contradictory 82)"), "{why}");
+}
+
+#[test]
+fn under_most_severe_a_disabled_context_whose_match_holds_wins() {
+    // A critical when M >= 1 and X is 0 to 30, and M == 1 disabled: in
+    // SAFE (M = 1) both match and there is no alarm, though the other
+    // raises a critical; with M = 2 only the critical one matches.
+    // most-severe took the critical.
+    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    let packets = [[1, 3], [2, 3], [0, 3]];
+    for list in [crit.clone() + &off, off.clone() + &crit] {
+        let doc = context_doc(&list, "");
+        let flags = "context-alarms:most-severe,alarm-disabled:chosen";
+        let want = ["NORMAL", "CRITICAL", "NORMAL"];
+        assert_context_levels(&doc, flags, &packets, &want);
+        // Under reached, the search reaches every context, so the
+        // disabled one disables the alarm whether or not it holds.
+        let flags = "context-alarms:most-severe,alarm-disabled:reached";
+        let want = ["NORMAL", "NORMAL", "NORMAL"];
+        assert_context_levels(&doc, flags, &packets, &want);
+        // reject refuses it, as the two differ.
+        let why =
+            refused(&doc, "context-alarms:most-severe,alarm-disabled:reject");
+        assert!(why.contains("(ambiguous 14)"), "{why}");
+        let offer = "give alarm-disabled one of its other resolutions";
+        assert!(why.contains(offer), "{why}");
+    }
+}
+
+#[test]
+fn a_disabled_context_clears_a_monitored_alarm_at_once() {
+    // No alarm is active where a disabled definition applies, so its
+    // minConformance doesn't hold a level raised before: the default's
+    // warning clears with the first sample in SAFE. It took three.
+    let off = context_alarm(
+        "==",
+        r#"disabled="true" minConformance="3""#,
+        "WarningRange",
+        9,
+        9,
+    );
+    let doc = context_doc(&off, WARN_0_5);
+    let flags = "context-alarms:first-active,alarm-disabled:chosen,\
+                 alarm-context-count:one-count";
+    let m = runtime(&doc, flags);
+    let got = context_levels(&m, &[[0, 3], [1, 3], [1, 3]], true);
+    assert_eq!(got, ["Some(Warning)", "Some(Normal)", "Some(Normal)"]);
+    let script = r#"m = sat.AlarmMonitor()
+for t, mode in enumerate((0, 1, 1)):
+    (_, level), = sat.P.decode(bytes([mode, 3])).monitor(m, float(t))
+    print(level.name)
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["WARNING", "NORMAL", "NORMAL"]);
+    }
+}
+
 #[test]
 fn alarm_context_counts() {
     // Contradictory 83: whether a run of samples counted towards
