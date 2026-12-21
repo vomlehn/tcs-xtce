@@ -2357,11 +2357,16 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: what the packet held, before its
-    /// calibrator, for a calibrated slot, or before its units, scale and
-    /// offset, for a time held in an integer or float encoding (an
-    /// integer or a float, not a time); what `set_raw` gave; or, where it
-    /// has neither, such as a slot given a value by `set`, its value.
+    /// Gives a slot's raw value, its encoded value: what the packet held,
+    /// before its calibrator, for a calibrated slot, or before its units,
+    /// scale and offset, for a time held in an integer or float encoding
+    /// (an integer or a float, not a time); the integer an integer
+    /// encoding held, such as a boolean's 0 or 1 or an enumeration's
+    /// value; the text of a boolean held as text, its `oneStringValue` or
+    /// `zeroStringValue`; or what `set_raw` gave. A value set with
+    /// [`Store::set`] and not yet unpacked gives its engineering value for
+    /// a calibrated slot, a time, or a float held in an integer encoding,
+    /// whose raw value only encoding works out.
     ///
     /// # Arguments
     ///
@@ -2374,9 +2379,13 @@ impl Store {
         if slot.mission != self.mission {
             return None;
         }
-        match self.raws.val(slot.index as i64) {
+        let i = slot.index;
+        match self.raws.val(i as i64) {
             Some(v) => Some(to_datum(v)),
-            None => self.get(slot),
+            None => {
+                let v = self.values.val(i as i64)?;
+                Some(interp::raw_view(v, &self.types[i]))
+            }
         }
     }
 
