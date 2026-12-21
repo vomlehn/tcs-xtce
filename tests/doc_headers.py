@@ -306,7 +306,7 @@ def rust_doc(lines: list[str], start: int) -> tuple[list[str], list[str]]:
             attrs.insert(0, s)
             in_attr = False
         elif (s.endswith("]") and not in_attr and j > 0
-              and ("#[" in "".join(lines[max(0, j - 8):j]))):
+              and ("#[" in "".join(lines[max(0, j - 16):j]))):
             # The end of an attribute spread over several lines.
             attrs.insert(0, s)
             in_attr = True

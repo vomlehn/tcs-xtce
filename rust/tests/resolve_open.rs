@@ -7117,9 +7117,9 @@ fn point_order_doc(attrs: &str, points: &[(i32, i32)]) -> String {
     )
 }
 
-/// Decodes one-byte packets of a [`point_order_doc`] with the run-time
-/// codec, the generated Python run and the generated C run, and checks
-/// that all give the values wanted.
+/// Decodes one-byte packets of a [`point_order_doc`] or [`term_doc`]
+/// with the run-time codec, the generated Python run and the generated C
+/// run, and checks that all give the values wanted.
 ///
 /// # Arguments
 ///
@@ -7244,6 +7244,116 @@ fn spline_point_order() {
     }
 }
 
+/// Builds a document whose container P holds V, an 8-bit raw value
+/// calibrated by a polynomial whose terms are given as written.
+///
+/// # Arguments
+///
+/// * `terms` - Each term's (coefficient, exponent), in document order.
+///
+/// # Returns
+///
+/// The document.
+fn term_doc(terms: &[(f64, u32)]) -> String {
+    let terms: String = terms
+        .iter()
+        .map(|(c, e)| format!(r#"<Term coefficient="{c}" exponent="{e}"/>"#))
+        .collect();
+    container(
+        &format!(
+            r#"<FloatParameterType name="T" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><PolynomialCalibrator>{terms}
+            </PolynomialCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        r#"<Parameter name="V" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="V"/>"#,
+        "",
+    )
+}
+
+/// Checks that the generated Rust of a [`term_doc`] evaluates the
+/// polynomial with the terms wanted.
+///
+/// # Arguments
+///
+/// * `doc`   - The document.
+/// * `flags` - A `--resolve-open` value.
+/// * `want`  - The terms' list, as the generated Rust writes it.
+fn rust_terms(doc: &str, flags: &'static str, want: &str) {
+    let code = rust::emit(&generated(doc, flags), "test.xtce", true);
+    assert!(code.contains(want), "{flags}: no {want} in\n{code}");
+}
+
+#[test]
+fn polynomial_terms() {
+    // A term's power is its exponent, whatever its place: a lone term of
+    // exponent 1, exponents 0 and 2 with none of 1, and terms out of
+    // order are read so under every reading, reject too.
+    for flags in [
+        "polynomial-terms:reject",
+        "polynomial-terms:accumulate",
+        "polynomial-terms:override",
+    ] {
+        let lone = term_doc(&[(0.5, 1)]);
+        spline_values(&lone, flags, &[4, 9], &["2.0", "4.5"]);
+        let gap = term_doc(&[(1.0, 0), (1.0, 2)]);
+        spline_values(&gap, flags, &[0, 3], &["1.0", "10.0"]);
+        let mixed = term_doc(&[(2.0, 2), (3.0, 0), (1.0, 1)]);
+        spline_values(&mixed, flags, &[0, 2], &["3.0", "13.0"]);
+    }
+    let lone = term_doc(&[(0.5, 1)]);
+    generated(&lone, "");
+    // Contradictory 86: terms 1 and 3 both of exponent 1. Refused by
+    // default, naming the terms, the exponent and the readings.
+    let twice = term_doc(&[(1.0, 1), (2.0, 0), (3.0, 1)]);
+    let why = refused(&twice, "polynomial-terms:reject");
+    assert!(why.contains("Terms 1 and 3 both have exponent 1"), "{why}");
+    assert!(why.contains("(contradictory 86)"), "{why}");
+    assert!(why.contains("accumulate, override"), "{why}");
+    assert_default_rejects(&twice, "polynomial-terms");
+    match try_compile_with(&[&twice], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            let why = m.render(Spelling::CommandLine);
+            assert!(why.contains("polynomial-terms:reject rejects it"));
+        }
+        other => panic!("by default {:?}", other.err()),
+    }
+    // accumulate, tcs-xtce 0's reading: 2 + (1 + 3)x; override:
+    // 2 + 3x.
+    for (flags, want) in [
+        ("polynomial-terms:accumulate", ["2.0", "10.0"]),
+        ("polynomial-terms:tcsxtce-0", ["2.0", "10.0"]),
+        ("polynomial-terms:override", ["2.0", "8.0"]),
+    ] {
+        spline_values(&twice, flags, &[0, 2], &want);
+    }
+    rust_terms(
+        &twice,
+        "polynomial-terms:accumulate",
+        "(1.0, 1), (2.0, 0), (3.0, 1)",
+    );
+    rust_terms(&twice, "polynomial-terms:override", "(2.0, 0), (3.0, 1)");
+    // Each reading inverts its own line in encoding.
+    for (flags, v) in [
+        ("polynomial-terms:accumulate", "10.0"),
+        ("polynomial-terms:override", "8.0"),
+    ] {
+        let script =
+            format!("print(attempt(lambda: sat.P(v={v}).to_bytes().hex()))\n");
+        if let Some(got) = in_python(&twice, flags, &script) {
+            assert_eq!(got, ["02"], "{flags}");
+        }
+    }
+    // Three of one exponent: the last alone under override.
+    let thrice = term_doc(&[(1.0, 1), (5.0, 1), (3.0, 1)]);
+    let why = refused(&thrice, "polynomial-terms:reject");
+    assert!(why.contains("Terms 1 and 2 both have exponent 1"), "{why}");
+    spline_values(&thrice, "polynomial-terms:accumulate", &[2], &["18.0"]);
+    spline_values(&thrice, "polynomial-terms:override", &[2], &["6.0"]);
+}
+
 /// Builds a document whose container P holds M, an 8-bit unsigned
 /// integer, then X, a float with a warning range of -5 to 5 that is
 /// valid only while M is 1.
@@ -7275,11 +7385,16 @@ fn validity_doc() -> String {
 fn validity_effect() {
     // Undefined 119: X is 10, outside its warning range; with M 0 its
     // ValidityCondition doesn't hold. Refused by default, as X has an
-    // alarm; no level under no-alarm, a warning under mark-only.
+    // alarm; no level under no-alarm and the withhold readings, a warning
+    // under mark-only. rust/tests/validity_withhold.rs tries the other
+    // places a ValidityCondition's value goes.
     let doc = validity_doc();
     let why = refused(&doc, "validity-effect:reject");
     assert!(why.contains("(undefined 119)"), "{why}");
-    assert!(why.contains("parameter X, which has an alarm"), "{why}");
+    assert!(
+        why.contains("parameter X, which feeds its own alarm"),
+        "{why}"
+    );
     assert!(why.contains("mark-only, no-alarm"), "{why}");
     assert_default_rejects(&doc, "validity-effect");
     let packets = ["0141200000", "0041200000"];
@@ -7309,6 +7424,8 @@ fn validity_effect() {
         ("validity-effect:no-alarm", "None", "none"),
         ("validity-effect:tcsxtce-0", "None", "none"),
         ("validity-effect:mark-only", "WARNING", "level"),
+        ("validity-effect:withhold", "None", "none"),
+        ("validity-effect:withhold-calibration", "None", "none"),
     ] {
         let m = runtime(&doc, flags);
         for (h, want) in packets.iter().zip(["WARNING", second]) {
