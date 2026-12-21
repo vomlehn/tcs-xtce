@@ -1742,6 +1742,11 @@ normal</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-83">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-86">86</a></td>
+<td>A polynomial's terms by place or by exponent</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-86">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -3116,6 +3121,104 @@ increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-118">undefined 118 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-124-the-characters-of-a-value-shown-by-its-numberformat">
+<span id="undefined-124"></span><h3>Undefined 124: The characters of a value shown by its <tt class="docutils literal">NumberFormat</tt></h3>
+<p>A <tt class="docutils literal">NumberFormat</tt> (see <a class="reference internal" href="#incomplete-11">incomplete 11</a>) says which digits a value
+shows, but not every character of its text:</p>
+<ul class="simple">
+<li>the character that separates the fraction from the integer part;</li>
+<li>the character between groups of integer digits that
+<tt class="docutils literal">showThousandsGrouping</tt> asks for, how many digits a group has, which
+the schema leaves to the locale, and whether the zeros
+<tt class="docutils literal">minimumIntegerDigits</tt> adds in front are grouped with the rest;</li>
+<li>how NaN and the infinities are written, and whether they take the
+prefixes and suffixes;</li>
+<li>whether the hexadecimal digits from 10 to 15 are upper or lower case;</li>
+<li>whether a value in a <tt class="docutils literal">numberBase</tt> other than <tt class="docutils literal">Decimal</tt> shows a
+mark of its base, such as <tt class="docutils literal">0x</tt>, beside its prefix.</li>
+</ul>
+<p>Every value with a fraction, with more than three integer digits and
+grouping, that isn't finite, or in another base reaches one of them.</p>
+<p>Known and not built: grouping in a hexadecimal, octal or binary
+<tt class="docutils literal">numberBase</tt>, which tcs-xtce refuses as unsupported.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NumberFormatType</tt> (line 5389), which names no
+separator or other character beyond the prefixes and suffixes; its
+<tt class="docutils literal">showThousandsGrouping</tt> (line 5438), whose separators &quot;are specific
+to locale&quot;; <tt class="docutils literal">RadixType</tt> (line 5510), which names the bases alone.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">NumberFormatType</tt> (line 5034),
+<tt class="docutils literal">showThousandsGrouping</tt> (line 5083), <tt class="docutils literal">RadixType</tt> (line 5155).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">NumberFormat</tt> element (line 2784), its
+attributes without annotation; <tt class="docutils literal">RadixType</tt> (line 2887).</li>
+<li>660.1-G-2: 4.3.2.4.4.6, &quot;ToString Element&quot;, p. 4-86, which says only
+that it is used to print an integer.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-124">undefined 124 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-125-how-scientific-and-engineering-notation-are-written">
+<span id="undefined-125"></span><h3>Undefined 125: How scientific and engineering notation are written</h3>
+<p>A <tt class="docutils literal">NumberFormat</tt>'s <tt class="docutils literal">notation</tt> may be <tt class="docutils literal">scientific</tt> or
+<tt class="docutils literal">engineering</tt> as well as <tt class="docutils literal">normal</tt>, but nothing says what either
+looks like: how the power of ten is marked (<tt class="docutils literal">E</tt>, <tt class="docutils literal">e</tt>, <tt class="docutils literal">x10^</tt>),
+whether a positive power has a sign or a fixed number of digits, how
+many integer digits the digits before it have, nor how the digit
+counts and <tt class="docutils literal">showThousandsGrouping</tt> of the <tt class="docutils literal">NumberFormat</tt> apply to
+them. The schema leaves &quot;the precise characters&quot; to the locale.</p>
+<p>Known and not built, which tcs-xtce refuses as unsupported: either
+notation in a hexadecimal, octal or binary <tt class="docutils literal">numberBase</tt>; scientific
+notation with a <tt class="docutils literal">minimumIntegerDigits</tt> of 0; and engineering notation
+with a <tt class="docutils literal">minimumIntegerDigits</tt> other than 1 or with a
+<tt class="docutils literal">maximumFractionDigits</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NumberFormatType</tt>'s <tt class="docutils literal">notation</tt> (line 5443),
+&quot;Engineering, scientific, or traditional decimal notation&quot;, its
+characters &quot;locale specific&quot;; <tt class="docutils literal">FloatingPointNotationType</tt> (line
+6099), which lists the three names alone.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">notation</tt> (line 5088),
+<tt class="docutils literal">FloatingPointNotationType</tt> (line 5681).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">NumberFormat</tt> element's <tt class="docutils literal">notation</tt> (line
+2796), without annotation.</li>
+<li>660.1-G-2: not addressed beyond 4.3.2.4.4.6, &quot;ToString Element&quot;,
+p. 4-86.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-125">undefined 125 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-126-the-prefix-and-suffix-of-zero">
+<span id="undefined-126"></span><h3>Undefined 126: The prefix and suffix of zero</h3>
+<p>A <tt class="docutils literal">NumberFormat</tt> gives a prefix and a suffix for negative values and
+for positive ones, and says of the positive ones that zero &quot;is
+considered to be specific to the implementation/platform&quot;: zero may
+take them, or not. Nor does anything say whether negative zero, which a
+float can hold, or a negative value shown as zero once its fraction is
+rounded away, takes the negative ones, as <tt class="docutils literal"><span class="pre">-0</span></tt>, or shows as zero.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NumberFormatType</tt>'s <tt class="docutils literal">positiveSuffix</tt> and
+<tt class="docutils literal">positivePrefix</tt> (lines 5423 and 5433), whose annotations leave zero
+to the implementation; its <tt class="docutils literal">negativeSuffix</tt> and <tt class="docutils literal">negativePrefix</tt>
+(lines 5418 and 5428), which say nothing of zero.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same (lines 5063, 5068, 5073 and 5078).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">NumberFormat</tt> element's prefixes and suffixes
+(lines 2791 to 2794), without annotation.</li>
+<li>660.1-G-2: not addressed beyond 4.3.2.4.4.6, &quot;ToString Element&quot;,
+p. 4-86.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-126">undefined 126 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">
@@ -5434,6 +5537,16 @@ invalid. Neither says what an invalid value does to anything else: to
 its own alarm, which may still be evaluated or may have no level, and
 be counted towards <tt class="docutils literal">minViolations</tt> or not; or to the algorithms and
 conditions that read it, which may use it as usual or see it as absent.</p>
+<p>Seeing it as absent raises two more open points. One is where: in the
+conditions evaluated once the packet is decoded (algorithms, alarm
+contexts, other parameters' validity), and perhaps in a context
+calibrator's match as well. The other is what an algorithm given an
+absent input does: run without it, or not run. A reading that also
+withholds the value from what shapes decoding (<tt class="docutils literal">IncludeCondition</tt>,
+<tt class="docutils literal">RestrictionCriteria</tt>, dynamic sizes and repeat counts) is not
+reasonable: the layout would then depend on a validity that may be
+settled only by values later in the same packet, so the result would
+depend on an order of evaluation that XTCE never defines.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -5696,9 +5809,14 @@ integer is <tt class="docutils literal"><span class="pre">-1</span></tt> the fir
 <p>The 1.1 schema calls the <tt class="docutils literal">NumberFormat</tt> &quot;Java style&quot; (line 2767), which
 points at Java's <tt class="docutils literal">DecimalFormat</tt> without making it normative; that
 class rounds half to even by default and has no number base.</p>
-<p>Further points of <tt class="docutils literal">NumberFormat</tt> that XTCE leaves open, which have no
-reading in tcs-xtce yet, are listed in the manual's &quot;Not implemented&quot;
-(<a class="reference external" href="tcs-xtce.html#reading-incomplete-11">the manual</a>).</p>
+<p>Further points of <tt class="docutils literal">NumberFormat</tt> that XTCE leaves open are issues of
+their own: <a class="reference internal" href="#undefined-124">undefined 124</a> (its characters), <a class="reference internal" href="#undefined-125">undefined 125</a> (its
+notations), <a class="reference internal" href="#undefined-126">undefined 126</a> (zero's prefix and suffix), <a class="reference internal" href="#ambiguous-103">ambiguous
+103</a> (a fraction with no <tt class="docutils literal">maximumFractionDigits</tt>), <a class="reference internal" href="#incomplete-13">incomplete 13</a>
+(more integer digits than <tt class="docutils literal">maximumIntegerDigits</tt>), <a class="reference internal" href="#incomplete-14">incomplete 14</a> (a
+<tt class="docutils literal">minimumIntegerDigits</tt> of 0), and, under a reading of this one,
+<a class="reference internal" href="#incomplete-15">incomplete 15</a> and <a class="reference internal" href="#incomplete-16">incomplete 16</a> (a two's complement's prefixes and
+size).</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
@@ -5724,6 +5842,74 @@ p. 4-19, says a derived type's <tt class="docutils literal">ToString</tt> overri
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-11">incomplete 11 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-13-more-integer-digits-than-maximumintegerdigits">
+<span id="incomplete-13"></span><h3>Incomplete 13: More integer digits than <tt class="docutils literal">maximumIntegerDigits</tt></h3>
+<p>A <tt class="docutils literal">NumberFormat</tt>'s <tt class="docutils literal">maximumIntegerDigits</tt> is the upper bound of the
+integer digits shown, but nothing says what a value with more shows: all
+of them, its last digits alone (as Java's <tt class="docutils literal">DecimalFormat</tt> does, which
+drops the others), or an error.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NumberFormatType</tt>'s <tt class="docutils literal">maximumIntegerDigits</tt> (line
+5413), an upper bound with no word on a value beyond it.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same (line 5058).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">NumberFormat</tt> element's
+<tt class="docutils literal">maximumIntegerDigits</tt> (line 2790), without annotation.</li>
+<li>660.1-G-2: not addressed beyond 4.3.2.4.4.6, &quot;ToString Element&quot;,
+p. 4-86.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-13">incomplete 13 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-14-a-minimumintegerdigits-of-0">
+<span id="incomplete-14"></span><h3>Incomplete 14: A <tt class="docutils literal">minimumIntegerDigits</tt> of 0</h3>
+<p>A <tt class="docutils literal">NumberFormat</tt>'s <tt class="docutils literal">minimumIntegerDigits</tt> may be 0, but nothing says
+what a value whose integer part is zero then shows: <tt class="docutils literal">0.5</tt> or <tt class="docutils literal">.5</tt>,
+and <tt class="docutils literal">0</tt> or nothing at all for zero itself.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NumberFormatType</tt>'s <tt class="docutils literal">minimumIntegerDigits</tt> (line
+5408), a <tt class="docutils literal">NonNegativeLongType</tt>, 1 by default.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same (line 5053).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">NumberFormat</tt> element's
+<tt class="docutils literal">minimumIntegerDigits</tt> (line 2789), a <tt class="docutils literal">nonNegativeInteger</tt>,
+without annotation.</li>
+<li>660.1-G-2: not addressed beyond 4.3.2.4.4.6, &quot;ToString Element&quot;,
+p. 4-86.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-14">incomplete 14 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-15-the-prefix-and-suffix-of-a-two-s-complement-value">
+<span id="incomplete-15"></span><h3>Incomplete 15: The prefix and suffix of a two's complement value</h3>
+<p>Under a reading of <a class="reference internal" href="#incomplete-11">incomplete 11</a> that shows a negative value in a
+hexadecimal, octal or binary <tt class="docutils literal">numberBase</tt> as its two's complement, its
+digits already carry its sign; nothing says whether the
+<tt class="docutils literal">negativePrefix</tt> (<tt class="docutils literal">-</tt> unless given) and <tt class="docutils literal">negativeSuffix</tt> show
+around them as well, or the positive ones, or none; nor whether a
+positive value in such a format still takes the positive ones.</p>
+<p>Locations: those of <a class="reference internal" href="#incomplete-11">incomplete 11</a>, whose <tt class="docutils literal">negativePrefix</tt> and
+<tt class="docutils literal">negativeSuffix</tt> are described alike for every base.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-15">incomplete 15 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-16-the-size-of-a-two-s-complement-without-an-integer-encoding">
+<span id="incomplete-16"></span><h3>Incomplete 16: The size of a two's complement without an integer encoding</h3>
+<p>Under a reading of <a class="reference internal" href="#incomplete-11">incomplete 11</a> that shows a negative value in
+another base as its two's complement, a type held in an integer encoding
+without a calibrator takes it at the encoding's size. Nothing gives the
+size for a type whose value is calibrated, a float type, or a number
+held as text: the type's own <tt class="docutils literal">sizeInBits</tt>, the encoding's, or none.</p>
+<p>Locations: those of <a class="reference internal" href="#incomplete-11">incomplete 11</a>; the integer and float types'
+<tt class="docutils literal">sizeInBits</tt> (XTCE 1.3 schema, <tt class="docutils literal">IntegerDataType</tt> and
+<tt class="docutils literal">FloatDataType</tt>).</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-16">incomplete 16 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-1">
@@ -6278,6 +6464,33 @@ gives the default 32 to an integer encoding of any size.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">ambiguous 25 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-103-the-fraction-digits-without-maximumfractiondigits">
+<span id="ambiguous-103"></span><h3>Ambiguous 103: The fraction digits without <tt class="docutils literal">maximumFractionDigits</tt></h3>
+<p>Where a <tt class="docutils literal">NumberFormat</tt> has no <tt class="docutils literal">maximumFractionDigits</tt>, the schema
+says there is no upper bound, &quot;such that all requires digits are used to
+fully characterize the value&quot;. A float held as a binary double has two
+sets of digits that do so: its exact value, every digit of its binary
+fraction (0.1 is 0.1000000000000000055511151231257827021181583404541015625),
+and the fewest decimal digits that read back as the same double (0.1).
+Either can be read as &quot;all required digits&quot;. A value of a 32-bit float
+has fewest digits of its own as well (0.1), apart from those of the
+double that holds it (0.10000000149011612).</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NumberFormatType</tt>'s <tt class="docutils literal">maximumFractionDigits</tt>
+(line 5403), its annotation quoted above (line 5405).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same (line 5048).</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">NumberFormat</tt> element's
+<tt class="docutils literal">maximumFractionDigits</tt> (line 2788), without annotation.</li>
+<li>660.1-G-2: not addressed beyond 4.3.2.4.4.6, &quot;ToString Element&quot;,
+p. 4-86.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-103">ambiguous 103 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">
@@ -8223,6 +8436,81 @@ child gets the parent's content if it is not specified.&quot;</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-81">contradictory 81 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-319">1112-319</a>, <a class="reference external" href="xtce-version-differences.html#v1112-353">1112-353</a>, <a class="reference external" href="xtce-version-differences.html#v1112-367">1112-367</a>.</p>
+</div>
+<div class="section" id="contradictory-86-a-polynomial-s-terms-by-place-or-by-exponent">
+<span id="contradictory-86"></span><h3>Contradictory 86: A polynomial's terms by place or by exponent</h3>
+<p>A <tt class="docutils literal">PolynomialCalibrator</tt> lists its <tt class="docutils literal">Term</tt> elements, each with a
+required <tt class="docutils literal">coefficient</tt> and a required <tt class="docutils literal">exponent</tt>. The schemas'
+annotation of the polynomial calibrator, in XTCE 1.1, 1.2 and 1.3, also
+says which power each coefficient goes with by its place: the first with x to the
+power 0, the second with x to the power 1, and so on. The two disagree
+wherever the list isn't complete and in increasing order: a lone term of
+exponent 1 is x times its coefficient by its exponent, and a constant by
+its place; terms of exponents 0 and 2 give a square by their exponents,
+and a line by their places; and terms out of order put their
+coefficients on other powers.</p>
+<p>Settled (the user, 2026-12-19): a term's power is its <tt class="docutils literal">exponent</tt>. The
+annotation's sentence describes how a complete list in increasing order
+is usually laid out, not a rule: read as a rule, it would make the
+required <tt class="docutils literal">exponent</tt> meaningless, as every term's power would be known
+from its place alone. So no reading by place is offered, and a list with
+powers missing, with gaps or out of order is read by exponent.</p>
+<p>What no source says is what two or more terms of one exponent in one
+polynomial mean: the annotation's reading has none, as each place has
+its own power, and nothing else addresses it. Their coefficients may
+add, as the terms of a written polynomial do, or the last may replace
+the earlier ones, as a later setting replaces an earlier one. That part
+is undefined, and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">polynomial-terms</span></tt> gives a choice of
+readings: <tt class="docutils literal">accumulate</tt> and <tt class="docutils literal">override</tt>.</p>
+<p>Other implementations, as their code reads (checked 2026-12-19), all
+take a term's power from its <tt class="docutils literal">exponent</tt>, none from its place, and
+differ on terms of one exponent:</p>
+<ul class="simple">
+<li>Accumulate, every term counting: space_packet_parser 6.2.0, whose
+<tt class="docutils literal">PolynomialCalibrator.calibrate</tt> (<tt class="docutils literal">calibrators.py</tt>) sums each
+term's coefficient times x to the power of its exponent over every
+term; and tcs-xtce before <tt class="docutils literal"><span class="pre">polynomial-terms</span></tt> was added.</li>
+<li>Override, a later term replacing an earlier one: Yamcs 5.14.2, whose
+<tt class="docutils literal">XtceStaxReader.readPolynomialCalibrator</tt> keeps the coefficients in
+a map keyed by exponent; and COSMOS (OpenC3) 7.6.0, whose XTCE parser
+(<tt class="docutils literal">packets/parsers/xtce_parser.rb</tt>) stores each coefficient at its
+exponent's index of the conversion's coefficients, any powers between
+them left 0.</li>
+</ul>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.2.2, &quot;Polynomial&quot;, p. 16, calls it simply a
+polynomial expression, with an example; 6.3, &quot;The Schema&quot;, p. 16,
+makes the schema normative.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2883), its
+annotation (line 2885), which gives the powers by place, as described
+above; <tt class="docutils literal">TermType</tt> (line 5611), whose <tt class="docutils literal">exponent</tt> (line 5620) is a
+required non-negative integer.</li>
+<li>XTCE 1.2 specification: not addressed beyond the schema.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2740),
+its annotation (line 2742), and <tt class="docutils literal">TermType</tt> (line 5256), its
+<tt class="docutils literal">exponent</tt> (line 5265).</li>
+<li>XTCE 1.1 specification: 7.2.2, &quot;Polynomial&quot;, p. 16, the same as 1.3's
+6.2.2; A.2, &quot;Schema Text&quot;, p. 50, reprints the 1.1 schema's annotation
+below.</li>
+<li>XTCE 1.1 schema: the same: the <tt class="docutils literal">PolynomialCalibrator</tt> element (line
+1593), its annotation (line 1595), gives the powers by place, as
+described above; <tt class="docutils literal">PolynomialType</tt> (line 2871) is annotated only as a
+polynomial expression, with an example, and its <tt class="docutils literal">Term</tt> (line 2876)
+has a required <tt class="docutils literal">exponent</tt> (line 2882), a <tt class="docutils literal">double</tt> there.</li>
+<li>660.1-G-2: 4.3.2.2.6.3.1, &quot;General&quot; (of <tt class="docutils literal">PolynomialCalibrator</tt>),
+pp. 4-42 and 4-43: the polynomial is a series of terms, each with a
+coefficient and an exponent; 4.3.2.2.6.3.3.3, &quot;exponent Attribute&quot;, p.
+4-44: an exponent is a non-negative integer, with an example of five
+terms of exponents 0 to 4, given in order.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Text to correct, for a committee proposal: the XTCE 1.2 schema's
+annotation of <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2742), carried from
+XTCE 1.1 (line 1595) and into XTCE 1.3 (line 2885), should give each
+term's power by its <tt class="docutils literal">exponent</tt>, and say whether two terms may have
+one exponent and, if so, what they mean.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-86">contradictory 86 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-82-which-of-an-alarm-s-contexts-gives-its-level">
 <span id="contradictory-82"></span><h3>Contradictory 82: Which of an alarm's contexts gives its level</h3>
