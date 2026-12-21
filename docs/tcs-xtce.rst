@@ -751,11 +751,20 @@ judged. These issues are
 ``AncillaryData`` whose name starts ``tcs-xtce.`` is not an issue but
 unsupported (see Ancillary data under `Supported XTCE`_).
 
-The parser checks every parameter type, argument type, parameter and
-algorithm, whether or not anything uses it: an issue in one that nothing
-uses fails the run too, while what tcs-xtce can't do in one matters only
-where it is used. It lists every issue it finds, under ``issues in the
-XTCE documents``, and writes nothing.
+The parser checks every definition, whether or not anything uses it, as
+a compiler refuses an invalid function that nothing calls: every
+parameter type, argument type, parameter, algorithm, service, container
+and meta-command. An issue in one that nothing uses fails the run, and
+what tcs-xtce refuses in one, as unsupported or as a ``--resolve-open``
+``reject``, is refused as it is where a packet uses it, or, under
+``--skip-unsupported``, listed with what was skipped. Two things are left
+for where a packet uses a definition, as only a packet gives them a
+meaning: a type without a data encoding (``no-encoding`` and
+``time-no-encoding``), refused only where a packet lays it out; and what
+binds a definition to a packet's values, such as an alarm's context
+criteria, a ValidityCondition, an algorithm's inputs and the checks
+(ErrorDetectCorrect) of an abstract container. It lists every issue it
+finds, under ``issues in the XTCE documents``, and writes nothing.
 
 Each issue, each construct listed as unsupported and each loop starts
 with where the definition it is in starts: the file, then the line and
