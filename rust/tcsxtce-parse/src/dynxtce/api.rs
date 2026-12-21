@@ -1945,7 +1945,9 @@ fn gather(
                 unreachable!("an array")
             };
             let n = slot_count(&e.elem);
-            let fixed = matches!(e.count, Count::Int(_));
+            // Copies that encoding writes one value into
+            // (repeat-encode:same-value) hold the one the program sets.
+            let fixed = matches!(e.count, Count::Int(_)) && !e.same;
             // The storage, made with the store, has room for every element
             // the array's count allows (see interp::template), so nothing
             // is made here.
@@ -3838,6 +3840,12 @@ impl Mission {
         let Count::Dyn(d) = &e.count else {
             return Ok(());
         };
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one, whatever the
+        // count; encoding checks there is one.
+        if e.same {
+            return Ok(());
+        }
         let (Some(c), Some(Val::Arr(_, used))) = (&d.local, ws.vals.val(l.id))
         else {
             return Ok(());

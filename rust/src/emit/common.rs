@@ -1679,21 +1679,36 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
     vt.clone()
 }
 
-/// Says what the generated documentation of a packet says it leaves out.
+/// Says what the generated documentation of a packet says it leaves out,
+/// and which of its fields encoding writes one value of into every copy.
 ///
 /// # Arguments
 ///
-/// * `n` - The packet.
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// A sentence for each alarm, alarm context and ValidityCondition left
-/// out.
-pub fn notes(n: &Node) -> Vec<String> {
-    n.dropped
+/// out, and for each field whose copies encoding writes one value into,
+/// as `--resolve-open repeat-encode:same-value` reads its RepeatEntry.
+pub fn notes(n: &Node, recs: &Records) -> Vec<String> {
+    let mut out: Vec<String> = n
+        .dropped
         .iter()
         .map(|x| format!("Skipped as unsupported: {x}."))
-        .collect()
+        .collect();
+    for (_, lc) in &n.fields {
+        let l = lc.get(recs);
+        if matches!(&l.vt().enc, Encoding::Array(a) if a.same) {
+            out.push(format!(
+                "Encoding writes the one value given for {} into every \
+                 copy (repeat-encode:same-value).",
+                l.name
+            ));
+        }
+    }
+    out
 }
 
 /// A raw value that a packet's record keeps when it is decoded, for the
@@ -3522,8 +3537,12 @@ pub fn copy_struct(
 /// Whether it is.
 pub fn fixed_array(vt: &tcsxtce_parse::model::VType) -> bool {
     use tcsxtce_parse::model::{Count, Encoding};
+    // The one value of copies that encoding writes one value into
+    // (repeat-encode:same-value) is the program's to give.
     matches!(&vt.enc, Encoding::Array(a)
-        if matches!(a.count, Count::Int(n) if n > 0) && given(&a.elem))
+        if matches!(a.count, Count::Int(n) if n > 0)
+            && !a.same
+            && given(&a.elem))
 }
 
 /// Says whether the document gives a type a starting value: its own

@@ -905,6 +905,15 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "count-all", "count-extra"],
         &["count-all"],
     ),
+    // Whether encoding the copies of an entry with a RepeatEntry takes a
+    // value for each copy or one value for them all (ambiguous 107):
+    // refused where the count can be above 1; a value for each copy, as
+    // tcs-xtce 0 read it; or one value, written into every copy.
+    was(
+        "repeat-encode",
+        &["reject", "each-copy", "same-value"],
+        &["each-copy"],
+    ),
     // A repeated parameter's or argument's initialValue, or those of a
     // repeated included container's values (undefined 64): refused, or
     // every copy starting with them.
@@ -2233,6 +2242,72 @@ mod tests {
         }
     }
 
+    /// Readings the manual names as not implemented yet: each
+    /// `tag:reading`, which its "Not implemented" list describes.
+    const PLANNED: [&str; 5] = [
+        "alarm-context-count:count-per-context",
+        "check-span:zero-field",
+        "forward-condition:history",
+        "inherited-size:own-packet",
+        "instance-past:history",
+    ];
+
+    /// Says whether `tag:reading`, as a document names it, is one that
+    /// `--resolve-open` or `--match-implementation` takes, or one the
+    /// manual names as planned. A tag neither table has, such as `xs` in
+    /// `xs:double`, isn't a flag's, and passes.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`     - The text before the colon.
+    /// * `reading` - The text after it.
+    ///
+    /// # Returns
+    ///
+    /// Whether the pair names something that exists.
+    fn named_reading_exists(tag: &str, reading: &str) -> bool {
+        let pin = reading
+            .strip_prefix("tcsxtce-")
+            .is_some_and(|v| v.parse::<u32>().is_ok() || v == "<major>");
+        if tag == "all" {
+            return pin;
+        }
+        let issue = ISSUES.iter().find(|i| i.tag == tag);
+        let departure = DEPARTURES.iter().find(|d| d.tag == tag);
+        if issue.is_none() && departure.is_none() {
+            return true;
+        }
+        pin || issue.is_some_and(|i| i.resolutions.contains(&reading))
+            || departure.is_some_and(|d| {
+                d.implementations.iter().any(|(n, _)| *n == reading)
+            })
+            || PLANNED.contains(&format!("{tag}:{reading}").as_str())
+    }
+
+    #[test]
+    fn readings_the_documents_name_exist() {
+        let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/");
+        let mut wrong = Vec::new();
+        for name in ["tcs-xtce.rst", "xtce-issues.rst"] {
+            let text = std::fs::read_to_string(format!("{docs}{name}"))
+                .expect("the document");
+            // Inline literals are the odd pieces between ``.
+            for lit in text.split("``").skip(1).step_by(2) {
+                let words = lit
+                    .split(|c: char| c.is_whitespace() || c == ',' || c == '=');
+                for word in words {
+                    let Some((tag, reading)) = word.split_once(':') else {
+                        continue;
+                    };
+                    if !named_reading_exists(tag, reading) {
+                        wrong.push(format!("{name}: {word}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "no such reading: {wrong:?}");
+    }
+
     #[test]
     fn versions_pin_resolutions() {
         let r = Resolutions::parse(["all:tcsxtce-0,overlap:runtime-error"])
@@ -2344,6 +2419,7 @@ mod tests {
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("repeat-count", "count-all"),
+        ("repeat-encode", "each-copy"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),

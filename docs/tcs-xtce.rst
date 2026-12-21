@@ -1507,7 +1507,11 @@ are in the order of the ``DimensionList``, without further structure.
 A ``RepeatEntry`` ``Offset`` puts that many bits between the elements
 (not after the last one). Encoding fails with ``BadSize`` unless the list
 has exactly the number of elements its type gives, including for a
-fixed count, which decoding always fills.
+fixed count, which decoding always fills. Whether encoding takes a value
+for each copy of a repeated entry, as here, or one value it writes into
+every copy, is a reading of ``--resolve-open repeat-encode``; a
+``RepeatEntry`` whose count can be above 1 is refused until one is
+chosen (see `reading-ambiguous-107`_).
 
 An array entry with a ``DimensionList`` carries a subset of the array:
 the elements from each dimension's ``StartingIndex`` to its
@@ -3266,8 +3270,14 @@ Checksum fields in segments
    ``IncludeCondition``, in an included container that is repeated,
    transformed or included under a condition; or when the check
    covers transformed data. tcs-xtce computes such a check over the
-   bits before the first segment, from the container's start. XTCE sets
-   no such limit.
+   bits before the first segment, from the container's start. Its other
+   segments, and any bits between them, follow that first segment among
+   the bits the check would cover, which ``--resolve-open
+   check-span`` reads differently (`reading-undefined-25`_): so
+   ``check-span:reject``, the default, refuses the check, naming the
+   issue; ``check-span:exclude-field`` refuses it as unsupported, as
+   below; and ``check-span:to-field`` takes it as above (see
+   `reading-undefined-83`_). XTCE sets no such limit.
 
 Checks that leave out their field
    Under ``--resolve-open check-span:exclude-field``, a check whose bits
@@ -7730,10 +7740,9 @@ Containers and streams
     decoding checks the value assembled. Other forms are refused as
     unsupported (see `Limitations`_).
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open segment-order:reject``); the reading above is
-    ``segment-order:msb-first``, which ``segment-order:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    The reading above is ``segmented-check:first-segment``;
+    ``segmented-check:tcsxtce-0`` and ``all:tcsxtce-0`` give the default,
+    ``segmented-check:reject``.
 
 84. .. _reading-undefined-84:
 
@@ -8989,7 +8998,11 @@ Bit layout
 
    **What** ``bitOrder`` **means** (`ambiguous 1`_). tcs-xtce follows the
    Element Description, which says which bit "is the first bit in the
-   stream", for each group of 8 bits of the value.
+   stream". Whether that order runs within each byte of the value or
+   across the whole value is a further point, which ``--resolve-open
+   bit-order-scope`` settles (`reading-ambiguous-2`_): ``per-byte`` reads
+   it for each group of 8 bits, ``whole-value`` for the whole value, and
+   the default, ``reject``, refuses a value where the two differ.
 2. .. _reading-ambiguous-2:
 
    ``bitOrder`` **and** ``byteOrder`` **together** (`ambiguous 2`_).
@@ -9141,7 +9154,9 @@ Types and encodings
     for raw 0, in every language. Under ``boolean-value:string`` it is
     the text of ``oneStringValue`` for 1 and of ``zeroStringValue`` for
     0, both ways: the run-time codec's slots give and take that text, and
-    refuse any other text, or ``true`` or ``false``. Criteria, alarms
+    refuse a boolean value, true or false, and any text that is neither
+    string; text is compared with the strings only, so the text
+    ``true`` is taken where ``oneStringValue`` is ``true``. Criteria, alarms
     and algorithms read the value as before, and the documents' boolean
     values are written as `reading-ambiguous-8`_ says. The generated
     code doesn't hold the text yet, and generating code for a mission
@@ -9355,6 +9370,50 @@ Containers and streams
     given unless that is abstract; ``Mission::classify`` recognises it
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
+
+107. .. _reading-ambiguous-107:
+
+     **Values for the copies of a repeated entry** (`ambiguous 107`_). An
+     entry with a ``RepeatEntry`` is decoded as a list of its copies, one
+     value each, under every reading: a parameter's or argument's values,
+     or for a ``ContainerRefEntry``, each copy's entries. Encoding is where
+     the readings differ. Under ``--resolve-open repeat-encode:each-copy``,
+     the reading tcs-xtce has always taken, the program gives a list with
+     a value for each copy, and encoding fails with ``BadSize`` unless it
+     holds as many as the count; a count another value gives is worked
+     out from the list's length, and isn't a field of its own. Under
+     ``repeat-encode:same-value`` the program gives a list of one value,
+     which encoding writes into every copy, failing with ``BadSize`` for
+     a list of any other length; a count another value gives is then a
+     field of its own, which the program sets, as nothing else says how
+     many copies there are. A list decoded under ``same-value`` holds
+     every copy, and so must be cut to one value before it is encoded
+     again. With ``X`` repeated 3 times, ``each-copy`` encodes [1, 2, 3]
+     as 1, 2 and 3, and ``same-value`` encodes [7] as 7, 7 and 7.
+
+     The one value is given as the list is: a ``Vec`` or ``FixedVec`` of
+     one element in the generated Rust, a list of one in the generated
+     Python, ``len`` 1 in the generated C, and in the run-time codec, the
+     first copy's slots alone (``X[0]``, or each entry of ``Rec[0]``). A
+     fixed-size list that ``each-copy`` starts full of the type's initial
+     values starts empty under ``same-value``; one with an
+     ``initialValue`` starts with that one value, as ``repeat-initial``
+     concerns only ``each-copy``'s copies.
+
+     By default tcs-xtce refuses, as unsupported, an entry with a
+     ``RepeatEntry`` whose count can be above 1 (``--resolve-open
+     repeat-encode:reject``), naming the entry and the readings. The
+     document is refused when it is read, as the readings give the
+     encoder of every such entry another interface, and give the
+     generated code a count field under ``same-value`` that ``each-copy``
+     has not, whatever count a packet turns out to have; a count another
+     value gives is taken as able to be above 1. A fixed count of 1 is no
+     repeat, and is accepted under every reading. The repeats of a
+     segment entry are parts of one value (see `reading-undefined-87`_),
+     and this doesn't apply to them. ``each-copy`` is tcs-xtce 0's
+     reading, which ``repeat-encode:tcsxtce-0`` and ``all:tcsxtce-0`` give
+     too. Both readings are tcs-xtce's own, applied alike in the generated
+     Rust, C and Python and in the run-time codec.
 
 Commands
 ~~~~~~~~
@@ -10782,7 +10841,11 @@ Alarms, algorithms and names
     the raw value (see Criteria under `Supported XTCE`_);
     ``--resolve-open argument-calibrated:reversed-for-commands`` reverses
     it for arguments, as the Element Description does (660.1-G-2,
-    3.4.3.2.6 b).
+    3.4.3.2.6 b). Under ``reversed-for-commands`` a comparison without
+    ``useCalibratedValue="false"`` takes its value as the argument's raw
+    value, so a value an enumeration's raw value can't be, such as the
+    label ``ON``, is refused when the document is read; the label's
+    integer value is taken instead.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-calibrated:reject``); the reading
@@ -11109,6 +11172,8 @@ Alarms, algorithms and names
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
+.. _ambiguous 107: xtce-issues.html#ambiguous-107
+
 .. _ambiguous 103: xtce-issues.html#ambiguous-103
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
@@ -11531,7 +11596,9 @@ The issues, each with its resolutions, the default first:
      - A comparison reads an argument's calibrated value with
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
-       Parameters, and an algorithm's inputs, are read as before.
+       Parameters, and an algorithm's inputs, are read as before. A
+       comparison on an enumeration argument whose value is a label, such
+       as ``ON``, is refused when read, as the raw value is an integer.
    * - ``argument-no-value``
      - ``reject``
      - A concrete meta-command that sends an argument with no starting
@@ -13147,6 +13214,24 @@ The issues, each with its resolutions, the default first:
    * -
      - ``count-extra``
      - It is the number of repeats after the first, so 0 is one entry.
+   * - ``repeat-encode``
+     - ``reject``
+     - An entry with a ``RepeatEntry`` whose count can be above 1, a fixed
+       count above 1 or one another value gives, is rejected, as XTCE
+       doesn't say whether encoding takes a value for each copy or one
+       value for them all (`ambiguous 107`_). A fixed count of 1 is
+       accepted. Decoding is the same under every reading.
+   * -
+     - ``each-copy``
+     - Encoding takes a list with a value for each copy; where another
+       value gives the count, encoding works it out from the list's
+       length. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
+   * -
+     - ``same-value``
+     - Encoding takes a list of one value, written into every copy; where
+       another value gives the count, the program gives that value (see
+       `reading-ambiguous-107`_). Source: tcs-xtce's own.
    * - ``repeat-initial``
      - ``reject``
      - An entry with a ``RepeatEntry`` whose parameter or argument has an

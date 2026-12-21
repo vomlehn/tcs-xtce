@@ -3061,14 +3061,20 @@ impl<'m> PythonEmitter<'m> {
                 // Loop variables are numbered by depth: an aggregate
                 // element may hold another array.
                 let (i, el) = (format!("_i{depth}"), format!("_e{depth}"));
+                let n = self.cx.count(e, r, f);
+                // Copies that encoding writes one value into
+                // (repeat-encode:same-value) are given that one.
+                let each = if e.same {
+                    self.line(&format!("pk.check_size({x}, 1, {f})"), depth);
+                    format!("{x} * ({n})")
+                } else {
+                    self.line(&format!("pk.check_size({x}, {n}, {f})"), depth);
+                    x.to_string()
+                };
                 self.line(
-                    &format!(
-                        "pk.check_size({x}, {}, {f})",
-                        self.cx.count(e, r, f)
-                    ),
+                    &format!("for {i}, {el} in enumerate({each}):"),
                     depth,
                 );
-                self.line(&format!("for {i}, {el} in enumerate({x}):"), depth);
                 if !matches!(e.gap, Count::Int(0)) {
                     self.line(&format!("if {i}:"), depth + 1);
                     self.line(
@@ -3593,7 +3599,7 @@ impl<'m> PythonEmitter<'m> {
                 1,
             );
         }
-        for note in notes(n) {
+        for note in notes(n, recs) {
             self.blank();
             for text in tcs_xtce_format::textwrap::wrap(&note, 72, "", "") {
                 self.line(&text, 1);
@@ -5621,9 +5627,17 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
                 .then(|| cx.amount(&Amount::count(&e.gap), r, &f, true));
             (cx.count(e, r, &f), gap)
         });
-        self.e.line(&format!("pk.check_size({x}, {n}, {f})"), d);
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one.
+        let each = if e.same {
+            self.e.line(&format!("pk.check_size({x}, 1, {f})"), d);
+            format!("{x} * ({n})")
+        } else {
+            self.e.line(&format!("pk.check_size({x}, {n}, {f})"), d);
+            x.clone()
+        };
         self.e
-            .line(&format!("for _i{id}, _c{id} in enumerate({x}):"), d);
+            .line(&format!("for _i{id}, _c{id} in enumerate({each}):"), d);
         if let Some(g) = gap {
             self.e.line(&format!("if _i{id}:"), d + 1);
             self.e.line(&format!("w.skip({g}, {f})"), d + 2);

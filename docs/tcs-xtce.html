@@ -1924,7 +1924,11 @@ are in the order of the <tt class="docutils literal">DimensionList</tt>, without
 A <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> puts that many bits between the elements
 (not after the last one). Encoding fails with <tt class="docutils literal">BadSize</tt> unless the list
 has exactly the number of elements its type gives, including for a
-fixed count, which decoding always fills.</p>
+fixed count, which decoding always fills. Whether encoding takes a value
+for each copy of a repeated entry, as here, or one value it writes into
+every copy, is a reading of <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-encode</span></tt>; a
+<tt class="docutils literal">RepeatEntry</tt> whose count can be above 1 is refused until one is
+chosen (see <a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>).</p>
 <p>An array entry with a <tt class="docutils literal">DimensionList</tt> carries a subset of the array:
 the elements from each dimension's <tt class="docutils literal">StartingIndex</tt> to its
 <tt class="docutils literal">EndingIndex</tt>, in the type's index space, last dimension fastest (the
@@ -3611,8 +3615,14 @@ as unsupported when it has <tt class="docutils literal"><span class="pre">refere
 <tt class="docutils literal">IncludeCondition</tt>, in an included container that is repeated,
 transformed or included under a condition; or when the check
 covers transformed data. tcs-xtce computes such a check over the
-bits before the first segment, from the container's start. XTCE sets
-no such limit.</dd>
+bits before the first segment, from the container's start. Its other
+segments, and any bits between them, follow that first segment among
+the bits the check would cover, which <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-span</span></tt> reads differently (<a class="reference internal" href="#reading-undefined-25">reading-undefined-25</a>): so
+<tt class="docutils literal"><span class="pre">check-span:reject</span></tt>, the default, refuses the check, naming the
+issue; <tt class="docutils literal"><span class="pre">check-span:exclude-field</span></tt> refuses it as unsupported, as
+below; and <tt class="docutils literal"><span class="pre">check-span:to-field</span></tt> takes it as above (see
+<a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>). XTCE sets no such limit.</dd>
 <dt>Checks that leave out their field</dt>
 <dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:exclude-field</span></tt>, a check whose bits
 lie on both sides of its field is refused as unsupported when it is a
@@ -7902,10 +7912,9 @@ any segmented value is, by <tt class="docutils literal"><span class="pre">segmen
 once the packet is written and puts each part in its segment;
 decoding checks the value assembled. Other forms are refused as
 unsupported (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">segment-order:msb-first</span></tt>, which <tt class="docutils literal"><span class="pre">segment-order:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>The reading above is <tt class="docutils literal"><span class="pre">segmented-check:first-segment</span></tt>;
+<tt class="docutils literal"><span class="pre">segmented-check:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give the default,
+<tt class="docutils literal"><span class="pre">segmented-check:reject</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-84"><strong>A stream fed from two places</strong> (<a class="reference external" href="xtce-issues.html#undefined-84">undefined 84</a>). tcs-xtce refuses
 a stream that two others feed, through a <tt class="docutils literal">StreamRef</tt>, a
@@ -9086,7 +9095,11 @@ differs from <tt class="docutils literal">reject</tt> only in the kind of refusa
 <ol class="arabic">
 <li><p id="reading-ambiguous-1"><strong>What</strong> <tt class="docutils literal">bitOrder</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a>). tcs-xtce follows the
 Element Description, which says which bit &quot;is the first bit in the
-stream&quot;, for each group of 8 bits of the value.</p>
+stream&quot;. Whether that order runs within each byte of the value or
+across the whole value is a further point, which <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">bit-order-scope</span></tt> settles (<a class="reference internal" href="#reading-ambiguous-2">reading-ambiguous-2</a>): <tt class="docutils literal"><span class="pre">per-byte</span></tt> reads
+it for each group of 8 bits, <tt class="docutils literal"><span class="pre">whole-value</span></tt> for the whole value, and
+the default, <tt class="docutils literal">reject</tt>, refuses a value where the two differ.</p>
 </li>
 <li><p id="reading-ambiguous-2"><tt class="docutils literal">bitOrder</tt> <strong>and</strong> <tt class="docutils literal">byteOrder</tt> <strong>together</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).
 The readings differ only for a <tt class="docutils literal">leastSignificantBitFirst</tt> value of
@@ -9225,7 +9238,9 @@ reading, a boolean's engineering value is true for raw 1 and false
 for raw 0, in every language. Under <tt class="docutils literal"><span class="pre">boolean-value:string</span></tt> it is
 the text of <tt class="docutils literal">oneStringValue</tt> for 1 and of <tt class="docutils literal">zeroStringValue</tt> for
 0, both ways: the run-time codec's slots give and take that text, and
-refuse any other text, or <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. Criteria, alarms
+refuse a boolean value, true or false, and any text that is neither
+string; text is compared with the strings only, so the text
+<tt class="docutils literal">true</tt> is taken where <tt class="docutils literal">oneStringValue</tt> is <tt class="docutils literal">true</tt>. Criteria, alarms
 and algorithms read the value as before, and the documents' boolean
 values are written as <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a> says. The generated
 code doesn't hold the text yet, and generating code for a mission
@@ -9431,6 +9446,48 @@ it decodes. <tt class="docutils literal"><span class="pre">Mission::unpack</span
 given unless that is abstract; <tt class="docutils literal"><span class="pre">Mission::classify</span></tt> recognises it
 from any container, abstract or not, under each reading
 (<tt class="docutils literal">xtce_dyn_classify</tt>, <tt class="docutils literal">Mission.classify</tt>).</p>
+</li>
+</ol>
+<ol class="arabic" start="107">
+<li><p id="reading-ambiguous-107"><strong>Values for the copies of a repeated entry</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-107">ambiguous 107</a>). An
+entry with a <tt class="docutils literal">RepeatEntry</tt> is decoded as a list of its copies, one
+value each, under every reading: a parameter's or argument's values,
+or for a <tt class="docutils literal">ContainerRefEntry</tt>, each copy's entries. Encoding is where
+the readings differ. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-encode:each-copy</span></tt>,
+the reading tcs-xtce has always taken, the program gives a list with
+a value for each copy, and encoding fails with <tt class="docutils literal">BadSize</tt> unless it
+holds as many as the count; a count another value gives is worked
+out from the list's length, and isn't a field of its own. Under
+<tt class="docutils literal"><span class="pre">repeat-encode:same-value</span></tt> the program gives a list of one value,
+which encoding writes into every copy, failing with <tt class="docutils literal">BadSize</tt> for
+a list of any other length; a count another value gives is then a
+field of its own, which the program sets, as nothing else says how
+many copies there are. A list decoded under <tt class="docutils literal"><span class="pre">same-value</span></tt> holds
+every copy, and so must be cut to one value before it is encoded
+again. With <tt class="docutils literal">X</tt> repeated 3 times, <tt class="docutils literal"><span class="pre">each-copy</span></tt> encodes [1, 2, 3]
+as 1, 2 and 3, and <tt class="docutils literal"><span class="pre">same-value</span></tt> encodes [7] as 7, 7 and 7.</p>
+<p>The one value is given as the list is: a <tt class="docutils literal">Vec</tt> or <tt class="docutils literal">FixedVec</tt> of
+one element in the generated Rust, a list of one in the generated
+Python, <tt class="docutils literal">len</tt> 1 in the generated C, and in the run-time codec, the
+first copy's slots alone (<tt class="docutils literal">X[0]</tt>, or each entry of <tt class="docutils literal">Rec[0]</tt>). A
+fixed-size list that <tt class="docutils literal"><span class="pre">each-copy</span></tt> starts full of the type's initial
+values starts empty under <tt class="docutils literal"><span class="pre">same-value</span></tt>; one with an
+<tt class="docutils literal">initialValue</tt> starts with that one value, as <tt class="docutils literal"><span class="pre">repeat-initial</span></tt>
+concerns only <tt class="docutils literal"><span class="pre">each-copy</span></tt>'s copies.</p>
+<p>By default tcs-xtce refuses, as unsupported, an entry with a
+<tt class="docutils literal">RepeatEntry</tt> whose count can be above 1 (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">repeat-encode:reject</span></tt>), naming the entry and the readings. The
+document is refused when it is read, as the readings give the
+encoder of every such entry another interface, and give the
+generated code a count field under <tt class="docutils literal"><span class="pre">same-value</span></tt> that <tt class="docutils literal"><span class="pre">each-copy</span></tt>
+has not, whatever count a packet turns out to have; a count another
+value gives is taken as able to be above 1. A fixed count of 1 is no
+repeat, and is accepted under every reading. The repeats of a
+segment entry are parts of one value (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>),
+and this doesn't apply to them. <tt class="docutils literal"><span class="pre">each-copy</span></tt> is tcs-xtce 0's
+reading, which <tt class="docutils literal"><span class="pre">repeat-encode:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too. Both readings are tcs-xtce's own, applied alike in the generated
+Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
 </div>
@@ -10723,7 +10780,11 @@ parameters: with <tt class="docutils literal"><span class="pre">useCalibratedVal
 the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reversed-for-commands</span></tt> reverses
 it for arguments, as the Element Description does (660.1-G-2,
-3.4.3.2.6 b).</p>
+3.4.3.2.6 b). Under <tt class="docutils literal"><span class="pre">reversed-for-commands</span></tt> a comparison without
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> takes its value as the argument's raw
+value, so a value an enumeration's raw value can't be, such as the
+label <tt class="docutils literal">ON</tt>, is refused when the document is read; the label's
+integer value is taken instead.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-telemetry</span></tt>, which
@@ -11273,7 +11334,9 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>A comparison reads an argument's calibrated value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
-Parameters, and an algorithm's inputs, are read as before.</td>
+Parameters, and an algorithm's inputs, are read as before. A
+comparison on an enumeration argument whose value is a label, such
+as <tt class="docutils literal">ON</tt>, is refused when read, as the raw value is an integer.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">argument-no-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13184,6 +13247,27 @@ count.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">count-extra</span></tt></td>
 <td>It is the number of repeats after the first, so 0 is one entry.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-encode</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count can be above 1, a fixed
+count above 1 or one another value gives, is rejected, as XTCE
+doesn't say whether encoding takes a value for each copy or one
+value for them all (<a class="reference external" href="xtce-issues.html#ambiguous-107">ambiguous 107</a>). A fixed count of 1 is
+accepted. Decoding is the same under every reading.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">each-copy</span></tt></td>
+<td>Encoding takes a list with a value for each copy; where another
+value gives the count, encoding works it out from the list's
+length. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">same-value</span></tt></td>
+<td>Encoding takes a list of one value, written into every copy; where
+another value gives the count, the program gives that value (see
+<a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>). Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
