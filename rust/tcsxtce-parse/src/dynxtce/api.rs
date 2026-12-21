@@ -1347,6 +1347,12 @@ pub struct Store {
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
+    /// Room for a wide integer, made with the store, in which a value
+    /// given for a slot of a type of more than 64 bits is checked before
+    /// the slot changes, so that checking it allocates nothing; locked
+    /// for the length of one check, so that a store shared between
+    /// threads checks one at a time.
+    scratch: Mutex<Val>,
     /// The whole value of each field that has no slots, by its place in
     /// the mission's list of them.
     wholes: Values,
@@ -2427,13 +2433,14 @@ impl Store {
         let rt = self.raw_types[i].clone();
         // Checked before the slot changes, as set checks.
         check_size(&rt, value)?;
-        // The ranges are checked on a scratch value first, so that a value
+        // The ranges are checked on scratch storage first, so that a value
         // they refuse leaves the raw value set before: only a number has
-        // ranges, and a number needs no storage of its own.
+        // ranges, and only a wide one needs the store's room for it.
         if !matches!(value, Datum::Str(_) | Datum::Binary(_)) {
-            let mut y = Val::Bool(false);
-            put_datum(&rt, self.caps[i], &mut y, value)?;
-            self.check_raw_range(i, &y)?;
+            self.with_scratch(rt.wide(), |y| {
+                put_datum(&rt, self.caps[i], y, value)?;
+                self.check_raw_range(i, y)
+            })?;
         }
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
@@ -2487,14 +2494,38 @@ impl Store {
         } else {
             check_datum(vt, value, self.rules)?;
         }
-        let mut x = Val::Bool(false);
-        put_datum(vt, self.caps[i], &mut x, value)?;
-        if raw {
-            self.check_raw_range(i, &x)?;
-        } else if vt.wide() && interp::check_valid(vt, &x).is_err() {
-            return Err(SetError::OutOfRange);
+        self.with_scratch(vt.wide(), |x| {
+            put_datum(vt, self.caps[i], x, value)?;
+            if raw {
+                self.check_raw_range(i, x)?;
+            } else if vt.wide() && interp::check_valid(vt, x).is_err() {
+                return Err(SetError::OutOfRange);
+            }
+            Ok(())
+        })
+    }
+
+    /// Runs a check of a value given for a slot on storage the slot's
+    /// own value doesn't use: the store's room for a wide integer, for a
+    /// type of more than 64 bits, so that nothing is allocated, or else
+    /// storage of its own, which a value of at most 64 bits needs no room
+    /// for.
+    ///
+    /// # Arguments
+    ///
+    /// * `wide` - Whether the slot's type is of more than 64 bits.
+    /// * `f`    - The check, given the storage.
+    ///
+    /// # Returns
+    ///
+    /// What the check returns.
+    fn with_scratch<R>(&self, wide: bool, f: impl FnOnce(&mut Val) -> R) -> R {
+        if wide {
+            let mut x = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
+            f(&mut x)
+        } else {
+            f(&mut Val::Bool(false))
         }
-        Ok(())
     }
 
     /// Checks a raw value given for a slot against the valid ranges of
@@ -2625,6 +2656,9 @@ impl Mission {
             program_set: vec![false; self.slots.len()],
             from_initial: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
+            scratch: Mutex::new(Val::Big(Box::new(
+                crate::dynxtce::wide::from_i128(0),
+            ))),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
         };
