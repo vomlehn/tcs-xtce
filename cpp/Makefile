@@ -339,6 +339,28 @@ $(BUILD)/ua_float_test_cxx: $(UAR_SRC) $(UAR_H)_float.h $(UAR_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT \
 		-x c++ $< -x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/segment-bits.xtce, generated two ways
+# (ambiguous 20): SB_FIRST and SB_LAST choose the header.
+SB_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+SB_SRC  := tests/segment_bits_test.c
+SB_H    := tests/mission/segment_bits
+
+$(BUILD)/sb_first_test: $(SB_SRC) $(SB_H)_first.h $(SB_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DSB_FIRST $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/sb_first_test_cxx: $(SB_SRC) $(SB_H)_first.h $(SB_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DSB_FIRST \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/sb_last_test: $(SB_SRC) $(SB_H)_last.h $(SB_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DSB_LAST $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/sb_last_test_cxx: $(SB_SRC) $(SB_H)_last.h $(SB_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DSB_LAST \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
@@ -390,6 +412,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx \
       $(BUILD)/ua_fail_test $(BUILD)/ua_fail_test_cxx \
       $(BUILD)/ua_float_test $(BUILD)/ua_float_test_cxx \
+      $(BUILD)/sb_first_test $(BUILD)/sb_first_test_cxx \
+      $(BUILD)/sb_last_test $(BUILD)/sb_last_test_cxx \
       $(BUILD)/sl_unchecked_test $(BUILD)/sl_unchecked_test_cxx \
       $(BUILD)/sl_zero_test $(BUILD)/sl_zero_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
@@ -428,6 +452,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/ua_fail_test_cxx
 	$(BUILD)/ua_float_test
 	$(BUILD)/ua_float_test_cxx
+	$(BUILD)/sb_first_test
+	$(BUILD)/sb_first_test_cxx
+	$(BUILD)/sb_last_test
+	$(BUILD)/sb_last_test_cxx
 	$(BUILD)/sl_unchecked_test
 	$(BUILD)/sl_unchecked_test_cxx
 	$(BUILD)/sl_zero_test

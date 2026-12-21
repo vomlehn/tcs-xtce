@@ -5015,8 +5015,11 @@ pub fn xtce_dyn_store_get<'a>(
 }
 
 /// Gives a slot's raw value: what its encoding holds, before calibration,
-/// or for a time held in an integer or float encoding the count it holds,
-/// an integer or a float; its engineering value if it has no other.
+/// such as a boolean's integer, 0 or 1, or its text, and an enumeration's
+/// integer, or for a time held in an integer or float encoding the count
+/// it holds, an integer or a float; for a value set and not yet unpacked
+/// whose raw value only encoding works out, a calibrated one's or a
+/// time's, its engineering value.
 ///
 /// # Arguments
 ///

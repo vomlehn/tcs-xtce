@@ -632,10 +632,14 @@ fn alarm_def(
 /// any (`most-severe`); or the first's that raises a level, going on
 /// to the next and then to the default while each raises none
 /// (`fall-through`). The default applies when no context's criteria
-/// hold. A monitored value's minViolations and minConformance are those
-/// of the definition whose level is given: under `most-severe` the first
-/// of those giving the most severe level, and under `fall-through` the
-/// last one evaluated.
+/// hold. A disabled definition reached ends the search with no alarm,
+/// as the XTCE 1.3 schema's annotation of `disabled` says: under
+/// `most-severe`, any disabled context whose criteria hold gives none,
+/// whatever the others give. A monitored value's minViolations and
+/// minConformance are those of the definition whose level is given:
+/// under `most-severe` the first of those giving the most severe level,
+/// and under `fall-through` the last one evaluated; a disabled one's are
+/// both 1.
 ///
 /// # Arguments
 ///
@@ -684,14 +688,21 @@ fn level_of(
     };
     let mut got: Option<(u8, (u32, u32))> = None;
     if rules.most_severe_contexts && !none_active {
-        for d in active {
-            let g = one(d);
-            if got.is_none_or(|(lv, _)| g.0 > lv) {
-                got = Some(g);
+        let active: Vec<&AlarmDef> = active.collect();
+        if !active.iter().any(|d| d.disabled) {
+            for d in active {
+                let g = one(d);
+                if got.is_none_or(|(lv, _)| g.0 > lv) {
+                    got = Some(g);
+                }
             }
         }
     } else if rules.fall_through_contexts {
         for d in active.chain(a.default.as_ref()) {
+            if d.disabled {
+                got = None;
+                break;
+            }
             let g = one(d);
             got = Some(g);
             if g.0 > 0 {
@@ -699,7 +710,7 @@ fn level_of(
             }
         }
     } else if let Some(d) = active.next().or(a.default.as_ref()) {
-        got = Some(one(d));
+        got = (!d.disabled).then(|| one(d));
     }
     let (lv, persist) = got.unwrap_or((0, (1, 1)));
     if let Some(l) = live {

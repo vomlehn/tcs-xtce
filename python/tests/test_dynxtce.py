@@ -692,6 +692,19 @@ class DynamicTest(unittest.TestCase):
         # raw value the packet held, as any entry does.
         apid = m.parameter(m.top, "/Demo/APID")
         self.assertEqual(store.get_raw(apid), 100)
+        # A boolean's raw value is its encoded value: the integer an
+        # integer encoding holds, or the text a string encoding holds, not
+        # True or False (a bool, which compares equal to 1).
+        flag = m.parameter(m.top, "/Demo/SecHdrFlag")
+        self.assertIs(store.get(flag), True)
+        self.assertIs(type(store.get_raw(flag)), int)
+        self.assertEqual(store.get_raw(flag), 1)
+        answer = m.parameter(m.top, "/Demo/Answer")
+        store.set(answer, True)
+        self.assertEqual(store.get_raw(answer), "yes")
+        store.set_raw(answer, "no")
+        self.assertEqual(store.get_raw(answer), "no")
+        store.clear(answer)
         self.assertEqual(m.kind(mode), "enum")
         store.set(mode, "Safe")
         self.assertEqual(store.get(mode), "Safe")

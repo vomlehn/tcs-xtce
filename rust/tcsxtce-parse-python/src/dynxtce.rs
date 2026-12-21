@@ -2968,7 +2968,7 @@ fn wide_datum<'a>(
 /// * `t`    - The type.
 /// * `v`    - The value.
 /// * `raw`  - Whether it is a raw value, which an integer or float
-///            encoding takes.
+///            encoding takes, or text for a boolean held as text.
 /// * `wide` - Where a wide integer goes.
 /// * `text` - Where a string goes.
 /// * `data` - Where bytes go.
@@ -3004,6 +3004,11 @@ fn datum<'a>(
         Ok(Err(b))
     };
     if raw {
+        // A boolean held as text: its text.
+        if let Ok(s) = v.extract::<String>() {
+            *text = s;
+            return Ok(Datum::Str(text));
+        }
         if let Ok(x) = v.extract::<f64>() {
             if v.is_instance_of::<pyo3::types::PyFloat>() {
                 return Ok(Datum::Float(x));
@@ -3145,8 +3150,9 @@ impl Store {
     /// # Arguments
     ///
     /// * `slot`  - The slot.
-    /// * `value` - The raw value: an int, or a float for a float
-    ///             encoding; a time's count, not its seconds.
+    /// * `value` - The raw value: an int, a float for a float
+    ///             encoding, or a str for a boolean held as text; a
+    ///             time's count, not its seconds.
     ///
     /// # Errors
     ///

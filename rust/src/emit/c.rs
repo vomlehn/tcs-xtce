@@ -8077,6 +8077,13 @@ impl<'m> CEmitter<'m> {
                     self.line("mc = 1;", depth);
                 }
                 Step::Def(ad) => self.alarm_def(ad, vt, place, depth, history),
+                Step::Off => {
+                    self.line("/* Disabled: no alarm is active. */", depth);
+                    if live {
+                        self.line("mv = 1;", depth);
+                        self.line("mc = 1;", depth);
+                    }
+                }
             }
         }
         if live {
