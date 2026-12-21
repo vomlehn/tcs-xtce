@@ -1200,6 +1200,32 @@ fn partial_binary_data_follows_binary_partial() {
     assert_eq!(encoded(&m, Datum::Binary(&[0x0a, 0xbc])), Ok(sent.to_vec()));
 }
 
+#[test]
+fn a_lone_partial_binary_value_agrees_with_binary_partial() {
+    // Undefined 9: a value encoded outside any container is laid from bit
+    // 0 and padded with zeros at the end, tcs-xtce's own API convention.
+    // Under binary-partial:right-aligned the 12 bits ABC, held as 0A BC,
+    // must give the same bytes alone as they do as the only field of a
+    // container, and decode back to the same value.
+    let m = runtime(&bits12("Binary"), "binary-partial:right-aligned");
+    let ty = m.parameter_type(m.top(), "/Sat/S").unwrap();
+    let mut space = m.value_space(&ty);
+    let mut out = [0u8; 4];
+    let n = m
+        .encode(&ty, &[Datum::Binary(&[0x0a, 0xbc])], &mut space, &mut out)
+        .unwrap();
+    assert_eq!(&out[..n], &[0xab, 0xc0]);
+    assert_eq!(
+        encoded(&m, Datum::Binary(&[0x0a, 0xbc])),
+        Ok(out[..n].to_vec())
+    );
+    let mut space = m.value_space(&ty);
+    let mut got = [Datum::Int(0)];
+    let used = m.decode(&ty, &out[..n], &mut space, &mut got).unwrap();
+    assert_eq!(used, 2);
+    assert_eq!(format!("{:?}", got[0]), "Binary([10, 188])");
+}
+
 /// A mission whose packet P holds X, binary data of 12 bits, then, where
 /// `after` is true, Y, an 8-bit unsigned integer.
 ///
