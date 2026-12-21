@@ -2539,6 +2539,32 @@ static void run_interface(xtce_dyn_mission *m)
 		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
 		      "a fixed APID's raw value is 100");
 	}
+	{
+		/* A boolean's raw value is its encoded value: the integer an
+		 * integer encoding holds, or the text a string encoding
+		 * holds, not true or false. */
+		xtce_dyn_slot flag, answer;
+
+		ok(xtce_dyn_parameter(m, top, "/Demo/SecHdrFlag", &flag, NULL,
+				      0, NULL),
+		   m, "SecHdrFlag");
+		check(ok(xtce_dyn_store_get_raw(m, store, flag, &d, &has), m,
+			 "get_raw")
+		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 1,
+		      "a boolean's raw value is the integer 1");
+		ok(xtce_dyn_parameter(m, top, "/Demo/Answer", &answer, NULL, 0,
+				      NULL),
+		   m, "Answer");
+		d.kind = XTCE_DYN_KIND_BOOL;
+		d.b = true;
+		ok(xtce_dyn_store_set(m, store, answer, &d), m, "set Answer");
+		check(ok(xtce_dyn_store_get_raw(m, store, answer, &d, &has), m,
+			 "get_raw")
+		      && has && d.kind == XTCE_DYN_KIND_STR && d.len == 3
+		      && memcmp(d.bytes, "yes", 3) == 0,
+		      "a boolean held as text's raw value is its text");
+		xtce_dyn_store_clear(m, store, answer);
+	}
 	d.kind = XTCE_DYN_KIND_ENUM;
 	d.i = 99;
 	r = xtce_dyn_store_set(m, store, mode, &d);
