@@ -13,7 +13,7 @@ use tcsxtce_parse::dynxtce::{numbered, Datum, Mission, Resolutions, RunError};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_rejected, command, decoded, encoded, mission, resolved, runtime,
-    typed, TCSXTCE_0,
+    try_compile_with, typed, Options, TCSXTCE_0,
 };
 
 /// A mission whose parameter X is a US-ASCII string with the encoding's
@@ -275,10 +275,10 @@ fn fixed_in(charset: &str, bits: u32) -> String {
 
 #[test]
 fn strip_nul_ends_at_the_first_zero_code_unit() {
-    // A zero byte that is half of a UTF-16 code unit, or a quarter of a
-    // UTF-32 one, ends nothing: a rule that stopped at the first zero
-    // byte would give both strings empty.
-    let r = "string-fixed-padding:strip-nul";
+    // Under nul-width:whole-character a zero byte that is half of a UTF-16
+    // code unit, or a quarter of a UTF-32 one, ends nothing: a rule that
+    // stopped at the first zero byte would give both strings empty.
+    let r = "string-fixed-padding:strip-nul,nul-width:whole-character";
     let m = runtime(&fixed_in("UTF-16BE", 48), r);
     let packet = b"\x00\x41\x20\xac\x00\x00";
     assert_eq!(decoded(&m, packet), text("A\u{20ac}"));
@@ -287,6 +287,58 @@ fn strip_nul_ends_at_the_first_zero_code_unit() {
     let packet = b"\x00\x00\x03\xa9\x00\x00\x00\x00";
     assert_eq!(decoded(&m, packet), text("\u{3a9}"));
     assert_eq!(encoded(&m, Datum::Str("\u{3a9}")), Ok(packet.to_vec()));
+}
+
+#[test]
+fn strip_nul_in_utf16_and_utf32_is_rejected_by_default() {
+    // XTCE's NUL is the one byte 00, which in UTF-16 and UTF-32 may be a
+    // zero byte or a whole zero character (ambiguous 108).
+    let r = "string-fixed-padding:strip-nul,nul-width:reject";
+    for (charset, bits) in [
+        ("UTF-16", 48),
+        ("UTF-16LE", 48),
+        ("UTF-16BE", 48),
+        ("UTF-32", 64),
+        ("UTF-32LE", 64),
+        ("UTF-32BE", 64),
+    ] {
+        let text = fixed_in(charset, bits);
+        let got = resolved(&text, r).unwrap_err();
+        assert!(got.contains("nul-width:reject rejects it"), "{got}");
+        assert!(got.contains("whole-character"), "{got}");
+        assert!(got.contains("ambiguous 108"), "{got}");
+        assert!(got.contains(charset), "{got}");
+        assert_strip_nul_refused_now(&text);
+    }
+    // Where a zero byte is the NUL character the readings agree, and
+    // nothing is refused.
+    for charset in ["US-ASCII", "ISO-8859-1", "Windows-1252", "UTF-8"] {
+        assert_eq!(resolved(&fixed_in(charset, 64), r), Ok(()), "{charset}");
+    }
+    // Nor is a string kept whole, which strips no NUL.
+    let r = "string-fixed-padding:keep-padding,nul-width:reject";
+    assert_eq!(resolved(&fixed_in("UTF-16BE", 48), r), Ok(()));
+}
+
+/// Asserts that this version's defaults, with
+/// `string-fixed-padding:strip-nul`, refuse a document as `nul-width`'s
+/// `reject` does.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Panics
+///
+/// If the document is taken, or refused for another reason.
+fn assert_strip_nul_refused_now(text: &str) {
+    // UTF-16LE and UTF-32LE have no byteOrder, whose default contradicts
+    // them; that issue is settled here so as to reach this one.
+    let o = Options::current(
+        "string-fixed-padding:strip-nul,charset-byte-order:charset-wins",
+    );
+    let got = try_compile_with(&[text], &o).unwrap_err().to_string();
+    assert!(got.contains("nul-width:reject rejects it"), "{got}");
 }
 
 /// A mission with a meta-command C whose arguments are N, an 8-bit

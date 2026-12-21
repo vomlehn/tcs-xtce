@@ -4253,6 +4253,27 @@ impl Compiler<'_> {
                         ..new(Some(bits), bits, None, None, None)
                     }),
                     "strip-nul" => {
+                        // In UTF-16 and UTF-32 the NUL the schema's
+                        // one-byte default stands for may be a zero byte
+                        // or a whole zero character (ambiguous 108).
+                        if code_unit(&cs) > 1
+                            && !self.resolve.is("nul-width", "whole-character")
+                        {
+                            return rejected(
+                                "nul-width",
+                                where_,
+                                &format!(
+                                    "a fixed-size {cs} string ends at its \
+                                     first NUL character under \
+                                     string-fixed-padding:strip-nul, and \
+                                     XTCE's NUL is the one byte 00, which in \
+                                     {cs} may be a single zero byte or a \
+                                     whole zero character of {} bytes \
+                                     (ambiguous 108)",
+                                    code_unit(&cs)
+                                ),
+                            );
+                        }
                         let t = term(None, &cs, where_)?;
                         Ok(new(Some(bits), bits, Some(t), None, None))
                     }

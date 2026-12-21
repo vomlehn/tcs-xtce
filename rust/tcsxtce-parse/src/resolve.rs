@@ -777,6 +777,15 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "derived", "base", "both"],
         &["derived"],
     ),
+    // What a NUL is when string-fixed-padding:strip-nul ends a UTF-16 or
+    // UTF-32 string at one (ambiguous 108): refused, or a whole zero
+    // character aligned to the code units, as tcs-xtce 0's fixed-string:zero
+    // took it.
+    was(
+        "nul-width",
+        &["reject", "whole-character"],
+        &["whole-character"],
+    ),
     // Scientific and engineering notation in a ToString's NumberFormat
     // (undefined 125): refused where a type has either, or written as
     // Java's DecimalFormat writes it, as 1.23E4.
@@ -2433,6 +2442,7 @@ mod tests {
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
         ("non-abstract-base", "derived"),
+        ("nul-width", "whole-character"),
         ("overlap", "overwrite"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
