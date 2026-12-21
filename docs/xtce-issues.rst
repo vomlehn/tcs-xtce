@@ -1088,6 +1088,10 @@ number leads to the issue itself.
      - Whether a run of alarm samples crosses a change of context
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-contradictory-83>`__
+   * - `86 <contradictory 86_>`__
+     - A polynomial's terms by place or by exponent
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-86>`__
 
 Undefined
 =========
@@ -2664,6 +2668,121 @@ Locations:
 
 tcs-xtce's reading: `undefined 118 in the manual
 <tcs-xtce.html#reading-undefined-118>`__.
+
+.. _undefined 124:
+
+Undefined 124: The characters of a value shown by its ``NumberFormat``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``NumberFormat`` (see `incomplete 11`_) says which digits a value
+shows, but not every character of its text:
+
+* the character that separates the fraction from the integer part;
+* the character between groups of integer digits that
+  ``showThousandsGrouping`` asks for, how many digits a group has, which
+  the schema leaves to the locale, and whether the zeros
+  ``minimumIntegerDigits`` adds in front are grouped with the rest;
+* how NaN and the infinities are written, and whether they take the
+  prefixes and suffixes;
+* whether the hexadecimal digits from 10 to 15 are upper or lower case;
+* whether a value in a ``numberBase`` other than ``Decimal`` shows a
+  mark of its base, such as ``0x``, beside its prefix.
+
+Every value with a fraction, with more than three integer digits and
+grouping, that isn't finite, or in another base reaches one of them.
+
+Known and not built: grouping in a hexadecimal, octal or binary
+``numberBase``, which tcs-xtce refuses as unsupported.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``NumberFormatType`` (line 5389), which names no
+  separator or other character beyond the prefixes and suffixes; its
+  ``showThousandsGrouping`` (line 5438), whose separators "are specific
+  to locale"; ``RadixType`` (line 5510), which names the bases alone.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``NumberFormatType`` (line 5034),
+  ``showThousandsGrouping`` (line 5083), ``RadixType`` (line 5155).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: the ``NumberFormat`` element (line 2784), its
+  attributes without annotation; ``RadixType`` (line 2887).
+* 660.1-G-2: 4.3.2.4.4.6, "ToString Element", p. 4-86, which says only
+  that it is used to print an integer.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 124 in the manual
+<tcs-xtce.html#reading-undefined-124>`__.
+
+.. _undefined 125:
+
+Undefined 125: How scientific and engineering notation are written
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``NumberFormat``'s ``notation`` may be ``scientific`` or
+``engineering`` as well as ``normal``, but nothing says what either
+looks like: how the power of ten is marked (``E``, ``e``, ``x10^``),
+whether a positive power has a sign or a fixed number of digits, how
+many integer digits the digits before it have, nor how the digit
+counts and ``showThousandsGrouping`` of the ``NumberFormat`` apply to
+them. The schema leaves "the precise characters" to the locale.
+
+Known and not built, which tcs-xtce refuses as unsupported: either
+notation in a hexadecimal, octal or binary ``numberBase``; scientific
+notation with a ``minimumIntegerDigits`` of 0; and engineering notation
+with a ``minimumIntegerDigits`` other than 1 or with a
+``maximumFractionDigits``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``NumberFormatType``'s ``notation`` (line 5443),
+  "Engineering, scientific, or traditional decimal notation", its
+  characters "locale specific"; ``FloatingPointNotationType`` (line
+  6099), which lists the three names alone.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same: ``notation`` (line 5088),
+  ``FloatingPointNotationType`` (line 5681).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: the ``NumberFormat`` element's ``notation`` (line
+  2796), without annotation.
+* 660.1-G-2: not addressed beyond 4.3.2.4.4.6, "ToString Element",
+  p. 4-86.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 125 in the manual
+<tcs-xtce.html#reading-undefined-125>`__.
+
+.. _undefined 126:
+
+Undefined 126: The prefix and suffix of zero
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``NumberFormat`` gives a prefix and a suffix for negative values and
+for positive ones, and says of the positive ones that zero "is
+considered to be specific to the implementation/platform": zero may
+take them, or not. Nor does anything say whether negative zero, which a
+float can hold, or a negative value shown as zero once its fraction is
+rounded away, takes the negative ones, as ``-0``, or shows as zero.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``NumberFormatType``'s ``positiveSuffix`` and
+  ``positivePrefix`` (lines 5423 and 5433), whose annotations leave zero
+  to the implementation; its ``negativeSuffix`` and ``negativePrefix``
+  (lines 5418 and 5428), which say nothing of zero.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same (lines 5063, 5068, 5073 and 5078).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: the ``NumberFormat`` element's prefixes and suffixes
+  (lines 2791 to 2794), without annotation.
+* 660.1-G-2: not addressed beyond 4.3.2.4.4.6, "ToString Element",
+  p. 4-86.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 126 in the manual
+<tcs-xtce.html#reading-undefined-126>`__.
 
 Containers and streams
 ----------------------
@@ -5341,6 +5460,17 @@ its own alarm, which may still be evaluated or may have no level, and
 be counted towards ``minViolations`` or not; or to the algorithms and
 conditions that read it, which may use it as usual or see it as absent.
 
+Seeing it as absent raises two more open points. One is where: in the
+conditions evaluated once the packet is decoded (algorithms, alarm
+contexts, other parameters' validity), and perhaps in a context
+calibrator's match as well. The other is what an algorithm given an
+absent input does: run without it, or not run. A reading that also
+withholds the value from what shapes decoding (``IncludeCondition``,
+``RestrictionCriteria``, dynamic sizes and repeat counts) is not
+reasonable: the layout would then depend on a validity that may be
+settled only by values later in the same packet, so the result would
+depend on an order of evaluation that XTCE never defines.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
@@ -5642,9 +5772,14 @@ The 1.1 schema calls the ``NumberFormat`` "Java style" (line 2767), which
 points at Java's ``DecimalFormat`` without making it normative; that
 class rounds half to even by default and has no number base.
 
-Further points of ``NumberFormat`` that XTCE leaves open, which have no
-reading in tcs-xtce yet, are listed in the manual's "Not implemented"
-(`the manual <tcs-xtce.html#reading-incomplete-11>`__).
+Further points of ``NumberFormat`` that XTCE leaves open are issues of
+their own: `undefined 124`_ (its characters), `undefined 125`_ (its
+notations), `undefined 126`_ (zero's prefix and suffix), `ambiguous
+103`_ (a fraction with no ``maximumFractionDigits``), `incomplete 13`_
+(more integer digits than ``maximumIntegerDigits``), `incomplete 14`_ (a
+``minimumIntegerDigits`` of 0), and, under a reading of this one,
+`incomplete 15`_ and `incomplete 16`_ (a two's complement's prefixes and
+size).
 
 Locations:
 
@@ -5672,6 +5807,96 @@ Locations:
 
 tcs-xtce's reading: `incomplete 11 in the manual
 <tcs-xtce.html#reading-incomplete-11>`__.
+
+.. _incomplete 13:
+
+Incomplete 13: More integer digits than ``maximumIntegerDigits``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``NumberFormat``'s ``maximumIntegerDigits`` is the upper bound of the
+integer digits shown, but nothing says what a value with more shows: all
+of them, its last digits alone (as Java's ``DecimalFormat`` does, which
+drops the others), or an error.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``NumberFormatType``'s ``maximumIntegerDigits`` (line
+  5413), an upper bound with no word on a value beyond it.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same (line 5058).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: the ``NumberFormat`` element's
+  ``maximumIntegerDigits`` (line 2790), without annotation.
+* 660.1-G-2: not addressed beyond 4.3.2.4.4.6, "ToString Element",
+  p. 4-86.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 13 in the manual
+<tcs-xtce.html#reading-incomplete-13>`__.
+
+.. _incomplete 14:
+
+Incomplete 14: A ``minimumIntegerDigits`` of 0
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``NumberFormat``'s ``minimumIntegerDigits`` may be 0, but nothing says
+what a value whose integer part is zero then shows: ``0.5`` or ``.5``,
+and ``0`` or nothing at all for zero itself.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``NumberFormatType``'s ``minimumIntegerDigits`` (line
+  5408), a ``NonNegativeLongType``, 1 by default.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same (line 5053).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: the ``NumberFormat`` element's
+  ``minimumIntegerDigits`` (line 2789), a ``nonNegativeInteger``,
+  without annotation.
+* 660.1-G-2: not addressed beyond 4.3.2.4.4.6, "ToString Element",
+  p. 4-86.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 14 in the manual
+<tcs-xtce.html#reading-incomplete-14>`__.
+
+.. _incomplete 15:
+
+Incomplete 15: The prefix and suffix of a two's complement value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Under a reading of `incomplete 11`_ that shows a negative value in a
+hexadecimal, octal or binary ``numberBase`` as its two's complement, its
+digits already carry its sign; nothing says whether the
+``negativePrefix`` (``-`` unless given) and ``negativeSuffix`` show
+around them as well, or the positive ones, or none; nor whether a
+positive value in such a format still takes the positive ones.
+
+Locations: those of `incomplete 11`_, whose ``negativePrefix`` and
+``negativeSuffix`` are described alike for every base.
+
+tcs-xtce's reading: `incomplete 15 in the manual
+<tcs-xtce.html#reading-incomplete-15>`__.
+
+.. _incomplete 16:
+
+Incomplete 16: The size of a two's complement without an integer encoding
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Under a reading of `incomplete 11`_ that shows a negative value in
+another base as its two's complement, a type held in an integer encoding
+without a calibrator takes it at the encoding's size. Nothing gives the
+size for a type whose value is calibrated, a float type, or a number
+held as text: the type's own ``sizeInBits``, the encoding's, or none.
+
+Locations: those of `incomplete 11`_; the integer and float types'
+``sizeInBits`` (XTCE 1.3 schema, ``IntegerDataType`` and
+``FloatDataType``).
+
+tcs-xtce's reading: `incomplete 16 in the manual
+<tcs-xtce.html#reading-incomplete-16>`__.
 
 Containers and streams
 ----------------------
@@ -6306,6 +6531,38 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 25 in the manual
 <tcs-xtce.html#reading-ambiguous-25>`__.
+
+.. _ambiguous 103:
+
+Ambiguous 103: The fraction digits without ``maximumFractionDigits``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Where a ``NumberFormat`` has no ``maximumFractionDigits``, the schema
+says there is no upper bound, "such that all requires digits are used to
+fully characterize the value". A float held as a binary double has two
+sets of digits that do so: its exact value, every digit of its binary
+fraction (0.1 is 0.1000000000000000055511151231257827021181583404541015625),
+and the fewest decimal digits that read back as the same double (0.1).
+Either can be read as "all required digits". A value of a 32-bit float
+has fewest digits of its own as well (0.1), apart from those of the
+double that holds it (0.10000000149011612).
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``NumberFormatType``'s ``maximumFractionDigits``
+  (line 5403), its annotation quoted above (line 5405).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same (line 5048).
+* XTCE 1.1 specification: not addressed; Annex A reprints the schema.
+* XTCE 1.1 schema: the ``NumberFormat`` element's
+  ``maximumFractionDigits`` (line 2788), without annotation.
+* 660.1-G-2: not addressed beyond 4.3.2.4.4.6, "ToString Element",
+  p. 4-86.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 103 in the manual
+<tcs-xtce.html#reading-ambiguous-103>`__.
 
 Containers and streams
 ----------------------
@@ -8533,6 +8790,89 @@ Differences between XTCE versions that bear on it: `1112-319
 <xtce-version-differences.html#v1112-319>`__, `1112-353
 <xtce-version-differences.html#v1112-353>`__, `1112-367
 <xtce-version-differences.html#v1112-367>`__.
+
+.. _contradictory 86:
+
+Contradictory 86: A polynomial's terms by place or by exponent
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``PolynomialCalibrator`` lists its ``Term`` elements, each with a
+required ``coefficient`` and a required ``exponent``. The schemas'
+annotation of the polynomial calibrator, in XTCE 1.1, 1.2 and 1.3, also
+says which power each coefficient goes with by its place: the first with x to the
+power 0, the second with x to the power 1, and so on. The two disagree
+wherever the list isn't complete and in increasing order: a lone term of
+exponent 1 is x times its coefficient by its exponent, and a constant by
+its place; terms of exponents 0 and 2 give a square by their exponents,
+and a line by their places; and terms out of order put their
+coefficients on other powers.
+
+Settled (the user, 2026-12-19): a term's power is its ``exponent``. The
+annotation's sentence describes how a complete list in increasing order
+is usually laid out, not a rule: read as a rule, it would make the
+required ``exponent`` meaningless, as every term's power would be known
+from its place alone. So no reading by place is offered, and a list with
+powers missing, with gaps or out of order is read by exponent.
+
+What no source says is what two or more terms of one exponent in one
+polynomial mean: the annotation's reading has none, as each place has
+its own power, and nothing else addresses it. Their coefficients may
+add, as the terms of a written polynomial do, or the last may replace
+the earlier ones, as a later setting replaces an earlier one. That part
+is undefined, and ``--resolve-open polynomial-terms`` gives a choice of
+readings: ``accumulate`` and ``override``.
+
+Other implementations, as their code reads (checked 2026-12-19), all
+take a term's power from its ``exponent``, none from its place, and
+differ on terms of one exponent:
+
+* Accumulate, every term counting: space_packet_parser 6.2.0, whose
+  ``PolynomialCalibrator.calibrate`` (``calibrators.py``) sums each
+  term's coefficient times x to the power of its exponent over every
+  term; and tcs-xtce before ``polynomial-terms`` was added.
+* Override, a later term replacing an earlier one: Yamcs 5.14.2, whose
+  ``XtceStaxReader.readPolynomialCalibrator`` keeps the coefficients in
+  a map keyed by exponent; and COSMOS (OpenC3) 7.6.0, whose XTCE parser
+  (``packets/parsers/xtce_parser.rb``) stores each coefficient at its
+  exponent's index of the conversion's coefficients, any powers between
+  them left 0.
+
+Locations:
+
+* XTCE 1.3 specification: 6.2.2, "Polynomial", p. 16, calls it simply a
+  polynomial expression, with an example; 6.3, "The Schema", p. 16,
+  makes the schema normative.
+* XTCE 1.3 schema: ``PolynomialCalibratorType`` (line 2883), its
+  annotation (line 2885), which gives the powers by place, as described
+  above; ``TermType`` (line 5611), whose ``exponent`` (line 5620) is a
+  required non-negative integer.
+* XTCE 1.2 specification: not addressed beyond the schema.
+* XTCE 1.2 schema: the same, ``PolynomialCalibratorType`` (line 2740),
+  its annotation (line 2742), and ``TermType`` (line 5256), its
+  ``exponent`` (line 5265).
+* XTCE 1.1 specification: 7.2.2, "Polynomial", p. 16, the same as 1.3's
+  6.2.2; A.2, "Schema Text", p. 50, reprints the 1.1 schema's annotation
+  below.
+* XTCE 1.1 schema: the same: the ``PolynomialCalibrator`` element (line
+  1593), its annotation (line 1595), gives the powers by place, as
+  described above; ``PolynomialType`` (line 2871) is annotated only as a
+  polynomial expression, with an example, and its ``Term`` (line 2876)
+  has a required ``exponent`` (line 2882), a ``double`` there.
+* 660.1-G-2: 4.3.2.2.6.3.1, "General" (of ``PolynomialCalibrator``),
+  pp. 4-42 and 4-43: the polynomial is a series of terms, each with a
+  coefficient and an exponent; 4.3.2.2.6.3.3.3, "exponent Attribute", p.
+  4-44: an exponent is a non-negative integer, with an example of five
+  terms of exponents 0 to 4, given in order.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Text to correct, for a committee proposal: the XTCE 1.2 schema's
+annotation of ``PolynomialCalibratorType`` (line 2742), carried from
+XTCE 1.1 (line 1595) and into XTCE 1.3 (line 2885), should give each
+term's power by its ``exponent``, and say whether two terms may have
+one exponent and, if so, what they mean.
+
+tcs-xtce's reading: `contradictory 86 in the manual
+<tcs-xtce.html#reading-contradictory-86>`__.
 
 .. _contradictory 82:
 

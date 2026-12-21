@@ -141,206 +141,26 @@ PKT_RUST := rust/tests/mission/demo.rs rust/tests/mission/demo_fixed.rs
 PKT_CPP  := cpp/tests/mission/demo.h
 PKT_PY   := python/tests/mission/demo.py
 PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
-# A small mission whose copies of an included container an argument
-# assignment fixes, generated with --resolve-open included-assignment:fixed;
-# with overlap:runtime-error too, so that a seek may only go ahead; and
-# negative-size:rest-of-packet, for binary data of size -1;
-# size-range:characters, for a string of 2 to 4 characters;
-# restriction-pattern:whole, for a string its restrictionPattern must match;
-# signed-one-bit:arithmetic, for 1-bit signed integers; bcd-size:nibbles, for
-# BCD of 12 bits; wide-calibration:double, for a calibrated integer of 128 bits;
-# float-size:any-listed-size, for 128-bit IBM and 16-bit TI floats;
-# number-text:decimal-text, for numbers held as text;
-# partial-bit-order:octet-groups, for least significant bit first values of 12
-# bits; partial-byte-order:padded-bytes-reversed, for a little-endian integer of
-# 70 bits; time-scale-order:after-transform, for a transformed time with a scale
-# and offset; size-value:whole-number, for a size from a float; and
-# size-absent:runtime-error, for a size from an argument with an
-# IncludeCondition; and more, each described in the mission. The readings
-# tcs-xtce 0 took by default for the other issues it reaches, which reject would
-# refuse, are named too: alarm-bounds:bound-in-alarm to segment-order:msb-first.
-# It copies Yamcs's departures aggregate-array:yamcs and member-reference:yamcs,
-# for an aggregate member that is an array counted by the member before it. The
-# options are in ASG_OPTS, one to a line, which the tests read too.
-ASG      := tests/mission/demo-assigned.xtce
-ASG_OPTS := tests/mission/demo-assigned.options
-ASG_RES  := $(strip $(file <$(ASG_OPTS)))
-ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_RES)
-# The same, but reading a comparison with an absent value as
-# absent-compare:absent-lowest does, for the generated Rust to be run with it.
-ASG_LRES := $(subst absent-compare:false,absent-compare:absent-lowest, \
-            $(ASG_RES))
-ASG_LOW  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_LRES)
-ASG_GEN  := rust/tests/mission/demo_assigned.rs \
-            rust/tests/mission/demo_assigned_absent_lowest.rs \
-            cpp/tests/mission/demo_assigned.h \
-            python/tests/mission/demo_assigned.py
-# A mission whose entries are located from the next entry, which tcs-xtce
-# warns of, as XTCE proposes nextEntry for deprecation. Its Rust is
-# generated with the warnings caught and compared with those expected,
-# NEXT_ERR, so that the build prints nothing and fails if they change; its
-# C and Python are generated in rust/tests/next_entry.rs. NEXT_RES names
-# the readings tcs-xtce 0 took by default for the issues it reaches.
-NEXT     := tests/mission/next-entry.xtce
-NEXT_RES := overlap:overwrite,unused-bits:unchecked
-NEXT_ERR := tests/mission/next-entry.stderr
-NEXT_GEN := rust/tests/mission/next_entry.rs
-# A mission of containers derived from one whose criteria may hold
-# together, and of one whose criteria compare its own entries. Its Rust is
-# generated with --resolve-open forward-condition:decode-then-test,
-# non-abstract-base:derived and each of derived-match's first and
-# most-derived, for rust/tests/derived_pick.rs, which generates its C and
-# Python itself.
-PICK      := tests/mission/derived-pick.xtce
-PICK_TOOL := $(TCS_XTCE) $(PICK) --source-name $(PICK)
-PICK_RES  := --resolve-open \
-	     forward-condition:decode-then-test,non-abstract-base:derived
-PICK_GEN  := rust/tests/mission/derived_first.rs \
-             rust/tests/mission/derived_deepest.rs
-# A mission whose algorithms' outputs are of an integer, an enumerated and
-# a boolean type, which --resolve-open algorithm-output:typed makes values
-# of those types (undefined 48). Its Rust is generated rounding towards
-# zero (calibrated-rounding:half-up), half away from zero and half to even,
-# for rust/tests/algorithm_output.rs to run; that test generates its C and
-# Python itself.
-AO       := tests/mission/algorithm-output.xtce
-# Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34),
-# and its booleans true or false (ambiguous 22).
-AO_RES   := algorithm-output:typed,valid-range:runtime-error
-AO_RES   := $(AO_RES),boolean-value:boolean,algorithm-output-value:raw
-AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
-            rust/tests/mission/algorithm_output_half_away.rs \
-            rust/tests/mission/algorithm_output_half_even.rs
-# A mission whose algorithms' outputs are of types whose raw and
-# engineering values differ: a calibrated integer, calibrated floats and an
-# enumeration (undefined 100). Its Rust is generated with --resolve-open
-# algorithm-output-value:raw under algorithm-output:typed and
-# algorithm-output:double, and with algorithm-output-value:engineering
-# under algorithm-output:double, for rust/tests/algorithm_output_value.rs
-# to run, and its C the same three ways, for
-# cpp/tests/algorithm_output_value_test.c; the Rust test generates its
-# Python itself.
-AOV      := tests/mission/algorithm-output-value.xtce
-AOV_RES  := calibrated-rounding:half-away
-AOV_TYPED  := algorithm-output:typed
-AOV_DOUBLE := algorithm-output:double
-AOV_RAW  := algorithm-output-value:raw
-AOV_ENG  := algorithm-output-value:engineering
-AOV_GEN  := rust/tests/mission/algorithm_output_value_typed_raw.rs \
-            rust/tests/mission/algorithm_output_value_double_raw.rs \
-            rust/tests/mission/algorithm_output_value_double_eng.rs \
-            cpp/tests/mission/algorithm_output_value_typed_raw.h \
-            cpp/tests/mission/algorithm_output_value_double_raw.h \
-            cpp/tests/mission/algorithm_output_value_double_eng.h
-# The Green Book's pattern with dynamic secondary header matching, read
-# with --resolve-open dynamic-match:overlay and derived-match:first. Its
-# C and Python are generated in rust/tests/dynamic_overlay.rs.
-OVER     := tests/mission/dynamic-overlay.xtce
-OVER_RES := dynamic-match:overlay,derived-match:first
-OVER_GEN := rust/tests/mission/dynamic_overlay.rs
-# A mission of error checks whose field has bits after it, for the
-# readings of where a check stops (undefined 25). Its Rust is generated
-# with --resolve-open check-span:exclude-field and check-span:to-field, and
-# its C with exclude-field, for rust/tests/check_span.rs and
-# cpp/tests/check_span_test.c; the Rust test generates its Python itself.
-# to-field refuses EndMid, whose check would cover its own field, and so
-# its readings are made from SPAN_TO, the mission without EndMid.
-SPAN      := tests/mission/check-span.xtce
-SPAN_TO   := rust/tests/mission/check-span-to-field.xtce
-SPAN_TOOL := $(TCS_XTCE) $(SPAN) --source-name $(SPAN)
-SPAN_GEN  := rust/tests/mission/check_span_exclude.rs \
-             rust/tests/mission/check_span_to_field.rs \
-             cpp/tests/mission/check_span.h $(SPAN_TO)
-# A mission of CRCs with reflectRemainder="true", for the readings of what
-# it does to the remainder (ambiguous 109). Its Rust is generated with
-# --resolve-open remainder-reflect:bit-reflect and
-# remainder-reflect:byte-swap, and its C with byte-swap, for
-# rust/tests/remainder_reflect.rs and cpp/tests/remainder_reflect_test.c;
-# the Rust test generates its Python itself.
-REM      := tests/mission/remainder-reflect.xtce
-REM_TOOL := $(TCS_XTCE) $(REM) --source-name $(REM)
-REM_GEN  := rust/tests/mission/remainder_reflect_bits.rs \
-            rust/tests/mission/remainder_reflect_bytes.rs \
-            cpp/tests/mission/remainder_reflect.h
-
-# Float types held as their written sizeInBits asks, under --resolve-open
-# float-type-size:type-size (ambiguous 25), and a float field wider than a
-# double, for cpp/tests/float_type_size_test.c; rust/tests/resolve_open.rs
-# tests the reading in the Rust and Python.
-FTS      := tests/mission/float-type-size.xtce
-FTS_GEN  := cpp/tests/mission/float_type_size.h
-# Calibrated integer types narrower than their fields, for decoding's check
-# that a calibrated value fits its type's own sizeInBits and signed. Its
-# Rust and C are generated with calibrated-rounding:half-away and
-# wide-calibration:double, for
-# rust/tests/type_width.rs and cpp/tests/type_width_test.c; the Rust test
-# generates its Python itself.
-TW       := tests/mission/type-width.xtce
-TW_RES   := calibrated-rounding:half-away,wide-calibration:double
-TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
-# Strings whose size another value gives, with space left after their
-# content (undefined 6). Its Rust and C are generated with
-# --resolve-open unused-bits:unchecked and unused-bits:must-be-zero, for
-# rust/tests/string_leftover.rs and cpp/tests/string_leftover_test.c;
-# the Rust test generates its Python itself.
-SL       := tests/mission/string-leftover.xtce
-SL_SIZES := string-size-includes:counted-in,size-tag-unit:bytes
-SL_RES   := string-sizes:tag-or-terminator,$(SL_SIZES)
-SL_GEN   := rust/tests/mission/string_leftover_unchecked.rs \
-            rust/tests/mission/string_leftover_zero.rs \
-            cpp/tests/mission/string_leftover_unchecked.h \
-            cpp/tests/mission/string_leftover_zero.h
-
-# Float types held in unsigned integer encodings through a calibrator, for
-# encoding's check that a raw value which rounds below 0 is out of range
-# under calibrated-rounding:half-up as under the others, and an unsigned
-# integer type with a calibrator, for decoding's. Its Rust and C are
-# generated with calibrated-rounding:half-up, for rust/tests/negative_raw.rs
-# and cpp/tests/negative_raw_test.c; the Rust test generates its Python
-# itself.
-NR       := tests/mission/negative-raw.xtce
-NR_RES   := calibrated-rounding:half-up
-NR_GEN   := rust/tests/mission/negative_raw.rs \
-            cpp/tests/mission/negative_raw.h
-# Commands whose argument entries have include conditions, one comparing
-# an argument whose entry comes after it (contradictory 79). Its Rust and
-# C are generated with --resolve-open forward-condition:given-value and
-# argument-no-value:zero, for
-# rust/tests/forward_given.rs and cpp/tests/forward_given_test.c; the Rust
-# test generates its Python itself.
-FG       := tests/mission/forward-given.xtce
-FG_RES   := forward-condition:given-value,argument-no-value:zero
-FG_GEN   := rust/tests/mission/forward_given.rs \
-            cpp/tests/mission/forward_given.h
-# Types with a ToString's NumberFormat (incomplete 11). Its Rust and C
-# are generated with --resolve-open number-format-rounding:half-even, for
-# rust/tests/number_format.rs and cpp/tests/number_format_test.c; the
-# Rust test generates its Python itself.
-NF       := tests/mission/number-format.xtce
-NF_RES   := number-format-rounding:half-even,calibrated-rounding:half-even
-NF_GEN   := rust/tests/mission/number_format.rs \
-            cpp/tests/mission/number_format.h
-
-# An AlarmMultiRanges with a range of the outside form whose middle no
-# other range covers (ambiguous 26). Its Rust and C are generated with
-# multi-range-inside:normal-inside, for rust/tests/multi_range_inside.rs and
-# cpp/tests/multi_range_inside_test.c; the Rust test generates its Python
-# itself.
-MRI      := tests/mission/multi-range-inside.xtce
-MRI_RES  := multi-range-inside:normal-inside,alarm-bounds:bound-in-alarm
-MRI_GEN  := rust/tests/mission/multi_range_inside.rs \
-            cpp/tests/mission/multi_range_inside.h
-# A binary parameter with an alarm, whose generated Rust once moved the
-# value out of the packet to find its level. Its Rust is generated with
-# and without dynamic allocations, for rust/tests/binary_alarm.rs, which
-# generates its C and Python itself.
-BA       := tests/mission/binary-alarm.xtce
-BA_GEN   := rust/tests/mission/binary_alarm.rs \
-            rust/tests/mission/binary_alarm_fixed.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
 CXX_PKT_TOOL  := cpp/build/packet_tool_cxx
+
+# A new test group goes in its own file in mk/ (mk/<group-name>.mk), not in
+# this Makefile: the file holds the group's variables and rules and adds the
+# group to the shared lists below (GROUP_GEN, RUST_DEPS, CPP_DEPS, PY_DEPS)
+# with +=. Branches that each add a group then edit different files, and
+# never the same prerequisite line, which is what made every pair of them
+# conflict. The fragments are included before any rule whose prerequisites
+# use the lists, since make expands a rule's prerequisites as it reads it.
+GROUP_GEN :=
+RUST_DEPS :=
+CPP_DEPS  :=
+PY_DEPS   :=
+include $(sort $(wildcard mk/*.mk))
+
+# The fragments' rules come before this file's, so the default goal is named.
+.DEFAULT_GOAL := all
 
 .PHONY: all
 all: hooks-if-there generate rust cpp python test
@@ -362,9 +182,7 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(REM_GEN)
+          $(GROUP_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -438,174 +256,22 @@ $(PKT_GEN) &: $(MISSION) $(DEMO_RES_FILE) $(TCS_XTCE)
 	$(PKT) $(PKT_PY) --lang python
 	@touch $(PKT_GEN)
 
-$(ASG_GEN) &: $(ASG) $(ASG_OPTS) $(TCS_XTCE)
-	$(ASG_PKT) rust/tests/mission/demo_assigned.rs --lang rust
-	$(ASG_LOW) rust/tests/mission/demo_assigned_absent_lowest.rs --lang rust
-	$(ASG_PKT) cpp/tests/mission/demo_assigned.h --lang c
-	$(ASG_PKT) python/tests/mission/demo_assigned.py --lang python
-	@touch $(ASG_GEN)
-
-$(NEXT_GEN): $(NEXT) $(NEXT_ERR) $(TCS_XTCE)
-	$(TCS_XTCE) $(NEXT) --source-name $(NEXT) $@ --lang rust \
-		--resolve-open $(NEXT_RES) 2>$@.err
-	diff -u $(NEXT_ERR) $@.err || { rm -f $@; exit 1; }
-	rm -f $@.err
-
-$(PICK_GEN) &: $(PICK) $(TCS_XTCE)
-	$(PICK_TOOL) rust/tests/mission/derived_first.rs --lang rust \
-		$(PICK_RES),derived-match:first
-	$(PICK_TOOL) rust/tests/mission/derived_deepest.rs --lang rust \
-		$(PICK_RES),derived-match:most-derived
-	@touch $(PICK_GEN)
-
-$(AO_GEN) &: $(AO) $(TCS_XTCE)
-	$(TCS_XTCE) $(AO) --source-name $(AO) \
-		rust/tests/mission/algorithm_output_trunc.rs --lang rust \
-		--resolve-open $(AO_RES),calibrated-rounding:half-up
-	$(TCS_XTCE) $(AO) --source-name $(AO) \
-		rust/tests/mission/algorithm_output_half_away.rs --lang rust \
-		--resolve-open $(AO_RES),calibrated-rounding:half-away
-	$(TCS_XTCE) $(AO) --source-name $(AO) \
-		rust/tests/mission/algorithm_output_half_even.rs --lang rust \
-		--resolve-open $(AO_RES),calibrated-rounding:half-even
-	@touch $(AO_GEN)
-
-$(AOV_GEN) &: $(AOV) $(TCS_XTCE)
-	for lang in rust c; do \
-		ext=rs; dir=rust/tests/mission; \
-		if [ $$lang = c ]; then ext=h; dir=cpp/tests/mission; fi; \
-		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
-			$$dir/algorithm_output_value_typed_raw.$$ext \
-			--lang $$lang \
-			--resolve-open $(AOV_RES),$(AOV_TYPED),$(AOV_RAW) && \
-		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
-			$$dir/algorithm_output_value_double_raw.$$ext \
-			--lang $$lang \
-			--resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_RAW) && \
-		$(TCS_XTCE) $(AOV) --source-name $(AOV) \
-			$$dir/algorithm_output_value_double_eng.$$ext \
-			--lang $$lang \
-			--resolve-open $(AOV_RES),$(AOV_DOUBLE),$(AOV_ENG) || \
-		exit 1; \
-	done
-	@touch $(AOV_GEN)
-
-$(OVER_GEN): $(OVER) $(TCS_XTCE)
-	$(TCS_XTCE) $(OVER) --source-name $(OVER) $@ --lang rust \
-		--resolve-open $(OVER_RES)
-
-$(SPAN_GEN) &: $(SPAN) $(TCS_XTCE)
-	$(SPAN_TOOL) rust/tests/mission/check_span_exclude.rs --lang rust \
-		--resolve-open check-span:exclude-field
-	sed '/<SequenceContainer name="EndMid">/,/<\/SequenceContainer>/d' \
-		$(SPAN) > $(SPAN_TO)
-	$(TCS_XTCE) $(SPAN_TO) --source-name $(SPAN) \
-		rust/tests/mission/check_span_to_field.rs --lang rust \
-		--resolve-open check-span:to-field
-	$(SPAN_TOOL) cpp/tests/mission/check_span.h --lang c \
-		--resolve-open check-span:exclude-field
-	@touch $(SPAN_GEN)
-
-$(REM_GEN) &: $(REM) $(TCS_XTCE)
-	$(REM_TOOL) rust/tests/mission/remainder_reflect_bits.rs --lang rust \
-		--resolve-open remainder-reflect:bit-reflect
-	$(REM_TOOL) rust/tests/mission/remainder_reflect_bytes.rs --lang rust \
-		--resolve-open remainder-reflect:byte-swap
-	$(REM_TOOL) cpp/tests/mission/remainder_reflect.h --lang c \
-		--resolve-open remainder-reflect:byte-swap
-	@touch $(REM_GEN)
-
-$(TW_GEN) &: $(TW) $(TCS_XTCE)
-	$(TCS_XTCE) $(TW) --source-name $(TW) rust/tests/mission/type_width.rs \
-		--lang rust --resolve-open $(TW_RES)
-	$(TCS_XTCE) $(TW) --source-name $(TW) cpp/tests/mission/type_width.h \
-		--lang c --resolve-open $(TW_RES)
-	@touch $(TW_GEN)
-
-$(SL_GEN) &: $(SL) $(TCS_XTCE)
-	for lang in rust c; do \
-		if [ $$lang = rust ]; then \
-			dir=rust/tests/mission ext=rs; \
-		else \
-			dir=cpp/tests/mission ext=h; \
-		fi; \
-		$(TCS_XTCE) $(SL) --source-name $(SL) \
-			$$dir/string_leftover_unchecked.$$ext --lang $$lang \
-			--resolve-open $(SL_RES),unused-bits:unchecked && \
-		$(TCS_XTCE) $(SL) --source-name $(SL) \
-			$$dir/string_leftover_zero.$$ext --lang $$lang \
-			--resolve-open $(SL_RES),unused-bits:must-be-zero || \
-		exit 1; \
-	done
-	@touch $(SL_GEN)
-
-$(NR_GEN) &: $(NR) $(TCS_XTCE)
-	$(TCS_XTCE) $(NR) --source-name $(NR) \
-		rust/tests/mission/negative_raw.rs --lang rust \
-		--resolve-open $(NR_RES)
-	$(TCS_XTCE) $(NR) --source-name $(NR) cpp/tests/mission/negative_raw.h \
-		--lang c --resolve-open $(NR_RES)
-	@touch $(NR_GEN)
-
-$(FG_GEN) &: $(FG) $(TCS_XTCE)
-	$(TCS_XTCE) $(FG) --source-name $(FG) \
-		rust/tests/mission/forward_given.rs --lang rust \
-		--resolve-open $(FG_RES)
-	$(TCS_XTCE) $(FG) --source-name $(FG) \
-		cpp/tests/mission/forward_given.h --lang c \
-		--resolve-open $(FG_RES)
-	@touch $(FG_GEN)
-
-$(NF_GEN) &: $(NF) $(TCS_XTCE)
-	$(TCS_XTCE) $(NF) --source-name $(NF) \
-		rust/tests/mission/number_format.rs --lang rust \
-		--resolve-open $(NF_RES)
-	$(TCS_XTCE) $(NF) --source-name $(NF) \
-		cpp/tests/mission/number_format.h --lang c \
-		--resolve-open $(NF_RES)
-	@touch $(NF_GEN)
-
-$(FTS_GEN): $(FTS) $(TCS_XTCE)
-	$(TCS_XTCE) $(FTS) --source-name $(FTS) $(FTS_GEN) --lang c \
-		--resolve-open float-type-size:type-size
-
-$(MRI_GEN) &: $(MRI) $(TCS_XTCE)
-	$(TCS_XTCE) $(MRI) --source-name $(MRI) \
-		rust/tests/mission/multi_range_inside.rs --lang rust \
-		--resolve-open $(MRI_RES)
-	$(TCS_XTCE) $(MRI) --source-name $(MRI) \
-		cpp/tests/mission/multi_range_inside.h --lang c \
-		--resolve-open $(MRI_RES)
-	@touch $(MRI_GEN)
-
-$(BA_GEN) &: $(BA) $(TCS_XTCE)
-	$(TCS_XTCE) $(BA) --source-name $(BA) \
-		rust/tests/mission/binary_alarm.rs --lang rust
-	$(TCS_XTCE) $(BA) --source-name $(BA) \
-		rust/tests/mission/binary_alarm_fixed.rs --lang rust \
-		--dynamic-allocations false
-	@touch $(BA_GEN)
 
 .PHONY: packets
-packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(REM_GEN)
+packets: $(PKT_GEN) $(GROUP_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
-rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) $(REM_GEN) fmt-check
+rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(RUST_DEPS) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(NF_GEN) $(REM_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(CPP_DEPS)
 	$(MAKE) -C cpp
 
 .PHONY: python
-python: $(PY_GEN) $(PKT_PY) $(ASG_GEN) $(NATIVE) $(RT_NATIVE)
+python: $(PY_GEN) $(PKT_PY) $(PY_DEPS) $(NATIVE) $(RT_NATIVE)
 	$(PYTHON) -m compileall -q python/tcsxtce python/tcsxtce_parse
 
 EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
@@ -1052,9 +718,7 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           $(BA_GEN) $(NF_GEN) $(REM_GEN) pyalign
+           $(RUST_DEPS) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

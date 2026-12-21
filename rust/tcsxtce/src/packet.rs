@@ -25,8 +25,9 @@ use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
 pub use crate::numfmt::{
-    format_float, format_int, format_uint, FractionRounding, NegativeBase,
-    Notation, NumberFormat, Radix,
+    format_float, format_int, format_uint, ExponentForm, FractionRounding,
+    IntegerOverflow, NegativeBase, NoInteger, Notation, NumberFormat, Radix,
+    Symbols, TwosAffixes, UnboundedFraction, ZeroSign,
 };
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
@@ -138,9 +139,11 @@ pub enum PacketError {
         condition: &'static str,
     },
     /// The value of `field` can't be shown as text as its type's
-    /// NumberFormat asks, for `reason`: under a `reject` reading of
-    /// incomplete 11, a point of NumberFormat not implemented yet, or a
-    /// fraction in a base other than 10 (see [`crate::numfmt`]).
+    /// NumberFormat asks, for `reason`: under a `reject` reading of one
+    /// of the points of NumberFormat XTCE leaves open, under
+    /// `number-format-overflow:value-error`, or at a point tcs-xtce
+    /// doesn't support, such as a fraction in a base other than 10 (see
+    /// [`crate::numfmt`]).
     Unformattable {
         field: &'static str,
         reason: &'static str,
