@@ -16,7 +16,8 @@ use super::criteria::{
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
 use super::{
-    issues_found, qname, AlgorithmDef, Compiler, TypeTable, UNSUPPORTED_HEADING,
+    issues_found, qname, AlgorithmDef, Checked, Compiler, TypeTable,
+    UNSUPPORTED_HEADING,
 };
 use crate::dump::{Dict, Shared};
 use crate::model::{
@@ -30,6 +31,7 @@ use crate::model::{CalCase, Calibrator, Dfa, Key, Member};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{OutForm, PathStep, Records};
 use crate::names::{camel, snake, upper, Namer, RUNTIME_NAMES};
+use crate::pyfmt::repr;
 use crate::xml::Pos;
 
 /// Why `included-assignment:reject` rejects a value an argument
@@ -51,6 +53,24 @@ enum Use {
     Read,
     /// Any other use.
     Other,
+}
+
+/// What may trigger an algorithm in a packet, for
+/// [`Compiler::triggered`].
+#[derive(Debug, Default)]
+struct Hits {
+    /// Whether an OnContainerUpdateTrigger names the packet's own
+    /// container.
+    container: bool,
+    /// The key of a container the packet's derives from that an
+    /// OnContainerUpdateTrigger names.
+    base: Option<String>,
+    /// Whether the packet holds a parameter an OnParameterUpdateTrigger
+    /// names.
+    parameter: bool,
+    /// Whether the packet holds an input of a CustomAlgorithm without a
+    /// TriggerSet.
+    input: bool,
 }
 
 /// Says whether a list of Locals holds one.
@@ -625,10 +645,14 @@ fn derived_sizes(
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
                     // Transformed data's length on the wire isn't known
-                    // until it is transformed: its size stays a field.
+                    // until it is transformed: its size stays a field. So
+                    // does the count of copies that encoding writes one
+                    // value into (repeat-encode:same-value), whose length
+                    // is 1.
                     let top = Arc::ptr_eq(&t, &vt)
                         && (t.kind == "array" || t.kind == "binary")
-                        && !matches!(t.enc, Encoding::Xform(_));
+                        && !matches!(t.enc, Encoding::Xform(_))
+                        && !matches!(&t.enc, Encoding::Array(a) if a.same);
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then_some(*lc);
@@ -732,6 +756,174 @@ fn cal_locals(cal: &Calibrator, recs: &Records) -> Vec<Shared<Local>> {
     out
 }
 
+/// Joins phrases into an English list: `a`, `a and b`, `a, b and c`.
+///
+/// # Arguments
+///
+/// * `items` - The phrases.
+///
+/// # Returns
+///
+/// The list.
+fn and_list(items: &[String]) -> String {
+    match items.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// Gives the values an algorithm is given: those its MathOperation uses,
+/// or its custom algorithm's inputs.
+///
+/// # Arguments
+///
+/// * `alg`  - The algorithm, bound.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their Locals, repeats included.
+fn algorithm_inputs(alg: &Algorithm, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out = input_locals(&alg.inputs);
+    if let Some(e) = &alg.expr {
+        let mut refs = Vec::new();
+        super::bind::expr_refs(e, &mut refs);
+        out.extend(refs.iter().filter_map(|r| r.get(recs).local));
+    }
+    out
+}
+
+/// Gives every value an algorithm reads: its inputs, and those its
+/// output's calibrator reads.
+///
+/// # Arguments
+///
+/// * `alg`  - The algorithm, bound.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their Locals, repeats included.
+fn algorithm_reads(alg: &Algorithm, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out = algorithm_inputs(alg, recs);
+    if let Some(c) = &alg.cal {
+        out.extend(cal_locals(c, recs));
+    }
+    out
+}
+
+/// Gives the values the matches of a bound calibrator's context
+/// calibrators read, those nested in its cases' calibrators too.
+///
+/// # Arguments
+///
+/// * `cal`  - The calibrator, bound.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The Locals, repeats included.
+fn match_reads(cal: &Calibrator, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out = Vec::new();
+    match cal {
+        Calibrator::Context(c) => {
+            for case in &c.cases {
+                if let CalCase::Bound(terms, k) = case {
+                    for t in terms {
+                        out.extend(t.locals(recs));
+                    }
+                    out.extend(match_reads(k, recs));
+                }
+            }
+            if let Some(d) = &c.default {
+                out.extend(match_reads(d, recs));
+            }
+        }
+        Calibrator::Direct(d) => out.extend(match_reads(&d.curve, recs)),
+        Calibrator::Math(_) | Calibrator::Poly(_) | Calibrator::Spline(_) => {}
+    }
+    out
+}
+
+/// Looks for a loop through a node of a graph, depth first.
+///
+/// # Arguments
+///
+/// * `i`     - The node.
+/// * `edges` - Each node's successors.
+/// * `state` - Each node's state: 0 unseen, 1 on the path, 2 done.
+/// * `path`  - The nodes on the path, in order.
+///
+/// # Returns
+///
+/// The node on the path that a loop goes back to, `path` then holding
+/// the loop's nodes from it; `None` if there is no loop.
+fn find_loop(
+    i: usize,
+    edges: &[Vec<usize>],
+    state: &mut [u8],
+    path: &mut Vec<usize>,
+) -> Option<usize> {
+    match state[i] {
+        1 => return Some(i),
+        2 => return None,
+        _ => {}
+    }
+    state[i] = 1;
+    path.push(i);
+    for &j in &edges[i] {
+        if let Some(back) = find_loop(j, edges, state, path) {
+            return Some(back);
+        }
+    }
+    path.pop();
+    state[i] = 2;
+    None
+}
+
+/// Makes the error for ValidityConditions that read one another in a
+/// loop, which `--resolve-open validity-effect:withhold` and
+/// `withhold-calibration` can't evaluate: each condition sees the others'
+/// values withheld or not by their own conditions.
+///
+/// # Arguments
+///
+/// * `where_` - Where the loop was found, for the message.
+/// * `stack`  - The values whose conditions read the next's, in order.
+/// * `back`   - The value the last condition reads, already in `stack`.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The error, naming each link.
+pub(super) fn validity_loop(
+    where_: &str,
+    stack: &[Shared<Local>],
+    back: Shared<Local>,
+    recs: &Records,
+) -> Error {
+    let from = stack.iter().position(|x| *x == back).unwrap_or(0);
+    let names: Vec<String> = stack[from..]
+        .iter()
+        .chain(std::iter::once(&back))
+        .map(|x| x.get(recs).name.clone())
+        .collect();
+    Error::Cycle(
+        format!(
+            "{where_}: a loop: the ValidityConditions of {} each read the \
+             next parameter, which under \x02--resolve-open \
+             validity-effect:withhold or withhold-calibration is absent to \
+             them when its own condition doesn't hold, so each condition \
+             depends on itself; break the loop, or give \x01--resolve-open \
+             validity-effect:no-alarm or \x01--resolve-open \
+             validity-effect:mark-only",
+            names.join(" -> ")
+        )
+        .into(),
+    )
+}
+
 /// Gives the last part of a qualified name.
 ///
 /// # Arguments
@@ -759,11 +951,12 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
 }
 
 impl<'a> Compiler<'a> {
-    /// Checks every parameter type, argument type, parameter and
-    /// algorithm once, used or not, so that an issue in one that nothing
-    /// uses fails the run as one in a packet does; what tcs-xtce can't do
-    /// in one is left for where it is used. Everything compiling them
-    /// makes is undone, so that compiling the packets goes as without it.
+    /// Checks every parameter type, argument type, parameter, algorithm
+    /// and service once, used or not, so that an issue in one that nothing
+    /// uses fails the run as one in a packet does, and what tcs-xtce
+    /// refuses in one is refused where no packet reaches it (see
+    /// [`Compiler::unreached_refusals`]). Everything compiling them makes
+    /// is undone, so that compiling the packets goes as without it.
     ///
     /// # Errors
     ///
@@ -787,8 +980,8 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Checks each parameter type, argument type, parameter and
-    /// algorithm, for [`Compiler::check_all`].
+    /// Checks each parameter type, argument type, parameter, algorithm
+    /// and service, for [`Compiler::check_all`].
     ///
     /// # Errors
     ///
@@ -797,41 +990,50 @@ impl<'a> Compiler<'a> {
         for key in self.ptypes.keys().to_vec() {
             let at = self.ptypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Param);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Type(TypeTable::Param), &key, at)?;
         }
         for key in self.atypes.keys().to_vec() {
             let at = self.atypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Arg);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Type(TypeTable::Arg), &key, at)?;
         }
         for key in self.params.keys().to_vec() {
             let at = self.params.get(&key).unwrap().1.at;
             let r = self.param_parts(&key);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Param, &key, at)?;
         }
         for key in self.algorithms.keys().to_vec() {
             let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
             let r = self.check_algorithm(&key);
-            self.keep_issue(r, &key, at)?;
+            self.keep_issue(r, Checked::Algorithm, &key, at)?;
+        }
+        for key in self.services.keys().to_vec() {
+            let at = self.services.get(&key).unwrap().1.at;
+            let r = self.service_containers(&key);
+            self.keep_issue(r, Checked::Service, &key, at)?;
         }
         Ok(())
     }
 
-    /// Keeps an issue that checking found, for `compile` to refuse.
+    /// Keeps an issue or a refusal that checking found, for `compile` to
+    /// refuse.
     ///
     /// # Arguments
     ///
-    /// * `r`   - What checking gave.
-    /// * `key` - The key of what was checked.
-    /// * `at`  - Where its element starts.
+    /// * `r`    - What checking gave.
+    /// * `kind` - What kind of definition was checked.
+    /// * `key`  - The key of what was checked.
+    /// * `at`   - Where its element starts.
     ///
     /// # Errors
     ///
     /// Cycle, for a loop; an issue goes on `invalid`, and what isn't
-    /// supported is left for where it is used.
+    /// supported on `unused_refusals`, which `compile` reports where no
+    /// packet reports it.
     fn keep_issue<T>(
         &mut self,
         r: Result<T>,
+        kind: Checked,
         key: &super::Key,
         at: Pos,
     ) -> Result<()> {
@@ -844,15 +1046,43 @@ impl<'a> Compiler<'a> {
                         .map(|i| i.located(place.clone())),
                 );
             }
+            // What only laying a type out refuses is left for a packet.
+            Err(Error::Unsupported(_)) if self.unlaid => {}
+            Err(Error::Unsupported(m)) => {
+                let m = m.located(self.place(key, at));
+                self.unused_refusals.push((kind, key.clone(), m));
+            }
             Err(e @ Error::Cycle(_)) => return Err(e),
-            _ => {}
+            Ok(_) => {}
         }
+        self.unlaid = false;
         Ok(())
     }
 
+    /// Lists what `check_all` refused as unsupported in definitions that
+    /// compiling the packets didn't reach, which no packet's refusal
+    /// names: a type, parameter or algorithm that nothing uses is refused
+    /// as one a packet uses is.
+    ///
+    /// # Returns
+    ///
+    /// Each refusal once, in the order checked.
+    fn unreached_refusals(&mut self) -> Vec<Issue> {
+        let found = std::mem::take(&mut self.unused_refusals);
+        let unreached: Vec<Issue> = found
+            .into_iter()
+            .filter(|(kind, key, _)| {
+                !self.reached.get(kind).is_some_and(|s| s.contains(key))
+            })
+            .flat_map(|(_, _, m)| m.into_issues())
+            .collect();
+        // A type's refusal is met again at each parameter of the type.
+        super::merged(&unreached)
+    }
+
     /// Checks what an algorithm names, whether or not a packet triggers
-    /// it: its outputs, the inputs of a CustomAlgorithm, and the
-    /// operation of a MathAlgorithm.
+    /// it: its outputs and what each becomes, the inputs of a
+    /// CustomAlgorithm, and the operation of a MathAlgorithm.
     ///
     /// # Arguments
     ///
@@ -867,8 +1097,10 @@ impl<'a> Compiler<'a> {
         match alg {
             x::AlgorithmSetChoice::MathAlgorithm(m) => {
                 let mo = &m.math_operation;
-                self.resolve_param(&mo.output_parameter_ref, &path)?;
+                let pkey =
+                    self.resolve_param(&mo.output_parameter_ref, &path)?;
                 let where_ = format!("MathAlgorithm {}", qname(key));
+                self.output_form(&pkey, &where_)?;
                 let m =
                     self.math_operation(&triggered_items(mo), &path, &where_)?;
                 super::types::reject_open_operators(
@@ -879,12 +1111,14 @@ impl<'a> Compiler<'a> {
                 )?;
             }
             x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                let where_ = format!("CustomAlgorithm {}", qname(key));
                 for o in c
                     .output_set
                     .iter()
                     .flat_map(|s| s.output_parameter_ref.iter())
                 {
-                    self.resolve_param(&o.parameter_ref, &path)?;
+                    let pkey = self.resolve_param(&o.parameter_ref, &path)?;
+                    self.output_form(&pkey, &where_)?;
                 }
                 for i in set_inputs(c.input_set.as_ref()) {
                     if let InputRef::Param(p) = i {
@@ -1016,9 +1250,11 @@ impl<'a> Compiler<'a> {
         for key in self.messages.keys().to_vec() {
             self.msg_node(&key)?;
         }
+        self.check_unused_abstract();
         // A node whose base failed fails too. Errors list the root causes
         // only; skipping names every node left out, root causes first.
-        // The containers others derive from.
+        // The containers others derive from, messages among them: a
+        // message is a packet derived from its container.
         let mut bases: Vec<String> = Vec::new();
         for (_, (path, sc)) in self.containers.iter() {
             if let Some(b) = &sc.base_container {
@@ -1027,26 +1263,34 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        for (_, (path, m)) in self.messages.iter() {
+            let r = &m.container_ref.container_ref;
+            if let Ok(k) = self.container_key(r, path) {
+                bases.push(qname(&k));
+            }
+        }
         let mut roots: Vec<Issue> = Vec::new();
         let mut derived: Vec<Issue> = Vec::new();
         for n in &self.order {
             let n_index = n.index();
             let n = n.get(&self.recs);
-            // An abstract container that nothing derives from is only ever
-            // included, where it is compiled with what surrounds it.
+            // An abstract container that nothing derives from is compiled
+            // with what surrounds it where it is included, and a
+            // CommandContainerSet container where a command includes it,
+            // which reports what it can't use: what compiling it on its
+            // own refuses may need what surrounds it. One that nothing
+            // includes is refused only for the layout of its own entries,
+            // as an unused definition is for what it holds.
+            let included = n.kind == "tm"
+                && ((n.abstract_ && !bases.contains(&n.key))
+                    || tc_only.iter().any(|k| qname(k) == n.key));
+            let reached = self
+                .reached
+                .get(&Checked::Container)
+                .is_some_and(|s| s.contains(&super::unqname(&n.key)));
             if n.error.is_some()
-                && n.abstract_
-                && n.kind == "tm"
-                && !bases.contains(&n.key)
-            {
-                continue;
-            }
-            // A CommandContainerSet container that can't be decoded on
-            // its own, which commands may still include, is left out, its
-            // lookup saying why: the commands report what they can't use.
-            if n.error.is_some()
-                && n.kind == "tm"
-                && tc_only.iter().any(|k| qname(k) == n.key)
+                && included
+                && (reached || !self.layout_refused.contains(&n_index))
             {
                 continue;
             }
@@ -1095,6 +1339,8 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        // What nothing reached is refused as what a packet reaches is.
+        roots.extend(self.unreached_refusals());
         // Issues are refused before what is unsupported is listed.
         if !self.invalid.is_empty() {
             return Err(issues_found(&self.invalid));
@@ -1194,10 +1440,24 @@ impl<'a> Compiler<'a> {
         let mut monitored: Vec<(String, i64, i64)> = Vec::new();
         for n in &concrete {
             self.finish(n);
+        }
+        // What each telemetry packet holds, which binding alarms asks.
+        self.packet_values = concrete
+            .iter()
+            .filter(|n| n.get(&self.recs).kind == "tm")
+            .map(|n| {
+                self.known(n)
+                    .iter()
+                    .map(|l| l.get(&self.recs).key.clone())
+                    .collect()
+            })
+            .collect();
+        for n in &concrete {
             self.fit_initials(n)?;
             self.bind_alarms(n)?;
             self.bind_validity(n)?;
             self.bind_algorithms(n)?;
+            self.settle_validity(n)?;
             for site in n.get(&self.recs).alarms.iter() {
                 let a = &site.alarm;
                 if a.stateful() {
@@ -1709,6 +1969,44 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Refuses what a packet's layout would refuse in an abstract
+    /// container that nothing derives from or includes, and in an
+    /// abstract meta-command that nothing derives from, which no packet
+    /// lays out: their content is refused as an unused definition's is.
+    fn check_unused_abstract(&mut self) {
+        for n in self.order.clone() {
+            let nb = n.get(&self.recs);
+            if !nb.abstract_
+                || nb.error.is_some()
+                || !nb.children.is_empty()
+                || self
+                    .reached
+                    .get(&Checked::Container)
+                    .is_some_and(|s| s.contains(&super::unqname(&nb.key)))
+            {
+                continue;
+            }
+            let what = if nb.kind == "tm" {
+                "container"
+            } else {
+                "meta-command"
+            };
+            let where_ = format!("{what} {}", nb.key);
+            if let Err(e) = self.layout_refusals(&n, &where_) {
+                let base = format!("base {where_}");
+                match e {
+                    Error::Invalid(_) => {
+                        let _ = self.node_failed(&n, e);
+                    }
+                    e => {
+                        self.layout_refused.insert(n.index());
+                        self.refuse_node(&n, &e, &base);
+                    }
+                }
+            }
+        }
+    }
+
     /// Marks a packet refused as unsupported, and every packet derived
     /// from it, so that it is listed with what isn't supported, or left
     /// out under `skip_unsupported`.
@@ -2123,6 +2421,7 @@ impl<'a> Compiler<'a> {
                 self.drop_criteria(n, why);
                 continue;
             }
+            self.reject_reevaluation(&terms, own, &w)?;
             let d = self.bound_def(d, a, own, scope, known, where_)?;
             contexts.push((AlarmContext::Bound(terms), d));
         }
@@ -2146,7 +2445,10 @@ impl<'a> Compiler<'a> {
     /// from both when the context's criteria hold and it raises nothing.
     /// Two contexts can't both hold where each compares the same value
     /// with a constant by `==`, the constants differing, or one by `==`
-    /// and the other by `!=` with the same constant; any others may.
+    /// and the other by `!=` with the same constant; any others may. A
+    /// disabled context whose criteria hold ends the search with no alarm
+    /// under every reading, so it differs neither from a DefaultAlarm
+    /// nor from a context after it.
     ///
     /// # Arguments
     ///
@@ -2163,14 +2465,14 @@ impl<'a> Compiler<'a> {
         has_default: bool,
         where_: &str,
     ) -> Result<()> {
-        let terms: Vec<&[Term]> = contexts
+        let terms: Vec<(&[Term], bool)> = contexts
             .iter()
-            .filter_map(|(c, _)| match c {
-                AlarmContext::Bound(t) => Some(t.as_slice()),
+            .filter_map(|(c, d)| match c {
+                AlarmContext::Bound(t) => Some((t.as_slice(), d.disabled)),
                 AlarmContext::Unbound(_) => None,
             })
             .collect();
-        if !terms.is_empty() && has_default {
+        if terms.iter().any(|(_, off)| !off) && has_default {
             return crate::resolve::rejected(
                 "context-alarms",
                 where_,
@@ -2180,9 +2482,9 @@ impl<'a> Compiler<'a> {
                  on to the default (contradictory 82)",
             );
         }
-        for (i, a) in terms.iter().enumerate() {
-            for (j, b) in terms.iter().enumerate().skip(i + 1) {
-                if !self.exclusive(a, b) {
+        for (i, (a, a_off)) in terms.iter().enumerate() {
+            for (j, (b, _)) in terms.iter().enumerate().skip(i + 1) {
+                if !a_off && !self.exclusive(a, b) {
                     return crate::resolve::rejected(
                         "context-alarms",
                         where_,
@@ -2199,6 +2501,65 @@ impl<'a> Compiler<'a> {
                              and X <= 10",
                             i + 1,
                             j + 1
+                        ),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses, under `--resolve-open alarm-reevaluation:reject`
+    /// (incomplete 17), criteria of an alarm that read another parameter
+    /// which some packet holds without the alarm's own: there, reading the
+    /// alarm again on each update of a parameter it names would evaluate
+    /// it where its own value isn't, which reading it on its own updates,
+    /// with its own packet's values, doesn't.
+    ///
+    /// # Arguments
+    ///
+    /// * `terms`  - The criteria, bound.
+    /// * `own`    - The field the alarm's value is in.
+    /// * `where_` - Names the criteria, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag and the parameter.
+    fn reject_reevaluation(
+        &self,
+        terms: &[Term],
+        own: Own<'_>,
+        where_: &str,
+    ) -> Result<()> {
+        if !self.resolve.is("alarm-reevaluation", "reject") {
+            return Ok(());
+        }
+        let mine = own.local.get(&self.recs).key.clone();
+        for t in terms {
+            for l in t.locals(&self.recs) {
+                let other = l.get(&self.recs).key.clone();
+                if other == mine {
+                    continue;
+                }
+                let apart = self
+                    .packet_values
+                    .iter()
+                    .any(|p| p.contains(&other) && !p.contains(&mine));
+                if apart {
+                    return crate::resolve::rejected_offering(
+                        "alarm-reevaluation",
+                        where_,
+                        &format!(
+                            "they read {}, which comes in a packet without \
+                             {}, and XTCE doesn't say whether such an alarm \
+                             is evaluated again only when its own parameter \
+                             is updated or also when one it reads is \
+                             (incomplete 17)",
+                            l.get(&self.recs).name,
+                            own.local.get(&self.recs).name
+                        ),
+                        &crate::resolve::implemented_others(
+                            "alarm-reevaluation",
                         ),
                     );
                 }
@@ -2323,24 +2684,6 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             let where_ = format!("{nkey}: validity condition of {lname}");
-            // What a false condition does to the value's alarm is
-            // undefined (undefined 119): refused where it has one.
-            let alarmed =
-                n.get(&self.recs).alarms.iter().any(|a| a.local == *lc);
-            if alarmed && self.resolve.is("validity-effect", "reject") {
-                let why = crate::resolve::rejection(
-                    "validity-effect",
-                    &where_,
-                    &format!(
-                        "a ValidityCondition on parameter {lname}, which \
-                         has an alarm, and XTCE says only that the value is \
-                         invalid when the condition is false, not whether \
-                         it then still has an alarm level (undefined 119)"
-                    ),
-                );
-                self.drop_criteria(n, why);
-                continue;
-            }
             if let Some(terms) = self.terms_or_drop(
                 n,
                 CritRef::match_criteria(mc),
@@ -2371,6 +2714,527 @@ impl<'a> Compiler<'a> {
                          packet only fixes"
                     ),
                 );
+            }
+        }
+        Ok(())
+    }
+
+    /// Settles what a false ValidityCondition does in a packet, as
+    /// `--resolve-open validity-effect` reads it (undefined 119), once its
+    /// alarms, conditions and algorithms are bound. Under `reject` one on
+    /// a parameter that feeds what the readings evaluate apart is dropped
+    /// (see [`Compiler::validity_feeds`]). Under `withhold` and
+    /// `withhold-calibration` each field with one is marked
+    /// [`Local::withheld`], after refusing what isn't read yet: a value
+    /// that feeds another parameter's AlarmConditions or CustomAlarm, or a
+    /// custom criterion; conditions that read one another in a loop; and,
+    /// under `--resolve-open withheld-input:reject`, an algorithm given a
+    /// value that may be withheld.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if ValidityConditions read one another in a loop under a
+    /// withhold reading.
+    fn settle_validity(&mut self, n: &Shared<Node>) -> Result<()> {
+        let reject = self.resolve.is("validity-effect", "reject");
+        let reading = if self.resolve.is("validity-effect", "withhold") {
+            Some("withhold")
+        } else if self.resolve.is("validity-effect", "withhold-calibration") {
+            Some("withhold-calibration")
+        } else {
+            None
+        };
+        if !reject && reading.is_none() {
+            return Ok(());
+        }
+        let nkey = n.get(&self.recs).key.clone();
+        let all = n.get(&self.recs).validity.clone();
+        let mut keep = Vec::new();
+        for v in all {
+            let lname = v.1.get(&self.recs).name.clone();
+            let where_ = format!("{nkey}: validity condition of {lname}");
+            if reject {
+                let feeds = self.validity_feeds(n, &v.1);
+                if !feeds.is_empty() {
+                    let why = crate::resolve::rejection(
+                        "validity-effect",
+                        &where_,
+                        &format!(
+                            "a ValidityCondition on parameter {lname}, which \
+                             feeds {}, and XTCE says only that the value is \
+                             invalid when the condition is false, not what \
+                             that does to what it feeds (undefined 119)",
+                            and_list(&feeds)
+                        ),
+                    );
+                    self.drop_criteria(n, why);
+                    continue;
+                }
+            } else if let Some(r) = reading {
+                if let Some(what) = self.unread_feed(n, &v.1) {
+                    let why = format!(
+                        "{where_}: parameter {lname}, which has a \
+                         ValidityCondition, feeds {what}: under \
+                         \x02--resolve-open validity-effect:{r} a value \
+                         whose condition doesn't hold is withheld (undefined \
+                         119), a value that isn't there, and XTCE doesn't \
+                         say how an alarm is evaluated without one \
+                         (undefined 129). \x02--resolve-open \
+                         no-value-yet-alarm:reject, the default, rejects it, \
+                         and tcs-xtce doesn't implement its other readings \
+                         yet; give \
+                         \x01--resolve-open validity-effect:no-alarm or \
+                         \x01--resolve-open validity-effect:mark-only"
+                    );
+                    self.drop_criteria(n, why);
+                    continue;
+                }
+            }
+            keep.push(v);
+        }
+        n.get_mut(&mut self.recs).validity = keep;
+        if reading.is_none() {
+            return Ok(());
+        }
+        self.check_withheld_reads(n)?;
+        self.withheld_inputs(n);
+        let held: Vec<Shared<Local>> =
+            n.get(&self.recs).validity.iter().map(|v| v.1).collect();
+        for lc in held {
+            lc.get_mut(&mut self.recs).withheld = true;
+        }
+        Ok(())
+    }
+
+    /// Lists what a value feeds that the readings of `--resolve-open
+    /// validity-effect` evaluate apart when its ValidityCondition doesn't
+    /// hold (undefined 119): its own alarm, an algorithm, another
+    /// parameter's alarm context or ValidityCondition, or a context
+    /// calibrator's match.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The packet.
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// What it feeds, each as the refusal names it.
+    fn validity_feeds(
+        &self,
+        n: &Shared<Node>,
+        lc: &Shared<Local>,
+    ) -> Vec<String> {
+        let recs = &self.recs;
+        let nb = n.get(recs);
+        let mut out = Vec::new();
+        if nb.alarms.iter().any(|a| a.local == *lc) {
+            out.push("its own alarm".to_string());
+        }
+        for alg in &nb.algorithms {
+            if algorithm_reads(alg, recs).contains(lc) {
+                out.push(format!("the algorithm giving {}", alg.output_name()));
+            }
+        }
+        for site in nb.alarms.iter().filter(|a| a.local != *lc) {
+            let reads = site.alarm.contexts.iter().any(|(c, _)| match c {
+                AlarmContext::Bound(ts) => {
+                    ts.iter().any(|t| t.locals(recs).contains(lc))
+                }
+                AlarmContext::Unbound(_) => false,
+            });
+            if reads {
+                out.push(format!(
+                    "the alarm context of {}",
+                    site.local.get(recs).name
+                ));
+            }
+        }
+        for (_, other, ts) in &nb.validity {
+            if other != lc && ts.iter().any(|t| t.locals(recs).contains(lc)) {
+                out.push(format!(
+                    "the ValidityCondition of {}",
+                    other.get(recs).name
+                ));
+            }
+        }
+        for (_, f) in &nb.fields {
+            let fl = f.get(recs);
+            let reads = tree(fl.vt()).iter().any(|t| {
+                t.calibrator
+                    .as_ref()
+                    .is_some_and(|c| match_reads(c, recs).contains(lc))
+            });
+            if reads {
+                out.push(format!("the context calibrator of {}", fl.name));
+            }
+        }
+        for alg in &nb.algorithms {
+            if alg
+                .cal
+                .as_ref()
+                .is_some_and(|c| match_reads(c, recs).contains(lc))
+            {
+                out.push(format!(
+                    "the context calibrator of algorithm output {}",
+                    alg.output_name()
+                ));
+            }
+        }
+        out
+    }
+
+    /// Finds what a value with a ValidityCondition feeds that the
+    /// readings `--resolve-open validity-effect:withhold` and
+    /// `withhold-calibration` don't read yet (undefined 119): another
+    /// parameter's AlarmConditions or CustomAlarm.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The packet.
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// The first, as the refusal names it, or `None`.
+    fn unread_feed(
+        &self,
+        n: &Shared<Node>,
+        lc: &Shared<Local>,
+    ) -> Option<String> {
+        let recs = &self.recs;
+        for site in n.get(recs).alarms.iter().filter(|a| a.local != *lc) {
+            let name = &site.local.get(recs).name;
+            for d in site.alarm.defs() {
+                let cond = d.conditions.iter().any(|(_, c)| match c {
+                    AlarmCriteria::Bound(ts) => {
+                        ts.iter().any(|t| t.locals(recs).contains(lc))
+                    }
+                    AlarmCriteria::Unbound(_) => false,
+                });
+                if cond {
+                    return Some(format!("the AlarmConditions of {name}"));
+                }
+                if let Some(CustomAlarm::Bound(_, inputs)) = &d.custom {
+                    if input_locals(inputs).contains(lc) {
+                        return Some(format!("the CustomAlarm of {name}"));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Refuses, under `--resolve-open validity-effect:withhold` and
+    /// `withhold-calibration`, a custom criterion given a value that may
+    /// be withheld in another parameter's alarm context or
+    /// ValidityCondition, and finds a loop of ValidityConditions that read
+    /// one another.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if there is a loop.
+    fn check_withheld_reads(&mut self, n: &Shared<Node>) -> Result<()> {
+        let nkey = n.get(&self.recs).key.clone();
+        let mut contexts: Vec<(String, Term)> = Vec::new();
+        for site in n.get(&self.recs).alarms.iter() {
+            let name = site.local.get(&self.recs).name.clone();
+            for (c, _) in &site.alarm.contexts {
+                if let AlarmContext::Bound(ts) = c {
+                    for t in ts {
+                        let w = format!("{nkey}: alarm context of {name}");
+                        contexts.push((w, t.clone()));
+                    }
+                }
+            }
+        }
+        let validity = n.get(&self.recs).validity.clone();
+        for (_, lc, ts) in &validity {
+            let name = lc.get(&self.recs).name.clone();
+            for t in ts {
+                let w = format!("{nkey}: validity condition of {name}");
+                contexts.push((w, t.clone()));
+            }
+        }
+        let mut bad = None;
+        for (w, t) in &contexts {
+            let what = if w.contains(": alarm context of ") {
+                "an alarm context"
+            } else {
+                "a ValidityCondition"
+            };
+            if let Err(e) = self.no_custom_withheld(t, w, what) {
+                bad = Some(e);
+                break;
+            }
+        }
+        if let Some(e) = bad {
+            self.drop_error(n, e)?;
+        }
+        // Each condition's reads of the other fields with one, to find a
+        // loop.
+        let keys: Vec<Shared<Local>> = validity.iter().map(|v| v.1).collect();
+        let edges: Vec<Vec<usize>> = validity
+            .iter()
+            .map(|(_, lc, ts)| {
+                let reads: Vec<Shared<Local>> =
+                    ts.iter().flat_map(|t| t.locals(&self.recs)).collect();
+                keys.iter()
+                    .enumerate()
+                    .filter(|(_, k)| *k != lc && reads.contains(k))
+                    .map(|(i, _)| i)
+                    .collect()
+            })
+            .collect();
+        // 0 unseen, 1 on the path, 2 done.
+        let mut state = vec![0u8; keys.len()];
+        let mut path = Vec::new();
+        for i in 0..keys.len() {
+            if let Some(back) = find_loop(i, &edges, &mut state, &mut path) {
+                let stack: Vec<Shared<Local>> =
+                    path.iter().map(|&j| keys[j]).collect();
+                let where_ = format!("{nkey}: validity conditions");
+                return Err(validity_loop(
+                    &where_, &stack, keys[back], &self.recs,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Settles each algorithm given a value whose ValidityCondition may
+    /// withhold it, as `--resolve-open withheld-input` reads it
+    /// (undefined 119): dropped under `reject`, as an algorithm the packet
+    /// can't evaluate is; given the value as absent under `absent`, a
+    /// custom algorithm's input then optional; not run under `skip`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    fn withheld_inputs(&mut self, n: &Shared<Node>) {
+        let held: Vec<Shared<Local>> =
+            n.get(&self.recs).validity.iter().map(|v| v.1).collect();
+        let nkey = n.get(&self.recs).key.clone();
+        let algs = std::mem::take(&mut n.get_mut(&mut self.recs).algorithms);
+        let mut keep = Vec::new();
+        for alg in algs {
+            let reads = algorithm_inputs(&alg, &self.recs);
+            let Some(first) = reads.iter().find(|l| held.contains(l)) else {
+                keep.push(alg);
+                continue;
+            };
+            if self.resolve.is("withheld-input", "reject") {
+                let pname = first.get(&self.recs).name.clone();
+                let why = crate::resolve::rejection(
+                    "withheld-input",
+                    &format!(
+                        "{nkey}: the algorithm giving {}",
+                        alg.output_name()
+                    ),
+                    &format!(
+                        "it is given parameter {pname}, whose \
+                         ValidityCondition withholds it when it doesn't \
+                         hold, and XTCE doesn't \
+                         say whether an algorithm then runs without it or \
+                         doesn't run (undefined 119)"
+                    ),
+                );
+                self.drop_criteria(n, why);
+                continue;
+            }
+            if self.resolve.is("withheld-input", "skip") {
+                n.get_mut(&mut self.recs).skip_withheld = true;
+            } else if let Some(h) = alg.hook {
+                for (i, input) in alg.inputs.iter().enumerate() {
+                    if let Input::Value(l, ..) = input {
+                        if held.contains(l) {
+                            if let Some(hi) =
+                                h.get_mut(&mut self.recs).inputs.get_mut(i)
+                            {
+                                hi.optional = true;
+                            }
+                        }
+                    }
+                }
+            }
+            keep.push(alg);
+        }
+        n.get_mut(&mut self.recs).algorithms = keep;
+    }
+
+    /// Binds, for a context calibrator under `--resolve-open
+    /// validity-effect:withhold-calibration` (undefined 119), the
+    /// ValidityConditions of the values its cases read, and of those
+    /// these conditions read in turn, to the values decoded before the
+    /// value calibrated, for its cases to see a value whose condition
+    /// doesn't hold as absent. Each such value is marked
+    /// [`Local::withheld`].
+    ///
+    /// # Arguments
+    ///
+    /// * `cases`   - The calibrator's cases' criteria, bound.
+    /// * `scope`   - The values decoded before the value calibrated.
+    /// * `where_`  - What the calibrator is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    ///
+    /// # Returns
+    ///
+    /// The conditions, each value's once; empty under any other reading.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a condition can't be evaluated when the value is
+    /// calibrated, or a custom criterion is given a value that may be
+    /// withheld; Cycle, if the conditions read one another in a loop.
+    pub(super) fn held_validity(
+        &mut self,
+        cases: &[Term],
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: super::criteria::ArgKey<'_>,
+    ) -> Result<Vec<crate::model::Validity>> {
+        let mut out = Vec::new();
+        if !self.resolve.is("validity-effect", "withhold-calibration") {
+            return Ok(out);
+        }
+        let mut stack = Vec::new();
+        for t in cases {
+            self.no_custom_withheld(t, where_, "a context calibrator's match")?;
+            for lc in t.locals(&self.recs) {
+                self.hold(lc, scope, where_, arg_key, &mut stack, &mut out)?;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Adds a value's ValidityCondition, bound to a calibrator's scope, to
+    /// those its cases see, then those of the values it reads in turn;
+    /// see [`Compiler::held_validity`].
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`      - The value.
+    /// * `scope`   - The values decoded before the value calibrated.
+    /// * `where_`  - What the calibrator is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    /// * `stack`   - The values whose conditions are being bound, to find
+    ///               a loop.
+    /// * `out`     - The conditions so far.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::held_validity`].
+    fn hold(
+        &mut self,
+        lc: Shared<Local>,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: super::criteria::ArgKey<'_>,
+        stack: &mut Vec<Shared<Local>>,
+        out: &mut Vec<crate::model::Validity>,
+    ) -> Result<()> {
+        if out.iter().any(|v| v.1 == lc) {
+            return Ok(());
+        }
+        let (key, name) = {
+            let l = lc.get(&self.recs);
+            (l.key.clone(), l.name.clone())
+        };
+        let Some((ppath, mc)) = self.validity_condition(&key) else {
+            return Ok(());
+        };
+        if stack.contains(&lc) {
+            return Err(validity_loop(where_, stack, lc, &self.recs));
+        }
+        let at = format!("{where_}: validity condition of {name}");
+        let terms = match self.match_(
+            CritRef::match_criteria(mc),
+            &ppath,
+            scope,
+            &at,
+            arg_key,
+        ) {
+            Ok(t) => t,
+            Err(Error::Unsupported(r)) => {
+                return unsupported(format!(
+                    "{where_}: a context calibrator's match reads parameter \
+                     {name}, whose ValidityCondition can't be evaluated \
+                     when the value is calibrated, so whether {name} is \
+                     withheld under \x02--resolve-open \
+                     validity-effect:withhold-calibration isn't known \
+                     then: {}; give \x01--resolve-open \
+                     validity-effect:withhold, which leaves context \
+                     calibrators' matches alone",
+                    r.marked()
+                ))
+            }
+            Err(e) => return Err(e),
+        };
+        stack.push(lc);
+        for t in &terms {
+            self.no_custom_withheld(t, &at, "a ValidityCondition")?;
+            for x in t.locals(&self.recs) {
+                if x != lc {
+                    self.hold(x, scope, where_, arg_key, stack, out)?;
+                }
+            }
+        }
+        stack.pop();
+        lc.get_mut(&mut self.recs).withheld = true;
+        out.push((name, lc, terms));
+        Ok(())
+    }
+
+    /// Refuses a custom criterion given a value whose ValidityCondition
+    /// may withhold it, under `--resolve-open validity-effect:withhold`
+    /// or `withhold-calibration`: what the function is given then is
+    /// open.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The criteria.
+    /// * `where_` - What they are in, for error messages.
+    /// * `what`   - What the criteria are, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one is.
+    fn no_custom_withheld(
+        &self,
+        t: &Term,
+        where_: &str,
+        what: &str,
+    ) -> Result<()> {
+        for x in t.custom_reads(&self.recs) {
+            let l = x.get(&self.recs);
+            if self.validity_condition(&l.key).is_some() {
+                return unsupported(format!(
+                    "{where_}: a custom criterion in {what} is given \
+                     parameter {}, which has a ValidityCondition: under \
+                     \x02--resolve-open validity-effect:{} a value whose \
+                     condition doesn't hold is withheld (undefined 119), a \
+                     value that isn't there, and XTCE doesn't say what a \
+                     custom algorithm is then given (undefined 129). \
+                     \x02--resolve-open no-value-yet-criterion:reject, the \
+                     default, rejects it, and tcs-xtce doesn't implement \
+                     its other readings yet; give \
+                     \x01--resolve-open validity-effect:no-alarm or \
+                     \x01--resolve-open validity-effect:mark-only",
+                    l.name,
+                    if self.resolve.is("validity-effect", "withhold") {
+                        "withhold"
+                    } else {
+                        "withhold-calibration"
+                    }
+                ));
             }
         }
         Ok(())
@@ -2635,6 +3499,7 @@ impl<'a> Compiler<'a> {
             if let Some(why) = self.same_instance(&terms, own, &w) {
                 return unsupported(why);
             }
+            self.reject_reevaluation(&terms, own, &w)?;
             conditions.push((*lv, AlarmCriteria::Bound(terms)));
         }
         Ok(AlarmDef {
@@ -2688,6 +3553,326 @@ impl<'a> Compiler<'a> {
         None
     }
 
+    /// Finds how a packet may trigger an algorithm, by each of its
+    /// triggers, or, for a CustomAlgorithm without a TriggerSet, by its
+    /// inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `alg`   - The algorithm.
+    /// * `path`  - The key of the SpaceSystem it is defined in.
+    /// * `keys`  - The keys of the packet's values.
+    /// * `chain` - The keys of the packet's container and those it
+    ///             derives from.
+    /// * `nkey`  - The key of the packet's own container.
+    ///
+    /// # Returns
+    ///
+    /// What triggers it in the packet.
+    ///
+    /// # Errors
+    ///
+    /// What resolving an OnParameterUpdateTrigger's parameter gives.
+    fn trigger_hits(
+        &self,
+        alg: &x::AlgorithmSetChoice,
+        path: &super::Key,
+        keys: &[String],
+        chain: &[String],
+        nkey: &str,
+    ) -> Result<Hits> {
+        let mut hits = Hits::default();
+        let triggers = match alg {
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                let Some(t) = c.trigger_set.as_ref() else {
+                    for i in set_inputs(c.input_set.as_ref()) {
+                        let InputRef::Param(p) = i else { continue };
+                        if let Ok((k, _)) =
+                            self.param_ref(&p.parameter_ref, path)
+                        {
+                            hits.input |= keys.contains(&qname(&k));
+                        }
+                    }
+                    return Ok(hits);
+                };
+                t
+            }
+            x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                &m.math_operation.trigger_set
+            }
+        };
+        for ch in &triggers.items {
+            match ch {
+                x::TriggerSetChoice::OnParameterUpdateTrigger(t) => {
+                    let (k, _) = self.param_ref(&t.parameter_ref, path)?;
+                    hits.parameter |= keys.contains(&qname(&k));
+                }
+                x::TriggerSetChoice::OnContainerUpdateTrigger(t) => {
+                    if let Ok(k) = self.container_key(&t.container_ref, path) {
+                        let k = qname(&k);
+                        if k == nkey {
+                            hits.container = true;
+                        } else if chain.contains(&k) {
+                            hits.base = Some(k);
+                        }
+                    }
+                }
+                x::TriggerSetChoice::OnPeriodicRateTrigger(_) => {}
+            }
+        }
+        Ok(hits)
+    }
+
+    /// Decides whether a packet triggers an algorithm, by the readings
+    /// of what XTCE leaves open about triggers: trigger-abstract-container
+    /// (ambiguous 105), trigger-none (undefined 127) and trigger-update
+    /// (ambiguous 104).
+    ///
+    /// # Arguments
+    ///
+    /// * `hits`   - What triggers it in the packet.
+    /// * `where_` - What the algorithm is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the packet triggers it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag, where an issue's `reject` refuses it:
+    /// where the readings would trigger it differently.
+    fn triggered(&self, hits: Hits, where_: &str) -> Result<bool> {
+        if let Some(base) = &hits.base {
+            match self.resolve.get("trigger-abstract-container") {
+                "derived-too" => return Ok(true),
+                "reject" if !hits.container => {
+                    return crate::resolve::rejected(
+                        "trigger-abstract-container",
+                        where_,
+                        &format!(
+                            "its OnContainerUpdateTrigger names container \
+                             {base}, which this packet's container derives \
+                             from, and XTCE doesn't say whether a container \
+                             derived from the one named triggers it \
+                             (ambiguous 105)"
+                        ),
+                    );
+                }
+                _ => {}
+            }
+        }
+        if hits.container {
+            return Ok(true);
+        }
+        let mut parameter = hits.parameter;
+        if hits.input {
+            match self.resolve.get("trigger-none") {
+                "never" => {}
+                "any-input" => parameter = true,
+                _ => {
+                    return crate::resolve::rejected(
+                        "trigger-none",
+                        where_,
+                        "it has no TriggerSet, and this packet holds one of \
+                         its inputs, and XTCE doesn't say whether an \
+                         algorithm without triggers runs on an update of \
+                         its inputs or never (undefined 127)",
+                    );
+                }
+            }
+        }
+        if !parameter {
+            return Ok(false);
+        }
+        if self.resolve.is("trigger-update", "reject") {
+            return crate::resolve::rejected_offering(
+                "trigger-update",
+                where_,
+                "this packet triggers it only by updating a parameter, and \
+                 XTCE doesn't say whether a value equal to the last one is \
+                 an update (ambiguous 104)",
+                &crate::resolve::implemented_others("trigger-update"),
+            );
+        }
+        Ok(true)
+    }
+
+    /// Refuses, as `--resolve-open trigger-container:reject` does
+    /// (ambiguous 106), a CustomAlgorithm with a triggerContainer, which
+    /// XTCE calls the "First telemetry container from which the output
+    /// parameter should be calculated" without saying what that does.
+    ///
+    /// # Arguments
+    ///
+    /// * `custom` - The algorithm, if it is a CustomAlgorithm.
+    /// * `where_` - What it is, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag, if it has one.
+    fn reject_trigger_container(
+        &self,
+        custom: Option<&x::InputOutputTriggerAlgorithmType>,
+        where_: &str,
+    ) -> Result<()> {
+        let Some(c) = custom.and_then(|c| c.trigger_container.as_ref()) else {
+            return Ok(());
+        };
+        crate::resolve::rejected(
+            "trigger-container",
+            where_,
+            &format!(
+                "it has triggerContainer {}, which XTCE calls the first \
+                 container from which its output is calculated, without \
+                 saying whether that is a trigger, a container its inputs \
+                 must come from or one to wait for (ambiguous 106); leave \
+                 it out",
+                repr(c)
+            ),
+        )
+    }
+
+    /// Lists the algorithms an algorithm's outputs trigger: those with an
+    /// OnParameterUpdateTrigger on one of them, and, under `--resolve-open
+    /// trigger-none:any-input`, the CustomAlgorithms without a TriggerSet
+    /// that take one as an input.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Returns
+    ///
+    /// Each algorithm triggered, with the output that triggers it; a
+    /// reference that names nothing, which compiling refuses elsewhere,
+    /// triggers nothing.
+    fn triggered_by(&self, key: &[String]) -> Vec<(super::Key, String)> {
+        let (path, alg) = self.algorithms.get(key).unwrap().clone();
+        let outputs: Vec<String> = match alg {
+            x::AlgorithmSetChoice::MathAlgorithm(m) => self
+                .resolve_param(&m.math_operation.output_parameter_ref, &path)
+                .ok()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => c
+                .output_set
+                .iter()
+                .flat_map(|s| s.output_parameter_ref.iter())
+                .filter_map(|o| {
+                    self.resolve_param(&o.parameter_ref, &path).ok()
+                })
+                .collect::<Vec<_>>(),
+        }
+        .iter()
+        .map(|k| qname(k))
+        .collect();
+        let any_input = self.resolve.is("trigger-none", "any-input");
+        let mut out = Vec::new();
+        for (k, (p, a)) in self.algorithms.iter() {
+            let mut refs: Vec<&str> = Vec::new();
+            match a {
+                x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                    for ch in &m.math_operation.trigger_set.items {
+                        if let x::TriggerSetChoice::OnParameterUpdateTrigger(
+                            t,
+                        ) = ch
+                        {
+                            refs.push(&t.parameter_ref);
+                        }
+                    }
+                }
+                x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                    match &c.trigger_set {
+                        Some(t) => {
+                            for ch in &t.items {
+                                if let x::TriggerSetChoice::
+                                    OnParameterUpdateTrigger(t) = ch
+                                {
+                                    refs.push(&t.parameter_ref);
+                                }
+                            }
+                        }
+                        None if any_input => {
+                            for i in set_inputs(c.input_set.as_ref()) {
+                                if let InputRef::Param(i) = i {
+                                    refs.push(&i.parameter_ref);
+                                }
+                            }
+                        }
+                        None => {}
+                    }
+                }
+            }
+            for r in refs {
+                let Ok((pk, _)) = self.param_ref(r, p) else {
+                    continue;
+                };
+                let pk = qname(&pk);
+                if outputs.contains(&pk) {
+                    out.push((k.clone(), pk));
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    /// Finds a loop of algorithms through an algorithm, each one's output
+    /// triggering the next, the last's the first (undefined 130).
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Returns
+    ///
+    /// The loop's links, each as "A's output P triggers B", the first
+    /// from the algorithm itself; `None` if it is in no loop.
+    fn algorithm_loop(&self, key: &[String]) -> Option<String> {
+        // A breadth-first search from the algorithm, each algorithm
+        // reached once, with the link it was first reached by.
+        let mut came: Vec<(super::Key, String, super::Key)> = Vec::new();
+        let mut seen: Vec<super::Key> = Vec::new();
+        let mut queue: std::collections::VecDeque<super::Key> =
+            std::collections::VecDeque::from([key.to_vec()]);
+        while let Some(a) = queue.pop_front() {
+            for (b, out) in self.triggered_by(&a) {
+                if b.as_slice() == key {
+                    // Back at the start: follow the links back.
+                    let mut links = vec![(a.clone(), out, b)];
+                    let mut at = a;
+                    while at.as_slice() != key {
+                        let (from, o, to) = came
+                            .iter()
+                            .find(|(_, _, to)| *to == at)
+                            .cloned()
+                            .expect("a link to each algorithm reached");
+                        links.push((from.clone(), o, to));
+                        at = from;
+                    }
+                    links.reverse();
+                    let words: Vec<String> = links
+                        .iter()
+                        .map(|(f, o, t)| {
+                            format!(
+                                "{}'s output {o} triggers {}",
+                                qname(f),
+                                qname(t)
+                            )
+                        })
+                        .collect();
+                    return Some(words.join(", "));
+                }
+                if !seen.contains(&b) {
+                    seen.push(b.clone());
+                    came.push((a.clone(), out, b.clone()));
+                    queue.push_back(b);
+                }
+            }
+        }
+        None
+    }
+
     /// Finds the MathAlgorithms and CustomAlgorithms that a packet
     /// triggers, and adds them to its `algorithms`. One the packet can't
     /// compute is dropped, as criteria it can't evaluate are, and an
@@ -2722,13 +3907,9 @@ impl<'a> Compiler<'a> {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
         for (key, (path, alg)) in algs {
-            let (custom, triggers) = match alg {
-                x::AlgorithmSetChoice::CustomAlgorithm(c) => {
-                    (Some(c), c.trigger_set.as_ref())
-                }
-                x::AlgorithmSetChoice::MathAlgorithm(m) => {
-                    (None, Some(&m.math_operation.trigger_set))
-                }
+            let custom = match alg {
+                x::AlgorithmSetChoice::CustomAlgorithm(c) => Some(c),
+                x::AlgorithmSetChoice::MathAlgorithm(_) => None,
             };
             let where_ = format!(
                 "{nkey}: {} {}",
@@ -2744,25 +3925,42 @@ impl<'a> Compiler<'a> {
             if self.trigger_error(&key).is_some() {
                 continue;
             }
-            let mut triggered = false;
-            for ch in triggers.iter().flat_map(|t| t.items.iter()) {
-                match ch {
-                    x::TriggerSetChoice::OnParameterUpdateTrigger(t) => {
-                        let (k, _) = self.param_ref(&t.parameter_ref, &path)?;
-                        triggered |= keys.contains(&qname(&k));
-                    }
-                    x::TriggerSetChoice::OnContainerUpdateTrigger(t) => {
-                        if let Ok(k) =
-                            self.container_key(&t.container_ref, &path)
-                        {
-                            triggered |= chain.contains(&qname(&k));
-                        }
-                    }
-                    x::TriggerSetChoice::OnPeriodicRateTrigger(_) => {}
+            let hits = self.trigger_hits(alg, &path, &keys, &chain, &nkey)?;
+            let triggered = match self.triggered(hits, &where_) {
+                Ok(t) => t,
+                Err(e) => {
+                    let at = algorithm_at(alg);
+                    let e = self.locate(e, &key, at);
+                    self.drop_error(n, e)?;
+                    continue;
                 }
-            }
+            };
             if !triggered {
                 continue;
+            }
+            self.reach(Checked::Algorithm, &key);
+            if let Err(e) = self.reject_trigger_container(custom, &where_) {
+                let e = self.locate(e, &key, algorithm_at(alg));
+                self.drop_error(n, e)?;
+                continue;
+            }
+            if self.resolve.is("algorithm-loop", "reject") {
+                if let Some(links) = self.algorithm_loop(&key) {
+                    let e = crate::resolve::rejected::<()>(
+                        "algorithm-loop",
+                        &where_,
+                        &format!(
+                            "it is in a loop of algorithms whose outputs \
+                             trigger each other: {links}; and XTCE doesn't \
+                             say how often such algorithms run (undefined \
+                             130)"
+                        ),
+                    )
+                    .unwrap_err();
+                    let e = self.locate(e, &key, algorithm_at(alg));
+                    self.drop_error(n, e)?;
+                    continue;
+                }
             }
             if let Some(c) = custom {
                 self.custom_algorithm(
@@ -2867,15 +4065,32 @@ impl<'a> Compiler<'a> {
         // calibrator its double goes through first.
         type Outs = Vec<(String, OutForm, Option<Calibrator>)>;
         let got: Result<(Vec<Input>, Outs)> = (|| {
-            let inputs = self.hook_inputs(
-                hook,
-                &set_inputs(alg.input_set.as_ref()),
-                path,
-                scope,
-                where_,
-                None,
-                None,
-            )?;
+            // An input that is the algorithm's own output, in this packet
+            // (instance 0), is a value only running it gives: refused as
+            // one the packet computes, before looking for it among the
+            // values decoded, which haven't got it.
+            let set = set_inputs(alg.input_set.as_ref());
+            for o in alg
+                .output_set
+                .iter()
+                .flat_map(|s| s.output_parameter_ref.iter())
+            {
+                let okey = self.resolve_param(&o.parameter_ref, path)?;
+                for i in &set {
+                    let InputRef::Param(p) = i else { continue };
+                    if p.instance.unwrap_or(0) == 0
+                        && self.resolve_param(&p.parameter_ref, path)? == okey
+                    {
+                        return unsupported(format!(
+                            "{where_}: input {} is computed by the packet, \
+                             as the algorithm's own output",
+                            qname(&okey)
+                        ));
+                    }
+                }
+            }
+            let inputs =
+                self.hook_inputs(hook, &set, path, scope, where_, None, None)?;
             for x in input_locals(&inputs) {
                 if !holds(known, &x) {
                     return unsupported(format!(

@@ -7,7 +7,6 @@ Issues in the XTCE specifications
    :local:
 
 Purpose
-=======
 
 This is a record of the issues found in the documents that define XTCE
 while implementing it in tcs-xtce: the places where they say nothing a
@@ -590,6 +589,46 @@ number leads to the issue itself.
      - What a false ``ValidityCondition`` does
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-119>`__
+   * - `124 <undefined 124_>`__
+     - The characters of a value shown by its ``NumberFormat``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-124>`__
+   * - `125 <undefined 125_>`__
+     - How scientific and engineering notation are written
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-125>`__
+   * - `126 <undefined 126_>`__
+     - The prefix and suffix of zero
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-126>`__
+   * - `127 <undefined 127_>`__
+     - A ``CustomAlgorithm`` without a ``TriggerSet``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-127>`__
+   * - `128 <undefined 128_>`__
+     - What a ``triggerRate`` does to a firing beyond it
+     - Alarms, algorithms and names
+     - `planned <tcs-xtce.html#planned-undefined-128>`__
+   * - `129 <undefined 129_>`__
+     - A parameter read before any value of it has come
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-129>`__
+   * - `130 <undefined 130_>`__
+     - Algorithms whose outputs trigger each other in a loop
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-130>`__
+   * - `131 <undefined 131_>`__
+     - A ``MathOperation`` that leaves more than one value
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-131>`__
+   * - `138 <undefined 138_>`__
+     - What ``perContainerUpdate`` counts, and a rate with one bound
+     - Containers and streams
+     - `planned <tcs-xtce.html#planned-undefined-138>`__
+   * - `140 <undefined 140_>`__
+     - The order of several checks in one ``ErrorDetectCorrect``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-140>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -631,6 +670,30 @@ number leads to the issue itself.
      - Extrapolating a spline
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-8>`__
+   * - `11 <incomplete 11_>`__
+     - Showing a value as text by its ``NumberFormat``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-11>`__
+   * - `13 <incomplete 13_>`__
+     - More integer digits than ``maximumIntegerDigits``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-13>`__
+   * - `14 <incomplete 14_>`__
+     - A ``minimumIntegerDigits`` of 0
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-14>`__
+   * - `15 <incomplete 15_>`__
+     - The prefix and suffix of a two's complement value
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-15>`__
+   * - `16 <incomplete 16_>`__
+     - The size of a two's complement without an integer encoding
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-16>`__
+   * - `17 <incomplete 17_>`__
+     - When an alarm that reads another parameter is evaluated again
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-incomplete-17>`__
    * - `18 <incomplete 18_>`__
      - A change alarm before enough samples exist
      - Alarms, algorithms and names
@@ -639,6 +702,10 @@ number leads to the issue itself.
      - A sample between those a change alarm judges
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-incomplete-19>`__
+   * - `21 <incomplete 21_>`__
+     - Where a message's ``MatchCriteria`` find their values
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-incomplete-21>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -754,10 +821,42 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
+   * - `103 <ambiguous 103_>`__
+     - The fraction digits without ``maximumFractionDigits``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-103>`__
+   * - `104 <ambiguous 104_>`__
+     - What counts as an update for an ``OnParameterUpdateTrigger``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-104>`__
+   * - `105 <ambiguous 105_>`__
+     - An ``OnContainerUpdateTrigger`` on a base container
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-105>`__
+   * - `106 <ambiguous 106_>`__
+     - An algorithm's ``triggerContainer``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-106>`__
+   * - `107 <ambiguous 107_>`__
+     - Values for the copies of a repeated entry
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-107>`__
+   * - `108 <ambiguous 108_>`__
+     - What a NUL is in UTF-16 and UTF-32
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-108>`__
+   * - `109 <ambiguous 109_>`__
+     - What ``reflectRemainder`` does to a CRC's remainder
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-109>`__
    * - `110 <ambiguous 110_>`__
      - Whether a ``BlockMetaCommand`` is one packet or one per step
      - Commands
      - `reading <tcs-xtce.html#reading-ambiguous-110>`__
+   * - `114 <ambiguous 114_>`__
+     - What ``badFramesToAutoInvert`` counts
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-114>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -1142,6 +1241,10 @@ Locations:
 tcs-xtce's reading: `undefined 59 in the manual
 <tcs-xtce.html#reading-undefined-59>`__.
 
+Why no option: nothing tcs-xtce encodes, decodes or refuses depends on what
+interpreting means, as it acts on no element that tells a ground system what to
+do; an option would select nothing it does.
+
 Bit layout
 ----------
 
@@ -1189,6 +1292,12 @@ Locations:
 
 tcs-xtce's reading: `undefined 1 in the manual
 <tcs-xtce.html#reading-undefined-1>`__.
+
+Why no option: the Element Description numbers a container's bits in the order
+they are sent, defining ``bitOrder`` by which bit comes first in the stream
+(4.3.2.2.5.2, p. 4-24), counting parity offsets from the first bit sent
+(4.3.2.2.5.3, p. 4-25) and placing entries one after another with no gap
+(4.3.4.8.10.2.2, pp. 4-147 and 4-148), so bit 0 can only be the first bit sent.
 
 Differences between XTCE versions that bear on it: `1112-406
 <xtce-version-differences.html#v1112-406>`__.
@@ -1510,6 +1619,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 9 in the manual
 <tcs-xtce.html#reading-undefined-9>`__.
+
+Why no option: how a value is encoded alone is tcs-xtce's API contract, not a
+reading of XTCE, which has no notion of encoding a value on its own, so no
+document can rely on it.
 
 .. _undefined 10:
 
@@ -3901,6 +4014,82 @@ Locations:
 tcs-xtce's reading: `undefined 104 in the manual
 <tcs-xtce.html#reading-undefined-104>`__.
 
+.. _undefined 138:
+
+Undefined 138: What ``perContainerUpdate`` counts, and a rate with one bound
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A container's ``DefaultRateInStream`` and ``RateInStreamSet`` give how
+often the container is expected in a stream, between a
+``minimumValue`` and a ``maximumValue``, on a ``basis`` of
+``perSecond`` or ``perContainerUpdate``. Nothing says what a
+``perContainerUpdate`` rate counts the container's appearances against:
+each update of the stream's frame container, of any container in the
+stream, or of the container's parent. Both bounds are optional with no
+default; reading a missing one as no bound needs no choice, as zero or
+infinity would say the same. The schema says the rate "generally does
+not affect the processing of the received containers", and the Element
+Description that "the user defines the action taken".
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``RateInStreamType`` (line 794) and its annotation
+  (line 796), its ``basis``, ``minimumValue`` and ``maximumValue``;
+  ``BasisType`` (line 5851), whose annotation (line 5853) names
+  ``perContainerUpdate`` without saying what it counts; a container's
+  ``DefaultRateInStream`` (line 470) and ``RateInStreamSet`` (line 791).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``RateInStreamType`` (line 757) and
+  ``BasisType`` (line 5468), ``DefaultRateInStream`` (line 433) and
+  ``RateInStream`` (line 754).
+* XTCE 1.1 specification: not addressed outside the reprinted schema.
+* XTCE 1.1 schema: ``RateInStreamType`` (line 576), its ``basis`` with
+  ``perContainerUpdate`` (line 584); ``DefaultRateInStream`` (line 296)
+  and ``RateInStream`` (line 300).
+* 660.1-G-2: 4.3.4.5, "DefaultRateInStream Element", p. 4-135: "The user
+  defines the action taken"; 4.3.4.6, "RateInStreamSet Element", p.
+  4-136. Neither says what is counted per update.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+``--resolve-open rate-in-stream-basis``. See `Not implemented in the
+manual <tcs-xtce.html#planned-undefined-138>`__.
+
+.. _undefined 140:
+
+Undefined 140: The order of several checks in one ``ErrorDetectCorrect``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A container's ``ErrorDetectCorrect`` may hold any number of checks.
+Where one check's bits hold another's field, such as a CRC over the
+whole packet and a checksum over its header, the order they are computed
+in changes the values: computed in the order the document lists them,
+each with the fields of those before it filled in; in the order of
+their fields in the packet; or each over the data as it is sent. Nothing
+says which, nor what is meant when two checks' bits hold each other's
+fields.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ErrorDetectCorrectType`` (line 4820), a choice of
+  ``Checksum``, ``CRC``, ``XOR`` and ``Parity`` with no bound on how many
+  (lines 4820 to 4846), nothing said of order or overlap; a container's
+  ``ErrorDetectCorrect`` (line 3897).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``ErrorDetectCorrectType`` (line 4541), the same.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ErrorDetectCorrectType`` (line 2496), the same.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", pp. 4-24 and
+  4-25, gives what one check covers, nothing on several.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Related: `undefined 25`_, what one check covers.
+
+tcs-xtce's reading: `undefined 140 in the manual
+<tcs-xtce.html#reading-undefined-140>`__.
+
 
 Commands
 --------
@@ -4335,6 +4524,11 @@ Locations:
 
 tcs-xtce's reading: `undefined 42 in the manual
 <tcs-xtce.html#reading-undefined-42>`__.
+
+Why no option: the schema has a ``CustomAlarm``'s algorithm return a boolean and
+gives no level (XTCE 1.3 schema, ``CustomAlarmType``, lines 4722 and 4729), and
+tcs-xtce's hook returns a level, so the application that writes the hook already
+chooses the level it means.
 
 Differences between XTCE versions that bear on it: `1112-633
 <xtce-version-differences.html#v1112-633>`__.
@@ -5072,7 +5266,8 @@ the root SpaceSystem ``T`` is found as ``T`` from inside itself or below
 it; if not, only ``/T`` names it, as no SpaceSystem has it as an item.
 Under a reading that searches the local SpaceSystem alone
 (`contradictory 29`_), the same question asks whether that SpaceSystem
-is found by its own name.
+is found by its own name. It asks it of a relative path's first step
+too: inside the root ``T``, whether ``T/P`` names ``/T/P``.
 
 Locations:
 
@@ -5472,6 +5667,17 @@ its own alarm, which may still be evaluated or may have no level, and
 be counted towards ``minViolations`` or not; or to the algorithms and
 conditions that read it, which may use it as usual or see it as absent.
 
+Seeing it as absent raises two more open points. One is where: in the
+conditions evaluated once the packet is decoded (algorithms, alarm
+contexts, other parameters' validity), and perhaps in a context
+calibrator's match as well. The other is what an algorithm given an
+absent input does: run without it, or not run. A reading that also
+withholds the value from what shapes decoding (``IncludeCondition``,
+``RestrictionCriteria``, dynamic sizes and repeat counts) is not
+reasonable: the layout would then depend on a validity that may be
+settled only by values later in the same packet, so the result would
+depend on an order of evaluation that XTCE never defines.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.
@@ -5492,6 +5698,183 @@ Locations:
 
 tcs-xtce's reading: `undefined 119 in the manual
 <tcs-xtce.html#reading-undefined-119>`__.
+
+.. _undefined 127:
+
+Undefined 127: A ``CustomAlgorithm`` without a ``TriggerSet``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``CustomAlgorithm``'s ``TriggerSet`` is optional, while a
+``MathAlgorithm``'s ``MathOperation`` must have one. Triggers are what
+start an algorithm, and nothing says when one without any runs: never,
+unless something outside the document asks for it, or on each update of
+one of its inputs, as though every input were a trigger. The two differ
+wherever a packet holds an input of such an algorithm.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6.5, "InputOutputTriggerAlgorithm",
+  p. 11: triggers are used to "fire" the algorithm, periodically or on
+  a new parameter or container instance; nothing on an algorithm with
+  none.
+* XTCE 1.3 schema: ``InputOutputTriggerAlgorithmType`` (line 2615),
+  whose ``TriggerSet`` is optional (line 2622);
+  ``TriggeredMathOperationType`` (line 2747), whose ``TriggerSet`` is
+  required (line 2751).
+* XTCE 1.2 specification: 6.1.2.6.5, p. 11, the same.
+* XTCE 1.2 schema: the same, lines 2480 and 2487, and 2604 and 2608.
+* XTCE 1.1 specification: 7.1.2.6.5, p. 13, the same.
+* XTCE 1.1 schema: ``InputOutputTriggerAlgorithmType`` (line 1552), its
+  optional ``TriggerSet`` (line 1559); a ``MathAlgorithm``'s required
+  one (line 1621).
+* 660.1-G-2: 4.3.7.2, "CustomAlgorithm Element", p. 4-157, refers to
+  3.4.3.5 only; the one example with a trigger, 5.11, "Defining
+  Pseudo-Parameters", p. 5-31, gives a ``MathOperation`` an
+  ``OnParameterUpdateTrigger``.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 127 in the manual
+<tcs-xtce.html#reading-undefined-127>`__.
+
+.. _undefined 128:
+
+Undefined 128: What a ``triggerRate`` does to a firing beyond it
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``TriggerSet``'s ``triggerRate`` is a maximum rate, by default once a
+second, that keeps triggers from running an algorithm too often. Nothing
+says what becomes of a trigger that fires sooner than the rate allows:
+it may be dropped, or the algorithm may run once when the interval
+ends, with the inputs as they are then. Its unit is less settled than
+XTCE 1.3 makes it: XTCE 1.1 limits firing "to a 1/rate basis", which
+reads as once in so many seconds.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``TriggerSetType`` (line 2757), its ``triggerRate``
+  (lines 2783 and 2785), "a maximum rate that constrains how quickly
+  this trigger may evaluate the algorithm", once a second by default, 0
+  for no maximum.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2614, 2640 and 2642.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TriggerSetType`` (line 1632), whose annotation
+  (line 1634) says triggers may "have a rate that limits their firing
+  to a 1/rate basis"; ``triggerRate`` (line 1657), 1 by default.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+What tcs-xtce plans: `undefined 128 in the manual
+<tcs-xtce.html#planned-undefined-128>`__.
+
+.. _undefined 129:
+
+Undefined 129: A parameter read before any value of it has come
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Several things read a parameter's value at a moment of their own, not
+when a packet holding it arrives: an algorithm's inputs, when another
+trigger runs it, a periodic trigger above all, which may fire before any
+input has come; the condition of a ``TransmissionConstraint`` or of a
+``ContextSignificance``, when a command is about to be sent; and the
+time a ``TimeAssociation`` names, when a value is to be time-tagged.
+Nothing says what they do when the parameter has had no value yet and
+has no ``initialValue`` to start with (`undefined 37`_ makes that its
+starting value where there is one). An algorithm or a condition may
+not be evaluated until a value exists; a condition may be taken as
+false or as true; or what reads it may wait for a value, a constraint
+holding the command until one comes or its ``timeOut`` ends.
+`undefined 34`_ is a different case: a value a packet leaves out.
+
+A value withheld because its ``ValidityCondition`` doesn't hold, as
+`undefined 119`_ allows, is a value that isn't there too: another
+parameter's ``AlarmConditions`` or ``CustomAlarm``, or a custom
+criterion, given one raises the same question.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``InputParameterInstanceRefType`` (line 2637), an
+  input with no word on a value not yet received;
+  ``TransmissionConstraintType`` (line 2365); ``ContextSignificanceType``
+  (line 2175) and its ``ContextMatch`` (line 2180);
+  ``TimeAssociationType`` (line 1273).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2502, 2298, 2111 and 2116, and 1236.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TimeAssociationType`` (line 654); the same for the
+  rest.
+* 660.1-G-2: 4.4.5.3.2, "TransmissionConstraintList Element", p.
+  4-171: a constraint checks that a command may be sent "in the current
+  operating mode", and its ``timeOut`` is how long it is valid;
+  4.4.5.3.4, "ContextSignificanceList Element", p. 4-172; 4.3.3.12,
+  "TimeAssociation Element", p. 4-130. None says what a value not yet
+  received does.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 129 in the manual
+<tcs-xtce.html#reading-undefined-129>`__.
+
+.. _undefined 130:
+
+Undefined 130: Algorithms whose outputs trigger each other in a loop
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An algorithm's output is a parameter, and an
+``OnParameterUpdateTrigger`` on that parameter starts another
+algorithm, whose output may start a third, and so on, back to the
+first. Nothing forbids such a loop, and nothing says how often its
+algorithms run: without a bound they never stop. Each may run at most
+once for each update from outside the loop, or the loop may be taken as
+wrong.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6.5, "InputOutputTriggerAlgorithm",
+  p. 11: triggers fire on "a new parameter or container instance"; not
+  addressed otherwise.
+* XTCE 1.3 schema: ``OnParameterUpdateTriggerType`` (lines 2705 and
+  2707); ``InputOutputTriggerAlgorithmType`` (line 2615) and its
+  outputs; not addressed.
+* XTCE 1.2 specification and schema: the same, not addressed.
+* XTCE 1.1 specification and schema: the same, not addressed.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 130 in the manual
+<tcs-xtce.html#reading-undefined-130>`__.
+
+.. _undefined 131:
+
+Undefined 131: A ``MathOperation`` that leaves more than one value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``MathOperation`` is postfix: its operands are pushed on a stack in
+document order, and each operator pops its operands and pushes its
+result. Nothing says what an operation that ends with more than one
+value on the stack gives: it may be wrong, or the value on top may be
+its result, the others left over. (One whose operator finds too few
+operands, or that ends with none, has no result at all.)
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``MathOperationType`` (lines 5312 and 5314): operands
+  "are pushed onto the stack from first to last", and operators pop
+  them and push "the result back onto the stack"; nothing on what is
+  left at the end.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 4981 and 4983.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, lines 2714 and 2716.
+* 660.1-G-2: 4.3.7.3, "MathAlgorithm Element", p. 4-158: postfix
+  notation, its operators "documented in the annotation"; nothing on
+  what is left.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 131 in the manual
+<tcs-xtce.html#reading-undefined-131>`__.
 
 Incomplete
 ==========
@@ -5951,8 +6334,127 @@ each fixed value not given, and refuses one given that differs) and
 refused). tcs-xtce does as ``fill-missing`` would now. See `Not
 implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
 
+.. _incomplete 21:
+
+Incomplete 21: Where a message's ``MatchCriteria`` find their values
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Message`` picks out its container by its ``MatchCriteria``, which
+XTCE 1.3 says compare "elements in a container", and the Element
+Description says identify "the items of interest in a BaseContainer",
+while a message's container's base "should be ignored". Where messages
+told apart by one parameter have different containers, each laying the
+parameter out itself, nothing says where the criteria find it: in each
+message's own container, decoding the packet by each in turn, or at one
+place in a base container all their containers share.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.4, "MessageSet", p. 10: messages are
+  "an alternative method of uniquely identifying containers within a
+  Service", their criteria comparing "elements in a container".
+* XTCE 1.3 schema: ``MessageType`` (line 766), its ``MatchCriteria``
+  (line 770) and ``ContainerRef`` (line 771).
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.2.4, p. 10.
+* XTCE 1.2 schema: ``MessageType`` (line 729), the same.
+* XTCE 1.1 specification: 7.1.2.4, "MessageSet", p. 11, the same.
+* XTCE 1.1 schema: ``Message`` (line 236), the same.
+* 660.1-G-2: 4.3.5, "MessageSet", p. 4-155, as quoted.
+* 660.0-B-2: as XTCE 1.2, p. 20, and through Annex A, the XTCE 1.2
+  schema.
+
+Related: `contradictory 60`_, whether a message's container keeps its
+base's entries, and `undefined 24`_, which of several matches wins.
+
+tcs-xtce's reading: `incomplete 21 in the manual
+<tcs-xtce.html#reading-incomplete-21>`__.
+
+Documents
+---------
+
+.. _incomplete 5:
+
+Incomplete 5: XInclude
+~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says XTCE 1.2 added XInclude: "Xinclude is
+supported", the schema imports ``xml.xsd`` "for supporting xinclude",
+and SpaceSystem has the ``xml:base`` attribute, also "for xinclude
+support". The XTCE 1.3 schema says "The XInclude facility is also
+available at the SpaceSystem element for managing the size of XTCE
+documents". Neither says which of XInclude 1.0's features apply: an
+include of XML only (``parse="xml"``) or of text too; an ``xpointer``
+that picks out a part of a document; a ``fallback`` for a resource that
+can't be had; URLs as well as files. Nor do the schema's content models
+admit an ``xi:include`` anywhere, so a document that has one is not
+schema-valid as written; it is valid only once its includes are put in
+place, and ``xml:base``, which XInclude puts on what it includes, is
+allowed only on a SpaceSystem.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: the import of ``xml.xsd`` (line 30); SpaceSystem's
+  ``xml:base`` (line 151); ``SystemTypeType``'s ``assetComponent``
+  annotation (line 172): "The XInclude facility is also available at
+  the SpaceSystem element for managing the size of XTCE documents, in
+  addition to the internal organization."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the import of ``xml.xsd`` (line 30); SpaceSystem's
+  ``xml:base`` (line 141).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed.
+* 660.1-G-2: 2.3.2, "Changes from XTCE 1.1 to XTCE 1.2", p. 2-3:
+  "Xinclude is supported."; 4.2.4, "Import XML.XSD", p. 4-3: "the
+  next element after schema is an import element for the XML.XSD that
+  is used for supporting xinclude"; 4.2.5, "XML:BASE Attribute", p.
+  4-3: "XML:BASE ATTRIBUTE is also used for xinclude support."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+* XML Inclusions (XInclude) Version 1.0 (Second Edition), W3C
+  Recommendation, 15 November 2006: what an ``xi:include`` is (3.1),
+  its fallback (3.2), inclusion loops (4.2.7) and the base URI fixup
+  that adds ``xml:base`` (4.5.5).
+
+tcs-xtce's reading: `incomplete 5 in the manual
+<tcs-xtce.html#reading-incomplete-5>`__.
+
 Alarms, algorithms and names
 ----------------------------
+
+.. _incomplete 17:
+
+Incomplete 17: When an alarm that reads another parameter is evaluated again
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An alarm's ``AlarmConditions``, and a ``ContextAlarm``'s
+``ContextMatch``, may compare other parameters than the one the alarm is
+of. XTCE says when a ``CustomAlarm`` is evaluated, on changes to its own
+parameter, but not when these are. Such an alarm may be evaluated when
+its own parameter is updated, with the latest value of each other one;
+also whenever one of the others is updated; or only with values that
+come in one packet with its own. The readings differ where another
+parameter it reads comes in a packet without the alarm's own.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``AlarmType``'s ``CustomAlarm`` (lines 5811 and
+  5813): it "Will trigger on changes to the containing Parameter";
+  its ``AlarmConditions`` (lines 5806 and 5808), and
+  ``ContextMatchType`` (line 4712), without a word on when.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 5432 and 5434, 5427, and 4438.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the ``CustomAlarm`` (line 3022), the same;
+  ``AlarmConditions`` (line 3015).
+* 660.1-G-2: 4.3.2.3.3.3, "AlarmConditions", p. 4-49, and 4.3.2.3.4,
+  "ContextAlarmList", p. 4-53: the conditions and contexts are
+  expressions evaluated to find the level or the active definition;
+  nothing on when.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 17 in the manual
+<tcs-xtce.html#reading-incomplete-17>`__.
 
 .. _incomplete 18:
 
@@ -6023,55 +6525,6 @@ Locations:
 
 tcs-xtce's reading: `incomplete 19 in the manual
 <tcs-xtce.html#reading-incomplete-19>`__.
-
-Documents
----------
-
-.. _incomplete 5:
-
-Incomplete 5: XInclude
-~~~~~~~~~~~~~~~~~~~~~~
-
-The Element Description says XTCE 1.2 added XInclude: "Xinclude is
-supported", the schema imports ``xml.xsd`` "for supporting xinclude",
-and SpaceSystem has the ``xml:base`` attribute, also "for xinclude
-support". The XTCE 1.3 schema says "The XInclude facility is also
-available at the SpaceSystem element for managing the size of XTCE
-documents". Neither says which of XInclude 1.0's features apply: an
-include of XML only (``parse="xml"``) or of text too; an ``xpointer``
-that picks out a part of a document; a ``fallback`` for a resource that
-can't be had; URLs as well as files. Nor do the schema's content models
-admit an ``xi:include`` anywhere, so a document that has one is not
-schema-valid as written; it is valid only once its includes are put in
-place, and ``xml:base``, which XInclude puts on what it includes, is
-allowed only on a SpaceSystem.
-
-Locations:
-
-* XTCE 1.3 specification: not addressed.
-* XTCE 1.3 schema: the import of ``xml.xsd`` (line 30); SpaceSystem's
-  ``xml:base`` (line 151); ``SystemTypeType``'s ``assetComponent``
-  annotation (line 172): "The XInclude facility is also available at
-  the SpaceSystem element for managing the size of XTCE documents, in
-  addition to the internal organization."
-* XTCE 1.2 specification: not addressed.
-* XTCE 1.2 schema: the import of ``xml.xsd`` (line 30); SpaceSystem's
-  ``xml:base`` (line 141).
-* XTCE 1.1 specification: not addressed.
-* XTCE 1.1 schema: not addressed.
-* 660.1-G-2: 2.3.2, "Changes from XTCE 1.1 to XTCE 1.2", p. 2-3:
-  "Xinclude is supported."; 4.2.4, "Import XML.XSD", p. 4-3: "the
-  next element after schema is an import element for the XML.XSD that
-  is used for supporting xinclude"; 4.2.5, "XML:BASE Attribute", p.
-  4-3: "XML:BASE ATTRIBUTE is also used for xinclude support."
-* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
-* XML Inclusions (XInclude) Version 1.0 (Second Edition), W3C
-  Recommendation, 15 November 2006: what an ``xi:include`` is (3.1),
-  its fallback (3.2), inclusion loops (4.2.7) and the base URI fixup
-  that adds ``xml:base`` (4.5.5).
-
-tcs-xtce's reading: `incomplete 5 in the manual
-<tcs-xtce.html#reading-incomplete-5>`__.
 
 Ambiguous
 =========
@@ -6246,6 +6699,11 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 4 in the manual
 <tcs-xtce.html#reading-ambiguous-4>`__.
+
+Why no option: the XTCE 1.2 and 1.3 schemas call an aggregate's members
+contiguous and packed (XTCE 1.3 schema, ``AggregateDataType``, lines 3165 and
+3172), and no document gives a size to pad array elements by, so packing is the
+only layout that can be computed from what XTCE says.
 
 Types and encodings
 -------------------
@@ -6606,6 +7064,61 @@ Locations:
 tcs-xtce's reading: `ambiguous 25 in the manual
 <tcs-xtce.html#reading-ambiguous-25>`__.
 
+.. _ambiguous 108:
+
+Ambiguous 108: What a NUL is in UTF-16 and UTF-32
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Where a fixed-size string ends at its first NUL, as the schema's
+default ``TerminationChar`` would make it (`contradictory 73`_), the
+documents give that NUL as one byte, ``00``. In US-ASCII, the ISO and
+Windows single-byte sets and UTF-8 a zero byte is the NUL character, and
+every reading agrees. In UTF-16 a character is two bytes or four, and in
+UTF-32 four, and most characters have a zero byte in them: ``A`` is
+``00 41`` in UTF-16BE. The one-byte ``00`` there can be read as a zero
+byte wherever it falls, which would end ``A`` before it starts, or as
+the NUL character, U+0000, which is a zero code unit: two zero bytes in
+UTF-16 and four in UTF-32, starting where a code unit starts. The
+documents say only that the terminator is "null (00)", and give no rule
+for a character set whose characters are wider than a byte, though the
+Element Description's own example of a ``TerminationChar`` is the two
+bytes ``0000``.
+
+It is ambiguous rather than incomplete: the documents do give one rule
+for every character set, a terminator of ``00``, and the issue is
+which of two things that rule means in a wider one. No other tool
+surveyed reads a single zero byte as the end of a UTF-16 or UTF-32
+string.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 7, names UTF-8 and UTF-16 and a termination character, and nothing
+  of how the two combine.
+* XTCE 1.3 schema: ``SizeInBitsType``'s ``TerminationChar`` (line
+  4238), of type ``hexBinary`` with ``default="00"``, whose annotation
+  calls ``00`` null, "the default"; the ``Variable`` size's
+  ``TerminationChar``\ s (lines 4279 and 4321), the same;
+  ``StringEncodingType`` (line 4386), which lists UTF-16, UTF-16LE,
+  UTF-16BE, UTF-32, UTF-32LE and UTF-32BE (lines 4395 to 4420).
+* XTCE 1.2 specification: not addressed; 6.1.2.1, p. 7, as in 1.3.
+* XTCE 1.2 schema: the same: ``TerminationChar`` (lines 3985, 4019 and
+  4053), and ``StringEncodingType`` (line 4117), its UTF-16 and UTF-32
+  values at lines 4126 to 4151.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TerminationChar`` (line 2253), with no default; its
+  annotation says such a string usually ends at a null character. Its
+  encodings are UTF-8 and UTF-16 (lines 2274 and 2275).
+* 660.1-G-2: 4.3.2.2.5.5.2, "encoding Attribute", p. 4-28, lists the
+  UTF-16 and UTF-32 encodings; 4.3.2.2.5.5.5,
+  "SizeInBits/TerminationChar Element", p. 4-29, whose example
+  terminator is the two bytes ``0000``, with nothing said of its
+  character set.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 108 in the manual
+<tcs-xtce.html#reading-ambiguous-108>`__.
+
 .. _ambiguous 103:
 
 Ambiguous 103: The fraction digits without ``maximumFractionDigits``
@@ -6765,6 +7278,11 @@ Locations:
 tcs-xtce's reading: `ambiguous 11 in the manual
 <tcs-xtce.html#reading-ambiguous-11>`__.
 
+Why no option: reading ``reflectData`` as a byte order of the CRC's input would
+need a word size to order the bytes within, and XTCE never gives one, so
+reflecting the bits of each byte is the only reading that can be computed.
+``reflectRemainder`` is a separate point, with its own option.
+
 Differences between XTCE versions that bear on it: `1213-027
 <xtce-version-differences.html#v1213-027>`__, `1213-028
 <xtce-version-differences.html#v1213-028>`__.
@@ -6903,6 +7421,123 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 24 in the manual
 <tcs-xtce.html#reading-ambiguous-24>`__.
+
+.. _ambiguous 107:
+
+Ambiguous 107: Values for the copies of a repeated entry
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An entry with a ``RepeatEntry`` appears in the packet as many times as
+its ``Count`` says, whether that is fixed or another value gives it, in
+telemetry and in commands alike. Whoever encodes such a packet has to
+give the copies their values, and the documents can be read two ways:
+the copies are values of their own, one for each copy, or they are one
+value repeated, the same in every copy. The schema says the same entry
+is "reported more than once" and that the ``RepeatType`` describes how
+an entry is "identically repeated", which reads as one value written
+again as readily as one layout used again; it also says the copies are
+not to be taken as an array. The Green Book calls them super-sampled
+values, samples taken over time, which suggests a value for each copy,
+but it is not normative. Decoding gives each copy the bits it holds
+under either reading; only encoding differs.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SequenceEntryType``'s ``RepeatEntry`` (lines 682 and
+  684): "the same entry is reported more than once in the container and
+  has the same physical meaning. This should not be construed to be
+  equivalent to arrays"; ``ArgumentSequenceEntryType``'s (lines 719 and
+  721), the same; ``RepeatType`` (lines 5549 and 5551): "how an Entry is
+  identically repeated"; ``ArgumentRepeatType`` (line 5566).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same ``RepeatEntry`` annotations (lines 645 and
+  647, 682 and 684); ``RepeatType`` (lines 5194 and 5196), which gives
+  only a count of repeated structures.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``SequenceEntryType``'s ``RepeatEntry`` (lines 385 and
+  387), which says only that the entry repeats itself; ``RepeatType``
+  (lines 2913 and 2915).
+* 660.1-G-2: 4.3.4.8.10, "EntryList", p. 4-140, and 4.3.4.8.10.3.1,
+  "General" (of "RepeatEntry"), p. 4-148, describe a repeated entry as a
+  super-sampled or super-commutated parameter, its copies "samples of
+  the same memory location over time"; 5.3.3, "RepeatEntry", p. 5-7,
+  says the same of a parameter or container. None says what an encoder
+  is given for the copies.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 107 in the manual
+<tcs-xtce.html#reading-ambiguous-107>`__.
+
+.. _ambiguous 109:
+
+Ambiguous 109: What ``reflectRemainder`` does to a CRC's remainder
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In XTCE 1.3, ``CRCType``'s annotation says ``reflectRemainder`` reverses
+the bit order of the result, while the attribute's own annotation calls
+it the "Endianness of the output data". Reversing the remainder's bits,
+as the usual model of CRCs does, and putting its bytes in the other
+order give different checksums on every CRC of 2 bits or more: on one
+byte, a byte order changes nothing, while reflecting it changes its
+bits. A remainder that isn't a whole number of bytes has no byte order.
+The same point for ``reflectData`` is `ambiguous 11`_, where a byte
+order can't be computed; here it can. XTCE 1.2 has only the bit reading.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``CRCType`` (line 3919), its annotation (line 3921):
+  "reflectData and reflectRemainder may also be specified to reverse the
+  bit order in the incoming data and/or the result."; ``FinalXOR``
+  (line 3934), added "to the final shift register value before output";
+  ``reflectRemainder`` (line 3950), annotation (line 3952): "Endianness
+  of the output data, true=little, false=big."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``CRCType`` (line 3730), its annotation (line 3737):
+  "to reverse the bit order in the incoming data and/or the result";
+  ``reflectRemainder`` (line 3748), unannotated.
+* XTCE 1.1 specification and schema: not addressed; the 1.1 schema's
+  ``CRC`` (line 2525) has no reflection.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 109 in the manual
+<tcs-xtce.html#reading-ambiguous-109>`__.
+
+.. _ambiguous 114:
+
+Ambiguous 114: What ``badFramesToAutoInvert`` counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A fixed frame stream's ``AutoInvert`` inverts the incoming bits when the
+sync pattern isn't found. Its annotation speaks of searching "for some
+number of bits", while its attribute ``badFramesToAutoInvert`` counts
+frames: frames' worth of bits searched without finding the pattern, or
+frames found bad, such as failed attempts to verify a pattern found,
+which invert the stream after different stretches of data. Nor does
+anything say whether losing the lock later undoes the inversion.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``AutoInvertType`` (line 2932), its annotation (line
+  2934) and ``badFramesToAutoInvert`` (line 2939), default 1024; a
+  ``SyncStrategy``'s ``AutoInvert`` (line 3079).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``AutoInvertType`` (line 2789) and
+  ``badFramesToAutoInvert`` (line 2796), the same.
+* XTCE 1.1 specification: not addressed outside the reprinted schema.
+* XTCE 1.1 schema: ``AutoInvert`` (line 1844), the same annotation, and
+  ``badFramesToAutoInvert`` (line 1852).
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Related: `ambiguous 10`_, the Check state, and `undefined 29`_, a
+stream's other settings.
+
+tcs-xtce's reading: `ambiguous 114 in the manual
+<tcs-xtce.html#reading-ambiguous-114>`__.
 
 Commands
 --------
@@ -7291,6 +7926,101 @@ Locations:
 tcs-xtce's reading: `ambiguous 26 in the manual
 <tcs-xtce.html#reading-ambiguous-26>`__.
 
+.. _ambiguous 104:
+
+Ambiguous 104: What counts as an update for an ``OnParameterUpdateTrigger``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``OnParameterUpdateTrigger`` runs its algorithm when its parameter
+is updated "with a new value". That can be read as every value
+received, a sample equal to the last one included, or as only a value
+that differs from the last, which XTCE 1.1's wording, a parameter that
+"upon change" starts the algorithm, favours. Nor is it said whether an
+update made by an algorithm's output, or by a command's
+``ParameterToSet``, counts as one.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6.5, "InputOutputTriggerAlgorithm",
+  p. 11: triggers fire on "new parameter or container instance".
+* XTCE 1.3 schema: ``OnParameterUpdateTriggerType`` (lines 2705 and
+  2707), a trigger for when the parameter "is updated (processed) with
+  a new value"; ``TriggerSetType``'s ``OnParameterUpdateTrigger``
+  (line 2764), "when a Parameter update is received".
+* XTCE 1.2 specification: 6.1.2.6.5, p. 11, the same.
+* XTCE 1.2 schema: the same, lines 2562 and 2564.
+* XTCE 1.1 specification: 7.1.2.6.5, p. 13, the same.
+* XTCE 1.1 schema: ``TriggerSetType``'s ``OnParameterUpdateTrigger``
+  (line 1639): a parameter that "upon change" starts the algorithm,
+  "when it changes".
+* 660.1-G-2: not addressed beyond the example in 5.11, p. 5-31.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 104 in the manual
+<tcs-xtce.html#reading-ambiguous-104>`__.
+
+.. _ambiguous 105:
+
+Ambiguous 105: An ``OnContainerUpdateTrigger`` on a base container
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``OnContainerUpdateTrigger`` runs its algorithm when its container
+is updated or received. Where that container is one others derive from,
+abstract or not, a packet of a derived container is that container too,
+by inheritance, or it isn't the one named. An abstract container is
+never received itself, so read the second way a trigger on one never
+fires. The Element Description answers the same question for a
+Service's containers, where an abstract container stands for all those
+derived from it and any other for itself alone; it says nothing of
+triggers.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``OnContainerUpdateTriggerType`` (lines 2677 and
+  2679), a trigger for when the container "is updated (processed)",
+  and its ``containerRef`` (lines 2684 and 2686), "the Container whose
+  update/receipt triggers this algorithm".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2534 and 2536.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TriggerSetType``'s ``OnContainerUpdateTrigger``
+  (line 1645), without an annotation.
+* 660.1-G-2: 4.5.1, "General" (of the ServiceSet), p. 4-182: a
+  Service's reference to an abstract container includes every container
+  derived from it, and one to another container that container only.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 105 in the manual
+<tcs-xtce.html#reading-ambiguous-105>`__.
+
+.. _ambiguous 106:
+
+Ambiguous 106: An algorithm's ``triggerContainer``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``CustomAlgorithm``'s ``triggerContainer`` names the "First telemetry
+container from which the output parameter should be calculated", and
+nothing more is said. It may be another trigger, a container the
+algorithm's inputs must come from, or the first container to wait for
+before the algorithm runs at all; each gives different outputs, and
+none is plainly meant.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``InputOutputTriggerAlgorithmType``'s
+  ``triggerContainer`` (lines 2624 and 2626).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2489 and 2491.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, lines 1561 and 1563.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 106 in the manual
+<tcs-xtce.html#reading-ambiguous-106>`__.
+
 Contradictory
 =============
 
@@ -7439,6 +8169,11 @@ Locations:
 tcs-xtce's reading: `contradictory 3 in the manual
 <tcs-xtce.html#reading-contradictory-3>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema has only the ``byteOrder`` attribute (line 3992), into
+which the Element Description itself says the element was reworked (4.3.2.2.5.4,
+p. 4-25); XTCE 1.1's ``ByteOrderList`` matters only for XTCE 1.1 documents.
+
 Differences between XTCE versions that bear on it: `1112-089
 <xtce-version-differences.html#v1112-089>`__, `1112-090
 <xtce-version-differences.html#v1112-090>`__, `1112-091
@@ -7483,6 +8218,11 @@ Locations:
 tcs-xtce's reading: `contradictory 4 in the manual
 <tcs-xtce.html#reading-contradictory-4>`__.
 
+Why no option: the XTCE 1.3 schema's enumeration (lines 4391 to 4420) is the
+list of values a document may hold, and the Element Description lists the same
+ten (4.3.2.2.5.5.2, p. 4-28); the text's "(UTF-8 or UTF-16)" (6.1.2.1, p. 7) is
+unchanged from XTCE 1.1, whose schema had only those two.
+
 .. _contradictory 5:
 
 Contradictory 5: A location example
@@ -7518,6 +8258,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 5 in the manual
 <tcs-xtce.html#reading-contradictory-5>`__.
+
+Why no option: the example's own words and the schemas' ``previousEntry`` give
+60; its 50 is a slip in the sum, as 44 plus 16 is 60.
 
 .. _contradictory 50:
 
@@ -7969,10 +8712,12 @@ tcs-xtce's reading: `contradictory 12 in the manual
 Contradictory 13: A context with no calibrator
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-XTCE 1.3 says a context match may have an "empty context change", which
-replaces the default with nothing, but a ``ContextCalibrator`` must have
-a ``Calibrator``; there is no way to write the empty change it
-describes.
+XTCE 1.3 says a context match may have an "empty context change", which replaces
+the default with nothing, but a ``ContextCalibrator`` must have a
+``Calibrator``; there is no way to write the empty change it describes for a
+calibrator. The same annotation is on the ``ContextMatch`` of every
+``ContextAlarm``, and there an empty change can be written, as an alarm's
+content is all optional; that side is `contradictory 82`_'s.
 
 Locations:
 
@@ -8002,6 +8747,10 @@ context matches.
 
 tcs-xtce's reading: `contradictory 13 in the manual
 <tcs-xtce.html#reading-contradictory-13>`__.
+
+Why no option: no valid document can give a context calibrator without its
+``Calibrator`` (XTCE 1.3 schema, line 4709), so none can rely on an empty change
+for a calibrator; the alarm side is `contradictory 82`_'s.
 
 Differences between XTCE versions that bear on it: `1213-052
 <xtce-version-differences.html#v1213-052>`__.
@@ -8101,6 +8850,10 @@ Locations:
 tcs-xtce's reading: `contradictory 36 in the manual
 <tcs-xtce.html#reading-contradictory-36>`__.
 
+Why no option: the schema's default ``encoding``, ``unsigned`` (XTCE 1.3 schema,
+line 4157), decides the example, which gives none; the table's title is a copy
+of Table 4-5's.
+
 .. _contradictory 37:
 
 Contradictory 37: Table 4-1's ``@initialValue`` row
@@ -8139,6 +8892,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 37 in the manual
 <tcs-xtce.html#reading-contradictory-37>`__.
+
+Why no option: the row's rule is a copy of the row above it; read as being about
+``initialValue``, it agrees with the schema, under which a derived type inherits
+every attribute of its base type and may redefine any of them (XTCE 1.3 schema,
+line 3241).
 
 .. _contradictory 39:
 
@@ -8216,6 +8974,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 40 in the manual
 <tcs-xtce.html#reading-contradictory-40>`__.
+
+Why no option: the XTCE 1.3 schema's union (line 4044) decides for an XTCE 1.3
+document; the Element Description describes XTCE 1.1's ``EpochType``, and its
+own list of XTCE 1.2's changes says the type was updated (2.3.2, p. 2-2).
 
 Differences between XTCE versions that bear on it: `1112-221
 <xtce-version-differences.html#v1112-221>`__.
@@ -8402,6 +9164,10 @@ Locations:
 tcs-xtce's reading: `contradictory 42 in the manual
 <tcs-xtce.html#reading-contradictory-42>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+so an example the schema refuses is invalid, with nothing to read; those valid
+in XTCE 1.1 matter only for XTCE 1.1 documents.
+
 .. _contradictory 47:
 
 Contradictory 47: The names of the integer encodings
@@ -8456,6 +9222,12 @@ name would accept a document every schema of its version refuses.
 tcs-xtce's reading: `contradictory 47 in the manual
 <tcs-xtce.html#reading-contradictory-47>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's enumeration (line 4175) has the names tcs-xtce reads;
+the text's ``twosCompliment`` and the Element Description's ``signedMagnitude``
+would make a document invalid, and XTCE 1.1's spellings matter only for XTCE 1.1
+documents.
+
 Differences between XTCE versions that bear on it: `1112-193
 <xtce-version-differences.html#v1112-193>`__.
 
@@ -8502,6 +9274,11 @@ Locations:
 tcs-xtce's reading: `contradictory 49 in the manual
 <tcs-xtce.html#reading-contradictory-49>`__.
 
+Why no option: the ``EnumerationList`` is the only mapping a document can give
+(XTCE 1.3 schema, ``ValueEnumerationType``, lines 5679 to 5693; Element
+Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, pp. 4-78 and 4-79), and the sentence in
+4.3.2.4.3.3 (p. 4-77) names no other.
+
 .. _contradictory 51:
 
 Contradictory 51: Which types may have a ``baseType``
@@ -8534,6 +9311,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 51 in the manual
 <tcs-xtce.html#reading-contradictory-51>`__.
+
+Why no option: the XTCE 1.2 and 1.3 schemas give the time types a ``baseType``
+on purpose, with an annotation saying what it is for (XTCE 1.3 schema,
+``BaseTimeDataType``, line 3337), so tcs-xtce accepts one in an XTCE 1.3
+document; XTCE 1.1's rule belongs to the reading of XTCE 1.1 and 1.2 documents.
 
 .. _contradictory 52:
 
@@ -8568,6 +9350,11 @@ Locations:
 tcs-xtce's reading: `contradictory 52 in the manual
 <tcs-xtce.html#reading-contradictory-52>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's ``BaseCalibratorType`` (line 2791) has no
+``AliasSet``; the Element Description describes XTCE 1.1's ``CalibratorType``,
+which matters only for XTCE 1.1 documents.
+
 Differences between XTCE versions that bear on it: `1112-160
 <xtce-version-differences.html#v1112-160>`__, `1112-161
 <xtce-version-differences.html#v1112-161>`__, `1112-163
@@ -8600,6 +9387,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 53 in the manual
 <tcs-xtce.html#reading-contradictory-53>`__.
+
+Why no option: tcs-xtce computes nothing from ``changeThreshold``, so none of
+its output depends on the reading; the schema's types (XTCE 1.3 schema,
+lines 4075 and 4167) decide only what a document may hold.
 
 Differences between XTCE versions that bear on it: `1112-192
 <xtce-version-differences.html#v1112-192>`__.
@@ -8695,6 +9486,10 @@ Locations:
 tcs-xtce's reading: `contradictory 55 in the manual
 <tcs-xtce.html#reading-contradictory-55>`__.
 
+Why no option: the schema (XTCE 1.3 schema, line 4397) and the Element
+Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part of
+the string's size; only the example miscounts.
+
 .. _contradictory 56:
 
 Contradictory 56: A parameter without a ``dataSource``
@@ -8731,6 +9526,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 56 in the manual
 <tcs-xtce.html#reading-contradictory-56>`__.
+
+Why no option: tcs-xtce ignores ``dataSource``, and a parameter in a packet
+needs an encoding whatever its source, so none of its output depends on the
+reading.
 
 .. _contradictory 57:
 
@@ -8979,6 +9778,14 @@ Locations:
   ``BooleanContextAlarmListType`` (line 5908),
   ``StringContextAlarmListType`` (line 6257) and
   ``TimeContextAlarmListType`` (line 6301).
+* XTCE 1.3 schema, an empty context: ``ContextMatchType``'s annotation
+  (line 4714) says a match may have an "empty context change", which replaces
+  the default with nothing. Every ``ContextAlarm`` has a ``ContextMatch`` of
+  that type, and an alarm's content is all optional (``AlarmType``'s choice,
+  line 5805; ``NumericAlarmType``'s ranges, lines 6180 to 6190), so a
+  ``ContextAlarm`` with only its ``ContextMatch`` is valid, and when it holds
+  the default isn't used: this bears on ``context-alarms:fall-through``, which
+  goes on to the default when a context raises no level.
 * XTCE 1.2 schema: the same of ``EnumerationContextAlarmListType``
   (annotation, line 927), ``NumericContextAlarmListType`` (line 986),
   ``BinaryContextAlarmListType`` (line 5495) and
@@ -9142,6 +9949,11 @@ Locations:
 tcs-xtce's reading: `contradictory 16 in the manual
 <tcs-xtce.html#reading-contradictory-16>`__.
 
+Why no option: an XTCE 1.3 document's ``Offset`` has the default its schema
+states, 0, with no space reserved after the last repeat (lines 5551 and 5561);
+the ``offsetSizeInBits`` with a default of 1 that the Element Description
+describes is XTCE 1.1's, and matters only for XTCE 1.1 documents.
+
 Differences between XTCE versions that bear on it: `1112-410
 <xtce-version-differences.html#v1112-410>`__, `1112-412
 <xtce-version-differences.html#v1112-412>`__, `1213-082
@@ -9281,6 +10093,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 19 in the manual
 <tcs-xtce.html#reading-contradictory-19>`__.
+
+Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+``aliasNameSpace`` attribute (line 581), which has a use only when the
+instance's value names a parameter, and the Element Description (4.3.4.8.8,
+pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+one-line annotation (lines 562 and 1836) differs, and a previous value has no
+meaning as bits being decoded.
 
 Differences between XTCE versions that bear on it: `1112-422
 <xtce-version-differences.html#v1112-422>`__, `1112-501
@@ -9456,6 +10275,9 @@ Locations:
 tcs-xtce's reading: `contradictory 43 in the manual
 <tcs-xtce.html#reading-contradictory-43>`__.
 
+Why no option: the schema's rule (XTCE 1.3 schema, line 3107) is explicit, and
+only the example's length disagrees with it.
+
 .. _contradictory 44:
 
 Contradictory 44: An ``IncludeCondition`` the 5.5 example doesn't have
@@ -9548,6 +10370,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 45 in the manual
 <tcs-xtce.html#reading-contradictory-45>`__.
+
+Why no option: read literally, the clause would make an ``IncludeCondition`` do
+nothing, which the schema's next sentence (XTCE 1.3 schema, line 689), XTCE
+1.1's annotation (XTCE 1.1 schema, line 392) and the Element Description
+(4.3.4.8.10.4, p. 4-149; 5.3.4, p. 5-8) all deny.
 
 Differences between XTCE versions that bear on it: `1112-405
 <xtce-version-differences.html#v1112-405>`__.
@@ -9668,6 +10495,12 @@ Locations:
 tcs-xtce's reading: `contradictory 48 in the manual
 <tcs-xtce.html#reading-contradictory-48>`__.
 
+Why no option: the slips are editorial but one. Where a ``Parity`` with
+``reference="end"`` sits matters only for a ``Parity`` in a data encoding, which
+`contradictory 14`_'s refusal covers (``--resolve-open
+encoding-parity:reject``); a container's ``Parity`` is held in the field its
+``parameterRef`` names.
+
 .. _contradictory 58:
 
 Contradictory 58: Where an array's dimensions are sized
@@ -9708,6 +10541,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 58 in the manual
 <tcs-xtce.html#reading-contradictory-58>`__.
+
+Why no option: the XTCE 1.3 schema requires the type's ``DimensionList``
+(line 890) and lets an entry's only take a subset of it (lines 414 and 416), and
+the Element Description's own 2.3.2 (p. 2-2) lists the change; its description
+is XTCE 1.1's, which matters only for XTCE 1.1 documents.
 
 Differences between XTCE versions that bear on it: `1112-239
 <xtce-version-differences.html#v1112-239>`__, `1112-240
@@ -9753,6 +10591,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 59 in the manual
 <tcs-xtce.html#reading-contradictory-59>`__.
+
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's CRC ``Polynomial`` is ``hexBinary`` (line 3924); the
+Element Description describes XTCE 1.1's form, which matters only for XTCE 1.1
+documents.
 
 Differences between XTCE versions that bear on it: `1112-094
 <xtce-version-differences.html#v1112-094>`__, `1112-099
@@ -10056,6 +10899,11 @@ Locations:
 tcs-xtce's reading: `contradictory 62 in the manual
 <tcs-xtce.html#reading-contradictory-62>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+which gives ``SystemName`` only to ``ParameterProperties`` and ``MetaCommand``
+(XTCE 1.3 schema, lines 1049 and 2049), so an argument with one is invalid, with
+nothing to read.
+
 Differences between XTCE versions that bear on it: `1112-534
 <xtce-version-differences.html#v1112-534>`__.
 
@@ -10103,6 +10951,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 63 in the manual
 <tcs-xtce.html#reading-contradictory-63>`__.
+
+Why no option: tcs-xtce reports a ``consequenceLevel`` as written and never acts
+on it, so none of its output depends on the reading; a program that acts on it
+meets the point itself.
 
 Differences between XTCE versions that bear on it: `1112-512
 <xtce-version-differences.html#v1112-512>`__, `1112-513
@@ -10183,6 +11035,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 65 in the manual
 <tcs-xtce.html#reading-contradictory-65>`__.
+
+Why no option: tcs-xtce reports a transmission constraint's ``timeOut`` as
+written and never acts on it, so none of its output depends on the reading; a
+program that acts on it meets the point itself.
 
 .. _contradictory 66:
 
@@ -10292,6 +11148,10 @@ Locations:
 tcs-xtce's reading: `contradictory 68 in the manual
 <tcs-xtce.html#reading-contradictory-68>`__.
 
+Why no option: tcs-xtce reports a verifier's ``ContainerRef`` as written and
+never acts on it, so none of its output depends on the reading; a program that
+acts on it meets the point itself.
+
 Differences between XTCE versions that bear on it: `1112-552
 <xtce-version-differences.html#v1112-552>`__.
 
@@ -10387,6 +11247,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 76 in the manual
 <tcs-xtce.html#reading-contradictory-76>`__.
+
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+which has only the ``ArgumentAssignmentList`` (XTCE 1.3 schema,
+``MetaCommandStepType``, line 2033), so the example's form is invalid, with
+nothing to read; tcs-xtce's refusal already says what to write.
 
 Differences between XTCE versions that bear on it: `1112-447
 <xtce-version-differences.html#v1112-447>`__, `1112-448
@@ -10689,6 +11554,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 31 in the manual
 <tcs-xtce.html#reading-contradictory-31>`__.
+
+Why no option: the schema's structure allows any number of operations (XTCE 1.3
+schema, ``MathOperationType``, lines 5312 and 5314), as the Element
+Description's example shows (5.11, p. 5-31), and the specification's sentence
+(6.1.2.6.1, p. 11) is garbled on its own terms, ending with an operand where an
+operator is meant; no document is read differently by the two, only accepted or
+not.
 
 .. _contradictory 32:
 
@@ -11040,6 +11912,11 @@ Locations:
 tcs-xtce's reading: `contradictory 69 in the manual
 <tcs-xtce.html#reading-contradictory-69>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+whose enumeration decides the values (XTCE 1.3 schema, ``ValidationStatusType``,
+line 5668), and tcs-xtce computes nothing from the ``Header``, so none of its
+output depends on the meaning.
+
 .. _contradictory 70:
 
 Contradictory 70: Aliases in references
@@ -11184,3 +12061,8 @@ Locations:
 tcs-xtce's reading: `contradictory 72 in the manual
 <tcs-xtce.html#reading-contradictory-72>`__.
 
+Why no option: the XTCE 1.3 schema's ``argumentTypeNameKey`` selects only
+argument types (lines 92 and 96), so an argument type and a parameter type may
+share a name, and a reference names which of the two it means
+(``argumentTypeRef`` or ``parameterTypeRef``), so no lookup is ambiguous; XTCE
+1.2's key belongs to the reading of XTCE 1.1 and 1.2 documents.

@@ -1438,6 +1438,13 @@ pub struct ArrayEnc {
     /// order, and indices the document gives, or that name an element,
     /// are reversed to match ([`ArrayEnc::doc_dims`]).
     pub column_major: bool,
+    /// Whether encoding writes one value into every element: the copies
+    /// of an entry with a RepeatEntry, as `--resolve-open
+    /// repeat-encode:same-value` reads them. The value to encode then
+    /// holds that one element, and the count is the fixed count or the
+    /// value that gives it, never the value's length. Decoding gives
+    /// every copy, as it does for any array.
+    pub same: bool,
 }
 value_record!(
     ArrayEnc,
@@ -1451,7 +1458,8 @@ value_record!(
         shape,
         sizes,
         irregular,
-        column_major
+        column_major,
+        same
     ]
 );
 
@@ -2282,6 +2290,13 @@ pub struct ContextCal {
     /// Whether the document gives no DefaultCalibrator, though `default`
     /// may hold one made for a time's scale and offset.
     pub no_default: bool,
+    /// Under `--resolve-open validity-effect:withhold-calibration`, the
+    /// ValidityConditions, bound to the values decoded before the value
+    /// calibrated, of the values the cases read that a false condition
+    /// withholds, and of those these conditions read in turn: the cases
+    /// see a value whose condition doesn't hold as absent. Empty
+    /// otherwise. Not part of the canonical text.
+    pub held: Vec<Validity>,
 }
 value_record!(
     ContextCal,
@@ -2912,6 +2927,11 @@ pub struct AlarmDef {
     /// A CustomAlarm: its hook and its InputAlgorithm, or in a packet's
     /// alarms the inputs bound.
     pub custom: Option<CustomAlarm>,
+    /// Whether the definition is disabled (`disabled="true"`): then it
+    /// raises nothing, and where it applies it ends the search of the
+    /// alarm's contexts and default with no alarm active, as the XTCE
+    /// 1.3 schema's annotation of `disabled` says.
+    pub disabled: bool,
 }
 
 /// A CustomAlarm: its hook, with its InputAlgorithm or, bound to a
@@ -2980,7 +3000,8 @@ value_record!(
         min_violations,
         min_conformance,
         change,
-        custom
+        custom,
+        disabled
     ]
 );
 
@@ -3305,6 +3326,20 @@ pub struct Local {
     /// and with the type of its raw value, because a comparison with
     /// `useCalibratedValue` false reads it; at most [`RAW_MEMBERS`].
     pub raw_members: Vec<(Vec<PathStep>, Arc<VType>)>,
+    /// For an ArrayArgumentRefEntry whose DimensionList gives part of its
+    /// argument, both of a fixed size: the whole argument, which the
+    /// generated command's field holds while the packet holds only the
+    /// part `vtype` gives. `None` for every other value, whose field
+    /// holds what the packet holds. Not part of the model the parsers
+    /// compare: only the generators use it.
+    pub whole: Option<Arc<WholeArgument>>,
+    /// Whether it is a field whose parameter's ValidityCondition, when it
+    /// doesn't hold, makes the field absent to the algorithms and the
+    /// conditions evaluated after decoding (and, under `withhold-
+    /// calibration`, to context calibrators' matches), as `--resolve-open
+    /// validity-effect:withhold` and `withhold-calibration` read it. Not
+    /// part of the canonical text.
+    pub withheld: bool,
 }
 shared_record!(
     Local,
@@ -3321,6 +3356,44 @@ shared_record!(
         raw_members
     ]
 );
+
+/// The whole argument that a generated command's field holds where the
+/// command's packet holds only part of it, by an ArrayArgumentRefEntry
+/// with a DimensionList: the program gives the argument whole, as it
+/// gives any argument, and encoding gathers the part from it, decoding
+/// scatters the part back into it.
+#[derive(Debug, Clone)]
+pub struct WholeArgument {
+    /// The argument's own type: an array of a fixed size.
+    pub vtype: Arc<VType>,
+    /// The value the argument starts with: its initialValue, else its
+    /// type's; decoding gives the elements the packet doesn't hold this
+    /// value's.
+    pub initial: Option<Lit>,
+    /// For each element of the part, in the order the packet holds them,
+    /// its place among the whole argument's elements, both counted from
+    /// 0 in the order the elements are laid out.
+    pub at: Vec<usize>,
+}
+
+impl WholeArgument {
+    /// Gives how many elements the whole argument has.
+    ///
+    /// # Returns
+    ///
+    /// The count.
+    ///
+    /// # Panics
+    ///
+    /// If its type isn't an array, which [`WholeArgument::vtype`] always
+    /// is.
+    pub fn count(&self) -> i64 {
+        match &self.vtype.enc {
+            Encoding::Array(a) => a.max_count(),
+            _ => panic!("a whole argument that isn't an array"),
+        }
+    }
+}
 
 /// The most members and elements of one value whose raw values are kept.
 pub const RAW_MEMBERS: usize = 64;
@@ -3539,6 +3612,10 @@ impl ToTree for Term {
         }
     }
 }
+
+/// A field's ValidityCondition: (field name, the field's value, the
+/// condition's criteria, bound to the packet's values).
+pub type Validity = (String, Shared<Local>, Vec<Term>);
 
 // --- containers ---------------------------------------------------------
 
@@ -4051,8 +4128,8 @@ impl ToTree for Choice {
 #[derive(Debug, Clone)]
 pub enum Spec {
     /// `("crc", width, polynomial, init, final xor, reflect data,
-    /// reflect remainder)`.
-    Crc(i64, u64, u64, u64, bool, bool),
+    /// reflect remainder, swap remainder)`.
+    Crc(i64, u64, u64, u64, bool, bool, bool),
     /// `("custom", hook)`.
     Custom(Shared<Hook>),
     /// A named checksum: `(name, bits)`, or `(name,)` without bits.
@@ -4067,7 +4144,7 @@ impl ToTree for Spec {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         let s = |t: &str| Tree::Str(t.into());
         Tree::List(match self {
-            Spec::Crc(w, p, i, x, rd, rr) => vec![
+            Spec::Crc(w, p, i, x, rd, rr, sr) => vec![
                 s("crc"),
                 w.tree(cx),
                 Tree::Int(p.to_string()),
@@ -4075,6 +4152,7 @@ impl ToTree for Spec {
                 Tree::Int(x.to_string()),
                 rd.tree(cx),
                 rr.tree(cx),
+                sr.tree(cx),
             ],
             Spec::Custom(h) => vec![s("custom"), h.tree(cx)],
             Spec::Named(n, Some(b)) => vec![s(n), b.tree(cx)],
@@ -4727,7 +4805,7 @@ pub struct Node {
     pub alarms: Vec<AlarmSite>,
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
-    pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
+    pub validity: Vec<Validity>,
     /// Why the alarms, alarm contexts and ValidityConditions it can't
     /// evaluate were dropped: compiling refuses them unless
     /// `skip_unsupported` is set.
@@ -4777,6 +4855,11 @@ pub struct Node {
     /// forward-condition:decode-then-test` reads them (contradictory 17),
     /// rather than before. Not part of the canonical text.
     pub criteria_after: bool,
+    /// Whether an algorithm one of whose inputs a false ValidityCondition
+    /// withholds doesn't run, its outputs absent, as `--resolve-open
+    /// withheld-input:skip` asks, rather than running without it
+    /// (`absent`). Not part of the canonical text.
+    pub skip_withheld: bool,
 }
 shared_record!(
     Node,
@@ -5031,6 +5114,35 @@ impl Term {
                 .terms
                 .iter()
                 .flat_map(|x| x.reads(recs))
+                .collect(),
+        }
+    }
+
+    /// Finds the values that the custom criteria in the term give their
+    /// functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Their Locals, in the term's order, repeats included.
+    pub fn custom_reads(&self, recs: &Records) -> Vec<Shared<Local>> {
+        match self {
+            Term::Criterion(_) => Vec::new(),
+            Term::Custom(_) => self.locals(recs),
+            Term::AllOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.custom_reads(recs))
+                .collect(),
+            Term::AnyOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.custom_reads(recs))
                 .collect(),
         }
     }
@@ -5324,6 +5436,38 @@ impl Local {
     pub fn vt(&self) -> &Arc<VType> {
         self.vtype.as_ref().expect("a value with a type")
     }
+
+    /// Gives the type of the generated packet's field for the value: the
+    /// whole argument's where the packet holds part of it (see
+    /// [`Local::whole`]), else the value's own.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Panics
+    ///
+    /// For a value with no type yet, as [`Local::vt`] does.
+    pub fn field_vt(&self) -> &Arc<VType> {
+        match &self.whole {
+            Some(w) => &w.vtype,
+            None => self.vt(),
+        }
+    }
+
+    /// Gives the value the generated packet's field for the value starts
+    /// with: the whole argument's where the packet holds part of it (see
+    /// [`Local::whole`]), else the value's own.
+    ///
+    /// # Returns
+    ///
+    /// The value, if it has one.
+    pub fn field_initial(&self) -> Option<&Lit> {
+        match &self.whole {
+            Some(w) => w.initial.as_ref(),
+            None => self.initial.as_ref(),
+        }
+    }
 }
 
 impl Node {
@@ -5520,8 +5664,15 @@ pub struct Stream {
     pub verify: i64,
     /// The frames it takes to lock again after a missed pattern.
     pub check: i64,
-    /// The bits searched in vain after which the bits are inverted.
+    /// The bits searched in vain after which the bits are inverted, 0
+    /// for never, under `--resolve-open auto-invert-count:bits-searched`.
     pub invert_after: i64,
+    /// The failed Verify attempts after which the bits are inverted, 0
+    /// for never, under `--resolve-open auto-invert-count:failed-verify`.
+    pub invert_fails: i64,
+    /// Whether losing the lock undoes AutoInvert's inversion, under
+    /// `--resolve-open auto-invert-lock-loss:revert`.
+    pub invert_revert: bool,
     /// A variable stream's flag length.
     pub flag_bits: i64,
     /// Whether its flags are ones.
@@ -5600,6 +5751,8 @@ value_record!(
         verify,
         check,
         invert_after,
+        invert_fails,
+        invert_revert,
         flag_bits,
         flag_ones,
         max_bits,

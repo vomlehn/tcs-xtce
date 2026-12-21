@@ -408,6 +408,21 @@ values stay <tt class="docutils literal">Sync</tt>), and the API makes <tt class
 (<tt class="docutils literal">XTCE_DYN_ERROR_RAW_INPUT</tt> in C) of it, which names them. A value
 a node fixes, such as an ArgumentAssignment's, set raw, must be the
 raw value encoding the fixed value gives.</li>
+<li>A raw value set with <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> is checked against its type's
+valid ranges by default, as an engineering value is
+(<tt class="docutils literal"><span class="pre">interp::check_raw_valid</span></tt>): against the ranges <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-domain:raw</span></tt> gives the raw value, or, for a type with no
+calibrator, its ranges, when it is set; against the ranges of a
+calibrated value, through the calibrator, as decoding the same bits
+would calibrate and round it, only when the packet is packed, since a
+calibrator may read the packet's other values. A store's
+<tt class="docutils literal">skip_raw_range_check(true)</tt> turns the check off, the only way to
+send a raw value outside its ranges; packing copies the setting into
+the workspace (<tt class="docutils literal"><span class="pre">Workspace::skip_raw_range</span></tt>) and the rules the values
+carry (<tt class="docutils literal"><span class="pre">Rules::skip_raw_range</span></tt>), since a raw value reaches
+<tt class="docutils literal">write_val</tt> without its slot. The check against the encoding is made
+whatever it says. C has <tt class="docutils literal">xtce_dyn_store_skip_raw_range_check</tt>, C++
+<tt class="docutils literal"><span class="pre">Store::skip_raw_range_check</span></tt> and Python <tt class="docutils literal">Store.skip_raw_range_check</tt>.</li>
 <li>Packing, unpacking, <tt class="docutils literal"><span class="pre">Store::set</span></tt> and <tt class="docutils literal"><span class="pre">Store::commit</span></tt> allocate
 nothing once the store and scratch are made, integers of more than 64
 bits included, unless the mission was read with dynamic allocations
@@ -500,8 +515,8 @@ one held only in a repeated container's copies, as <tt class="docutils literal">
 is, has the copies' slots (<tt class="docutils literal"><span class="pre">Batches#Batch[0].BatchValues[1]</span></tt>).</li>
 <li>An entry whose value is of another shape than its parameter's or
 argument's -- a repeated entry, which holds several copies, or an
-ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
-of the array's elements -- has slots of its own, of the entry's shape:
+ArrayParameterRefEntry that holds only some of the array's elements
+-- has slots of its own, of the entry's shape:
 one for each copy a RepeatEntry's largest count allows, or one for each
 element of the subset its largest ending index allows, named with the
 array's own indices. <tt class="docutils literal"><span class="pre">Mission::entry</span></tt> and <tt class="docutils literal">entry_slots</tt> find them,
@@ -510,6 +525,17 @@ argument's own slots, which <tt class="docutils literal">parameter</tt> and <tt 
 apart from them. A value that only gives another's size or count, as
 an ending index does, is kept when unpacking as lengths and checksums
 are.</li>
+<li>An ArrayArgumentRefEntry with a <tt class="docutils literal">DimensionList</tt> that holds only
+some of its argument's elements has no slots of its own: the argument
+is what a program gives a command, and the entry only says which of
+its elements the packet holds. Packing reads them from the
+argument's slots, by the indexes of the argument's type, as the
+<tt class="docutils literal">DimensionList</tt> gives them, and unpacking writes them there,
+leaving the argument's other elements as they were;
+<tt class="docutils literal"><span class="pre">Mission::entry</span></tt> and <tt class="docutils literal">entry_slots</tt> find the argument's slots. An
+element the packet doesn't hold needn't be set. (The run-time codec
+once kept such an entry's elements apart from the argument's, and
+refused to pack a command whose argument was given whole.)</li>
 <li>The copies of a repeated ContainerRefEntry, in a meta-command or a
 telemetry container, have slots too, named by the container:
 <tt class="docutils literal"><span class="pre">Pair[1].PairB</span></tt> is the second copy's PairB. A node that refers to
@@ -1054,6 +1080,7 @@ impl Store {
     pub fn get_raw(&amp;self, slot: SlotId) -&gt; Option&lt;Datum&lt;'_&gt;&gt;;
     pub fn set_raw(&amp;mut self, slot: SlotId, value: Datum&lt;'_&gt;)
                   -&gt; Result&lt;(), PacketError&gt;;
+    pub fn skip_raw_range_check(&amp;mut self, skip: bool);
     pub fn commit(&amp;mut self, scratch: &amp;Scratch);
 }
 </pre>
@@ -1071,7 +1098,14 @@ the kind, the valid range, the enumeration labels, the maximum size
 and the calibrator, if any. expectb uses it to check a script's
 literals when it parses the script.</li>
 <li>Values are engineering values, after calibration. <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>
-and <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> give and take raw values. A comparison with
+and <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> give and take raw values: the encoded value,
+which for an uncalibrated value too can differ in kind from the
+engineering value. A boolean's raw value is the integer its integer
+encoding holds, 0 or 1 (or the other integer kept under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>), or the text its string
+encoding holds, its <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt>; an
+enumeration's is its integer; and a float's, in an integer encoding,
+the integer. A comparison with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value that unpacking
 read or packing wrote, kept beside the slot (<tt class="docutils literal"><span class="pre">Values::kept</span></tt>, sized
 with the plan).</li>

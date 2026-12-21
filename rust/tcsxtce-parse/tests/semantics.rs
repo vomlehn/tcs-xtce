@@ -1055,6 +1055,60 @@ fn an_argument_compares_raw_by_default_on_request() {
 }
 
 #[test]
+fn a_label_compared_raw_under_reversed_for_commands_is_refused() {
+    // Under argument-calibrated:reversed-for-commands a comparison on an
+    // argument without useCalibratedValue="false" reads the raw value,
+    // which for an enumeration is an integer, so a label such as ON is
+    // refused when the document is read; the raw 1 is taken.
+    let doc = |value: &str| {
+        mission(
+            "",
+            &format!(
+                r#"<ArgumentTypeSet>
+             <EnumeratedArgumentType name="E">
+               <IntegerDataEncoding sizeInBits="8"/>
+               <EnumerationList>
+                 <Enumeration value="0" label="OFF"/>
+                 <Enumeration value="1" label="ON"/>
+               </EnumerationList>
+             </EnumeratedArgumentType>
+             <IntegerArgumentType name="U" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go">
+             <ArgumentList>
+               <Argument name="X" argumentTypeRef="E"/>
+               <Argument name="Y" argumentTypeRef="U"/>
+             </ArgumentList>
+             <CommandContainer name="GoC"><EntryList>
+               <ArgumentRefEntry argumentRef="X"/>
+               <ArgumentRefEntry argumentRef="Y"><IncludeCondition>
+                 <Comparison value="{value}">
+                   <ArgumentInstanceRef argumentRef="X"/>
+                 </Comparison></IncludeCondition></ArgumentRefEntry>
+             </EntryList></CommandContainer>
+           </MetaCommand></MetaCommandSet>"#
+            ),
+        )
+    };
+    let read_as = |rule: &str, value: &str| {
+        let resolve =
+            tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0, rule])
+                .unwrap();
+        Mission::read_from_with(numbered([doc(value).as_bytes()]), &resolve)
+            .map(|m| m.unsupported())
+            .map_err(|e| e.to_string())
+    };
+    let reversed = "argument-calibrated:reversed-for-commands";
+    let e = read_as(reversed, "ON").unwrap_err();
+    assert!(e.contains("value 'ON' does not fit the raw value"), "{e}");
+    assert_eq!(read_as(reversed, "1"), Ok(Vec::new()));
+    let as_telemetry = "argument-calibrated:as-telemetry";
+    assert_eq!(read_as(as_telemetry, "ON"), Ok(Vec::new()));
+}
+
+#[test]
 fn a_float_is_compared_at_its_fields_precision_on_request() {
     // Nothing says at what precision a float is compared (undefined 49).
     // 0.1 as a binary32 is 3DCC CCCD, which isn't 0.1 as a double.

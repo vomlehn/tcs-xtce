@@ -522,26 +522,42 @@ impl Compiler<'_> {
                 Some(a) => Some(self.alarm_def(key, a, vt, where_)?),
                 None => None,
             };
-            // A disabled context alarm disables the alarm when it is the
-            // one chosen, or whenever it is reached (ambiguous 14): then
-            // no context after it, nor the default, applies, as if the
-            // default were it.
+            // A disabled context alarm whose match holds ends the search
+            // with no alarm active, as the XTCE 1.3 schema's annotation
+            // of `disabled` says: the evaluators see to that. Whether one
+            // whose match doesn't hold disables the alarm too, when the
+            // search reaches it, is read both ways (ambiguous 14); under
+            // `reached`, no context after it, nor the default, applies,
+            // as if the default were it. Under most-severe the search
+            // reaches every context, so one disabled context disables
+            // the whole alarm.
             let reached = self.resolve.is("alarm-disabled", "reached");
+            let most_severe = self.resolve.is("context-alarms", "most-severe");
             let all: Vec<_> = cl.iter().flatten().collect();
+            let off = |ca: &&AlarmView<'_>| ca.disabled == Some(true);
             let followed = |i: usize| i + 1 < all.len() || da.is_some();
-            let disables = all
-                .iter()
-                .enumerate()
-                .any(|(i, ca)| ca.disabled == Some(true) && followed(i));
+            // Under most-severe, the readings differ wherever another
+            // definition gives a level the disabled one may take away;
+            // otherwise, only where one follows it.
+            let disables = if most_severe {
+                all.iter().any(off) && all.len() + usize::from(da.is_some()) > 1
+            } else {
+                all.iter().enumerate().any(|(i, ca)| off(ca) && followed(i))
+            };
             if disables && self.resolve.is("alarm-disabled", "reject") {
-                return rejected(
-                    "alarm-disabled",
-                    where_,
+                let why = if most_severe {
+                    "a disabled ContextAlarm is in a list whose levels are \
+                     compared (context-alarms:most-severe) with another \
+                     context alarm or a DefaultAlarm, and whether it \
+                     disables them when its own match doesn't hold is read \
+                     both ways (ambiguous 14)"
+                } else {
                     "a disabled ContextAlarm is followed by another context \
                      alarm or a DefaultAlarm, and whether it disables them \
                      when its own match doesn't hold is read both ways \
-                     (ambiguous 14)",
-                );
+                     (ambiguous 14)"
+                };
+                return rejected("alarm-disabled", where_, why);
             }
             // A run of samples counted towards minViolations or
             // minConformance may carry across a change of context or not
@@ -571,6 +587,10 @@ impl Compiler<'_> {
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
                     default = Some(self.alarm_def(key, ca, vt, where_)?);
+                    if most_severe {
+                        // Reached whatever the contexts before it give.
+                        contexts.clear();
+                    }
                     break;
                 }
                 let m = ca.context_match.expect("a context alarm's match");
@@ -730,9 +750,17 @@ impl Compiler<'_> {
                 .unwrap_or(conform),
             change: None,
             custom: None,
+            disabled: false,
         };
         if a.disabled == Some(true) {
-            return Ok(d);
+            // No alarm is active where it applies, so no run of samples
+            // keeps one raised either.
+            return Ok(AlarmDef {
+                min_violations: 1,
+                min_conformance: 1,
+                disabled: true,
+                ..d
+            });
         }
         if let Some(c) = a.custom {
             let alg = &c.input_algorithm;
@@ -1030,6 +1058,9 @@ impl Compiler<'_> {
                     level_of(ea.alarm_level),
                 ));
             }
+        }
+        if vt.kind == "enum" {
+            unlisted_alarm(&mut d, vt, &self.resolve, where_)?;
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             let p = &sa.match_pattern;
@@ -1425,6 +1456,67 @@ fn change_sign(
             Ok(true)
         }
         _ => Ok(false),
+    }
+}
+
+/// Gives an enumeration's raw values that no label lists the level that
+/// `--resolve-open unlisted-enum-alarm` chooses (undefined 46), where
+/// `unlisted-enum:accept` lets a packet hold one: the schema makes such a
+/// value an alarm case without saying at which level, and
+/// `defaultAlarmLevel` is for values no EnumerationAlarm matches,
+/// without saying whether such a value is one. Under `default-level`
+/// they keep `defaultAlarmLevel`. Under a level's name they take that
+/// level: the labels that no EnumerationAlarm names are given the
+/// alarm's `defaultAlarmLevel` as alarms of their own, and the alarm's
+/// default becomes the level, which every value in no label then takes.
+///
+/// # Arguments
+///
+/// * `d`      - The alarm, its label alarms and default level compiled.
+/// * `vt`     - The enumerated type it watches.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What the type is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, under `unlisted-enum-alarm:reject`, the default, if the
+/// type's encoding can hold a raw value no label lists.
+fn unlisted_alarm(
+    d: &mut AlarmDef,
+    vt: &VType,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<()> {
+    if !res.is("unlisted-enum", "accept")
+        || super::types::labels_cover(vt) == Some(true)
+    {
+        return Ok(());
+    }
+    match res.get("unlisted-enum-alarm") {
+        "reject" => rejected(
+            "unlisted-enum-alarm",
+            where_,
+            "it has an alarm, and its encoding can hold a raw value that \
+             no label lists, which --resolve-open unlisted-enum:accept \
+             keeps; the XTCE schema makes such a value an alarm case \
+             without saying at which level, and the alarm's \
+             defaultAlarmLevel may or may not be meant for it (undefined \
+             46)",
+        ),
+        "default-level" => Ok(()),
+        level => {
+            let alarmed = d.labels.clone();
+            for lab in &vt.labels {
+                let named = alarmed
+                    .iter()
+                    .any(|l| (l.0, l.1) == (lab.value, lab.max_value));
+                if !named {
+                    d.labels.push((lab.value, lab.max_value, d.default));
+                }
+            }
+            d.default = level_index(level);
+            Ok(())
+        }
     }
 }
 

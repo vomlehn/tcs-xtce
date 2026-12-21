@@ -207,11 +207,11 @@ pub fn xtce_pk_spline_orders(
 /// The operator.
 fn operator(op: c_int) -> MathOperator {
     use MathOperator::*;
-    const OPS: [MathOperator; 43] = [
+    const OPS: [MathOperator; 46] = [
         Div, Mod, Pow, RevPow, Ln, Log10, Exp, Inv, Factorial, Tan, Cos, Sin,
         Atan, Atan2, Acos, Asin, Tanh, Cosh, Sinh, Atanh, Acosh, Asinh, Shl,
         Shr, BitAnd, BitOr, BitXor, BitNot, And, Or, Not, Abs, EuclidDiv,
-        Trunc, Gt, Ge, Lt, Le, Eq, Ne, Min, Max, Rem,
+        Trunc, Gt, Ge, Lt, Le, Eq, Ne, Min, Max, Rem, Add, Sub, Mul,
     ];
     usize::try_from(op)
         .ok()
@@ -257,6 +257,34 @@ pub fn xtce_pk_math(op: c_int, a: f64, b: f64) -> f64 {
 }
 
 /// Applies a MathOperationCalibrator operator, as [`xtce_pk_math`] does,
+/// but fails where XTCE leaves the operation undefined, as
+/// `--resolve-open undefined-arithmetic:runtime-error` asks.
+///
+/// # Arguments
+///
+/// * `op`  - An `XTCE_PK_OP_*` operator.
+/// * `a`   - Its first operand, the top of the stack.
+/// * `b`   - Its second operand, if it takes two.
+/// * `f`   - The field or algorithm, for the error.
+/// * `err` - The error to fill in, or NULL.
+/// * `out` - Filled in with the result.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_UNDEFINED`.
+#[ffi_export]
+pub fn xtce_pk_math_defined(
+    op: c_int,
+    a: f64,
+    b: f64,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut f64,
+) -> c_int {
+    give(err, packet::math_defined(operator(op), a, b, FIELD), f, out)
+}
+
+/// Applies a MathOperationCalibrator operator, as [`xtce_pk_math`] does,
 /// but computing an elementary function with CORE-MATH, correctly rounded:
 /// only with the coremath-c feature.
 ///
@@ -273,6 +301,37 @@ pub fn xtce_pk_math(op: c_int, a: f64, b: f64) -> f64 {
 #[ffi_export]
 pub fn xtce_pk_correctly_rounded(op: c_int, a: f64, b: f64) -> f64 {
     packet::correctly_rounded(operator(op), a, b)
+}
+
+/// Applies a MathOperationCalibrator operator, as
+/// [`xtce_pk_correctly_rounded`] does, but fails where the operation is
+/// undefined, as [`xtce_pk_math_defined`] does: only with the coremath-c
+/// feature.
+///
+/// # Arguments
+///
+/// * `op`  - An `XTCE_PK_OP_*` operator.
+/// * `a`   - Its first operand, the top of the stack.
+/// * `b`   - Its second operand, if it takes two.
+/// * `f`   - The field or algorithm, for the error.
+/// * `err` - The error to fill in, or NULL.
+/// * `out` - Filled in with the result.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_UNDEFINED`.
+#[cfg(feature = "coremath-c")]
+#[ffi_export]
+pub fn xtce_pk_correctly_rounded_defined(
+    op: c_int,
+    a: f64,
+    b: f64,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut f64,
+) -> c_int {
+    let got = packet::correctly_rounded_defined(operator(op), a, b, FIELD);
+    give(err, got, f, out)
 }
 
 /// Inverts a linear spline calibrator.

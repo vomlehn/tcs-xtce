@@ -443,17 +443,8 @@ fn derived_of<'a>(v: &'a Bound<'_, PyAny>) -> PyResult<pk::Derived<'a>> {
         return Ok(pk::Derived::Enum(0, s.to_str()?));
     }
     if let Ok(k) = v.getattr("kind") {
-        match k.extract::<&str>()? {
-            "OutOfRange" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::OutOfRange))
-            }
-            "InvalidValue" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::InvalidValue))
-            }
-            "Calibration" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::Calibration))
-            }
-            _ => {}
+        if let Some(e) = pk::OutputError::from_kind(k.extract::<&str>()?) {
+            return Ok(pk::Derived::Failed(e));
         }
     }
     Err(PyTypeError::new_err(format!(
@@ -613,8 +604,9 @@ fn derive_bool<'py>(
 /// # Returns
 ///
 /// What `then` makes of the calibrated value; `then(None)` when `x` is
-/// None; or the `PacketError` `Calibration`, returned, not raised, when
-/// `cal` raises a `PacketError`.
+/// None; the `PacketError` `Undefined` `cal` raised, returned, not
+/// raised; or the `PacketError` `Calibration`, returned, when `cal` raises
+/// another `PacketError`.
 ///
 /// # Errors
 ///
@@ -634,7 +626,14 @@ fn derive_calibrated<'py>(
         Ok(y) => then.call1((y,)),
         Err(e) => {
             let class = py.import("tcsxtce.packet")?.getattr("PacketError")?;
-            if e.value(py).is_instance(&class)? {
+            let v = e.value(py);
+            // An operation XTCE leaves undefined (undefined 47) fails the
+            // output with the error it raised, which names it.
+            if v.is_instance(&class)?
+                && v.getattr("kind")?.extract::<String>()? == "Undefined"
+            {
+                Ok(v.clone().into_any())
+            } else if v.is_instance(&class)? {
                 let failed = pk::Derived::Failed(pk::OutputError::Calibration);
                 derived_py(py, failed, name)
             } else {

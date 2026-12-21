@@ -207,7 +207,8 @@ fn an_unpacked_fixed_argument_keeps_its_values() {
     let m = mission();
     let (path, raw, eng) = unpack_arg(&m, "/Demo/SetMode", &[1, 1], "NewMode");
     assert_eq!(path, "/Demo/Drive");
-    assert_eq!(raw.as_deref(), Some("Enum(1)"));
+    // An enumeration's raw value is its integer.
+    assert_eq!(raw.as_deref(), Some("Int(1)"));
     assert_eq!(eng.as_deref(), Some("Enum(1)"));
     // 28000 raw is 28.0 through the calibrator.
     let (path, raw, eng) =

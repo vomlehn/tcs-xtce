@@ -34,6 +34,12 @@ use tcsxtce_parse::setting::Spelling;
 const TYPED: &str = "algorithm-output:typed,valid-range:runtime-error,\
                      boolean-value:boolean,algorithm-output-value:raw";
 
+/// The readings the mission is read with for its outputs as doubles:
+/// Ranged, a type no packet lays out under them but checked all the same,
+/// has its ValidRange read as tcs-xtce 0 read it (contradictory 34).
+const DOUBLE_READINGS: &str =
+    "algorithm-output:double,valid-range:runtime-error";
+
 /// The values of X each test decodes.
 const XS: [u8; 5] = [1, 5, 10, 101, 255];
 
@@ -222,7 +228,7 @@ fn the_runtime_codec_gives_outputs_of_their_types() {
     let zero: &'static str =
         Box::leak(format!("{TYPED},calibrated-rounding:toward-zero").into());
     assert_eq!(runtime(&document(), zero), TRUNC);
-    assert_eq!(runtime(&document(), "algorithm-output:double"), DOUBLE);
+    assert_eq!(runtime(&document(), DOUBLE_READINGS), DOUBLE);
 }
 
 #[test]
@@ -238,7 +244,7 @@ fn the_generated_python_gives_outputs_of_their_types() {
             assert_eq!(got, want, "calibrated-rounding:{rounding}");
         }
     }
-    if let Some(got) = in_python(&document(), "algorithm-output:double") {
+    if let Some(got) = in_python(&document(), DOUBLE_READINGS) {
         assert_eq!(got, DOUBLE);
     }
 }
@@ -253,7 +259,7 @@ fn the_generated_c_compiles_as_c_and_cxx() {
         format!("{TYPED},calibrated-rounding:half-away"),
         format!("{TYPED},calibrated-rounding:half-even"),
         format!("{TYPED},calibrated-rounding:toward-zero"),
-        "algorithm-output:double".to_string(),
+        DOUBLE_READINGS.to_string(),
     ] {
         let code = generate(&document(), "c", &readings);
         for call in [
@@ -362,8 +368,9 @@ fn an_integer_output_wider_than_128_bits_is_refused() {
     assert!(why.contains("MakeSmall"), "{why}");
 }
 
-/// The mission with AoFlag made (X - 1) / (X - 1): NaN, which is no
-/// number, where X is 1, and 1 elsewhere.
+/// The mission with AoFlag made (X - 1) / (X - 1): 0 / 0 where X is 1,
+/// which fails as Undefined by default and is NaN, which is no number,
+/// with `undefined-arithmetic:float-result`; 1 elsewhere.
 ///
 /// # Returns
 ///
@@ -407,9 +414,28 @@ fn nan_trunc() -> Vec<String> {
 
 #[test]
 fn a_nan_boolean_output_fails() {
-    let readings = format!("{TYPED},calibrated-rounding:half-up");
+    let readings = format!(
+        "{TYPED},calibrated-rounding:half-up,\
+         undefined-arithmetic:float-result"
+    );
     let want = nan_trunc();
     assert!(want[0].contains("ao_flag=error(InvalidValue)"), "{want:?}");
+    assert_eq!(runtime(&nan_document(), &readings), want);
+    if let Some(got) = in_python(&nan_document(), &readings) {
+        assert_eq!(got, want);
+    }
+}
+
+#[test]
+fn an_undefined_boolean_output_fails_by_default() {
+    let readings = format!("{TYPED},calibrated-rounding:half-up");
+    let want: Vec<String> = nan_trunc()
+        .iter()
+        .map(|t| {
+            t.replace("ao_flag=error(InvalidValue)", "ao_flag=error(Undefined)")
+        })
+        .collect();
+    assert!(want[0].contains("ao_flag=error(Undefined)"), "{want:?}");
     assert_eq!(runtime(&nan_document(), &readings), want);
     if let Some(got) = in_python(&nan_document(), &readings) {
         assert_eq!(got, want);

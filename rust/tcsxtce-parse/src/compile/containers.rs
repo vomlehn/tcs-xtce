@@ -1434,7 +1434,7 @@ impl<'a> Compiler<'a> {
         segs.counts.insert(r.clone(), k0 + 1);
         let k = e.order().unwrap_or(k0);
         let lc = self.raw_segment(&r, k, e.size_in_bits(), where_)?;
-        let lc = self.repeat(lc, Some(rp), path, where_)?;
+        let lc = self.repeat_segment(lc, rp, path, where_)?;
         let lc = self.bind(lc, scope, where_, arg_key)?;
         scope.push(lc);
         Ok(vec![Item::Value(Value {
@@ -2219,7 +2219,8 @@ impl<'a> Compiler<'a> {
         out
     }
 
-    /// Lists an included container and its bases.
+    /// Lists an included container and its bases, recording that
+    /// compiling a packet reached each.
     ///
     /// # Arguments
     ///
@@ -2245,6 +2246,39 @@ impl<'a> Compiler<'a> {
     /// meta-command's CommandContainer.
     #[allow(clippy::type_complexity)] // the chain and a key
     pub fn include_chain(
+        &mut self,
+        ckey: &Key,
+        stack: &[Key],
+        where_: &str,
+        tc: bool,
+    ) -> Result<(Vec<(Key, &'a x::SequenceContainerType, Key)>, Option<Key>)>
+    {
+        let got = self.chain_of(ckey, stack, where_, tc)?;
+        for (_, _, k) in &got.0 {
+            self.reach(super::Checked::Container, k);
+        }
+        Ok(got)
+    }
+
+    /// Lists an included container and its bases, for
+    /// [`Compiler::include_chain`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`   - The included container's key.
+    /// * `stack`  - The keys of the containers being compiled.
+    /// * `where_` - What includes it, for error messages.
+    /// * `tc`     - Whether the container is one a command may include.
+    ///
+    /// # Returns
+    ///
+    /// As [`Compiler::include_chain`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::include_chain`].
+    #[allow(clippy::type_complexity)] // the chain and a key
+    fn chain_of(
         &self,
         ckey: &Key,
         stack: &[Key],
@@ -3338,6 +3372,8 @@ impl<'a> Compiler<'a> {
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
+                whole: None,
+                withheld: false,
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -4237,6 +4273,11 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<()> {
         let where_ = where_.to_string();
+        if let Some(p) = &sc.idle_pattern {
+            if idle_pattern(p, &where_)? != num_bigint::BigInt::from(0) {
+                self.idle.insert(node.index());
+            }
+        }
         let nkey = node.get(&self.recs).key.clone();
         let mut base = None;
         let mut scope: Vec<Shared<Local>> = Vec::new();
@@ -4337,7 +4378,10 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        self.reject_layout(node, &where_)?;
+        if let Err(e) = self.reject_layout(node, &where_) {
+            self.layout_refused.insert(node.index());
+            return Err(e);
+        }
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
@@ -4360,6 +4404,56 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// Reads a container's idlePattern, an XTCE `FixedIntegerValueType`: an
+/// xs:integer, base 10 digits with an optional sign, or a
+/// `HexadecimalType` (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`)
+/// or `BinaryType` (`0[bB][0-1]+`). White space around it is dropped, as
+/// XML Schema collapses an integer's.
+///
+/// # Arguments
+///
+/// * `text`   - The attribute's text.
+/// * `where_` - What the container is, for the message.
+///
+/// # Returns
+///
+/// Its value.
+///
+/// # Errors
+///
+/// Invalid, if it isn't in one of those forms.
+fn idle_pattern(text: &str, where_: &str) -> Result<num_bigint::BigInt> {
+    let s = text.trim();
+    let b = s.as_bytes();
+    let radix = match b {
+        [b'0', b'x' | b'X', _, ..] => 16,
+        [b'0', b'o' | b'O', _, ..] => 8,
+        [b'0', b'b' | b'B', _, ..] => 2,
+        _ => 10,
+    };
+    let v = if radix == 10 {
+        let body = s.strip_prefix(['+', '-']).unwrap_or(s);
+        super::plain_digits(body, 10).map(|v| {
+            if s.starts_with('-') {
+                -v
+            } else {
+                v
+            }
+        })
+    } else {
+        super::plain_digits(&s[2..], radix)
+    };
+    match v {
+        Some(v) => Ok(v),
+        None => invalid(format!(
+            "{where_}: idlePattern {} is not an integer as XTCE writes one: \
+             base 10 digits with an optional sign, or hexadecimal digits \
+             after 0x, octal after 0o, or binary after 0b",
+            repr(text)
+        )),
     }
 }
 

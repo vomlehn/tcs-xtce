@@ -386,12 +386,13 @@ fn samples_between_those_judged_follow_change_unjudged() {
     );
     let alternate = "change-sample-span:decimate";
     // Only decimate meets such a sample, so only it is refused.
-    for other in ["total", "per-sample"] {
-        let flags = format!(
-            "change-sample-span:{other},change-too-few:normal,\
-             change-unjudged:reject"
-        );
-        assert_eq!(resolved(&two, &flags), Ok(()), "{other}");
+    for flags in [
+        "change-sample-span:total,change-too-few:normal,\
+         change-unjudged:reject",
+        "change-sample-span:per-sample,change-too-few:normal,\
+         change-unjudged:reject",
+    ] {
+        assert_eq!(resolved(&two, flags), Ok(()), "{flags}");
     }
     let got = resolved(
         &two,

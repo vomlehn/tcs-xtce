@@ -31,6 +31,7 @@ use crate::dynxtce::interp::{
 };
 use crate::dynxtce::{
     alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
+    View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -89,7 +90,8 @@ pub enum RunError {
     /// A handle or store of another mission was given.
     Foreign,
     /// The copies or elements of an entry with slots of its own, as a
-    /// repeated entry or an array entry holding some elements has, were
+    /// repeated entry or a parameter's array entry holding some elements
+    /// has, were
     /// set so that they can't be packed.
     Copies {
         /// What is wrong with them.
@@ -774,12 +776,28 @@ impl Mission {
         self.nodes.iter().find_map(|n| {
             n.node.get(recs).fields.iter().find_map(|(_, l)| {
                 let l = l.get(recs);
-                let (first, count) = self.slot_run(l)?;
-                if !(first..first + count).contains(&slot) {
+                let v = match self.field_run(l)? {
+                    Run::Slots(first, count) => {
+                        if !(first..first + count).contains(&slot) {
+                            return None;
+                        }
+                        let v = scratch.work.vals.val(l.id)?;
+                        return nth_scalar(v, l.vt(), slot - first, false);
+                    }
+                    Run::View(v) => v,
+                };
+                // An element of an entry that holds part of its argument.
+                let (p, &first) = v
+                    .elems
+                    .iter()
+                    .enumerate()
+                    .find(|(_, &f)| (f..f + v.each).contains(&slot))?;
+                let (Encoding::Array(e), Some(Val::Arr(xs, used))) =
+                    (&l.vt().enc, scratch.work.vals.val(l.id))
+                else {
                     return None;
-                }
-                let v = scratch.work.vals.val(l.id)?;
-                nth_scalar(v, l.vt(), slot - first, false)
+                };
+                nth_scalar(xs[..*used].get(p)?, &e.elem, slot - first, false)
             })
         })
     }
@@ -1357,11 +1375,18 @@ pub struct Store {
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
+    /// Room for a wide integer, made with the store, in which a value
+    /// given for a slot of a type of more than 64 bits is checked before
+    /// the slot changes, so that checking it allocates nothing; locked
+    /// for the length of one check, so that a store shared between
+    /// threads checks one at a time.
+    scratch: Mutex<Val>,
     /// The whole value of each field that has no slots, by its place in
     /// the mission's list of them.
     wholes: Values,
     /// Which values setting a slot accepts, as the mission's
-    /// `--resolve-open` chose.
+    /// `--resolve-open` chose, and whether a raw value's valid ranges
+    /// are checked, as [`Store::skip_raw_range_check`] set it.
     rules: interp::Rules,
 }
 
@@ -1900,6 +1925,108 @@ fn gather_inside(
     Gathered::Whole
 }
 
+/// Where a field's value is among the slots.
+#[derive(Clone, Copy)]
+enum Run<'m> {
+    /// A run of slots: the first, and how many.
+    Slots(usize, usize),
+    /// The argument's slots of the elements of an array entry that holds
+    /// part of its argument.
+    View(&'m View),
+}
+
+impl Run<'_> {
+    /// Gives the first slot the value reads.
+    ///
+    /// # Returns
+    ///
+    /// The slot; `usize::MAX`, as no slot, for a view with no elements.
+    fn first(self) -> usize {
+        match self {
+            Run::Slots(first, _) => first,
+            Run::View(v) => v.elems.first().copied().unwrap_or(usize::MAX),
+        }
+    }
+
+    /// Tells whether a flag is set for any slot the value reads.
+    ///
+    /// # Arguments
+    ///
+    /// * `flags` - A flag for each slot, such as whether the program set
+    ///             it.
+    ///
+    /// # Returns
+    ///
+    /// Whether one is.
+    fn any(self, flags: &[bool]) -> bool {
+        match self {
+            Run::Slots(first, count) => {
+                flags[first..first + count].iter().any(|&s| s)
+            }
+            Run::View(v) => v
+                .elems
+                .iter()
+                .any(|&f| flags[f..f + v.each].iter().any(|&s| s)),
+        }
+    }
+}
+
+/// Builds the value of an array entry that holds part of its argument
+/// from the argument's slots, in its storage.
+///
+/// # Arguments
+///
+/// * `vt`    - The entry's type, an array of a fixed size.
+/// * `view`  - Where its elements are among the argument's slots.
+/// * `dst`   - Its storage.
+/// * `store` - The current values.
+///
+/// # Returns
+///
+/// Whole, if every slot it needs has a value; Missing, if one hasn't;
+/// BadShape, if an element holds an array set in no shape its type
+/// allows.
+fn gather_view(
+    vt: &VType,
+    view: &View,
+    dst: &mut Val,
+    store: &Store,
+) -> Gathered {
+    let (Encoding::Array(e), Val::Arr(es, used)) = (&vt.enc, dst) else {
+        unreachable!("an array")
+    };
+    let mut ok = Gathered::Whole;
+    for (x, &first) in es.iter_mut().zip(&view.elems) {
+        let mut at = first;
+        ok = ok.and(gather(&e.elem, x, store, &mut at));
+    }
+    *used = view.elems.len();
+    ok
+}
+
+/// Puts the value of an array entry that holds part of its argument into
+/// the argument's slots of its elements, leaving the others as they are.
+///
+/// # Arguments
+///
+/// * `vt`    - The entry's type, an array of a fixed size.
+/// * `v`     - The value; `None` makes the elements' slots absent.
+/// * `view`  - Where its elements are among the argument's slots.
+/// * `slots` - The slots.
+fn scatter_view(vt: &VType, v: Option<&Val>, view: &View, slots: &mut Values) {
+    let Encoding::Array(e) = &vt.enc else {
+        unreachable!("an array")
+    };
+    let xs = match v {
+        Some(Val::Arr(xs, used)) => &xs[..*used],
+        _ => &[],
+    };
+    for (p, &first) in view.elems.iter().enumerate() {
+        let mut at = first;
+        scatter(&e.elem, xs.get(p), slots, &mut at);
+    }
+}
+
 /// Builds a value of a packet from its slots, in its storage.
 ///
 /// # Arguments
@@ -1955,7 +2082,9 @@ fn gather(
                 unreachable!("an array")
             };
             let n = slot_count(&e.elem);
-            let fixed = matches!(e.count, Count::Int(_));
+            // Copies that encoding writes one value into
+            // (repeat-encode:same-value) hold the one the program sets.
+            let fixed = matches!(e.count, Count::Int(_)) && !e.same;
             // The storage, made with the store, has room for every element
             // the array's count allows (see interp::template), so nothing
             // is made here.
@@ -2366,11 +2495,16 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: what the packet held, before its
-    /// calibrator, for a calibrated slot, or before its units, scale and
-    /// offset, for a time held in an integer or float encoding (an
-    /// integer or a float, not a time); what `set_raw` gave; or, where it
-    /// has neither, such as a slot given a value by `set`, its value.
+    /// Gives a slot's raw value, its encoded value: what the packet held,
+    /// before its calibrator, for a calibrated slot, or before its units,
+    /// scale and offset, for a time held in an integer or float encoding
+    /// (an integer or a float, not a time); the integer an integer
+    /// encoding held, such as a boolean's 0 or 1 or an enumeration's
+    /// value; the text of a boolean held as text, its `oneStringValue` or
+    /// `zeroStringValue`; or what `set_raw` gave. A value set with
+    /// [`Store::set`] and not yet unpacked gives its engineering value for
+    /// a calibrated slot, a time, or a float held in an integer encoding,
+    /// whose raw value only encoding works out.
     ///
     /// # Arguments
     ///
@@ -2383,17 +2517,27 @@ impl Store {
         if slot.mission != self.mission {
             return None;
         }
-        match self.raws.val(slot.index as i64) {
+        let i = slot.index;
+        match self.raws.val(i as i64) {
             Some(v) => Some(to_datum(v)),
-            None => self.get(slot),
+            None => {
+                let v = self.values.val(i as i64)?;
+                Some(interp::raw_view(v, &self.types[i]))
+            }
         }
     }
 
-    /// Gives a slot a raw value, which packing writes as it is: it is
-    /// not calibrated, and is checked against its encoding only, not the
-    /// type's valid ranges, so that a test can send a value that no
-    /// engineering value gives. The slot has no engineering value until
-    /// one is set or unpacked.
+    /// Gives a slot a raw value, which packing writes as it is: it is not
+    /// calibrated. It is checked against its encoding, and, unless
+    /// [`Store::skip_raw_range_check`] turned that check off, against the
+    /// type's valid ranges, as encoding an engineering value checks it:
+    /// the ranges `--resolve-open valid-range-domain:raw` applies to the
+    /// raw value, or, for a type with no calibrator, its ranges, are
+    /// checked now; ranges that apply to the calibrated value are
+    /// checked when the packet is packed, against the value the
+    /// calibrator gives, since a calibrator may read the packet's other
+    /// values. The slot has no engineering value until one is set or
+    /// unpacked.
     ///
     /// # Arguments
     ///
@@ -2406,8 +2550,9 @@ impl Store {
     ///
     /// Kind, if the value is of another kind than the encoding's;
     /// Range, if it is an integer that the IntegerDataEncoding doesn't
-    /// hold; OutOfRange, if it is longer than the slot holds; Foreign, for
-    /// another mission's slot.
+    /// hold; OutOfRange, if it is longer than the slot holds, or lies
+    /// outside the valid ranges that apply to it; Foreign, for another
+    /// mission's slot.
     pub fn set_raw(
         &mut self,
         slot: SlotId,
@@ -2420,6 +2565,15 @@ impl Store {
         let rt = self.raw_types[i].clone();
         // Checked before the slot changes, as set checks.
         check_size(&rt, value)?;
+        // The ranges are checked on scratch storage first, so that a value
+        // they refuse leaves the raw value set before: only a number has
+        // ranges, and only a wide one needs the store's room for it.
+        if !matches!(value, Datum::Str(_) | Datum::Binary(_)) {
+            self.with_scratch(rt.wide(), |y| {
+                put_datum(&rt, self.caps[i], y, value)?;
+                self.check_raw_range(i, y)
+            })?;
+        }
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
             // A raw value set before stays, as a refused set leaves the
@@ -2472,12 +2626,83 @@ impl Store {
         } else {
             check_datum(vt, value, self.rules)?;
         }
-        let mut x = Val::Bool(false);
-        put_datum(vt, self.caps[i], &mut x, value)?;
-        if !raw && vt.wide() && interp::check_valid(vt, &x).is_err() {
-            return Err(SetError::OutOfRange);
+        self.with_scratch(vt.wide(), |x| {
+            put_datum(vt, self.caps[i], x, value)?;
+            if raw {
+                self.check_raw_range(i, x)?;
+            } else if vt.wide() && interp::check_valid(vt, x).is_err() {
+                return Err(SetError::OutOfRange);
+            }
+            Ok(())
+        })
+    }
+
+    /// Runs a check of a value given for a slot on storage the slot's
+    /// own value doesn't use: the store's room for a wide integer, for a
+    /// type of more than 64 bits, so that nothing is allocated, or else
+    /// storage of its own, which a value of at most 64 bits needs no room
+    /// for.
+    ///
+    /// # Arguments
+    ///
+    /// * `wide` - Whether the slot's type is of more than 64 bits.
+    /// * `f`    - The check, given the storage.
+    ///
+    /// # Returns
+    ///
+    /// What the check returns.
+    fn with_scratch<R>(&self, wide: bool, f: impl FnOnce(&mut Val) -> R) -> R {
+        if wide {
+            let mut x = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
+            f(&mut x)
+        } else {
+            f(&mut Val::Bool(false))
         }
-        Ok(())
+    }
+
+    /// Checks a raw value given for a slot against the valid ranges of
+    /// the slot's type that apply to it outside a packet, unless
+    /// [`Store::skip_raw_range_check`] turned the check off (see
+    /// [`Store::set_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The slot's index.
+    /// * `x` - The raw value, as the store holds it.
+    ///
+    /// # Errors
+    ///
+    /// OutOfRange, if it lies outside them.
+    fn check_raw_range(&self, i: usize, x: &Val) -> Result<(), SetError> {
+        if self.rules.skip_raw_range {
+            return Ok(());
+        }
+        interp::check_raw_valid(&self.types[i], x, None)
+            .map_err(|_| SetError::OutOfRange)
+    }
+
+    /// Says whether a raw value given with [`Store::set_raw`] is checked
+    /// against its type's valid ranges, when it is set and when it is
+    /// packed. The check is made by default; turning it off is the only
+    /// way to send a raw value outside them, such as to test how the
+    /// other end refuses one. The check against the value's encoding is
+    /// made all the same.
+    ///
+    /// # Arguments
+    ///
+    /// * `skip` - True to skip the check, false to make it again.
+    pub fn skip_raw_range_check(&mut self, skip: bool) {
+        self.rules.skip_raw_range = skip;
+    }
+
+    /// Says whether [`Store::skip_raw_range_check`] turned the check of
+    /// raw values against their valid ranges off.
+    ///
+    /// # Returns
+    ///
+    /// True if the check is skipped.
+    pub fn skips_raw_range_check(&self) -> bool {
+        self.rules.skip_raw_range
     }
 
     /// Takes a slot's value away.
@@ -2563,6 +2788,9 @@ impl Mission {
             program_set: vec![false; self.slots.len()],
             from_initial: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
+            scratch: Mutex::new(Val::Big(Box::new(
+                crate::dynxtce::wide::from_i128(0),
+            ))),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
         };
@@ -2890,9 +3118,24 @@ impl Mission {
             scratch.touched_wholes.push(w);
             return;
         }
-        let Some((first, count)) = self.slot_run(l) else {
-            return;
+        let run = match self.field_run(l) {
+            Some(Run::Slots(first, count)) => (first, count),
+            Some(Run::View(view)) => {
+                // Absent: it keeps the value it had.
+                if let Some(v) = scratch.work.vals.val(l.id) {
+                    let rt = self.plan.raw_type(l.id).unwrap_or(vt);
+                    let r = scratch.work.raws.val(l.id);
+                    scatter_view(vt, Some(v), view, &mut scratch.values);
+                    scatter_view(rt, r, view, &mut scratch.raws);
+                    for &f in &view.elems {
+                        scratch.touched.extend(f..f + view.each);
+                    }
+                }
+                return;
+            }
+            None => return,
         };
+        let (first, count) = run;
         // Absent: it keeps the value it had.
         let Some(v) = scratch.work.vals.val(l.id) else {
             return;
@@ -2927,6 +3170,11 @@ impl Mission {
             let mut seen = std::collections::HashSet::new();
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
+                // An entry that holds part of its argument reads the
+                // argument's slots.
+                if self.views.contains_key(&l.id) {
+                    continue;
+                }
                 let t = self.plan.template(l.vt());
                 let later = self.copy_names.later.contains(&l.id);
                 // Values of one parameter in alternatives laid over one
@@ -3206,6 +3454,24 @@ impl Mission {
         self.whole_by_id.get(&l.id).copied()
     }
 
+    /// Gives where a field's value is among the slots: a run of them, as
+    /// [`Mission::slot_run`] gives it, or, for an array entry that holds
+    /// part of its argument, the argument's slots of its elements.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The field's Local.
+    ///
+    /// # Returns
+    ///
+    /// Where it is; `None` if the field has no slots.
+    fn field_run(&self, l: &Local) -> Option<Run<'_>> {
+        match self.views.get(&l.id) {
+            Some(v) => Some(Run::View(v)),
+            None => self.slot_run(l).map(|(f, n)| Run::Slots(f, n)),
+        }
+    }
+
     /// Gives the slots a field's value is spread over.
     ///
     /// # Arguments
@@ -3382,7 +3648,9 @@ impl Mission {
     ///               the document gives it, not generated code's
     ///               identifier) and value: `Absent` when an input is
     ///               absent, or a custom algorithm's function isn't set
-    ///               or gives none; a value of the
+    ///               or gives none, or, under `--resolve-open
+    ///               withheld-input:skip`, an input is withheld (see
+    ///               `validity-effect:withhold`); a value of the
     ///               output parameter's type, or `Failed`, under
     ///               `--resolve-open algorithm-output:typed`. Nothing is
     ///               called if the last unpacking failed.
@@ -3448,6 +3716,7 @@ impl Mission {
         ws.vals.clear();
         ws.given.fill(false);
         ws.slot.fill(usize::MAX);
+        ws.skip_raw_range = values.rules.skip_raw_range;
         for (_, l) in &n.get(self.plan.recs()).fields {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
@@ -3460,20 +3729,23 @@ impl Mission {
                 }
                 continue;
             }
-            let Some((first, count)) = self.slot_run(l) else {
+            let Some(run) = self.field_run(l) else {
                 continue;
             };
-            ws.slot[l.id as usize] = first;
+            ws.slot[l.id as usize] = run.first();
             let mut x = ws.vals.take(l.id);
-            let mut at = first;
-            match gather(vt, &mut x, values, &mut at) {
+            let got = match run {
+                Run::Slots(first, _) => {
+                    let mut at = first;
+                    gather(vt, &mut x, values, &mut at)
+                }
+                Run::View(v) => gather_view(vt, v, &mut x, values),
+            };
+            match got {
                 Gathered::Whole => {
                     ws.vals.put(l.id, x);
                     // One the program set, not one unpacking filled.
-                    ws.given[l.id as usize] = values.program_set
-                        [first..first + count]
-                        .iter()
-                        .any(|&s| s);
+                    ws.given[l.id as usize] = run.any(&values.program_set);
                 }
                 Gathered::Missing => ws.vals.restore(l.id, x),
                 Gathered::BadShape => {
@@ -3852,6 +4124,12 @@ impl Mission {
         let Count::Dyn(d) = &e.count else {
             return Ok(());
         };
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one, whatever the
+        // count; encoding checks there is one.
+        if e.same {
+            return Ok(());
+        }
         let (Some(c), Some(Val::Arr(_, used))) = (&d.local, ws.vals.val(l.id))
         else {
             return Ok(());

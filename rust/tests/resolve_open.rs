@@ -1240,8 +1240,9 @@ for p in (sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
 
 #[test]
 fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
-    // UTF-16BE "A€" padded with one zero code unit: a zero byte that is
-    // half of a code unit ends nothing. The generated Python reads it
+    // UTF-16BE "A€" padded with one zero code unit: under
+    // nul-width:whole-character a zero byte that is half of a code unit
+    // ends nothing. The generated Python reads it
     // through the runtime's string reader, as the Rust and C do; the
     // emitted terminator is the whole zero code unit.
     let doc = container(
@@ -1256,7 +1257,7 @@ fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
     let script = r#"print(repr(sat.P.decode(bytes.fromhex("0041 20ac 0000")).s))
 print(sat.P(s="A\u20ac").to_bytes().hex())
 "#;
-    let r = "string-fixed-padding:strip-nul";
+    let r = "string-fixed-padding:strip-nul,nul-width:whole-character";
     if let Some(got) = in_python(&doc, r, script) {
         assert_eq!(got, ["'A€'", "004120ac0000"]);
     }
@@ -1649,6 +1650,118 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
             let e = got.unwrap_err();
             assert!(e.contains("aren't zero"), "{e}");
         }
+    }
+}
+
+/// A container P of a 4-bit field A, then an 8-bit field B 4 bits later,
+/// with an idlePattern.
+///
+/// # Arguments
+///
+/// * `pattern` - The idlePattern's text.
+///
+/// # Returns
+///
+/// The document.
+fn idle_gap(pattern: &str) -> String {
+    container(
+        &(u(4) + &u(8)),
+        r#"<Parameter name="A" parameterTypeRef="U4"/><Parameter name="B"
+            parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/><ParameterRefEntry
+            parameterRef="B"><LocationInContainerInBits
+            referenceLocation="previousEntry"><FixedValue>4</FixedValue>
+            </LocationInContainerInBits></ParameterRefEntry>"#,
+        "",
+    )
+    .replace(
+        r#"<SequenceContainer name="P">"#,
+        &format!(r#"<SequenceContainer name="P" idlePattern="{pattern}">"#),
+    )
+}
+
+#[test]
+fn idle_pattern() {
+    // Contradictory 21: the schema puts an idlePattern in a container's
+    // unallocated bits, the Element Description makes it a whole idle
+    // container's. A non-zero one where the container has a gap is
+    // refused by default.
+    let doc = idle_gap("0xAA");
+    let why = refused(&doc, "idle-pattern:reject");
+    assert!(why.contains("(contradictory 21)"), "{why}");
+    assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
+    assert!(why.contains("a gap a location may leave"), "{why}");
+    assert_default_rejects(&doc, "idle-pattern");
+    // Under whole-container, tcs-xtce 0's reading, the pattern is
+    // ignored: the gap is written as zeros, and isn't checked.
+    let flags = "idle-pattern:whole-container";
+    let script = r#"print(sat.P(a=10, b=0x55).to_bytes().hex())
+print(vals(sat.P.decode(bytes.fromhex("a555"))))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["a055", "[10, 85]"]);
+    }
+    let m = runtime(&doc, flags);
+    let none: [String; 0] = [];
+    unpacked(&m, "/Sat/P", &[0xa5, 0x55], &none, debug).unwrap();
+    let g = generated(&doc, flags);
+    rust::emit(&g, "test.xtce", true);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // A zero pattern, in any form, fills a gap as both readings do.
+    for zero in ["0", "0x00", "0b0", "0o0", "-0", " 0 "] {
+        generated(&idle_gap(zero), "idle-pattern:reject");
+    }
+    // Without a gap, the pattern has nowhere to go but a whole container.
+    let whole = container(
+        &u(8),
+        r#"<Parameter name="B" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="B"/>"#,
+        "",
+    )
+    .replace(
+        r#"<SequenceContainer name="P">"#,
+        r#"<SequenceContainer name="P" idlePattern="0xAA">"#,
+    );
+    generated(&whole, "idle-pattern:reject");
+}
+
+#[test]
+fn idle_pattern_of_a_base_container() {
+    // Q, derived from abstract P, adds a gap: P's pattern may fill it,
+    // and Q is refused.
+    let doc = mission(
+        &format!(
+            "<ParameterTypeSet>{}</ParameterTypeSet><ParameterSet>\
+             <Parameter name=\"A\" parameterTypeRef=\"U4\"/>\
+             <Parameter name=\"B\" parameterTypeRef=\"U8\"/></ParameterSet>\
+             <ContainerSet><SequenceContainer name=\"P\" \
+             abstract=\"true\" idlePattern=\"0xAA\"><EntryList>\
+             <ParameterRefEntry parameterRef=\"A\"/></EntryList>\
+             </SequenceContainer>\
+             <SequenceContainer name=\"Q\"><EntryList><ParameterRefEntry \
+             parameterRef=\"B\"><LocationInContainerInBits \
+             referenceLocation=\"previousEntry\"><FixedValue>4</FixedValue>\
+             </LocationInContainerInBits></ParameterRefEntry></EntryList>\
+             <BaseContainer containerRef=\"P\"/></SequenceContainer>\
+             </ContainerSet>",
+            u(4) + &u(8)
+        ),
+        "",
+    );
+    let why = refused(&doc, "idle-pattern:reject");
+    assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
+    assert!(why.contains("/Sat/Q"), "{why}");
+    generated(&doc, "idle-pattern:whole-container");
+}
+
+#[test]
+fn idle_pattern_must_be_an_integer() {
+    for bad in ["0xZZ", "0x", "AA", "1 2", "0b2", "12O"] {
+        let why = invalid_under(&idle_gap(bad), "idle-pattern:whole-container");
+        assert!(why.contains("is not an integer as XTCE writes"), "{why}");
     }
 }
 
@@ -4704,6 +4817,51 @@ fn complement() {
     }
 }
 
+#[test]
+fn bitwise_signed() {
+    // Undefined 47: the schema says to use the bitwise operators only on
+    // unsigned operands. twos-complement takes them as 64-bit two's
+    // complement integers: raw 55 & -16 is 48. reject refuses a bitwise
+    // operator an operand of which may be negative, and leaves one whose
+    // operands are at least zero alone.
+    let negative = r#"<MathOperationCalibrator><ThisParameterOperand/>
+        <ValueOperand>-16</ValueOperand><Operator>&amp;</Operator>
+        </MathOperationCalibrator>"#;
+    let doc = calibrated_doc(negative);
+    let why = refused(&doc, "bitwise-signed:reject");
+    assert!(why.contains("(undefined 47)"), "{why}");
+    assert!(why.contains("operator & with an operand"), "{why}");
+    assert!(why.contains("bitwise-signed:reject rejects it"), "{why}");
+    assert_default_rejects(&doc, "bitwise-signed");
+    let unsigned = negative.replace("-16", "240");
+    let ok = calibrated_doc(&unsigned);
+    for flags in ["bitwise-signed:reject", "bitwise-signed:twos-complement"] {
+        let m = runtime(&ok, flags);
+        let x = ["/Sat/X".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[55], &x, debug).unwrap();
+        assert_eq!(got, ["Float(48.0)"], "{flags}");
+    }
+    for flags in ["bitwise-signed:twos-complement", "bitwise-signed:tcsxtce-0"]
+    {
+        let script = "print(int(sat.P.decode(bytes([55])).x))\n";
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["48"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("MathOperator::BitAnd"), "{flags}");
+        let code = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(code.contains("XTCE_PK_OP_BIT_AND"), "{flags}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let m = runtime(&doc, flags);
+        let x = ["/Sat/X".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[55], &x, debug).unwrap();
+        assert_eq!(got, ["Float(48.0)"], "{flags}");
+    }
+}
+
 /// A container P of an aggregate H, whose member Len starts at 2, and
 /// binary data D, whose size in bytes Len gives, starting with a longer
 /// value: Len is read through a member, so it stays a field rather than
@@ -6419,6 +6577,244 @@ for t in range(2):
     }
 }
 
+/// A DefaultAlarm raising a warning for X from 0 to 5.
+const WARN_0_5: &str = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+    <WarningRange minInclusive="0" maxInclusive="5"/>
+    </StaticAlarmRanges></DefaultAlarm>"#;
+
+/// Checks the level of X in each of some packets of a [`context_doc`]
+/// mission under some resolutions, with the run-time codec, its monitor,
+/// the generated Python and the generated C, run; and that the
+/// generated Rust and C say where a disabled definition gives no alarm.
+///
+/// # Arguments
+///
+/// * `doc`     - The mission.
+/// * `flags`   - The resolutions.
+/// * `packets` - Each packet's M and X.
+/// * `want`    - Each level's name, such as `NORMAL`.
+///
+/// # Panics
+///
+/// If any of them gives another level.
+fn assert_context_levels(
+    doc: &str,
+    flags: &'static str,
+    packets: &[[u8; 2]],
+    want: &[&str],
+) {
+    let cap = |s: &str| {
+        let (a, b) = s.split_at(1);
+        format!("Some({a}{})", b.to_lowercase())
+    };
+    let some: Vec<String> = want.iter().map(|w| cap(w)).collect();
+    let m = runtime(doc, flags);
+    assert_eq!(context_levels(&m, packets, false), some, "{flags}");
+    // Monitored alone, each packet's level is the same.
+    for (p, w) in packets.iter().zip(&some) {
+        assert_eq!(
+            context_levels(&m, &[*p], true),
+            std::slice::from_ref(w),
+            "{flags}"
+        );
+    }
+    let list: Vec<String> =
+        packets.iter().map(|[m, x]| format!("({m}, {x})")).collect();
+    let script = format!(
+        "for m, x in ({},):\n    (_, level), = \
+         sat.P.decode(bytes([m, x])).alarms()\n    print(level.name)\n",
+        list.join(", ")
+    );
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, want, "{flags}");
+    }
+    let g = generated(doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("// Disabled: no alarm is active."), "{flags}");
+    if have_cc() {
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains("/* Disabled: no alarm is active. */"));
+        assert_compiles(&cs, &["c", "c++"]);
+        let levels: Vec<String> =
+            want.iter().map(|w| format!("XTCE_PK_{w}")).collect();
+        assert_eq!(c_levels(&cs, packets), levels, "{flags}");
+    }
+}
+
+/// Builds a generated header's packet P from each of some M and X
+/// values, compiled as C, linked with `cpp/build/libtcsxtce.a` and run,
+/// and gives the level its alarms give X.
+///
+/// # Arguments
+///
+/// * `code`    - The header, of a [`context_doc`] mission.
+/// * `packets` - Each packet's M and X.
+///
+/// # Returns
+///
+/// Each level, as the name of its constant, such as `XTCE_PK_NORMAL`.
+///
+/// # Panics
+///
+/// If the program doesn't build or run.
+fn c_levels(code: &str, packets: &[[u8; 2]]) -> Vec<String> {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("sat.h"), code).unwrap();
+    let rows: Vec<String> = packets
+        .iter()
+        .map(|[m, x]| format!("{{{m}, {x}}}"))
+        .collect();
+    let main = format!(
+        r#"#include <stdio.h>
+#include "sat.h"
+
+static const char* const names[] = {{
+	"XTCE_PK_NORMAL", "XTCE_PK_WATCH", "XTCE_PK_WARNING",
+	"XTCE_PK_DISTRESS", "XTCE_PK_CRITICAL", "XTCE_PK_SEVERE"
+}};
+
+int main(void) {{
+	static const sat_P ps[] = {{{}}};
+	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {{
+		xtce_pk_alarm out[sat_P_ALARMS];
+		sat_P_alarms(&ps[i], out);
+		printf("%s\n", names[out[0].level]);
+	}}
+	return 0;
+}}
+"#,
+        rows.join(", ")
+    );
+    std::fs::write(d.path().join("main.c"), main).unwrap();
+    let exe = d.path().join("levels");
+    let include = format!("-I{}", support::top().join("cpp/include").display());
+    // libtcsxtce, the packet runtime the header's functions call.
+    let lib = support::top().join("cpp/build/libtcsxtce.a");
+    assert!(
+        lib.exists(),
+        "{} is missing: run `make -C cpp tcsxtce-lib` first",
+        lib.display()
+    );
+    let out = std::process::Command::new("cc")
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", &include, "-o"])
+        .arg(&exe)
+        .arg(d.path().join("main.c"))
+        .arg(&lib)
+        .arg("-lm")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let out = std::process::Command::new(&exe).output().unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn a_disabled_context_whose_match_holds_gives_no_alarm() {
+    // The XTCE 1.3 schema's annotation of disabled: a disabled alarm
+    // cuts short the contexts after it and the default, so no alarm is
+    // active. M == 1 (SAFE) is disabled, and the default warns for X
+    // from 0 to 5: X = 3 in SAFE gives no alarm under every reading of
+    // contradictory 82, and a warning otherwise. fall-through went on to
+    // the default.
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    let doc = context_doc(&off, WARN_0_5);
+    let packets = [[1, 3], [0, 3], [1, 12]];
+    let want = ["NORMAL", "WARNING", "NORMAL"];
+    for flags in [
+        "context-alarms:first-active,alarm-disabled:chosen",
+        "context-alarms:most-severe,alarm-disabled:chosen",
+        "context-alarms:fall-through,alarm-disabled:chosen",
+    ] {
+        assert_context_levels(&doc, flags, &packets, &want);
+    }
+    // Under reached, the search reaches the disabled context first, so
+    // no alarm is active even outside SAFE.
+    let want = ["NORMAL", "NORMAL", "NORMAL"];
+    for flags in [
+        "context-alarms:first-active,alarm-disabled:reached",
+        "context-alarms:most-severe,alarm-disabled:reached",
+        "context-alarms:fall-through,alarm-disabled:reached",
+    ] {
+        assert_context_levels(&doc, flags, &packets, &want);
+    }
+    // So the readings of contradictory 82 agree, and reject takes it.
+    generated(&doc, "context-alarms:reject,alarm-disabled:chosen");
+    // A disabled context before another that may hold at once is read
+    // alike too, but not after it.
+    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
+    generated(
+        &context_doc(&(off.clone() + &crit), ""),
+        "context-alarms:reject,alarm-disabled:chosen",
+    );
+    let why = refused(
+        &context_doc(&(crit + &off), ""),
+        "context-alarms:reject,alarm-disabled:chosen",
+    );
+    assert!(why.contains("(contradictory 82)"), "{why}");
+}
+
+#[test]
+fn under_most_severe_a_disabled_context_whose_match_holds_wins() {
+    // A critical when M >= 1 and X is 0 to 30, and M == 1 disabled: in
+    // SAFE (M = 1) both match and there is no alarm, though the other
+    // raises a critical; with M = 2 only the critical one matches.
+    // most-severe took the critical.
+    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    let packets = [[1, 3], [2, 3], [0, 3]];
+    for list in [crit.clone() + &off, off.clone() + &crit] {
+        let doc = context_doc(&list, "");
+        let flags = "context-alarms:most-severe,alarm-disabled:chosen";
+        let want = ["NORMAL", "CRITICAL", "NORMAL"];
+        assert_context_levels(&doc, flags, &packets, &want);
+        // Under reached, the search reaches every context, so the
+        // disabled one disables the alarm whether or not it holds.
+        let flags = "context-alarms:most-severe,alarm-disabled:reached";
+        let want = ["NORMAL", "NORMAL", "NORMAL"];
+        assert_context_levels(&doc, flags, &packets, &want);
+        // reject refuses it, as the two differ.
+        let why =
+            refused(&doc, "context-alarms:most-severe,alarm-disabled:reject");
+        assert!(why.contains("(ambiguous 14)"), "{why}");
+        let offer = "give alarm-disabled one of its other resolutions";
+        assert!(why.contains(offer), "{why}");
+    }
+}
+
+#[test]
+fn a_disabled_context_clears_a_monitored_alarm_at_once() {
+    // No alarm is active where a disabled definition applies, so its
+    // minConformance doesn't hold a level raised before: the default's
+    // warning clears with the first sample in SAFE. It took three.
+    let off = context_alarm(
+        "==",
+        r#"disabled="true" minConformance="3""#,
+        "WarningRange",
+        9,
+        9,
+    );
+    let doc = context_doc(&off, WARN_0_5);
+    let flags = "context-alarms:first-active,alarm-disabled:chosen,\
+                 alarm-context-count:one-count";
+    let m = runtime(&doc, flags);
+    let got = context_levels(&m, &[[0, 3], [1, 3], [1, 3]], true);
+    assert_eq!(got, ["Some(Warning)", "Some(Normal)", "Some(Normal)"]);
+    let script = r#"m = sat.AlarmMonitor()
+for t, mode in enumerate((0, 1, 1)):
+    (_, level), = sat.P.decode(bytes([mode, 3])).monitor(m, float(t))
+    print(level.name)
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["WARNING", "NORMAL", "NORMAL"]);
+    }
+}
+
 #[test]
 fn alarm_context_counts() {
     // Contradictory 83: whether a run of samples counted towards
@@ -7477,11 +7873,16 @@ fn validity_doc() -> String {
 fn validity_effect() {
     // Undefined 119: X is 10, outside its warning range; with M 0 its
     // ValidityCondition doesn't hold. Refused by default, as X has an
-    // alarm; no level under no-alarm, a warning under mark-only.
+    // alarm; no level under no-alarm and the withhold readings, a warning
+    // under mark-only. rust/tests/validity_withhold.rs tries the other
+    // places a ValidityCondition's value goes.
     let doc = validity_doc();
     let why = refused(&doc, "validity-effect:reject");
     assert!(why.contains("(undefined 119)"), "{why}");
-    assert!(why.contains("parameter X, which has an alarm"), "{why}");
+    assert!(
+        why.contains("parameter X, which feeds its own alarm"),
+        "{why}"
+    );
     assert!(why.contains("mark-only, no-alarm"), "{why}");
     assert_default_rejects(&doc, "validity-effect");
     let packets = ["0141200000", "0041200000"];
@@ -7511,6 +7912,8 @@ fn validity_effect() {
         ("validity-effect:no-alarm", "None", "none"),
         ("validity-effect:tcsxtce-0", "None", "none"),
         ("validity-effect:mark-only", "WARNING", "level"),
+        ("validity-effect:withhold", "None", "none"),
+        ("validity-effect:withhold-calibration", "None", "none"),
     ] {
         let m = runtime(&doc, flags);
         for (h, want) in packets.iter().zip(["WARNING", second]) {

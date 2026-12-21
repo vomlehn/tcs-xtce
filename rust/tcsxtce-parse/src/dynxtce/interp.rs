@@ -131,7 +131,9 @@ pub enum Val {
     /// An integer, or an enumeration's value, of more than 64 bits.
     Big(Box<crate::dynxtce::wide::WideInt>),
     /// The raw value of an integer encoding, to be written as it is: not
-    /// calibrated, and checked against its encoding only.
+    /// calibrated, and checked against its encoding and, unless the store
+    /// skips that check, its type's valid ranges (see
+    /// `check_raw_valid`).
     RawInt(i128),
     /// The raw value of an integer encoding, to be written as it is, held
     /// in the room for an integer of more than 64 bits that setup made
@@ -484,12 +486,34 @@ pub(crate) fn with_inputs<T>(
                     return Err(why);
                 }
             }
-            None if l.optional => {}
+            // Absent: as one with an IncludeCondition may be, or as one
+            // withheld by its ValidityCondition is, under
+            // withheld-input:absent, which makes the input optional.
+            None if l.optional || optional(hook, n, vals) => {}
             None => return Err(PacketError::Missing { field: F }),
         }
     }
     let hook = hook.get(vals.recs());
     Ok(f(&Inputs::new(&hook.inputs, inputs, vals)))
+}
+
+/// Says whether a custom algorithm's input may be absent, as its hook
+/// says.
+///
+/// # Arguments
+///
+/// * `hook` - The algorithm's hook.
+/// * `n`    - The input's place among its inputs.
+/// * `vals` - The values of the packet, for the model's records.
+///
+/// # Returns
+///
+/// Whether it may.
+fn optional(hook: &Shared<Hook>, n: usize, vals: &dyn Look) -> bool {
+    hook.get(vals.recs())
+        .inputs
+        .get(n)
+        .is_some_and(|i| i.optional)
 }
 
 /// Finds the first construct of a type that the interpreter can't run.
@@ -948,7 +972,8 @@ fn math_operator(op: &str) -> pk::MathOperator {
 /// # Errors
 ///
 /// Missing, if a value it reads isn't there; BadSize, if an element it
-/// reads isn't.
+/// reads isn't; Undefined, if an operation is one XTCE leaves undefined,
+/// unless [`Rules::float_result`] (undefined 47).
 pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
     Ok(match e {
         Expr::Const(c) => *c,
@@ -968,16 +993,12 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
                 Some(b) => math(b, x, vals)?,
                 None => 0.0,
             };
-            match op.as_str() {
-                "+" => a + b,
-                "-" => a - b,
-                "*" => a * b,
-                _ => operate(
-                    math_operator(op),
-                    a,
-                    b,
-                    vals.rules().correctly_rounded,
-                ),
+            let o = math_operator(op);
+            let r = operate(o, a, b, vals.rules().correctly_rounded);
+            if vals.rules().float_result {
+                r
+            } else {
+                pk::defined(o, a, b, r, F)?
             }
         }
     })
@@ -1004,13 +1025,17 @@ fn choose<'c>(
     c: &'c crate::model::ContextCal,
     vals: &dyn Look,
 ) -> pk::Result<Option<&'c Calibrator>> {
+    // Under validity-effect:withhold-calibration the cases see a value
+    // withheld by its ValidityCondition as absent (undefined 119).
+    let held = crate::dynxtce::alarms::Held::new(vals, &c.held, None);
+    let seen: &dyn Look = if c.held.is_empty() { vals } else { &held };
     for case in &c.cases {
         let CalCase::Bound(terms, cal) = case else {
             unreachable!("a bound context calibrator")
         };
         let mut ok = true;
         for t in terms {
-            if !term(t, vals)? {
+            if !term(t, seen)? {
                 ok = false;
                 break;
             }
@@ -1717,6 +1742,18 @@ pub struct Rules {
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).
     pub ieee_overflow: bool,
+    /// Whether an operation of a MathOperation that XTCE leaves undefined,
+    /// such as `/` by 0, gives its floating-point result, as
+    /// `undefined-arithmetic:float-result` asks, rather than failing with
+    /// `Undefined` (undefined 47).
+    pub float_result: bool,
+    /// Whether encoding skips checking a raw value a program gave against
+    /// its type's valid ranges, as the store's `skip_raw_range_check`
+    /// asks, so that a test can send a value no
+    /// engineering value gives. Not a `--resolve-open` choice: a store's
+    /// setting, which packing copies here; the check against the
+    /// encoding is made all the same.
+    pub skip_raw_range: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
@@ -3635,13 +3672,14 @@ fn checksum_spec(
     use pk::Checksum as C;
     Ok((
         match spec {
-            Spec::Crc(width, poly, init, fin, rd, rr) => C::Crc {
+            Spec::Crc(width, poly, init, fin, rd, rr, sr) => C::Crc {
                 width: *width as u32,
                 poly: *poly,
                 init: *init,
                 final_xor: *fin,
                 reflect_data: *rd,
                 reflect_remainder: *rr,
+                swap_remainder: *sr,
             },
             Spec::Xor(bits) => C::Xor(*bits as u32),
             Spec::Parity(odd) => C::Parity(*odd),
@@ -4884,6 +4922,10 @@ pub struct Workspace {
     /// so that encoding tells two entries of one parameter or argument
     /// from two of different ones; `usize::MAX` for a value with no slot.
     pub slot: Vec<usize>,
+    /// Whether encoding skips checking a raw value a program gave against
+    /// its type's valid ranges: false, unless packing from a store that
+    /// skips the check sets it (see [`Rules::skip_raw_range`]).
+    pub skip_raw_range: bool,
     /// Buffers for strings.
     bufs: Bufs,
     /// The data of each transformed container, by the Mark it starts at.
@@ -5053,6 +5095,7 @@ impl Workspace {
             derived: vec![false; p.size],
             given: vec![false; p.size],
             slot: vec![usize::MAX; p.size],
+            skip_raw_range: false,
             fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
@@ -6359,17 +6402,25 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
         Num::Int(i) => crate::dynxtce::wide::cmp_big(x, i),
         Num::Float(f) => x.cmp(&crate::dynxtce::wide::from_i128(*f as i128)),
     };
+    // Whether a wide value lies in a band.
+    let in_big = |b: &crate::model::Band, x: &crate::dynxtce::wide::WideInt| {
+        use std::cmp::Ordering::{Greater, Less};
+        b.lo.as_ref().is_none_or(|lo| big(x, lo) != Less)
+            && b.hi.as_ref().is_none_or(|hi| big(x, hi) != Greater)
+    };
     let ok = vt.valid.iter().any(|b| match v {
-        Val::Big(x) => {
-            use std::cmp::Ordering::{Greater, Less};
-            b.lo.as_ref().is_none_or(|lo| big(x, lo) != Less)
-                && b.hi.as_ref().is_none_or(|hi| big(x, hi) != Greater)
+        // A raw value a program gave, for a type with no calibrator, whose
+        // raw value is its engineering value, is checked as one.
+        Val::Big(x) | Val::RawBig(x) => in_big(b, x),
+        Val::RawU128(u) => in_big(b, &crate::dynxtce::wide::from_u128(*u)),
+        Val::RawInt(x) if vt.wide() => {
+            in_big(b, &crate::dynxtce::wide::from_i128(*x))
         }
-        Val::Int(x) => {
+        Val::Int(x) | Val::RawInt(x) => {
             b.lo.as_ref().is_none_or(|lo| int(lo) <= *x)
                 && b.hi.as_ref().is_none_or(|hi| *x <= int(hi))
         }
-        Val::Float(x) => pk::in_band(
+        Val::Float(x) | Val::RawFloat(x) => pk::in_band(
             *x,
             b.lo.as_ref().map(num),
             b.lo_incl,
@@ -6382,6 +6433,71 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
         Ok(())
     } else {
         Err(PacketError::OutOfRange { field: F })
+    }
+}
+
+/// Checks a raw value a program gave, which packing writes as it is,
+/// against its type's valid ranges, as encoding checks an engineering
+/// value: against the ranges `--resolve-open valid-range-domain:raw`
+/// applies to the raw value; for a type with no calibrator, whose raw
+/// value is its engineering value, against its ranges; and for a
+/// calibrated type whose ranges apply to the calibrated value, against
+/// them, through its calibrator, as decoding the same bits would
+/// calibrate and round it, where `vals` is given. Without `vals`, as when
+/// a value is set, outside any packet, a calibrated value is left for
+/// packing to check, since a calibrator may read the packet's other
+/// values.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type: its engineering type, not its raw one.
+/// * `v`    - The raw value: an integer or a float, held as a raw value
+///            (`RawInt`, `RawBig`, `RawU128`, `RawFloat`), as packing
+///            holds it, or as a plain one, as a store holds it.
+/// * `vals` - The values of the packet, which a calibrator reads, with
+///            a value held as a raw one; `None` outside a packet.
+///
+/// # Errors
+///
+/// OutOfRange, if the value, or its calibrated value, lies in none of
+/// the ranges that apply to it; as calibrating or rounding it fails, as
+/// decoding the same bits would.
+pub(crate) fn check_raw_valid(
+    vt: &VType,
+    v: &Val,
+    vals: Option<&dyn Look>,
+) -> pk::Result<()> {
+    use crate::dynxtce::wide;
+    let f = match v {
+        Val::Int(i) | Val::RawInt(i) => *i as f64,
+        Val::RawU128(u) => *u as f64,
+        Val::Big(b) | Val::RawBig(b) => wide::to_f64(b),
+        Val::Float(x) | Val::RawFloat(x) => *x,
+        _ => return Ok(()),
+    };
+    if !vt.valid_raw.is_empty() {
+        // Under valid-range-domain:raw: the ranges are the raw value's.
+        return check_raw(vt, f);
+    }
+    if vt.valid.is_empty() {
+        return Ok(());
+    }
+    if vt.calibrator.is_none() {
+        // Its raw value is its engineering value: an integer encoding's
+        // value of a float type is checked as a float.
+        return match vt.kind.as_str() {
+            "float" => check_valid(vt, &Val::Float(f)),
+            _ => check_valid(vt, v),
+        };
+    }
+    let Some(vals) = vals else {
+        return Ok(());
+    };
+    // The calibrated value, as decoding the same bits gives it; packing
+    // holds the raw value as one, which eng_of_raw takes.
+    match eng_of_raw(vt, v, vals)? {
+        Some(e) => check_valid(vt, &e),
+        None => Ok(()),
     }
 }
 
@@ -6413,7 +6529,11 @@ fn write_val(
     | Val::RawU128(_)
     | Val::RawFloat(_) = v
     {
-        // Written as it is, checked against its encoding only.
+        // Written as it is: checked against its type's valid ranges,
+        // unless the store skips that check, and against its encoding.
+        if !vals.rules().skip_raw_range {
+            check_raw_valid(vt, v, Some(vals))?;
+        }
         return write_raw(w, vt, v, vals.rules());
     }
     // A float held at single precision is rounded first, and checked as
@@ -6457,7 +6577,8 @@ pub(crate) fn write_value(
 }
 
 /// Writes a raw value as it is, as its encoding holds it: not
-/// calibrated, and checked against the encoding only.
+/// calibrated, and checked against the encoding (the caller,
+/// [`write_val`], checks it against the type's valid ranges).
 ///
 /// # Arguments
 ///
@@ -6546,11 +6667,15 @@ fn write_raw(
 
 /// Says whether a type, or one inside it, has a raw value that decoding
 /// keeps apart from its value: a calibrated type, whose raw value is what
-/// its encoding held before its calibrator, or an absolute or relative
-/// time held in an integer or float encoding, whose raw value is the
-/// count that encoding held, an integer or a float, rather than the
-/// seconds that are its value (a time whose units, scale or offset adjust
-/// that count has them as its calibrator).
+/// its encoding held before its calibrator; an absolute or relative time
+/// held in an integer or float encoding, whose raw value is the count
+/// that encoding held, an integer or a float, rather than the seconds
+/// that are its value (a time whose units, scale or offset adjust that
+/// count has them as its calibrator); and a float held in an integer
+/// encoding, whose raw value is that integer, which a float can't give
+/// exactly past 2^53. A boolean's or enumeration's raw value is its
+/// value's integer, or a boolean's string, which `raw_view` gives without
+/// it.
 ///
 /// # Arguments
 ///
@@ -6568,8 +6693,38 @@ pub fn keeps_raw(vt: &VType) -> bool {
                 e.members.iter().any(|m| keeps_raw(&m.vtype))
             }
             Encoding::Array(e) => keeps_raw(&e.elem),
+            Encoding::Int(_) => vt.kind == "float",
             _ => false,
         }
+}
+
+/// Gives a value's raw value, where decoding keeps none apart from it
+/// (see [`keeps_raw`]): the integer an integer encoding holds, 0 or 1
+/// for a boolean (or, kept under `--resolve-open unlisted-enum:accept`,
+/// the other integer it held) and the value for an enumeration; the
+/// `oneStringValue` or `zeroStringValue` a boolean held as text holds;
+/// and any other value as it is, a time as its seconds.
+///
+/// # Arguments
+///
+/// * `v`  - The value, a single one.
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The raw value.
+pub(crate) fn raw_view<'v>(
+    v: &'v Val,
+    vt: &'v VType,
+) -> crate::dynxtce::api::Datum<'v> {
+    use crate::dynxtce::api::Datum;
+    match (v, &vt.enc) {
+        (Val::Bool(true), Encoding::String(_)) => Datum::Str(&vt.one_string),
+        (Val::Bool(false), Encoding::String(_)) => Datum::Str(&vt.zero_string),
+        (Val::Bool(b), _) => Datum::Int(*b as i128),
+        (Val::Enum(i), _) => Datum::Int(*i as i128),
+        _ => crate::dynxtce::api::to_datum(v),
+    }
 }
 
 /// Gives the raw type of a type: the type its raw value has, with no
@@ -6599,6 +6754,8 @@ pub fn raw_type(vt: &VType) -> VType {
     match &mut r.enc {
         Encoding::Int(_) => r.kind = "int".into(),
         Encoding::Float(_) => r.kind = "float".into(),
+        // A boolean held as text: the text, one of its two strings.
+        Encoding::String(_) if r.kind == "bool" => r.kind = "string".into(),
         Encoding::Aggregate(e) => {
             for m in &mut e.members {
                 m.vtype = Arc::new(raw_type(&m.vtype));
@@ -6969,10 +7126,8 @@ pub(crate) fn raw_is(
     use crate::dynxtce::wide;
     let k = match &vt.enc {
         Encoding::Int(_) | Encoding::Float(_) => kept_raw(vt, want, vals),
-        _ => {
-            return crate::dynxtce::api::to_datum(want)
-                == crate::dynxtce::api::to_datum(got)
-        }
+        // A boolean held as text is compared as its text.
+        _ => return raw_view(want, vt) == raw_view(got, vt),
     };
     let int = |i: i128| match got {
         Val::Int(g) | Val::RawInt(g) => *g == i,
@@ -7031,6 +7186,17 @@ pub(crate) fn eng_of_raw(
         Val::RawBig(b) => (wide::to_i128(b), wide::to_f64(b)),
         Val::RawFloat(y) => {
             return Ok(Some(Val::Float(calibrate(vt, *y, vals)?)))
+        }
+        // A boolean held as text, given as its text: as decoding reads
+        // it, one of its two strings, and refused if neither.
+        Val::Str(s) if vt.kind == "bool" => {
+            return if *s == vt.one_string {
+                Ok(Some(Val::Bool(true)))
+            } else if *s == vt.zero_string {
+                Ok(Some(Val::Bool(false)))
+            } else {
+                Err(PacketError::OutOfRange { field: F })
+            };
         }
         _ => return Ok(None),
     };
@@ -7198,10 +7364,10 @@ fn write_plain(
         (Encoding::Array(e), Val::Arr(all, used)) => {
             let es = &all[..*used];
             let n = count_of(&e.count, vals, inner)?;
-            if es.len() != n as usize {
+            if es.len() != given_len(e, n) {
                 return Err(bad);
             }
-            for (i, x) in es.iter().enumerate() {
+            for (i, x) in es.iter().cycle().take(n as usize).enumerate() {
                 if i > 0 && !matches!(e.gap, Count::Int(0)) {
                     w.skip(count_of(&e.gap, vals, inner)?, F)?;
                 }
@@ -8221,15 +8387,19 @@ impl Enc<'_, '_> {
                 return Err(fail(unset(l)));
             };
             let n = count_of(&e.count, &self.ws.vals, OUTER).map_err(&fail)?;
+            // Under repeat-encode:same-value one value is given for every
+            // copy.
+            let want = given_len(e, n);
             let used = match *used {
-                0 if all_fixed && n as usize <= all.len() => n as usize,
+                0 if all_fixed && want <= all.len() => want,
                 u => u,
             };
-            if used != n as usize {
+            if used != want {
                 return Err(fail(PacketError::BadSize { field: F }));
             }
             let where_ = e.elem.key.as_str();
-            for (i, c) in all[..used].iter().enumerate() {
+            let each = all[..used].iter().cycle().take(n as usize);
+            for (i, c) in each.enumerate() {
                 if i > 0 && !matches!(e.gap, Count::Int(0)) {
                     let gap = count_of(&e.gap, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, where_))?;
@@ -8393,7 +8563,11 @@ pub fn encode<'b>(
     out: &'b mut Buffer,
 ) -> CodecResult<&'b [u8]> {
     let nb = n.get(plan.recs());
-    ws.vals.prepare(&plan.hooks, plan.rules);
+    let rules = Rules {
+        skip_raw_range: ws.skip_raw_range,
+        ..plan.rules
+    };
+    ws.vals.prepare(&plan.hooks, rules);
     ws.fault = None;
     need_hooks(nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
@@ -8485,6 +8659,26 @@ pub fn encode<'b>(
         check_criteria(plan, n, &e.ws.vals)?;
     }
     Ok(out.as_bytes())
+}
+
+/// Gives how many elements an array to be encoded must hold: one, for
+/// copies that encoding writes one value into, under `--resolve-open
+/// repeat-encode:same-value`; else as many as its count.
+///
+/// # Arguments
+///
+/// * `e` - The array's encoding.
+/// * `n` - Its count.
+///
+/// # Returns
+///
+/// The number of elements.
+fn given_len(e: &ArrayEnc, n: i64) -> usize {
+    if e.same {
+        1
+    } else {
+        n as usize
+    }
 }
 
 /// Puts a literal of the document into a value's storage.

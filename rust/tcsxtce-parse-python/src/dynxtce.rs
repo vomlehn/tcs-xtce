@@ -167,6 +167,12 @@ fn output_py<'py>(
                     " is one its output parameter type's calibrator gives \
                      no value for"
                 }
+                E::Undefined => {
+                    " is computed with an operation XTCE leaves undefined, \
+                     such as / by 0 (undefined 47); --resolve-open \
+                     undefined-arithmetic:float-result gives the \
+                     floating-point result instead"
+                }
                 _ => {
                     ", rounded, is outside the range of its output parameter's \
                      integer type"
@@ -3010,7 +3016,7 @@ fn wide_datum<'a>(
 /// * `t`    - The type.
 /// * `v`    - The value.
 /// * `raw`  - Whether it is a raw value, which an integer or float
-///            encoding takes.
+///            encoding takes, or text for a boolean held as text.
 /// * `wide` - Where a wide integer goes.
 /// * `text` - Where a string goes.
 /// * `data` - Where bytes go.
@@ -3046,6 +3052,11 @@ fn datum<'a>(
         Ok(Err(b))
     };
     if raw {
+        // A boolean held as text: its text.
+        if let Ok(s) = v.extract::<String>() {
+            *text = s;
+            return Ok(Datum::Str(text));
+        }
         if let Ok(x) = v.extract::<f64>() {
             if v.is_instance_of::<pyo3::types::PyFloat>() {
                 return Ok(Datum::Float(x));
@@ -3182,17 +3193,24 @@ impl Store {
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
     }
 
-    /// Gives a slot a raw value, which packing writes as it is.
+    /// Gives a slot a raw value, which packing writes as it is, not
+    /// calibrated. It is checked against its encoding and, unless
+    /// `skip_raw_range_check(True)` turned that off, against its type's
+    /// valid ranges, as Rust's `Store::set_raw` says: those that apply
+    /// to the raw value now, those that apply to the calibrated value
+    /// when the packet is packed.
     ///
     /// # Arguments
     ///
     /// * `slot`  - The slot.
-    /// * `value` - The raw value: an int, or a float for a float
-    ///             encoding; a time's count, not its seconds.
+    /// * `value` - The raw value: an int, a float for a float
+    ///             encoding, or a str for a boolean held as text; a
+    ///             time's count, not its seconds.
     ///
     /// # Errors
     ///
-    /// `TypeError` or `SetError`.
+    /// `TypeError` or `SetError`, such as for a value outside the valid
+    /// ranges.
     fn set_raw(
         &mut self,
         slot: &Slot,
@@ -3206,6 +3224,28 @@ impl Store {
         self.s
             .set_raw(h, d)
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
+    }
+
+    /// Says whether raw values given with `set_raw` are checked against
+    /// their types' valid ranges, when set and when packed. The check is
+    /// made by default; skipping it is the only way to send a raw value
+    /// outside them. The check against the encoding is made all the same.
+    ///
+    /// # Arguments
+    ///
+    /// * `skip` - True to skip the check, False to make it again.
+    fn skip_raw_range_check(&mut self, skip: bool) {
+        self.s.skip_raw_range_check(skip);
+    }
+
+    /// Says whether the check of raw values against their valid ranges
+    /// is skipped.
+    ///
+    /// # Returns
+    ///
+    /// True if it is.
+    fn skips_raw_range_check(&self) -> bool {
+        self.s.skips_raw_range_check()
     }
 
     /// Takes a slot's value away.

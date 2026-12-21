@@ -186,6 +186,19 @@ $(BUILD)/check_span_test_cxx: tests/check_span_test.c $(SPAN_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs generated with --resolve-open remainder-reflect:byte-swap.
+REM_DEPS := tests/mission/remainder_reflect.h include/tcsxtce.h \
+	$(TCSXTCE_LIB)
+
+$(BUILD)/remainder_reflect_test: tests/remainder_reflect_test.c $(REM_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/remainder_reflect_test_cxx: tests/remainder_reflect_test.c \
+		$(REM_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 # The codecs generated with --resolve-open calibrated-rounding:half-away.
 TW_DEPS := tests/mission/type_width.h include/tcsxtce.h $(TCSXTCE_LIB)
 
@@ -195,6 +208,68 @@ $(BUILD)/type_width_test: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
+
+# The codecs of tests/mission/repeat-encode.xtce, generated with
+# --resolve-open repeat-encode:each-copy and repeat-encode:same-value
+# (ambiguous 107): REP_EACH and REP_SAME choose the header.
+REP_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+REP_SRC  := tests/repeat_encode_test.c
+REP_H    := tests/mission/repeat_encode
+
+$(BUILD)/repeat_each_test: $(REP_SRC) $(REP_H)_each.h $(REP_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DREP_EACH $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/repeat_each_test_cxx: $(REP_SRC) $(REP_H)_each.h $(REP_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DREP_EACH \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/repeat_same_test: $(REP_SRC) $(REP_H)_same.h $(REP_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DREP_SAME $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/repeat_same_test_cxx: $(REP_SRC) $(REP_H)_same.h $(REP_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DREP_SAME \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+# The codecs generated with --resolve-open string-fixed-padding:strip-nul
+# and nul-width:whole-character.
+NW_DEPS := tests/mission/nul_width.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/nul_width_test: tests/nul_width_test.c $(NW_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/nul_width_test_cxx: tests/nul_width_test.c $(NW_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
+# The codecs of tests/mission/unlisted-alarm.xtce, generated two ways
+# (undefined 46): UA_DEFAULT_LEVEL and UA_WARNING choose the header.
+UA_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UA_SRC  := tests/unlisted_alarm_test.c
+UA_H    := tests/mission/unlisted_alarm
+
+$(BUILD)/ua_default_level_test: $(UA_SRC) $(UA_H)_default_level.h \
+		$(UA_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_DEFAULT_LEVEL \
+		$< $(RT_LIBS) -o $@
+
+$(BUILD)/ua_default_level_test_cxx: $(UA_SRC) $(UA_H)_default_level.h \
+		$(UA_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
+		-DUA_DEFAULT_LEVEL -x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/ua_warning_test: $(UA_SRC) $(UA_H)_warning.h $(UA_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_WARNING $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_warning_test_cxx: $(UA_SRC) $(UA_H)_warning.h $(UA_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_WARNING \
+		-x c++ $< -x none $(RT_LIBS) -o $@
 
 # The codecs of tests/mission/string-leftover.xtce, generated with
 # --resolve-open unused-bits:unchecked and unused-bits:must-be-zero
@@ -317,6 +392,50 @@ $(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
 		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/undefined-arithmetic.xtce, generated two
+# ways (undefined 47): UAR_FAIL and UAR_FLOAT choose the header.
+UAR_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UAR_SRC  := tests/undefined_arithmetic_test.c
+UAR_H    := tests/mission/undefined_arithmetic
+
+$(BUILD)/ua_fail_test: $(UAR_SRC) $(UAR_H)_fail.h $(UAR_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_fail_test_cxx: $(UAR_SRC) $(UAR_H)_fail.h $(UAR_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/ua_float_test: $(UAR_SRC) $(UAR_H)_float.h $(UAR_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_float_test_cxx: $(UAR_SRC) $(UAR_H)_float.h $(UAR_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+# The codecs of tests/mission/segment-bits.xtce, generated two ways
+# (ambiguous 20): SB_FIRST and SB_LAST choose the header.
+SB_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+SB_SRC  := tests/segment_bits_test.c
+SB_H    := tests/mission/segment_bits
+
+$(BUILD)/sb_first_test: $(SB_SRC) $(SB_H)_first.h $(SB_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DSB_FIRST $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/sb_first_test_cxx: $(SB_SRC) $(SB_H)_first.h $(SB_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DSB_FIRST \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/sb_last_test: $(SB_SRC) $(SB_H)_last.h $(SB_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DSB_LAST $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/sb_last_test_cxx: $(SB_SRC) $(SB_H)_last.h $(SB_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DSB_LAST \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 # The codecs of tests/mission/change-unjudged.xtce, generated three ways
 # (incomplete 19): UJ_NORMAL, UJ_NO_LEVEL and UJ_CARRY choose the header.
 UJ_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
@@ -389,7 +508,13 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/packet_test $(BUILD)/packet_test_cxx \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
+      $(BUILD)/remainder_reflect_test $(BUILD)/remainder_reflect_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
+      $(BUILD)/repeat_each_test $(BUILD)/repeat_each_test_cxx \
+      $(BUILD)/repeat_same_test $(BUILD)/repeat_same_test_cxx \
+      $(BUILD)/nul_width_test $(BUILD)/nul_width_test_cxx \
+      $(BUILD)/ua_default_level_test $(BUILD)/ua_default_level_test_cxx \
+      $(BUILD)/ua_warning_test $(BUILD)/ua_warning_test_cxx \
       $(BUILD)/negative_raw_test $(BUILD)/negative_raw_test_cxx \
       $(BUILD)/forward_given_test $(BUILD)/forward_given_test_cxx \
       $(BUILD)/number_format_test $(BUILD)/number_format_test_cxx \
@@ -400,6 +525,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
       $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx \
+      $(BUILD)/ua_fail_test $(BUILD)/ua_fail_test_cxx \
+      $(BUILD)/ua_float_test $(BUILD)/ua_float_test_cxx \
+      $(BUILD)/sb_first_test $(BUILD)/sb_first_test_cxx \
+      $(BUILD)/sb_last_test $(BUILD)/sb_last_test_cxx \
       $(BUILD)/uj_normal_test $(BUILD)/uj_normal_test_cxx \
       $(BUILD)/uj_no_level_test $(BUILD)/uj_no_level_test_cxx \
       $(BUILD)/uj_carry_test $(BUILD)/uj_carry_test_cxx \
@@ -417,8 +546,20 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/assigned_test_cxx
 	$(BUILD)/check_span_test
 	$(BUILD)/check_span_test_cxx
+	$(BUILD)/remainder_reflect_test
+	$(BUILD)/remainder_reflect_test_cxx
 	$(BUILD)/type_width_test
 	$(BUILD)/type_width_test_cxx
+	$(BUILD)/repeat_each_test
+	$(BUILD)/repeat_each_test_cxx
+	$(BUILD)/repeat_same_test
+	$(BUILD)/repeat_same_test_cxx
+	$(BUILD)/nul_width_test
+	$(BUILD)/nul_width_test_cxx
+	$(BUILD)/ua_default_level_test
+	$(BUILD)/ua_default_level_test_cxx
+	$(BUILD)/ua_warning_test
+	$(BUILD)/ua_warning_test_cxx
 	$(BUILD)/negative_raw_test
 	$(BUILD)/negative_raw_test_cxx
 	$(BUILD)/forward_given_test
@@ -437,6 +578,14 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/aov_double_raw_test_cxx
 	$(BUILD)/aov_double_eng_test
 	$(BUILD)/aov_double_eng_test_cxx
+	$(BUILD)/ua_fail_test
+	$(BUILD)/ua_fail_test_cxx
+	$(BUILD)/ua_float_test
+	$(BUILD)/ua_float_test_cxx
+	$(BUILD)/sb_first_test
+	$(BUILD)/sb_first_test_cxx
+	$(BUILD)/sb_last_test
+	$(BUILD)/sb_last_test_cxx
 	$(BUILD)/uj_normal_test
 	$(BUILD)/uj_normal_test_cxx
 	$(BUILD)/uj_no_level_test

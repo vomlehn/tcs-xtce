@@ -751,11 +751,20 @@ judged. These issues are
 ``AncillaryData`` whose name starts ``tcs-xtce.`` is not an issue but
 unsupported (see Ancillary data under `Supported XTCE`_).
 
-The parser checks every parameter type, argument type, parameter and
-algorithm, whether or not anything uses it: an issue in one that nothing
-uses fails the run too, while what tcs-xtce can't do in one matters only
-where it is used. It lists every issue it finds, under ``issues in the
-XTCE documents``, and writes nothing.
+The parser checks every definition, whether or not anything uses it, as
+a compiler refuses an invalid function that nothing calls: every
+parameter type, argument type, parameter, algorithm, service, container
+and meta-command. An issue in one that nothing uses fails the run, and
+what tcs-xtce refuses in one, as unsupported or as a ``--resolve-open``
+``reject``, is refused as it is where a packet uses it, or, under
+``--skip-unsupported``, listed with what was skipped. Two things are left
+for where a packet uses a definition, as only a packet gives them a
+meaning: a type without a data encoding (``no-encoding`` and
+``time-no-encoding``), refused only where a packet lays it out; and what
+binds a definition to a packet's values, such as an alarm's context
+criteria, a ValidityCondition, an algorithm's inputs and the checks
+(ErrorDetectCorrect) of an abstract container. It lists every issue it
+finds, under ``issues in the XTCE documents``, and writes nothing.
 
 Each issue, each construct listed as unsupported and each loop starts
 with where the definition it is in starts: the file, then the line and
@@ -1498,16 +1507,32 @@ are in the order of the ``DimensionList``, without further structure.
 A ``RepeatEntry`` ``Offset`` puts that many bits between the elements
 (not after the last one). Encoding fails with ``BadSize`` unless the list
 has exactly the number of elements its type gives, including for a
-fixed count, which decoding always fills.
+fixed count, which decoding always fills. Whether encoding takes a value
+for each copy of a repeated entry, as here, or one value it writes into
+every copy, is a reading of ``--resolve-open repeat-encode``; a
+``RepeatEntry`` whose count can be above 1 is refused until one is
+chosen (see `reading-ambiguous-107`_).
 
-An array entry with a ``DimensionList`` carries a subset of the array:
-the elements from each dimension's ``StartingIndex`` to its
+An array entry with a ``DimensionList`` carries part of the array: the
+elements from each dimension's ``StartingIndex`` to its
 ``EndingIndex``, in the type's index space, last dimension fastest (the
 first under ``--resolve-open array-order:column-major``; see
-`reading-contradictory-50`_). Its
-field holds just those elements. In the demo, ``MatrixMiddle``'s
-``Matrix`` is rows 1..2 and columns 1..2 of a 3×4 array, so 4 elements,
-and ``Fill``'s ``Slots`` are elements 2 to ``Last`` of 6.
+`reading-contradictory-50`_). An ``ArrayParameterRefEntry``'s field
+holds just those elements. A program gives a command's arguments
+whole, though, so the field of an ``ArrayArgumentRefEntry`` whose
+argument and part both have a fixed size holds every element of the
+argument, in the order its type lays them out, as the run-time codec's
+slots for the argument do. Encoding takes the part from it, failing
+with ``BadSize`` unless it holds every element of the argument;
+decoding puts the part back, and gives each element the packet doesn't
+hold the value the field starts with: the argument's ``initialValue``,
+else its type's, else its element type's starting value, else zero or
+empty. The field of an argument's entry whose part or array has a size
+another value gives, or which a ``RepeatEntry`` repeats, holds just the
+part, as a parameter's does. In the demo, ``MatrixMiddle``'s
+``Matrix`` is rows 1..2 and columns 1..2 of a 3×4 parameter, so its
+field holds 4 elements, and ``Fill``'s ``Slots`` field holds elements 2
+to ``Last`` of 6, as ``Last`` gives the part's size.
 
 **Sizes and counts from other fields.** XTCE can take a size or count
 from another value of the packet with a ``DynamicValue``: an array
@@ -1937,8 +1962,9 @@ Errors are ``tcsxtce::packet::PacketError`` (a Rust enum) and
 they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
 criterion in ``detail``, for ``Excluded``, why the field is left out,
-for ``Undecodable``, the include condition that can't be tested, or for
-``Unformattable``, why the value can't be shown as text.
+for ``Undecodable``, the include condition that can't be tested, for
+``Unformattable``, why the value can't be shown as text, or for
+``Undefined``, the operation that is undefined and its operand.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -2048,6 +2074,13 @@ formats the message.
        or it reaches a point tcs-xtce doesn't support (see `Showing
        values as text: NumberFormat`_; ``XTCE_PK_UNFORMATTABLE``, 24, in
        C)
+   * - ``Undefined``
+     - With ``--resolve-open undefined-arithmetic:runtime-error``, the
+       default, an operation of a MathOperation that XTCE leaves
+       undefined, such as ``/`` by 0, gives a field's value; the error
+       says which operation and which operand (`undefined 47`_;
+       ``XTCE_PK_UNDEFINED``, 25, in C). A ``MathAlgorithm``'s output
+       fails the same way, written ``error(Undefined)``
 
 
 Canonical text
@@ -3257,8 +3290,14 @@ Checksum fields in segments
    ``IncludeCondition``, in an included container that is repeated,
    transformed or included under a condition; or when the check
    covers transformed data. tcs-xtce computes such a check over the
-   bits before the first segment, from the container's start. XTCE sets
-   no such limit.
+   bits before the first segment, from the container's start. Its other
+   segments, and any bits between them, follow that first segment among
+   the bits the check would cover, which ``--resolve-open
+   check-span`` reads differently (`reading-undefined-25`_): so
+   ``check-span:reject``, the default, refuses the check, naming the
+   issue; ``check-span:exclude-field`` refuses it as unsupported, as
+   below; and ``check-span:to-field`` takes it as above (see
+   `reading-undefined-83`_). XTCE sets no such limit.
 
 Checks that leave out their field
    Under ``--resolve-open check-span:exclude-field``, a check whose bits
@@ -3268,6 +3307,16 @@ Checks that leave out their field
    field's bits on the wire aren't the value's; and when its bits may
    hold another check's field after its own, as encoding computes the
    checks in the order of their fields. XTCE sets no such limit.
+
+Checks computed in the order the document lists them
+   Under ``--resolve-open check-order:document-order``, a container is
+   refused as unsupported when a check it lists before another has bits
+   that hold that other check's field: the first is computed before the
+   field it covers is filled in, and tcs-xtce computes each check only
+   once, over the data as it is sent. Under ``check-order:as-received``
+   two checks whose bits hold each other's fields are refused, as no
+   order computes each over the data as it is sent. XTCE sets no such
+   limits.
 
 Locations from the next entry
    An entry located from the next entry goes back from that entry's
@@ -3803,6 +3852,27 @@ Calibrators
    under ``--resolve-open unlisted-enum:accept``, that its encoding
    doesn't hold.
 
+   A raw value set with ``Store.set_raw`` is checked against its type's
+   ``ValidRange`` (an argument type's ``ValidRangeSet``) by default, as
+   encoding an engineering value checks it, and refused with
+   ``OutOfRange`` outside it: a range ``--resolve-open
+   valid-range-domain:raw`` applies to the raw value, or the range of a
+   type with no calibrator, whose raw value is its engineering value, is
+   checked when the value is set; a range that applies to the calibrated
+   value (``valid-range-domain:calibrated``) is checked when the packet
+   is packed, against the value the calibrator gives the raw value,
+   calibrated and rounded as decoding the same bits would, since a
+   calibrator may read the packet's other values; a raw value the
+   calibrator can't calibrate is refused there too. The ranges are those
+   the inheritance readings (``valid-range-inheritance``) give the type,
+   and ``valid-range:accept``, which only decoding reads, doesn't relax
+   the check. To send a raw value outside its ranges, such as to test how
+   the other end refuses one, turn the check off for the store: Rust's
+   ``Store::skip_raw_range_check(true)``, C's
+   ``xtce_dyn_store_skip_raw_range_check(s, true)``, and C++'s and
+   Python's ``Store.skip_raw_range_check(True)``; it is the only way to.
+   The check against the encoding, above, is made all the same.
+
    The run-time codec packs a raw value set with ``Store.set_raw`` as it
    is, but whatever reads that value while the packet is packed, such as
    a criterion, an ``IncludeCondition``, a size or a custom algorithm's
@@ -3904,11 +3974,13 @@ Strings
      as the Green Book (4.3.2.2.5.5.4) says: decoding keeps every byte of
      the field, zeros too, and encoding fails with ``OutOfRange`` for a
      shorter string; under ``string-fixed-padding:strip-nul`` it ends at
-     its first NUL character, a zero code unit of its character set (two
-     bytes in UTF-16, four in UTF-32), and a shorter one is written
-     followed by a NUL character and zeros. Under either, a longer one fails with ``TooLong``. A
-     boolean's two strings must fill the field, since decoding must give
-     one of them back;
+     its first NUL character, and a shorter one is written followed by a
+     NUL character and zeros. In UTF-16 and UTF-32 such a string is
+     refused by default (`reading-ambiguous-108`_); under
+     ``nul-width:whole-character`` its NUL is a zero code unit (two bytes
+     in UTF-16, four in UTF-32). Under either, a longer one fails with
+     ``TooLong``. A boolean's two strings must fill the field, since
+     decoding must give one of them back;
    * a fixed size with a leading size tag;
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
@@ -4123,7 +4195,11 @@ Error detection
    container's start, as ``SumBase``'s check covers ``SumKid`` in the
    assigned demo's ``HoldSum``.
    Values are computed in the order of their fields, so a value may cover
-   the fields of those before it, as in the demo's ``Checked``.
+   the fields of those before it, as in the demo's ``Checked``. Where a
+   container has several checks and one's bits hold another's field,
+   the order is as ``--resolve-open check-order`` says (by default
+   refused where the readings would differ; see
+   `reading-undefined-140`_).
 
    A command's included containers are checked the same way (see
    Commands).
@@ -4183,7 +4259,8 @@ Error detection
      ``reflectData`` each byte is taken least significant bit first, and
      with ``reflectRemainder`` the remainder is reflected before the final
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
-     ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections).
+     ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections), once
+     ``--resolve-open remainder-reflect`` says so: see `ambiguous 109`_.
      ``direction="leastSignificantBitFirst"`` reflects the data too (both
      together cancel, unless ``--resolve-open crc-direction`` says
      otherwise: see `undefined 51`_).
@@ -4748,7 +4825,9 @@ Segments
    each segment holds can't be told. Segments that add up to more than
    their container, but less than two copies of it, are refused by
    default (``--resolve-open container-segment-bits:reject``), as XTCE
-   doesn't say which of them is left short (see `reading-ambiguous-20`_).
+   doesn't say which of them is left short; ``first-bits`` leaves the
+   last short and ``last-bits`` the first, and the short segment takes
+   only the bits of the container it holds (see `reading-ambiguous-20`_).
 
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the
@@ -4946,7 +5025,8 @@ Alarms
 
    Criteria may compare any field of the packet, before or after the
    value. Integers are compared with the ranges exactly, in every
-   language.
+   language. Criteria that read a parameter some packet holds without
+   the alarm's own value are read as `reading-incomplete-17`_ says.
 
    Some alarms depend on earlier samples of the parameter, which a packet
    doesn't hold: ``alarms()`` judges them by this sample alone, and
@@ -5088,23 +5168,37 @@ Validity conditions
    one and whether it holds: ``valid``, ``invalid``, or none when the
    field or a value the condition reads is absent (in C ``1``, ``0`` or
    ``XTCE_PK_ABSENT``). The value decodes and encodes all the same; the
-   condition says only whether it means anything. So the rest of the
-   packet uses it all the same too: an algorithm with an invalid input
-   is computed, and an alarm context or another validity condition that
-   reads an invalid value compares it as usual (a field's validity
-   doesn't depend on the validity of the values its condition reads).
+   condition says only whether it means anything.
 
-   What a condition that doesn't hold does to the field's alarm XTCE
-   doesn't say (`reading-undefined-119`_): by default a condition on a
-   parameter with an alarm is refused as unsupported. Under
-   ``--resolve-open validity-effect:no-alarm`` a field whose condition
-   doesn't hold has no alarm level, in ``alarms()`` and ``monitor()``
-   alike, and the monitor neither counts nor records that sample: it
-   doesn't raise or clear an alarm that needs ``minViolations`` or
-   ``minConformance`` samples in a row, and a change range looks back
-   past it; under ``validity-effect:mark-only`` its alarm is evaluated
-   and counted as usual. When the condition can't be told, for an absent
-   value it reads, the alarm is evaluated as usual.
+   What a condition that doesn't hold does to the field's alarm, and to
+   what else reads the field, XTCE doesn't say
+   (`reading-undefined-119`_): by default a condition on a parameter
+   that feeds its own alarm, an algorithm, another parameter's alarm
+   context or validity condition, or a context calibrator's match is
+   refused as unsupported. Under ``--resolve-open
+   validity-effect:no-alarm`` a field whose condition doesn't hold has
+   no alarm level, in ``alarms()`` and ``monitor()`` alike, and the
+   monitor neither counts nor records that sample: it doesn't raise or
+   clear an alarm that needs ``minViolations`` or ``minConformance``
+   samples in a row, and a change range looks back past it; under
+   ``validity-effect:mark-only`` its alarm is evaluated and counted as
+   usual. Under both, the rest of the packet uses the value as usual: an
+   algorithm with an invalid input is computed, and an alarm context or
+   another validity condition that reads an invalid value compares it as
+   usual. Under ``validity-effect:withhold`` the value has no alarm level
+   either, and is absent to the algorithms, alarm contexts and other
+   validity conditions that read it: a context that reads it doesn't
+   match, and another field's condition that reads it can't be told
+   (none). What an algorithm given it does ``--resolve-open
+   withheld-input`` says: by default such an algorithm is refused;
+   under ``withheld-input:absent`` it runs without the value, as when the
+   packet doesn't hold it, and under ``withheld-input:skip`` it doesn't
+   run, and its output has no value. ``validity-effect:withhold-calibration``
+   withholds the value from context calibrators' matches too, so a value
+   calibrated in its context takes the next calibrator, or its default.
+   No reading withholds it from what shapes decoding, such as an
+   ``IncludeCondition``. When the condition can't be told, for an absent
+   value it reads, the value is used as usual.
 
    The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` is over 1; the
@@ -5133,7 +5227,12 @@ Algorithms
    ``outputParameterRef``. A packet evaluates it when it triggers it,
    by holding a value of a parameter of an ``OnParameterUpdateTrigger``
    or being, or deriving from, the container of an
-   ``OnContainerUpdateTrigger``, and holds every input.
+   ``OnContainerUpdateTrigger``, and holds every input. What counts as an
+   update, and whether a derived container triggers it, are read as
+   `reading-ambiguous-104`_ and `reading-ambiguous-105`_ say; a
+   ``CustomAlgorithm`` without a ``TriggerSet`` as
+   `reading-undefined-127`_ says; and algorithms whose outputs trigger
+   each other as `reading-undefined-130`_ says.
    ``algorithms()`` lists each output, by the output parameter's name, as
    a double, or none when an input is absent. An output of other than a
    float type is refused unless ``--resolve-open algorithm-output`` says
@@ -5153,13 +5252,16 @@ Algorithms
    ``Calibration``. The demo's ``Derive``
    packet triggers ``SpeedToKph`` by ``DrSpeed`` and ``Ratio`` by its
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
-   print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
+   print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``,
+   or, where ``DrB`` is 0, ``dr_ratio=error(Undefined)`` (see
+   `reading-undefined-47`_).
 
    A trigger or output that names no parameter or container is an
    issue, as XTCE allows "no dangling name references", and so are a
    ``ValueOperand`` that isn't a number, an operator without enough
-   operands, a ``MathOperation`` that leaves other than one value, and
-   an algorithm with no outputs: each always fails the run (see
+   operands, a ``MathOperation`` that leaves no value, and an algorithm
+   with no outputs: each always fails the run (one that leaves more than
+   one value is read as `reading-undefined-131`_ says; see
    `Issues in the documents`_). Its inputs are taken as a
    ``MathOperationCalibrator``'s operands are (see Calibrators).
 
@@ -5463,10 +5565,16 @@ Streams
    ``--resolve-open sync-check:consecutive``, which also counts the
    pattern Search found toward Verify's frames, and sends a miss in
    Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
-   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_). With ``AutoInvert``, searching
-   ``badFramesToAutoInvert`` frames' worth of bits in vain inverts the
-   bits. The demo's ``Downlink`` has 128-bit frames led by the CCSDS
-   sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
+   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_).
+   With ``AutoInvert``, under ``--resolve-open
+   auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
+   frames' worth of bits in vain inverts the bits, and under
+   ``auto-invert-count:failed-verify`` that many failed attempts to verify
+   a pattern found do, counted since the stream last locked or was
+   inverted; under ``auto-invert-lock-loss:revert`` losing the lock then
+   undoes the inversion, and under ``keep`` it doesn't (see
+   `reading-ambiguous-114`_). The demo's ``Downlink`` has 128-bit
+   frames led by the CCSDS sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
    with a byte masked out, and ``Beacon`` inverted Bi-phase-S frames led
    by a 72-bit one, which may slip up to 100 bits. A frame is given once
    the bits that could hold the next pattern have come.
@@ -5816,6 +5924,20 @@ High priority
      run-time codec starts each such value at the one fixed and refuses
      one the program sets that differs. Evidence: none; core; cost:
      small.
+   * .. _planned-undefined-138:
+
+     ``--resolve-open rate-in-stream-basis``, for `undefined 138`_, what
+     a ``perContainerUpdate`` rate in a container's
+     ``DefaultRateInStream`` or ``RateInStreamSet`` counts the
+     container's appearances against: ``reject`` would refuse such a
+     rate, ``stream-frame`` would count them per update of the stream's
+     frame container, ``any-in-stream`` per container of any kind in the
+     stream and ``parent`` per update of the container's parent; a
+     missing ``minimumValue`` or ``maximumValue`` would be no bound. It
+     waits for a processor that watches containers' rates, which
+     tcs-xtce doesn't have: until then a rate in stream is read and
+     ignored, of either basis. Evidence: none; core; cost: large, as it
+     needs the processor.
    * .. _planned-ambiguous-21:
 
      ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
@@ -5939,6 +6061,16 @@ Low priority
      ``from-instance-zero``, read it within the packet, and ``reject``
      refuses it where those two differ. Evidence: none; not core; cost:
      medium.
+   * ``--resolve-open idle-pattern:fill-gaps``, the schema's reading of
+     `contradictory 21`_, in which a container's ``idlePattern`` is
+     written into the bits no entry occupies when encoding, and checked
+     when decoding under ``unused-bits:must-be-zero``. XTCE doesn't say
+     how wide one repeat of the pattern is, which bit of it comes first,
+     whether a derived container's bits take its base's pattern, nor where
+     the repeats start: at the container's start, or at each gap's. Until
+     those are read, ``idle-pattern:reject`` refuses a non-zero pattern
+     where there are such bits, and ``whole-container`` leaves them zero.
+     Evidence: none; core; cost: small.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -5973,18 +6105,35 @@ Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
      Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
      or at a ``triggerRate``, is a processor's work, and isn't done.
+   * .. _planned-undefined-128:
+
+     A firing beyond a ``triggerRate`` (`undefined 128`_): a codec has
+     no clock, and runs a packet's algorithms each time the application
+     decodes the packet, whatever its ``triggerRate``. For a processor,
+     ``--resolve-open trigger-rate-limit`` would be the choice:
+     ``reject`` refusing a ``triggerRate`` other than 0 on a trigger
+     that could fire faster, ``drop`` dropping such a firing, and
+     ``defer`` running the algorithm once when the interval ends, with
+     the inputs as they are then.
+   * Readings of open points that need a processor, which
+     ``--resolve-open`` refuses as not implemented:
+     ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
+     every reading but ``reject`` of the ``no-value-yet`` contexts
+     (`reading-undefined-129`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that
      packet's algorithm is left out.
    * An algorithm's ``AlgorithmText`` is never run: the application
      supplies the function (see Custom algorithms).
-   * An ``InputOutputTriggerAlgorithm``'s ``triggerContainer`` and
-     ``priority``, and an ``InputOutputAlgorithm``'s ``thread`` (on an
-     ``AlgorithmSet``'s ``CustomAlgorithm`` and a ``CustomStream``'s
-     ``DecodingAlgorithm``), are read and not acted on: when, in what
-     order and on which thread algorithms run is the work of the system
-     running them.
+   * An ``InputOutputTriggerAlgorithm``'s ``priority``, and an
+     ``InputOutputAlgorithm``'s ``thread`` (on an ``AlgorithmSet``'s
+     ``CustomAlgorithm`` and a ``CustomStream``'s
+     ``DecodingAlgorithm``), are read and not acted on: in what order
+     and on which thread algorithms run is the work of the system
+     running them. A ``triggerContainer`` is refused (see
+     `reading-ambiguous-106`_).
    * Instances of values in other packets, but for the reading of a
      negative ``instance`` listed under `Not implemented`_, and a size,
      count or calibrator from a ``ParameterInstanceRef`` to a value yet
@@ -6033,8 +6182,9 @@ Ignored, without a warning
    integer or float encoding's ``changeThreshold`` (see
    `reading-contradictory-53`_), and
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
-   container's ``idlePattern`` is ignored too, as unallocated bits are
-   zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
+   container's ``idlePattern`` is ignored too under ``--resolve-open
+   idle-pattern:whole-container``, as unallocated bits are zero (see
+   `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
    find frames. A string type's ``characterWidth`` is ignored too: the
@@ -6277,6 +6427,10 @@ Conformance
     transmission constraint or an interlock, is reported as data, and
     acting on it is the commanding system's work.
 
+    Why no option: nothing tcs-xtce encodes, decodes or refuses depends on what
+    interpreting means, as it acts on no element that tells a ground system what
+    to do; an option would select nothing it does.
+
 Bit layout
 ~~~~~~~~~~
 
@@ -6284,6 +6438,13 @@ Bit layout
 
    **Where bit 0 is** (`undefined 1`_). tcs-xtce: the first bit sent, the
    most significant bit of the first octet, as CCSDS and Yamcs have it.
+
+   Why no option: the Element Description numbers a container's bits in the
+   order they are sent, defining ``bitOrder`` by which bit comes first in the
+   stream (4.3.2.2.5.2, p. 4-24), counting parity offsets from the first bit
+   sent (4.3.2.2.5.3, p. 4-25) and placing entries one after another with no gap
+   (4.3.4.8.10.2.2, pp. 4-147 and 4-148), so bit 0 can only be the first bit
+   sent.
 2. .. _reading-undefined-2:
 
    **Fields of different bit order in one octet** (`undefined 2`_). By
@@ -6459,9 +6620,14 @@ Bit layout
    too.
 9. .. _reading-undefined-9:
 
-   **A value outside any container** (`undefined 9`_). The run-time codec
-   encodes one as a container holding only it, from bit 0, padded with
+   **A value outside any container** (`undefined 9`_). No reading of
+   XTCE, but tcs-xtce's own API convention: the run-time codec encodes
+   such a value as a container holding only it, from bit 0, padded with
    zeros to whole octets.
+
+   Why no option: how a value is encoded alone is tcs-xtce's API contract, not a
+   reading of XTCE, which has no notion of encoding a value on its own, so no
+   document can rely on it.
 10. .. _reading-undefined-10:
 
     **How a** ``FixedValueEntry`` **is ordered, and whether it is
@@ -7255,7 +7421,13 @@ Containers and streams
     bits in the field: a smaller value with zeros above it, and a larger
     one cut to the field's size, as CRC tools hold a truncated CRC, and
     a decoded field is checked against those bits of the value computed.
-    It is tcs-xtce's own reading. ``check-size:tcsxtce-0`` and
+    It is tcs-xtce's own reading. Decoding a field larger than its value
+    needs the field's bits above the value to be zero, as encoding writes
+    them (``zero-above`` behaviour): a field with any of them set fails
+    with ``BadChecksum``, as one whose low bits differ from the value
+    does. Checking the low bits alone, leaving those above free, isn't
+    offered, as no document needs it: a protocol that packs other data
+    above a check would give that data a field of its own. ``check-size:tcsxtce-0`` and
     ``all:tcsxtce-0`` give tcs-xtce 0's behaviour exactly: ``low-bits``
     for a smaller value, and a refusal, as unsupported, of a larger one,
     as tcs-xtce 0 refused it; ``check-size:low-bits`` takes it.
@@ -7567,7 +7739,14 @@ Containers and streams
     ``direction="leastSignificantBitFirst"`` reflects the data too, so
     with ``reflectData`` the two together cancel (see Error detection
     under `Supported XTCE`_, and `ambiguous 11`_); ``--resolve-open
-    crc-direction`` chooses otherwise.
+    crc-direction`` chooses otherwise. Under ``direction-wins`` only a
+    ``direction`` written in the document decides; the schema's default,
+    ``mostSignificantBitFirst``, doesn't count as given, so a CRC with
+    ``reflectData="true"`` and no ``direction`` reflects its data, as it
+    does under every reading, and ``reject`` takes it. Counting the
+    default isn't offered: ``reflectData`` would then never matter under
+    ``direction-wins``, and a reading under which an attribute the schema
+    gives can never matter isn't a reasonable one.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open crc-direction:reject``); the reading above is
@@ -7695,10 +7874,9 @@ Containers and streams
     decoding checks the value assembled. Other forms are refused as
     unsupported (see `Limitations`_).
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open segment-order:reject``); the reading above is
-    ``segment-order:msb-first``, which ``segment-order:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    The reading above is ``segmented-check:first-segment``;
+    ``segmented-check:tcsxtce-0`` and ``all:tcsxtce-0`` give the default,
+    ``segmented-check:reject``.
 
 84. .. _reading-undefined-84:
 
@@ -7830,6 +8008,29 @@ Containers and streams
      value by a guess, such as in the bits the check covers or the
      container's last bits, isn't offered: no document gives a placement,
      and a wrong one would make wrong packets without a word.
+
+140. .. _reading-undefined-140:
+
+     **The order of several checks** (`undefined 140`_). Where one of a
+     container's checks has bits that hold another check's field, the
+     value of the first depends on whether the second was computed
+     first. By default tcs-xtce refuses such a container as unsupported
+     (``--resolve-open check-order:reject``), naming the checks, unless
+     the check whose field is held comes before the other both in the
+     ``ErrorDetectCorrect`` and in the packet, where every reading gives
+     the same values; checks in included containers count as the
+     container's. Under ``check-order:field-order``, tcs-xtce 0's
+     reading, the checks are computed in the order of their fields in
+     the packet, each over the fields of those before it as they will be
+     sent; ``check-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+     Under ``check-order:document-order`` they are computed in the order
+     the ``ErrorDetectCorrect`` lists them, and under
+     ``check-order:as-received`` each over the data as it is sent, the
+     checks whose fields others hold computed first. Each reading has
+     the limits `Limitations`_ gives, and every document a reading
+     accepts gives the same bytes under each reading that accepts it.
+     The readings are tcs-xtce's own, applied alike in the generated
+     Rust, C and Python and in the run-time codec.
 
 Commands
 ~~~~~~~~
@@ -8088,6 +8289,11 @@ Alarms, algorithms and names
 
     **Which level a** ``CustomAlarm`` **raises** (`undefined 42`_).
     tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).
+
+    Why no option: the schema has a ``CustomAlarm``'s algorithm return a boolean
+    and gives no level (XTCE 1.3 schema, ``CustomAlarmType``, lines 4722 and
+    4729), and tcs-xtce's hook returns a level, so the application that writes
+    the hook already chooses the level it means.
 43. .. _reading-undefined-43:
 
     **The level of a value outside every range of** ``AlarmMultiRanges``
@@ -8133,15 +8339,157 @@ Alarms, algorithms and names
     ``all:tcsxtce-0`` give too.
 46. .. _reading-undefined-46:
 
-    **Raw values no label lists, in an alarm** (`undefined 46`_).
-    tcs-xtce gives them the ``defaultAlarmLevel``, normal unless the
-    document says otherwise.
+    **Raw values no label lists, in an alarm** (`undefined 46`_). Only
+    ``--resolve-open unlisted-enum:accept`` lets a packet hold such a
+    value; the other readings of `undefined 13`_ refuse it first. Under
+    ``--resolve-open unlisted-enum-alarm:default-level`` tcs-xtce gives it
+    the alarm's ``defaultAlarmLevel``, normal unless the document says
+    otherwise, as for a label that no ``EnumerationAlarm`` names. Under
+    ``unlisted-enum-alarm:watch``, ``warning``, ``distress``, ``critical``
+    or ``severe`` it is at that level, as the schema calls such a value an
+    alarm case, while labels that no ``EnumerationAlarm`` names keep the
+    ``defaultAlarmLevel``. Normal isn't offered as a level of its own, as
+    the schema makes such a value an alarm case. The run-time codec and the
+    generated Python, Rust, C and C++ give the same levels.
+
+    By default tcs-xtce refuses, under ``unlisted-enum:accept``, an alarm on
+    an enumerated type whose integer encoding can hold a raw value no label
+    lists as unsupported (``--resolve-open unlisted-enum-alarm:reject``);
+    the reading of tcs-xtce 0 is ``unlisted-enum-alarm:default-level``,
+    which ``unlisted-enum-alarm:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    too.
 47. .. _reading-undefined-47:
 
-    **Undefined operations** (`undefined 47`_). tcs-xtce gives IEEE 754's
-    results (an infinity for ``/`` by 0, NaN for the rest) rather than
-    failing, and takes bitwise operands as 64-bit two's complement
-    integers.
+    **Undefined operations** (`undefined 47`_). The schema names
+    conditions in which an operator is undefined, such as ``/`` by 0, and
+    doesn't say what follows. Under ``--resolve-open
+    undefined-arithmetic:runtime-error``, the default, a value one of
+    whose operations is undefined fails with ``Undefined``
+    (``XTCE_PK_UNDEFINED`` in C), naming the field and the operation and
+    saying which operand is at fault: decoding a field whose calibrator
+    has one fails, and a ``MathAlgorithm``'s output fails, written
+    ``error(Undefined)`` (``Failed(Undefined)`` in Rust, ``error``
+    ``XTCE_PK_UNDEFINED`` in C, the ``PacketError`` returned in Python).
+    Under ``undefined-arithmetic:float-result``, tcs-xtce 0's reading,
+    the operation gives what IEEE 754 arithmetic gives, an infinity for
+    ``/`` by 0 and NaN for most of the rest, and the value carries on.
+    Both readings are tcs-xtce's own, applied alike in the generated
+    Rust, C and Python and in the run-time codec.
+
+    An operation counts as undefined where the schema calls it so, or
+    where IEEE 754 signals an invalid operation or a division by zero;
+    an operand that is already NaN, such as a float raw value, isn't
+    counted, and gives NaN under both readings. A result too large for a
+    double, such as ``e^x`` of 1000 or ``x!`` of 171, is an overflow,
+    not an undefined operation, and is an infinity under both. ``x1`` is
+    the first operand, ``x2`` the second, as the schema names them:
+
+    .. list-table::
+       :header-rows: 1
+       :widths: 12 30 29 29
+
+       * - Operator
+         - Undefined where
+         - XTCE 1.3 schema
+         - IEEE 754
+       * - ``/``
+         - ``x2`` is 0; or both are infinities
+         - "if x2 is 0"
+         - 0 by 0 and an infinity by an infinity are invalid; another
+           number by 0 is a division by zero
+       * - ``%``
+         - ``x2`` is 0, or ``x1`` is an infinity
+         - "if x2 is 0"
+         - both invalid
+       * - ``div``
+         - ``x2`` is 0, or either is an infinity
+         - not addressed
+         - not an operation of IEEE 754's; tcs-xtce 0 gave NaN
+       * - ``^``, ``y^x``
+         - the base is below 0 and the power isn't a whole number; or the
+           base is 0 and the power below 0
+         - "if an imaginary number is the result"
+         - the first is invalid, the second a division by zero
+       * - ``ln``, ``log``
+         - ``x`` is 0 or below
+         - "if x is less than or equal to 0"
+         - below 0 is invalid, 0 a division by zero
+       * - ``1/x``
+         - ``x`` is 0 or below
+         - "if x is less than 0", though 1/x of a number below 0 is one;
+           0 isn't named
+         - 0 is a division by zero; below 0 is defined
+       * - ``x!``
+         - ``x`` is below 0 or not a whole number
+         - "if x is less than 0"; a number that isn't whole is not
+           addressed
+         - not an operation of IEEE 754's; tcs-xtce 0 gave NaN
+       * - ``atan2``
+         - both are 0
+         - "if x1 and x2 are 0"
+         - defined: ±0 or ±π
+       * - ``atanh``
+         - ``x`` is -1, 1, or outside them
+         - "if x is outside the range [-1.0,+1.0]"
+         - outside is invalid, -1 and 1 divisions by zero
+       * - ``acosh``
+         - ``x`` is below 1
+         - "if n is less than 1"
+         - invalid
+       * - ``acos``, ``asin``
+         - ``x`` is below -1 or above 1
+         - not addressed
+         - invalid
+       * - ``sin``, ``cos``, ``tan``
+         - ``x`` is an infinity
+         - not addressed
+         - invalid
+       * - ``+``, ``-``, ``*``
+         - infinities of opposite signs added (or of one sign
+           subtracted), or 0 times an infinity
+         - not addressed
+         - invalid
+       * - ``<<``, ``>>``, ``&``, ``|``, ``xor``, ``~``
+         - an operand a 64-bit integer can't hold, or a shift by a count
+           below 0 or above 63
+         - not addressed, beyond using them on unsigned operands only
+           (``bitwise-signed``)
+         - not operations of IEEE 754's; tcs-xtce 0 gave NaN
+
+    No other operator is undefined for any operand that isn't NaN.
+
+    Refusing the document isn't offered, so ``undefined-arithmetic`` has
+    no ``reject``, an exception the user approved to the rule that the
+    most restrictive reading is the default: nearly every operator is
+    undefined for some operand, and only a value a packet holds relies on
+    the point, which the default refuses when it comes. The reading of
+    tcs-xtce 0 is ``undefined-arithmetic:float-result``, which
+    ``undefined-arithmetic:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+    The bitwise operators, ``<<``, ``>>``, ``&``, ``|``, ``xor`` and
+    ``~``, are read two ways where an operand may be negative, which the
+    schema says they are not to be used on ("Use bitwise operators only
+    on unsigned operands", XTCE 1.3 schema, ``MathOperatorsType``, lines
+    5133 and 5136). Under ``--resolve-open
+    bitwise-signed:twos-complement``, tcs-xtce 0's reading, tcs-xtce's
+    own, each operand, truncated to an integer, is taken as a 64-bit
+    two's complement integer: ``-1 & 255`` is 255, and ``-8 >> 1`` is
+    -4. A shift by a count below 0 or above 63, or an operand a 64-bit
+    integer can't hold, gives NaN.
+
+    By default tcs-xtce refuses as unsupported a bitwise operator an
+    operand of which may be negative (``--resolve-open
+    bitwise-signed:reject``). As for ``modulo-sign`` (see
+    `reading-contradictory-30`_), it knows an operand is at least zero
+    before any packet is read only for a constant, a raw value whose
+    encoding is unsigned, and what operators such as ``abs``, ``&``,
+    ``|``, ``xor`` and ``>>`` keep of their operands' signs: a
+    parameter's value, or a signed or float raw value, may be of either
+    sign, so a bitwise operator on one is refused. One in a
+    ``ParameterToSet``'s ``Derivation``, which tcs-xtce reports and
+    doesn't compute, isn't. The reading of tcs-xtce 0 is
+    ``bitwise-signed:twos-complement``, which
+    ``bitwise-signed:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 48. .. _reading-undefined-48:
 
     **A computed value for an integer or enumeration** (`undefined 48`_).
@@ -8354,6 +8702,28 @@ Alarms, algorithms and names
     give too; that isn't a reading of its own, as it differs from
     ``reject`` only in the kind of refusal.
 
+    The same holds for a relative path's first step. A path is taken
+    from the SpaceSystem it is written in, and under ``--resolve-open
+    path-scope:upward`` from each one enclosing it too, up to the top of
+    the tree; a step names an item of the SpaceSystem it is taken from.
+    Under ``includes-self`` the SpaceSystem the path is written in counts
+    itself, after its own items, so inside the root ``T`` the path
+    ``T/P`` names ``/T/P``, and inside ``/T/S`` the path ``S/P`` names
+    ``/T/S/P``, under every ``path-scope`` reading. A SpaceSystem
+    enclosing it needs no such counting: from the one above it, the same
+    path names the same item, which is why ``path-scope:upward`` finds
+    those paths under either reading of this point, and why, from inside
+    ``/T/S``, ``T/P`` names nothing under ``path-scope:exact``, which
+    takes the path from ``/T/S`` alone. Under ``reject`` such a path is
+    refused as unsupported where the readings differ, under
+    ``path-scope:exact`` or ``reject``, naming the absolute path to write
+    instead; under ``path-scope:upward`` it is taken.
+    ``self-name:tcsxtce-0`` and ``all:tcsxtce-0`` leave the first step
+    unread so, as tcs-xtce 0
+    did: unresolved under ``path-scope:exact``, refused as
+    ``path-scope:reject`` says, and found from the top of the tree under
+    ``path-scope:upward``.
+
 89. .. _reading-undefined-89:
 
     **A context's run of alarm samples while another context applies**
@@ -8553,20 +8923,150 @@ Alarms, algorithms and names
 
      **What a false** ``ValidityCondition`` **does** (`undefined 119`_).
      By default tcs-xtce refuses as unsupported a ``ValidityCondition``
-     on a parameter that has an alarm, naming the parameter
+     on a parameter that feeds what the readings below treat apart: its
+     own alarm, an algorithm, another parameter's alarm context or
+     ``ValidityCondition``, or a context calibrator's match. The refusal
+     names the parameter and each of these
      (``--resolve-open validity-effect:reject``); with
      ``--skip-unsupported`` the condition alone is dropped, as one a
      packet can't evaluate is (see Validity conditions under
-     `Supported XTCE`_). Under ``validity-effect:no-alarm``, tcs-xtce 0's
-     reading, a value whose condition doesn't hold has no alarm level,
-     and the alarm monitor neither counts nor records that sample;
-     ``validity-effect:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
-     Under ``validity-effect:mark-only`` the value is only reported
-     invalid by ``validity()``, and its alarm is evaluated and counted as
-     any other. Under both, an algorithm or a condition that reads the
-     value uses it as usual; a reading that withholds it from them is
-     planned. Both readings are tcs-xtce's own, applied alike in the
-     generated Rust, C and Python and in the run-time codec.
+     `Supported XTCE`_).
+
+     * ``validity-effect:no-alarm``, tcs-xtce 0's reading: a value whose
+       condition doesn't hold has no alarm level, and the alarm monitor
+       neither counts nor records that sample; everything else that
+       reads it uses it as usual. ``validity-effect:tcsxtce-0`` and
+       ``all:tcsxtce-0`` give it too.
+     * ``validity-effect:mark-only``: the value is only reported invalid
+       by ``validity()``, and its alarm is evaluated and counted as any
+       other.
+     * ``validity-effect:withhold``: as ``no-alarm``, and the value is
+       absent to the algorithms, alarm contexts (``ContextMatch``) and
+       other parameters' ``ValidityCondition`` that read it, as though
+       the packet didn't hold it.
+     * ``validity-effect:withhold-calibration``: as ``withhold``, and
+       absent to context calibrators' matches too, in decoding and
+       encoding alike, so the value calibrated takes the next
+       calibrator, or its default.
+
+     What an algorithm given a withheld value does is a second point,
+     ``--resolve-open withheld-input``. Under ``withheld-input:reject``,
+     the default, an algorithm given a value that a withhold reading may
+     withhold is refused, naming the algorithm's output and the
+     parameter; with ``--skip-unsupported`` the algorithm alone is
+     dropped. Under ``withheld-input:absent`` it runs without the value,
+     as when a packet doesn't hold it: a ``MathAlgorithm`` then has no
+     output, and a ``CustomAlgorithm``'s function is given the input as
+     absent. Under ``withheld-input:skip`` it doesn't run, and its
+     outputs have no value. ``withheld-input`` matters only under the
+     withhold readings.
+
+     No reading withholds a value from what shapes decoding: an
+     ``IncludeCondition``, ``RestrictionCriteria``, or a dynamic size or
+     repeat count. The layout of a packet would then depend on a
+     validity that may be decided only by values later in the same
+     packet, and the result on an order of evaluation that XTCE doesn't
+     define; this is not a reasonable reading.
+
+     The withhold readings refuse, as unsupported, what they don't read
+     yet: a value with a ``ValidityCondition`` given to another
+     parameter's ``AlarmConditions`` or ``CustomAlarm``, or to a custom
+     criterion (a ``CustomAlgorithm`` in a match), is a value that may
+     not be there, which ``no-value-yet-alarm:reject`` and
+     ``no-value-yet-criterion:reject``, the defaults, refuse (see
+     `reading-undefined-129`_), their refusals offering ``no-alarm`` and
+     ``mark-only``; and, under
+     ``withhold-calibration``, a context calibrator's match that reads a
+     value whose ``ValidityCondition`` can't be evaluated when the value
+     is calibrated, such as one that reads a field decoded after it,
+     whose refusal offers ``withhold``. ``ValidityCondition`` elements
+     that read one another in a loop are a fatal error under both,
+     naming each parameter of the loop. All the readings are tcs-xtce's
+     own, applied alike in the generated Rust, C and Python and in the
+     run-time codec.
+
+127. .. _reading-undefined-127:
+
+     **A** ``CustomAlgorithm`` **without a** ``TriggerSet``
+     (`undefined 127`_). By default tcs-xtce refuses as unsupported such
+     an algorithm in a packet that holds one of its inputs, naming it
+     (``--resolve-open trigger-none:reject``); with
+     ``--skip-unsupported`` that packet leaves it out. Under
+     ``trigger-none:never``, tcs-xtce 0's reading, no packet runs it;
+     ``trigger-none:tcsxtce-0`` and ``all:tcsxtce-0`` give it too. Under
+     ``trigger-none:any-input`` a packet that holds one of its inputs
+     runs it, as though each input were the parameter of an
+     ``OnParameterUpdateTrigger``, so that ``trigger-update`` says
+     whether every value the packet holds is an update (see
+     `reading-ambiguous-104`_), and ``algorithm-loop`` counts its inputs
+     among its triggers (see `reading-undefined-130`_).
+
+129. .. _reading-undefined-129:
+
+     **A parameter read before any value of it has come**
+     (`undefined 129`_). Each context that may read one has a
+     ``--resolve-open`` name of its own, as ``number-format-rounding``
+     and ``number-format-negative`` split `incomplete 11`_:
+     ``no-value-yet-alarm``, another parameter's ``AlarmConditions`` or
+     ``CustomAlarm``; ``no-value-yet-criterion``, a custom criterion;
+     ``no-value-yet-input``, an algorithm's input, a periodic trigger's
+     too; ``no-value-yet-constraint``, a ``TransmissionConstraint``'s
+     condition; ``no-value-yet-significance``, a
+     ``ContextSignificance``'s condition; and ``no-value-yet-time``, a
+     ``TimeAssociation``'s time. Each has the readings the issue
+     offers: ``reject``, refusing what can read a parameter without an
+     ``initialValue`` before it has come; ``not-evaluated``, the
+     algorithm or condition not evaluated until a value exists;
+     ``false`` and ``true``, the
+     condition's value; and ``wait``, what reads it waiting for a value,
+     a constraint holding the command until one comes or its
+     ``timeOut`` ends. A value withheld under ``--resolve-open
+     validity-effect:withhold`` or ``withhold-calibration``
+     (`reading-undefined-119`_) is a value that isn't there: ``reject``,
+     the default, refuses an alarm or a custom criterion given one, and
+     the other readings of ``no-value-yet-alarm`` and
+     ``no-value-yet-criterion`` aren't built yet, so they are refused as
+     not implemented. tcs-xtce evaluates none of the other contexts: it runs
+     an algorithm only on the inputs the packet that triggers it holds,
+     and never on a periodic trigger; it gives constraints and
+     significances to the application as data; and it ignores a
+     ``TimeAssociation``. So there ``reject`` refuses nothing, and the
+     other readings, which need a processor of the data, are
+     refused as not implemented, naming the context, as
+     ``no-value-yet-input:not-evaluated`` is.
+
+130. .. _reading-undefined-130:
+
+     **Algorithms whose outputs trigger each other in a loop**
+     (`undefined 130`_). By default tcs-xtce refuses as unsupported an
+     algorithm in such a loop where a packet triggers it, naming every
+     link, such as "A's output X triggers B, B's output Y triggers A"
+     (``--resolve-open algorithm-loop:reject``), as a loop through
+     references is refused elsewhere; with ``--skip-unsupported`` that
+     packet leaves it out. A link is an ``OnParameterUpdateTrigger`` on
+     an algorithm's output, or, under ``trigger-none:any-input``, an
+     output that is an input of a ``CustomAlgorithm`` without a
+     ``TriggerSet``. Under ``algorithm-loop:once-per-update``, tcs-xtce
+     0's reading, each algorithm runs at most once for each update from
+     outside the algorithms; ``algorithm-loop:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. A packet runs each algorithm it
+     triggers once, and an algorithm's output triggers no other in it,
+     so a loop changes nothing there.
+
+131. .. _reading-undefined-131:
+
+     **A** ``MathOperation`` **that leaves more than one value**
+     (`undefined 131`_). By default tcs-xtce refuses as unsupported a
+     ``MathOperation``, of a ``MathOperationCalibrator`` or of a
+     ``MathAlgorithm``, that leaves more than one value on its stack,
+     saying how many (``--resolve-open stack-result:reject``). Under
+     ``stack-result:top`` the value on top of the stack, the last
+     pushed, is the result, and the others are ignored, as an RPN
+     calculator shows only the top of its stack. One that leaves no
+     value, or whose operator finds too few operands, gives no result
+     under any reading, and is refused as an issue in the document (see
+     `Issues in the documents`_), as tcs-xtce 0 refused it and, before
+     this issue, one that left more than one too.
 
 Incomplete
 ----------
@@ -8761,8 +9261,9 @@ Types and encodings
       the value's two's complement at the size of the type's integer
       encoding, so that -1 in an 8-bit integer is ``ff`` in hexadecimal,
       its prefixes and suffixes as `reading-incomplete-15`_ says, and its
-      size for other types as `reading-incomplete-16`_ says. By default (``number-format-negative:reject``) tcs-xtce
-      refuses as unsupported such a type whose values can be negative;
+      size for other types as `reading-incomplete-16`_ says. By default
+      (``number-format-negative:reject``) tcs-xtce refuses as
+      unsupported such a type whose values can be negative;
       an unsigned type is not refused. A negative value shown with the
       format is refused with ``Unformattable``.
 
@@ -8847,8 +9348,80 @@ Types and encodings
     reading is tcs-xtce's own, applied alike in the generated Rust, C
     and Python and in the run-time codec.
 
+Containers and streams
+~~~~~~~~~~~~~~~~~~~~~~
+
+21. .. _reading-incomplete-21:
+
+    **Where a message's criteria find their values** (`incomplete
+    21`_). Messages are told apart by their ``MatchCriteria``; those
+    that tell a packet apart with one another are a ``MessageSet``'s, or
+    a service's. Where their containers differ, and the criteria compare
+    a parameter that the containers don't all lay out at one place in a
+    container they share, tcs-xtce refuses each such message as
+    unsupported by default (``--resolve-open
+    message-match-layout:reject``), naming the parameter and the
+    messages. Under ``message-match-layout:each-candidate``, tcs-xtce
+    0's reading, each message's criteria are tested in its own
+    container, as a container derived from it, each where its container
+    lays the parameter out; ``message-match-layout:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. Under ``shared-base`` the parameter
+    must be laid out in a base container the messages' containers all
+    derive from, and a message whose isn't is refused, naming
+    ``each-candidate``; it accepts the documents ``reject`` does, where
+    both readings agree. The readings are tcs-xtce's own, applied alike
+    in the generated Rust, C and Python and in the run-time codec.
+
+Documents
+~~~~~~~~~
+
+5. .. _reading-incomplete-5:
+
+   **XInclude** (`incomplete 5`_). By default tcs-xtce refuses every
+   ``xi:include`` as unsupported, naming it, its file and line
+   (``--resolve-open xinclude:reject``). Under ``xinclude:xml`` it reads
+   XInclude 1.0 (W3C Recommendation, second edition, 15 November 2006)
+   with ``parse="xml"`` of a local file, as `Including documents:
+   XInclude`_ describes: an ``xi:include`` stands for a SpaceSystem, as
+   only a SpaceSystem may carry the ``xml:base`` that XInclude puts on
+   what it includes (the XTCE 1.3 schema, line 151; the Element
+   Description, 4.2.5, p. 4-3), and is replaced by the document element
+   of the file its ``href`` names, relative to the including file. What
+   is included is its document element alone, not the comments and
+   processing instructions around it, which carry no meaning; no
+   ``xml:base`` is added to it, as nothing tcs-xtce reads uses one. The
+   other parts of XInclude are refused as not supported. tcs-xtce 0
+   refused an ``xi:include`` as an element the schema doesn't allow,
+   which ``xinclude:tcsxtce-0`` and ``all:tcsxtce-0`` give too, with a
+   message that says what it is; that isn't a reading of its own, as it
+   differs from ``reject`` only in the kind of refusal.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+17. .. _reading-incomplete-17:
+
+    **When an alarm that reads another parameter is evaluated again**
+    (`incomplete 17`_). By default tcs-xtce refuses as unsupported an
+    alarm whose ``AlarmConditions`` or ``ContextMatch`` reads a
+    parameter that some packet holds without the alarm's own, naming
+    both (``--resolve-open alarm-reevaluation:reject``); with
+    ``--skip-unsupported`` the packet leaves the alarm out. Elsewhere
+    every reading gives the same levels, and the alarm is evaluated as
+    usual. Under ``alarm-reevaluation:same-packet``, tcs-xtce 0's
+    reading, an alarm is evaluated when a packet holding its value is
+    decoded, with that packet's values; ``alarm-reevaluation:tcsxtce-0``
+    and ``all:tcsxtce-0`` give it too. Under
+    ``alarm-reevaluation:own-update`` it is evaluated when its own
+    parameter is updated, with the latest value of each other parameter,
+    as XTCE says of a ``CustomAlarm``; in a packet that holds them all
+    that is the packet's values, which is all tcs-xtce evaluates, so it
+    gives what ``same-packet`` does. ``alarm-reevaluation:any-named``,
+    evaluating the alarm again whenever a parameter it reads is
+    updated, is refused as not implemented: in a packet without the
+    alarm's own value it needs that value from an earlier packet. Under
+    every reading, an alarm that reads a parameter its packet doesn't
+    hold is unsupported, as before (see Alarms under `Supported XTCE`_).
 
 18. .. _reading-incomplete-18:
 
@@ -8896,30 +9469,6 @@ Alarms, algorithms and names
     have too few before them, and are ``change-too-few``'s
     (`reading-incomplete-18`_), not this issue's.
 
-Documents
-~~~~~~~~~
-
-5. .. _reading-incomplete-5:
-
-   **XInclude** (`incomplete 5`_). By default tcs-xtce refuses every
-   ``xi:include`` as unsupported, naming it, its file and line
-   (``--resolve-open xinclude:reject``). Under ``xinclude:xml`` it reads
-   XInclude 1.0 (W3C Recommendation, second edition, 15 November 2006)
-   with ``parse="xml"`` of a local file, as `Including documents:
-   XInclude`_ describes: an ``xi:include`` stands for a SpaceSystem, as
-   only a SpaceSystem may carry the ``xml:base`` that XInclude puts on
-   what it includes (the XTCE 1.3 schema, line 151; the Element
-   Description, 4.2.5, p. 4-3), and is replaced by the document element
-   of the file its ``href`` names, relative to the including file. What
-   is included is its document element alone, not the comments and
-   processing instructions around it, which carry no meaning; no
-   ``xml:base`` is added to it, as nothing tcs-xtce reads uses one. The
-   other parts of XInclude are refused as not supported. tcs-xtce 0
-   refused an ``xi:include`` as an element the schema doesn't allow,
-   which ``xinclude:tcsxtce-0`` and ``all:tcsxtce-0`` give too, with a
-   message that says what it is; that isn't a reading of its own, as it
-   differs from ``reject`` only in the kind of refusal.
-
 Ambiguous
 ---------
 
@@ -8931,7 +9480,11 @@ Bit layout
 
    **What** ``bitOrder`` **means** (`ambiguous 1`_). tcs-xtce follows the
    Element Description, which says which bit "is the first bit in the
-   stream", for each group of 8 bits of the value.
+   stream". Whether that order runs within each byte of the value or
+   across the whole value is a further point, which ``--resolve-open
+   bit-order-scope`` settles (`reading-ambiguous-2`_): ``per-byte`` reads
+   it for each group of 8 bits, ``whole-value`` for the whole value, and
+   the default, ``reject``, refuses a value where the two differ.
 2. .. _reading-ambiguous-2:
 
    ``bitOrder`` **and** ``byteOrder`` **together** (`ambiguous 2`_).
@@ -8978,8 +9531,12 @@ Bit layout
 4. .. _reading-ambiguous-4:
 
    **Array and aggregate layout** (`ambiguous 4`_). tcs-xtce packs array
-   elements and aggregate members with no padding between them, as every
-   implementation does.
+   elements and aggregate members with no padding between them.
+
+   Why no option: the XTCE 1.2 and 1.3 schemas call an aggregate's members
+   contiguous and packed (XTCE 1.3 schema, ``AggregateDataType``, lines 3165 and
+   3172), and no document gives a size to pad array elements by, so packing is
+   the only layout that can be computed from what XTCE says.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
@@ -9079,7 +9636,9 @@ Types and encodings
     for raw 0, in every language. Under ``boolean-value:string`` it is
     the text of ``oneStringValue`` for 1 and of ``zeroStringValue`` for
     0, both ways: the run-time codec's slots give and take that text, and
-    refuse any other text, or ``true`` or ``false``. Criteria, alarms
+    refuse a boolean value, true or false, and any text that is neither
+    string; text is compared with the strings only, so the text
+    ``true`` is taken where ``oneStringValue`` is ``true``. Criteria, alarms
     and algorithms read the value as before, and the documents' boolean
     values are written as `reading-ambiguous-8`_ says. The generated
     code doesn't hold the text yet, and generating code for a mission
@@ -9148,6 +9707,26 @@ Types and encodings
     checked on the rounded value, and a raw value set as it is isn't
     rounded. With 64 or 128 the value is a double, as tcs-xtce holds
     every float.
+
+108. .. _reading-ambiguous-108:
+
+     **What a NUL is in UTF-16 and UTF-32** (`ambiguous 108`_). By default
+     tcs-xtce refuses as unsupported a fixed-size UTF-16 or UTF-32 string
+     that ``string-fixed-padding:strip-nul`` would end at its first NUL
+     (``--resolve-open nul-width:reject``), as XTCE gives that NUL as the
+     one byte ``00``, which there may be a zero byte or the NUL character.
+     In US-ASCII, the single-byte sets and UTF-8 the two are the same, and
+     nothing is refused. Under ``nul-width:whole-character`` the NUL is the
+     character U+0000, a zero code unit, two zero bytes in UTF-16 and four
+     in UTF-32, found only where a code unit starts, both when decoding and
+     when writing a NUL after a shorter string. A zero byte that is part of
+     a code unit ends nothing: the UTF-16BE field ``00 41 20 ac 00 00``
+     holds ``A€``, and the UTF-32BE field ``00 00 03 a9 00 00 00 00``
+     holds ``Ω``. It is what tcs-xtce 0's ``fixed-string:zero`` did, and
+     ``nul-width:tcsxtce-0`` and ``all:tcsxtce-0`` give it. Reading a
+     single zero byte as the end isn't offered: it would end most UTF-16
+     text before its first character, and no other tool surveyed reads it
+     so.
 
 103. .. _reading-ambiguous-103:
 
@@ -9230,6 +9809,11 @@ Containers and streams
     takes it as the usual model of CRCs does, reflecting the bits of each
     byte.
 
+    Why no option: reading ``reflectData`` as a byte order of the CRC's input
+    would need a word size to order the bytes within, and XTCE never gives one,
+    so reflecting the bits of each byte is the only reading that can be
+    computed. ``reflectRemainder`` is a separate point, with its own option.
+
 20. .. _reading-ambiguous-20:
 
     **Which bits of a container a segment holds** (`ambiguous 20`_).
@@ -9242,12 +9826,27 @@ Containers and streams
     else in the order they come. They differ only when the segments add
     up to more than the container, so that one of them holds fewer bits
     than its ``sizeInBits``: the last, laid from the start, or the first,
-    counted back from the end. tcs-xtce refuses such segments
-    (``--resolve-open container-segment-bits:reject``, its only
-    resolution so far), naming the issue, until it is settled how many
-    bits of the packet that short segment takes. Segments that add up to
-    less than their container hold only part of it, the rest being in
-    other packets, and are fields of their own whichever reading is
+    counted back from the end. tcs-xtce refuses such segments by default
+    (``--resolve-open container-segment-bits:reject``), naming the issue.
+    It refuses only segments that add up to more than their container,
+    though less than two copies of it; those adding up to two copies or
+    more are refused whatever the reading (see Segments under `Supported
+    XTCE`_).
+    ``container-segment-bits:first-bits`` lays the segments from the
+    container's start, so that the last of them, in the order their
+    ``order`` attributes give or else the order they come, is short;
+    ``last-bits`` counts them back from its end, so that the first is.
+
+    The user decided how many bits of the packet the short segment takes:
+    only the bits of the container it holds, not its ``sizeInBits``, and
+    the next entry follows right after them. 660.1-G-2 (4.3.4.8.6)
+    describes a segment's size as cut back at the container's end, which
+    leaves no bits over for the segment to hold. Where the segments have
+    so many bits more than the container that the one left short would
+    hold none of them, so that another would be short too, tcs-xtce
+    refuses them as unsupported under either reading. Segments that add
+    up to less than their container hold only part of it, the rest being
+    in other packets, and are fields of their own whichever reading is
     taken. A segment with more bits than its container is refused as an
     issue, whichever end it is counted from.
 
@@ -9273,6 +9872,96 @@ Containers and streams
     given unless that is abstract; ``Mission::classify`` recognises it
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
+
+107. .. _reading-ambiguous-107:
+
+     **Values for the copies of a repeated entry** (`ambiguous 107`_). An
+     entry with a ``RepeatEntry`` is decoded as a list of its copies, one
+     value each, under every reading: a parameter's or argument's values,
+     or for a ``ContainerRefEntry``, each copy's entries. Encoding is where
+     the readings differ. Under ``--resolve-open repeat-encode:each-copy``,
+     the reading tcs-xtce has always taken, the program gives a list with
+     a value for each copy, and encoding fails with ``BadSize`` unless it
+     holds as many as the count; a count another value gives is worked
+     out from the list's length, and isn't a field of its own. Under
+     ``repeat-encode:same-value`` the program gives a list of one value,
+     which encoding writes into every copy, failing with ``BadSize`` for
+     a list of any other length; a count another value gives is then a
+     field of its own, which the program sets, as nothing else says how
+     many copies there are. A list decoded under ``same-value`` holds
+     every copy, and so must be cut to one value before it is encoded
+     again. With ``X`` repeated 3 times, ``each-copy`` encodes [1, 2, 3]
+     as 1, 2 and 3, and ``same-value`` encodes [7] as 7, 7 and 7.
+
+     The one value is given as the list is: a ``Vec`` or ``FixedVec`` of
+     one element in the generated Rust, a list of one in the generated
+     Python, ``len`` 1 in the generated C, and in the run-time codec, the
+     first copy's slots alone (``X[0]``, or each entry of ``Rec[0]``). A
+     fixed-size list that ``each-copy`` starts full of the type's initial
+     values starts empty under ``same-value``; one with an
+     ``initialValue`` starts with that one value, as ``repeat-initial``
+     concerns only ``each-copy``'s copies.
+
+     By default tcs-xtce refuses, as unsupported, an entry with a
+     ``RepeatEntry`` whose count can be above 1 (``--resolve-open
+     repeat-encode:reject``), naming the entry and the readings. The
+     document is refused when it is read, as the readings give the
+     encoder of every such entry another interface, and give the
+     generated code a count field under ``same-value`` that ``each-copy``
+     has not, whatever count a packet turns out to have; a count another
+     value gives is taken as able to be above 1. A fixed count of 1 is no
+     repeat, and is accepted under every reading. The repeats of a
+     segment entry are parts of one value (see `reading-undefined-87`_),
+     and this doesn't apply to them. ``each-copy`` is tcs-xtce 0's
+     reading, which ``repeat-encode:tcsxtce-0`` and ``all:tcsxtce-0`` give
+     too. Both readings are tcs-xtce's own, applied alike in the generated
+     Rust, C and Python and in the run-time codec.
+
+109. .. _reading-ambiguous-109:
+
+     **What** ``reflectRemainder`` **does to a CRC's remainder**
+     (`ambiguous 109`_). By default tcs-xtce refuses a CRC of 2 bits or
+     more with ``reflectRemainder="true"`` as unsupported
+     (``--resolve-open remainder-reflect:reject``); on a 1-bit CRC every
+     reading leaves the remainder as it is. ``remainder-reflect:bit-reflect``
+     reverses the remainder's bits before the final XOR, as the usual model
+     of CRCs does and as tcs-xtce always has; ``tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. ``remainder-reflect:byte-swap`` puts
+     the remainder's bytes in the other order before the final XOR, where
+     ``bit-reflect`` reverses its bits, and leaves a one-byte remainder as
+     it is; it refuses a CRC that isn't a whole number of bytes, such as a
+     12-bit one, as unsupported, with no other reading, as such a remainder
+     has no bytes to swap. The final XOR is applied to the swapped
+     remainder. ``--resolve-open crc-direction`` (`undefined 51`_) says
+     only how the data is taken in, and this only what is done to the
+     remainder, so each of its readings goes with each of these.
+
+114. .. _reading-ambiguous-114:
+
+     **What** ``badFramesToAutoInvert`` **counts** (`ambiguous 114`_).
+     The schema's note on ``AutoInvert`` speaks of searching "for some
+     number of bits" (XTCE 1.3 schema, line 2934), while
+     ``badFramesToAutoInvert``, 1024 by default, counts frames. By
+     default tcs-xtce refuses a fixed frame stream with an
+     ``AutoInvert`` as unsupported (``--resolve-open
+     auto-invert-count:reject``). Under
+     ``auto-invert-count:bits-searched``, tcs-xtce 0's reading, Search
+     inverts the bits after ``badFramesToAutoInvert`` frames' worth of
+     bits without finding the sync pattern; under ``failed-verify``,
+     after that many failed attempts to verify a pattern Search found,
+     counted since the stream last locked or was inverted.
+
+     Nor does XTCE say whether losing the lock undoes the inversion, so
+     the same stream is refused as well by default (``--resolve-open
+     auto-invert-lock-loss:reject``). Under
+     ``auto-invert-lock-loss:keep``, tcs-xtce 0's reading, the next
+     search goes on with the bits inverted; under ``revert``, the bits
+     are taken as they come again. ``tcsxtce-0`` and ``all:tcsxtce-0``
+     give ``bits-searched`` and ``keep``. The readings are tcs-xtce's
+     own, applied alike in the generated Rust, C and Python and in the
+     run-time codec: the ``FrameSpec`` of Rust, ``xtce_pk_frame_spec`` of
+     C and ``FrameSync`` of Python carry them as ``invert_after``,
+     ``invert_fails`` and ``invert_revert``.
 
 Commands
 ~~~~~~~~
@@ -9339,13 +10028,39 @@ Alarms, algorithms and names
     ``all:tcsxtce-0`` give too.
 14. .. _reading-ambiguous-14:
 
-    **What** ``disabled`` **cuts short** (`ambiguous 14`_). tcs-xtce: a
-    disabled context alarm disables the parameter's alarm only when it is
-    the one chosen, as an empty definition; ``--resolve-open
-    alarm-disabled:reached`` disables it whenever it is reached.
+    **What** ``disabled`` **cuts short** (`ambiguous 14`_). The XTCE 1.3
+    schema's annotation of ``disabled`` (on ``AlarmType``, the only
+    source that speaks of it) has a disabled alarm definition leave the
+    parameter's alarm empty and cut short the context matches after it
+    and the default, so that no alarm is active. So, under every reading
+    of `contradictory 82`_, a disabled ``ContextAlarm`` whose
+    ``ContextMatch`` holds and that the search reaches ends the search
+    with no alarm: under ``context-alarms:most-severe`` that holds even
+    when other contexts whose matches hold raise levels, and under
+    ``context-alarms:fall-through`` neither the contexts after it nor the
+    default are tried. What the annotation leaves open is whether a
+    disabled context whose own ``ContextMatch`` doesn't hold cuts short
+    the rest too. tcs-xtce: it disables the parameter's alarm only when
+    it is chosen, the first context in list order whose ``ContextMatch``
+    holds, or, under ``most-severe`` and ``fall-through``, any context
+    whose ``ContextMatch`` holds and that the search reaches;
+    ``--resolve-open alarm-disabled:reached`` disables it whenever the
+    search reaches the disabled context, whether or not its match holds.
+    A context is reached when it is evaluated, in list order, before the
+    search ends: under ``first-active`` when no context before it holds,
+    under ``fall-through`` when none before it that holds raises a level,
+    and under ``most-severe`` always, as that search evaluates every
+    context; so under ``most-severe`` and ``reached``, a disabled
+    context anywhere in the list disables the parameter's alarm.
+    Disabled, no alarm is active, so the definition's ``minViolations``
+    and ``minConformance`` count as 1, and a level raised before clears
+    at once.
 
     By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open alarm-disabled:reject``); the reading above is
+    unsupported (``--resolve-open alarm-disabled:reject``): a disabled
+    context followed by another context or a default, or, under
+    ``most-severe``, in a list with another context or a default. The
+    reading above is
     ``alarm-disabled:chosen``, which ``alarm-disabled:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
 15. .. _reading-ambiguous-15:
@@ -9418,6 +10133,53 @@ Alarms, algorithms and names
     ``all:tcsxtce-0`` give it too. Under it, ``multi-range-outside:reject``
     refuses the document instead.
 
+104. .. _reading-ambiguous-104:
+
+     **What counts as an update for an** ``OnParameterUpdateTrigger``
+     (`ambiguous 104`_). By default tcs-xtce refuses as unsupported an
+     algorithm that a packet triggers only by holding the parameter of
+     one of its ``OnParameterUpdateTrigger`` elements, naming it
+     (``--resolve-open trigger-update:reject``); one the packet's
+     container triggers too is run, as every reading runs it. With
+     ``--skip-unsupported`` that packet leaves it out. Under
+     ``trigger-update:every-sample``, tcs-xtce 0's reading, every value
+     the packet holds is an update, so each packet that holds the
+     parameter runs the algorithm; ``trigger-update:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. ``trigger-update:changed-value``,
+     only a value that differs from the last, is refused as not
+     implemented: it needs the value an earlier packet held, which a
+     codec, decoding each packet alone, doesn't keep. Whether an
+     algorithm's output, or a command's ``ParameterToSet``, counts as an
+     update has no reading yet: an output triggers no algorithm in a
+     packet, and tcs-xtce sets no parameter for a command.
+
+105. .. _reading-ambiguous-105:
+
+     **An** ``OnContainerUpdateTrigger`` **on a base container**
+     (`ambiguous 105`_). By default tcs-xtce refuses as
+     unsupported an algorithm whose ``OnContainerUpdateTrigger`` names a
+     container that the packet's own derives from, where nothing else
+     triggers it in that packet, naming both (``--resolve-open
+     trigger-abstract-container:reject``); with ``--skip-unsupported``
+     that packet leaves it out. Under
+     ``trigger-abstract-container:derived-too``, tcs-xtce 0's reading,
+     every container derived from the one named triggers it, as the
+     Element Description says a Service's abstract container stands for
+     those derived from it; ``trigger-abstract-container:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. Under
+     ``trigger-abstract-container:exact`` only a packet of the container
+     named triggers it, so a trigger on an abstract container never
+     fires.
+
+106. .. _reading-ambiguous-106:
+
+     **An algorithm's** ``triggerContainer`` (`ambiguous 106`_).
+     tcs-xtce refuses as unsupported a ``CustomAlgorithm`` with a
+     ``triggerContainer`` where a packet triggers it, naming it
+     (``--resolve-open trigger-container:reject``), the only reading: no
+     reading of the attribute is plainly meant, and each gives other
+     outputs. Leave it out. tcs-xtce 0 read it and did nothing with it.
+
 Contradictory
 -------------
 
@@ -9481,14 +10243,28 @@ Bit layout
 
    **The form of a byte order list** (`contradictory 3`_). tcs-xtce reads
    the ``byteOrder`` attribute, as XTCE 1.3 has it.
+
+   Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+   p. 16), and the XTCE 1.3 schema has only the ``byteOrder`` attribute
+   (line 3992), into which the Element Description itself says the element was
+   reworked (4.3.2.2.5.4, p. 4-25); XTCE 1.1's ``ByteOrderList`` matters only
+   for XTCE 1.1 documents.
 4. .. _reading-contradictory-4:
 
    **The character sets** (`contradictory 4`_). tcs-xtce supports the
    schema's ten.
+
+   Why no option: the XTCE 1.3 schema's enumeration (lines 4391 to 4420) is the
+   list of values a document may hold, and the Element Description lists the
+   same ten (4.3.2.2.5.5.2, p. 4-28); the text's "(UTF-8 or UTF-16)" (6.1.2.1,
+   p. 7) is unchanged from XTCE 1.1, whose schema had only those two.
 5. .. _reading-contradictory-5:
 
    **A location example** (`contradictory 5`_). tcs-xtce does the
    arithmetic: 60.
+
+   Why no option: the example's own words and the schemas' ``previousEntry``
+   give 60; its 50 is a slip in the sum, as 44 plus 16 is 60.
 
 50. .. _reading-contradictory-50:
 
@@ -9577,7 +10353,11 @@ Types and encodings
    change (see Parameter and argument types under `Supported XTCE`_);
    ``--resolve-open base-type-merge:replace-or-merge`` reads types as Yamcs
    does, and as the schema's "any of which may be redefined" has it for
-   attributes.
+   attributes. A derived type's ``validRangeAppliesToCalibrated``, for
+   one, is its base type's under the Element Description's rules, with a
+   warning where it gives another, and its own under
+   ``replace-or-merge``, with the ``ValidRange`` or ``ValidRangeSet`` it
+   is on.
 
    By default tcs-xtce refuses a document that relies on this point as
    unsupported (``--resolve-open base-type-merge:reject``); the reading above is
@@ -9632,6 +10412,10 @@ Types and encodings
     follows the schema, which requires the context's ``Calibrator``.
     Where an encoding has no ``DefaultCalibrator`` and no context
     matches, see `reading-undefined-94`_.
+
+    Why no option: no valid document can give a context calibrator without its
+    ``Calibrator`` (XTCE 1.3 schema, line 4709), so none can rely on an empty
+    change for a calibrator; the alarm side is `contradictory 82`_'s.
 14. .. _reading-contradictory-14:
 
     ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
@@ -9648,12 +10432,21 @@ Types and encodings
     **Table 4-6's signedness** (`contradictory 36`_). tcs-xtce reads its
     example's ``IntegerDataEncoding``, which gives no ``encoding``, as
     unsigned.
+
+    Why no option: the schema's default ``encoding``, ``unsigned`` (XTCE 1.3
+    schema, line 4157), decides the example, which gives none; the table's title
+    is a copy of Table 4-5's.
 37. .. _reading-contradictory-37:
 
     **Table 4-1's** ``@initialValue`` **row** (`contradictory 37`_). No
     reading needed: tcs-xtce takes the row to be about ``initialValue``,
     which a type inherits as it inherits any attribute (see Parameter and
     argument types under `Supported XTCE`_, and `contradictory 9`_).
+
+    Why no option: the row's rule is a copy of the row above it; read as being
+    about ``initialValue``, it agrees with the schema, under which a derived
+    type inherits every attribute of its base type and may redefine any of them
+    (XTCE 1.3 schema, line 3241).
 
 39. .. _reading-contradictory-39:
 
@@ -9673,6 +10466,11 @@ Types and encodings
     follows the schema: an ``Epoch`` is ``TAI``, ``J2000``, ``UNIX``,
     ``GPS``, a date or a date and time (see Times under `Supported
     XTCE`_).
+
+    Why no option: the XTCE 1.3 schema's union (line 4044) decides for an XTCE
+    1.3 document; the Element Description describes XTCE 1.1's ``EpochType``,
+    and its own list of XTCE 1.2's changes says the type was updated (2.3.2,
+    p. 2-2).
 41. .. _reading-contradictory-41:
 
     **Escapes in a string** ``initialValue`` (`contradictory 41`_).
@@ -9686,6 +10484,10 @@ Types and encodings
     **Element Description examples the schema refuses**
     (`contradictory 42`_). tcs-xtce follows the schema: its reader checks
     a document against the XTCE 1.3 schema, and refuses these examples.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), so an example the schema refuses is invalid, with nothing to read;
+    those valid in XTCE 1.1 matter only for XTCE 1.1 documents.
 
 47. .. _reading-contradictory-47:
 
@@ -9716,19 +10518,39 @@ Types and encodings
     ``EnumerationList`` gives them (see Parameter and argument types under
     `Supported XTCE`_).
 
+    Why no option: the ``EnumerationList`` is the only mapping a document can
+    give (XTCE 1.3 schema, ``ValueEnumerationType``, lines 5679 to 5693; Element
+    Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, pp. 4-78 and 4-79), and the
+    sentence in 4.3.2.4.3.3 (p. 4-77) names no other.
+
 51. .. _reading-contradictory-51:
 
     **Which types may have a** ``baseType`` (`contradictory 51`_). tcs-xtce
     follows the schema: a time type may have a ``baseType`` of its own kind.
+
+    Why no option: the XTCE 1.2 and 1.3 schemas give the time types a
+    ``baseType`` on purpose, with an annotation saying what it is for (XTCE 1.3
+    schema, ``BaseTimeDataType``, line 3337), so tcs-xtce accepts one in an XTCE
+    1.3 document; XTCE 1.1's rule belongs to the reading of XTCE 1.1 and 1.2
+    documents.
 52. .. _reading-contradictory-52:
 
     **Calibrators as named and aliased items** (`contradictory 52`_). tcs-xtce
     follows the schema, whose reader refuses an ``AliasSet`` on a calibrator.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), and the XTCE 1.3 schema's ``BaseCalibratorType`` (line 2791) has no
+    ``AliasSet``; the Element Description describes XTCE 1.1's
+    ``CalibratorType``, which matters only for XTCE 1.1 documents.
 53. .. _reading-contradictory-53:
 
     ``changeThreshold`` **called a flag** (`contradictory 53`_). tcs-xtce
     follows the schema, whose reader takes a number, and otherwise ignores
     ``changeThreshold``, which changes no bits.
+
+    Why no option: tcs-xtce computes nothing from ``changeThreshold``, so none
+    of its output depends on the reading; the schema's types (XTCE 1.3 schema,
+    lines 4075 and 4167) decide only what a document may hold.
 54. .. _reading-contradictory-54:
 
     **What** ``signed`` **means, and its values** (`contradictory 54`_).
@@ -9745,12 +10567,20 @@ Types and encodings
     **A** ``UTF-16`` **example without room for its mark** (`contradictory
     55`_). tcs-xtce follows the schema: the mark is inside the size, so the
     example's 176 bits hold 10 characters.
+
+    Why no option: the schema (XTCE 1.3 schema, line 4397) and the Element
+    Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part
+    of the string's size; only the example miscounts.
 56. .. _reading-contradictory-56:
 
     **A parameter without a** ``dataSource`` (`contradictory 56`_). No reading
     needed: tcs-xtce ignores ``dataSource`` (see `Not implemented`_), and a
     parameter in a packet must have an encoding, whatever its data source
     (`incomplete 3`_).
+
+    Why no option: tcs-xtce ignores ``dataSource``, and a parameter in a packet
+    needs an encoding whatever its source, so none of its output depends on the
+    reading.
 57. .. _reading-contradictory-57:
 
     **Which way a command's calibrator runs** (`contradictory 57`_).
@@ -9824,9 +10654,19 @@ Types and encodings
     where it lies in one of the type's ranges and in one of its base
     type's, and a type none of whose ranges overlaps any of its base
     type's is refused as invalid, as no value would be valid. The XTCE
-    1.3 schema says nothing of it. In every reading a type
-    whose ``ValidRangeSet`` has no ranges has its base type's, and its
-    ``validRangeAppliesToCalibrated`` is its base type's.
+    1.3 schema says nothing of it. A ``ValidRangeSet`` with no ranges
+    isn't valid XTCE, as the schema requires at least one ``ValidRange``
+    in it, and is refused when the document is read. Its
+    ``validRangeAppliesToCalibrated`` is as ``--resolve-open
+    base-type-merge`` reads it (see `reading-contradictory-9`_): its base
+    type's under ``table-rules``, its own under ``replace-or-merge``.
+    Under ``prepend`` and ``intersect``, a type whose ranges apply to
+    calibrated values where its base type's apply to raw ones, or the
+    other way, is refused as unsupported under either reading: the ranges
+    they give apply to one kind of value only, so one set's ranges would
+    be checked against the other kind of value, and bounding ranges of one
+    kind of value by ranges of the other means nothing. Give both the same
+    ``validRangeAppliesToCalibrated``, or the resolution ``override``.
 
     By default tcs-xtce refuses as unsupported an argument type that has
     a ``ValidRangeSet`` where its base type has one with ranges, the case
@@ -9886,6 +10726,12 @@ Containers and streams
 
     ``RepeatEntry`` ``Offset`` (`contradictory 16`_). tcs-xtce: 0, as the
     schema says, with no gap after the last repeat.
+
+    Why no option: an XTCE 1.3 document's ``Offset`` has the default its schema
+    states, 0, with no space reserved after the last repeat (lines 5551 and
+    5561); the ``offsetSizeInBits`` with a default of 1 that the Element
+    Description describes is XTCE 1.1's, and matters only for XTCE 1.1
+    documents.
 17. .. _reading-contradictory-17:
 
     **Criteria on a derived container's own entries**
@@ -9930,6 +10776,13 @@ Containers and streams
     ``IndirectParameterRefEntry`` (`contradictory 19`_). tcs-xtce follows
     the second reading, an entry whose parameter the value of a
     ``ParameterInstance`` names.
+
+    Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+    ``aliasNameSpace`` attribute (line 581), which has a use only when the
+    instance's value names a parameter, and the Element Description (4.3.4.8.8,
+    pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+    one-line annotation (lines 562 and 1836) differs, and a previous value has
+    no meaning as bits being decoded.
 20. .. _reading-contradictory-20:
 
     **Segment** ``order`` (`contradictory 20`_). tcs-xtce accepts 0, and
@@ -9937,10 +10790,23 @@ Containers and streams
     ``--resolve-open segment-order:lsb-first`` puts them in the least.
 21. .. _reading-contradictory-21:
 
-    ``idlePattern`` (`contradictory 21`_). tcs-xtce follows the Element
+    ``idlePattern`` (`contradictory 21`_). Under ``--resolve-open
+    idle-pattern:whole-container`` tcs-xtce follows the Element
     Description, under which the pattern is that of a whole container
     sent when there is no telemetry, which a packet codec never makes, so
     it ignores it, and unallocated bits are zero (`undefined 6`_).
+
+    By default tcs-xtce refuses as unsupported (``--resolve-open
+    idle-pattern:reject``) a packet that may have bits no entry occupies
+    (gaps, padding to a ``SizeInBits``, or the bits that round it up to
+    whole octets, as ``unused-bits`` counts them) where its container, or a
+    container it is derived from, has an ``idlePattern`` other than 0, as
+    the schema puts the pattern in those bits. The reading of tcs-xtce 0 is
+    ``idle-pattern:whole-container``, which ``idle-pattern:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too. An ``idlePattern`` that isn't an integer
+    as XTCE writes one (``FixedIntegerValueType``: base 10, or hexadecimal
+    after ``0x``, octal after ``0o`` or binary after ``0b``) is refused as
+    invalid under either reading.
 22. .. _reading-contradictory-22:
 
     **Including an abstract container that others derive from**
@@ -10010,6 +10876,9 @@ Containers and streams
     truncates the pattern from the left, as the schema says, so the
     example's pattern is ``1D``, surely not what was meant (see Streams
     under `Supported XTCE`_).
+
+    Why no option: the schema's rule (XTCE 1.3 schema, line 3107) is explicit,
+    and only the example's length disagrees with it.
 44. .. _reading-contradictory-44:
 
     **An** ``IncludeCondition`` **the 5.5 example doesn't have**
@@ -10025,6 +10894,11 @@ Containers and streams
     is included only when its condition holds, and one without is always
     included (see Include conditions under `Supported XTCE`_).
 
+    Why no option: read literally, the clause would make an ``IncludeCondition``
+    do nothing, which the schema's next sentence (XTCE 1.3 schema, line 689),
+    XTCE 1.1's annotation (XTCE 1.1 schema, line 392) and the Element
+    Description (4.3.4.8.10.4, p. 4-149; 5.3.4, p. 5-8) all deny.
+
 48. .. _reading-contradictory-48:
 
     **Slips in the Element Description** (`contradictory 48`_). No
@@ -10032,15 +10906,31 @@ Containers and streams
     the Element Description's list of integer encodings leaves out, as
     the schemas define it.
 
+    Why no option: the slips are editorial but one. Where a ``Parity`` with
+    ``reference="end"`` sits matters only for a ``Parity`` in a data encoding,
+    which `contradictory 14`_'s refusal covers (``--resolve-open
+    encoding-parity:reject``); a container's ``Parity`` is held in the field its
+    ``parameterRef`` names.
+
 58. .. _reading-contradictory-58:
 
     **Where an array's dimensions are sized** (`contradictory 58`_). tcs-xtce
     follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
     sizes, and an entry's ``DimensionList`` takes a subset of them.
+
+    Why no option: the XTCE 1.3 schema requires the type's ``DimensionList``
+    (line 890) and lets an entry's only take a subset of it (lines 414 and 416),
+    and the Element Description's own 2.3.2 (p. 2-2) lists the change; its
+    description is XTCE 1.1's, which matters only for XTCE 1.1 documents.
 59. .. _reading-contradictory-59:
 
     **The form of a CRC's polynomial** (`contradictory 59`_). tcs-xtce follows
     the schema: the polynomial is ``hexBinary``.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), and the XTCE 1.3 schema's CRC ``Polynomial`` is ``hexBinary``
+    (line 3924); the Element Description describes XTCE 1.1's form, which
+    matters only for XTCE 1.1 documents.
 60. .. _reading-contradictory-60:
 
     **A message's container and its** ``BaseContainer`` (`contradictory 60`_).
@@ -10213,6 +11103,11 @@ Commands
 
     ``SystemName`` **on an argument** (`contradictory 62`_). tcs-xtce follows
     the schema, whose reader refuses a ``SystemName`` on an argument.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), which gives ``SystemName`` only to ``ParameterProperties`` and
+    ``MetaCommand`` (XTCE 1.3 schema, lines 1049 and 2049), so an argument with
+    one is invalid, with nothing to read.
 63. .. _reading-contradictory-63:
 
     **The significance levels, and what they mean** (`contradictory 63`_).
@@ -10223,6 +11118,10 @@ Commands
     application's to decide. The specifications' levels (``none``,
     ``watch``, ``warning``, ``distress`` and ``severe``) are refused by
     the reader.
+
+    Why no option: tcs-xtce reports a ``consequenceLevel`` as written and never
+    acts on it, so none of its output depends on the reading; a program that
+    acts on it meets the point itself.
 64. .. _reading-contradictory-64:
 
     **Which way a transmission constraint works** (`contradictory 64`_). No
@@ -10241,6 +11140,10 @@ Commands
     ``timeOut`` as data and never acts on it (see Sending a command under
     `Supported XTCE`_), so the application decides whether the command
     fails or may be sent when the time runs out.
+
+    Why no option: tcs-xtce reports a transmission constraint's ``timeOut`` as
+    written and never acts on it, so none of its output depends on the reading;
+    a program that acts on it meets the point itself.
 66. .. _reading-contradictory-66:
 
     **Inheriting constraints, verifiers and parameters to set** (`contradictory
@@ -10284,6 +11187,10 @@ Commands
     take the container's arrival as passing the verifier, as the schema
     says, or as starting its check, as the Element Description's example
     does.
+
+    Why no option: tcs-xtce reports a verifier's ``ContainerRef`` as written and
+    never acts on it, so none of its output depends on the reading; a program
+    that acts on it meets the point itself.
 
 74. .. _reading-contradictory-74:
 
@@ -10331,6 +11238,11 @@ Commands
     ``ArgumentAssignmentList``. A step with the Element Description's
     ``ArgumentList`` is refused, with a message that says it is that
     example's form and what to write instead.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), which has only the ``ArgumentAssignmentList`` (XTCE 1.3 schema,
+    ``MetaCommandStepType``, line 2033), so the example's form is invalid, with
+    nothing to read; tcs-xtce's refusal already says what to write.
 
 80. .. _reading-contradictory-80:
 
@@ -10473,6 +11385,13 @@ Alarms, algorithms and names
 
     **What a math algorithm is** (`contradictory 31`_). tcs-xtce follows
     the schema: a whole postfix expression.
+
+    Why no option: the schema's structure allows any number of operations (XTCE
+    1.3 schema, ``MathOperationType``, lines 5312 and 5314), as the Element
+    Description's example shows (5.11, p. 5-31), and the specification's
+    sentence (6.1.2.6.1, p. 11) is garbled on its own terms, ending with an
+    operand where an operator is meant; no document is read differently by the
+    two, only accepted or not.
 32. .. _reading-contradictory-32:
 
     **What a name may hold** (`contradictory 32`_). Every reading
@@ -10554,7 +11473,11 @@ Alarms, algorithms and names
     the raw value (see Criteria under `Supported XTCE`_);
     ``--resolve-open argument-calibrated:reversed-for-commands`` reverses
     it for arguments, as the Element Description does (660.1-G-2,
-    3.4.3.2.6 b).
+    3.4.3.2.6 b). Under ``reversed-for-commands`` a comparison without
+    ``useCalibratedValue="false"`` takes its value as the argument's raw
+    value, so a value an enumeration's raw value can't be, such as the
+    label ``ON``, is refused when the document is read; the label's
+    integer value is taken instead.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-calibrated:reject``); the reading
@@ -10590,6 +11513,11 @@ Alarms, algorithms and names
     **The Header's** ``validationStatus`` (`contradictory 69`_). tcs-xtce
     follows the schema, whose reader takes only its values, and otherwise
     ignores the ``Header``.
+
+    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
+    p. 16), whose enumeration decides the values (XTCE 1.3 schema,
+    ``ValidationStatusType``, line 5668), and tcs-xtce computes nothing from the
+    ``Header``, so none of its output depends on the meaning.
 70. .. _reading-contradictory-70:
 
     **Aliases in references** (`contradictory 70`_). tcs-xtce follows the
@@ -10665,6 +11593,12 @@ Alarms, algorithms and names
     **Argument types and command parameter types of one name** (`contradictory
     72`_). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
     parameter type may share a name.
+
+    Why no option: the XTCE 1.3 schema's ``argumentTypeNameKey`` selects only
+    argument types (lines 92 and 96), so an argument type and a parameter type
+    may share a name, and a reference names which of the two it means
+    (``argumentTypeRef`` or ``parameterTypeRef``), so no lookup is ambiguous;
+    XTCE 1.2's key belongs to the reading of XTCE 1.1 and 1.2 documents.
 73. .. _reading-contradictory-73:
 
     **A fixed string with neither a terminator nor a size tag**
@@ -10677,9 +11611,8 @@ Alarms, algorithms and names
     NUL character, a zero code unit of its character set, as the schema's
     default ``TerminationChar`` would make it, or at the field's end, and
     a shorter string is written followed by a NUL character and zeros to
-    the field's end. A zero byte that is part of a code unit ends nothing:
-    the UTF-16BE field ``00 41 20 ac 00 00`` holds ``A€``, and the
-    UTF-32BE field ``00 00 03 a9 00 00 00 00`` holds ``Ω``. Each reading acts the same in
+    the field's end; what a NUL character is in UTF-16 and UTF-32 is
+    `reading-ambiguous-108`_. Each reading acts the same in
     both directions: tcs-xtce 0 decoded the whole field, as
     ``keep-padding`` does, but wrote a shorter string followed by zeros,
     as ``strip-nul`` does; ``string-fixed-padding:tcsxtce-0`` and
@@ -10707,21 +11640,33 @@ Alarms, algorithms and names
     considered next". A monitored parameter's ``minViolations`` and
     ``minConformance`` are those of the definition whose level is given:
     under ``most-severe``, the first of those giving the most severe
-    level; under ``fall-through``, the last one tried.
+    level; under ``fall-through``, the last one tried. Under every
+    reading, a disabled ``ContextAlarm`` (``disabled="true"``) whose
+    ``ContextMatch`` holds, and that the search reaches, ends the search
+    with no alarm, as the XTCE 1.3 schema's annotation of ``disabled``
+    has it cut short the remaining contexts and the default: so under
+    ``most-severe`` it gives no alarm even when other contexts whose
+    matches hold raise levels, and under ``fall-through`` neither the
+    contexts after it nor the default are tried. Whether one whose match
+    doesn't hold does too is `ambiguous 14`_.
 
     By default tcs-xtce refuses as unsupported an alarm the readings may
     give different levels (``--resolve-open context-alarms:reject``): one
-    with a ``ContextAlarm`` and a ``DefaultAlarm``, as
+    with an enabled ``ContextAlarm`` and a ``DefaultAlarm``, as
     ``fall-through`` alone goes on to the default when the context raises
     nothing, and one with two ``ContextAlarm`` elements whose
-    ``ContextMatch`` may hold at once. Two can't hold at once, and are
-    accepted, when their comparisons of some one parameter with
-    constants leave no value that meets them all, as contexts chosen by
-    a mode do, or ranges that don't overlap: the test
-    `reading-undefined-24`_ describes. tcs-xtce looks no further, so
-    other criteria that exclude each other are refused too. The reading of tcs-xtce 0 is
+    ``ContextMatch`` may hold at once, the first of them enabled. A
+    disabled context whose match holds gives no alarm under every
+    reading, so it is accepted with a default, and before another
+    context. Two can't hold at once, and are accepted, when their
+    comparisons of some one parameter with constants leave no value
+    that meets them all, as contexts chosen by a mode do, or ranges that
+    don't overlap: the test `reading-undefined-24`_ describes. tcs-xtce
+    looks no further, so other criteria that exclude each other are
+    refused too. The reading of tcs-xtce 0 is
     ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
+
 83. .. _reading-contradictory-83:
 
     **Whether a run of alarm samples crosses a change of context**
@@ -10844,6 +11789,13 @@ Alarms, algorithms and names
 .. _undefined 124: xtce-issues.html#undefined-124
 .. _undefined 125: xtce-issues.html#undefined-125
 .. _undefined 126: xtce-issues.html#undefined-126
+.. _undefined 127: xtce-issues.html#undefined-127
+.. _undefined 128: xtce-issues.html#undefined-128
+.. _undefined 129: xtce-issues.html#undefined-129
+.. _undefined 130: xtce-issues.html#undefined-130
+.. _undefined 131: xtce-issues.html#undefined-131
+.. _undefined 138: xtce-issues.html#undefined-138
+.. _undefined 140: xtce-issues.html#undefined-140
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -10857,8 +11809,10 @@ Alarms, algorithms and names
 .. _incomplete 14: xtce-issues.html#incomplete-14
 .. _incomplete 15: xtce-issues.html#incomplete-15
 .. _incomplete 16: xtce-issues.html#incomplete-16
+.. _incomplete 17: xtce-issues.html#incomplete-17
 .. _incomplete 18: xtce-issues.html#incomplete-18
 .. _incomplete 19: xtce-issues.html#incomplete-19
+.. _incomplete 21: xtce-issues.html#incomplete-21
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -10897,7 +11851,14 @@ Alarms, algorithms and names
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _ambiguous 103: xtce-issues.html#ambiguous-103
+.. _ambiguous 104: xtce-issues.html#ambiguous-104
+.. _ambiguous 105: xtce-issues.html#ambiguous-105
+.. _ambiguous 106: xtce-issues.html#ambiguous-106
+.. _ambiguous 107: xtce-issues.html#ambiguous-107
+.. _ambiguous 108: xtce-issues.html#ambiguous-108
+.. _ambiguous 109: xtce-issues.html#ambiguous-109
 .. _ambiguous 110: xtce-issues.html#ambiguous-110
+.. _ambiguous 114: xtce-issues.html#ambiguous-114
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11007,8 +11968,9 @@ option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
 resolution is an error that lists the known ones.
 
-Every issue but ``excluded-value``, ``missing-terminator`` and
-``spline-outside`` has the resolution ``reject``, which
+Every issue but ``excluded-value``, ``missing-terminator``,
+``spline-outside`` and ``undefined-arithmetic`` has the resolution
+``reject``, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -11016,11 +11978,12 @@ depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
-``excluded-value``, ``missing-terminator`` and ``spline-outside`` have no
-``reject``, and their default is ``runtime-error``, an exception the user
-approved for each: only a value a packet holds or a program gives relies
-on them, never the document (see `reading-undefined-97`_,
-`reading-undefined-101`_ and `reading-undefined-96`_).
+``excluded-value``, ``missing-terminator``, ``spline-outside`` and
+``undefined-arithmetic`` have no ``reject``, and their default is
+``runtime-error``, an exception the user approved for each: only a value
+a packet holds or a program gives relies on them, never the document
+(see `reading-undefined-97`_, `reading-undefined-101`_,
+`reading-undefined-96`_ and `reading-undefined-47`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -11238,6 +12201,40 @@ The issues, each with its resolutions, the default first:
        refused as unsupported, naming what was found, as XTCE doesn't say
        which regular expressions these are (`undefined 40`_). It is the
        only resolution for now.
+   * - ``alarm-reevaluation``
+     - ``reject``
+     - An alarm whose ``AlarmConditions`` or ``ContextMatch`` reads
+       another parameter that comes in a packet without the alarm's own
+       is refused as unsupported, as XTCE doesn't say whether such an
+       alarm is evaluated again when that parameter is updated
+       (`incomplete 17`_).
+   * -
+     - ``own-update``
+     - The alarm is evaluated when its own parameter is updated, with the
+       latest value of each parameter it reads, as XTCE says of a
+       ``CustomAlarm``. In a packet that holds them all, this is the
+       packet's values. Source: the XTCE 1.3 schema, by analogy.
+   * -
+     - ``any-named``
+     - The alarm is evaluated again on each update of a parameter it
+       reads, too. Not implemented: it needs a processor (see
+       `reading-incomplete-17`_).
+   * -
+     - ``same-packet``
+     - The alarm is evaluated only with values of the packet its own
+       value comes in, when that packet is decoded. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * - ``algorithm-loop``
+     - ``reject``
+     - An algorithm whose output triggers, directly or through other
+       algorithms, the algorithm itself is refused as unsupported where a
+       packet triggers it, naming every link of the loop
+       (`undefined 130`_).
+   * -
+     - ``once-per-update``
+     - Each algorithm runs at most once for each update from outside the
+       algorithms. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
    * - ``algorithm-names``
      - ``reject``
      - An algorithm whose name another element defines too is refused as an
@@ -11320,7 +12317,9 @@ The issues, each with its resolutions, the default first:
      - A comparison reads an argument's calibrated value with
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
-       Parameters, and an algorithm's inputs, are read as before.
+       Parameters, and an algorithm's inputs, are read as before. A
+       comparison on an enumeration argument whose value is a label, such
+       as ``ON``, is refused when read, as the raw value is an integer.
    * - ``argument-no-value``
      - ``reject``
      - A concrete meta-command that sends an argument with no starting
@@ -11363,6 +12362,34 @@ The issues, each with its resolutions, the default first:
        default before 1.0; ``tcsxtce-0`` takes it, though the run-time
        codec then refuses to pack the ``initialValue`` against the
        assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.
+   * - ``auto-invert-count``
+     - ``reject``
+     - A fixed frame stream with an ``AutoInvert`` is refused as
+       unsupported, as XTCE doesn't say what ``badFramesToAutoInvert``
+       counts (`ambiguous 114`_).
+   * -
+     - ``bits-searched``
+     - Search inverts the bits after that many frames' worth of bits
+       without finding the sync pattern. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the schema's note on searching
+       "for some number of bits".
+   * -
+     - ``failed-verify``
+     - The bits are inverted after that many failed attempts to verify a
+       pattern found, since the stream last locked or was inverted.
+       Source: the attribute's name, which counts bad frames.
+   * - ``auto-invert-lock-loss``
+     - ``reject``
+     - A fixed frame stream with an ``AutoInvert`` is refused as
+       unsupported, as XTCE doesn't say whether losing the lock undoes
+       the inversion (`ambiguous 114`_).
+   * -
+     - ``keep``
+     - The inversion stays after the lock is lost. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``revert``
+     - Losing the lock undoes the inversion. Source: tcs-xtce's own.
    * - ``base-assignments``
      - ``reject``
      - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
@@ -11461,6 +12488,19 @@ The issues, each with its resolutions, the default first:
        ``partial-bit-order:whole-value`` does for a value that isn't whole
        bytes. Source: the Element Description, 4.3.2.2.5.4, p. 4-26, "The
        bit ordering applies to the entire construction".
+   * - ``bitwise-signed``
+     - ``reject``
+     - A bitwise operator (``<<``, ``>>``, ``&``, ``|``, ``xor`` or
+       ``~``) with an operand that may be negative is refused as
+       unsupported, as the schema says to use them only on unsigned
+       operands (`undefined 47`_). Only a constant, a raw value whose
+       encoding is unsigned, and what operators keep of their operands'
+       signs are known before a packet is read.
+   * -
+     - ``twos-complement``
+     - The operands, truncated to integers, are taken as 64-bit two's
+       complement integers. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
    * - ``block-names``
      - ``reject``
      - A ``BlockMetaCommand`` with the name of a meta-command in its
@@ -11807,6 +12847,25 @@ The issues, each with its resolutions, the default first:
        implementations don't use XTCE to make or verify such fields. It
        was the default before 1.0, though tcs-xtce 0 gave no warning;
        ``tcsxtce-0`` takes it, with the warning.
+   * - ``check-order``
+     - ``reject``
+     - A container one of whose checks has bits that hold another's
+       field is refused as unsupported, as XTCE doesn't say in which
+       order several checks are computed (`undefined 140`_), unless the
+       held check comes first both in the document and in the packet.
+   * -
+     - ``document-order``
+     - The checks are computed in the order the ``ErrorDetectCorrect``
+       lists them. Source: tcs-xtce's own.
+   * -
+     - ``field-order``
+     - The checks are computed in the order of their fields in the
+       packet. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
+   * -
+     - ``as-received``
+     - Each check is computed over the data as it is sent, those whose
+       fields others hold first. Source: tcs-xtce's own.
    * - ``check-size``
      - ``reject``
      - A CRC's or checksum's field larger or smaller than its value is
@@ -11814,8 +12873,8 @@ The issues, each with its resolutions, the default first:
    * -
      - ``low-bits``
      - The field holds the value's low bits: a smaller value with zeros
-       above it, a larger one cut to the field's size, as CRC tools hold
-       a truncated CRC. It was the default before 1.0, for a smaller
+       above it, which decoding needs to be zero, a larger one cut to the
+       field's size, as CRC tools hold a truncated CRC. It was the default before 1.0, for a smaller
        value; ``tcsxtce-0`` takes it for a smaller value, and refuses a
        larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.
    * - ``check-span``
@@ -11980,8 +13039,21 @@ The issues, each with its resolutions, the default first:
      - ``ContainerSegmentRefEntry`` segments of a container that add up to
        more than the container, though less than two copies of it, are
        refused as unsupported, as XTCE doesn't say which of them holds
-       fewer bits than its ``sizeInBits`` (`ambiguous 20`_). It is the
-       only resolution so far (see `reading-ambiguous-20`_).
+       fewer bits than its ``sizeInBits`` (`ambiguous 20`_; see
+       `reading-ambiguous-20`_).
+   * -
+     - ``first-bits``
+     - The segments are laid from the container's start, in the order
+       of their ``order`` attributes or else the order they come, and the
+       last is short. It takes only the bits of the container it holds,
+       as the user decided. Source: 660.1-G-2 4.3.4.8.6, which cuts a
+       segment's size back at the container's end.
+   * -
+     - ``last-bits``
+     - The segments are counted back from the container's end, and the
+       first is short, taking only the bits of the container it holds.
+       Source: 660.1-G-2 4.3.4.8.6, which cuts a segment's size back at
+       the container's end.
    * - ``context-alarms``
      - ``reject``
      - An alarm with a ``ContextAlarm`` and a ``DefaultAlarm``, or with
@@ -12034,8 +13106,9 @@ The issues, each with its resolutions, the default first:
        data, and both together reflect it once.
    * -
      - ``direction-wins``
-     - A ``direction`` given decides alone whether the data is reflected,
-       and ``reflectData`` is used only without one.
+     - A ``direction`` written in the document decides alone whether the
+       data is reflected, and ``reflectData`` is used only without one;
+       the schema's default ``direction`` doesn't count as written.
    * - ``derived-match``
      - ``reject``
      - A container or meta-command derived from one, whose criteria may
@@ -12341,6 +13414,18 @@ The issues, each with its resolutions, the default first:
        after the one calibrated, is refused as unsupported (`undefined 85`_). It is the only
        resolution, as no reading is reasonable (see
        `reading-undefined-85`_).
+   * - ``idle-pattern``
+     - ``reject``
+     - A packet that may have bits no entry occupies, where its container
+       or one it is derived from has an ``idlePattern`` other than 0, is
+       rejected.
+   * -
+     - ``whole-container``
+     - An ``idlePattern`` is the pattern of a whole container sent when
+       there is no telemetry, which a packet codec never makes, and is
+       ignored; unallocated bits are zero (`contradictory 21`_). It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: the Green
+       Book, 4.3.4.4 (p. 4-135).
    * - ``included-assignment``
      - ``reject``
      - A value an argument assignment fixes in a conditional or repeated copy of
@@ -12504,6 +13589,22 @@ The issues, each with its resolutions, the default first:
        entries and criteria. Source: the schema, ``MessageType``'s
        ``ContainerRef``. It was the default before 1.0; ``tcsxtce-0`` takes
        it.
+   * - ``message-match-layout``
+     - ``reject``
+     - A message whose criteria compare a parameter that the containers
+       of the messages told apart with it don't all lay out at one place
+       in a container they share is refused as unsupported
+       (`incomplete 21`_).
+   * -
+     - ``each-candidate``
+     - Each message's criteria are tested in its own container. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``shared-base``
+     - The parameter must be laid out in a base the containers share.
+       Source: the Element Description's "items of interest in a
+       BaseContainer" (4.3.5, p. 4-155).
    * - ``meta-command-ref``
      - ``reject``
      - A ``MetaCommandRef`` whose meta-command makes a reference by path
@@ -12650,6 +13751,64 @@ The issues, each with its resolutions, the default first:
      - A type without a data encoding that a container or command lays out is
        refused as unsupported (`incomplete 3`_). It is the only resolution, as
        no reasonable reading exists (see `reading-incomplete-3`_).
+   * - ``no-value-yet-alarm``
+     - ``reject``
+     - Another parameter's ``AlarmConditions`` or ``CustomAlarm`` given
+       a value withheld under ``validity-effect:withhold`` or
+       ``withhold-calibration``, a value that isn't there, is refused as
+       unsupported (`undefined 129`_).
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented yet (see `reading-undefined-129`_).
+   * - ``no-value-yet-constraint``
+     - ``reject``
+     - A parameter that a ``TransmissionConstraint``'s condition reads
+       before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such condition yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
+   * - ``no-value-yet-criterion``
+     - ``reject``
+     - A custom criterion, in an alarm context or a
+       ``ValidityCondition``, given a value withheld under
+       ``validity-effect:withhold`` or ``withhold-calibration``, a value
+       that isn't there, is refused as unsupported (`undefined 129`_).
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented yet (see `reading-undefined-129`_).
+   * - ``no-value-yet-input``
+     - ``reject``
+     - A parameter that an algorithm reads as an input, a periodic
+       trigger's algorithm too, before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such input yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
+   * - ``no-value-yet-significance``
+     - ``reject``
+     - A parameter that a ``ContextSignificance``'s condition reads
+       before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such condition yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
+   * - ``no-value-yet-time``
+     - ``reject``
+     - A parameter that a ``TimeAssociation`` names for its time, read
+       before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such time yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
    * - ``non-abstract-base``
      - ``reject``
      - A sequence container that isn't abstract and that another
@@ -12670,6 +13829,18 @@ The issues, each with its resolutions, the default first:
      - Such a packet is the derived container and, as the run-time
        codec's ``Mission::also`` lists, each base it derives from that
        isn't abstract. Source: Yamcs.
+   * - ``nul-width``
+     - ``reject``
+     - A fixed-size UTF-16 or UTF-32 string that
+       ``string-fixed-padding:strip-nul`` ends at its first NUL is refused
+       as unsupported, as XTCE's NUL, ``00``, may there be a zero byte or
+       a whole zero character (`ambiguous 108`_).
+   * -
+     - ``whole-character``
+     - The NUL is a whole zero code unit, two bytes in UTF-16 and four in
+       UTF-32, aligned to the code units, both ways. ``tcsxtce-0`` takes
+       it. Source: tcs-xtce's own.
+
    * - ``number-format-exponent``
      - ``reject``
      - An integer or float type whose ``NumberFormat`` has a
@@ -12983,6 +14154,22 @@ The issues, each with its resolutions, the default first:
        value is, and the comparison's value is read as the calibrated
        value's is. Source: tcs-xtce's own, as no document says what the
        raw value of a number held as text is.
+   * - ``remainder-reflect``
+     - ``reject``
+     - A CRC of 2 bits or more with ``reflectRemainder="true"`` is refused
+       as unsupported, as reversing its remainder's bits and swapping its
+       bytes give different checksums (`ambiguous 109`_).
+   * -
+     - ``bit-reflect``
+     - The remainder's bits are reversed before the final XOR, as in the
+       usual model of CRCs. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: ``CRCType``'s annotation.
+   * -
+     - ``byte-swap``
+     - The remainder's bytes are put in the other order before the final
+       XOR; a CRC that isn't a whole number of bytes is refused as
+       unsupported. Source: the ``reflectRemainder`` attribute's
+       annotation.
    * - ``repeat-count``
      - ``reject``
      - Every ``RepeatEntry`` is rejected, as the readings differ by one on every
@@ -12994,6 +14181,24 @@ The issues, each with its resolutions, the default first:
    * -
      - ``count-extra``
      - It is the number of repeats after the first, so 0 is one entry.
+   * - ``repeat-encode``
+     - ``reject``
+     - An entry with a ``RepeatEntry`` whose count can be above 1, a fixed
+       count above 1 or one another value gives, is rejected, as XTCE
+       doesn't say whether encoding takes a value for each copy or one
+       value for them all (`ambiguous 107`_). A fixed count of 1 is
+       accepted. Decoding is the same under every reading.
+   * -
+     - ``each-copy``
+     - Encoding takes a list with a value for each copy; where another
+       value gives the count, encoding works it out from the list's
+       length. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
+   * -
+     - ``same-value``
+     - Encoding takes a list of one value, written into every copy; where
+       another value gives the count, the program gives that value (see
+       `reading-ambiguous-107`_). Source: tcs-xtce's own.
    * - ``repeat-initial``
      - ``reject``
      - An entry with a ``RepeatEntry`` whose parameter or argument has an
@@ -13076,12 +14281,17 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An unqualified SpaceSystem reference that only the name of a
        SpaceSystem the search looks in matches, such as ``T`` inside the
-       root ``T``, is rejected (`undefined 86`_). ``tcsxtce-0`` refuses it
-       as unresolved, an issue in the document, as tcs-xtce 0 did.
+       root ``T``, is rejected (`undefined 86`_), and so is a relative
+       path whose first step only the SpaceSystem it is written in
+       matches, such as ``T/P`` inside ``T``, where the readings differ.
+       ``tcsxtce-0`` refuses either as tcs-xtce 0 did: the reference as
+       unresolved, an issue in the document, and the path as
+       ``path-scope`` says.
    * -
      - ``includes-self``
      - Each SpaceSystem searched counts itself as a node of the tree, so
-       the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).
+       the reference names it, and a path's first step may name it.
+       Source: the Green Book, 3.3.1 a) (p. 3-2).
    * - ``sending-inheritance``
      - ``reject``
      - A meta-command whose base gives a ``TransmissionConstraintList``,
@@ -13272,6 +14482,16 @@ The issues, each with its resolutions, the default first:
        the document applies from that value on, in a spline of order 0 or
        1 throughout, not at an end where a value outside the points is
        given. Source: tcs-xtce's own.
+   * - ``stack-result``
+     - ``reject``
+     - A ``MathOperation``, of a calibrator or an algorithm, that leaves
+       more than one value on its stack is refused as unsupported
+       (`undefined 131`_). One that leaves none, or whose operator finds
+       too few operands, is an issue in the document.
+   * -
+     - ``top``
+     - The value on top of the stack is the result, the others ignored.
+       Source: tcs-xtce's own.
    * - ``starting-index``
      - ``reject``
      - An array type with a dimension whose ``StartingIndex`` isn't a
@@ -13328,9 +14548,9 @@ The issues, each with its resolutions, the default first:
        tcs-xtce 0 wrote a shorter string followed by zeros.
    * -
      - ``strip-nul``
-     - It ends at its first NUL character, a zero code unit of its
-       character set (one byte in UTF-8 and the single-byte sets, two in
-       UTF-16, four in UTF-32), or at the field's end, as the schema's
+     - It ends at its first NUL character, a zero byte in UTF-8 and the
+       single-byte sets (in UTF-16 and UTF-32 see ``nul-width``), or at
+       the field's end, as the schema's
        default ``TerminationChar``, ``00``, would make it; a shorter
        string is written followed by a NUL character and zeros to the
        field's end.
@@ -13483,6 +14703,66 @@ The issues, each with its resolutions, the default first:
      - Transformed data that may not start on a byte boundary is refused
        as unsupported (`undefined 30`_). It is the only resolution, as a
        reading would cost too much (see `reading-undefined-30`_).
+   * - ``trigger-abstract-container``
+     - ``reject``
+     - An algorithm whose ``OnContainerUpdateTrigger`` names a container
+       that the packet's container derives from is refused as unsupported
+       where nothing else triggers it in that packet (`ambiguous 105`_).
+   * -
+     - ``derived-too``
+     - Every container derived from the one named triggers it. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the Element
+       Description, by analogy with a Service's containers.
+   * -
+     - ``exact``
+     - Only the container named triggers it, which an abstract one never
+       is. Source: tcs-xtce's own.
+   * - ``trigger-container``
+     - ``reject``
+     - A ``CustomAlgorithm`` with a ``triggerContainer`` is refused as
+       unsupported where a packet triggers it (`ambiguous 106`_). It is the
+       only resolution, as no reading is reasonable (see
+       `reading-ambiguous-106`_).
+   * - ``trigger-none``
+     - ``reject``
+     - A ``CustomAlgorithm`` without a ``TriggerSet`` is refused as
+       unsupported in a packet that holds one of its inputs
+       (`undefined 127`_).
+   * -
+     - ``never``
+     - No packet runs it. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
+   * -
+     - ``any-input``
+     - A packet that holds one of its inputs runs it, as one that holds a
+       parameter of an ``OnParameterUpdateTrigger`` does, and
+       ``trigger-update`` applies. Source: tcs-xtce's own.
+   * - ``trigger-update``
+     - ``reject``
+     - An algorithm that a packet triggers only by holding a parameter of
+       one of its ``OnParameterUpdateTrigger`` elements is refused as
+       unsupported, as XTCE doesn't say whether a value equal to the last
+       one is an update (`ambiguous 104`_).
+   * -
+     - ``every-sample``
+     - Every value the packet holds is an update. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``changed-value``
+     - Only a value that differs from the last is. Not implemented: it
+       needs a processor (see `reading-ambiguous-104`_).
+   * - ``undefined-arithmetic``
+     - ``runtime-error``
+     - A value one of whose operations is undefined, such as ``/`` by 0,
+       fails with ``Undefined``: decoding a field whose calibrator has
+       one, or a ``MathAlgorithm``'s output (`undefined 47`_). There is
+       no ``reject``, as only such a value relies on the point (see
+       `reading-undefined-47`_). Source: tcs-xtce's own.
+   * -
+     - ``float-result``
+     - The operation gives what IEEE 754 arithmetic gives, such as an
+       infinity or NaN, and the value carries on. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``unlisted-enum``
      - ``reject``
      - An enumerated type whose encoding can hold a value that no label lists is
@@ -13501,6 +14781,23 @@ The issues, each with its resolutions, the default first:
        gives its number. The run-time codec keeps a boolean's raw value
        other than 0 and 1 as that integer, and encodes it back unchanged;
        the generators refuse a boolean held in more than one bit.
+   * - ``unlisted-enum-alarm``
+     - ``reject``
+     - Under ``unlisted-enum:accept``, an alarm on an enumerated type whose
+       integer encoding can hold a raw value that no label lists is
+       rejected.
+   * -
+     - ``default-level``
+     - Such a value is at the alarm's ``defaultAlarmLevel`` (`undefined
+       46`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own, as the schema's ``defaultAlarmLevel`` is
+       for values no alarm matches.
+   * -
+     - ``watch``, ``warning``, ``distress``, ``critical``, ``severe``
+     - It is at that level; labels no ``EnumerationAlarm`` names keep the
+       ``defaultAlarmLevel``. Normal isn't offered, as the schema makes
+       such a value an alarm case. Source: the schema's
+       ``EnumerationAlarmType``.
    * - ``unused-bits``
      - ``reject``
      - A packet that may have bits no entry occupies is rejected: padding to a
@@ -13576,7 +14873,9 @@ The issues, each with its resolutions, the default first:
      - Its ranges further bound its base type's: a value is valid where it
        lies in one of its ranges and in one of its base type's; a type
        none of whose ranges overlaps any of its base type's is refused as
-       invalid. Source: the XTCE 1.1 schema, the annotation of
+       invalid, and one whose ranges apply to calibrated values where its
+       base type's apply to raw ones, or the other way, as unsupported,
+       as under ``prepend``. Source: the XTCE 1.1 schema, the annotation of
        ``IntegerArgumentType``'s and ``FloatArgumentType``'s
        ``ValidRangeSet`` (lines 903 and 925), "Used to further bound
        argument values inside the ValidRange for the overall Data
@@ -13589,11 +14888,16 @@ The issues, each with its resolutions, the default first:
    * -
      - ``prepend``
      - Its ranges come before its base type's, and a value in any of them
-       is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
+       is valid; a type whose ranges apply to calibrated values where its
+       base type's apply to raw ones, or the other way, is refused as
+       unsupported, as one set's ranges would be checked against the
+       other kind of value. Source: the Green Book, 4.4.4.2 (p. 4-161).
    * - ``validity-effect``
      - ``reject``
-     - A ``ValidityCondition`` on a parameter that has an alarm is
-       refused as unsupported (`undefined 119`_).
+     - A ``ValidityCondition`` on a parameter that feeds its own alarm,
+       an algorithm, another parameter's alarm context or
+       ``ValidityCondition``, or a context calibrator's match is refused
+       as unsupported (`undefined 119`_).
    * -
      - ``mark-only``
      - A value whose condition doesn't hold is reported invalid, and
@@ -13604,6 +14908,15 @@ The issues, each with its resolutions, the default first:
      - Such a value also has no alarm level, and the alarm monitor
        neither counts nor records it. It was the default before 1.0;
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``withhold``
+     - As ``no-alarm``, and the value is absent to the algorithms, alarm
+       contexts and other ``ValidityCondition`` elements that read it.
+       Source: tcs-xtce's own.
+   * -
+     - ``withhold-calibration``
+     - As ``withhold``, and absent to context calibrators' matches too.
+       Source: tcs-xtce's own.
    * - ``verifier-inheritance``
      - ``reject``
      - A meta-command that gives Complete verifiers, or Execution
@@ -13634,6 +14947,19 @@ The issues, each with its resolutions, the default first:
      - It is calibrated in 64-bit floating point all the same, and the
        result rounded as ``calibrated-rounding`` says; decoding and encoding
        refuse a value outside the type's range with ``OutOfRange``.
+   * - ``withheld-input``
+     - ``reject``
+     - An algorithm given a value that ``validity-effect:withhold`` or
+       ``withhold-calibration`` may withhold is refused as unsupported
+       (`undefined 119`_).
+   * -
+     - ``absent``
+     - It runs without the value, as when the packet doesn't hold it.
+       Source: tcs-xtce's own.
+   * -
+     - ``skip``
+     - It doesn't run, and its outputs have no value. Source: tcs-xtce's
+       own.
    * - ``xinclude``
      - ``reject``
      - An ``xi:include`` is refused as unsupported, as XTCE doesn't say
@@ -14498,7 +15824,8 @@ Requirements
   ``make size-report``, which compares their sizes; any clang no newer than the
   LLVM of rustc (``rustc -vV``), since rustc's own linker joins the two;
 * ``rst2html`` (python3-docutils) and ``pandoc`` for the pages ``make test``
-  checks, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
+  checks, the ``docutils`` Python module (in the same package, or
+  ``pip install docutils``) for ``make xref-check``, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
   and C++ program documentation, which ``make test`` makes to check that
   no documentation tool warns;
 * a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,
