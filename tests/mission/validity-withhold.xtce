@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a false ValidityCondition does under the resolve-open
+     validity-effect (undefined 119), for rust/tests/validity_withhold.rs.
+
+     Container P holds M, X, Y, Z and W, a byte each. X is valid only
+     while M is 1, Z only while X is 1. Y's alarm is a warning outside 0
+     to 5, critical while X is 1. W is its raw value times 10 while X is
+     1, else its raw value. MathAlgorithm MakeSum gives Sum = X + 1, and
+     CustomAlgorithm Seen gives Saw, from the function the application
+     sets, given X. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+<TelemetryMetaData>
+  <ParameterTypeSet>
+    <IntegerParameterType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    <IntegerParameterType name="YType" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/>
+      <DefaultAlarm><StaticAlarmRanges rangeForm="outside">
+        <WarningRange minInclusive="0" maxInclusive="5"/>
+      </StaticAlarmRanges></DefaultAlarm>
+      <ContextAlarmList><ContextAlarm>
+        <StaticAlarmRanges rangeForm="outside">
+          <CriticalRange minInclusive="0" maxInclusive="5"/>
+        </StaticAlarmRanges>
+        <ContextMatch><Comparison parameterRef="X" value="1"/></ContextMatch>
+      </ContextAlarm></ContextAlarmList>
+    </IntegerParameterType>
+    <FloatParameterType name="WType" sizeInBits="64">
+      <IntegerDataEncoding sizeInBits="8">
+        <DefaultCalibrator><PolynomialCalibrator>
+          <Term coefficient="1" exponent="1"/>
+        </PolynomialCalibrator></DefaultCalibrator>
+        <ContextCalibratorList><ContextCalibrator>
+          <ContextMatch><Comparison parameterRef="X" value="1"/></ContextMatch>
+          <Calibrator><PolynomialCalibrator>
+            <Term coefficient="10" exponent="1"/>
+          </PolynomialCalibrator></Calibrator>
+        </ContextCalibrator></ContextCalibratorList>
+      </IntegerDataEncoding>
+    </FloatParameterType>
+    <FloatParameterType name="F" sizeInBits="64"/>
+  </ParameterTypeSet>
+  <ParameterSet>
+    <Parameter name="M" parameterTypeRef="U8"/>
+    <Parameter name="X" parameterTypeRef="U8"><ParameterProperties>
+      <ValidityCondition><Comparison parameterRef="M" value="1"/>
+      </ValidityCondition></ParameterProperties></Parameter>
+    <Parameter name="Y" parameterTypeRef="YType"/>
+    <Parameter name="Z" parameterTypeRef="U8"><ParameterProperties>
+      <ValidityCondition><Comparison parameterRef="X" value="1"/>
+      </ValidityCondition></ParameterProperties></Parameter>
+    <Parameter name="W" parameterTypeRef="WType"/>
+    <Parameter name="Sum" parameterTypeRef="F"/>
+    <Parameter name="Saw" parameterTypeRef="F"/>
+  </ParameterSet>
+  <ContainerSet><SequenceContainer name="P"><EntryList>
+    <ParameterRefEntry parameterRef="M"/>
+    <ParameterRefEntry parameterRef="X"/>
+    <ParameterRefEntry parameterRef="Y"/>
+    <ParameterRefEntry parameterRef="Z"/>
+    <ParameterRefEntry parameterRef="W"/>
+  </EntryList></SequenceContainer></ContainerSet>
+  <AlgorithmSet>
+    <MathAlgorithm name="MakeSum"><MathOperation outputParameterRef="Sum">
+      <ParameterInstanceRefOperand parameterRef="X"/>
+      <ValueOperand>1</ValueOperand><Operator>+</Operator>
+      <TriggerSet><OnParameterUpdateTrigger parameterRef="M"/></TriggerSet>
+    </MathOperation></MathAlgorithm>
+    <CustomAlgorithm name="Seen">
+      <InputSet><InputParameterInstanceRef parameterRef="X" inputName="x"/>
+      </InputSet>
+      <OutputSet><OutputParameterRef parameterRef="Saw" outputName="saw"/>
+      </OutputSet>
+      <TriggerSet><OnParameterUpdateTrigger parameterRef="M"/></TriggerSet>
+    </CustomAlgorithm>
+  </AlgorithmSet>
+</TelemetryMetaData>
+</SpaceSystem>

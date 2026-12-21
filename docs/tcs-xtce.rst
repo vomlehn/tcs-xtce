@@ -996,35 +996,59 @@ and ``notation`` (``normal``). The integer part is padded to
 replaces its base type's, as the Element Description's inheritance rules
 say; a type without one has no format.
 
-What XTCE leaves open is read as `reading-incomplete-11`_ says, through
-``--resolve-open number-format-rounding`` (how digits beyond
-``maximumFractionDigits`` are dropped) and ``number-format-negative``
-(how a negative value is shown in another base); each refuses by
-default. Other points of ``NumberFormat`` that XTCE leaves open have no
-reading yet, and are refused as not implemented (see `Not
-implemented`_): thousands grouping, scientific and engineering notation,
-a fraction shown at all (its separator), a fraction with no
-``maximumFractionDigits``, NaN and the infinities, hexadecimal digits
-from 10 to 15 (their case), zero with a positive prefix or suffix,
-negative zero with a negative prefix or suffix, more integer digits than
-``maximumIntegerDigits``, a ``minimumIntegerDigits`` of 0 for a zero
-integer part, a least number of digits above the most, the prefixes and
-suffixes of a two's complement, and a number base other than 10 (whether
-it shows a radix indicator such as ``0x``). A fraction in a base other
-than 10 isn't supported. Reading a document refuses a type only where a
-value it can have reaches one of these points: an integer type's values
-are those its encoding and calibrator give, a float type in an integer
-encoding without a calibrator has whole values only, and any other float
-type may have any value. NaN, the infinities and negative zero, which
-almost every float type can hold, are refused where such a value is
-shown, with ``Unformattable``, rather than when the document is read.
+What XTCE leaves open is read through ``--resolve-open``, each setting
+refusing by default what relies on its point:
+
+* ``number-format-rounding`` and ``number-format-negative``
+  (`reading-incomplete-11`_): how digits beyond
+  ``maximumFractionDigits`` are dropped, and how a negative value is
+  shown in another base;
+* ``number-format-symbols`` (`reading-undefined-124`_): the characters
+  of the fraction's separator, the thousands groups, NaN and the
+  infinities, hexadecimal digits from 10 to 15, and any mark of a base
+  other than 10;
+* ``number-format-exponent`` (`reading-undefined-125`_): scientific and
+  engineering notation;
+* ``number-format-zero`` (`reading-undefined-126`_): the prefix and
+  suffix of zero and of negative zero;
+* ``number-format-unbounded`` (`reading-ambiguous-103`_): a fraction with
+  no ``maximumFractionDigits``;
+* ``number-format-overflow`` (`reading-incomplete-13`_): more integer
+  digits than ``maximumIntegerDigits``;
+* ``number-format-no-integer`` (`reading-incomplete-14`_): a zero
+  integer part with a ``minimumIntegerDigits`` of 0;
+* ``number-format-twos-affixes`` and ``number-format-twos-size``
+  (`reading-incomplete-15`_ and `reading-incomplete-16`_): the prefixes
+  and the size of a two's complement.
+
+A least number of digits above the most is refused as invalid, as no
+value can be shown with both. A float is rounded from its exact binary
+value, not from its shortest decimal form: 2.675, whose double is just
+below it, is 2.67 to two places. A fraction, thousands grouping, or
+scientific or engineering notation in a base other than 10 isn't
+supported, nor are scientific notation with a ``minimumIntegerDigits``
+of 0 and engineering notation with a ``minimumIntegerDigits`` other than
+1 or with a ``maximumFractionDigits``, whose digits have no reading yet.
+Reading a document refuses a type only where a value it can have
+reaches one of these points: an integer type's values are those its
+encoding and calibrator give, a float type in an integer encoding
+without a calibrator has whole values only, and any other float type may
+have any value. NaN, the infinities and negative zero, which almost
+every float type can hold, are refused where such a value is shown,
+with ``Unformattable``, rather than when the document is read, and so is
+a negative float shown as zero once rounded.
 
 The runtimes:
 
 Rust
    ``tcsxtce::packet::NumberFormat`` holds a format, its attributes as
-   fields and the readings as ``FractionRounding`` and ``NegativeBase``;
-   ``NumberFormat::DEFAULT`` is every attribute left out.
+   fields and each setting's reading as an enumeration of its own
+   (``FractionRounding``, ``NegativeBase``, ``Symbols``, ``ExponentForm``,
+   ``UnboundedFraction``, ``ZeroSign``, ``IntegerOverflow``,
+   ``NoInteger`` and ``TwosAffixes``), with ``size_in_bits``, the size of
+   a two's complement, and ``float_bits``, the size of the float a value
+   is, 32 for single precision; ``NumberFormat::DEFAULT`` is every
+   attribute left out, every reading ``reject``, and a float size of 64.
    ``format_int(&format, i128, field, &mut [u8])``, ``format_uint``
    (``u128``) and ``format_float`` (``f64``) write the text and return
    its length, or a ``PacketError``: ``Unformattable``, its message
@@ -1032,17 +1056,23 @@ Rust
    complement size, or ``NoSpace``.
 C and C++
    ``xtce_pk_number_format`` holds a format, its prefixes and suffixes
-   ``NULL`` for none and its maximums ``XTCE_PK_NO_MAXIMUM`` for no upper
-   bound; ``xtce_pk_format_int``, ``xtce_pk_format_uint``,
+   ``NULL`` for none, its maximums ``XTCE_PK_NO_MAXIMUM`` for no upper
+   bound, and each reading an ``XTCE_PK_FORMAT_`` constant, its name the
+   reading's in capitals, ``XTCE_PK_FORMAT_REJECT`` (0) for each
+   ``reject``; ``xtce_pk_format_int``, ``xtce_pk_format_uint``,
    ``xtce_pk_format_i128``, ``xtce_pk_format_u128`` and
    ``xtce_pk_format_float`` write the text and its NUL into the buffer
    and return 0 or an ``XTCE_PK_`` code, filling in the ``xtce_pk_error``,
    whose ``detail`` says why for ``XTCE_PK_UNFORMATTABLE``.
 Python
    ``tcsxtce.packet.NumberFormat(...)`` takes the attributes as keywords,
-   each with the schema's default, and the readings as ``rounding`` and
-   ``negative``; its ``format(value, field="value")`` returns the text or
-   raises ``PacketError``.
+   each with the schema's default, and the readings as ``rounding``,
+   ``negative``, ``symbols``, ``exponent``, ``unbounded``, ``zero``,
+   ``overflow``, ``no_integer`` and ``twos_affixes``, each named as
+   ``--resolve-open`` names it and ``"reject"`` by default, with
+   ``size_in_bits`` (0) and ``float_bits`` (64) as in Rust; its
+   ``format(value, field="value")`` returns the text or raises
+   ``PacketError``.
 The run-time codec
    ``Type::number_format()`` gives a type's format, with the readings
    the mission was read with, and ``Type::format(Datum, &mut [u8])``
@@ -2013,8 +2043,9 @@ formats the message.
        ``XTCE_PK_UNDECODABLE``, 23, in C)
    * - ``Unformattable``
      - A value can't be shown as text as its type's ``NumberFormat``
-       asks: a reading of `incomplete 11`_ refuses it, or it reaches a
-       point of ``NumberFormat`` that has no reading yet (see `Showing
+       asks: the ``reject`` reading of one of its ``--resolve-open``
+       settings refuses it, ``number-format-overflow:value-error`` does,
+       or it reaches a point tcs-xtce doesn't support (see `Showing
        values as text: NumberFormat`_; ``XTCE_PK_UNFORMATTABLE``, 24, in
        C)
 
@@ -3663,6 +3694,14 @@ Calibrators
    for the calibrators above and fails with ``NotInvertible`` for others.
    The assigned demo's ``SetScaled`` is read so.
 
+   A ``PolynomialCalibrator`` term's power is its ``exponent``, whatever
+   its place: terms may be left out, as for a power whose coefficient is
+   0, and given in any order (`reading-contradictory-86`_). Two or more
+   terms of one exponent are refused by default; ``--resolve-open
+   polynomial-terms:accumulate`` counts every one, so their coefficients
+   add, and ``polynomial-terms:override`` lets a later term replace an
+   earlier one.
+
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
    (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
@@ -5036,23 +5075,37 @@ Validity conditions
    one and whether it holds: ``valid``, ``invalid``, or none when the
    field or a value the condition reads is absent (in C ``1``, ``0`` or
    ``XTCE_PK_ABSENT``). The value decodes and encodes all the same; the
-   condition says only whether it means anything. So the rest of the
-   packet uses it all the same too: an algorithm with an invalid input
-   is computed, and an alarm context or another validity condition that
-   reads an invalid value compares it as usual (a field's validity
-   doesn't depend on the validity of the values its condition reads).
+   condition says only whether it means anything.
 
-   What a condition that doesn't hold does to the field's alarm XTCE
-   doesn't say (`reading-undefined-119`_): by default a condition on a
-   parameter with an alarm is refused as unsupported. Under
-   ``--resolve-open validity-effect:no-alarm`` a field whose condition
-   doesn't hold has no alarm level, in ``alarms()`` and ``monitor()``
-   alike, and the monitor neither counts nor records that sample: it
-   doesn't raise or clear an alarm that needs ``minViolations`` or
-   ``minConformance`` samples in a row, and a change range looks back
-   past it; under ``validity-effect:mark-only`` its alarm is evaluated
-   and counted as usual. When the condition can't be told, for an absent
-   value it reads, the alarm is evaluated as usual.
+   What a condition that doesn't hold does to the field's alarm, and to
+   what else reads the field, XTCE doesn't say
+   (`reading-undefined-119`_): by default a condition on a parameter
+   that feeds its own alarm, an algorithm, another parameter's alarm
+   context or validity condition, or a context calibrator's match is
+   refused as unsupported. Under ``--resolve-open
+   validity-effect:no-alarm`` a field whose condition doesn't hold has
+   no alarm level, in ``alarms()`` and ``monitor()`` alike, and the
+   monitor neither counts nor records that sample: it doesn't raise or
+   clear an alarm that needs ``minViolations`` or ``minConformance``
+   samples in a row, and a change range looks back past it; under
+   ``validity-effect:mark-only`` its alarm is evaluated and counted as
+   usual. Under both, the rest of the packet uses the value as usual: an
+   algorithm with an invalid input is computed, and an alarm context or
+   another validity condition that reads an invalid value compares it as
+   usual. Under ``validity-effect:withhold`` the value has no alarm level
+   either, and is absent to the algorithms, alarm contexts and other
+   validity conditions that read it: a context that reads it doesn't
+   match, and another field's condition that reads it can't be told
+   (none). What an algorithm given it does ``--resolve-open
+   withheld-input`` says: by default such an algorithm is refused;
+   under ``withheld-input:absent`` it runs without the value, as when the
+   packet doesn't hold it, and under ``withheld-input:skip`` it doesn't
+   run, and its output has no value. ``validity-effect:withhold-calibration``
+   withholds the value from context calibrators' matches too, so a value
+   calibrated in its context takes the next calibrator, or its default.
+   No reading withholds it from what shapes decoding, such as an
+   ``IncludeCondition``. When the condition can't be told, for an absent
+   value it reads, the value is used as usual.
 
    The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
@@ -5840,23 +5893,19 @@ Medium priority
      ``own-packet`` it would not. Until then, ``inherited-size:reject``
      refuses such a container and ``shared`` shares the size. Evidence:
      none; core; cost: small.
-   * Readings of the points of ``NumberFormat`` that XTCE leaves open
-     beyond `incomplete 11`_ (see `Showing values as text:
-     NumberFormat`_): the character that separates a fraction, the
-     digits of a fraction with no ``maximumFractionDigits`` ("all
-     requires digits ... to fully characterize the value", XTCE 1.3
-     schema, line 5405), thousands grouping, scientific and engineering
-     notation, NaN and the infinities, the case of hexadecimal digits
-     from 10 to 15, zero's and negative zero's prefixes and suffixes,
-     more integer digits than ``maximumIntegerDigits``, a
-     ``minimumIntegerDigits`` of 0 for a zero integer part, a least
-     number of digits above the most, the prefixes, suffixes and size of
-     a two's complement, and whether a base other than 10 shows a radix
-     indicator. Until each has a reading, a type whose values reach it is
-     refused as not implemented, and a value that reaches it is refused
-     with ``Unformattable``. Evidence: one Yamcs test document,
-     ``to-string.xml``, has a ``scientific`` notation, a ``Hexadecimal``
-     base and a fraction; not core; cost: small for each.
+   * Readings of what a ``NumberFormat`` shows where tcs-xtce has none
+     yet (see `Showing values as text: NumberFormat`_): a fraction,
+     thousands grouping, or scientific or engineering notation in a
+     base other than 10; scientific notation with a
+     ``minimumIntegerDigits`` of 0; and engineering notation with a
+     ``minimumIntegerDigits`` other than 1, or with a
+     ``maximumFractionDigits``, which Java's ``DecimalFormat`` counts
+     among the significant digits rather than the fraction's. Until
+     each has one, a type whose values reach it is refused as
+     unsupported, and a value that reaches it with ``Unformattable``.
+     Evidence: one Yamcs test document, ``to-string.xml``, has a
+     ``scientific`` notation, a ``Hexadecimal`` base and a fraction;
+     not core; cost: small for each.
 
 Low priority
    * ``--resolve-open constraint-sense``, for `contradictory 64`_, which
@@ -6998,6 +7047,68 @@ Types and encodings
      (``extrapolate``, or ``spline-outside:clamp``), as nothing says
      which of the two points that end is; those are refused as
      unsupported. Both readings are tcs-xtce's own, applied alike in the
+     generated Rust, C and Python and in the run-time codec.
+
+124. .. _reading-undefined-124:
+
+     **The characters of a value shown by its NumberFormat**
+     (`undefined 124`_). By default tcs-xtce refuses as unsupported a
+     type whose text can show a fraction, more than three integer digits
+     with ``showThousandsGrouping``, or digits in a ``numberBase`` other
+     than ``Decimal``, and refuses with ``Unformattable`` a NaN or an
+     infinity where it is shown (``--resolve-open
+     number-format-symbols:reject``). Under ``period-comma-lower`` a
+     period separates the fraction, a comma each group of three integer
+     digits in base 10, zeros padded to ``minimumIntegerDigits``
+     included (42 with five digits is ``00,042``), NaN shows as ``NaN``
+     and the infinities as ``INF`` and ``-INF``, with no prefix or
+     suffix, as XML Schema's ``double`` writes them, hexadecimal digits
+     from 10 to 15 are ``a`` to ``f``, and no mark of the base, such as
+     ``0x``, shows beside the prefix. Grouping in another base isn't
+     supported. The reading is tcs-xtce's own, applied alike in the
+     generated Rust, C and Python and in the run-time codec.
+
+125. .. _reading-undefined-125:
+
+     **How scientific and engineering notation are written**
+     (`undefined 125`_). By default tcs-xtce refuses as unsupported a
+     type whose ``NumberFormat`` has a ``scientific`` or ``engineering``
+     notation (``--resolve-open number-format-exponent:reject``). Under
+     ``e-notation`` it is written as Java's ``DecimalFormat`` writes it:
+     the digits, then ``E``, then the power of ten, with a ``-`` before a
+     negative power and nothing before a positive one, and no padding,
+     so that 12300 is ``1.23E4``, 0.00123 is ``1.23E-3`` and zero is
+     ``0E0``. In scientific notation there are ``minimumIntegerDigits``
+     integer digits, as in Java, so that 0.00123 with 2 is ``12.3E-4``;
+     in engineering notation the power is a multiple of three, with one
+     to three integer digits, so that 12345 is ``12.345E3``. The digits
+     after the first integer digits are the fraction, shown and rounded
+     as ``minimumFractionDigits``, ``maximumFractionDigits`` and the
+     other readings say; a carry may raise the power, so that 9.96 with
+     one fraction digit is ``1E1``. ``showThousandsGrouping`` and
+     ``maximumIntegerDigits`` apply to the integer digits before the
+     ``E`` as they do in normal notation, so that 12345678 with four
+     integer digits and grouping is ``1,234.5678E4``. Scientific notation with a
+     ``minimumIntegerDigits`` of 0, engineering notation with a
+     ``minimumIntegerDigits`` other than 1 or with a
+     ``maximumFractionDigits``, and either in another base aren't
+     supported (see `Not implemented`_). The reading follows Java's
+     ``DecimalFormat``, applied alike in the generated Rust, C and
+     Python and in the run-time codec.
+
+126. .. _reading-undefined-126:
+
+     **The prefix and suffix of zero** (`undefined 126`_). By default
+     tcs-xtce refuses as unsupported a type whose values can be zero
+     where its ``NumberFormat`` has a ``positivePrefix`` or
+     ``positiveSuffix``, and refuses with ``Unformattable`` negative
+     zero, and a negative float shown as zero once rounded, where it has
+     any prefix or suffix, the default ``negativePrefix`` of ``-``
+     included (``--resolve-open number-format-zero:reject``). Under
+     ``by-sign`` zero takes the positive prefix and suffix, so that with
+     a ``positivePrefix`` of ``+`` it is ``+0``, and negative zero takes
+     the negative ones, so that -0.0, and -0.25 with no fraction digits,
+     are ``-0``. The reading is tcs-xtce's own, applied alike in the
      generated Rust, C and Python and in the run-time codec.
 
 Containers and streams
@@ -8442,20 +8553,64 @@ Alarms, algorithms and names
 
      **What a false** ``ValidityCondition`` **does** (`undefined 119`_).
      By default tcs-xtce refuses as unsupported a ``ValidityCondition``
-     on a parameter that has an alarm, naming the parameter
+     on a parameter that feeds what the readings below treat apart: its
+     own alarm, an algorithm, another parameter's alarm context or
+     ``ValidityCondition``, or a context calibrator's match. The refusal
+     names the parameter and each of these
      (``--resolve-open validity-effect:reject``); with
      ``--skip-unsupported`` the condition alone is dropped, as one a
      packet can't evaluate is (see Validity conditions under
-     `Supported XTCE`_). Under ``validity-effect:no-alarm``, tcs-xtce 0's
-     reading, a value whose condition doesn't hold has no alarm level,
-     and the alarm monitor neither counts nor records that sample;
-     ``validity-effect:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
-     Under ``validity-effect:mark-only`` the value is only reported
-     invalid by ``validity()``, and its alarm is evaluated and counted as
-     any other. Under both, an algorithm or a condition that reads the
-     value uses it as usual; a reading that withholds it from them is
-     planned. Both readings are tcs-xtce's own, applied alike in the
-     generated Rust, C and Python and in the run-time codec.
+     `Supported XTCE`_).
+
+     * ``validity-effect:no-alarm``, tcs-xtce 0's reading: a value whose
+       condition doesn't hold has no alarm level, and the alarm monitor
+       neither counts nor records that sample; everything else that
+       reads it uses it as usual. ``validity-effect:tcsxtce-0`` and
+       ``all:tcsxtce-0`` give it too.
+     * ``validity-effect:mark-only``: the value is only reported invalid
+       by ``validity()``, and its alarm is evaluated and counted as any
+       other.
+     * ``validity-effect:withhold``: as ``no-alarm``, and the value is
+       absent to the algorithms, alarm contexts (``ContextMatch``) and
+       other parameters' ``ValidityCondition`` that read it, as though
+       the packet didn't hold it.
+     * ``validity-effect:withhold-calibration``: as ``withhold``, and
+       absent to context calibrators' matches too, in decoding and
+       encoding alike, so the value calibrated takes the next
+       calibrator, or its default.
+
+     What an algorithm given a withheld value does is a second point,
+     ``--resolve-open withheld-input``. Under ``withheld-input:reject``,
+     the default, an algorithm given a value that a withhold reading may
+     withhold is refused, naming the algorithm's output and the
+     parameter; with ``--skip-unsupported`` the algorithm alone is
+     dropped. Under ``withheld-input:absent`` it runs without the value,
+     as when a packet doesn't hold it: a ``MathAlgorithm`` then has no
+     output, and a ``CustomAlgorithm``'s function is given the input as
+     absent. Under ``withheld-input:skip`` it doesn't run, and its
+     outputs have no value. ``withheld-input`` matters only under the
+     withhold readings.
+
+     No reading withholds a value from what shapes decoding: an
+     ``IncludeCondition``, ``RestrictionCriteria``, or a dynamic size or
+     repeat count. The layout of a packet would then depend on a
+     validity that may be decided only by values later in the same
+     packet, and the result on an order of evaluation that XTCE doesn't
+     define; this is not a reasonable reading.
+
+     The withhold readings refuse, as unsupported, what they don't read
+     yet: a value with a ``ValidityCondition`` given to another
+     parameter's ``AlarmConditions`` or ``CustomAlarm``, or to a custom
+     criterion (a ``CustomAlgorithm`` in a match), whose refusals offer
+     ``no-alarm`` and ``mark-only``; and, under
+     ``withhold-calibration``, a context calibrator's match that reads a
+     value whose ``ValidityCondition`` can't be evaluated when the value
+     is calibrated, such as one that reads a field decoded after it,
+     whose refusal offers ``withhold``. ``ValidityCondition`` elements
+     that read one another in a loop are a fatal error under both,
+     naming each parameter of the loop. All the readings are tcs-xtce's
+     own, applied alike in the generated Rust, C and Python and in the
+     run-time codec.
 
 Incomplete
 ----------
@@ -8648,8 +8803,9 @@ Types and encodings
       the digits of the value's magnitude, as in base 10, so that -9 in
       octal is ``-11``; under ``twos-complement`` the digits are those of
       the value's two's complement at the size of the type's integer
-      encoding, so that -1 in an 8-bit integer is ``FF``, with no prefix
-      or suffix. By default (``number-format-negative:reject``) tcs-xtce
+      encoding, so that -1 in an 8-bit integer is ``ff`` in hexadecimal,
+      its prefixes and suffixes as `reading-incomplete-15`_ says, and its
+      size for other types as `reading-incomplete-16`_ says. By default (``number-format-negative:reject``) tcs-xtce
       refuses as unsupported such a type whose values can be negative;
       an unsigned type is not refused. A negative value shown with the
       format is refused with ``Unformattable``.
@@ -8659,11 +8815,81 @@ Types and encodings
     as no reading of it has been asked for. Neither issue has a reading
     of tcs-xtce 0, which ignored ``ToString``.
 
-    The other points of ``NumberFormat`` that XTCE leaves open have no
-    reading yet; they are listed under `Not implemented`_, and a number
-    base other than 10 is among them, so that no document reaches
-    ``number-format-negative``'s readings yet. The runtimes' formats,
-    which a program can make itself, take them.
+    The other points of ``NumberFormat`` that XTCE leaves open have
+    readings of their own (see `Showing values as text: NumberFormat`_):
+    a number base other than 10 also needs
+    ``number-format-symbols:period-comma-lower``
+    (`reading-undefined-124`_), and a two's complement may need
+    `reading-incomplete-15`_ and `reading-incomplete-16`_. The runtimes'
+    formats, which a program can make itself, take every reading as the
+    document's do.
+
+13. .. _reading-incomplete-13:
+
+    **More integer digits than maximumIntegerDigits** (`incomplete
+    13`_). By default tcs-xtce refuses as unsupported a type whose
+    values can have more integer digits than its ``NumberFormat``'s
+    ``maximumIntegerDigits`` (``--resolve-open
+    number-format-overflow:reject``). Under ``value-error`` the document
+    is read, and such a value is refused with ``Unformattable`` where it
+    is shown; under ``all-digits`` every integer digit is shown, so that
+    123 with a ``maximumIntegerDigits`` of 2 is ``123``. No reading drops
+    the digits beyond, as Java's ``DecimalFormat`` does, since that
+    shows another value. In scientific and engineering notation the
+    integer digits counted are those before the power of ten. Both
+    readings are tcs-xtce's own, applied alike in the generated Rust, C
+    and Python and in the run-time codec.
+
+14. .. _reading-incomplete-14:
+
+    **A minimumIntegerDigits of 0** (`incomplete 14`_). By default
+    tcs-xtce refuses as unsupported a type whose ``NumberFormat`` has a
+    ``minimumIntegerDigits`` of 0 and whose values can have a zero
+    integer part (``--resolve-open number-format-no-integer:reject``).
+    Under ``bare-fraction`` such a value shows no integer digit, so that
+    0.5 is ``.5`` and -0.5 ``-.5``, and zero itself shows as ``0``, so
+    that its text is never empty. Scientific notation with a
+    ``minimumIntegerDigits`` of 0 isn't supported under either. The
+    reading is tcs-xtce's own, applied alike in the generated Rust, C
+    and Python and in the run-time codec.
+
+15. .. _reading-incomplete-15:
+
+    **The prefix and suffix of a two's complement value** (`incomplete
+    15`_). Under ``--resolve-open number-format-negative:twos-complement``
+    tcs-xtce refuses by default as unsupported a type whose values can be
+    negative where its ``NumberFormat`` has any prefix or suffix, the
+    default ``negativePrefix`` of ``-`` included (``--resolve-open
+    number-format-twos-affixes:reject``); the runtimes refuse with
+    ``Unformattable`` a value of such a format, negative or positive,
+    that would take a prefix or suffix. A type none of whose values can
+    be negative shows no two's complement, and its positive values take
+    the positive prefix and suffix under every reading; its generated
+    format's ``negative`` is ``reject``. Under ``digits-only`` a
+    negative value shows the digits of its two's complement alone, so
+    that -1 in an 8-bit integer is ``ff`` in hexadecimal, and a positive
+    value still takes the positive prefix and suffix, so that 5 with a
+    ``positivePrefix`` of ``+`` is ``+5``. The reading is
+    tcs-xtce's own, applied alike in the generated Rust, C and Python
+    and in the run-time codec.
+
+16. .. _reading-incomplete-16:
+
+    **The size of a two's complement without an integer encoding**
+    (`incomplete 16`_). Under ``--resolve-open
+    number-format-negative:twos-complement`` tcs-xtce refuses by default
+    as unsupported a type whose values can be negative where it isn't an
+    integer type held in an integer encoding without a calibrator: a
+    calibrated type, a float type, or one held as text
+    (``--resolve-open number-format-twos-size:reject``). Under
+    ``type-size`` the two's complement is taken at the type's own
+    ``sizeInBits``, so that -1 in a float type of 64 bits shown in
+    hexadecimal is sixteen ``f``; a type that doesn't write one, itself
+    or through its base type, is refused as unsupported, naming it, as
+    its schema default isn't assumed. A value beyond that size is
+    refused with ``OutOfRange``. The
+    reading is tcs-xtce's own, applied alike in the generated Rust, C
+    and Python and in the run-time codec.
 
 Documents
 ~~~~~~~~~
@@ -8923,6 +9149,33 @@ Types and encodings
     checked on the rounded value, and a raw value set as it is isn't
     rounded. With 64 or 128 the value is a double, as tcs-xtce holds
     every float.
+
+103. .. _reading-ambiguous-103:
+
+     **The fraction digits without maximumFractionDigits** (`ambiguous
+     103`_). By default tcs-xtce refuses as unsupported a type whose
+     ``NumberFormat`` has no ``maximumFractionDigits`` and whose values
+     can have a fraction, and refuses with ``Unformattable`` a value,
+     such as one a program gives the runtime, whose exact digits and
+     fewest digits differ (``--resolve-open
+     number-format-unbounded:reject``); a value whose exact digits are
+     its fewest, as 2.5's are, is shown under either. Under ``shortest``
+     the fraction shows the fewest decimal digits that read back as the
+     same double, as Rust's own formatting gives them, so that 0.1 is
+     ``0.1`` and 1/3 is ``0.3333333333333333``; a whole value shows its
+     exact integer digits, as it has no fraction, and in scientific
+     notation its fewest digits, so that the double nearest 1e23 is
+     ``1E23``. The digits are those of the float the value is: a single
+     precision value's own fewest digits, so that the 32-bit float
+     nearest 0.1 is ``0.1``, not the double's ``0.10000000149011612``. A
+     value is single precision where the type's ``sizeInBits`` is 32 under
+     ``--resolve-open float-type-size:type-size``, or, under its other
+     readings, where it is held in a 32-bit ``IEEE754`` encoding with no
+     calibrator; the runtimes' formats say so with a float size of 32,
+     and show a value that isn't a single precision one as the double it
+     is. The reading is tcs-xtce's own, applied
+     alike in the generated Rust, C and Python and in the run-time
+     codec.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -9558,6 +9811,36 @@ Types and encodings
     valid-range-inheritance:reject``); the reading of tcs-xtce 0 is
     ``valid-range-inheritance:override``, which
     ``valid-range-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+86. .. _reading-contradictory-86:
+
+    **A polynomial's terms by place or by exponent** (`contradictory
+    86`_). A ``PolynomialCalibrator`` term's power is always its
+    ``exponent``, whatever its place in the list, under every reading:
+    a lone ``<Term coefficient="0.5" exponent="1"/>`` is 0.5x, terms of
+    exponents 0 and 2 with none of 1 are 1 + x\ :sup:`2` for coefficients
+    of 1, and terms out of order are read by their exponents. The
+    schemas' annotation of the calibrator says the first coefficient
+    goes with x\ :sup:`0`, the next with x\ :sup:`1` and so on; that
+    describes the usual layout of a complete list in increasing order,
+    not a rule, as read as a rule it would make the required
+    ``exponent`` meaningless (the user, 2026-12-19). So no reading by
+    place is offered: no reading of it is reasonable.
+
+    What two or more terms of one exponent in one polynomial mean is
+    said nowhere. By default tcs-xtce refuses such a calibrator as
+    unsupported, naming the two terms and their exponent
+    (``--resolve-open polynomial-terms:reject``). Under
+    ``polynomial-terms:accumulate``, tcs-xtce 0's reading, every term
+    counts, so their coefficients add: terms 1x, 2 and 3x are 2 + 4x;
+    ``polynomial-terms:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+    space_packet_parser 6.2.0 reads a polynomial so. Under
+    ``polynomial-terms:override`` a later term of an exponent replaces
+    an earlier one, so only the last counts, as Yamcs 5.14.2 and
+    COSMOS (OpenC3) 7.6.0 read a polynomial, keeping one coefficient for
+    each exponent: the same terms are 2 + 3x. Both readings are
+    applied alike in the generated Rust, C and Python and in the
+    run-time codec, encoding inverting the polynomial each gives.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -10503,6 +10786,9 @@ Alarms, algorithms and names
 .. _undefined 104: xtce-issues.html#undefined-104
 .. _undefined 118: xtce-issues.html#undefined-118
 .. _undefined 119: xtce-issues.html#undefined-119
+.. _undefined 124: xtce-issues.html#undefined-124
+.. _undefined 125: xtce-issues.html#undefined-125
+.. _undefined 126: xtce-issues.html#undefined-126
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -10512,6 +10798,10 @@ Alarms, algorithms and names
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
 .. _incomplete 11: xtce-issues.html#incomplete-11
+.. _incomplete 13: xtce-issues.html#incomplete-13
+.. _incomplete 14: xtce-issues.html#incomplete-14
+.. _incomplete 15: xtce-issues.html#incomplete-15
+.. _incomplete 16: xtce-issues.html#incomplete-16
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -10549,6 +10839,7 @@ Alarms, algorithms and names
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
+.. _ambiguous 103: xtce-issues.html#ambiguous-103
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -10631,6 +10922,7 @@ Alarms, algorithms and names
 .. _contradictory 81: xtce-issues.html#contradictory-81
 .. _contradictory 82: xtce-issues.html#contradictory-82
 .. _contradictory 83: xtce-issues.html#contradictory-83
+.. _contradictory 86: xtce-issues.html#contradictory-86
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -12249,6 +12541,17 @@ The issues, each with its resolutions, the default first:
      - Such a packet is the derived container and, as the run-time
        codec's ``Mission::also`` lists, each base it derives from that
        isn't abstract. Source: Yamcs.
+   * - ``number-format-exponent``
+     - ``reject``
+     - An integer or float type whose ``NumberFormat`` has a
+       ``scientific`` or ``engineering`` notation is refused as
+       unsupported, as XTCE leaves its form to the locale (`undefined
+       125`_).
+   * -
+     - ``e-notation``
+     - The digits, ``E`` and the power of ten, as ``1.23E4``, the
+       digits before the point grouped and limited as in normal
+       notation. Source: Java's ``DecimalFormat``.
    * - ``number-format-negative``
      - ``reject``
      - An integer or float type whose ``NumberFormat`` has a
@@ -12263,8 +12566,31 @@ The issues, each with its resolutions, the default first:
    * -
      - ``twos-complement``
      - The digits of the value's two's complement at the size of the
-       type's integer encoding, with no prefix or suffix. Source:
-       common practice.
+       type's integer encoding (see ``number-format-twos-affixes`` and
+       ``number-format-twos-size``). Source: common practice.
+   * - ``number-format-no-integer``
+     - ``reject``
+     - An integer or float type whose ``NumberFormat`` has a
+       ``minimumIntegerDigits`` of 0, and whose values can have a zero
+       integer part, is refused as unsupported, as XTCE doesn't say
+       whether a digit shows (`incomplete 14`_).
+   * -
+     - ``bare-fraction``
+     - No integer digit, as ``.5``, and ``0`` for zero. Source:
+       tcs-xtce's own.
+   * - ``number-format-overflow``
+     - ``reject``
+     - An integer or float type whose values can have more integer
+       digits than its ``NumberFormat``'s ``maximumIntegerDigits`` is
+       refused as unsupported, as XTCE doesn't say what is shown then
+       (`incomplete 13`_).
+   * -
+     - ``value-error``
+     - The document is read, and such a value is refused with
+       ``Unformattable`` where it is shown. Source: tcs-xtce's own.
+   * -
+     - ``all-digits``
+     - Every integer digit is shown. Source: tcs-xtce's own.
    * - ``number-format-rounding``
      - ``reject``
      - An integer or float type whose values can have more fraction
@@ -12283,6 +12609,60 @@ The issues, each with its resolutions, the default first:
      - ``truncate``
      - The digits beyond are dropped, rounding towards zero. Source:
        tcs-xtce's own.
+   * - ``number-format-symbols``
+     - ``reject``
+     - An integer or float type whose text can show a fraction,
+       grouped digits, or a ``numberBase`` other than ``Decimal`` is
+       refused as unsupported, and a NaN or an infinity with
+       ``Unformattable``, as XTCE leaves their characters to the locale
+       or doesn't give them (`undefined 124`_).
+   * -
+     - ``period-comma-lower``
+     - A period before the fraction, a comma between groups of three,
+       zeros added in front included, ``NaN``, ``INF`` and ``-INF``
+       without prefix or suffix, ``a`` to ``f``, and no mark of the
+       base. Source: tcs-xtce's own.
+   * - ``number-format-twos-affixes``
+     - ``reject``
+     - Under ``number-format-negative:twos-complement``, an integer or
+       float type whose values can be negative is refused as
+       unsupported where its ``NumberFormat`` has a prefix or suffix, as
+       XTCE doesn't say which a two's complement, or a positive value
+       beside one, shows (`incomplete 15`_).
+   * -
+     - ``digits-only``
+     - The two's complement's digits alone, and a positive value's
+       prefix and suffix. Source: tcs-xtce's own.
+   * - ``number-format-twos-size``
+     - ``reject``
+     - Under ``number-format-negative:twos-complement``, a calibrated,
+       float or text type whose values can be negative is refused as
+       unsupported, as nothing gives the size of its two's complement
+       (`incomplete 16`_).
+   * -
+     - ``type-size``
+     - The type's own ``sizeInBits``; a type that doesn't write one is
+       refused. Source: tcs-xtce's own.
+   * - ``number-format-unbounded``
+     - ``reject``
+     - An integer or float type whose ``NumberFormat`` has no
+       ``maximumFractionDigits``, and whose values can have a fraction,
+       is refused as unsupported, as XTCE doesn't say which digits
+       "fully characterize the value" (`ambiguous 103`_).
+   * -
+     - ``shortest``
+     - The fewest digits that read back as the same float, a single
+       precision value's own. Source: tcs-xtce's own.
+   * - ``number-format-zero``
+     - ``reject``
+     - An integer or float type whose values can be zero is refused as
+       unsupported where its ``NumberFormat`` has a positive prefix or
+       suffix, as XTCE leaves zero's to the implementation (`undefined
+       126`_).
+   * -
+     - ``by-sign``
+     - Zero takes the positive prefix and suffix, and negative zero the
+       negative ones, as ``-0``. Source: tcs-xtce's own.
    * - ``number-text``
      - ``reject``
      - An integer or float type with a ``StringDataEncoding`` is refused
@@ -12428,6 +12808,21 @@ The issues, each with its resolutions, the default first:
      - It is looked for from the SpaceSystem the reference is in, then
        from each enclosing one in turn, as ``name-scope:upward`` looks for
        an unqualified name. Source: Yamcs.
+   * - ``polynomial-terms``
+     - ``reject``
+     - A ``PolynomialCalibrator`` with two or more ``Term`` elements of one
+       ``exponent`` is refused as unsupported (`contradictory 86`_).
+       Every reading takes a term's power from its ``exponent``, whatever
+       its place.
+   * -
+     - ``accumulate``
+     - Every term counts, so the coefficients of one exponent add. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       space_packet_parser 6.2.0.
+   * -
+     - ``override``
+     - A later term of an exponent replaces an earlier one, so only the
+       last counts. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.
    * - ``progress-stage``
      - ``reject``
      - An ``Interlock`` with a ``verificationProgressPercentage`` and a
@@ -13068,8 +13463,10 @@ The issues, each with its resolutions, the default first:
        is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
    * - ``validity-effect``
      - ``reject``
-     - A ``ValidityCondition`` on a parameter that has an alarm is
-       refused as unsupported (`undefined 119`_).
+     - A ``ValidityCondition`` on a parameter that feeds its own alarm,
+       an algorithm, another parameter's alarm context or
+       ``ValidityCondition``, or a context calibrator's match is refused
+       as unsupported (`undefined 119`_).
    * -
      - ``mark-only``
      - A value whose condition doesn't hold is reported invalid, and
@@ -13080,6 +13477,15 @@ The issues, each with its resolutions, the default first:
      - Such a value also has no alarm level, and the alarm monitor
        neither counts nor records it. It was the default before 1.0;
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``withhold``
+     - As ``no-alarm``, and the value is absent to the algorithms, alarm
+       contexts and other ``ValidityCondition`` elements that read it.
+       Source: tcs-xtce's own.
+   * -
+     - ``withhold-calibration``
+     - As ``withhold``, and absent to context calibrators' matches too.
+       Source: tcs-xtce's own.
    * - ``verifier-inheritance``
      - ``reject``
      - A meta-command that gives Complete verifiers, or Execution
@@ -13110,6 +13516,19 @@ The issues, each with its resolutions, the default first:
      - It is calibrated in 64-bit floating point all the same, and the
        result rounded as ``calibrated-rounding`` says; decoding and encoding
        refuse a value outside the type's range with ``OutOfRange``.
+   * - ``withheld-input``
+     - ``reject``
+     - An algorithm given a value that ``validity-effect:withhold`` or
+       ``withhold-calibration`` may withhold is refused as unsupported
+       (`undefined 119`_).
+   * -
+     - ``absent``
+     - It runs without the value, as when the packet doesn't hold it.
+       Source: tcs-xtce's own.
+   * -
+     - ``skip``
+     - It doesn't run, and its outputs have no value. Source: tcs-xtce's
+       own.
    * - ``xinclude``
      - ``reject``
      - An ``xi:include`` is refused as unsupported, as XTCE doesn't say

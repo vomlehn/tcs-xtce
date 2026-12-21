@@ -512,10 +512,10 @@ enum {
 	 * forward-condition:given-value). */
 	XTCE_PK_UNDECODABLE = 23,
 	/* A value can't be shown as text as its type's NumberFormat asks:
-	 * under a reject reading of --resolve-open number-format-rounding
-	 * or number-format-negative, at a point of NumberFormat not
-	 * implemented yet, or for a fraction in a base other than 10.  The
-	 * error's detail says why. */
+	 * under a reject reading of one of the --resolve-open settings of
+	 * NumberFormat, under number-format-overflow:value-error, or at a
+	 * point tcs-xtce doesn't support, such as a fraction in a base
+	 * other than 10.  The error's detail says why. */
 	XTCE_PK_UNFORMATTABLE = 24,
 };
 
@@ -2009,21 +2009,34 @@ size_t xtce_pk_float_to_text(double x, xtce_bytes_mut buf);
 #define XTCE_PK_RADIX_OCTAL 2
 #define XTCE_PK_RADIX_BINARY 3
 
-/* notation: XTCE's FloatingPointNotationType; only normal is
- * implemented. */
+/* notation: XTCE's FloatingPointNotationType. */
 #define XTCE_PK_NOTATION_NORMAL 0
 #define XTCE_PK_NOTATION_SCIENTIFIC 1
 #define XTCE_PK_NOTATION_ENGINEERING 2
 
-/* The readings of --resolve-open number-format-rounding (REJECT,
- * HALF_EVEN, HALF_UP, TRUNCATE) and number-format-negative (REJECT,
- * SIGN_MAGNITUDE, TWOS_COMPLEMENT). */
+/* The readings of the --resolve-open settings of NumberFormat:
+ * number-format-rounding (REJECT, HALF_EVEN, HALF_UP, TRUNCATE),
+ * number-format-negative (REJECT, SIGN_MAGNITUDE, TWOS_COMPLEMENT),
+ * number-format-symbols (REJECT, PERIOD_COMMA_LOWER),
+ * number-format-exponent (REJECT, E_NOTATION), number-format-unbounded
+ * (REJECT, SHORTEST), number-format-zero (REJECT, BY_SIGN),
+ * number-format-overflow (REJECT, VALUE_ERROR, ALL_DIGITS),
+ * number-format-no-integer (REJECT, BARE_FRACTION) and
+ * number-format-twos-affixes (REJECT, DIGITS_ONLY). */
 #define XTCE_PK_FORMAT_REJECT 0
 #define XTCE_PK_FORMAT_HALF_EVEN 1
 #define XTCE_PK_FORMAT_HALF_UP 2
 #define XTCE_PK_FORMAT_TRUNCATE 3
 #define XTCE_PK_FORMAT_SIGN_MAGNITUDE 1
 #define XTCE_PK_FORMAT_TWOS_COMPLEMENT 2
+#define XTCE_PK_FORMAT_PERIOD_COMMA_LOWER 1
+#define XTCE_PK_FORMAT_E_NOTATION 1
+#define XTCE_PK_FORMAT_SHORTEST 1
+#define XTCE_PK_FORMAT_BY_SIGN 1
+#define XTCE_PK_FORMAT_VALUE_ERROR 1
+#define XTCE_PK_FORMAT_ALL_DIGITS 2
+#define XTCE_PK_FORMAT_BARE_FRACTION 1
+#define XTCE_PK_FORMAT_DIGITS_ONLY 1
 
 /* A maximumFractionDigits or maximumIntegerDigits the document leaves
  * out: no upper bound. */
@@ -2060,9 +2073,28 @@ typedef struct xtce_pk_number_format {
 	int rounding;
 	/* number-format-negative: an XTCE_PK_FORMAT_* reading of it. */
 	int negative;
-	/* The size of the type's integer encoding, which a two's complement
-	 * is taken at; 0 for none. */
+	/* number-format-symbols: an XTCE_PK_FORMAT_* reading of it. */
+	int symbols;
+	/* number-format-exponent: an XTCE_PK_FORMAT_* reading of it. */
+	int exponent;
+	/* number-format-unbounded: an XTCE_PK_FORMAT_* reading of it. */
+	int unbounded;
+	/* number-format-zero: an XTCE_PK_FORMAT_* reading of it. */
+	int zero;
+	/* number-format-overflow: an XTCE_PK_FORMAT_* reading of it. */
+	int overflow;
+	/* number-format-no-integer: an XTCE_PK_FORMAT_* reading of it. */
+	int no_integer;
+	/* number-format-twos-affixes: an XTCE_PK_FORMAT_* reading of it. */
+	int twos_affixes;
+	/* The size a two's complement is taken at: the type's integer
+	 * encoding's, or under number-format-twos-size:type-size the type's
+	 * own sizeInBits; 0 for none. */
 	unsigned size_in_bits;
+	/* The size of the float a value is: 32 where it is single
+	 * precision, whose shortest digits number-format-unbounded:shortest
+	 * then shows; 64 otherwise. */
+	unsigned float_bits;
 } xtce_pk_number_format;
 
 /** Shows a signed integer as text, as a NumberFormat asks,

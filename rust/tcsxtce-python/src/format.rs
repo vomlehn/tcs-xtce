@@ -8,18 +8,21 @@ use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyInt, PyString};
 
 use tcsxtce::numfmt::{
-    self, FractionRounding, NegativeBase, Notation, NumberFormat as Format,
-    Radix,
+    self, ExponentForm, FractionRounding, IntegerOverflow, NegativeBase,
+    NoInteger, Notation, NumberFormat as Format, Radix, Symbols, TwosAffixes,
+    UnboundedFraction, ZeroSign,
 };
 use tcsxtce::packet as pk;
 use tcsxtce::setting;
 
 use crate::{packet_error, F};
 
-/// The most digits the text of a value can need beyond those its
-/// `minimumIntegerDigits` asks for: the 1024 binary digits of the largest
-/// double's integer part, with room to spare.
-const DIGITS_MAX: usize = 1100;
+/// The most integer digits, and the most fraction digits, the text of a
+/// value can need beyond those its `minimumIntegerDigits` and
+/// `minimumFractionDigits` ask for: the 1152 binary digits of the largest
+/// two's complement, or the 1074 fraction digits of the smallest double,
+/// with room to spare.
+const DIGITS_MAX: usize = 1200;
 
 /// How a value is shown as text: an XTCE NumberFormat, with the readings
 /// of what XTCE leaves open about it. It holds only owned text and
@@ -52,8 +55,24 @@ pub(crate) struct NumberFormat {
     rounding: FractionRounding,
     /// `number-format-negative`'s reading.
     negative: NegativeBase,
-    /// The size of the type's integer encoding, 0 for none.
+    /// `number-format-symbols`'s reading.
+    symbols: Symbols,
+    /// `number-format-exponent`'s reading.
+    exponent: ExponentForm,
+    /// `number-format-unbounded`'s reading.
+    unbounded: UnboundedFraction,
+    /// `number-format-zero`'s reading.
+    zero: ZeroSign,
+    /// `number-format-overflow`'s reading.
+    overflow: IntegerOverflow,
+    /// `number-format-no-integer`'s reading.
+    no_integer: NoInteger,
+    /// `number-format-twos-affixes`'s reading.
+    twos_affixes: TwosAffixes,
+    /// The size a two's complement is taken at, 0 for none.
     size_in_bits: u32,
+    /// The size of the float a value is: 32 for single precision.
+    float_bits: u32,
 }
 
 /// Gives the value a name names, or the error that refuses it.
@@ -110,7 +129,15 @@ impl NumberFormat {
             notation: self.notation,
             rounding: self.rounding,
             negative: self.negative,
+            symbols: self.symbols,
+            exponent: self.exponent,
+            unbounded: self.unbounded,
+            zero: self.zero,
+            overflow: self.overflow,
+            no_integer: self.no_integer,
+            twos_affixes: self.twos_affixes,
             size_in_bits: self.size_in_bits,
+            float_bits: self.float_bits,
         }
     }
 }
@@ -118,10 +145,9 @@ impl NumberFormat {
 #[pymethods]
 impl NumberFormat {
     /// Makes a format: each argument an attribute of XTCE's
-    /// NumberFormat, its default the schema's, then the readings of
-    /// `--resolve-open number-format-rounding` and
-    /// `number-format-negative`, and the size of the type's integer
-    /// encoding.
+    /// NumberFormat, its default the schema's, then the readings of the
+    /// `--resolve-open` settings of NumberFormat, each `reject` by
+    /// default, and the size a two's complement is taken at.
     ///
     /// # Arguments
     ///
@@ -142,8 +168,19 @@ impl NumberFormat {
     ///                               `truncate`.
     /// * `negative`                - `reject`, `sign-magnitude` or
     ///                               `twos-complement`.
-    /// * `size_in_bits`            - The size of the type's integer
-    ///                               encoding, 0 for none.
+    /// * `symbols`                 - `reject` or `period-comma-lower`.
+    /// * `exponent`                - `reject` or `e-notation`.
+    /// * `unbounded`               - `reject` or `shortest`.
+    /// * `zero`                    - `reject` or `by-sign`.
+    /// * `overflow`                - `reject`, `value-error` or
+    ///                               `all-digits`.
+    /// * `no_integer`              - `reject` or `bare-fraction`.
+    /// * `twos_affixes`            - `reject` or `digits-only`.
+    /// * `size_in_bits`            - The size a two's complement is
+    ///                               taken at, 0 for none.
+    /// * `float_bits`              - The size of the float a value is:
+    ///                               32 for single precision, whose
+    ///                               shortest digits then show.
     ///
     /// # Returns
     ///
@@ -160,7 +197,9 @@ impl NumberFormat {
         positive_suffix = String::new(), negative_prefix = String::from("-"),
         positive_prefix = String::new(), show_thousands_grouping = false,
         notation = "normal", rounding = "reject", negative = "reject",
-        size_in_bits = 0,
+        symbols = "reject", exponent = "reject", unbounded = "reject",
+        zero = "reject", overflow = "reject", no_integer = "reject",
+        twos_affixes = "reject", size_in_bits = 0, float_bits = 64,
     ))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments, flat
     fn new(
@@ -177,7 +216,15 @@ impl NumberFormat {
         notation: &str,
         rounding: &str,
         negative: &str,
+        symbols: &str,
+        exponent: &str,
+        unbounded: &str,
+        zero: &str,
+        overflow: &str,
+        no_integer: &str,
+        twos_affixes: &str,
         size_in_bits: u32,
+        float_bits: u32,
     ) -> PyResult<Self> {
         Ok(NumberFormat {
             number_base: named(
@@ -217,7 +264,57 @@ impl NumberFormat {
                 NegativeBase::name,
                 NegativeBase::from_name,
             )?,
+            symbols: named(
+                "symbols",
+                symbols,
+                Symbols::ALL,
+                Symbols::name,
+                Symbols::from_name,
+            )?,
+            exponent: named(
+                "exponent",
+                exponent,
+                ExponentForm::ALL,
+                ExponentForm::name,
+                ExponentForm::from_name,
+            )?,
+            unbounded: named(
+                "unbounded",
+                unbounded,
+                UnboundedFraction::ALL,
+                UnboundedFraction::name,
+                UnboundedFraction::from_name,
+            )?,
+            zero: named(
+                "zero",
+                zero,
+                ZeroSign::ALL,
+                ZeroSign::name,
+                ZeroSign::from_name,
+            )?,
+            overflow: named(
+                "overflow",
+                overflow,
+                IntegerOverflow::ALL,
+                IntegerOverflow::name,
+                IntegerOverflow::from_name,
+            )?,
+            no_integer: named(
+                "no_integer",
+                no_integer,
+                NoInteger::ALL,
+                NoInteger::name,
+                NoInteger::from_name,
+            )?,
+            twos_affixes: named(
+                "twos_affixes",
+                twos_affixes,
+                TwosAffixes::ALL,
+                TwosAffixes::name,
+                TwosAffixes::from_name,
+            )?,
             size_in_bits,
+            float_bits,
         })
     }
 
@@ -237,7 +334,8 @@ impl NumberFormat {
     /// `PacketError` `Unformattable` where the format can't show the
     /// value (its message says why), `OutOfRange` for an integer beyond
     /// 128 bits or a negative value beyond its two's complement size,
-    /// and `NoSpace` for a `minimum_integer_digits` beyond a million.
+    /// and `NoSpace` for a `minimum_integer_digits` or
+    /// `minimum_fraction_digits` beyond a million.
     #[pyo3(signature = (value, field = "value"))]
     fn format(
         &self,
@@ -263,15 +361,23 @@ impl NumberFormat {
             &self.positive_prefix,
             &self.positive_suffix,
         ];
-        // The text's most bytes: the longest prefix and suffix and the
-        // digits. A format that asks for over a million digits is refused
-        // rather than made room for.
-        let least = usize::try_from(self.minimum_integer_digits)
-            .ok()
-            .filter(|&n| n <= 1_000_000)
-            .ok_or_else(|| raise(pk::PacketError::NoSpace { field: F }))?;
+        // The text's most bytes: the longest prefix and suffix, the
+        // integer digits with a comma for each three, and the fraction
+        // and its power of ten. A format that asks for over a million
+        // digits is refused rather than made room for.
+        let most = |n: u64| {
+            usize::try_from(n)
+                .ok()
+                .filter(|&n| n <= 1_000_000)
+                .ok_or_else(|| raise(pk::PacketError::NoSpace { field: F }))
+        };
+        let int = most(self.minimum_integer_digits)?.max(DIGITS_MAX);
+        let frac = most(self.minimum_fraction_digits)?.max(DIGITS_MAX);
         let room = affixes.iter().map(|a| a.len()).sum::<usize>()
-            + least.max(DIGITS_MAX);
+            + int
+            + int / 3
+            + frac
+            + 32;
         let mut buf = vec![0u8; room];
         let n = if value.is_instance_of::<PyFloat>() {
             numfmt::format_float(&f, value.extract()?, F, &mut buf)
