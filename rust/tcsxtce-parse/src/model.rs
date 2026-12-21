@@ -5563,8 +5563,15 @@ pub struct Stream {
     pub verify: i64,
     /// The frames it takes to lock again after a missed pattern.
     pub check: i64,
-    /// The bits searched in vain after which the bits are inverted.
+    /// The bits searched in vain after which the bits are inverted, 0
+    /// for never, under `--resolve-open auto-invert-count:bits-searched`.
     pub invert_after: i64,
+    /// The failed Verify attempts after which the bits are inverted, 0
+    /// for never, under `--resolve-open auto-invert-count:failed-verify`.
+    pub invert_fails: i64,
+    /// Whether losing the lock undoes AutoInvert's inversion, under
+    /// `--resolve-open auto-invert-lock-loss:revert`.
+    pub invert_revert: bool,
     /// A variable stream's flag length.
     pub flag_bits: i64,
     /// Whether its flags are ones.
@@ -5643,6 +5650,8 @@ value_record!(
         verify,
         check,
         invert_after,
+        invert_fails,
+        invert_revert,
         flag_bits,
         flag_ones,
         max_bits,

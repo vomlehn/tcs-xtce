@@ -523,6 +523,70 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.also(got), [header])
         self.assertEqual(m.also(header), [])
 
+    # Each mission of the readings of check-order (undefined 140),
+    # auto-invert-count and auto-invert-lock-loss (ambiguous 114) and
+    # message-match-layout (incomplete 21), the readings it is read with,
+    # and None where it is read, or text its refusal holds.
+    BATCH2 = [
+        ("check-order.xtce", ["check-span:to-field"], "undefined 140"),
+        ("check-order.xtce",
+         ["check-span:to-field", "check-order:document-order"],
+         "check-order:document-order"),
+        ("check-order.xtce",
+         ["check-span:to-field", "check-order:field-order"], None),
+        ("check-order.xtce",
+         ["check-span:to-field", "check-order:as-received"], None),
+        ("check-order-tail.xtce",
+         ["check-span:exclude-field", "check-order:document-order"], None),
+        ("check-order-tail.xtce",
+         ["check-span:exclude-field", "check-order:field-order"],
+         "check-span:exclude-field"),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-lock-loss:keep"],
+         "ambiguous 114"),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-count:failed-verify"],
+         "ambiguous 114"),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-count:bits-searched",
+          "auto-invert-lock-loss:keep"], None),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-count:failed-verify",
+          "auto-invert-lock-loss:revert"], None),
+        ("message-match-layout.xtce", ["message-container:with-base"],
+         "incomplete 21"),
+        ("message-match-layout.xtce",
+         ["message-container:with-base", "message-match-layout:shared-base"],
+         "message-match-layout:each-candidate"),
+    ]
+
+    def test_batch2_readings_are_taken_or_refused(self):
+        for name, readings, refusal in self.BATCH2:
+            with self.subTest(name=name, readings=readings):
+                doc = (MISSION / name).read_bytes()
+                if refusal is None:
+                    Mission([doc], resolve_open=readings)
+                    continue
+                with self.assertRaises(ValueError) as caught:
+                    Mission([doc], resolve_open=readings)
+                self.assertIn(refusal, str(caught.exception))
+
+    def test_each_message_is_tested_in_its_own_container(self):
+        # Under message-match-layout:each-candidate, messages whose
+        # containers lay out the value compared each themselves are told
+        # apart.
+        doc = (MISSION / "message-match-layout.xtce").read_bytes()
+        m = Mission([doc], resolve_open=["message-container:with-base",
+                                         "message-match-layout:each-candidate"])
+        scratch = m.scratch()
+        for container, data, want in [
+                ("/Msg/Own/CX", b"\x01\x07", "/Msg/Own/OX"),
+                ("/Msg/Own/CX", b"\x03\x07", "/Msg/Own/CX"),
+                ("/Msg/Own/CY", b"\x07\x02", "/Msg/Own/OY"),
+                ("/Msg/Shared/Hdr", b"\x02\x09", "/Msg/Shared/SB")]:
+            got = m.classify(m.container(m.top, container), data, scratch)
+            self.assertEqual(m.path_of(got), want)
+
     TWO_ISSUES = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                   b' name="Sat">\n'
                   b"<TelemetryMetaData><ContainerSet>\n"

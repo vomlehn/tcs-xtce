@@ -1117,6 +1117,16 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-126">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-138">138</a></td>
+<td>What <tt class="docutils literal">perContainerUpdate</tt> counts, and a rate with one bound</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-138">planned</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-140">140</a></td>
+<td>The order of several checks in one <tt class="docutils literal">ErrorDetectCorrect</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-140">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1199,6 +1209,11 @@ number leads to the issue itself.</p>
 <td>The size of a two's complement without an integer encoding</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-16">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-21">21</a></td>
+<td>Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-21">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1369,6 +1384,11 @@ normal</td>
 <td>What <tt class="docutils literal">reflectRemainder</tt> does to a CRC's remainder</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-109">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-114">114</a></td>
+<td>What <tt class="docutils literal">badFramesToAutoInvert</tt> counts</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-114">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -4240,6 +4260,72 @@ where a container's check value is held.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-104">undefined 104 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-138-what-percontainerupdate-counts-and-a-rate-with-one-bound">
+<span id="undefined-138"></span><h3>Undefined 138: What <tt class="docutils literal">perContainerUpdate</tt> counts, and a rate with one bound</h3>
+<p>A container's <tt class="docutils literal">DefaultRateInStream</tt> and <tt class="docutils literal">RateInStreamSet</tt> give how
+often the container is expected in a stream, between a
+<tt class="docutils literal">minimumValue</tt> and a <tt class="docutils literal">maximumValue</tt>, on a <tt class="docutils literal">basis</tt> of
+<tt class="docutils literal">perSecond</tt> or <tt class="docutils literal">perContainerUpdate</tt>. Nothing says what a
+<tt class="docutils literal">perContainerUpdate</tt> rate counts the container's appearances against:
+each update of the stream's frame container, of any container in the
+stream, or of the container's parent. Both bounds are optional with no
+default; reading a missing one as no bound needs no choice, as zero or
+infinity would say the same. The schema says the rate &quot;generally does
+not affect the processing of the received containers&quot;, and the Element
+Description that &quot;the user defines the action taken&quot;.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">RateInStreamType</tt> (line 794) and its annotation
+(line 796), its <tt class="docutils literal">basis</tt>, <tt class="docutils literal">minimumValue</tt> and <tt class="docutils literal">maximumValue</tt>;
+<tt class="docutils literal">BasisType</tt> (line 5851), whose annotation (line 5853) names
+<tt class="docutils literal">perContainerUpdate</tt> without saying what it counts; a container's
+<tt class="docutils literal">DefaultRateInStream</tt> (line 470) and <tt class="docutils literal">RateInStreamSet</tt> (line 791).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">RateInStreamType</tt> (line 757) and
+<tt class="docutils literal">BasisType</tt> (line 5468), <tt class="docutils literal">DefaultRateInStream</tt> (line 433) and
+<tt class="docutils literal">RateInStream</tt> (line 754).</li>
+<li>XTCE 1.1 specification: not addressed outside the reprinted schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">RateInStreamType</tt> (line 576), its <tt class="docutils literal">basis</tt> with
+<tt class="docutils literal">perContainerUpdate</tt> (line 584); <tt class="docutils literal">DefaultRateInStream</tt> (line 296)
+and <tt class="docutils literal">RateInStream</tt> (line 300).</li>
+<li>660.1-G-2: 4.3.4.5, &quot;DefaultRateInStream Element&quot;, p. 4-135: &quot;The user
+defines the action taken&quot;; 4.3.4.6, &quot;RateInStreamSet Element&quot;, p.
+4-136. Neither says what is counted per update.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rate-in-stream-basis</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-138">Not implemented in the
+manual</a>.</p>
+</div>
+<div class="section" id="undefined-140-the-order-of-several-checks-in-one-errordetectcorrect">
+<span id="undefined-140"></span><h3>Undefined 140: The order of several checks in one <tt class="docutils literal">ErrorDetectCorrect</tt></h3>
+<p>A container's <tt class="docutils literal">ErrorDetectCorrect</tt> may hold any number of checks.
+Where one check's bits hold another's field, such as a CRC over the
+whole packet and a checksum over its header, the order they are computed
+in changes the values: computed in the order the document lists them,
+each with the fields of those before it filled in; in the order of
+their fields in the packet; or each over the data as it is sent. Nothing
+says which, nor what is meant when two checks' bits hold each other's
+fields.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ErrorDetectCorrectType</tt> (line 4820), a choice of
+<tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">XOR</tt> and <tt class="docutils literal">Parity</tt> with no bound on how many
+(lines 4820 to 4846), nothing said of order or overlap; a container's
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 3897).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ErrorDetectCorrectType</tt> (line 4541), the same.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ErrorDetectCorrectType</tt> (line 2496), the same.</li>
+<li>660.1-G-2: 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;, pp. 4-24 and
+4-25, gives what one check covers, nothing on several.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-25">undefined 25</a>, what one check covers.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-140">undefined 140 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="commands">
 <h2><a class="toc-backref" href="#toc-entry-10">Commands</a></h2>
@@ -6016,6 +6102,35 @@ each fixed value not given, and refuses one given that differs) and
 refused). tcs-xtce does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would now. See <a class="reference external" href="tcs-xtce.html#planned-incomplete-7">Not
 implemented in the manual</a>.</p>
 </div>
+<div class="section" id="incomplete-21-where-a-message-s-matchcriteria-find-their-values">
+<span id="incomplete-21"></span><h3>Incomplete 21: Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</h3>
+<p>A <tt class="docutils literal">Message</tt> picks out its container by its <tt class="docutils literal">MatchCriteria</tt>, which
+XTCE 1.3 says compare &quot;elements in a container&quot;, and the Element
+Description says identify &quot;the items of interest in a BaseContainer&quot;,
+while a message's container's base &quot;should be ignored&quot;. Where messages
+told apart by one parameter have different containers, each laying the
+parameter out itself, nothing says where the criteria find it: in each
+message's own container, decoding the packet by each in turn, or at one
+place in a base container all their containers share.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.4, &quot;MessageSet&quot;, p. 10: messages are
+&quot;an alternative method of uniquely identifying containers within a
+Service&quot;, their criteria comparing &quot;elements in a container&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MessageType</tt> (line 766), its <tt class="docutils literal">MatchCriteria</tt>
+(line 770) and <tt class="docutils literal">ContainerRef</tt> (line 771).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.2.4, p. 10.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">MessageType</tt> (line 729), the same.</li>
+<li>XTCE 1.1 specification: 7.1.2.4, &quot;MessageSet&quot;, p. 11, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">Message</tt> (line 236), the same.</li>
+<li>660.1-G-2: 4.3.5, &quot;MessageSet&quot;, p. 4-155, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 20, and through Annex A, the XTCE 1.2
+schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#contradictory-60">contradictory 60</a>, whether a message's container keeps its
+base's entries, and <a class="reference internal" href="#undefined-24">undefined 24</a>, which of several matches wins.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-21">incomplete 21 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="documents">
 <h2><a class="toc-backref" href="#toc-entry-16">Documents</a></h2>
@@ -6903,6 +7018,34 @@ of the output data, true=little, false=big.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-109">ambiguous 109 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-114-what-badframestoautoinvert-counts">
+<span id="ambiguous-114"></span><h3>Ambiguous 114: What <tt class="docutils literal">badFramesToAutoInvert</tt> counts</h3>
+<p>A fixed frame stream's <tt class="docutils literal">AutoInvert</tt> inverts the incoming bits when the
+sync pattern isn't found. Its annotation speaks of searching &quot;for some
+number of bits&quot;, while its attribute <tt class="docutils literal">badFramesToAutoInvert</tt> counts
+frames: frames' worth of bits searched without finding the pattern, or
+frames found bad, such as failed attempts to verify a pattern found,
+which invert the stream after different stretches of data. Nor does
+anything say whether losing the lock later undoes the inversion.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">AutoInvertType</tt> (line 2932), its annotation (line
+2934) and <tt class="docutils literal">badFramesToAutoInvert</tt> (line 2939), default 1024; a
+<tt class="docutils literal">SyncStrategy</tt>'s <tt class="docutils literal">AutoInvert</tt> (line 3079).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">AutoInvertType</tt> (line 2789) and
+<tt class="docutils literal">badFramesToAutoInvert</tt> (line 2796), the same.</li>
+<li>XTCE 1.1 specification: not addressed outside the reprinted schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">AutoInvert</tt> (line 1844), the same annotation, and
+<tt class="docutils literal">badFramesToAutoInvert</tt> (line 1852).</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#ambiguous-10">ambiguous 10</a>, the Check state, and <a class="reference internal" href="#undefined-29">undefined 29</a>, a
+stream's other settings.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-114">ambiguous 114 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">

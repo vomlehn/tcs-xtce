@@ -601,6 +601,14 @@ number leads to the issue itself.
      - The prefix and suffix of zero
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-126>`__
+   * - `138 <undefined 138_>`__
+     - What ``perContainerUpdate`` counts, and a rate with one bound
+     - Containers and streams
+     - `planned <tcs-xtce.html#planned-undefined-138>`__
+   * - `140 <undefined 140_>`__
+     - The order of several checks in one ``ErrorDetectCorrect``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-140>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -662,6 +670,10 @@ number leads to the issue itself.
      - The size of a two's complement without an integer encoding
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-16>`__
+   * - `21 <incomplete 21_>`__
+     - Where a message's ``MatchCriteria`` find their values
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-incomplete-21>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -793,6 +805,10 @@ number leads to the issue itself.
      - What ``reflectRemainder`` does to a CRC's remainder
      - Containers and streams
      - `reading <tcs-xtce.html#reading-ambiguous-109>`__
+   * - `114 <ambiguous 114_>`__
+     - What ``badFramesToAutoInvert`` counts
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-114>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -3946,6 +3962,82 @@ Locations:
 tcs-xtce's reading: `undefined 104 in the manual
 <tcs-xtce.html#reading-undefined-104>`__.
 
+.. _undefined 138:
+
+Undefined 138: What ``perContainerUpdate`` counts, and a rate with one bound
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A container's ``DefaultRateInStream`` and ``RateInStreamSet`` give how
+often the container is expected in a stream, between a
+``minimumValue`` and a ``maximumValue``, on a ``basis`` of
+``perSecond`` or ``perContainerUpdate``. Nothing says what a
+``perContainerUpdate`` rate counts the container's appearances against:
+each update of the stream's frame container, of any container in the
+stream, or of the container's parent. Both bounds are optional with no
+default; reading a missing one as no bound needs no choice, as zero or
+infinity would say the same. The schema says the rate "generally does
+not affect the processing of the received containers", and the Element
+Description that "the user defines the action taken".
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``RateInStreamType`` (line 794) and its annotation
+  (line 796), its ``basis``, ``minimumValue`` and ``maximumValue``;
+  ``BasisType`` (line 5851), whose annotation (line 5853) names
+  ``perContainerUpdate`` without saying what it counts; a container's
+  ``DefaultRateInStream`` (line 470) and ``RateInStreamSet`` (line 791).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``RateInStreamType`` (line 757) and
+  ``BasisType`` (line 5468), ``DefaultRateInStream`` (line 433) and
+  ``RateInStream`` (line 754).
+* XTCE 1.1 specification: not addressed outside the reprinted schema.
+* XTCE 1.1 schema: ``RateInStreamType`` (line 576), its ``basis`` with
+  ``perContainerUpdate`` (line 584); ``DefaultRateInStream`` (line 296)
+  and ``RateInStream`` (line 300).
+* 660.1-G-2: 4.3.4.5, "DefaultRateInStream Element", p. 4-135: "The user
+  defines the action taken"; 4.3.4.6, "RateInStreamSet Element", p.
+  4-136. Neither says what is counted per update.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+``--resolve-open rate-in-stream-basis``. See `Not implemented in the
+manual <tcs-xtce.html#planned-undefined-138>`__.
+
+.. _undefined 140:
+
+Undefined 140: The order of several checks in one ``ErrorDetectCorrect``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A container's ``ErrorDetectCorrect`` may hold any number of checks.
+Where one check's bits hold another's field, such as a CRC over the
+whole packet and a checksum over its header, the order they are computed
+in changes the values: computed in the order the document lists them,
+each with the fields of those before it filled in; in the order of
+their fields in the packet; or each over the data as it is sent. Nothing
+says which, nor what is meant when two checks' bits hold each other's
+fields.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ErrorDetectCorrectType`` (line 4820), a choice of
+  ``Checksum``, ``CRC``, ``XOR`` and ``Parity`` with no bound on how many
+  (lines 4820 to 4846), nothing said of order or overlap; a container's
+  ``ErrorDetectCorrect`` (line 3897).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``ErrorDetectCorrectType`` (line 4541), the same.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ErrorDetectCorrectType`` (line 2496), the same.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", pp. 4-24 and
+  4-25, gives what one check covers, nothing on several.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Related: `undefined 25`_, what one check covers.
+
+tcs-xtce's reading: `undefined 140 in the manual
+<tcs-xtce.html#reading-undefined-140>`__.
+
 
 Commands
 --------
@@ -6012,6 +6104,41 @@ each fixed value not given, and refuses one given that differs) and
 refused). tcs-xtce does as ``fill-missing`` would now. See `Not
 implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
 
+.. _incomplete 21:
+
+Incomplete 21: Where a message's ``MatchCriteria`` find their values
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Message`` picks out its container by its ``MatchCriteria``, which
+XTCE 1.3 says compare "elements in a container", and the Element
+Description says identify "the items of interest in a BaseContainer",
+while a message's container's base "should be ignored". Where messages
+told apart by one parameter have different containers, each laying the
+parameter out itself, nothing says where the criteria find it: in each
+message's own container, decoding the packet by each in turn, or at one
+place in a base container all their containers share.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.4, "MessageSet", p. 10: messages are
+  "an alternative method of uniquely identifying containers within a
+  Service", their criteria comparing "elements in a container".
+* XTCE 1.3 schema: ``MessageType`` (line 766), its ``MatchCriteria``
+  (line 770) and ``ContainerRef`` (line 771).
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.2.4, p. 10.
+* XTCE 1.2 schema: ``MessageType`` (line 729), the same.
+* XTCE 1.1 specification: 7.1.2.4, "MessageSet", p. 11, the same.
+* XTCE 1.1 schema: ``Message`` (line 236), the same.
+* 660.1-G-2: 4.3.5, "MessageSet", p. 4-155, as quoted.
+* 660.0-B-2: as XTCE 1.2, p. 20, and through Annex A, the XTCE 1.2
+  schema.
+
+Related: `contradictory 60`_, whether a message's container keeps its
+base's entries, and `undefined 24`_, which of several matches wins.
+
+tcs-xtce's reading: `incomplete 21 in the manual
+<tcs-xtce.html#reading-incomplete-21>`__.
+
 Documents
 ---------
 
@@ -7039,6 +7166,40 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 109 in the manual
 <tcs-xtce.html#reading-ambiguous-109>`__.
+
+.. _ambiguous 114:
+
+Ambiguous 114: What ``badFramesToAutoInvert`` counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A fixed frame stream's ``AutoInvert`` inverts the incoming bits when the
+sync pattern isn't found. Its annotation speaks of searching "for some
+number of bits", while its attribute ``badFramesToAutoInvert`` counts
+frames: frames' worth of bits searched without finding the pattern, or
+frames found bad, such as failed attempts to verify a pattern found,
+which invert the stream after different stretches of data. Nor does
+anything say whether losing the lock later undoes the inversion.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``AutoInvertType`` (line 2932), its annotation (line
+  2934) and ``badFramesToAutoInvert`` (line 2939), default 1024; a
+  ``SyncStrategy``'s ``AutoInvert`` (line 3079).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``AutoInvertType`` (line 2789) and
+  ``badFramesToAutoInvert`` (line 2796), the same.
+* XTCE 1.1 specification: not addressed outside the reprinted schema.
+* XTCE 1.1 schema: ``AutoInvert`` (line 1844), the same annotation, and
+  ``badFramesToAutoInvert`` (line 1852).
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Related: `ambiguous 10`_, the Check state, and `undefined 29`_, a
+stream's other settings.
+
+tcs-xtce's reading: `ambiguous 114 in the manual
+<tcs-xtce.html#reading-ambiguous-114>`__.
 
 Commands
 --------

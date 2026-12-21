@@ -3308,6 +3308,16 @@ Checks that leave out their field
    hold another check's field after its own, as encoding computes the
    checks in the order of their fields. XTCE sets no such limit.
 
+Checks computed in the order the document lists them
+   Under ``--resolve-open check-order:document-order``, a container is
+   refused as unsupported when a check it lists before another has bits
+   that hold that other check's field: the first is computed before the
+   field it covers is filled in, and tcs-xtce computes each check only
+   once, over the data as it is sent. Under ``check-order:as-received``
+   two checks whose bits hold each other's fields are refused, as no
+   order computes each over the data as it is sent. XTCE sets no such
+   limits.
+
 Locations from the next entry
    An entry located from the next entry goes back from that entry's
    place when it is located from its container's start or end; tcs-xtce
@@ -4185,7 +4195,11 @@ Error detection
    container's start, as ``SumBase``'s check covers ``SumKid`` in the
    assigned demo's ``HoldSum``.
    Values are computed in the order of their fields, so a value may cover
-   the fields of those before it, as in the demo's ``Checked``.
+   the fields of those before it, as in the demo's ``Checked``. Where a
+   container has several checks and one's bits hold another's field,
+   the order is as ``--resolve-open check-order`` says (by default
+   refused where the readings would differ; see
+   `reading-undefined-140`_).
 
    A command's included containers are checked the same way (see
    Commands).
@@ -5525,10 +5539,16 @@ Streams
    ``--resolve-open sync-check:consecutive``, which also counts the
    pattern Search found toward Verify's frames, and sends a miss in
    Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
-   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_). With ``AutoInvert``, searching
-   ``badFramesToAutoInvert`` frames' worth of bits in vain inverts the
-   bits. The demo's ``Downlink`` has 128-bit frames led by the CCSDS
-   sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
+   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_).
+   With ``AutoInvert``, under ``--resolve-open
+   auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
+   frames' worth of bits in vain inverts the bits, and under
+   ``auto-invert-count:failed-verify`` that many failed attempts to verify
+   a pattern found do, counted since the stream last locked or was
+   inverted; under ``auto-invert-lock-loss:revert`` losing the lock then
+   undoes the inversion, and under ``keep`` it doesn't (see
+   `reading-ambiguous-114`_). The demo's ``Downlink`` has 128-bit
+   frames led by the CCSDS sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
    with a byte masked out, and ``Beacon`` inverted Bi-phase-S frames led
    by a 72-bit one, which may slip up to 100 bits. A frame is given once
    the bits that could hold the next pattern have come.
@@ -5878,6 +5898,20 @@ High priority
      run-time codec starts each such value at the one fixed and refuses
      one the program sets that differs. Evidence: none; core; cost:
      small.
+   * .. _planned-undefined-138:
+
+     ``--resolve-open rate-in-stream-basis``, for `undefined 138`_, what
+     a ``perContainerUpdate`` rate in a container's
+     ``DefaultRateInStream`` or ``RateInStreamSet`` counts the
+     container's appearances against: ``reject`` would refuse such a
+     rate, ``stream-frame`` would count them per update of the stream's
+     frame container, ``any-in-stream`` per container of any kind in the
+     stream and ``parent`` per update of the container's parent; a
+     missing ``minimumValue`` or ``maximumValue`` would be no bound. It
+     waits for a processor that watches containers' rates, which
+     tcs-xtce doesn't have: until then a rate in stream is read and
+     ignored, of either basis. Evidence: none; core; cost: large, as it
+     needs the processor.
    * .. _planned-ambiguous-21:
 
      ``--resolve-open crc-init``, for `ambiguous 21`_, when a CRC's
@@ -7919,6 +7953,29 @@ Containers and streams
      container's last bits, isn't offered: no document gives a placement,
      and a wrong one would make wrong packets without a word.
 
+140. .. _reading-undefined-140:
+
+     **The order of several checks** (`undefined 140`_). Where one of a
+     container's checks has bits that hold another check's field, the
+     value of the first depends on whether the second was computed
+     first. By default tcs-xtce refuses such a container as unsupported
+     (``--resolve-open check-order:reject``), naming the checks, unless
+     the check whose field is held comes before the other both in the
+     ``ErrorDetectCorrect`` and in the packet, where every reading gives
+     the same values; checks in included containers count as the
+     container's. Under ``check-order:field-order``, tcs-xtce 0's
+     reading, the checks are computed in the order of their fields in
+     the packet, each over the fields of those before it as they will be
+     sent; ``check-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+     Under ``check-order:document-order`` they are computed in the order
+     the ``ErrorDetectCorrect`` lists them, and under
+     ``check-order:as-received`` each over the data as it is sent, the
+     checks whose fields others hold computed first. Each reading has
+     the limits `Limitations`_ gives, and every document a reading
+     accepts gives the same bytes under each reading that accepts it.
+     The readings are tcs-xtce's own, applied alike in the generated
+     Rust, C and Python and in the run-time codec.
+
 Commands
 ~~~~~~~~
 
@@ -9127,6 +9184,30 @@ Types and encodings
     reading is tcs-xtce's own, applied alike in the generated Rust, C
     and Python and in the run-time codec.
 
+Containers and streams
+~~~~~~~~~~~~~~~~~~~~~~
+
+21. .. _reading-incomplete-21:
+
+    **Where a message's criteria find their values** (`incomplete
+    21`_). Messages are told apart by their ``MatchCriteria``; those
+    that tell a packet apart with one another are a ``MessageSet``'s, or
+    a service's. Where their containers differ, and the criteria compare
+    a parameter that the containers don't all lay out at one place in a
+    container they share, tcs-xtce refuses each such message as
+    unsupported by default (``--resolve-open
+    message-match-layout:reject``), naming the parameter and the
+    messages. Under ``message-match-layout:each-candidate``, tcs-xtce
+    0's reading, each message's criteria are tested in its own
+    container, as a container derived from it, each where its container
+    lays the parameter out; ``message-match-layout:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. Under ``shared-base`` the parameter
+    must be laid out in a base container the messages' containers all
+    derive from, and a message whose isn't is refused, naming
+    ``each-candidate``; it accepts the documents ``reject`` does, where
+    both readings agree. The readings are tcs-xtce's own, applied alike
+    in the generated Rust, C and Python and in the run-time codec.
+
 Documents
 ~~~~~~~~~
 
@@ -9617,6 +9698,33 @@ Containers and streams
      remainder. ``--resolve-open crc-direction`` (`undefined 51`_) says
      only how the data is taken in, and this only what is done to the
      remainder, so each of its readings goes with each of these.
+
+114. .. _reading-ambiguous-114:
+
+     **What** ``badFramesToAutoInvert`` **counts** (`ambiguous 114`_).
+     The schema's note on ``AutoInvert`` speaks of searching "for some
+     number of bits" (XTCE 1.3 schema, line 2934), while
+     ``badFramesToAutoInvert``, 1024 by default, counts frames. By
+     default tcs-xtce refuses a fixed frame stream with an
+     ``AutoInvert`` as unsupported (``--resolve-open
+     auto-invert-count:reject``). Under
+     ``auto-invert-count:bits-searched``, tcs-xtce 0's reading, Search
+     inverts the bits after ``badFramesToAutoInvert`` frames' worth of
+     bits without finding the sync pattern; under ``failed-verify``,
+     after that many failed attempts to verify a pattern Search found,
+     counted since the stream last locked or was inverted.
+
+     Nor does XTCE say whether losing the lock undoes the inversion, so
+     the same stream is refused as well by default (``--resolve-open
+     auto-invert-lock-loss:reject``). Under
+     ``auto-invert-lock-loss:keep``, tcs-xtce 0's reading, the next
+     search goes on with the bits inverted; under ``revert``, the bits
+     are taken as they come again. ``tcsxtce-0`` and ``all:tcsxtce-0``
+     give ``bits-searched`` and ``keep``. The readings are tcs-xtce's
+     own, applied alike in the generated Rust, C and Python and in the
+     run-time codec: the ``FrameSpec`` of Rust, ``xtce_pk_frame_spec`` of
+     C and ``FrameSync`` of Python carry them as ``invert_after``,
+     ``invert_fails`` and ``invert_revert``.
 
 Commands
 ~~~~~~~~
@@ -11323,6 +11431,8 @@ Alarms, algorithms and names
 .. _undefined 124: xtce-issues.html#undefined-124
 .. _undefined 125: xtce-issues.html#undefined-125
 .. _undefined 126: xtce-issues.html#undefined-126
+.. _undefined 138: xtce-issues.html#undefined-138
+.. _undefined 140: xtce-issues.html#undefined-140
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -11336,6 +11446,7 @@ Alarms, algorithms and names
 .. _incomplete 14: xtce-issues.html#incomplete-14
 .. _incomplete 15: xtce-issues.html#incomplete-15
 .. _incomplete 16: xtce-issues.html#incomplete-16
+.. _incomplete 21: xtce-issues.html#incomplete-21
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -11378,6 +11489,7 @@ Alarms, algorithms and names
 .. _ambiguous 109: xtce-issues.html#ambiguous-109
 
 .. _ambiguous 103: xtce-issues.html#ambiguous-103
+.. _ambiguous 114: xtce-issues.html#ambiguous-114
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11846,6 +11958,34 @@ The issues, each with its resolutions, the default first:
        default before 1.0; ``tcsxtce-0`` takes it, though the run-time
        codec then refuses to pack the ``initialValue`` against the
        assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.
+   * - ``auto-invert-count``
+     - ``reject``
+     - A fixed frame stream with an ``AutoInvert`` is refused as
+       unsupported, as XTCE doesn't say what ``badFramesToAutoInvert``
+       counts (`ambiguous 114`_).
+   * -
+     - ``bits-searched``
+     - Search inverts the bits after that many frames' worth of bits
+       without finding the sync pattern. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the schema's note on searching
+       "for some number of bits".
+   * -
+     - ``failed-verify``
+     - The bits are inverted after that many failed attempts to verify a
+       pattern found, since the stream last locked or was inverted.
+       Source: the attribute's name, which counts bad frames.
+   * - ``auto-invert-lock-loss``
+     - ``reject``
+     - A fixed frame stream with an ``AutoInvert`` is refused as
+       unsupported, as XTCE doesn't say whether losing the lock undoes
+       the inversion (`ambiguous 114`_).
+   * -
+     - ``keep``
+     - The inversion stays after the lock is lost. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``revert``
+     - Losing the lock undoes the inversion. Source: tcs-xtce's own.
    * - ``base-assignments``
      - ``reject``
      - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
@@ -12231,6 +12371,25 @@ The issues, each with its resolutions, the default first:
        implementations don't use XTCE to make or verify such fields. It
        was the default before 1.0, though tcs-xtce 0 gave no warning;
        ``tcsxtce-0`` takes it, with the warning.
+   * - ``check-order``
+     - ``reject``
+     - A container one of whose checks has bits that hold another's
+       field is refused as unsupported, as XTCE doesn't say in which
+       order several checks are computed (`undefined 140`_), unless the
+       held check comes first both in the document and in the packet.
+   * -
+     - ``document-order``
+     - The checks are computed in the order the ``ErrorDetectCorrect``
+       lists them. Source: tcs-xtce's own.
+   * -
+     - ``field-order``
+     - The checks are computed in the order of their fields in the
+       packet. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
+   * -
+     - ``as-received``
+     - Each check is computed over the data as it is sent, those whose
+       fields others hold first. Source: tcs-xtce's own.
    * - ``check-size``
      - ``reject``
      - A CRC's or checksum's field larger or smaller than its value is
@@ -12953,6 +13112,22 @@ The issues, each with its resolutions, the default first:
        entries and criteria. Source: the schema, ``MessageType``'s
        ``ContainerRef``. It was the default before 1.0; ``tcsxtce-0`` takes
        it.
+   * - ``message-match-layout``
+     - ``reject``
+     - A message whose criteria compare a parameter that the containers
+       of the messages told apart with it don't all lay out at one place
+       in a container they share is refused as unsupported
+       (`incomplete 21`_).
+   * -
+     - ``each-candidate``
+     - Each message's criteria are tested in its own container. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
+   * -
+     - ``shared-base``
+     - The parameter must be laid out in a base the containers share.
+       Source: the Element Description's "items of interest in a
+       BaseContainer" (4.3.5, p. 4-155).
    * - ``meta-command-ref``
      - ``reject``
      - A ``MetaCommandRef`` whose meta-command makes a reference by path

@@ -4447,6 +4447,11 @@ typedef struct xtce_pk_frame_spec {
 	int pcm;
 	/* Whether the levels are inverted first. */
 	bool inverted;
+	/* How many times Verify fails, since the stream was last locked or
+	 * inverted, before AutoInvert inverts it; 0 never. */
+	unsigned invert_fails;
+	/* Whether losing the lock undoes AutoInvert's inversion. */
+	bool invert_revert;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4456,7 +4461,9 @@ typedef struct xtce_pk_frame_spec {
  * Lock, it gives each frame whose pattern it found, and a missed pattern
  * sends it to Check, where `check` good patterns in a row lock it again and
  * a missed one sends it back to Search.  Searching `invert_after` bits (when
- * not 0) without finding a pattern inverts the bits.  It keeps up to `cap`
+ * not 0) without finding a pattern, or Verify failing `invert_fails` times
+ * (when not 0), inverts the bits, and losing the lock undoes that when
+ * `invert_revert` is set.  It keeps up to `cap`
  * bits in `bits` and builds frames in `frame`; the generated stream types
  * hold both.  Only `invert` is set by the application, after
  * xtce_pk_frame_sync_init; the other fields are the library's. */
@@ -4492,6 +4499,9 @@ typedef struct xtce_pk_frame_sync {
 	unsigned good;
 	/* How many bits Search has passed since it inverted the stream. */
 	uint64_t searched;
+	/* How many times Verify has failed since the stream was last locked
+	 * or inverted. */
+	unsigned fails;
 	/* 1 if AutoInvert has inverted the stream, else 0. */
 	uint8_t flip;
 	/* How many times it has entered each state, indexed by

@@ -3652,6 +3652,15 @@ field is split into segments or is in transformed data, where the
 field's bits on the wire aren't the value's; and when its bits may
 hold another check's field after its own, as encoding computes the
 checks in the order of their fields. XTCE sets no such limit.</dd>
+<dt>Checks computed in the order the document lists them</dt>
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-order:document-order</span></tt>, a container is
+refused as unsupported when a check it lists before another has bits
+that hold that other check's field: the first is computed before the
+field it covers is filled in, and tcs-xtce computes each check only
+once, over the data as it is sent. Under <tt class="docutils literal"><span class="pre">check-order:as-received</span></tt>
+two checks whose bits hold each other's fields are refused, as no
+order computes each over the data as it is sent. XTCE sets no such
+limits.</dd>
 <dt>Locations from the next entry</dt>
 <dd>An entry located from the next entry goes back from that entry's
 place when it is located from its container's start or end; tcs-xtce
@@ -4488,7 +4497,11 @@ as it would cover a packet extending it: from the included
 container's start, as <tt class="docutils literal">SumBase</tt>'s check covers <tt class="docutils literal">SumKid</tt> in the
 assigned demo's <tt class="docutils literal">HoldSum</tt>.
 Values are computed in the order of their fields, so a value may cover
-the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>.</p>
+the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>. Where a
+container has several checks and one's bits hold another's field,
+the order is as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-order</span></tt> says (by default
+refused where the readings would differ; see
+<a class="reference internal" href="#reading-undefined-140">reading-undefined-140</a>).</p>
 <p>A command's included containers are checked the same way (see
 Commands).</p>
 <p>A check in an included container that is there only when an
@@ -5801,10 +5814,16 @@ missed one sends it back to Search. That is read so only under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:consecutive</span></tt>, which also counts the
 pattern Search found toward Verify's frames, and sends a miss in
 Verify back to Search, for a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1 or a
-<tt class="docutils literal">verifyToLockGoodFrames</tt> above 0 (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). With <tt class="docutils literal">AutoInvert</tt>, searching
-<tt class="docutils literal">badFramesToAutoInvert</tt> frames' worth of bits in vain inverts the
-bits. The demo's <tt class="docutils literal">Downlink</tt> has 128-bit frames led by the CCSDS
-sync marker; <tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by an 80-bit pattern
+<tt class="docutils literal">verifyToLockGoodFrames</tt> above 0 (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>).
+With <tt class="docutils literal">AutoInvert</tt>, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">auto-invert-count:bits-searched</span></tt> searching <tt class="docutils literal">badFramesToAutoInvert</tt>
+frames' worth of bits in vain inverts the bits, and under
+<tt class="docutils literal"><span class="pre">auto-invert-count:failed-verify</span></tt> that many failed attempts to verify
+a pattern found do, counted since the stream last locked or was
+inverted; under <tt class="docutils literal"><span class="pre">auto-invert-lock-loss:revert</span></tt> losing the lock then
+undoes the inversion, and under <tt class="docutils literal">keep</tt> it doesn't (see
+<a class="reference internal" href="#reading-ambiguous-114">reading-ambiguous-114</a>). The demo's <tt class="docutils literal">Downlink</tt> has 128-bit
+frames led by the CCSDS sync marker; <tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by an 80-bit pattern
 with a byte masked out, and <tt class="docutils literal">Beacon</tt> inverted Bi-phase-S frames led
 by a 72-bit one, which may slip up to 100 bits. A frame is given once
 the bits that could hold the next pattern have come.</p>
@@ -6136,6 +6155,19 @@ a value a criterion fixes, and writes it as a constant, and the
 run-time codec starts each such value at the one fixed and refuses
 one the program sets that differs. Evidence: none; core; cost:
 small.</p>
+</li>
+<li><p id="planned-undefined-138"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rate-in-stream-basis</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-138">undefined 138</a>, what
+a <tt class="docutils literal">perContainerUpdate</tt> rate in a container's
+<tt class="docutils literal">DefaultRateInStream</tt> or <tt class="docutils literal">RateInStreamSet</tt> counts the
+container's appearances against: <tt class="docutils literal">reject</tt> would refuse such a
+rate, <tt class="docutils literal"><span class="pre">stream-frame</span></tt> would count them per update of the stream's
+frame container, <tt class="docutils literal"><span class="pre">any-in-stream</span></tt> per container of any kind in the
+stream and <tt class="docutils literal">parent</tt> per update of the container's parent; a
+missing <tt class="docutils literal">minimumValue</tt> or <tt class="docutils literal">maximumValue</tt> would be no bound. It
+waits for a processor that watches containers' rates, which
+tcs-xtce doesn't have: until then a rate in stream is read and
+ignored, of either basis. Evidence: none; core; cost: large, as it
+needs the processor.</p>
 </li>
 <li><p id="planned-ambiguous-21"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-init</span></tt>, for <a class="reference external" href="xtce-issues.html#ambiguous-21">ambiguous 21</a>, when a CRC's
 <tt class="docutils literal">InitRemainder</tt> is applied: <tt class="docutils literal">reject</tt> would refuse a CRC whose
@@ -8085,6 +8117,29 @@ container's last bits, isn't offered: no document gives a placement,
 and a wrong one would make wrong packets without a word.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="140">
+<li><p id="reading-undefined-140"><strong>The order of several checks</strong> (<a class="reference external" href="xtce-issues.html#undefined-140">undefined 140</a>). Where one of a
+container's checks has bits that hold another check's field, the
+value of the first depends on whether the second was computed
+first. By default tcs-xtce refuses such a container as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-order:reject</span></tt>), naming the checks, unless
+the check whose field is held comes before the other both in the
+<tt class="docutils literal">ErrorDetectCorrect</tt> and in the packet, where every reading gives
+the same values; checks in included containers count as the
+container's. Under <tt class="docutils literal"><span class="pre">check-order:field-order</span></tt>, tcs-xtce 0's
+reading, the checks are computed in the order of their fields in
+the packet, each over the fields of those before it as they will be
+sent; <tt class="docutils literal"><span class="pre">check-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+Under <tt class="docutils literal"><span class="pre">check-order:document-order</span></tt> they are computed in the order
+the <tt class="docutils literal">ErrorDetectCorrect</tt> lists them, and under
+<tt class="docutils literal"><span class="pre">check-order:as-received</span></tt> each over the data as it is sent, the
+checks whose fields others hold computed first. Each reading has
+the limits <a class="reference internal" href="#limitations">Limitations</a> gives, and every document a reading
+accepts gives the same bytes under each reading that accepts it.
+The readings are tcs-xtce's own, applied alike in the generated
+Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -9244,6 +9299,30 @@ and Python and in the run-time codec.</p>
 </li>
 </ol>
 </div>
+<div class="section" id="containers-and-streams-1">
+<h3>Containers and streams</h3>
+<ol class="arabic simple" start="21">
+<li><p id="reading-incomplete-21"><strong>Where a message's criteria find their values</strong> (<a class="reference external" href="xtce-issues.html#incomplete-21">incomplete
+21</a>). Messages are told apart by their <tt class="docutils literal">MatchCriteria</tt>; those
+that tell a packet apart with one another are a <tt class="docutils literal">MessageSet</tt>'s, or
+a service's. Where their containers differ, and the criteria compare
+a parameter that the containers don't all lay out at one place in a
+container they share, tcs-xtce refuses each such message as
+unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">message-match-layout:reject</span></tt>), naming the parameter and the
+messages. Under <tt class="docutils literal"><span class="pre">message-match-layout:each-candidate</span></tt>, tcs-xtce
+0's reading, each message's criteria are tested in its own
+container, as a container derived from it, each where its container
+lays the parameter out; <tt class="docutils literal"><span class="pre">message-match-layout:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. Under <tt class="docutils literal"><span class="pre">shared-base</span></tt> the parameter
+must be laid out in a base container the messages' containers all
+derive from, and a message whose isn't is refused, naming
+<tt class="docutils literal"><span class="pre">each-candidate</span></tt>; it accepts the documents <tt class="docutils literal">reject</tt> does, where
+both readings agree. The readings are tcs-xtce's own, applied alike
+in the generated Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
+</div>
 <div class="section" id="documents">
 <h3>Documents</h3>
 <ol class="arabic simple" start="5">
@@ -9538,7 +9617,7 @@ codec.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="containers-and-streams-1">
+<div class="section" id="containers-and-streams-2">
 <h3>Containers and streams</h3>
 <ol class="arabic" start="9">
 <li><p id="reading-ambiguous-9"><strong>A container's</strong> <tt class="docutils literal">SizeInBits</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>). tcs-xtce follows
@@ -9708,6 +9787,32 @@ has no bytes to swap. The final XOR is applied to the swapped
 remainder. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>) says
 only how the data is taken in, and this only what is done to the
 remainder, so each of its readings goes with each of these.</p>
+</li>
+</ol>
+<ol class="arabic" start="114">
+<li><p id="reading-ambiguous-114"><strong>What</strong> <tt class="docutils literal">badFramesToAutoInvert</tt> <strong>counts</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-114">ambiguous 114</a>).
+The schema's note on <tt class="docutils literal">AutoInvert</tt> speaks of searching &quot;for some
+number of bits&quot; (XTCE 1.3 schema, line 2934), while
+<tt class="docutils literal">badFramesToAutoInvert</tt>, 1024 by default, counts frames. By
+default tcs-xtce refuses a fixed frame stream with an
+<tt class="docutils literal">AutoInvert</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">auto-invert-count:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">auto-invert-count:bits-searched</span></tt>, tcs-xtce 0's reading, Search
+inverts the bits after <tt class="docutils literal">badFramesToAutoInvert</tt> frames' worth of
+bits without finding the sync pattern; under <tt class="docutils literal"><span class="pre">failed-verify</span></tt>,
+after that many failed attempts to verify a pattern Search found,
+counted since the stream last locked or was inverted.</p>
+<p>Nor does XTCE say whether losing the lock undoes the inversion, so
+the same stream is refused as well by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">auto-invert-lock-loss:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">auto-invert-lock-loss:keep</span></tt>, tcs-xtce 0's reading, the next
+search goes on with the bits inverted; under <tt class="docutils literal">revert</tt>, the bits
+are taken as they come again. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give <tt class="docutils literal"><span class="pre">bits-searched</span></tt> and <tt class="docutils literal">keep</tt>. The readings are tcs-xtce's
+own, applied alike in the generated Rust, C and Python and in the
+run-time codec: the <tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of
+C and <tt class="docutils literal">FrameSync</tt> of Python carry them as <tt class="docutils literal">invert_after</tt>,
+<tt class="docutils literal">invert_fails</tt> and <tt class="docutils literal">invert_revert</tt>.</p>
 </li>
 </ol>
 </div>
@@ -10307,7 +10412,7 @@ run-time codec, encoding inverting the polynomial each gives.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="containers-and-streams-2">
+<div class="section" id="containers-and-streams-3">
 <h3>Containers and streams</h3>
 <ol class="arabic" start="15">
 <li><p id="reading-contradictory-15"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>). tcs-xtce: the count
@@ -11606,6 +11711,40 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 codec then refuses to pack the <tt class="docutils literal">initialValue</tt> against the
 assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">auto-invert-count</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A fixed frame stream with an <tt class="docutils literal">AutoInvert</tt> is refused as
+unsupported, as XTCE doesn't say what <tt class="docutils literal">badFramesToAutoInvert</tt>
+counts (<a class="reference external" href="xtce-issues.html#ambiguous-114">ambiguous 114</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">bits-searched</span></tt></td>
+<td>Search inverts the bits after that many frames' worth of bits
+without finding the sync pattern. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema's note on searching
+&quot;for some number of bits&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">failed-verify</span></tt></td>
+<td>The bits are inverted after that many failed attempts to verify a
+pattern found, since the stream last locked or was inverted.
+Source: the attribute's name, which counts bad frames.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">auto-invert-lock-loss</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A fixed frame stream with an <tt class="docutils literal">AutoInvert</tt> is refused as
+unsupported, as XTCE doesn't say whether losing the lock undoes
+the inversion (<a class="reference external" href="xtce-issues.html#ambiguous-114">ambiguous 114</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">keep</tt></td>
+<td>The inversion stays after the lock is lost. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">revert</tt></td>
+<td>Losing the lock undoes the inversion. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">base-assignments</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is refused
@@ -12058,6 +12197,29 @@ schema's note that <tt class="docutils literal">parameterRef</tt> is optional be
 implementations don't use XTCE to make or verify such fields. It
 was the default before 1.0, though tcs-xtce 0 gave no warning;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, with the warning.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container one of whose checks has bits that hold another's
+field is refused as unsupported, as XTCE doesn't say in which
+order several checks are computed (<a class="reference external" href="xtce-issues.html#undefined-140">undefined 140</a>), unless the
+held check comes first both in the document and in the packet.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">document-order</span></tt></td>
+<td>The checks are computed in the order the <tt class="docutils literal">ErrorDetectCorrect</tt>
+lists them. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">field-order</span></tt></td>
+<td>The checks are computed in the order of their fields in the
+packet. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">as-received</span></tt></td>
+<td>Each check is computed over the data as it is sent, those whose
+fields others hold first. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12910,6 +13072,25 @@ values or has <tt class="docutils literal">RestrictionCriteria</tt> is refused a
 entries and criteria. Source: the schema, <tt class="docutils literal">MessageType</tt>'s
 <tt class="docutils literal">ContainerRef</tt>. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">message-match-layout</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A message whose criteria compare a parameter that the containers
+of the messages told apart with it don't all lay out at one place
+in a container they share is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#incomplete-21">incomplete 21</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">each-candidate</span></tt></td>
+<td>Each message's criteria are tested in its own container. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's
+own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">shared-base</span></tt></td>
+<td>The parameter must be laid out in a base the containers share.
+Source: the Element Description's &quot;items of interest in a
+BaseContainer&quot; (4.3.5, p. 4-155).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">meta-command-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

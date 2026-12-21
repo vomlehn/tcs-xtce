@@ -238,6 +238,23 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "assignment-wins"],
         &["assignment-wins"],
     ),
+    // What an AutoInvert's badFramesToAutoInvert counts (ambiguous 114):
+    // refused wherever a stream has an AutoInvert, frames' worth of bits
+    // searched without finding the sync pattern, as tcs-xtce 0 counted, or
+    // failed attempts to verify a pattern found.
+    was(
+        "auto-invert-count",
+        &["reject", "bits-searched", "failed-verify"],
+        &["bits-searched"],
+    ),
+    // Whether losing the lock on a stream AutoInvert has inverted undoes
+    // the inversion (ambiguous 114): refused wherever a stream has an
+    // AutoInvert, kept, as tcs-xtce 0 kept it, or undone.
+    was(
+        "auto-invert-lock-loss",
+        &["reject", "keep", "revert"],
+        &["keep"],
+    ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
     was("base-assignments", &["reject", "optional"], &["optional"]),
@@ -407,6 +424,19 @@ pub const ISSUES: &[Issue] = &[
     // XTCE allows. tcs-xtce 0 dropped the check without a warning; its pin
     // drops it with one.
     was("check-location", &["reject", "ignore"], &["ignore"]),
+    // The order the checks of one ErrorDetectCorrect are computed in,
+    // where one's bits hold another's field (undefined 140): refused
+    // where the readings may differ, that is, where a check's bits may
+    // hold the field of one that doesn't come before it both in the
+    // document and in the packet; the document's order, each computed
+    // with the fields of those before it filled in; the order of their
+    // fields, as tcs-xtce 0 computed them; or each over the data as it
+    // is sent.
+    was(
+        "check-order",
+        &["reject", "document-order", "field-order", "as-received"],
+        &["field-order"],
+    ),
     was("check-size", &["reject", "low-bits"], &["low-bits"]),
     // Where an error check's bits stop (undefined 25): refused where
     // bits may follow its field in what it covers, or, from the end,
@@ -705,6 +735,17 @@ pub const ISSUES: &[Issue] = &[
         "message-container",
         &["reject", "with-base"],
         &["with-base"],
+    ),
+    // Where the values a message's MatchCriteria compare are, among
+    // messages whose containers differ (incomplete 21): refused where a
+    // compared parameter isn't at one place in a base the containers all
+    // share; in each message's own container, tried in turn, as tcs-xtce 0
+    // read it; or only in such a shared base, refusing the document
+    // otherwise.
+    was(
+        "message-match-layout",
+        &["reject", "each-candidate", "shared-base"],
+        &["each-candidate"],
     ),
     // What a MetaCommandRef imports (undefined 61): refused where the
     // meta-command's references would name something else from the
@@ -2427,6 +2468,8 @@ mod tests {
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("assignment-initial", "assignment-wins"),
+        ("auto-invert-count", "bits-searched"),
+        ("auto-invert-lock-loss", "keep"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
         ("bcd-size", "nibbles"),
@@ -2446,6 +2489,7 @@ mod tests {
         ("change-sign", "signed"),
         ("charset-byte-order", "charset-wins"),
         ("check-location", "ignore"),
+        ("check-order", "field-order"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
         ("command-calibrator", "invert"),
@@ -2470,6 +2514,7 @@ mod tests {
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
         ("message-container", "with-base"),
+        ("message-match-layout", "each-candidate"),
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
         ("missing-terminator", "fill-allocation"),
