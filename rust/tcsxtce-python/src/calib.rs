@@ -3,11 +3,12 @@
 
 use pyo3::exceptions::{PyValueError, PyZeroDivisionError};
 use pyo3::prelude::*;
+use pyo3::types::PyString;
 
 use tcsxtce::packet as pk;
 
 use crate::numbers::number;
-use crate::{raise, OrRaise, F};
+use crate::{packet_error, raise, OrRaise, F};
 
 /// Reads a calibrator's points, checking it has some.
 ///
@@ -211,6 +212,115 @@ fn math_op(op: &str, a: f64, b: f64) -> PyResult<f64> {
         PyValueError::new_err(format!("{op:?} is not an operator"))
     })?;
     Ok(pk::math(op, a, b))
+}
+
+/// Gives the result of an operation, or raises `PacketError` `Undefined`
+/// naming the field and the operation where it is undefined.
+///
+/// # Arguments
+///
+/// * `got`   - What the runtime gave.
+/// * `field` - The field's or algorithm's name, a Python string.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `PacketError` `Undefined`, where the operation is undefined.
+fn defined_or_raise(
+    got: pk::Result<f64>,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<f64> {
+    match got {
+        Ok(r) => Ok(r),
+        Err(pk::PacketError::Undefined { operation, .. }) => {
+            let py = field.py();
+            let what = [field.clone(), PyString::new(py, operation).into_any()];
+            Err(packet_error(py, "Undefined", &what))
+        }
+        Err(e) => Err(raise(e.kind(), field)),
+    }
+}
+
+/// Looks up an operator by its XTCE symbol.
+///
+/// # Arguments
+///
+/// * `op` - The symbol.
+///
+/// # Returns
+///
+/// The operator.
+///
+/// # Errors
+///
+/// `ValueError` for a symbol that is no operator.
+fn operator(op: &str) -> PyResult<pk::MathOperator> {
+    pk::MathOperator::from_name(op).ok_or_else(|| {
+        PyValueError::new_err(format!("{op:?} is not an operator"))
+    })
+}
+
+/// Applies a MathOperationCalibrator operator, as `math_op` does, but
+/// raises where XTCE leaves the operation undefined, such as `/` by 0, as
+/// `--resolve-open undefined-arithmetic:runtime-error` asks.
+///
+/// # Arguments
+///
+/// * `op`    - The operator, as the XTCE schema names it.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `field` - The field's or algorithm's name, for the error.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `ValueError` for an operator there is none of; `PacketError`
+/// `Undefined` where the operation is undefined.
+#[pyfunction]
+fn math_defined_op(
+    op: &str,
+    a: f64,
+    b: f64,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<f64> {
+    defined_or_raise(pk::math_defined(operator(op)?, a, b, F), field)
+}
+
+/// Applies a MathOperationCalibrator operator, as `math_defined_op` does,
+/// but computing an elementary function with CORE-MATH, correctly rounded:
+/// only with the coremath-c feature.
+///
+/// # Arguments
+///
+/// * `op`    - The operator's XTCE symbol.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `field` - The field's or algorithm's name, for the error.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `ValueError` if `op` is not an operator; `PacketError` `Undefined`
+/// where the operation is undefined.
+#[cfg(feature = "coremath-c")]
+#[pyfunction]
+fn correctly_rounded_defined_op(
+    op: &str,
+    a: f64,
+    b: f64,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<f64> {
+    let got = pk::correctly_rounded_defined(operator(op)?, a, b, F);
+    defined_or_raise(got, field)
 }
 
 /// Applies a MathOperationCalibrator operator, as `math_op` does, but
@@ -477,9 +587,11 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(spline_orders, m)?)?;
     m.add_function(wrap_pyfunction!(spline_inverse, m)?)?;
     m.add_function(wrap_pyfunction!(math_op, m)?)?;
+    m.add_function(wrap_pyfunction!(math_defined_op, m)?)?;
     #[cfg(feature = "coremath-c")]
     {
         m.add_function(wrap_pyfunction!(correctly_rounded_op, m)?)?;
+        m.add_function(wrap_pyfunction!(correctly_rounded_defined_op, m)?)?;
         m.add_function(wrap_pyfunction!(correctly_rounded_polynomial, m)?)?;
     }
     m.add_function(wrap_pyfunction!(span_bits, m)?)?;

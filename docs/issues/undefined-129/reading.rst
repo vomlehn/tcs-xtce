@@ -1,0 +1,33 @@
+129. .. _reading-undefined-129:
+
+     **A parameter read before any value of it has come**
+     (`undefined 129`_). Each context that may read one has a
+     ``--resolve-open`` name of its own, as ``number-format-rounding``
+     and ``number-format-negative`` split `incomplete 11`_:
+     ``no-value-yet-alarm``, another parameter's ``AlarmConditions`` or
+     ``CustomAlarm``; ``no-value-yet-criterion``, a custom criterion;
+     ``no-value-yet-input``, an algorithm's input, a periodic trigger's
+     too; ``no-value-yet-constraint``, a ``TransmissionConstraint``'s
+     condition; ``no-value-yet-significance``, a
+     ``ContextSignificance``'s condition; and ``no-value-yet-time``, a
+     ``TimeAssociation``'s time. Each has the readings the issue
+     offers: ``reject``, refusing what can read a parameter without an
+     ``initialValue`` before it has come; ``not-evaluated``, the
+     algorithm or condition not evaluated until a value exists;
+     ``false`` and ``true``, the
+     condition's value; and ``wait``, what reads it waiting for a value,
+     a constraint holding the command until one comes or its
+     ``timeOut`` ends. A value withheld under ``--resolve-open
+     validity-effect:withhold`` or ``withhold-calibration``
+     (`reading-undefined-119`_) is a value that isn't there: ``reject``,
+     the default, refuses an alarm or a custom criterion given one, and
+     the other readings of ``no-value-yet-alarm`` and
+     ``no-value-yet-criterion`` aren't built yet, so they are refused as
+     not implemented. tcs-xtce evaluates none of the other contexts: it runs
+     an algorithm only on the inputs the packet that triggers it holds,
+     and never on a periodic trigger; it gives constraints and
+     significances to the application as data; and it ignores a
+     ``TimeAssociation``. So there ``reject`` refuses nothing, and the
+     other readings, which need a processor of the data, are
+     refused as not implemented, naming the context, as
+     ``no-value-yet-input:not-evaluated`` is.

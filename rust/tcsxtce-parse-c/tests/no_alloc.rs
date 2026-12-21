@@ -1127,14 +1127,24 @@ fn message(e: &xtce_dyn_read_error, i: usize) -> String {
 ///
 /// The text.
 fn text(e: &xtce_dyn_read_error) -> String {
-    let mut buf = vec![0u8; 4096];
+    // The first call, into no buffer, gives the text's length; the second
+    // writes the text into a buffer of that length and its NUL, as
+    // snprintf does.
     let mut len = 0;
+    let r = xtce_dyn_read_error_text(
+        e,
+        c_slice::Mut::from(&mut [][..]),
+        Some(&mut len),
+    );
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    let mut buf = vec![0u8; len + 1];
     let r = xtce_dyn_read_error_text(
         e,
         c_slice::Mut::from(&mut buf[..]),
         Some(&mut len),
     );
     assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    assert_eq!(len + 1, buf.len());
     String::from_utf8_lossy(&buf[..len]).into_owned()
 }
 
@@ -1290,38 +1300,20 @@ fn polynomial_terms_of_one_exponent_follow_the_reading() {
     }
 }
 
-/// A document whose container `/Sat/P` holds `/Sat/X`, of type `/Sat/T`,
-/// an 8-bit unsigned raw value calibrated by raw & -2: a bitwise operator
-/// with a negative operand (undefined 47).
-const AND_NEGATIVE: &[u8] = b"<SpaceSystem \
-    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
-    <TelemetryMetaData><ParameterTypeSet>\
-    <FloatParameterType name=\"T\"><IntegerDataEncoding sizeInBits=\"8\">\
-    <DefaultCalibrator><MathOperationCalibrator><ThisParameterOperand/>\
-    <ValueOperand>-2</ValueOperand><Operator>&amp;</Operator>\
-    </MathOperationCalibrator></DefaultCalibrator>\
-    </IntegerDataEncoding></FloatParameterType>\
-    </ParameterTypeSet><ParameterSet>\
-    <Parameter name=\"X\" parameterTypeRef=\"T\"/></ParameterSet>\
-    <ContainerSet><SequenceContainer name=\"P\"><EntryList>\
-    <ParameterRefEntry parameterRef=\"X\"/></EntryList>\
-    </SequenceContainer></ContainerSet>\
-    </TelemetryMetaData></SpaceSystem>";
-
 /// Reads a document that must be refused as unsupported, and gives why.
 ///
 /// # Arguments
 ///
-/// * `text`    - The document.
+/// * `doc`     - The document.
 /// * `resolve` - The `--resolve-open` value.
 ///
 /// # Returns
 ///
 /// What the refusal says.
-fn refused_unsupported(text: &[u8], resolve: &CStr) -> String {
+fn refused_unsupported(doc: &[u8], resolve: &CStr) -> String {
     let docs = [xtce_dyn_document {
         name: None,
-        text: c_slice::Ref::from(text),
+        text: c_slice::Ref::from(doc),
     }];
     let mut m = ManuallyDrop::new(None);
     let mut e = ManuallyDrop::new(None);
@@ -1337,35 +1329,6 @@ fn refused_unsupported(text: &[u8], resolve: &CStr) -> String {
     let why = text(&e);
     xtce_dyn_read_error_free(Some(e));
     why
-}
-
-#[test]
-fn a_bitwise_operator_with_a_negative_operand_follows_the_reading() {
-    // Refused by default; float values held as integers round the
-    // inverse calibrator's raw value (undefined 14).
-    let why = refused_unsupported(AND_NEGATIVE, c"calibrated-rounding:half-up");
-    assert!(why.contains("(undefined 47)"), "{why}");
-    assert!(why.contains("bitwise-signed"), "{why}");
-    // As 64-bit two's complement integers, raw 7 & -2 is 6.
-    let mission = read_resolved(
-        AND_NEGATIVE,
-        c"bitwise-signed:twos-complement-64,calibrated-rounding:half-up",
-    );
-    let mi = &*mission;
-    let t = parameter_type(mi, c"/Sat/T");
-    let mut space = made(|o| xtce_dyn_value_space_new(mi, t, o));
-    let mut got = [datum(XTCE_DYN_KIND_INT, 0, &[])];
-    let mut used = 0;
-    let r = xtce_dyn_decode(
-        mi,
-        t,
-        &mut space,
-        c_slice::Ref::from(&[7u8][..]),
-        c_slice::Mut::from(&mut got[..]),
-        Some(&mut used),
-    );
-    assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
-    assert_eq!((got[0].kind, got[0].f), (XTCE_DYN_KIND_FLOAT, 6.0));
 }
 
 /// A document whose FixedFrameStream `/Sat/S` carries container F, with

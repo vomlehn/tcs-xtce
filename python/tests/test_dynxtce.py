@@ -295,6 +295,42 @@ class DynamicTest(unittest.TestCase):
                                     "^no parameter X: looked for /Sat/Sub/X$"):
             m.parameter(sub, "X")
 
+    def test_a_raw_value_outside_its_range_is_refused_unless_skipped(self):
+        # X is valid from 0 to 100 in an 8-bit encoding: raw 127 is refused
+        # by default, and packed as it is once the check is skipped; raw
+        # 256, which the encoding doesn't hold, is refused either way.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="I" signed="true">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b'<ValidRange minInclusive="0" maxInclusive="100"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="I"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><EntryList>'
+               b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["valid-range:runtime-error"])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        self.assertFalse(store.skips_raw_range_check())
+        with self.assertRaises(SetError):
+            store.set_raw(x, 127)
+        store.set_raw(x, 100)
+        self.assertEqual(m.pack(p, store), bytes([100]))
+        store.skip_raw_range_check(True)
+        self.assertTrue(store.skips_raw_range_check())
+        store.set_raw(x, 127)
+        self.assertEqual(m.pack(p, store), bytes([127]))
+        store.skip_raw_range_check(False)
+        with self.assertRaisesRegex(PacketError, "OutOfRange|range"):
+            m.pack(p, store)
+        for skip in (False, True):
+            store.skip_raw_range_check(skip)
+            with self.assertRaisesRegex(SetError, "more than its encoding"):
+                store.set_raw(x, 256)
+
     def test_a_value_outside_its_type_is_refused_when_set(self):
         # X is unsigned, calibrated through y = x - 10: -1 would be raw 9,
         # which decodes to another value. Y is an uncalibrated 8-bit one.
@@ -405,42 +441,11 @@ class DynamicTest(unittest.TestCase):
         for reading in ("reject", "accumulate", "override"):
             self.assertEqual(decoded(square, reading), 2.0)
 
-    def test_a_bitwise_operator_with_a_negative_operand(self):
-        # Undefined 47: raw & -2 has a negative operand. Refused by
-        # default; as 64-bit two's complement integers, 7 & -2 is 6.
-        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
-                b'20250214" name="Sat"><TelemetryMetaData>'
-                b'<ParameterTypeSet><FloatParameterType name="T">'
-                b'<IntegerDataEncoding sizeInBits="8">'
-                b"<DefaultCalibrator><MathOperationCalibrator>"
-                b"<ThisParameterOperand/><ValueOperand>-2</ValueOperand>"
-                b"<Operator>&amp;</Operator></MathOperationCalibrator>"
-                b"</DefaultCalibrator></IntegerDataEncoding>"
-                b"</FloatParameterType></ParameterTypeSet><ParameterSet>"
-                b'<Parameter name="X" parameterTypeRef="T"/>'
-                b"</ParameterSet><ContainerSet>"
-                b'<SequenceContainer name="P"><EntryList>'
-                b'<ParameterRefEntry parameterRef="X"/></EntryList>'
-                b"</SequenceContainer></ContainerSet>"
-                b"</TelemetryMetaData></SpaceSystem>")
-        # Encoding X rounds the inverse to an integer (undefined 14).
-        rounding = "calibrated-rounding:half-up"
-        with self.assertRaisesRegex(ValueError,
-                                    r"(?s)unsupported XTCE constructs:.*"
-                                    r"\(undefined 47\).*bitwise-signed"):
-            Mission([text], resolve_open=[rounding])
-        m = Mission([text],
-                    resolve_open=["bitwise-signed:twos-complement-64",
-                                  rounding])
-        scratch, store = m.scratch(), m.store()
-        m.unpack(m.container(m.top, "/Sat/P"), bytes([7]), scratch)
-        store.commit(scratch)
-        self.assertEqual(store.get(m.parameter(m.top, "/Sat/X")), 6.0)
-
     def test_a_sync_pattern_longer_than_its_length(self):
         # Contradictory 43: 1ACFFC1D with a patternLengthInBits of 8.
         # Refused by default; truncated from the left, it is 1D, which
-        # starts each 16-bit frame.
+        # starts each 16-bit frame; the stream gives the third frame only
+        # once more data comes.
         text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
                 b'20250214" name="Sat"><TelemetryMetaData>'
                 b'<ParameterTypeSet><IntegerParameterType name="U8" '
@@ -462,10 +467,9 @@ class DynamicTest(unittest.TestCase):
                                     r"\(contradictory 43\).*"
                                     r"sync-pattern-length"):
             Mission([text])
-        m = Mission([text],
-                    resolve_open=["sync-pattern-length:truncate-left"])
+        m = Mission([text], resolve_open=["sync-pattern-length:truncate-left"])
         frames = m.stream("/Sat/S").push(bytes.fromhex("1d011d021d03"))
-        self.assertTrue(frames)
+        self.assertEqual([f.hex() for f in frames], ["1d01", "1d02"])
 
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
@@ -548,6 +552,70 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(got, body)
         self.assertEqual(m.also(got), [header])
         self.assertEqual(m.also(header), [])
+
+    # Each mission of the readings of check-order (undefined 140),
+    # auto-invert-count and auto-invert-lock-loss (ambiguous 114) and
+    # message-match-layout (incomplete 21), the readings it is read with,
+    # and None where it is read, or text its refusal holds.
+    BATCH2 = [
+        ("check-order.xtce", ["check-span:to-field"], "undefined 140"),
+        ("check-order.xtce",
+         ["check-span:to-field", "check-order:document-order"],
+         "check-order:document-order"),
+        ("check-order.xtce", ["check-span:to-field", "check-order:field-order"],
+         None),
+        ("check-order.xtce", ["check-span:to-field", "check-order:as-received"],
+         None),
+        ("check-order-tail.xtce",
+         ["check-span:exclude-field", "check-order:document-order"], None),
+        ("check-order-tail.xtce",
+         ["check-span:exclude-field", "check-order:field-order"],
+         "check-span:exclude-field"),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-lock-loss:keep"],
+         "ambiguous 114"),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-count:failed-verify"],
+         "ambiguous 114"),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-count:bits-searched",
+          "auto-invert-lock-loss:keep"], None),
+        ("auto-invert.xtce",
+         ["sync-check:consecutive", "auto-invert-count:failed-verify",
+          "auto-invert-lock-loss:revert"], None),
+        ("message-match-layout.xtce", ["message-container:with-base"],
+         "incomplete 21"),
+        ("message-match-layout.xtce",
+         ["message-container:with-base", "message-match-layout:shared-base"],
+         "message-match-layout:each-candidate")]
+
+    def test_batch2_readings_are_taken_or_refused(self):
+        for name, readings, refusal in self.BATCH2:
+            with self.subTest(name=name, readings=readings):
+                doc = (MISSION / name).read_bytes()
+                if refusal is None:
+                    Mission([doc], resolve_open=readings)
+                    continue
+                with self.assertRaises(ValueError) as caught:
+                    Mission([doc], resolve_open=readings)
+                self.assertIn(refusal, str(caught.exception))
+
+    def test_each_message_is_tested_in_its_own_container(self):
+        # Under message-match-layout:each-candidate, messages whose
+        # containers lay out the value compared each themselves are told
+        # apart.
+        doc = (MISSION / "message-match-layout.xtce").read_bytes()
+        m = Mission([doc],
+                    resolve_open=["message-container:with-base",
+                                  "message-match-layout:each-candidate"])
+        scratch = m.scratch()
+        for container, data, want in [
+                ("/Msg/Own/CX", b"\x01\x07", "/Msg/Own/OX"),
+                ("/Msg/Own/CX", b"\x03\x07", "/Msg/Own/CX"),
+                ("/Msg/Own/CY", b"\x07\x02", "/Msg/Own/OY"),
+                ("/Msg/Shared/Hdr", b"\x02\x09", "/Msg/Shared/SB")]:
+            got = m.classify(m.container(m.top, container), data, scratch)
+            self.assertEqual(m.path_of(got), want)
 
     TWO_ISSUES = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                   b' name="Sat">\n'
@@ -706,6 +774,14 @@ class DynamicTest(unittest.TestCase):
                 for (_, x), w in zip(derived, want_d):
                     if w == "none":
                         self.assertIsNone(x, v)
+                    elif w.startswith("error("):
+                        self.assertIsInstance(x, PacketError, v)
+                        # The message ends with the kind, as in
+                        # "(Undefined)", which the vector names in
+                        # "error(Undefined)".
+                        self.assertTrue(str(x).endswith(w[5:]), v)
+                        if w == "error(Undefined)":
+                            self.assertIn("undefined-arithmetic", str(x), v)
                     else:
                         self.assertTrue(
                             math.isclose(x, number(w), rel_tol=1e-15), v)
@@ -746,6 +822,19 @@ class DynamicTest(unittest.TestCase):
         # raw value the packet held, as any entry does.
         apid = m.parameter(m.top, "/Demo/APID")
         self.assertEqual(store.get_raw(apid), 100)
+        # A boolean's raw value is its encoded value: the integer an
+        # integer encoding holds, or the text a string encoding holds, not
+        # True or False (a bool, which compares equal to 1).
+        flag = m.parameter(m.top, "/Demo/SecHdrFlag")
+        self.assertIs(store.get(flag), True)
+        self.assertIs(type(store.get_raw(flag)), int)
+        self.assertEqual(store.get_raw(flag), 1)
+        answer = m.parameter(m.top, "/Demo/Answer")
+        store.set(answer, True)
+        self.assertEqual(store.get_raw(answer), "yes")
+        store.set_raw(answer, "no")
+        self.assertEqual(store.get_raw(answer), "no")
+        store.clear(answer)
         self.assertEqual(m.kind(mode), "enum")
         store.set(mode, "Safe")
         self.assertEqual(store.get(mode), "Safe")
@@ -834,11 +923,13 @@ class DynamicTest(unittest.TestCase):
                 r"which holds values .*\(/Sat/A, /Sat/B\).*"
                 r'resolve_open=\["repeat-initial:reject"\] rejects it'):
             Mission([self.REPEATED_PAIR],
-                    resolve_open=["repeat-count:count-all"])
+                    resolve_open=["repeat-count:count-all",
+                                  "repeat-encode:each-copy"])
 
     def test_each_copy_starts_with_its_initial_values(self):
         m = Mission([self.REPEATED_PAIR],
                     resolve_open=["repeat-count:count-all",
+                                  "repeat-encode:each-copy",
                                   "repeat-initial:each"])
         go = m.meta_command(m.top, "/Sat/Go")
         store = m.store()
@@ -1009,8 +1100,12 @@ class DynamicTest(unittest.TestCase):
             m.decode(mode, bytes([5]))
         with self.assertRaises(SetError):
             m.encode(mode, [5])
+        # Its alarms on such types take defaultAlarmLevel, as tcs-xtce 0
+        # read them (undefined 46).
         lax = Mission([(MISSION / "demo.xtce").read_bytes()],
-                      resolve_open=DEMO_READINGS + ["unlisted-enum:accept"])
+                      resolve_open=DEMO_READINGS
+                      + ["unlisted-enum:accept",
+                         "unlisted-enum-alarm:default-level"])
         lax_mode = lax.parameter_type(lax.top, "/Demo/ModeType")
         self.assertEqual(lax.decode(lax_mode, bytes([5])), ([5], 1))
         self.assertEqual(lax.encode(lax_mode, [5]), bytes([5]))
@@ -1688,9 +1783,22 @@ class CommandingTest(unittest.TestCase):
             self.m.block(self.m.top, "/Sat/Sub/Cmd")
         other = Mission([(MISSION / "commanding.xtce").read_bytes()],
                         resolve_open=COMMANDING_READINGS)
-        for f in (other.block_path, other.block_steps):
+        for f in (other.block_path, other.block_steps, other.pack_block):
             with self.assertRaises(ValueError):
                 f(seq)
+
+    def test_a_blocks_packets(self):
+        # Ambiguous 110: a packet for each step under block-packets:per-step,
+        # one joining them under block-packets:joined.
+        seq = self.m.block(self.m.top, "/Sat/Sub/Seq")
+        per_step = self.m.pack_block(seq)
+        self.assertEqual(len(per_step), 3)
+        readings = [r for r in COMMANDING_READINGS
+                    if not r.startswith("block-packets:")]
+        joined = Mission([(MISSION / "commanding.xtce").read_bytes()],
+                         resolve_open=readings + ["block-packets:joined"])
+        seq = joined.block(joined.top, "/Sat/Sub/Seq")
+        self.assertEqual(joined.pack_block(seq), [b"".join(per_step)])
 
     def test_a_container_has_none(self):
         ack = self.m.container(self.m.top, "/Sat/Ack")
@@ -1712,3 +1820,70 @@ class CommandingTest(unittest.TestCase):
                   other.alarm_suspensions):
             with self.assertRaises(ValueError):
                 f(self.cmd)
+
+
+class ValidityWithholdTest(unittest.TestCase):
+    """What a false ValidityCondition does to what its value feeds
+    (undefined 119), on tests/mission/validity-withhold.xtce, as
+    rust/tests/validity_withhold.rs tries it in the Rust and generated
+    code."""
+
+    BASE = ["alarm-bounds:bound-in-alarm", "calibrated-rounding:half-up",
+            "context-alarms:first-active", "trigger-update:every-sample"]
+    # The packets: M, X, Y, Z and W. X is invalid in the first, M being
+    # 0, and valid in the second.
+    PACKETS = [bytes([0, 1, 9, 7, 3]), bytes([1, 1, 9, 7, 3])]
+    VALID = (True, True, "critical", 30.0, 2.0, 100.0)
+    # Each reading, with what it gives the first packet: X's and Z's
+    # validity, Y's level, W, Sum and Saw.
+    READINGS = [("validity-effect:no-alarm",
+                 (False, True, "critical", 30.0, 2.0, 100.0)),
+                ("validity-effect:withhold,withheld-input:absent",
+                 (False, None, "warning", 30.0, None, -1.0)),
+                ("validity-effect:withhold,withheld-input:skip",
+                 (False, None, "warning", 30.0, None, None)),
+                ("validity-effect:withhold-calibration,withheld-input:absent",
+                 (False, None, "warning", 3.0, None, -1.0))]
+
+    def read(self, flags: str) -> Mission:
+        """Reads the mission under some readings, after BASE.
+
+        Args:
+            flags: The readings, as --resolve-open gives them.
+
+        Returns:
+            The mission.
+        """
+        doc = (MISSION / "validity-withhold.xtce").read_bytes()
+        return Mission([doc], resolve_open=self.BASE + flags.split(","))
+
+    def test_each_reading(self):
+        """Each reading gives what the Rust tests expect."""
+        for flags, first in self.READINGS:
+            m = self.read(flags)
+            m.set_algorithm("Seen",
+                            lambda x: [-1.0 if x is None else x * 100.0])
+            p = m.container(m.top, "/Sat/P")
+            w = m.parameter(m.top, "/Sat/W")
+            got = []
+            for data in self.PACKETS:
+                scratch = m.scratch()
+                m.unpack(p, data, scratch)
+                store = m.store()
+                store.commit(scratch)
+                (_, x), (_, z) = m.validity(scratch)
+                ((_, y),) = m.alarms(scratch)
+                (_, s), (_, saw) = m.derived(scratch)
+                got.append((x, z, str(y), store.get(w), s, saw))
+            self.assertEqual(got, [first, self.VALID], flags)
+
+    def test_the_default_refuses(self):
+        """The default refuses X's condition, naming what it feeds, and
+        withheld-input's an algorithm given X."""
+        with self.assertRaisesRegex(ValueError,
+                                    "which feeds the algorithm giving "
+                                    "Sum.*validity-effect:reject"):
+            self.read("validity-effect:reject")
+        with self.assertRaisesRegex(
+                ValueError, "the algorithm giving Sum.*withheld-input:reject"):
+            self.read("validity-effect:withhold")

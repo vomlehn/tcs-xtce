@@ -811,7 +811,6 @@ fn math_operation_double_overflow() {
 fn math_operation_rejected() {
     for (items, why) in [
         (&["x", "+"][..], "has too few operands"),
-        (&["x", "2"][..], "leaves 2 values on its stack"),
         (&["x", "two", "*"][..], "'two' is not a number"),
         (&["x", "@A", "+"][..], "unresolved parameter reference 'A'"),
     ] {
@@ -825,6 +824,11 @@ fn math_operation_rejected() {
         let got = invalid(&text);
         assert!(got.contains(why), "{items:?}: {got}");
     }
+    // Values left over are read as stack-result says (undefined 131).
+    let text = calibrated_by(&rpn(&["x", "2"]), &[]);
+    let got = unsupported(&text);
+    assert!(got.contains("leaves 2 values on its stack"), "{got}");
+    assert!(got.contains("stack-result:reject"), "{got}");
 }
 
 #[test]
@@ -1062,7 +1066,7 @@ fn checks() {
     let c = c.get(&m.recs);
     // The polynomial and final XOR are truncated to the width.
     assert!(
-        matches!(c.spec, Spec::Crc(8, 0x07, 0, 0x55, true, false)),
+        matches!(c.spec, Spec::Crc(8, 0x07, 0, 0x55, true, false, false)),
         "{:?}",
         c.spec
     );
@@ -1687,7 +1691,7 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
         let m = compile_with(&[&text], &Options::resolving(rule));
         let n = m.nodes[0].get(&m.recs);
         match n.checks[0].get(&m.recs).spec {
-            Spec::Crc(_, _, _, _, reflect, _) => reflect,
+            Spec::Crc(_, _, _, _, reflect, _, _) => reflect,
             ref s => panic!("not a CRC: {s:?}"),
         }
     };
@@ -1712,6 +1716,30 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
             over,
             "{attrs}"
         );
+    }
+}
+
+#[test]
+fn direction_wins_counts_only_a_direction_written() {
+    // Undefined 51: under direction-wins only a direction written in the
+    // document decides; the schema's default, mostSignificantBitFirst,
+    // doesn't, so reflectData alone still reflects the data. reject takes
+    // such a CRC, as every reading reflects it.
+    let text = checked_mission(
+        r#"<CRC width="8" parameterRef="K" reflectData="true">
+        <Polynomial>07</Polynomial></CRC>"#,
+        "",
+        "U8",
+    );
+    for rule in ["crc-direction:direction-wins", "crc-direction:reject"] {
+        let m = compile_with(&[&text], &Options::resolving(rule));
+        let n = m.nodes[0].get(&m.recs);
+        match n.checks[0].get(&m.recs).spec {
+            Spec::Crc(_, _, _, _, reflect, _, _) => {
+                assert!(reflect, "{rule}")
+            }
+            ref s => panic!("not a CRC: {s:?}"),
+        }
     }
 }
 

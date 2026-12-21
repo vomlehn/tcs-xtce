@@ -13,6 +13,8 @@ algorithm-names:share
 argument-calibrated:as-telemetry
 argument-no-value:zero
 array-order:row-major
+auto-invert-count:bits-searched
+auto-invert-lock-loss:keep
 bcd-size:nibbles
 binary-partial:right-aligned
 binary-span:exact-bits
@@ -23,7 +25,9 @@ calendar-units:mean
 calibration-precision:libm
 calibrator-this:raw
 change-rate-span:samples
+change-sample-span:total
 change-sign:signed
+change-too-few:normal
 charset-byte-order:charset-wins
 check-size:low-bits
 check-span:to-field
@@ -43,6 +47,7 @@ non-abstract-base:derived
 overlap:overwrite
 range-form:outside
 repeat-count:count-all
+repeat-encode:each-copy
 calibrated-rounding:half-up
 segment-order:msb-first
 size-tag-unit:bytes
@@ -54,6 +59,7 @@ string-size-includes:counted-in
 string-sizes:tag-or-terminator
 sync-check:consecutive
 transform-check:before
+trigger-update:every-sample
 unlisted-enum:runtime-error
 unused-bits:unchecked
 valid-range:runtime-error

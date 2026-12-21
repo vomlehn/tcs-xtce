@@ -20,6 +20,8 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
 
+use super::expr::{Exprs, PlaceOf};
+
 pub use tcsxtce_parse::compile::mission::{
     checks_hooks, items_hooks, term_hooks, terms_hooks,
 };
@@ -465,6 +467,11 @@ pub fn math_op(op: &str) -> &'static str {
         "max" => "Max",
         // % read as truncated (--resolve-open modulo-sign:truncated).
         "rem" => "Rem",
+        // Written as plain arithmetic but where undefined operations fail
+        // (--resolve-open undefined-arithmetic:runtime-error).
+        "+" => "Add",
+        "-" => "Sub",
+        "*" => "Mul",
         o => panic!("unknown MathOperation operator {o}"),
     }
 }
@@ -1019,6 +1026,22 @@ pub fn resolved(mission: &Mission, choice: &str) -> bool {
 /// Whether it does.
 pub fn correctly_rounded(mission: &Mission) -> bool {
     resolved(mission, "calibration-precision:correctly-rounded")
+}
+
+/// Says whether an operation of a MathOperation that XTCE leaves undefined,
+/// such as `/` by 0, fails, as `--resolve-open
+/// undefined-arithmetic:runtime-error`, the default, asks, rather than
+/// giving its floating-point result (undefined 47).
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn undefined_fails(mission: &Mission) -> bool {
+    !resolved(mission, "undefined-arithmetic:float-result")
 }
 
 /// Says whether a MathOperation operator is computed correctly rounded:
@@ -1677,21 +1700,36 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
     vt.clone()
 }
 
-/// Says what the generated documentation of a packet says it leaves out.
+/// Says what the generated documentation of a packet says it leaves out,
+/// and which of its fields encoding writes one value of into every copy.
 ///
 /// # Arguments
 ///
-/// * `n` - The packet.
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// A sentence for each alarm, alarm context and ValidityCondition left
-/// out.
-pub fn notes(n: &Node) -> Vec<String> {
-    n.dropped
+/// out, and for each field whose copies encoding writes one value into,
+/// as `--resolve-open repeat-encode:same-value` reads its RepeatEntry.
+pub fn notes(n: &Node, recs: &Records) -> Vec<String> {
+    let mut out: Vec<String> = n
+        .dropped
         .iter()
         .map(|x| format!("Skipped as unsupported: {x}."))
-        .collect()
+        .collect();
+    for (_, lc) in &n.fields {
+        let l = lc.get(recs);
+        if matches!(&l.vt().enc, Encoding::Array(a) if a.same) {
+            out.push(format!(
+                "Encoding writes the one value given for {} into every \
+                 copy (repeat-encode:same-value).",
+                l.name
+            ));
+        }
+    }
+    out
 }
 
 /// A raw value that a packet's record keeps when it is decoded, for the
@@ -1828,27 +1866,124 @@ pub fn raws_read<'a>(
 ///
 /// # Arguments
 ///
-/// * `lc`    - The field's Local.
-/// * `terms` - The condition's criteria, bound to the packet.
-/// * `recs`  - The records of the model.
+/// * `lc`     - The field's Local.
+/// * `terms`  - The condition's criteria, bound to the packet.
+/// * `recs`   - The records of the model.
+/// * `absent` - Says whether the code may find a value absent: one with
+///              an IncludeCondition, or one it reads as withheld by its
+///              own ValidityCondition (see [`Exprs::holding`]).
 ///
 /// # Returns
 ///
-/// The optional ones' Locals, each once, the field first.
+/// Those that may be absent, each once, the field first.
 pub fn validity_inputs(
     lc: &Shared<Local>,
     terms: &[Term],
     recs: &Records,
+    absent: &dyn Fn(&Shared<Local>) -> bool,
 ) -> Vec<Shared<Local>> {
     let mut out: Vec<Shared<Local>> = Vec::new();
     let all = std::iter::once(*lc)
         .chain(terms.iter().flat_map(|t| t.paths(recs)).map(|p| p.0));
     for x in all {
-        if x.get(recs).optional && !out.contains(&x) {
+        if absent(&x) && !out.contains(&x) {
             out.push(x);
         }
     }
     out
+}
+
+/// Gives how code evaluated after decoding (alarms, algorithms and
+/// validity) reaches a value: as absent, when the writer reads it as
+/// withheld (see [`Exprs::holding`]) and the packet's function evaluating
+/// its ValidityCondition says the condition doesn't hold.
+///
+/// # Arguments
+///
+/// * `e`       - The writer.
+/// * `n`       - The packet.
+/// * `base`    - Gives how the code reaches a value itself.
+/// * `lc`      - The value.
+/// * `invalid` - Gives the boolean expression calling the function of a
+///               field, by its name, and true when it says the condition
+///               doesn't hold.
+///
+/// # Returns
+///
+/// How the code reaches it.
+pub fn post_place<E: Exprs>(
+    e: &E,
+    n: &Node,
+    base: PlaceOf<'_, E::Acc>,
+    lc: &Shared<Local>,
+    invalid: &dyn Fn(&str) -> String,
+) -> E::Acc {
+    let acc = base(lc);
+    if !e.held_read(lc) {
+        return acc;
+    }
+    let inv = n
+        .validity
+        .iter()
+        .find(|v| v.1 == *lc)
+        .map(|v| invalid(&v.0));
+    e.held_acc(acc, lc, inv.as_deref())
+}
+
+/// Says whether a packet's fields include one that a false
+/// ValidityCondition withholds from what is evaluated after decoding,
+/// as `--resolve-open validity-effect:withhold` reads it.
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn withholds(n: &Node, recs: &Records) -> bool {
+    n.validity.iter().any(|v| v.1.get(recs).withheld)
+}
+
+/// Lists the fields that a false ValidityCondition withholds which an
+/// algorithm is given, for `--resolve-open withheld-input:skip`, which
+/// doesn't run it when one is withheld.
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `alg`  - The algorithm.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their names in `n.validity`, each once; empty unless `n` skips such
+/// algorithms.
+pub fn skipped_by<'n>(
+    n: &'n Node,
+    alg: &tcsxtce_parse::model::Algorithm,
+    recs: &Records,
+) -> Vec<&'n str> {
+    if !n.skip_withheld {
+        return Vec::new();
+    }
+    let mut reads: Vec<Shared<Local>> = alg
+        .inputs
+        .iter()
+        .filter_map(|i| match i {
+            Input::Value(l, ..) => Some(*l),
+            Input::Const(_) => None,
+        })
+        .collect();
+    if let Some(e) = &alg.expr {
+        reads.extend(inputs(e, recs));
+    }
+    n.validity
+        .iter()
+        .filter(|v| v.1.get(recs).withheld && reads.contains(&v.1))
+        .map(|v| v.0.as_str())
+        .collect()
 }
 
 /// Gives the name of the field whose validity takes away an alarm's
@@ -2599,6 +2734,19 @@ pub fn mark(i: i64) -> String {
 
 /// Gives how generated code reaches a Local.
 pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
+
+/// When a packet's or a value's `monitor` method fails: a change range's
+/// change that can't be judged.
+pub const MONITOR_FAILS: &str =
+    "When a change range's change is a percentage of a sample of 0, which \
+     can't be judged (PercentOfZero, naming the value): that sample isn't \
+     recorded, and the values after it aren't evaluated.";
+
+/// What a generated C `_monitor` function returns.
+pub const MONITOR_C_RETURNS: &str =
+    "XTCE_PK_OK, or XTCE_PK_PERCENT_OF_ZERO when a change range's change \
+     is a percentage of a sample of 0, which can't be judged: that sample \
+     isn't recorded, and the values after it aren't evaluated.";
 
 /// The parameters of the generated monitor methods, in Rust and Python.
 pub const MONITOR_PARAMS: [(&str, &str); 2] = [
@@ -3423,8 +3571,12 @@ pub fn copy_struct(
 /// Whether it is.
 pub fn fixed_array(vt: &tcsxtce_parse::model::VType) -> bool {
     use tcsxtce_parse::model::{Count, Encoding};
+    // The one value of copies that encoding writes one value into
+    // (repeat-encode:same-value) is the program's to give.
     matches!(&vt.enc, Encoding::Array(a)
-        if matches!(a.count, Count::Int(n) if n > 0) && given(&a.elem))
+        if matches!(a.count, Count::Int(n) if n > 0)
+            && !a.same
+            && given(&a.elem))
 }
 
 /// Says whether the document gives a type a starting value: its own

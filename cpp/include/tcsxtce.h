@@ -517,6 +517,14 @@ enum {
 	 * point tcs-xtce doesn't support, such as a fraction in a base
 	 * other than 10.  The error's detail says why. */
 	XTCE_PK_UNFORMATTABLE = 24,
+	/* An operation of a MathOperation that XTCE leaves undefined, such
+	 * as / by 0, gives the value (--resolve-open
+	 * undefined-arithmetic:runtime-error). */
+	XTCE_PK_UNDEFINED = 25,
+	/* An alarm monitor can't judge a value's ChangeAlarmRanges, whose
+	 * change is a percentage of the earlier sample, as that sample is
+	 * 0. */
+	XTCE_PK_PERCENT_OF_ZERO = 26,
 };
 
 /* An error: what went wrong, and where. */
@@ -526,8 +534,9 @@ typedef struct xtce_pk_error {
 	/* The field or container involved, a string constant. */
 	const char* field;
 	/* The criterion of a Mismatch, why an Excluded's field is left
-	 * out, the include condition an Undecodable can't test, or why an
-	 * Unformattable's value can't be shown, a string constant. */
+	 * out, the include condition an Undecodable can't test, why an
+	 * Unformattable's value can't be shown, or the operation an
+	 * Undefined applies, a string constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -555,8 +564,9 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param code    The XTCE_PK_* error code.
  * @param field   The field or container involved, a string constant.
  * @param detail  The criterion of a Mismatch, why an Excluded's field
- *                is left out, or the include condition an Undecodable
- *                can't test, a string constant, or NULL.
+ *                is left out, the include condition an Undecodable
+ *                can't test, or the operation an Undefined applies, a
+ *                string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		 const char* detail);
@@ -1640,6 +1650,10 @@ typedef struct xtce_pk_checksum_spec {
 	bool odd;
 	/* The application's function, for XTCE_PK_CUSTOM. */
 	xtce_pk_checksum_fn custom;
+	/* Whether the CRC swaps the bytes of its remainder, after
+	 * reflect_remainder's reflection if both are set; last, so that an
+	 * initializer written before it was added leaves it false. */
+	bool swap_remainder;
 } xtce_pk_checksum_spec;
 
 /** Gets a word of data for a checksum, stopping at bit `end` and padding
@@ -2848,7 +2862,8 @@ int xtce_pk_spline_orders(double x, xtce_pk_points_ref p,
 		(extrapolate), (f), (err), (out))
 
 /* Operators of a MathOperationCalibrator, for xtce_pk_math; +, - and * are
- * written as plain arithmetic. */
+ * written as plain arithmetic, except where xtce_pk_math_defined checks
+ * them. */
 enum {
 	/* a / b */
 	XTCE_PK_OP_DIV = 0,
@@ -2937,6 +2952,12 @@ enum {
 	/* a modulo b, with the sign of a, as C's fmod: % under
 	 * --resolve-open modulo-sign:truncated */
 	XTCE_PK_OP_REM,
+	/* a + b */
+	XTCE_PK_OP_ADD,
+	/* a - b */
+	XTCE_PK_OP_SUB,
+	/* a * b */
+	XTCE_PK_OP_MUL,
 };
 
 /** Truncates a double to a 64-bit integer.
@@ -2967,6 +2988,37 @@ double xtce_pk_math(int op, double a, double b);
  * @param b   Its second operand, if it takes two.
  * @return    The result; NaN where the operator has none. */
 double xtce_pk_correctly_rounded(int op, double a, double b);
+
+/** Applies a MathOperationCalibrator operator, as xtce_pk_math does, but
+ * fails where XTCE leaves the operation undefined, such as / by 0, as
+ * --resolve-open undefined-arithmetic:runtime-error asks.
+ *
+ * @param op   The operator, XTCE_PK_OP_DIV and so on.
+ * @param a    Its first operand, the top of the stack.
+ * @param b    Its second operand, if it takes two.
+ * @param f    The field or algorithm, for the error.
+ * @param err  The error to fill in, or NULL: its detail says which
+ *             operation and which operand.
+ * @param out  Filled in with the result.
+ * @return     0, or XTCE_PK_UNDEFINED if the operation is undefined. */
+int xtce_pk_math_defined(int op, double a, double b, const char* f,
+			 xtce_pk_error* err, double* out);
+
+/** Applies a MathOperationCalibrator operator, as xtce_pk_math_defined
+ * does, but computing an elementary function with CORE-MATH, correctly
+ * rounded, as xtce_pk_correctly_rounded does. Only in a libtcsxtce built
+ * with its coremath-c feature.
+ *
+ * @param op   The operator, XTCE_PK_OP_DIV and so on.
+ * @param a    Its first operand, the top of the stack.
+ * @param b    Its second operand, if it takes two.
+ * @param f    The field or algorithm, for the error.
+ * @param err  The error to fill in, or NULL.
+ * @param out  Filled in with the result.
+ * @return     0, or XTCE_PK_UNDEFINED if the operation is undefined. */
+int xtce_pk_correctly_rounded_defined(int op, double a, double b,
+				      const char* f, xtce_pk_error* err,
+				      double* out);
 
 /** Inverts a linear spline calibrator; called as (y, p, n, extrapolate, f,
  * err, out).
@@ -3457,9 +3509,14 @@ typedef double xtce_doubles_[];
 
 /* --- alarms ------------------------------------------------------------- */
 
-/* XTCE's concern levels, least to most, and XTCE_PK_ABSENT for a field that
- * is absent. */
+/* XTCE's concern levels, least to most, XTCE_PK_ABSENT for a field that
+ * is absent, and XTCE_PK_UNJUDGED, which a generated monitor's level
+ * function gives for an alarm it can't judge and its _monitor function
+ * turns into an error, never stored as a level. */
 enum {
+	/* The alarm can't be judged: a change range's change is a percentage
+	 * of a sample of 0. */
+	XTCE_PK_UNJUDGED = -2,
 	/* The field is absent. */
 	XTCE_PK_ABSENT = -1,
 	/* No concern. */
@@ -3560,6 +3617,9 @@ typedef struct xtce_pk_alarm_state {
 	size_t len;
 	/* The slot the next sample goes in. */
 	size_t next;
+	/* How many samples have been recorded, for --resolve-open
+	 * change-sample-span:decimate, which judges every `k`th. */
+	uint64_t seen;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3576,33 +3636,63 @@ typedef struct xtce_pk_alarm_state {
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 			 uint32_t min_violations, uint32_t min_conformance);
 
-/** Works out how much a value changed since an earlier sample: as a
- * percentage of that sample when `percent`, then per second when
- * `per_second`; called as (s, values, times, cap, x, t, k, per_second,
- * percent, out), where `values` and `times` have `cap` slots.
+/* A change range's flags, or'ed, for xtce_pk_alarm_change. */
+enum {
+	/* The change is per second, not per sample. */
+	XTCE_PK_CHANGE_PER_SECOND = 1,
+	/* The change is a percentage of the earlier sample. */
+	XTCE_PK_CHANGE_PERCENT = 2,
+	/* The change over the `k` samples is divided by `k` (--resolve-open
+	 * change-sample-span:per-sample). */
+	XTCE_PK_CHANGE_PER_SAMPLE = 4,
+	/* Only every `k`th sample is judged (--resolve-open
+	 * change-sample-span:decimate); it outweighs
+	 * XTCE_PK_CHANGE_PER_SAMPLE. */
+	XTCE_PK_CHANGE_DECIMATE = 8,
+};
+
+/* What xtce_pk_alarm_change gives. */
+enum {
+	/* The change, in `out`. */
+	XTCE_PK_DELTA_CHANGE = 0,
+	/* No change can be worked out, as there is no time between the
+	 * samples; the range raises nothing. */
+	XTCE_PK_DELTA_UNKNOWN = 1,
+	/* The sample isn't judged, as there aren't enough earlier samples
+	 * yet. */
+	XTCE_PK_DELTA_WAIT = 2,
+	/* The change would be a percentage of a sample of 0, which has
+	 * none: an error. */
+	XTCE_PK_DELTA_PERCENT_OF_ZERO = 3,
+	/* The sample isn't judged, as it falls between the samples judged
+	 * under XTCE_PK_CHANGE_DECIMATE. */
+	XTCE_PK_DELTA_SKIP = 4,
+};
+
+/** Works out how much a value changed since an earlier sample, as a
+ * change range's flags say: as a percentage of the earlier sample, then
+ * per sample or per second; called as (s, values, times, cap, x, t, k,
+ * flags, out), where `values` and `times` have `cap` slots.
  *
- * @param s           The parameter's monitor state.
- * @param values      The samples it keeps.
- * @param times       Their times, in seconds.
- * @param x           The new value.
- * @param t           Its time, in seconds.
- * @param k           How many samples before `x` the earlier one is.
- * @param per_second  Whether to give the change per second.
- * @param percent     Whether to give the change as a percentage.
- * @param out         Filled in with the change.
- * @return            True, or false when there is no such sample, or no
- *                    change can be worked out (no time between them, or a
- *                    percentage of 0). */
-bool xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
-			  xtce_doubles_ref values, xtce_doubles_ref times,
-			  double x, double t, size_t k, bool per_second,
-			  bool percent, double* out);
-#define xtce_pk_alarm_change(s, values, times, cap, x, t, k, per_second, \
-			     percent, out)                               \
+ * @param s       The parameter's monitor state.
+ * @param values  The samples it keeps.
+ * @param times   Their times, in seconds.
+ * @param x       The new value.
+ * @param t       Its time, in seconds.
+ * @param k       How many samples before `x` the earlier one is.
+ * @param flags   XTCE_PK_CHANGE_* flags, or'ed.
+ * @param out     Filled in with the change.
+ * @return        XTCE_PK_DELTA_CHANGE, with the change in `out`, or why
+ *                there is none: another XTCE_PK_DELTA_*. */
+int xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
+			 xtce_doubles_ref values, xtce_doubles_ref times,
+			 double x, double t, size_t k, uint32_t flags,
+			 double* out);
+#define xtce_pk_alarm_change(s, values, times, cap, x, t, k, flags, out) \
 	xtce_pk_alarm_change(                                            \
 		(s), XTCE_LIT_(xtce_doubles_ref, (values), (size_t)(cap)), \
 		XTCE_LIT_(xtce_doubles_ref, (times), (size_t)(cap)), (x), \
-		(t), (k), (per_second), (percent), (out))
+		(t), (k), (flags), (out))
 
 /** Remembers a sample, replacing the oldest when all slots are full;
  * called as (s, values, times, cap, x, t), where `values` and `times` have
@@ -3924,9 +4014,10 @@ typedef struct xtce_pk_output {
 	const char* label;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * an enumeration no label of which lists it; XTCE_PK_CALIBRATION
 	 * when the calibrator it goes through under --resolve-open
-	 * algorithm-output-value:raw gives no value. */
+	 * algorithm-output-value:raw gives no value; or XTCE_PK_UNDEFINED
+	 * when an operation computing it is undefined. */
 	int error;
 } xtce_pk_output;
 
@@ -4001,6 +4092,14 @@ void xtce_pk_output_bool(xtce_pk_output* o);
  * @param o     The output.
  * @param form  What it would have been, an XTCE_PK_OUTPUT_*. */
 void xtce_pk_output_uncalibrated(xtce_pk_output* o, int form);
+
+/** Makes an output one of whose operations XTCE leaves undefined, such as
+ * / by 0, under --resolve-open undefined-arithmetic:runtime-error (undefined
+ * 47): `error` XTCE_PK_UNDEFINED and `present` false.
+ *
+ * @param o     The output.
+ * @param form  What it would have been, an XTCE_PK_OUTPUT_*. */
+void xtce_pk_output_undefined(xtce_pk_output* o, int form);
 
 /* Outputs the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -4390,6 +4489,11 @@ typedef struct xtce_pk_frame_spec {
 	int pcm;
 	/* Whether the levels are inverted first. */
 	bool inverted;
+	/* How many times Verify fails, since the stream was last locked or
+	 * inverted, before AutoInvert inverts it; 0 never. */
+	unsigned invert_fails;
+	/* Whether losing the lock undoes AutoInvert's inversion. */
+	bool invert_revert;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4399,7 +4503,9 @@ typedef struct xtce_pk_frame_spec {
  * Lock, it gives each frame whose pattern it found, and a missed pattern
  * sends it to Check, where `check` good patterns in a row lock it again and
  * a missed one sends it back to Search.  Searching `invert_after` bits (when
- * not 0) without finding a pattern inverts the bits.  It keeps up to `cap`
+ * not 0) without finding a pattern, or Verify failing `invert_fails` times
+ * (when not 0), inverts the bits, and losing the lock undoes that when
+ * `invert_revert` is set.  It keeps up to `cap`
  * bits in `bits` and builds frames in `frame`; the generated stream types
  * hold both.  Only `invert` is set by the application, after
  * xtce_pk_frame_sync_init; the other fields are the library's. */
@@ -4435,6 +4541,9 @@ typedef struct xtce_pk_frame_sync {
 	unsigned good;
 	/* How many bits Search has passed since it inverted the stream. */
 	uint64_t searched;
+	/* How many times Verify has failed since the stream was last locked
+	 * or inverted. */
+	unsigned fails;
 	/* 1 if AutoInvert has inverted the stream, else 0. */
 	uint8_t flip;
 	/* How many times it has entered each state, indexed by
@@ -13240,6 +13349,12 @@ typedef struct xtce_dyn_result {
  * gives. */
 #define XTCE_DYN_ERROR_FORMAT 57
 
+/* A value a BlockMetaCommand's step gives can't be given to its
+ * argument: `at` is the block, as its xtce_dyn_block's `index`, `n` the
+ * step and `member` the value's place among those the step gives, each
+ * from 0, as xtce_dyn_block_step_argument numbers them. */
+#define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 58
+
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
 #define XTCE_DYN_RANGE_UNSIGNED_TYPE 0
@@ -15601,7 +15716,9 @@ xtce_dyn_result xtce_dyn_alarm_suspension_time(const xtce_dyn_mission* m,
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
  * sent, each with the meta-command it sends and the argument values it
- * gives.  Sending them is the application's.  Nothing allocates. */
+ * gives.  xtce_dyn_pack_block packs a block's packets, as --resolve-open
+ * block-packets reads a block; sending them is the application's.
+ * Nothing but xtce_dyn_pack_block allocates. */
 
 /* A BlockMetaCommand of a mission. */
 typedef struct xtce_dyn_block {
@@ -15717,6 +15834,40 @@ xtce_dyn_result xtce_dyn_block_step_argument(const xtce_dyn_mission* m,
 				     XTCE_MUTN_(name, name_cap), (name_len), \
 				     XTCE_MUTN_(value, value_cap),           \
 				     (value_len))
+
+/** Called with each packet of a block.
+ *
+ * @param ctx     The context.
+ * @param packet  The packet's bytes, which last only for the call.
+ * @param len     How many there are. */
+typedef void (*xtce_dyn_packet_fn)(void* ctx, const uint8_t* packet,
+				   size_t len);
+
+/** Packs a BlockMetaCommand's packets, as --resolve-open block-packets
+ * reads a block (ambiguous 110): under per-step, one for each step, in
+ * order; under joined, one holding each step's packet after the one
+ * before.  A block of more than one step is refused when the mission is
+ * read under reject.  Each step is packed with the values it gives, read
+ * from their text, and the others its meta-command gives.  Every step is
+ * packed before `f` is called, so `f` is called with none if a step can't
+ * be packed.  Packing a block allocates; it is for tools, not for
+ * programs that mustn't allocate.
+ *
+ * @param m     The mission.
+ * @param h     The block.
+ * @param f     Called with each packet, in the order it is to be sent.
+ * @param ctx   What `f` is given first.
+ * @param step  Where the step that couldn't be packed goes, from 0, or
+ *              NULL; SIZE_MAX on success, and for a failure of no step.
+ * @return      Success; XTCE_DYN_STATUS_SET with
+ *              XTCE_DYN_ERROR_BLOCK_STEP_VALUE for a value a step gives
+ *              that can't be given to its argument; what xtce_dyn_pack
+ *              gives for a step's meta-command that can't be packed; or
+ *              XTCE_DYN_STATUS_ARGUMENT with XTCE_DYN_ERROR_FOREIGN for a
+ *              handle that isn't the mission's. */
+xtce_dyn_result xtce_dyn_pack_block(const xtce_dyn_mission* m,
+				    xtce_dyn_block h, xtce_dyn_packet_fn f,
+				    void* ctx, size_t* step);
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -16243,8 +16394,11 @@ xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
 				   xtce_dyn_datum* out, bool* has);
 
 /** Gives a slot's raw value: what its encoding holds, before calibration,
- * or for a time held in an integer or float encoding the count it holds,
- * an integer or a float; its engineering value if it has no other.
+ * such as a boolean's integer, 0 or 1, or its text, and an enumeration's
+ * integer, or for a time held in an integer or float encoding the count
+ * it holds, an integer or a float; for a value set and not yet unpacked
+ * whose raw value only encoding works out, a calibrated one's or a
+ * time's, its engineering value.
  *
  * @param m    The mission.
  * @param s    The store.
@@ -16285,18 +16439,42 @@ xtce_dyn_result xtce_dyn_store_set(const xtce_dyn_mission* m,
 				   xtce_dyn_store* s, xtce_dyn_slot h,
 				   const xtce_dyn_datum* d);
 
-/** Sets a slot's raw value, from which its engineering value is
- * calibrated.
+/** Sets a slot's raw value, which packing writes as it is, not
+ * calibrated; the slot has no engineering value until one is set or
+ * unpacked. The value is checked against its encoding and, unless
+ * xtce_dyn_store_skip_raw_range_check() turned that off, against the
+ * type's valid ranges: now, those that apply to the raw value (under
+ * --resolve-open valid-range-domain:raw, or for a type with no
+ * calibrator); when the packet is packed, those that apply to the
+ * calibrated value, through the calibrator.
  *
  * @param m  The mission.
  * @param s  The store.
  * @param h  The slot.
  * @param d  The value.
  * @return   Success, XTCE_DYN_STATUS_SET if the value can't be the
- *           slot's, or XTCE_DYN_STATUS_ARGUMENT. */
+ *           slot's, such as one outside the valid ranges, or
+ *           XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_store_set_raw(const xtce_dyn_mission* m,
 				       xtce_dyn_store* s, xtce_dyn_slot h,
 				       const xtce_dyn_datum* d);
+
+/** Says whether a store checks a raw value set with
+ * xtce_dyn_store_set_raw() against its type's valid ranges, when it is
+ * set and when it is packed. The check is made by default; skipping it
+ * is the only way to send a raw value outside them. The check against
+ * the value's encoding is made all the same.
+ *
+ * @param s     The store.
+ * @param skip  True to skip the check, false to make it again. */
+void xtce_dyn_store_skip_raw_range_check(xtce_dyn_store* s, bool skip);
+
+/** Says whether a store skips the check of raw values against their
+ * valid ranges (see xtce_dyn_store_skip_raw_range_check()).
+ *
+ * @param s  The store.
+ * @return   True if it skips the check. */
+bool xtce_dyn_store_skips_raw_range_check(const xtce_dyn_store* s);
 
 /** Clears a slot's value.
  *
@@ -16387,9 +16565,10 @@ typedef struct xtce_dyn_output {
 	size_t label_len;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * an enumeration no label of which lists it; XTCE_PK_CALIBRATION
 	 * when the calibrator it goes through under --resolve-open
-	 * algorithm-output-value:raw gives no value. */
+	 * algorithm-output-value:raw gives no value; or XTCE_PK_UNDEFINED
+	 * when an operation computing it is undefined. */
 	int error;
 } xtce_dyn_output;
 
@@ -16468,7 +16647,11 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  * @param t        The packet's time, in seconds.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 PercentOfZero, naming the value, when a change range's
+ *                 change is a percentage of a sample of 0, which can't be
+ *                 judged; that sample isn't recorded, and the values after
+ *                 it aren't evaluated. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					const xtce_dyn_scratch* scratch,
 					xtce_dyn_monitor* mon, double t,
@@ -19055,7 +19238,9 @@ public:
 		return check(xtce_dyn_store_set(m.get(), get(), h, &d));
 	}
 
-	/** Sets a slot's raw value.
+	/** Sets a slot's raw value, checked as xtce_dyn_store_set_raw()
+	 * says: against its encoding, and against its type's valid ranges
+	 * unless skip_raw_range_check() turned that off.
 	 *
 	 * @param m  The mission.
 	 * @param h  The slot.
@@ -19064,6 +19249,22 @@ public:
 	Result<void> set_raw(const Mission& m, xtce_dyn_slot h,
 			     const xtce_dyn_datum& d) {
 		return check(xtce_dyn_store_set_raw(m.get(), get(), h, &d));
+	}
+
+	/** Says whether raw values are checked against their valid ranges,
+	 * as xtce_dyn_store_skip_raw_range_check() does.
+	 *
+	 * @param skip  True to skip the check, false to make it again. */
+	void skip_raw_range_check(bool skip) {
+		xtce_dyn_store_skip_raw_range_check(get(), skip);
+	}
+
+	/** Says whether raw values' check against their valid ranges is
+	 * skipped.
+	 *
+	 * @return  True if it is. */
+	bool skips_raw_range_check() const {
+		return xtce_dyn_store_skips_raw_range_check(get());
 	}
 
 	/** Clears a slot's value.
@@ -19276,6 +19477,41 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
 	xtce_bytes_ref out;
 	xtce_dyn_result r = xtce_dyn_pack(m.get(), n, s.get(), &out);
 	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
+}
+
+/* Why pack_block couldn't pack a block. */
+struct BlockError {
+	/* The step that couldn't be packed, from 0, or SIZE_MAX for a
+	 * failure of no step. */
+	std::size_t step;
+	/* Why not. */
+	Error error;
+};
+
+/* A block's packets, each its bytes. */
+using Packets = std::vector<std::vector<std::uint8_t>>;
+
+/** Packs a BlockMetaCommand's packets, as xtce_dyn_pack_block does: one
+ * for each step, or one joining them, as --resolve-open block-packets
+ * says.
+ *
+ * @param m  The mission.
+ * @param h  The block.
+ * @return   Its packets, in the order they are to be sent, or the step
+ *           that couldn't be packed and why. */
+inline std::expected<Packets, BlockError> pack_block(const Mission& m,
+						     xtce_dyn_block h) {
+	Packets out;
+	std::size_t step = SIZE_MAX;
+	xtce_dyn_result r = xtce_dyn_pack_block(
+		m.get(), h,
+		[](void* ctx, const std::uint8_t* p, std::size_t len) {
+			static_cast<Packets*>(ctx)->emplace_back(p, p + len);
+		},
+		&out, &step);
+	if (r.status != XTCE_DYN_STATUS_OK)
+		return std::unexpected(BlockError{step, Error(r)});
+	return out;
 }
 
 /** Gives the alarm level of each value with an alarm of the packet last

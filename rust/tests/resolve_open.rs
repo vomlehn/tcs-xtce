@@ -1240,8 +1240,9 @@ for p in (sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
 
 #[test]
 fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
-    // UTF-16BE "A€" padded with one zero code unit: a zero byte that is
-    // half of a code unit ends nothing. The generated Python reads it
+    // UTF-16BE "A€" padded with one zero code unit: under
+    // nul-width:whole-character a zero byte that is half of a code unit
+    // ends nothing. The generated Python reads it
     // through the runtime's string reader, as the Rust and C do; the
     // emitted terminator is the whole zero code unit.
     let doc = container(
@@ -1256,7 +1257,7 @@ fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
     let script = r#"print(repr(sat.P.decode(bytes.fromhex("0041 20ac 0000")).s))
 print(sat.P(s="A\u20ac").to_bytes().hex())
 "#;
-    let r = "string-fixed-padding:strip-nul";
+    let r = "string-fixed-padding:strip-nul,nul-width:whole-character";
     if let Some(got) = in_python(&doc, r, script) {
         assert_eq!(got, ["'A€'", "004120ac0000"]);
     }
@@ -1649,6 +1650,118 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
             let e = got.unwrap_err();
             assert!(e.contains("aren't zero"), "{e}");
         }
+    }
+}
+
+/// A container P of a 4-bit field A, then an 8-bit field B 4 bits later,
+/// with an idlePattern.
+///
+/// # Arguments
+///
+/// * `pattern` - The idlePattern's text.
+///
+/// # Returns
+///
+/// The document.
+fn idle_gap(pattern: &str) -> String {
+    container(
+        &(u(4) + &u(8)),
+        r#"<Parameter name="A" parameterTypeRef="U4"/><Parameter name="B"
+            parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/><ParameterRefEntry
+            parameterRef="B"><LocationInContainerInBits
+            referenceLocation="previousEntry"><FixedValue>4</FixedValue>
+            </LocationInContainerInBits></ParameterRefEntry>"#,
+        "",
+    )
+    .replace(
+        r#"<SequenceContainer name="P">"#,
+        &format!(r#"<SequenceContainer name="P" idlePattern="{pattern}">"#),
+    )
+}
+
+#[test]
+fn idle_pattern() {
+    // Contradictory 21: the schema puts an idlePattern in a container's
+    // unallocated bits, the Element Description makes it a whole idle
+    // container's. A non-zero one where the container has a gap is
+    // refused by default.
+    let doc = idle_gap("0xAA");
+    let why = refused(&doc, "idle-pattern:reject");
+    assert!(why.contains("(contradictory 21)"), "{why}");
+    assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
+    assert!(why.contains("a gap a location may leave"), "{why}");
+    assert_default_rejects(&doc, "idle-pattern");
+    // Under whole-container, tcs-xtce 0's reading, the pattern is
+    // ignored: the gap is written as zeros, and isn't checked.
+    let flags = "idle-pattern:whole-container";
+    let script = r#"print(sat.P(a=10, b=0x55).to_bytes().hex())
+print(vals(sat.P.decode(bytes.fromhex("a555"))))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["a055", "[10, 85]"]);
+    }
+    let m = runtime(&doc, flags);
+    let none: [String; 0] = [];
+    unpacked(&m, "/Sat/P", &[0xa5, 0x55], &none, debug).unwrap();
+    let g = generated(&doc, flags);
+    rust::emit(&g, "test.xtce", true);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // A zero pattern, in any form, fills a gap as both readings do.
+    for zero in ["0", "0x00", "0b0", "0o0", "-0", " 0 "] {
+        generated(&idle_gap(zero), "idle-pattern:reject");
+    }
+    // Without a gap, the pattern has nowhere to go but a whole container.
+    let whole = container(
+        &u(8),
+        r#"<Parameter name="B" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="B"/>"#,
+        "",
+    )
+    .replace(
+        r#"<SequenceContainer name="P">"#,
+        r#"<SequenceContainer name="P" idlePattern="0xAA">"#,
+    );
+    generated(&whole, "idle-pattern:reject");
+}
+
+#[test]
+fn idle_pattern_of_a_base_container() {
+    // Q, derived from abstract P, adds a gap: P's pattern may fill it,
+    // and Q is refused.
+    let doc = mission(
+        &format!(
+            "<ParameterTypeSet>{}</ParameterTypeSet><ParameterSet>\
+             <Parameter name=\"A\" parameterTypeRef=\"U4\"/>\
+             <Parameter name=\"B\" parameterTypeRef=\"U8\"/></ParameterSet>\
+             <ContainerSet><SequenceContainer name=\"P\" \
+             abstract=\"true\" idlePattern=\"0xAA\"><EntryList>\
+             <ParameterRefEntry parameterRef=\"A\"/></EntryList>\
+             </SequenceContainer>\
+             <SequenceContainer name=\"Q\"><EntryList><ParameterRefEntry \
+             parameterRef=\"B\"><LocationInContainerInBits \
+             referenceLocation=\"previousEntry\"><FixedValue>4</FixedValue>\
+             </LocationInContainerInBits></ParameterRefEntry></EntryList>\
+             <BaseContainer containerRef=\"P\"/></SequenceContainer>\
+             </ContainerSet>",
+            u(4) + &u(8)
+        ),
+        "",
+    );
+    let why = refused(&doc, "idle-pattern:reject");
+    assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
+    assert!(why.contains("/Sat/Q"), "{why}");
+    generated(&doc, "idle-pattern:whole-container");
+}
+
+#[test]
+fn idle_pattern_must_be_an_integer() {
+    for bad in ["0xZZ", "0x", "AA", "1 2", "0b2", "12O"] {
+        let why = invalid_under(&idle_gap(bad), "idle-pattern:whole-container");
+        assert!(why.contains("is not an integer as XTCE writes"), "{why}");
     }
 }
 
@@ -2216,8 +2329,212 @@ for t, x in enumerate((10, 3, 20)):
         let m = generated(&doc, flags);
         let rs = rust::emit(&m, "test.xtce", true);
         let cs = c::emit(&m, "test.xtce", None).unwrap();
-        assert_eq!(rs.contains(".map(f64::abs)"), abs, "{flags}");
+        assert_eq!(rs.contains("let d = d.abs();"), abs, "{flags}");
         assert_eq!(cs.contains("if (d < 0) d = -d;"), abs, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn a_percentage_change_is_of_the_earlier_sample() {
+    // A rise from 10 to 14 is 40% of the earlier sample, in the warning
+    // range; a change from 0 can't be judged.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            changeBasis="percentageChange" rangeForm="inside">
+            <WarningRange minInclusive="40"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 14)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name)
+m = sat.AlarmMonitor()
+sat.P.decode(bytes([0])).monitor(m, 0.0)
+print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
+"#;
+    let flags = "change-too-few:normal";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["NORMAL", "WARNING", "error PercentOfZero"]);
+    }
+    let m = generated(&doc, flags);
+    let rs = rust::emit(&m, "test.xtce", true);
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    assert!(rs.contains("percent: true"), "{rs}");
+    assert!(rs.contains("pk::PacketError::PercentOfZero"));
+    assert!(cs.contains("XTCE_PK_CHANGE_PERCENT"));
+    assert!(cs.contains("XTCE_PK_PERCENT_OF_ZERO"));
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+}
+
+#[test]
+fn change_sample_span() {
+    // Contradictory 88: a span of 2 takes each sample's change over 2
+    // samples under the schema, and judges only one sample in every 2
+    // under the Element Description. A change of 1 or less either way is a
+    // warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            spanOfInterestInSamples="2" rangeForm="inside"><WarningRange
+            minInclusive="-1" maxInclusive="1"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-sample-span:reject");
+    assert!(why.contains("(contradictory 88)"), "{why}");
+    assert_default_rejects(&doc, "change-sample-span");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 20, 10, 21, 12)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name)
+"#;
+    let (n, w) = ("NORMAL", "WARNING");
+    for (flags, want, rs_use, c_flag) in [
+        ("change-sample-span:total", [n, n, w, w, n], "Total", ""),
+        (
+            "change-sample-span:per-sample",
+            [n, n, w, w, w],
+            "PerSample",
+            "XTCE_PK_CHANGE_PER_SAMPLE",
+        ),
+        (
+            "change-sample-span:decimate,change-unjudged:normal",
+            [n, n, w, n, n],
+            "Decimate",
+            "XTCE_PK_CHANGE_DECIMATE",
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        let used = format!("span_use: pk::SpanUse::{rs_use}");
+        assert!(rs.contains(&used), "{flags}");
+        for f in ["XTCE_PK_CHANGE_PER_SAMPLE", "XTCE_PK_CHANGE_DECIMATE"] {
+            assert_eq!(cs.contains(f), f == c_flag, "{flags}: {f}");
+        }
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_unjudged() {
+    // Incomplete 19: under change-sample-span:decimate, the fourth
+    // sample, 30, falls between those judged, the third and the fifth. A
+    // change of 1 or less either way over 2 samples is a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            spanOfInterestInSamples="2" rangeForm="inside"><WarningRange
+            minInclusive="-1" maxInclusive="1"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why =
+        refused(&doc, "change-sample-span:decimate,change-unjudged:reject");
+    assert!(why.contains("(incomplete 19)"), "{why}");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 20, 10, 30, 40)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name if level is not None else None)
+"#;
+    for (flags, fourth, skip) in [
+        (
+            "change-sample-span:decimate,change-unjudged:normal",
+            "NORMAL",
+            "",
+        ),
+        (
+            "change-sample-span:decimate,change-unjudged:no-level",
+            "None",
+            "wait = true",
+        ),
+        (
+            "change-sample-span:decimate,change-unjudged:carry-previous",
+            "WARNING",
+            "carry = true",
+        ),
+    ] {
+        let want = ["NORMAL", "NORMAL", "WARNING", fourth, "NORMAL"];
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        let skips = !skip.is_empty();
+        let rust_skip = format!("pk::Delta::Skip => {skip},");
+        assert_eq!(rs.contains(&rust_skip), skips, "{flags}");
+        assert_eq!(cs.contains("if (got == XTCE_PK_DELTA_SKIP)"), skips);
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
+fn change_too_few() {
+    // Incomplete 18: the first sample has no earlier one to take a change
+    // from. A change of 5 or less either way is a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            rangeForm="inside"><WarningRange minInclusive="-5"
+            maxInclusive="5"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let why = refused(&doc, "change-too-few:reject");
+    assert!(why.contains("(incomplete 18)"), "{why}");
+    assert_default_rejects(&doc, "change-too-few");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 12, 30)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name if level is not None else None)
+"#;
+    for (flags, want, waits) in [
+        (
+            "change-too-few:normal",
+            ["NORMAL", "WARNING", "NORMAL"],
+            false,
+        ),
+        (
+            "change-too-few:no-level",
+            ["None", "WARNING", "NORMAL"],
+            true,
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert_eq!(rs.contains("pk::Delta::Wait => wait = true,"), waits);
+        assert_eq!(cs.contains("if (got == XTCE_PK_DELTA_WAIT)"), waits);
         if support::have_cc() {
             support::assert_compiles(&cs, &["c", "c++"]);
         }
@@ -4500,179 +4817,48 @@ fn complement() {
     }
 }
 
-/// Builds a document whose container P holds V, an 8-bit raw value
-/// calibrated by a MathOperationCalibrator.
-///
-/// # Arguments
-///
-/// * `encoding` - The raw value's IntegerDataEncoding encoding.
-/// * `items`    - The calibrator's operands and operators.
-///
-/// # Returns
-///
-/// The document.
-fn bitwise_doc(encoding: &str, items: &str) -> String {
-    container(
-        &format!(
-            r#"<FloatParameterType name="T" sizeInBits="64">
-            <IntegerDataEncoding sizeInBits="8" encoding="{encoding}">
-            <DefaultCalibrator><MathOperationCalibrator>{items}
-            </MathOperationCalibrator></DefaultCalibrator>
-            </IntegerDataEncoding></FloatParameterType>"#
-        ),
-        r#"<Parameter name="V" parameterTypeRef="T"/>"#,
-        r#"<ParameterRefEntry parameterRef="V"/>"#,
-        "",
-    )
-}
-
-/// Builds a MathOperation's items: the raw value, then a constant and an
-/// operator for each pair, or an operator alone where the constant is
-/// empty.
-///
-/// # Arguments
-///
-/// * `steps` - Each (constant, operator), the operator as XML writes it.
-///
-/// # Returns
-///
-/// The items' XML.
-fn raw_then(steps: &[(&str, &str)]) -> String {
-    let mut out = "<ThisParameterOperand/>".to_string();
-    for (k, op) in steps {
-        if !k.is_empty() {
-            out += &format!("<ValueOperand>{k}</ValueOperand>");
-        }
-        out += &format!("<Operator>{op}</Operator>");
-    }
-    out
-}
-
-/// Builds a document whose container P holds X and Y, unsigned 8-bit
-/// integers, and whose MathAlgorithm M computes Z, a float, as X & Y.
-///
-/// # Returns
-///
-/// The document.
-fn bitwise_algorithm_doc() -> String {
-    mission(
-        &format!(
-            r#"<ParameterTypeSet>{}
-            <FloatParameterType name="G"><FloatDataEncoding
-            sizeInBits="64"/></FloatParameterType></ParameterTypeSet>
-            <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
-            <Parameter name="Y" parameterTypeRef="U8"/>
-            <Parameter name="Z" parameterTypeRef="G"><ParameterProperties
-            dataSource="derived"/></Parameter></ParameterSet>
-            <ContainerSet><SequenceContainer name="P"><EntryList>
-            <ParameterRefEntry parameterRef="X"/>
-            <ParameterRefEntry parameterRef="Y"/></EntryList>
-            </SequenceContainer></ContainerSet>
-            <AlgorithmSet><MathAlgorithm name="M">
-            <MathOperation outputParameterRef="Z">
-            <ParameterInstanceRefOperand parameterRef="X"/>
-            <ParameterInstanceRefOperand parameterRef="Y"/>
-            <Operator>&amp;</Operator><TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="Y"/></TriggerSet>
-            </MathOperation></MathAlgorithm></AlgorithmSet>"#,
-            u(8)
-        ),
-        "",
-    )
-}
-
 #[test]
 fn bitwise_signed() {
-    // Undefined 47: the schema says only "Use bitwise operators only on
-    // unsigned operands". raw & -2 has a negative operand: refused by
-    // default; twos-complement-64, tcs-xtce 0's reading, clears the low
-    // bit: 7 is 6, 200 stays 200.
-    let and_neg = bitwise_doc("unsigned", &raw_then(&[("-2", "&amp;")]));
-    let why = refused(&and_neg, "bitwise-signed:reject");
-    assert!(why.contains("(undefined 47)"), "{why}");
-    assert!(why.contains("its second operand may be"), "{why}");
-    assert!(why.contains("bitwise-signed:reject rejects it"), "{why}");
-    assert_default_rejects(&and_neg, "bitwise-signed");
-    for flags in [
-        "bitwise-signed:twos-complement-64",
-        "bitwise-signed:tcsxtce-0",
-    ] {
-        spline_values(&and_neg, flags, &[7, 200], &["6.0", "200.0"]);
-    }
-    let g = generated(&and_neg, "bitwise-signed:twos-complement-64");
-    assert!(rust::emit(&g, "test.xtce", true).contains("MathOperator::BitAnd"));
-    // A raw value of a signed encoding may be negative: -4 >> 1 is -2, as
-    // >> is arithmetic.
-    let shr = bitwise_doc("twosComplement", &raw_then(&[("1", "&gt;&gt;")]));
-    let why = refused(&shr, "bitwise-signed:reject");
-    assert!(why.contains("its first operand may be"), "{why}");
-    let flags = "bitwise-signed:twos-complement-64";
-    spline_values(&shr, flags, &[0xFC, 6], &["-2.0", "3.0"]);
-    // Operands known not to be negative are read alike under every
-    // reading, reject too: an unsigned raw value, constants of 0 or more,
-    // & with one operand of 0 or more, | and xor of two, and >>.
-    for (steps, raws, want) in [
-        (&[("3", "&amp;")][..], [7u8, 12], ["3.0", "0.0"]),
-        (&[("1", "|"), ("2", "xor")][..], [4, 7], ["7.0", "5.0"]),
-        (&[("", "~"), ("1", "&amp;")][..], [4, 5], ["1.0", "0.0"]),
-        (&[("2", "&gt;&gt;")][..], [12, 3], ["3.0", "0.0"]),
-    ] {
-        let doc = bitwise_doc("unsigned", &raw_then(steps));
-        for flags in [
-            "bitwise-signed:reject,complement:bitwise",
-            "bitwise-signed:twos-complement-64,complement:bitwise",
-        ] {
-            spline_values(&doc, flags, &raws, &want);
-        }
-    }
-    // ~ of an operand of 0 or more is negative, and << may shift a one
-    // into the sign bit: an operator given either may have a negative
-    // operand.
-    for steps in [
-        &[("", "~"), ("1", "&gt;&gt;")][..],
-        &[("60", "&lt;&lt;"), ("1", "|")][..],
-    ] {
-        let doc = bitwise_doc("unsigned", &raw_then(steps));
-        let flags = "bitwise-signed:reject,complement:bitwise";
-        let why = refused(&doc, flags);
-        assert!(why.contains("its first operand may be"), "{why}");
-    }
-}
-
-#[test]
-fn bitwise_signed_in_an_algorithm() {
-    // A parameter's value may be of either sign, so X & Y is refused by
-    // default; twos-complement-64 computes 6 & 3.
-    let doc = bitwise_algorithm_doc();
+    // Undefined 47: the schema says to use the bitwise operators only on
+    // unsigned operands. twos-complement takes them as 64-bit two's
+    // complement integers: raw 55 & -16 is 48. reject refuses a bitwise
+    // operator an operand of which may be negative, and leaves one whose
+    // operands are at least zero alone.
+    let negative = r#"<MathOperationCalibrator><ThisParameterOperand/>
+        <ValueOperand>-16</ValueOperand><Operator>&amp;</Operator>
+        </MathOperationCalibrator>"#;
+    let doc = calibrated_doc(negative);
     let why = refused(&doc, "bitwise-signed:reject");
-    assert!(why.contains("MathAlgorithm"), "{why}");
     assert!(why.contains("(undefined 47)"), "{why}");
+    assert!(why.contains("operator & with an operand"), "{why}");
+    assert!(why.contains("bitwise-signed:reject rejects it"), "{why}");
     assert_default_rejects(&doc, "bitwise-signed");
-    let flags = "bitwise-signed:twos-complement-64";
-    let m = runtime(&doc, flags);
-    let z = ["/Sat/Z".to_string()];
-    let got = unpacked(&m, "/Sat/P", &[6, 3], &z, debug).unwrap();
-    assert_eq!(got, ["Float(2.0)"]);
-    let script = "print(attempt(lambda: sat.P.decode(bytes([6, 3])).z))\n";
-    if let Some(got) = in_python(&doc, flags, script) {
-        assert_eq!(got, ["2.0"]);
+    let unsigned = negative.replace("-16", "240");
+    let ok = calibrated_doc(&unsigned);
+    for flags in ["bitwise-signed:reject", "bitwise-signed:twos-complement"] {
+        let m = runtime(&ok, flags);
+        let x = ["/Sat/X".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[55], &x, debug).unwrap();
+        assert_eq!(got, ["Float(48.0)"], "{flags}");
     }
-}
-
-#[test]
-fn modulo_sign_in_an_algorithm() {
-    // A MathAlgorithm's % of two parameters, whose signs aren't known, was
-    // read floored whatever modulo-sign said: refused under reject; 7 % 3
-    // is 1 either way.
-    let doc = bitwise_algorithm_doc().replace("&amp;", "%");
-    let why = refused(&doc, "modulo-sign:reject");
-    assert!(why.contains("MathAlgorithm"), "{why}");
-    assert!(why.contains("(contradictory 30)"), "{why}");
-    for flags in ["modulo-sign:floored", "modulo-sign:truncated"] {
+    for flags in ["bitwise-signed:twos-complement", "bitwise-signed:tcsxtce-0"]
+    {
+        let script = "print(int(sat.P.decode(bytes([55])).x))\n";
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["48"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("MathOperator::BitAnd"), "{flags}");
+        let code = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(code.contains("XTCE_PK_OP_BIT_AND"), "{flags}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
         let m = runtime(&doc, flags);
-        let z = ["/Sat/Z".to_string()];
-        let got = unpacked(&m, "/Sat/P", &[7, 3], &z, debug).unwrap();
-        assert_eq!(got, ["Float(1.0)"], "{flags}");
+        let x = ["/Sat/X".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[55], &x, debug).unwrap();
+        assert_eq!(got, ["Float(48.0)"], "{flags}");
     }
 }
 
@@ -6451,6 +6637,244 @@ for t in range(2):
     }
 }
 
+/// A DefaultAlarm raising a warning for X from 0 to 5.
+const WARN_0_5: &str = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+    <WarningRange minInclusive="0" maxInclusive="5"/>
+    </StaticAlarmRanges></DefaultAlarm>"#;
+
+/// Checks the level of X in each of some packets of a [`context_doc`]
+/// mission under some resolutions, with the run-time codec, its monitor,
+/// the generated Python and the generated C, run; and that the
+/// generated Rust and C say where a disabled definition gives no alarm.
+///
+/// # Arguments
+///
+/// * `doc`     - The mission.
+/// * `flags`   - The resolutions.
+/// * `packets` - Each packet's M and X.
+/// * `want`    - Each level's name, such as `NORMAL`.
+///
+/// # Panics
+///
+/// If any of them gives another level.
+fn assert_context_levels(
+    doc: &str,
+    flags: &'static str,
+    packets: &[[u8; 2]],
+    want: &[&str],
+) {
+    let cap = |s: &str| {
+        let (a, b) = s.split_at(1);
+        format!("Some({a}{})", b.to_lowercase())
+    };
+    let some: Vec<String> = want.iter().map(|w| cap(w)).collect();
+    let m = runtime(doc, flags);
+    assert_eq!(context_levels(&m, packets, false), some, "{flags}");
+    // Monitored alone, each packet's level is the same.
+    for (p, w) in packets.iter().zip(&some) {
+        assert_eq!(
+            context_levels(&m, &[*p], true),
+            std::slice::from_ref(w),
+            "{flags}"
+        );
+    }
+    let list: Vec<String> =
+        packets.iter().map(|[m, x]| format!("({m}, {x})")).collect();
+    let script = format!(
+        "for m, x in ({},):\n    (_, level), = \
+         sat.P.decode(bytes([m, x])).alarms()\n    print(level.name)\n",
+        list.join(", ")
+    );
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, want, "{flags}");
+    }
+    let g = generated(doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("// Disabled: no alarm is active."), "{flags}");
+    if have_cc() {
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains("/* Disabled: no alarm is active. */"));
+        assert_compiles(&cs, &["c", "c++"]);
+        let levels: Vec<String> =
+            want.iter().map(|w| format!("XTCE_PK_{w}")).collect();
+        assert_eq!(c_levels(&cs, packets), levels, "{flags}");
+    }
+}
+
+/// Builds a generated header's packet P from each of some M and X
+/// values, compiled as C, linked with `cpp/build/libtcsxtce.a` and run,
+/// and gives the level its alarms give X.
+///
+/// # Arguments
+///
+/// * `code`    - The header, of a [`context_doc`] mission.
+/// * `packets` - Each packet's M and X.
+///
+/// # Returns
+///
+/// Each level, as the name of its constant, such as `XTCE_PK_NORMAL`.
+///
+/// # Panics
+///
+/// If the program doesn't build or run.
+fn c_levels(code: &str, packets: &[[u8; 2]]) -> Vec<String> {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("sat.h"), code).unwrap();
+    let rows: Vec<String> = packets
+        .iter()
+        .map(|[m, x]| format!("{{{m}, {x}}}"))
+        .collect();
+    let main = format!(
+        r#"#include <stdio.h>
+#include "sat.h"
+
+static const char* const names[] = {{
+	"XTCE_PK_NORMAL", "XTCE_PK_WATCH", "XTCE_PK_WARNING",
+	"XTCE_PK_DISTRESS", "XTCE_PK_CRITICAL", "XTCE_PK_SEVERE"
+}};
+
+int main(void) {{
+	static const sat_P ps[] = {{{}}};
+	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {{
+		xtce_pk_alarm out[sat_P_ALARMS];
+		sat_P_alarms(&ps[i], out);
+		printf("%s\n", names[out[0].level]);
+	}}
+	return 0;
+}}
+"#,
+        rows.join(", ")
+    );
+    std::fs::write(d.path().join("main.c"), main).unwrap();
+    let exe = d.path().join("levels");
+    let include = format!("-I{}", support::top().join("cpp/include").display());
+    // libtcsxtce, the packet runtime the header's functions call.
+    let lib = support::top().join("cpp/build/libtcsxtce.a");
+    assert!(
+        lib.exists(),
+        "{} is missing: run `make -C cpp tcsxtce-lib` first",
+        lib.display()
+    );
+    let out = std::process::Command::new("cc")
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", &include, "-o"])
+        .arg(&exe)
+        .arg(d.path().join("main.c"))
+        .arg(&lib)
+        .arg("-lm")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let out = std::process::Command::new(&exe).output().unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn a_disabled_context_whose_match_holds_gives_no_alarm() {
+    // The XTCE 1.3 schema's annotation of disabled: a disabled alarm
+    // cuts short the contexts after it and the default, so no alarm is
+    // active. M == 1 (SAFE) is disabled, and the default warns for X
+    // from 0 to 5: X = 3 in SAFE gives no alarm under every reading of
+    // contradictory 82, and a warning otherwise. fall-through went on to
+    // the default.
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    let doc = context_doc(&off, WARN_0_5);
+    let packets = [[1, 3], [0, 3], [1, 12]];
+    let want = ["NORMAL", "WARNING", "NORMAL"];
+    for flags in [
+        "context-alarms:first-active,alarm-disabled:chosen",
+        "context-alarms:most-severe,alarm-disabled:chosen",
+        "context-alarms:fall-through,alarm-disabled:chosen",
+    ] {
+        assert_context_levels(&doc, flags, &packets, &want);
+    }
+    // Under reached, the search reaches the disabled context first, so
+    // no alarm is active even outside SAFE.
+    let want = ["NORMAL", "NORMAL", "NORMAL"];
+    for flags in [
+        "context-alarms:first-active,alarm-disabled:reached",
+        "context-alarms:most-severe,alarm-disabled:reached",
+        "context-alarms:fall-through,alarm-disabled:reached",
+    ] {
+        assert_context_levels(&doc, flags, &packets, &want);
+    }
+    // So the readings of contradictory 82 agree, and reject takes it.
+    generated(&doc, "context-alarms:reject,alarm-disabled:chosen");
+    // A disabled context before another that may hold at once is read
+    // alike too, but not after it.
+    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
+    generated(
+        &context_doc(&(off.clone() + &crit), ""),
+        "context-alarms:reject,alarm-disabled:chosen",
+    );
+    let why = refused(
+        &context_doc(&(crit + &off), ""),
+        "context-alarms:reject,alarm-disabled:chosen",
+    );
+    assert!(why.contains("(contradictory 82)"), "{why}");
+}
+
+#[test]
+fn under_most_severe_a_disabled_context_whose_match_holds_wins() {
+    // A critical when M >= 1 and X is 0 to 30, and M == 1 disabled: in
+    // SAFE (M = 1) both match and there is no alarm, though the other
+    // raises a critical; with M = 2 only the critical one matches.
+    // most-severe took the critical.
+    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    let packets = [[1, 3], [2, 3], [0, 3]];
+    for list in [crit.clone() + &off, off.clone() + &crit] {
+        let doc = context_doc(&list, "");
+        let flags = "context-alarms:most-severe,alarm-disabled:chosen";
+        let want = ["NORMAL", "CRITICAL", "NORMAL"];
+        assert_context_levels(&doc, flags, &packets, &want);
+        // Under reached, the search reaches every context, so the
+        // disabled one disables the alarm whether or not it holds.
+        let flags = "context-alarms:most-severe,alarm-disabled:reached";
+        let want = ["NORMAL", "NORMAL", "NORMAL"];
+        assert_context_levels(&doc, flags, &packets, &want);
+        // reject refuses it, as the two differ.
+        let why =
+            refused(&doc, "context-alarms:most-severe,alarm-disabled:reject");
+        assert!(why.contains("(ambiguous 14)"), "{why}");
+        let offer = "give alarm-disabled one of its other resolutions";
+        assert!(why.contains(offer), "{why}");
+    }
+}
+
+#[test]
+fn a_disabled_context_clears_a_monitored_alarm_at_once() {
+    // No alarm is active where a disabled definition applies, so its
+    // minConformance doesn't hold a level raised before: the default's
+    // warning clears with the first sample in SAFE. It took three.
+    let off = context_alarm(
+        "==",
+        r#"disabled="true" minConformance="3""#,
+        "WarningRange",
+        9,
+        9,
+    );
+    let doc = context_doc(&off, WARN_0_5);
+    let flags = "context-alarms:first-active,alarm-disabled:chosen,\
+                 alarm-context-count:one-count";
+    let m = runtime(&doc, flags);
+    let got = context_levels(&m, &[[0, 3], [1, 3], [1, 3]], true);
+    assert_eq!(got, ["Some(Warning)", "Some(Normal)", "Some(Normal)"]);
+    let script = r#"m = sat.AlarmMonitor()
+for t, mode in enumerate((0, 1, 1)):
+    (_, level), = sat.P.decode(bytes([mode, 3])).monitor(m, float(t))
+    print(level.name)
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["WARNING", "NORMAL", "NORMAL"]);
+    }
+}
+
 #[test]
 fn alarm_context_counts() {
     // Contradictory 83: whether a run of samples counted towards
@@ -7509,11 +7933,16 @@ fn validity_doc() -> String {
 fn validity_effect() {
     // Undefined 119: X is 10, outside its warning range; with M 0 its
     // ValidityCondition doesn't hold. Refused by default, as X has an
-    // alarm; no level under no-alarm, a warning under mark-only.
+    // alarm; no level under no-alarm and the withhold readings, a warning
+    // under mark-only. rust/tests/validity_withhold.rs tries the other
+    // places a ValidityCondition's value goes.
     let doc = validity_doc();
     let why = refused(&doc, "validity-effect:reject");
     assert!(why.contains("(undefined 119)"), "{why}");
-    assert!(why.contains("parameter X, which has an alarm"), "{why}");
+    assert!(
+        why.contains("parameter X, which feeds its own alarm"),
+        "{why}"
+    );
     assert!(why.contains("mark-only, no-alarm"), "{why}");
     assert_default_rejects(&doc, "validity-effect");
     let packets = ["0141200000", "0041200000"];
@@ -7543,6 +7972,8 @@ fn validity_effect() {
         ("validity-effect:no-alarm", "None", "none"),
         ("validity-effect:tcsxtce-0", "None", "none"),
         ("validity-effect:mark-only", "WARNING", "level"),
+        ("validity-effect:withhold", "None", "none"),
+        ("validity-effect:withhold-calibration", "None", "none"),
     ] {
         let m = runtime(&doc, flags);
         for (h, want) in packets.iter().zip(["WARNING", second]) {

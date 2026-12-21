@@ -518,6 +518,58 @@ void run_constants(const tcsxtce::Mission& m) {
 	check(got == clear, "Veiled's bytes unveiled with the mask");
 }
 
+/** Checks that a raw value outside its type's ValidRange, 0 to 100, is
+ * refused by default; taken and packed as it is once the store skips the
+ * check, and refused when packed once it is made again; and that a raw
+ * value its 8-bit encoding doesn't hold is refused either way. */
+void run_raw_range() {
+	std::array<std::string_view, 1> docs{
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"I\" signed=\"true\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"<ValidRange minInclusive=\"0\" maxInclusive=\"100\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"I\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>"};
+	auto m = tcsxtce::Mission::make(docs, "valid-range:runtime-error");
+	if (!expect(m, "a ranged type")) return;
+	auto x = m->parameter(m->top(), "/Sat/X");
+	auto p = m->container(m->top(), "/Sat/P");
+	auto store = tcsxtce::Store::make(*m);
+	if (!expect(x, "/Sat/X", &*m) || !expect(p, "/Sat/P", &*m) ||
+	    !expect(store, "a store"))
+		return;
+	check(!store->skips_raw_range_check(), "the check is made by default");
+	auto out_of = store->set_raw(*m, *x, xtce_dyn_int_datum(101));
+	check(!out_of && out_of.error().error() ==
+				 XTCE_DYN_ERROR_SET_OUT_OF_RANGE,
+	      "raw 101 is outside the range");
+	expect(store->set_raw(*m, *x, xtce_dyn_int_datum(100)), "raw 100",
+	       &*m);
+	store->skip_raw_range_check(true);
+	check(store->skips_raw_range_check(), "the check skipped");
+	expect(store->set_raw(*m, *x, xtce_dyn_int_datum(127)), "raw 127",
+	       &*m);
+	auto out = tcsxtce::pack(*m, *p, *store);
+	check(out && out->size() == 1 && (*out)[0] == 127,
+	      "raw 127 packed as it is");
+	store->skip_raw_range_check(false);
+	auto refused = tcsxtce::pack(*m, *p, *store);
+	check(!refused && refused.error().error() == XTCE_DYN_ERROR_PACKET &&
+		      refused.error().result().packet == XTCE_PK_OUT_OF_RANGE,
+	      "raw 127 refused when packed with the check made");
+	for (bool skip : {false, true}) {
+		store->skip_raw_range_check(skip);
+		auto big = store->set_raw(*m, *x, xtce_dyn_int_datum(256));
+		check(!big && big.error().error() == XTCE_DYN_ERROR_SET_RANGE,
+		      "raw 256 is more than the encoding holds");
+	}
+}
+
 /** Checks Mission::format, which shows a value as its type's
  * NumberFormat asks (incomplete 11): Volts, a float with no fraction
  * digits, read with --resolve-open number-format-rounding:half-even, so
@@ -989,7 +1041,14 @@ void check_blocks(const tcsxtce::Mission& m, xtce_dyn_node cmd) {
 		      (*steps)[1].arguments.empty() &&
 		      (*steps)[2].arguments == Values{{"Op", "6"}},
 	      "Cmd with Op 5, Ping, Cmd with Op 6");
+	auto packed = tcsxtce::pack_block(m, *seq);
+	check(packed && *packed == tcsxtce::Packets{{5}, {0}, {6}},
+	      "a packet for each step: Op 5, Ping, Op 6");
 	xtce_dyn_block other{0, 0};
+	auto refused = tcsxtce::pack_block(m, other);
+	check(!refused && refused.error().step == SIZE_MAX &&
+		      refused.error().error.error() == XTCE_DYN_ERROR_FOREIGN,
+	      "packing a block handle of no mission");
 	auto foreign = m.block_steps(other);
 	auto none = m.block(m.top(), "/Sat/Sub/Cmd");
 	check(!m.block_path(other) && foreign && foreign->empty() && !none,
@@ -1297,6 +1356,7 @@ int main(int argc, char** argv) {
 		run_interface(mission);
 		run_commanding(dir);
 		run_constants(mission);
+		run_raw_range();
 		run_format();
 		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
