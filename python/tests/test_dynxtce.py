@@ -405,6 +405,68 @@ class DynamicTest(unittest.TestCase):
         for reading in ("reject", "accumulate", "override"):
             self.assertEqual(decoded(square, reading), 2.0)
 
+    def test_a_bitwise_operator_with_a_negative_operand(self):
+        # Undefined 47: raw & -2 has a negative operand. Refused by
+        # default; as 64-bit two's complement integers, 7 & -2 is 6.
+        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                b'20250214" name="Sat"><TelemetryMetaData>'
+                b'<ParameterTypeSet><FloatParameterType name="T">'
+                b'<IntegerDataEncoding sizeInBits="8">'
+                b"<DefaultCalibrator><MathOperationCalibrator>"
+                b"<ThisParameterOperand/><ValueOperand>-2</ValueOperand>"
+                b"<Operator>&amp;</Operator></MathOperationCalibrator>"
+                b"</DefaultCalibrator></IntegerDataEncoding>"
+                b"</FloatParameterType></ParameterTypeSet><ParameterSet>"
+                b'<Parameter name="X" parameterTypeRef="T"/>'
+                b"</ParameterSet><ContainerSet>"
+                b'<SequenceContainer name="P"><EntryList>'
+                b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+                b"</SequenceContainer></ContainerSet>"
+                b"</TelemetryMetaData></SpaceSystem>")
+        # Encoding X rounds the inverse to an integer (undefined 14).
+        rounding = "calibrated-rounding:half-up"
+        with self.assertRaisesRegex(ValueError,
+                                    r"(?s)unsupported XTCE constructs:.*"
+                                    r"\(undefined 47\).*bitwise-signed"):
+            Mission([text], resolve_open=[rounding])
+        m = Mission([text],
+                    resolve_open=["bitwise-signed:twos-complement-64",
+                                  rounding])
+        scratch, store = m.scratch(), m.store()
+        m.unpack(m.container(m.top, "/Sat/P"), bytes([7]), scratch)
+        store.commit(scratch)
+        self.assertEqual(store.get(m.parameter(m.top, "/Sat/X")), 6.0)
+
+    def test_a_sync_pattern_longer_than_its_length(self):
+        # Contradictory 43: 1ACFFC1D with a patternLengthInBits of 8.
+        # Refused by default; truncated from the left, it is 1D, which
+        # starts each 16-bit frame.
+        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                b'20250214" name="Sat"><TelemetryMetaData>'
+                b'<ParameterTypeSet><IntegerParameterType name="U8" '
+                b'signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+                b"</IntegerParameterType></ParameterTypeSet>"
+                b'<ParameterSet><Parameter name="A" parameterTypeRef="U8"/>'
+                b"</ParameterSet><ContainerSet>"
+                b'<SequenceContainer name="F"><EntryList>'
+                b'<ParameterRefEntry parameterRef="A"/></EntryList>'
+                b"</SequenceContainer></ContainerSet><StreamSet>"
+                b'<FixedFrameStream name="S" frameLengthInBits="16">'
+                b'<ContainerRef containerRef="F"/>'
+                b'<SyncStrategy verifyToLockGoodFrames="0">'
+                b'<SyncPattern pattern="1ACFFC1D" patternLengthInBits="8"/>'
+                b"</SyncStrategy></FixedFrameStream></StreamSet>"
+                b"</TelemetryMetaData></SpaceSystem>")
+        with self.assertRaisesRegex(ValueError,
+                                    r"(?s)unsupported XTCE constructs:.*"
+                                    r"\(contradictory 43\).*"
+                                    r"sync-pattern-length"):
+            Mission([text])
+        m = Mission([text],
+                    resolve_open=["sync-pattern-length:truncate-left"])
+        frames = m.stream("/Sat/S").push(bytes.fromhex("1d011d021d03"))
+        self.assertTrue(frames)
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.

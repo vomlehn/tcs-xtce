@@ -3757,7 +3757,10 @@ Calibrators
      integers, the result is NaN when one has no 64-bit value or a shift
      is outside 0 to 63, ``>>`` is arithmetic, and ``<<`` wraps; ``~`` is
      read so under ``--resolve-open complement:bitwise``, and as ``!``
-     under ``complement:logical`` (see `reading-contradictory-30`_);
+     under ``complement:logical`` (see `reading-contradictory-30`_). One
+     with an operand that may be negative is refused by default, and read
+     so under ``--resolve-open bitwise-signed:twos-complement-64`` (see
+     `reading-undefined-47`_);
    * ``swap``, ``drop``, ``dup`` and ``over``, which rearrange the stack.
 
    A ``ContextCalibratorList`` picks the calibrator of the first
@@ -5428,8 +5431,10 @@ Streams
 
    A fixed stream finds its frames by the ``SyncPattern``
    (``patternLengthInBits`` of ``pattern``, and of ``mask`` when given,
-   both truncated from the left; bits of the pattern that a shorter mask
-   doesn't reach are compared), at ``bitLocationFromStartOfContainer``
+   both truncated from the left, a pattern that holds more than its
+   length only under ``--resolve-open sync-pattern-length:truncate-left``
+   (see `reading-contradictory-43`_); bits of the pattern that a shorter
+   mask doesn't reach are compared), at ``bitLocationFromStartOfContainer``
    in each ``frameLengthInBits`` frame, with up to
    ``maxBitErrorsInSyncPattern`` bits wrong. The pattern may have any
    length. It works as the schema
@@ -8121,8 +8126,25 @@ Alarms, algorithms and names
 
     **Undefined operations** (`undefined 47`_). tcs-xtce gives IEEE 754's
     results (an infinity for ``/`` by 0, NaN for the rest) rather than
-    failing, and takes bitwise operands as 64-bit two's complement
-    integers.
+    failing.
+
+    By default tcs-xtce refuses a bitwise operator (``<< >> & | xor``,
+    and ``~`` read as bitwise) with an operand that may be negative as
+    unsupported (``--resolve-open bitwise-signed:reject``), as the schema
+    says only to "Use bitwise operators only on unsigned operands" (XTCE
+    1.3 schema, ``MathOperatorsType``, lines 5133 and 5136, and the like
+    for the other bitwise operators). Before any packet is read tcs-xtce
+    knows an operand is at least 0 only for a constant, a raw value whose
+    encoding is unsigned, and what operators keep of their operands'
+    signs: ``abs`` and the comparisons give 0 or more, ``&`` does when
+    either operand is at least 0, ``|`` and ``xor`` when both are, and
+    ``>>`` when its first is; ``<<`` may shift a one into the sign bit,
+    and ``~`` of 0 or more is negative. A parameter's value may be of
+    either sign. ``bitwise-signed:twos-complement-64``
+    takes each operand as a 64-bit two's complement integer, as tcs-xtce
+    0 did; ``bitwise-signed:tcsxtce-0`` and ``all:tcsxtce-0`` give it
+    too. Under it, ``raw -2 &`` clears the raw value's low bit, and a
+    raw value of -4 ``1 >>`` is -2.
 48. .. _reading-undefined-48:
 
     **A computed value for an integer or enumeration** (`undefined 48`_).
@@ -9840,9 +9862,14 @@ Containers and streams
     ``ParameterInstance`` names.
 20. .. _reading-contradictory-20:
 
-    **Segment** ``order`` (`contradictory 20`_). tcs-xtce accepts 0, and
-    puts the segments of lowest ``order`` in the most significant bits;
-    ``--resolve-open segment-order:lsb-first`` puts them in the least.
+    **Segment** ``order`` (`contradictory 20`_). tcs-xtce refuses
+    ``order="0"`` as an issue in the document, as the schema does:
+    ``order`` is a ``PositiveLongType``, at least 1, whatever the
+    annotations and the Element Description's example say. Which end of
+    the value the segment of lowest ``order`` holds is refused by
+    default (``--resolve-open segment-order:reject``);
+    ``segment-order:msb-first`` puts it in the most significant bits, as
+    tcs-xtce 0 did, and ``segment-order:lsb-first`` in the least.
 21. .. _reading-contradictory-21:
 
     ``idlePattern`` (`contradictory 21`_). tcs-xtce follows the Element
@@ -9914,10 +9941,19 @@ Containers and streams
 
 43. .. _reading-contradictory-43:
 
-    **The stream example's sync pattern** (`contradictory 43`_). tcs-xtce
-    truncates the pattern from the left, as the schema says, so the
-    example's pattern is ``1D``, surely not what was meant (see Streams
-    under `Supported XTCE`_).
+    **The stream example's sync pattern** (`contradictory 43`_). By
+    default tcs-xtce refuses a ``SyncPattern`` whose ``pattern`` holds
+    more than its ``patternLengthInBits`` as unsupported
+    (``--resolve-open sync-pattern-length:reject``): one with a one bit
+    at or above that length, or with more octets than the length needs.
+    As ``xs:hexBinary`` writes whole octets, zeros on the left that only
+    fill out the last octet, such as those of ``1D`` with a length of 5,
+    are not more. ``sync-pattern-length:truncate-left`` truncates the
+    pattern from the left, as the schema says, so the example's pattern
+    is ``1D``, surely not what was meant (see Streams under `Supported
+    XTCE`_); ``sync-pattern-length:tcsxtce-0`` and ``all:tcsxtce-0``
+    give it too. A reading that takes the whole pattern is not offered,
+    as it contradicts the schema.
 44. .. _reading-contradictory-44:
 
     **An** ``IncludeCondition`` **the 5.5 example doesn't have**
@@ -11329,6 +11365,19 @@ The issues, each with its resolutions, the default first:
        ``partial-bit-order:whole-value`` does for a value that isn't whole
        bytes. Source: the Element Description, 4.3.2.2.5.4, p. 4-26, "The
        bit ordering applies to the entire construction".
+   * - ``bitwise-signed``
+     - ``reject``
+     - A ``MathOperation``'s bitwise operator (``<< >> & | xor``, and
+       ``~`` read as bitwise) with an operand that may be negative is
+       refused as unsupported (`undefined 47`_). An operand's sign is
+       known before any packet is read only for a constant, a raw value
+       whose encoding is unsigned, and what operators keep of their
+       operands' signs; a parameter's value may be of either sign.
+   * -
+     - ``twos-complement-64``
+     - Each operand is taken as a 64-bit two's complement integer. It was
+       the default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own.
    * - ``block-names``
      - ``reject``
      - A ``BlockMetaCommand`` with the name of a meta-command in its
@@ -13185,6 +13234,18 @@ The issues, each with its resolutions, the default first:
        found counting toward Verify's; a miss in either goes back to
        Search. It was the default before 1.0; ``tcsxtce-0`` takes it.
        Source: tcs-xtce's own, after the attributes' names.
+   * - ``sync-pattern-length``
+     - ``reject``
+     - A ``SyncPattern`` whose ``pattern`` holds more than its
+       ``patternLengthInBits`` is refused as unsupported (`contradictory
+       43`_): one with a one bit at or above that length, or with more
+       octets than the length needs, ``xs:hexBinary`` writing whole
+       octets.
+   * -
+     - ``truncate-left``
+     - The pattern is truncated from the left to its length. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the schema,
+       ``SyncPatternType``'s ``patternLengthInBits``.
    * - ``system-alias-path``
      - ``reject``
      - A reference whose path uses a SpaceSystem's alias as a step is

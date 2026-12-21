@@ -4074,7 +4074,10 @@ which give 1 or 0 (<tt class="docutils literal">!</tt> takes one operand);</li>
 integers, the result is NaN when one has no 64-bit value or a shift
 is outside 0 to 63, <tt class="docutils literal">&gt;&gt;</tt> is arithmetic, and <tt class="docutils literal">&lt;&lt;</tt> wraps; <tt class="docutils literal">~</tt> is
 read so under <tt class="docutils literal"><span class="pre">--resolve-open</span> complement:bitwise</tt>, and as <tt class="docutils literal">!</tt>
-under <tt class="docutils literal">complement:logical</tt> (see <a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>);</li>
+under <tt class="docutils literal">complement:logical</tt> (see <a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>). One
+with an operand that may be negative is refused by default, and read
+so under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bitwise-signed:twos-complement-64</span></tt> (see
+<a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a>);</li>
 <li><tt class="docutils literal">swap</tt>, <tt class="docutils literal">drop</tt>, <tt class="docutils literal">dup</tt> and <tt class="docutils literal">over</tt>, which rearrange the stack.</li>
 </ul>
 <p>A <tt class="docutils literal">ContextCalibratorList</tt> picks the calibrator of the first
@@ -5704,8 +5707,10 @@ one has another in mid bit) or <tt class="docutils literal">BiPhaseS</tt> (a zer
 stream must start on the first half of a bit.</p>
 <p>A fixed stream finds its frames by the <tt class="docutils literal">SyncPattern</tt>
 (<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, and of <tt class="docutils literal">mask</tt> when given,
-both truncated from the left; bits of the pattern that a shorter mask
-doesn't reach are compared), at <tt class="docutils literal">bitLocationFromStartOfContainer</tt>
+both truncated from the left, a pattern that holds more than its
+length only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-pattern-length:truncate-left</span></tt>
+(see <a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>); bits of the pattern that a shorter
+mask doesn't reach are compared), at <tt class="docutils literal">bitLocationFromStartOfContainer</tt>
 in each <tt class="docutils literal">frameLengthInBits</tt> frame, with up to
 <tt class="docutils literal">maxBitErrorsInSyncPattern</tt> bits wrong. The pattern may have any
 length. It works as the schema
@@ -8264,8 +8269,24 @@ document says otherwise.</p>
 </li>
 <li><p id="reading-undefined-47"><strong>Undefined operations</strong> (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). tcs-xtce gives IEEE 754's
 results (an infinity for <tt class="docutils literal">/</tt> by 0, NaN for the rest) rather than
-failing, and takes bitwise operands as 64-bit two's complement
-integers.</p>
+failing.</p>
+<p>By default tcs-xtce refuses a bitwise operator (<tt class="docutils literal">&lt;&lt; &gt;&gt; &amp; | xor</tt>,
+and <tt class="docutils literal">~</tt> read as bitwise) with an operand that may be negative as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bitwise-signed:reject</span></tt>), as the schema
+says only to &quot;Use bitwise operators only on unsigned operands&quot; (XTCE
+1.3 schema, <tt class="docutils literal">MathOperatorsType</tt>, lines 5133 and 5136, and the like
+for the other bitwise operators). Before any packet is read tcs-xtce
+knows an operand is at least 0 only for a constant, a raw value whose
+encoding is unsigned, and what operators keep of their operands'
+signs: <tt class="docutils literal">abs</tt> and the comparisons give 0 or more, <tt class="docutils literal">&amp;</tt> does when
+either operand is at least 0, <tt class="docutils literal">|</tt> and <tt class="docutils literal">xor</tt> when both are, and
+<tt class="docutils literal">&gt;&gt;</tt> when its first is; <tt class="docutils literal">&lt;&lt;</tt> may shift a one into the sign bit,
+and <tt class="docutils literal">~</tt> of 0 or more is negative. A parameter's value may be of
+either sign. <tt class="docutils literal"><span class="pre">bitwise-signed:twos-complement-64</span></tt>
+takes each operand as a 64-bit two's complement integer, as tcs-xtce
+0 did; <tt class="docutils literal"><span class="pre">bitwise-signed:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it
+too. Under it, <tt class="docutils literal">raw <span class="pre">-2</span> &amp;</tt> clears the raw value's low bit, and a
+raw value of -4 <tt class="docutils literal">1 &gt;&gt;</tt> is -2.</p>
 </li>
 <li><p id="reading-undefined-48"><strong>A computed value for an integer or enumeration</strong> (<a class="reference external" href="xtce-issues.html#undefined-48">undefined 48</a>).
 An algorithm computes a double. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -9872,9 +9893,14 @@ sent before, which is the commanding system's to know.</p>
 the second reading, an entry whose parameter the value of a
 <tt class="docutils literal">ParameterInstance</tt> names.</p>
 </li>
-<li><p id="reading-contradictory-20"><strong>Segment</strong> <tt class="docutils literal">order</tt> (<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>). tcs-xtce accepts 0, and
-puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:lsb-first</span></tt> puts them in the least.</p>
+<li><p id="reading-contradictory-20"><strong>Segment</strong> <tt class="docutils literal">order</tt> (<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>). tcs-xtce refuses
+<tt class="docutils literal"><span class="pre">order=&quot;0&quot;</span></tt> as an issue in the document, as the schema does:
+<tt class="docutils literal">order</tt> is a <tt class="docutils literal">PositiveLongType</tt>, at least 1, whatever the
+annotations and the Element Description's example say. Which end of
+the value the segment of lowest <tt class="docutils literal">order</tt> holds is refused by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:reject</span></tt>);
+<tt class="docutils literal"><span class="pre">segment-order:msb-first</span></tt> puts it in the most significant bits, as
+tcs-xtce 0 did, and <tt class="docutils literal"><span class="pre">segment-order:lsb-first</span></tt> in the least.</p>
 </li>
 <li><p id="reading-contradictory-21"><tt class="docutils literal">idlePattern</tt> (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). tcs-xtce follows the Element
 Description, under which the pattern is that of a whole container
@@ -9940,10 +9966,19 @@ public document includes an abstract container so.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="43">
-<li><p id="reading-contradictory-43"><strong>The stream example's sync pattern</strong> (<a class="reference external" href="xtce-issues.html#contradictory-43">contradictory 43</a>). tcs-xtce
-truncates the pattern from the left, as the schema says, so the
-example's pattern is <tt class="docutils literal">1D</tt>, surely not what was meant (see Streams
-under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<li><p id="reading-contradictory-43"><strong>The stream example's sync pattern</strong> (<a class="reference external" href="xtce-issues.html#contradictory-43">contradictory 43</a>). By
+default tcs-xtce refuses a <tt class="docutils literal">SyncPattern</tt> whose <tt class="docutils literal">pattern</tt> holds
+more than its <tt class="docutils literal">patternLengthInBits</tt> as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-pattern-length:reject</span></tt>): one with a one bit
+at or above that length, or with more octets than the length needs.
+As <tt class="docutils literal">xs:hexBinary</tt> writes whole octets, zeros on the left that only
+fill out the last octet, such as those of <tt class="docutils literal">1D</tt> with a length of 5,
+are not more. <tt class="docutils literal"><span class="pre">sync-pattern-length:truncate-left</span></tt> truncates the
+pattern from the left, as the schema says, so the example's pattern
+is <tt class="docutils literal">1D</tt>, surely not what was meant (see Streams under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>); <tt class="docutils literal"><span class="pre">sync-pattern-length:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give it too. A reading that takes the whole pattern is not offered,
+as it contradicts the schema.</p>
 </li>
 <li><p id="reading-contradictory-44"><strong>An</strong> <tt class="docutils literal">IncludeCondition</tt> <strong>the 5.5 example doesn't have</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce reads the entry as
@@ -11134,6 +11169,21 @@ sent first, as one string, whatever <tt class="docutils literal">byteOrder</tt> 
 <tt class="docutils literal"><span class="pre">partial-bit-order:whole-value</span></tt> does for a value that isn't whole
 bytes. Source: the Element Description, 4.3.2.2.5.4, p. 4-26, &quot;The
 bit ordering applies to the entire construction&quot;.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">bitwise-signed</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">MathOperation</tt>'s bitwise operator (<tt class="docutils literal">&lt;&lt; &gt;&gt; &amp; | xor</tt>, and
+<tt class="docutils literal">~</tt> read as bitwise) with an operand that may be negative is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). An operand's sign is
+known before any packet is read only for a constant, a raw value
+whose encoding is unsigned, and what operators keep of their
+operands' signs; a parameter's value may be of either sign.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">twos-complement-64</span></tt></td>
+<td>Each operand is taken as a 64-bit two's complement integer. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's
+own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">block-names</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13333,6 +13383,20 @@ above 0 (4 by default), is refused as unsupported
 found counting toward Verify's; a miss in either goes back to
 Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: tcs-xtce's own, after the attributes' names.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">SyncPattern</tt> whose <tt class="docutils literal">pattern</tt> holds more than its
+<tt class="docutils literal">patternLengthInBits</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-43">contradictory
+43</a>): one with a one bit at or above that length, or with more
+octets than the length needs, <tt class="docutils literal">xs:hexBinary</tt> writing whole
+octets.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">truncate-left</span></tt></td>
+<td>The pattern is truncated from the left to its length. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema,
+<tt class="docutils literal">SyncPatternType</tt>'s <tt class="docutils literal">patternLengthInBits</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">system-alias-path</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

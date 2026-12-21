@@ -4500,6 +4500,242 @@ fn complement() {
     }
 }
 
+/// Builds a document whose container P holds V, an 8-bit raw value
+/// calibrated by a MathOperationCalibrator.
+///
+/// # Arguments
+///
+/// * `encoding` - The raw value's IntegerDataEncoding encoding.
+/// * `items`    - The calibrator's operands and operators.
+///
+/// # Returns
+///
+/// The document.
+fn bitwise_doc(encoding: &str, items: &str) -> String {
+    container(
+        &format!(
+            r#"<FloatParameterType name="T" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8" encoding="{encoding}">
+            <DefaultCalibrator><MathOperationCalibrator>{items}
+            </MathOperationCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        r#"<Parameter name="V" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="V"/>"#,
+        "",
+    )
+}
+
+/// Builds a MathOperation's items: the raw value, then a constant and an
+/// operator for each pair, or an operator alone where the constant is
+/// empty.
+///
+/// # Arguments
+///
+/// * `steps` - Each (constant, operator), the operator as XML writes it.
+///
+/// # Returns
+///
+/// The items' XML.
+fn raw_then(steps: &[(&str, &str)]) -> String {
+    let mut out = "<ThisParameterOperand/>".to_string();
+    for (k, op) in steps {
+        if !k.is_empty() {
+            out += &format!("<ValueOperand>{k}</ValueOperand>");
+        }
+        out += &format!("<Operator>{op}</Operator>");
+    }
+    out
+}
+
+/// Builds a document whose container P holds X and Y, unsigned 8-bit
+/// integers, and whose MathAlgorithm M computes Z, a float, as X & Y.
+///
+/// # Returns
+///
+/// The document.
+fn bitwise_algorithm_doc() -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}
+            <FloatParameterType name="G"><FloatDataEncoding
+            sizeInBits="64"/></FloatParameterType></ParameterTypeSet>
+            <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
+            <Parameter name="Y" parameterTypeRef="U8"/>
+            <Parameter name="Z" parameterTypeRef="G"><ParameterProperties
+            dataSource="derived"/></Parameter></ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="X"/>
+            <ParameterRefEntry parameterRef="Y"/></EntryList>
+            </SequenceContainer></ContainerSet>
+            <AlgorithmSet><MathAlgorithm name="M">
+            <MathOperation outputParameterRef="Z">
+            <ParameterInstanceRefOperand parameterRef="X"/>
+            <ParameterInstanceRefOperand parameterRef="Y"/>
+            <Operator>&amp;</Operator><TriggerSet>
+            <OnParameterUpdateTrigger parameterRef="Y"/></TriggerSet>
+            </MathOperation></MathAlgorithm></AlgorithmSet>"#,
+            u(8)
+        ),
+        "",
+    )
+}
+
+#[test]
+fn bitwise_signed() {
+    // Undefined 47: the schema says only "Use bitwise operators only on
+    // unsigned operands". raw & -2 has a negative operand: refused by
+    // default; twos-complement-64, tcs-xtce 0's reading, clears the low
+    // bit: 7 is 6, 200 stays 200.
+    let and_neg = bitwise_doc("unsigned", &raw_then(&[("-2", "&amp;")]));
+    let why = refused(&and_neg, "bitwise-signed:reject");
+    assert!(why.contains("(undefined 47)"), "{why}");
+    assert!(why.contains("its second operand may be"), "{why}");
+    assert!(why.contains("bitwise-signed:reject rejects it"), "{why}");
+    assert_default_rejects(&and_neg, "bitwise-signed");
+    for flags in [
+        "bitwise-signed:twos-complement-64",
+        "bitwise-signed:tcsxtce-0",
+    ] {
+        spline_values(&and_neg, flags, &[7, 200], &["6.0", "200.0"]);
+    }
+    let g = generated(&and_neg, "bitwise-signed:twos-complement-64");
+    assert!(rust::emit(&g, "test.xtce", true).contains("MathOperator::BitAnd"));
+    // A raw value of a signed encoding may be negative: -4 >> 1 is -2, as
+    // >> is arithmetic.
+    let shr = bitwise_doc("twosComplement", &raw_then(&[("1", "&gt;&gt;")]));
+    let why = refused(&shr, "bitwise-signed:reject");
+    assert!(why.contains("its first operand may be"), "{why}");
+    let flags = "bitwise-signed:twos-complement-64";
+    spline_values(&shr, flags, &[0xFC, 6], &["-2.0", "3.0"]);
+    // Operands known not to be negative are read alike under every
+    // reading, reject too: an unsigned raw value, constants of 0 or more,
+    // & with one operand of 0 or more, | and xor of two, and >>.
+    for (steps, raws, want) in [
+        (&[("3", "&amp;")][..], [7u8, 12], ["3.0", "0.0"]),
+        (&[("1", "|"), ("2", "xor")][..], [4, 7], ["7.0", "5.0"]),
+        (&[("", "~"), ("1", "&amp;")][..], [4, 5], ["1.0", "0.0"]),
+        (&[("2", "&gt;&gt;")][..], [12, 3], ["3.0", "0.0"]),
+    ] {
+        let doc = bitwise_doc("unsigned", &raw_then(steps));
+        for flags in [
+            "bitwise-signed:reject,complement:bitwise",
+            "bitwise-signed:twos-complement-64,complement:bitwise",
+        ] {
+            spline_values(&doc, flags, &raws, &want);
+        }
+    }
+    // ~ of an operand of 0 or more is negative, and << may shift a one
+    // into the sign bit: an operator given either may have a negative
+    // operand.
+    for steps in [
+        &[("", "~"), ("1", "&gt;&gt;")][..],
+        &[("60", "&lt;&lt;"), ("1", "|")][..],
+    ] {
+        let doc = bitwise_doc("unsigned", &raw_then(steps));
+        let flags = "bitwise-signed:reject,complement:bitwise";
+        let why = refused(&doc, flags);
+        assert!(why.contains("its first operand may be"), "{why}");
+    }
+}
+
+#[test]
+fn bitwise_signed_in_an_algorithm() {
+    // A parameter's value may be of either sign, so X & Y is refused by
+    // default; twos-complement-64 computes 6 & 3.
+    let doc = bitwise_algorithm_doc();
+    let why = refused(&doc, "bitwise-signed:reject");
+    assert!(why.contains("MathAlgorithm"), "{why}");
+    assert!(why.contains("(undefined 47)"), "{why}");
+    assert_default_rejects(&doc, "bitwise-signed");
+    let flags = "bitwise-signed:twos-complement-64";
+    let m = runtime(&doc, flags);
+    let z = ["/Sat/Z".to_string()];
+    let got = unpacked(&m, "/Sat/P", &[6, 3], &z, debug).unwrap();
+    assert_eq!(got, ["Float(2.0)"]);
+    let script = "print(attempt(lambda: sat.P.decode(bytes([6, 3])).z))\n";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["2.0"]);
+    }
+}
+
+#[test]
+fn modulo_sign_in_an_algorithm() {
+    // A MathAlgorithm's % of two parameters, whose signs aren't known, was
+    // read floored whatever modulo-sign said: refused under reject; 7 % 3
+    // is 1 either way.
+    let doc = bitwise_algorithm_doc().replace("&amp;", "%");
+    let why = refused(&doc, "modulo-sign:reject");
+    assert!(why.contains("MathAlgorithm"), "{why}");
+    assert!(why.contains("(contradictory 30)"), "{why}");
+    for flags in ["modulo-sign:floored", "modulo-sign:truncated"] {
+        let m = runtime(&doc, flags);
+        let z = ["/Sat/Z".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[7, 3], &z, debug).unwrap();
+        assert_eq!(got, ["Float(1.0)"], "{flags}");
+    }
+}
+
+/// Builds a document whose FixedFrameStream S carries container F, with
+/// a SyncPattern.
+///
+/// # Arguments
+///
+/// * `pattern` - The SyncPattern's attributes.
+///
+/// # Returns
+///
+/// The document.
+fn sync_doc(pattern: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+            </ParameterSet><ContainerSet><SequenceContainer name="F">
+            <EntryList><ParameterRefEntry parameterRef="A"/></EntryList>
+            </SequenceContainer></ContainerSet><StreamSet>
+            <FixedFrameStream name="S" frameLengthInBits="64">
+            <ContainerRef containerRef="F"/><SyncStrategy>
+            <SyncPattern {pattern}/></SyncStrategy></FixedFrameStream>
+            </StreamSet>"#,
+            u(8)
+        ),
+        "",
+    )
+}
+
+#[test]
+fn sync_pattern_length() {
+    // Contradictory 43: 1ACFFC1D with a patternLengthInBits of 8. Refused
+    // by default; truncate-left, as the schema says, keeps 1D in the
+    // generated Rust, C and Python and in the run-time codec.
+    let doc = sync_doc(r#"pattern="1ACFFC1D" patternLengthInBits="8""#);
+    let why = refused(&doc, "sync-pattern-length:reject");
+    assert!(why.contains("(contradictory 43)"), "{why}");
+    assert_default_rejects(&doc, "sync-pattern-length");
+    for flags in [
+        "sync-pattern-length:truncate-left",
+        "sync-pattern-length:tcsxtce-0",
+    ] {
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("pattern_bits: 8,"), "{flags}");
+        assert!(!rs.to_lowercase().contains("0x1a"), "{flags}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let low = cs.to_lowercase();
+        assert!(low.contains("_pattern[1] = {0x1d}"), "{flags}\n{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+        let ps = python::emit(&g, "test.xtce").unwrap();
+        assert!(
+            ps.contains("super().__init__(64, 0x1d, 0xff, 8,"),
+            "{flags}"
+        );
+        runtime(&doc, flags);
+    }
+}
+
 /// A container P of an aggregate H, whose member Len starts at 2, and
 /// binary data D, whose size in bytes Len gives, starting with a longer
 /// value: Len is read through a member, so it stays a field rather than

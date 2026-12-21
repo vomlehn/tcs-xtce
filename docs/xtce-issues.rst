@@ -4484,6 +4484,9 @@ Locations:
   annotation of the element."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+For a bitwise operator whose operand is negative, ``--resolve-open
+bitwise-signed`` gives a choice of readings.
+
 tcs-xtce's reading: `undefined 47 in the manual
 <tcs-xtce.html#reading-undefined-47>`__.
 
@@ -9329,6 +9332,11 @@ Locations:
   and ``<xtce:FixedFrameStream name="CCSDS" frameLengthInBits="8196"
   pcmType="NRZM">``.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+For a pattern that holds more than its ``patternLengthInBits``,
+``--resolve-open sync-pattern-length`` gives a choice of readings; a
+reading that takes the whole pattern is not offered, as it contradicts
+the schema.
 
 tcs-xtce's reading: `contradictory 43 in the manual
 <tcs-xtce.html#reading-contradictory-43>`__.

@@ -1387,8 +1387,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a repeated segment has a Count that isn't positive,
-    /// or a segment is invalid.
+    /// Invalid, if its order is below 1; Unsupported, if a repeated
+    /// segment has a Count that isn't positive, or a segment is invalid.
     #[allow(clippy::too_many_arguments)] // a segment and the packet's context
     pub fn segment(
         &mut self,
@@ -1400,6 +1400,17 @@ impl<'a> Compiler<'a> {
         scope: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
+        // The schema makes order a PositiveLongType, at least 1, though
+        // its annotations call the first segment order="0" (contradictory
+        // 20).
+        if let Some(o) = e.order().filter(|o| *o < 1) {
+            return invalid(format!(
+                "{where_}: a segment entry with order=\"{o}\", but the \
+                 schema makes order a positive integer, at least 1, though \
+                 its annotations call the first segment order=\"0\" \
+                 (contradictory 20); number the segments from 1"
+            ));
+        }
         self.note_container_segment(e, path, where_)?;
         if let Some(got) = self.planned_segment(e, path, where_, segs, scope)? {
             return Ok(got);

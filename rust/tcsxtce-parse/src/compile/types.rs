@@ -5190,7 +5190,7 @@ impl Compiler<'_> {
 }
 
 /// What tcs-xtce knows of the sign of a value a MathOperation computes,
-/// for `--resolve-open modulo-sign:reject`.
+/// for `--resolve-open modulo-sign:reject` and `bitwise-signed:reject`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sign {
     /// Zero.
@@ -5336,6 +5336,15 @@ pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
                 "min" | "max" if x == Sign::Zero && y == Sign::Zero => x,
                 "min" if x.at_least_zero() && y.at_least_zero() => Sign::NonNeg,
                 "max" if x.at_most_zero() && y.at_most_zero() => Sign::NonPos,
+                // Two's complement: & clears the sign bit if either
+                // operand's is clear, | and xor if both are, and >> keeps
+                // it; << may shift a one into it, and ~ sets it.
+                "&" if x.at_least_zero() || y.at_least_zero() => Sign::NonNeg,
+                "|" | "xor" if x.at_least_zero() && y.at_least_zero() => {
+                    Sign::NonNeg
+                }
+                ">>" if x.at_least_zero() => Sign::NonNeg,
+                "~" if x.at_least_zero() => Sign::NonPos,
                 _ => Sign::Unknown,
             }
         }
@@ -5383,6 +5392,61 @@ pub fn reject_modulo(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
     )
 }
 
+/// The bitwise operators, which the schema says to use "only on unsigned
+/// operands" (undefined 47): `~` among them, where it is read as a
+/// bitwise complement rather than turned into `!`.
+const BITWISE: [&str; 6] = ["<<", ">>", "&", "|", "xor", "~"];
+
+/// Refuses, under `--resolve-open bitwise-signed:reject`, a bitwise
+/// operator with an operand that may be negative: the schema says only
+/// "Use bitwise operators only on unsigned operands" (undefined 47), so
+/// what a negative operand gives is undefined.
+///
+/// # Arguments
+///
+/// * `e`      - The expression tree.
+/// * `raw`    - The sign of the raw value, which `Raw` stands for.
+/// * `where_` - What the expression is in, for the message.
+///
+/// # Errors
+///
+/// Unsupported, naming `bitwise-signed`, for such an operator.
+pub fn reject_bitwise(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
+    let Expr::Op(op, a) = e else {
+        return Ok(());
+    };
+    for x in a {
+        reject_bitwise(x, raw, where_)?;
+    }
+    if !BITWISE.contains(&op.as_str()) {
+        return Ok(());
+    }
+    let Some(n) = a.iter().position(|x| !sign_of(x, raw).at_least_zero())
+    else {
+        return Ok(());
+    };
+    let which = if a.len() == 1 {
+        "its operand".to_string()
+    } else {
+        format!("its {} operand", ["first", "second"][n])
+    };
+    rejected(
+        "bitwise-signed",
+        where_,
+        &format!(
+            "MathOperation operator {} whose operands may be negative \
+             ({which} may be), and the schema says only \"Use bitwise \
+             operators only on unsigned operands\" (undefined 47), without \
+             saying what a negative one gives. tcs-xtce knows an operand's \
+             sign before any packet is read only for a constant, a raw \
+             value whose encoding is unsigned, and what operators such as \
+             abs and & keep of their operands' signs; a parameter's value \
+             may be of either sign",
+            repr(op)
+        ),
+    )
+}
+
 /// Refuses a `~`, under `--resolve-open complement:reject`: the schema
 /// calls it a "Bitwise not operation" whose result "can only be 0 or 1"
 /// (contradictory 30), and the bitwise complement and a logical not
@@ -5416,9 +5480,10 @@ pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
     )
 }
 
-/// Refuses, as [`reject_modulo`] and [`reject_complement`] do under
-/// `--resolve-open modulo-sign:reject` and `complement:reject`, the
-/// operators of a MathOperation whose readings differ.
+/// Refuses, as [`reject_modulo`], [`reject_complement`] and
+/// [`reject_bitwise`] do under `--resolve-open modulo-sign:reject`,
+/// `complement:reject` and `bitwise-signed:reject`, the operators of a
+/// MathOperation whose readings differ.
 ///
 /// # Arguments
 ///
@@ -5429,7 +5494,8 @@ pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
 ///
 /// # Errors
 ///
-/// As [`reject_modulo`]'s and [`reject_complement`]'s.
+/// As [`reject_modulo`]'s, [`reject_complement`]'s and
+/// [`reject_bitwise`]'s.
 pub fn reject_open_operators(
     e: &Expr,
     raw: Sign,
@@ -5441,6 +5507,9 @@ pub fn reject_open_operators(
     }
     if resolve.is("complement", "reject") {
         reject_complement(e, where_)?;
+    }
+    if resolve.is("bitwise-signed", "reject") {
+        reject_bitwise(e, raw, where_)?;
     }
     Ok(())
 }

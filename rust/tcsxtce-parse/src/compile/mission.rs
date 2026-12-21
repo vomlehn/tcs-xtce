@@ -2784,6 +2784,14 @@ impl<'a> Compiler<'a> {
                 let expr = self
                     .math_operation(&triggered_items(mo), &path, &where_)?
                     .expr;
+                // The operators whose readings differ, refused as
+                // check_algorithm refuses them, which only notes them.
+                super::types::reject_open_operators(
+                    &expr,
+                    super::types::Sign::Unknown,
+                    &self.resolve,
+                    &where_,
+                )?;
                 let expr = self.bind_inputs(&expr, &scope, &known, &where_)?;
                 Ok((qname(&pkey), expr, form, cal))
             })();

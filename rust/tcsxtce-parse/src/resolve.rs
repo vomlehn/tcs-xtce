@@ -278,6 +278,16 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "per-byte", "whole-value"],
         &["per-byte"],
     ),
+    // A MathOperation's bitwise operator (<< >> & | xor, and ~ read as
+    // bitwise) with an operand that may be negative, where the schema
+    // says only to "Use bitwise operators only on unsigned operands"
+    // (undefined 47): refused, or each operand taken as a 64-bit two's
+    // complement integer, as tcs-xtce 0 read it.
+    was(
+        "bitwise-signed",
+        &["reject", "twos-complement-64"],
+        &["twos-complement-64"],
+    ),
     // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
@@ -1069,6 +1079,15 @@ pub const ISSUES: &[Issue] = &[
     // many good markers in a row, Search's counting toward Verify's, a
     // miss in Verify or Check going back to Search.
     was("sync-check", &["reject", "consecutive"], &["consecutive"]),
+    // A SyncPattern whose pattern holds more than patternLengthInBits,
+    // such as the Element Description's 1ACFFC1D with a length of 8
+    // (contradictory 43): refused, or truncated from the left, as the
+    // schema says and tcs-xtce 0 read it.
+    was(
+        "sync-pattern-length",
+        &["reject", "truncate-left"],
+        &["truncate-left"],
+    ),
     // A reference path with a step that is a SpaceSystem's alias rather
     // than its name (undefined 70), which XTCE doesn't say a path may
     // use: refused as unsupported, as tcs-xtce 0 did, or, as the Green
@@ -2271,6 +2290,7 @@ mod tests {
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
+        ("bitwise-signed", "twos-complement-64"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
         ("boolean-value", "boolean"),
@@ -2338,6 +2358,7 @@ mod tests {
         ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
+        ("sync-pattern-length", "truncate-left"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "unchecked"),

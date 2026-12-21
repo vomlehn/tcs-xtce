@@ -13,10 +13,10 @@ use tcsxtce_parse::model::{
     Term, Value,
 };
 use xtce::{
-    assert_default_rejects, assert_refused_as, assert_unsupported, command,
-    compile, compile_with, dynamic, field_names, first, fixed, invalid,
-    local_names, mission, param_refs, resolved, texts, try_compile_with,
-    unsupported, Options,
+    assert_default_rejects, assert_invalid, assert_refused_as,
+    assert_unsupported, command, compile, compile_with, dynamic, field_names,
+    first, fixed, invalid, local_names, mission, param_refs, resolved, texts,
+    try_compile_with, unsupported, Options,
 };
 
 /// Gives the name of a value.
@@ -316,6 +316,24 @@ fn segment_order_least_significant_first() {
         let items = &first(&m).items;
         let (a, b) = (segment(&items[0], &m), segment(&items[1], &m));
         assert_eq!((a.shift, b.shift), shifts, "orders {orders:?}");
+    }
+}
+
+#[test]
+fn segment_order_below_1_is_invalid() {
+    // The schema makes order a PositiveLongType, at least 1, though its
+    // annotations call the first segment order="0" (contradictory 20).
+    for low in ["0", "-1"] {
+        let doc = segment_mission(
+            &(seg("W", 4, low, "", "") + &seg("W", 12, "1", "", "")),
+        );
+        assert_invalid(
+            &doc,
+            &format!(
+                "a segment entry with order=\"{low}\", but the schema \
+                 makes order a positive integer, at least 1"
+            ),
+        );
     }
 }
 
