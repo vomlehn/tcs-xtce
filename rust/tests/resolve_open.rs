@@ -8116,7 +8116,8 @@ fn crc16_augmented(init: u16, bytes: &[u8]) -> u16 {
 
 /// A document whose container P holds A and B, 16-bit, and K, the
 /// CRC-16 of polynomial 1021 of A and B from the InitRemainder FFFF.
-const CRC_INIT: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat"><TelemetryMetaData>
+const CRC_INIT: &str = r#"<SpaceSystem
+ xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat"><TelemetryMetaData>
 <ParameterTypeSet><IntegerParameterType name="U16" signed="false">
 <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
 </ParameterTypeSet><ParameterSet>
@@ -8215,7 +8216,8 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("{wrong}")))))
 
 /// A document whose container P holds A, 8-bit, for the readings of a
 /// packet longer than its container (undefined 92).
-const ONE_BYTE: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat"><TelemetryMetaData>
+const ONE_BYTE: &str = r#"<SpaceSystem
+ xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat"><TelemetryMetaData>
 <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
 <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
 </ParameterTypeSet><ParameterSet>
