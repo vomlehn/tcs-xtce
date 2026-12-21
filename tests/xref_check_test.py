@@ -379,5 +379,121 @@ class XrefCheckTest(unittest.TestCase):
             any("shows one number and links to another" in x for x in f), f)
 
 
+# The issue list and manual, with each issue's part in files of its own,
+# as docs/issue_includes.py makes lists of.
+INCLUDING_ISSUES = """\
+Issues
+======
+
+.. list-table:: The undefined issues
+   :header-rows: 1
+
+   .. include:: issues/undefined-rows.rst
+
+Undefined
+=========
+
+.. include:: issues/undefined-sections.rst
+"""
+
+INCLUDING_MANUAL = """\
+Manual
+======
+
+Readings
+--------
+
+.. include:: issues/undefined-readings.rst
+
+.. _undefined 1: xtce-issues.html#undefined-1
+"""
+
+# The files of the one issue, undefined 1, by their names in its directory.
+ISSUE_ONE = {
+    "table-header.rst": "* - No.\n  - Issue\n",
+    "undefined-1/table-row.rst":
+        "* - `1 <undefined 1_>`__\n  - Where bit 0 is\n  - Bit layout\n",
+    "undefined-1/section.rst":
+        ".. _undefined 1:\n\nUndefined 1: Where bit 0 is\n"
+        "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n"
+        "tcs-xtce's reading: `undefined 1 in the manual\n"
+        "<tcs-xtce.html#reading-undefined-1>`__.\n",
+    "undefined-1/reading.rst":
+        "1. .. _reading-undefined-1:\n\n"
+        "   **Where bit 0 is** (`undefined 1`_).\n",
+    "undefined-1/place.txt": "section-area: Bit layout\n",
+}
+
+
+class IncludedIssuesTest(unittest.TestCase):
+    """Runs the checker on trees whose issues have files of their own."""
+
+    def tree(self, **changes):
+        """Makes a tree of issues in files, consistent but for changes.
+
+        Args:
+            **changes: For each file of docs/issues to change, its path
+                       within it with "__" for "/" and "_dash_" for "-"
+                       and "_dot_" for ".", the text to give it, or None
+                       to leave it out; and "docs" files by their names
+                       as in XrefCheckTest.tree.
+
+        Returns:
+            The failures the checker finds in it, as text.
+        """
+        files = {"docs/xtce-issues.rst": INCLUDING_ISSUES,
+                 "docs/tcs-xtce.rst": INCLUDING_MANUAL}
+        for name, text in ISSUE_ONE.items():
+            files["docs/issues/" + name] = text
+        files["docs/issue_includes.py"] = (
+            Path(__file__).with_name("..") / "docs" / "issue_includes.py"
+        ).resolve().read_text(encoding="utf-8")
+        files.update(changes)
+        with tempfile.TemporaryDirectory() as top:
+            for rel, text in files.items():
+                if text is None:
+                    continue
+                path = Path(top) / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            return [str(f) for f in xref_check.Checker(top).run()]
+
+    def test_issues_in_files_of_their_own_pass(self):
+        """The issues' files, put together, have nothing to report."""
+        self.assertEqual(self.tree(), [])
+
+    def test_a_failure_names_the_issues_file(self):
+        """A failure in an included file is reported at its place in that
+        file, not in the document that includes it."""
+        f = self.tree(**{"docs/issues/undefined-1/reading.rst":
+                         ISSUE_ONE["undefined-1/reading.rst"].replace(
+                             "(`undefined 1`_)", "(undefined 1)")})
+        self.assertEqual(len(f), 1, f)
+        self.assertIn("docs/issues/undefined-1/reading.rst:1:", f[0])
+        self.assertIn("doesn't link back", f[0])
+
+    def test_an_issue_with_no_row_file(self):
+        """An issue whose directory has no table-row.rst has no row in
+        its table, which is reported."""
+        f = self.tree(**{"docs/issues/undefined-1/table-row.rst": None})
+        self.assertEqual(len(f), 1, f)
+        self.assertIn("has no row for undefined 1", f[0])
+
+    def test_a_file_in_the_directory_of_another_issue(self):
+        """A section in the directory of a different issue is reported."""
+        f = self.tree(**{
+            "docs/issues/undefined-2/section.rst":
+                ISSUE_ONE["undefined-1/section.rst"]})
+        self.assertTrue(any(
+            "docs/issues/undefined-2/section.rst:1:" in x
+            and "doesn't start with a line for that issue" in x
+            for x in f), f)
+
+    def test_a_loop_of_includes(self):
+        """A document that includes itself is reported, with the loop."""
+        f = self.tree(**{"docs/loop.rst": ".. include:: loop.rst\n"})
+        self.assertTrue(any("includes loop" in x for x in f), f)
+
+
 if __name__ == "__main__":
     unittest.main()
