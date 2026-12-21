@@ -629,7 +629,11 @@ fn a_derived_types_validity_domain_follows_base_type_merge() {
     let got = try_compile_with(&[&text], &Options::resolving(reject))
         .unwrap_err()
         .to_string();
-    assert!(got.contains("base-type-merge:reject rejects it"), "{got}");
+    // A library caller is told the setting as it gave it, in a call.
+    assert!(
+        got.contains(r#"["base-type-merge:reject"]) rejects it"#),
+        "{got}"
+    );
 }
 
 #[test]
