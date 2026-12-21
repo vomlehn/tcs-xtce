@@ -355,22 +355,24 @@ fn int_signed(vt: &VType) -> bool {
 /// # Returns
 ///
 /// The braced initializer: kind, bits, polynomial, init, final XOR,
-/// reflect data, reflect remainder, odd and custom function.
+/// reflect data, reflect remainder, odd, custom function and swap
+/// remainder.
 fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
     let (kind, bits, odd) = match spec {
-        Spec::Crc(width, poly, init, fin, ref_in, ref_out) => {
+        Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap) => {
             return format!(
                 "{{XTCE_PK_CRC, {width}, UINT64_C(0x{poly:x}), \
                  UINT64_C(0x{init:x}), UINT64_C(0x{fin:x}), {}, {}, false, \
-                 NULL}}",
+                 NULL, {}}}",
                 tf(*ref_in),
-                tf(*ref_out)
+                tf(*ref_out),
+                tf(*swap)
             );
         }
         Spec::Custom(h) => {
             return format!(
                 "{{XTCE_PK_CUSTOM, 0, 0, 0, 0, false, false, false, \
-                 {prefix}hook_{}}}",
+                 {prefix}hook_{}, false}}",
                 h.get(recs).ident
             );
         }
@@ -379,7 +381,7 @@ fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
         Spec::Parity(odd) => ("parity", 0, *odd),
     };
     format!(
-        "{{XTCE_PK_{}, {bits}, 0, 0, 0, false, false, {}, NULL}}",
+        "{{XTCE_PK_{}, {bits}, 0, 0, 0, false, false, {}, NULL, false}}",
         kind.to_uppercase(),
         tf(odd)
     )

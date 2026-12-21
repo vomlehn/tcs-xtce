@@ -647,7 +647,7 @@ fn pspec(spec: &Spec, recs: &Records) -> String {
         Spec::Custom(h) => {
             format!("(\"custom\", HOOKS.get({}))", pstr(&h.get(recs).ident))
         }
-        Spec::Crc(w, p, i, x, rd, rr) => tuple(&[
+        Spec::Crc(w, p, i, x, rd, rr, sr) => tuple(&[
             s("crc"),
             w.to_string(),
             p.to_string(),
@@ -655,6 +655,7 @@ fn pspec(spec: &Spec, recs: &Records) -> String {
             x.to_string(),
             pb(*rd).into(),
             pb(*rr).into(),
+            pb(*sr).into(),
         ]),
         Spec::Named(n, Some(b)) => tuple(&[s(n), b.to_string()]),
         Spec::Named(n, None) => tuple(&[s(n)]),

@@ -1365,6 +1365,11 @@ normal</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-108">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-109">109</a></td>
+<td>What <tt class="docutils literal">reflectRemainder</tt> does to a CRC's remainder</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-109">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -6867,6 +6872,37 @@ is given for the copies.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-107">ambiguous 107 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-109-what-reflectremainder-does-to-a-crc-s-remainder">
+<span id="ambiguous-109"></span><h3>Ambiguous 109: What <tt class="docutils literal">reflectRemainder</tt> does to a CRC's remainder</h3>
+<p>In XTCE 1.3, <tt class="docutils literal">CRCType</tt>'s annotation says <tt class="docutils literal">reflectRemainder</tt> reverses
+the bit order of the result, while the attribute's own annotation calls
+it the &quot;Endianness of the output data&quot;. Reversing the remainder's bits,
+as the usual model of CRCs does, and putting its bytes in the other
+order give different checksums on every CRC of 2 bits or more: on one
+byte, a byte order changes nothing, while reflecting it changes its
+bits. A remainder that isn't a whole number of bytes has no byte order.
+The same point for <tt class="docutils literal">reflectData</tt> is <a class="reference internal" href="#ambiguous-11">ambiguous 11</a>, where a byte
+order can't be computed; here it can. XTCE 1.2 has only the bit reading.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CRCType</tt> (line 3919), its annotation (line 3921):
+&quot;reflectData and reflectRemainder may also be specified to reverse the
+bit order in the incoming data and/or the result.&quot;; <tt class="docutils literal">FinalXOR</tt>
+(line 3934), added &quot;to the final shift register value before output&quot;;
+<tt class="docutils literal">reflectRemainder</tt> (line 3950), annotation (line 3952): &quot;Endianness
+of the output data, true=little, false=big.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">CRCType</tt> (line 3730), its annotation (line 3737):
+&quot;to reverse the bit order in the incoming data and/or the result&quot;;
+<tt class="docutils literal">reflectRemainder</tt> (line 3748), unannotated.</li>
+<li>XTCE 1.1 specification and schema: not addressed; the 1.1 schema's
+<tt class="docutils literal">CRC</tt> (line 2525) has no reflection.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-109">ambiguous 109 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">

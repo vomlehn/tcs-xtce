@@ -3672,13 +3672,14 @@ fn checksum_spec(
     use pk::Checksum as C;
     Ok((
         match spec {
-            Spec::Crc(width, poly, init, fin, rd, rr) => C::Crc {
+            Spec::Crc(width, poly, init, fin, rd, rr, sr) => C::Crc {
                 width: *width as u32,
                 poly: *poly,
                 init: *init,
                 final_xor: *fin,
                 reflect_data: *rd,
                 reflect_remainder: *rr,
+                swap_remainder: *sr,
             },
             Spec::Xor(bits) => C::Xor(*bits as u32),
             Spec::Parity(odd) => C::Parity(*odd),

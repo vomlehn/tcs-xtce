@@ -83,6 +83,7 @@ fn main() {
                     final_xor: n(5),
                     reflect_data: w[6] == "1",
                     reflect_remainder: w[7] == "1",
+                    swap_remainder: false,
                 },
                 "sum" => Checksum::Sum(bits),
                 "unix_sum" => Checksum::UnixSum,

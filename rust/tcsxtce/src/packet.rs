@@ -2724,12 +2724,25 @@ pub fn group_shift(
 pub enum Checksum {
     /// A CRC of `width` (1 to 64) bits.
     Crc {
+        /// The bits of the shift register.
         width: u32,
+        /// The polynomial, without its top bit.
         poly: u64,
+        /// The shift register's value before the first bit.
         init: u64,
+        /// What the remainder is XORed with last.
         final_xor: u64,
+        /// Whether each byte of data is taken least significant bit
+        /// first.
         reflect_data: bool,
+        /// Whether the remainder's bits are reversed before the final
+        /// XOR.
         reflect_remainder: bool,
+        /// Whether the remainder's bytes are reversed before the final
+        /// XOR, after `reflect_remainder`'s reflection if both are set
+        /// (`--resolve-open remainder-reflect:byte-swap`); the width must
+        /// then be whole bytes.
+        swap_remainder: bool,
     },
     /// The sum of the bytes, modulo 2 to the given number of bits.
     Sum(u32),
@@ -2943,7 +2956,8 @@ fn digits(
 ///
 /// # Errors
 ///
-/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9.
+/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
+/// CRC swaps the bytes of a remainder that isn't whole bytes.
 pub fn checksum(
     spec: &Checksum,
     data: &[u8],
@@ -2977,7 +2991,8 @@ pub fn checksum(
 ///
 /// # Errors
 ///
-/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, and
+/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
+/// CRC swaps the bytes of a remainder that isn't whole bytes, and
 /// `NoAlgorithm` for a custom checksum with a hole, which it can't be
 /// given.
 #[allow(clippy::too_many_arguments)] // what generated code passes
@@ -3000,7 +3015,11 @@ pub fn checksum_skip(
             final_xor,
             reflect_data,
             reflect_remainder,
+            swap_remainder,
         } => {
+            if swap_remainder && width % 8 != 0 {
+                return Err(PacketError::InvalidValue { field });
+            }
             let (top, m) = (1u64 << (width - 1), mask(width));
             let mut reg = init;
             for_words(&cov, 8, |g, n| {
@@ -3016,6 +3035,9 @@ pub fn checksum_skip(
             });
             if reflect_remainder {
                 reg = reflect(reg, width);
+            }
+            if swap_remainder {
+                reg = reg.swap_bytes() >> (64 - width);
             }
             reg ^ final_xor
         }
@@ -9136,6 +9158,52 @@ mod tests {
     }
 
     #[test]
+    fn a_crc_swaps_or_reflects_its_remainder() {
+        // CRC-32 of "123456789", its remainder reflected (the usual
+        // CRC-32), its bytes swapped, or both; each worked out apart from
+        // this code.
+        let crc = |reflect_remainder, swap_remainder| Checksum::Crc {
+            width: 32,
+            poly: 0x04c1_1db7,
+            init: 0xffff_ffff,
+            final_xor: 0xffff_ffff,
+            reflect_data: true,
+            reflect_remainder,
+            swap_remainder,
+        };
+        let data = b"123456789";
+        let sum = |c: Checksum| checksum(&c, data, 0, 72, "f");
+        assert_eq!(sum(crc(true, false)), Ok(0xcbf4_3926));
+        assert_eq!(sum(crc(false, true)), Ok(0xd32f_9c64));
+        assert_eq!(sum(crc(true, true)), Ok(0xd9c6_0b34 ^ 0xffff_ffff));
+        // A 16-bit swap, before a FinalXOR whose bytes differ.
+        let c16 = Checksum::Crc {
+            width: 16,
+            poly: 0x1021,
+            init: 0xffff,
+            final_xor: 0x00ff,
+            reflect_data: false,
+            reflect_remainder: false,
+            swap_remainder: true,
+        };
+        assert_eq!(checksum(&c16, data, 0, 72, "f"), Ok(0xb129 ^ 0x00ff));
+        // A remainder that isn't whole bytes has none to swap.
+        let c12 = Checksum::Crc {
+            width: 12,
+            poly: 0x80f,
+            init: 0,
+            final_xor: 0,
+            reflect_data: false,
+            reflect_remainder: false,
+            swap_remainder: true,
+        };
+        assert_eq!(
+            checksum(&c12, data, 0, 72, "f"),
+            Err(PacketError::InvalidValue { field: "f" })
+        );
+    }
+
+    #[test]
     fn a_hole_leaves_its_bits_out() {
         let crc = Checksum::Crc {
             width: 16,
@@ -9144,6 +9212,7 @@ mod tests {
             final_xor: 0,
             reflect_data: false,
             reflect_remainder: false,
+            swap_remainder: false,
         };
         // "123456789", with a 16-bit field of junk after the 3.
         let data = b"123\xAB\xCD456789";
