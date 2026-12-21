@@ -8,6 +8,7 @@ tcs-xtce User Manual
 
 
 Summary
+=======
 
 .. note::
 
@@ -219,6 +220,7 @@ Fedora, on x86-64:
     ``tcs-xtcee`` commands, with the documents and examples. It requires
     the ``tcsxtce`` built with it.
 
+=======
 
 Requirements: the README's "Building" lists them all, and ``make
 install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
@@ -226,6 +228,7 @@ install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
 1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
 headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
 and clang, only for the examples' link-time optimized builds.
+=======
 Install the two together, of the same version, with the system's own
 installer, which fetches what they depend on:
 
@@ -10870,6 +10873,7 @@ Alarms, algorithms and names
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _ambiguous 107: xtce-issues.html#ambiguous-107
+
 .. _ambiguous 103: xtce-issues.html#ambiguous-103
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
@@ -14739,6 +14743,7 @@ tests/samples_check.py rust/target/release/tcs-xtce --update`` rewrites
 
 
 License
+=======
 
 tcs-xtce -- the parser, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
