@@ -8805,8 +8805,9 @@ Types and encodings
       the value's two's complement at the size of the type's integer
       encoding, so that -1 in an 8-bit integer is ``ff`` in hexadecimal,
       its prefixes and suffixes as `reading-incomplete-15`_ says, and its
-      size for other types as `reading-incomplete-16`_ says. By default (``number-format-negative:reject``) tcs-xtce
-      refuses as unsupported such a type whose values can be negative;
+      size for other types as `reading-incomplete-16`_ says. By default
+      (``number-format-negative:reject``) tcs-xtce refuses as
+      unsupported such a type whose values can be negative;
       an unsigned type is not refused. A negative value shown with the
       format is refused with ``Unformattable``.
 
@@ -14393,7 +14394,8 @@ Requirements
   ``make size-report``, which compares their sizes; any clang no newer than the
   LLVM of rustc (``rustc -vV``), since rustc's own linker joins the two;
 * ``rst2html`` (python3-docutils) and ``pandoc`` for the pages ``make test``
-  checks, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
+  checks, the ``docutils`` Python module (in the same package, or
+  ``pip install docutils``) for ``make xref-check``, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
   and C++ program documentation, which ``make test`` makes to check that
   no documentation tool warns;
 * a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,
