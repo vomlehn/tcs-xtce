@@ -34,18 +34,22 @@ use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with in every test but those of the
 /// defaults: decode-then-test, a packet that a container derived from one
-/// that isn't abstract matches taken as the derived one, and one of
-/// derived-match's.
+/// that isn't abstract matches taken as the derived one, one of
+/// derived-match's, and the bytes after a packet left, as a packet shorter
+/// than the bytes given is (undefined 92).
 const FIRST: &str = "forward-condition:decode-then-test,\
-                     non-abstract-base:derived,derived-match:first";
+                     non-abstract-base:derived,derived-match:first,\
+                     trailing-data:ignore-trailing";
 
 /// The same, with derived-match:most-derived.
 const DEEPEST: &str = "forward-condition:decode-then-test,\
-                       non-abstract-base:derived,derived-match:most-derived";
+                       non-abstract-base:derived,derived-match:most-derived,\
+                       trailing-data:ignore-trailing";
 
 /// The same, with derived-match:runtime-error.
 const RUNTIME: &str = "forward-condition:decode-then-test,\
-                       non-abstract-base:derived,derived-match:runtime-error";
+                       non-abstract-base:derived,derived-match:runtime-error,\
+                       trailing-data:ignore-trailing";
 
 /// Each packet the tests decode, and what each reading gives for it: the
 /// canonical text of the packet, with the bytes it takes, or `error` and

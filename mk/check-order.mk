@@ -10,8 +10,9 @@
 # rust/tests/check_order.rs, which generates their C and Python itself.
 CO       := tests/mission/check-order.xtce
 CO_TAIL  := tests/mission/check-order-tail.xtce
-CO_RES   := check-order:as-received,check-span:to-field
-CO_T_RES := check-order:document-order,check-span:exclude-field
+CO_CRC   := crc-init:direct-register
+CO_RES   := check-order:as-received,check-span:to-field,$(CO_CRC)
+CO_T_RES := check-order:document-order,check-span:exclude-field,$(CO_CRC)
 CO_GEN   := rust/tests/mission/check_order.rs \
             rust/tests/mission/check_order_tail.rs
 

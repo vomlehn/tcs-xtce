@@ -72,6 +72,10 @@ fn swapped() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// The crc-init reading the mission is read with, as most of its CRCs
+/// start from a value other than zero (ambiguous 21).
+const CRC_INIT: &str = "crc-init:direct-register";
+
 #[test]
 fn reject_refuses_every_crc_of_2_bits_or_more() {
     let got = match xtce::try_compile_with(&[&doc()], &Options::current("")) {
@@ -185,7 +189,8 @@ fn a_1_bit_crc_is_read_under_every_reading() {
 ///
 /// The mission.
 fn runtime(flags: &str) -> dynxtce::Mission {
-    let r = Resolutions::parse(flags.split(',')).unwrap();
+    let r =
+        Resolutions::parse(flags.split(',').chain([CRC_INIT])).unwrap();
     dynxtce::Mission::read_from_with(
         [("remainder-reflect.xtce", doc().as_bytes())],
         &r,
@@ -324,6 +329,7 @@ except pk.PacketError as e:
 "#
         ));
     }
+    let flags = Box::leak(format!("{flags},{CRC_INIT}").into_boxed_str());
     let m = compile_with(&[&doc()], &Options::current(flags));
     let code = python::emit(&m, "remainder-reflect.xtce").unwrap();
     let Some(out) = support::run_python(&code, &script) else {

@@ -525,16 +525,20 @@ impl Mission {
                         )
                         .unwrap_or(Ok(()))
                     }
-                    // The message names the value itself.
-                    (PacketError::PercentOfZero { .. }, _) => {
-                        crate::packet::write_error_message(
-                            "PercentOfZero",
-                            name,
-                            "",
-                            f,
-                        )
-                        .unwrap_or(Ok(()))
-                    }
+                    // The message names the value, or the container,
+                    // itself.
+                    (
+                        PacketError::PercentOfZero { .. }
+                        | PacketError::Trailing { .. },
+                        _,
+                    ) => crate::packet::write_error_message_as(
+                        c.error.kind(),
+                        name,
+                        "",
+                        Spelling::Library,
+                        f,
+                    )
+                    .unwrap_or(Ok(())),
                     // A codec read at run time names the library's
                     // settings, not the tcs-xtce program's options.
                     _ => {
