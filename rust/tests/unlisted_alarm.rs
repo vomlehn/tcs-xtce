@@ -196,7 +196,7 @@ fn an_alarm_on_unlisted_values_is_refused_by_default() {
         Err(e) => e.to_string(),
     };
     assert!(
-        why.contains("unlisted-enum-alarm:reject rejects it"),
+        why.contains("[\"unlisted-enum-alarm:reject\"]) rejects it"),
         "{why}"
     );
     assert!(why.contains("(undefined 46)"), "{why}");
