@@ -298,6 +298,9 @@ pub struct FrameState {
     pub good: u32,
     /// How many bits Search has passed since it inverted the stream.
     pub searched: u64,
+    /// How many times Verify has failed since the stream was last locked
+    /// or inverted.
+    pub fails: u32,
     /// 1 if AutoInvert has inverted the stream, else 0.
     pub flip: u8,
     /// How many times it has entered each state, indexed by the state's
@@ -328,6 +331,7 @@ impl FrameState {
             last: 0,
             good: 0,
             searched: 0,
+            fails: 0,
             flip: 0,
             entered: [0; 4],
         }
@@ -453,7 +457,9 @@ pub fn pattern_at(
 /// found, and a missed pattern sends it to Check, where `check` good
 /// patterns in a row lock it again and a missed one sends it back to
 /// Search.  Searching `invert_after` bits (when not 0) without finding a
-/// pattern inverts the bits.
+/// pattern inverts the bits, as does failing Verify `invert_fails` times
+/// (when not 0) since the stream was last locked or inverted; with
+/// `invert_revert`, losing the lock undoes the inversion.
 ///
 /// It is made for each call from the parts its owner keeps.
 pub struct Frames<'s, 'a> {
@@ -537,7 +543,12 @@ impl Frames<'_, '_> {
                     s.cur_good = true;
                     s.good = 1;
                     s.searched = 0;
-                    s.enter(if sp.verify <= 1 { LOCK } else { VERIFY });
+                    if sp.verify <= 1 {
+                        s.enter(LOCK);
+                        s.fails = 0;
+                    } else {
+                        s.enter(VERIFY);
+                    }
                 } else {
                     let s = &mut *self.st;
                     s.pos += 1;
@@ -577,6 +588,7 @@ impl Frames<'_, '_> {
                     s.good += 1;
                     if s.good >= need {
                         s.enter(LOCK);
+                        s.fails = 0;
                     }
                 }
                 if self.st.state == LOCK && self.st.cur_good {
@@ -597,7 +609,22 @@ impl Frames<'_, '_> {
                 s.cur_good = false;
             } else {
                 let s = &mut *self.st;
-                s.pos = if s.state == VERIFY { s.first } else { s.last } + 1;
+                if s.state == VERIFY {
+                    s.pos = s.first + 1;
+                    if sp.invert_fails != 0 {
+                        s.fails += 1;
+                        if s.fails >= sp.invert_fails {
+                            s.flip ^= 1;
+                            s.fails = 0;
+                        }
+                    }
+                } else {
+                    // Check failed: the lock is lost.
+                    s.pos = s.last + 1;
+                    if sp.invert_revert {
+                        s.flip = 0;
+                    }
+                }
                 s.enter(SEARCH);
                 s.searched = 0;
             }
@@ -847,6 +874,8 @@ mod tests {
             verify: 2,
             check: 1,
             invert_after: 0,
+            invert_fails: 0,
+            invert_revert: false,
             pcm: Pcm::Nrzl,
             inverted: false,
         };
@@ -886,6 +915,8 @@ mod tests {
             verify: 2,
             check: 1,
             invert_after: 0,
+            invert_fails: 0,
+            invert_revert: false,
             pcm: Pcm::Nrzl,
             inverted: false,
         };

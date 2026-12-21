@@ -1,0 +1,23 @@
+* - ``alarm-reevaluation``
+  - ``reject``
+  - An alarm whose ``AlarmConditions`` or ``ContextMatch`` reads
+    another parameter that comes in a packet without the alarm's own
+    is refused as unsupported, as XTCE doesn't say whether such an
+    alarm is evaluated again when that parameter is updated
+    (`incomplete 17`_).
+* -
+  - ``own-update``
+  - The alarm is evaluated when its own parameter is updated, with the
+    latest value of each parameter it reads, as XTCE says of a
+    ``CustomAlarm``. In a packet that holds them all, this is the
+    packet's values. Source: the XTCE 1.3 schema, by analogy.
+* -
+  - ``any-named``
+  - The alarm is evaluated again on each update of a parameter it
+    reads, too. Not implemented: it needs a processor (see
+    `reading-incomplete-17`_).
+* -
+  - ``same-packet``
+  - The alarm is evaluated only with values of the packet its own
+    value comes in, when that packet is decoded. It was the default
+    before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.

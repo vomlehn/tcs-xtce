@@ -681,28 +681,44 @@ fn reject_runtime_checks(
             }
         }
     }
-    if vt.kind == "enum" && res.is("unlisted-enum", "reject") {
-        if let Encoding::Int(e) = &vt.enc {
-            let (lo, hi) = int_range(e);
-            let ranges: Vec<_> = vt
-                .labels
-                .iter()
-                .map(|l| {
-                    let last = l.value.max(l.max_value);
-                    (Some(BigInt::from(l.value)), Some(BigInt::from(last)))
-                })
-                .collect();
-            if !int_ranges_cover(&ranges, &lo, &hi) {
-                return rejected(
-                    "unlisted-enum",
-                    where_,
-                    "its encoding can hold a value that no label lists, \
-                     which XTCE doesn't say what to make of (undefined 13)",
-                );
-            }
-        }
+    if vt.kind == "enum"
+        && res.is("unlisted-enum", "reject")
+        && labels_cover(vt) == Some(false)
+    {
+        return rejected(
+            "unlisted-enum",
+            where_,
+            "its encoding can hold a value that no label lists, which \
+             XTCE doesn't say what to make of (undefined 13)",
+        );
     }
     Ok(())
+}
+
+/// Tells whether an enumerated type's labels list every raw value its
+/// integer encoding can hold.
+///
+/// # Arguments
+///
+/// * `vt` - The compiled enumerated type.
+///
+/// # Returns
+///
+/// Whether they do, or `None` if its encoding isn't an integer's.
+pub(crate) fn labels_cover(vt: &VType) -> Option<bool> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    let (lo, hi) = int_range(e);
+    let ranges: Vec<_> = vt
+        .labels
+        .iter()
+        .map(|l| {
+            let last = l.value.max(l.max_value);
+            (Some(BigInt::from(l.value)), Some(BigInt::from(last)))
+        })
+        .collect();
+    Some(int_ranges_cover(&ranges, &lo, &hi))
 }
 
 /// Finds the smallest and largest value an integer encoding holds.
@@ -1177,6 +1193,7 @@ pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
             bound: c.bound,
             refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
+            held: c.held,
         }),
         Some(Calibrator::Direct(_)) => unreachable!(
             "a time's direct calibrator, which command_calibrator refuses"
@@ -1258,6 +1275,7 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
             bound: c.bound,
             refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
+            held: c.held,
         }),
         d @ Calibrator::Direct(_) => d,
         curve => Calibrator::Direct(Direct {
@@ -1339,6 +1357,7 @@ impl Compiler<'_> {
     /// Unsupported, if the type uses something not supported; Cycle, for a
     /// loop of base types or an aggregate that contains itself.
     pub fn vtype(&mut self, key: &Key, table: TypeTable) -> Result<Arc<VType>> {
+        self.reach(super::Checked::Type(table), key);
         let cache = (table, key.clone());
         if let Some(vt) = self.vtypes.get(&cache) {
             return Ok(vt.clone());
@@ -1402,6 +1421,31 @@ impl Compiler<'_> {
         let vt = Arc::new(vt);
         self.vtypes.insert(cache, vt.clone());
         Ok(vt)
+    }
+
+    /// Refuses a type without an encoding, as `--resolve-open` says,
+    /// where a packet lays it out: while every type is checked, used or
+    /// not, the refusal is marked as one that only laying it out makes,
+    /// for `check_all` to leave to where a packet does.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`    - The issue's tag, one of [`crate::resolve::ISSUES`].
+    /// * `where_` - What the type is, for the message.
+    /// * `what`   - What it lacks, and why the readings differ.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported, naming the issue.
+    fn unlaid<T>(&mut self, tag: &str, where_: &str, what: &str) -> Result<T> {
+        if self.checking {
+            self.unlaid = true;
+        }
+        rejected(tag, where_, what)
     }
 
     /// Settles which value a calibrated type's ValidRange (or an argument
@@ -2017,8 +2061,8 @@ impl Compiler<'_> {
             // BaseDataType: "Encoding is only necessary when the type is
             // telemetered in some form", without saying what a type
             // without one is when it is (incomplete 3). One no packet lays
-            // out is never compiled but when every type is checked.
-            return crate::resolve::rejected(
+            // out isn't refused.
+            return self.unlaid(
                 "no-encoding",
                 &where_,
                 "a type without a data encoding, laid out in a \
@@ -2416,6 +2460,44 @@ impl Compiler<'_> {
                         ),
                     );
                 }
+                // Contradictory 81 with 9: prepending ranges on raw values
+                // to ranges on calibrated ones, or bounding one by the
+                // other, means nothing, whichever base-type-merge reading
+                // gives the type's validRangeAppliesToCalibrated: the
+                // merged set applies to one kind of value only.
+                let domain = |x: &XType| {
+                    x.valid_ranges().and_then(|v| v.applies_to_calibrated())
+                };
+                let base_cal = domain(&base).unwrap_or(true);
+                let own_cal = domain(&t).or(domain(&out)).unwrap_or(true);
+                if own_cal != base_cal {
+                    let kind = |cal: bool| {
+                        if cal {
+                            "calibrated"
+                        } else {
+                            "raw"
+                        }
+                    };
+                    let what = if ranges == "intersect" {
+                        "bounds its ranges by its base type's"
+                    } else {
+                        "puts its ranges before its base type's in one set"
+                    };
+                    return unsupported(format!(
+                        "{where_}: its ValidRangeSet applies to {} values \
+                         and its baseType {}'s to {} values, so \
+                         --resolve-open valid-range-inheritance:{ranges}, \
+                         which {what}, would check ranges of one kind of \
+                         value against the other kind; give both \
+                         ValidRangeSets the same \
+                         validRangeAppliesToCalibrated, or give \
+                         valid-range-inheritance another resolution, such \
+                         as override",
+                        kind(own_cal),
+                        qname(&bkey),
+                        kind(base_cal)
+                    ));
+                }
                 if ranges == "intersect" {
                     merged = out.clone();
                     let left = super::inherit::intersect_valid_ranges(
@@ -2506,7 +2588,7 @@ impl Compiler<'_> {
                      lays it out"
                 ));
             }
-            return crate::resolve::rejected(
+            return self.unlaid(
                 "time-no-encoding",
                 where_,
                 "a time type without an Encoding, laid out in a packet, \
@@ -2849,6 +2931,7 @@ impl Compiler<'_> {
             sizes: all_sizes,
             irregular,
             column_major,
+            same: false,
         })
     }
 
@@ -4241,6 +4324,27 @@ impl Compiler<'_> {
                         ..new(Some(bits), bits, None, None, None)
                     }),
                     "strip-nul" => {
+                        // In UTF-16 and UTF-32 the NUL the schema's
+                        // one-byte default stands for may be a zero byte
+                        // or a whole zero character (ambiguous 108).
+                        if code_unit(&cs) > 1
+                            && !self.resolve.is("nul-width", "whole-character")
+                        {
+                            return rejected(
+                                "nul-width",
+                                where_,
+                                &format!(
+                                    "a fixed-size {cs} string ends at its \
+                                     first NUL character under \
+                                     string-fixed-padding:strip-nul, and \
+                                     XTCE's NUL is the one byte 00, which in \
+                                     {cs} may be a single zero byte or a \
+                                     whole zero character of {} bytes \
+                                     (ambiguous 108)",
+                                    code_unit(&cs)
+                                ),
+                            );
+                        }
                         let t = term(None, &cs, where_)?;
                         Ok(new(Some(bits), bits, Some(t), None, None))
                     }
@@ -4700,6 +4804,7 @@ impl Compiler<'_> {
             bound: false,
             refuse_unmatched,
             no_default,
+            held: Vec::new(),
         })))
     }
 
@@ -5032,8 +5137,10 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if an operand isn't a number, an operator has too few
-    /// operands, or more or fewer than one value is left; and, under
+    /// Invalid, if an operand isn't a number, an operator has too few
+    /// operands, or no value is left; Unsupported, under `--resolve-open
+    /// stack-result:reject`, the default, if more than one is left (under
+    /// `stack-result:top` the top one is the result), and, under
     /// `--resolve-open double-overflow:reject`, the default, if a
     /// ValueOperand is a number too large for a double.
     pub fn math_operation(
@@ -5151,12 +5258,25 @@ impl Compiler<'_> {
                 }
             }
         }
-        if stack.len() != 1 {
+        // None left is no result at all, which no reading gives one; more
+        // than one (undefined 131) may be read as giving the top.
+        if stack.is_empty() {
             return invalid(format!(
-                "{where_}: MathOperationCalibrator leaves {} values on its \
-                 stack, not one",
-                stack.len()
+                "{where_}: MathOperationCalibrator leaves no value on its \
+                 stack, where it must leave one, its result"
             ));
+        }
+        if stack.len() > 1 && self.resolve.is("stack-result", "reject") {
+            return crate::resolve::rejected(
+                "stack-result",
+                where_,
+                &format!(
+                    "its MathOperation leaves {} values on its stack, and \
+                     XTCE doesn't say whether that is wrong or the value on \
+                     top is the result (undefined 131)",
+                    stack.len()
+                ),
+            );
         }
         Ok(MathOp {
             expr: stack.pop().unwrap(),
@@ -5207,7 +5327,7 @@ impl Compiler<'_> {
 }
 
 /// What tcs-xtce knows of the sign of a value a MathOperation computes,
-/// for `--resolve-open modulo-sign:reject`.
+/// for `--resolve-open modulo-sign:reject` and `bitwise-signed:reject`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sign {
     /// Zero.
@@ -5352,6 +5472,14 @@ pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
                 "max" if y.at_least_zero() && y != Sign::Zero => y,
                 "min" | "max" if x == Sign::Zero && y == Sign::Zero => x,
                 "min" if x.at_least_zero() && y.at_least_zero() => Sign::NonNeg,
+                // Bits of operands at least zero have the sign bit clear,
+                // and so does what &, |, xor and >> make of them; << may
+                // shift a bit into it.
+                "&" | "|" | "xor" | ">>"
+                    if x.at_least_zero() && y.at_least_zero() =>
+                {
+                    Sign::NonNeg
+                }
                 "max" if x.at_most_zero() && y.at_most_zero() => Sign::NonPos,
                 _ => Sign::Unknown,
             }
@@ -5400,6 +5528,52 @@ pub fn reject_modulo(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
     )
 }
 
+/// The bitwise operators, which the XTCE schema says to use "only on
+/// unsigned operands" (undefined 47).
+const BITWISE: [&str; 6] = ["<<", ">>", "&", "|", "xor", "~"];
+
+/// Refuses, under `--resolve-open bitwise-signed:reject`, a bitwise
+/// operator an operand of which may be negative, where the schema says to
+/// use them only on unsigned operands and doesn't say what one gives
+/// otherwise (undefined 47).
+///
+/// # Arguments
+///
+/// * `e`      - The expression tree.
+/// * `raw`    - The sign of the raw value, which `Raw` stands for.
+/// * `where_` - What the expression is in, for the message.
+///
+/// # Errors
+///
+/// Unsupported, naming `bitwise-signed`, for such an operator.
+pub fn reject_bitwise(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
+    let Expr::Op(op, a) = e else {
+        return Ok(());
+    };
+    for x in a {
+        reject_bitwise(x, raw, where_)?;
+    }
+    if !BITWISE.contains(&op.as_str())
+        || a.iter().all(|x| sign_of(x, raw).at_least_zero())
+    {
+        return Ok(());
+    }
+    rejected(
+        "bitwise-signed",
+        where_,
+        &format!(
+            "MathOperation operator {op} with an operand that may be \
+             negative, where the XTCE schema says \"Use bitwise operators \
+             only on unsigned operands\" and doesn't say what one gives on \
+             a negative number (undefined 47). tcs-xtce knows an operand is \
+             at least zero before any packet is read only for a constant, \
+             a raw value whose encoding is unsigned, and what operators \
+             such as abs keep of their operands' signs; a parameter's value \
+             may be of either sign"
+        ),
+    )
+}
+
 /// Refuses a `~`, under `--resolve-open complement:reject`: the schema
 /// calls it a "Bitwise not operation" whose result "can only be 0 or 1"
 /// (contradictory 30), and the bitwise complement and a logical not
@@ -5433,9 +5607,10 @@ pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
     )
 }
 
-/// Refuses, as [`reject_modulo`] and [`reject_complement`] do under
-/// `--resolve-open modulo-sign:reject` and `complement:reject`, the
-/// operators of a MathOperation whose readings differ.
+/// Refuses, as [`reject_modulo`], [`reject_complement`] and
+/// [`reject_bitwise`] do under `--resolve-open modulo-sign:reject`,
+/// `complement:reject` and `bitwise-signed:reject`, the operators of a
+/// MathOperation whose readings differ.
 ///
 /// # Arguments
 ///
@@ -5446,7 +5621,8 @@ pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
 ///
 /// # Errors
 ///
-/// As [`reject_modulo`]'s and [`reject_complement`]'s.
+/// As [`reject_modulo`]'s, [`reject_complement`]'s and
+/// [`reject_bitwise`]'s.
 pub fn reject_open_operators(
     e: &Expr,
     raw: Sign,
@@ -5458,6 +5634,9 @@ pub fn reject_open_operators(
     }
     if resolve.is("complement", "reject") {
         reject_complement(e, where_)?;
+    }
+    if resolve.is("bitwise-signed", "reject") {
+        reject_bitwise(e, raw, where_)?;
     }
     Ok(())
 }

@@ -860,6 +860,7 @@ impl<'a> Compiler<'a> {
                     "{where_}: MatchCriteria with no comparisons"
                 ));
             }
+            self.message_layout(key, &crit, &where_)?;
             node.get_mut(&mut self.recs).criteria = crit;
             base.get_mut(&mut self.recs).children.push(node);
             Ok(())
@@ -875,6 +876,151 @@ impl<'a> Compiler<'a> {
         }
         self.order.push(node);
         Ok(node)
+    }
+
+    /// Lists the keys of the messages a message is a candidate among: those
+    /// of its MessageSet, and those of each service whose MessageRefSet
+    /// names it.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The message's key.
+    ///
+    /// # Returns
+    ///
+    /// Each set of candidates, the message among them.
+    fn message_candidates(&self, key: &Key) -> Vec<Vec<Key>> {
+        let path = &key[..key.len() - 1];
+        let mut sets = vec![self
+            .messages
+            .keys()
+            .iter()
+            .filter(|k| &k[..k.len() - 1] == path)
+            .cloned()
+            .collect::<Vec<Key>>()];
+        let has = |k: &[String]| self.messages.contains(k);
+        for skey in self.services.keys().to_vec() {
+            let (spath, sv) = self.services.get(&skey).unwrap();
+            let x::ServiceChoice::MessageRefSet(set) = &sv.choice else {
+                continue;
+            };
+            let refs: Vec<Key> = set
+                .message_ref
+                .iter()
+                .filter_map(|m| {
+                    self.resolve(&m.message_ref, spath, &has, "message").ok()
+                })
+                .collect();
+            if refs.contains(key) {
+                sets.push(refs);
+            }
+        }
+        sets
+    }
+
+    /// Checks, as `--resolve-open message-match-layout` says (incomplete
+    /// 21), where the parameters a message's MatchCriteria compare are
+    /// among the messages it is a candidate among, when their containers
+    /// differ: `each-candidate` decodes a packet by each message's
+    /// container in turn and tests its criteria there, as tcs-xtce 0 did;
+    /// `shared-base` needs each parameter at one place in a container
+    /// that every candidate's container is or derives from, and refuses
+    /// a document where one isn't; `reject` refuses it too, as the
+    /// readings differ there. Where the candidates share one container,
+    /// or the parameters are in a base they all share, the readings
+    /// agree.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The message's key.
+    /// * `crit`   - Its criteria.
+    /// * `where_` - What the message is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject` and `shared-base`, for a parameter not
+    /// in a base the candidates' containers all share.
+    fn message_layout(
+        &mut self,
+        key: &Key,
+        crit: &[Term],
+        where_: &str,
+    ) -> Result<()> {
+        if self.resolve.is("message-match-layout", "each-candidate") {
+            return Ok(());
+        }
+        for set in self.message_candidates(key) {
+            let mut chains: Vec<Vec<Shared<Node>>> = Vec::new();
+            let mut names: Vec<String> = Vec::new();
+            for m in &set {
+                let (mpath, msg) = self.messages.get(m).unwrap().clone();
+                let Ok(ckey) = self
+                    .container_key(&msg.container_ref.container_ref, &mpath)
+                else {
+                    continue;
+                };
+                let c = self.tm_node(&ckey)?;
+                let chain = c.chain(&self.recs);
+                if !chains.iter().any(|h| h.last() == chain.last()) {
+                    names.push(qname(m));
+                    chains.push(chain);
+                }
+            }
+            if chains.len() < 2 {
+                continue;
+            }
+            // The containers every candidate's container is or derives
+            // from.
+            let shared: Vec<Shared<Node>> = chains[0]
+                .iter()
+                .filter(|n| chains.iter().all(|h| h.contains(n)))
+                .cloned()
+                .collect();
+            let laid: Vec<Shared<Local>> = shared
+                .iter()
+                .flat_map(|n| walk(&n.get(&self.recs).items, true, &self.recs))
+                .filter_map(|i| match i {
+                    Item::Value(v) => Some(v.local),
+                    _ => None,
+                })
+                .collect();
+            for t in crit {
+                for l in t.locals(&self.recs) {
+                    if laid.iter().any(|x| x.same(&l)) {
+                        continue;
+                    }
+                    let what = format!(
+                        "its MatchCriteria compare {}, which the containers \
+                         of the messages that tell a packet apart with it \
+                         ({}) don't all lay out at one place in a container \
+                         they share",
+                        l.get(&self.recs).name,
+                        names.join(", ")
+                    );
+                    if self.resolve.is("message-match-layout", "shared-base") {
+                        return unsupported(format!(
+                            "{where_}: under \x02--resolve-open \
+                             message-match-layout:shared-base, {what}: lay it \
+                             out in a base container they all derive from, or \
+                             use \x01--resolve-open \
+                             message-match-layout:each-candidate"
+                        ));
+                    }
+                    return crate::resolve::rejected(
+                        "message-match-layout",
+                        where_,
+                        &format!(
+                            "{what}, and XTCE doesn't say where a message's \
+                             criteria find their values (incomplete 21): \
+                             in each message's own container, tried in turn, \
+                             or in a base they all share; lay it out in a \
+                             base container they all derive from"
+                        ),
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Refuses, under `--resolve-open message-container:reject`, a
@@ -1232,7 +1378,10 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        self.reject_layout(node, &where_)?;
+        if let Err(e) = self.reject_layout(node, &where_) {
+            self.layout_refused.insert(node.index());
+            return Err(e);
+        }
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
@@ -1726,8 +1875,17 @@ impl<'a> Compiler<'a> {
                     } else {
                         self.param_local(name, path)?
                     };
+                    let (full, initial) = {
+                        let l = local.get(&self.recs);
+                        (l.vt().clone(), l.initial.clone())
+                    };
                     let local =
                         self.subset(local, dl.map(Dims::bounds), path, where_)?;
+                    // The program gives an argument whole, even where the
+                    // packet holds part of it.
+                    if matches!(en.kind, Kind::Arg { .. }) && rp.is_none() {
+                        self.whole_argument(local, &full, initial);
+                    }
                     let local = self.repeat(local, rp, path, where_)?;
                     let local = self.bind(local, values, where_, arg_key)?;
                     let mut after = Vec::new();

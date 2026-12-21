@@ -38,30 +38,30 @@
     <MathAlgorithm name="MakeW"><MathOperation outputParameterRef="w">
       <ParameterInstanceRefOperand parameterRef="X"/>
       <ValueOperand>1</ValueOperand><Operator>+</Operator>
-      <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/></TriggerSet>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
     </MathOperation></MathAlgorithm>
     <MathAlgorithm name="MakeR"><MathOperation outputParameterRef="r">
       <ParameterInstanceRefOperand parameterRef="X"/>
       <ValueOperand>2</ValueOperand><Operator>+</Operator>
-      <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/></TriggerSet>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
     </MathOperation></MathAlgorithm>
     <MathAlgorithm name="MakeSeq">
       <MathOperation outputParameterRef="seqCount">
       <ParameterInstanceRefOperand parameterRef="X"/>
       <ValueOperand>3</ValueOperand><Operator>+</Operator>
-      <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/></TriggerSet>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
     </MathOperation></MathAlgorithm>
     <MathAlgorithm name="MakeValue">
       <MathOperation outputParameterRef="value">
       <ParameterInstanceRefOperand parameterRef="X"/>
       <ValueOperand>4</ValueOperand><Operator>+</Operator>
-      <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/></TriggerSet>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
     </MathOperation></MathAlgorithm>
     <MathAlgorithm name="MakeBigW">
       <MathOperation outputParameterRef="Sub/W">
       <ParameterInstanceRefOperand parameterRef="X"/>
       <ValueOperand>5</ValueOperand><Operator>+</Operator>
-      <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/></TriggerSet>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
     </MathOperation></MathAlgorithm>
   </AlgorithmSet>
 </TelemetryMetaData>

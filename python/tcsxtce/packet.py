@@ -24,7 +24,9 @@ from typing import Optional
 
 from ._buffer import ManagedBuffer
 from ._native import (
-    BATCH_LENGTH_BYTES, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
+    BATCH_LENGTH_BYTES, CHANGE_DECIMATE, CHANGE_PERCENT, CHANGE_PER_SAMPLE,
+    CHANGE_PER_SECOND, DELTA_CHANGE, DELTA_PERCENT_OF_ZERO, DELTA_SKIP,
+    DELTA_UNKNOWN, DELTA_WAIT, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
     ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
     alarm_index, alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string,
     check_size, checksum, code_unit, decode_text, derive_bool,
@@ -34,11 +36,12 @@ from ._native import (
     enum_alarm, find_label, float_decode, float_encode, float_fit,
     float_from_raw, float_from_text, float_to_int, float_to_raw, float_to_text,
     float_to_wide, from_signed, from_unsigned, in_band, int_float,
-    int_from_text, int_to_float, int_to_text, math_op, pattern_alarm,
-    polynomial, polynomial_inverse, positive, read_string, round_to_int,
-    rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
-    span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
-    to_signed, write_binary, write_binary_bits, write_rest, write_string)
+    int_from_text, int_to_float, int_to_text, math_defined_op, math_op,
+    pattern_alarm, polynomial, polynomial_inverse, positive, read_string,
+    round_to_int, rounded, segment_bits, segment_reader, segment_writer,
+    size_source, sized, span_bits, spline, spline_inverse, spline_orders,
+    string_from_bytes, to_signed, write_binary, write_binary_bits, write_rest,
+    write_string)
 from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
@@ -50,6 +53,8 @@ from . import _native
 # CORE-MATH's elementary functions, correctly rounded, which an extension
 # module built with its coremath-c feature has; None without it.
 correctly_rounded_op = getattr(_native, "correctly_rounded_op", None)
+correctly_rounded_defined_op = getattr(_native, "correctly_rounded_defined_op",
+                                       None)
 correctly_rounded_polynomial = getattr(_native, "correctly_rounded_polynomial",
                                        None)
 
@@ -71,6 +76,32 @@ def require_correctly_rounded() -> None:
                           "tcsxtce was built without CORE-MATH: build it with "
                           "maturin's --features coremath-c")
 
+def undefined_output(make):
+    """Gives an algorithm's output, or the failure of one whose value an
+    operation XTCE leaves undefined gives.
+
+    Under ``--resolve-open undefined-arithmetic:runtime-error`` (undefined
+    47) an operation such as ``/`` by 0 raises ``PacketError``
+    ``Undefined``; an output returns it, not raises it, as it does the
+    failure of a value that isn't one of its parameter's type.
+
+    Args:
+        make: Computes the output.
+
+    Returns:
+        What ``make`` returns, or the ``PacketError`` ``Undefined`` it
+        raised.
+
+    Raises:
+        PacketError: Of any other kind, as ``make`` raised it.
+    """
+    try:
+        return make()
+    except PacketError as e:
+        if e.kind != "Undefined":
+            raise
+        return e
+
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
            "NumberFormat", "Packet", "PacketError", "PacketKind", "ScanError",
            "SyncStatus"]
@@ -88,15 +119,17 @@ class PacketError(ValueError):
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
-    ``Undecodable``, ``Unformattable`` or ``Trailing``.  The messages are the Rust
-    runtime's, with ``{0}`` and ``{1}`` for the names in ``what``.
+    ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero`` or
+    ``Trailing``.  The messages are the Rust runtime's, with ``{0}`` and
+    ``{1}`` for the names in ``what``.
 
     Attributes:
         kind: The error's name.
         what: The names its message holds: a field, a container and a
               criterion, a field and why it is left out, a container and
-              the include condition that can't be tested, or a field and
-              why its value can't be shown as text.
+              the include condition that can't be tested, a field and why
+              its value can't be shown as text, or a field and the
+              undefined operation that gives it.
     """
 
     MESSAGES = _packet_messages()
@@ -571,29 +604,35 @@ class FrameSync:
     def __init__(self, frame_bits: int, pattern: int, mask: int,
                  pattern_bits: int, location: int, max_errors: int,
                  aperture: int, verify: int, check: int, invert_after: int,
-                 pcm: str = "NRZL", inverted: bool = False) -> None:
+                 pcm: str = "NRZL", inverted: bool = False,
+                 invert_fails: int = 0, invert_revert: bool = False) -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
-            frame_bits:   The frame's length in bits.
-            pattern:      The sync pattern.
-            mask:         The pattern's bits that must match, as set bits.
-            pattern_bits: The pattern's length in bits.
-            location:     Where the pattern is, in bits from the frame's
-                          start.
-            max_errors:   The most bits of the pattern that may be wrong.
-            aperture:     How many bits a pattern may be from where it
-                          should.
-            verify:       The patterns in a row that lock from Search.
-            check:        The patterns in a row that lock again from Check.
-            invert_after: The bits searched without a pattern that invert
-                          the stream, or 0 never to invert it.
-            pcm:          The stream's PCM type.
-            inverted:     Whether its levels are inverted.
+            frame_bits:    The frame's length in bits.
+            pattern:       The sync pattern.
+            mask:          The pattern's bits that must match, as set bits.
+            pattern_bits:  The pattern's length in bits.
+            location:      Where the pattern is, in bits from the frame's
+                           start.
+            max_errors:    The most bits of the pattern that may be wrong.
+            aperture:      How many bits a pattern may be from where it
+                           should.
+            verify:        The patterns in a row that lock from Search.
+            check:         The patterns in a row that lock again from Check.
+            invert_after:  The bits searched without a pattern that invert
+                           the stream, or 0 never to invert it so.
+            pcm:           The stream's PCM type.
+            inverted:      Whether its levels are inverted.
+            invert_fails:  The times Verify fails, since the stream was last
+                           locked or inverted, that invert it, or 0 never to
+                           invert it so.
+            invert_revert: Whether losing the lock undoes the inversion.
         """
         self._sync = _FrameSync(frame_bits, pattern, mask, pattern_bits,
                                 location, max_errors, aperture, verify, check,
-                                invert_after, pcm, inverted)
+                                invert_after, pcm, inverted, invert_fails,
+                                invert_revert)
         self.invert = None
 
     def push(self, data) -> list:
