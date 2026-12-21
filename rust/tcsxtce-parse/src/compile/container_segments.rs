@@ -27,6 +27,20 @@ pub struct Planned {
     placed: usize,
 }
 
+/// Which of a container's segments holds fewer bits than its sizeInBits,
+/// when they add up to more than the container (ambiguous 20), as
+/// `--resolve-open container-segment-bits` says.
+#[derive(Clone, Copy)]
+enum Short {
+    /// The first, in the order of the segments' `order` attributes, or
+    /// else in packet order: the segments are counted back from the
+    /// container's end (`last-bits`).
+    First,
+    /// The last: the segments are laid from the container's start
+    /// (`first-bits`), as they are when they add up to exactly it.
+    Last,
+}
+
 /// One segment of a container in an entry list.
 struct Piece {
     /// Its bits, its entry's sizeInBits.
@@ -113,8 +127,13 @@ impl<'a> Compiler<'a> {
     /// annotation of ContainerSegmentRefEntryType says ("the first part of
     /// a container is first"). Then both readings of ambiguous 20, the
     /// segments laid from the container's start or counted back from its
-    /// end, agree. Segments that add up to less than their container are
-    /// fields of their own, as the rest of it is elsewhere.
+    /// end, agree. Segments that add up to more than the container, though
+    /// less than two copies of it, are assembled as
+    /// `--resolve-open container-segment-bits` says: under `first-bits`
+    /// the last segment, and under `last-bits` the first, holds fewer
+    /// bits than its sizeInBits, and takes only those bits of the packet.
+    /// Segments that add up to less than their container are fields of
+    /// their own, as the rest of it is elsewhere.
     ///
     /// # Arguments
     ///
@@ -131,8 +150,10 @@ impl<'a> Compiler<'a> {
     /// Unsupported, for segments of a container whose size varies, that
     /// are repeated as a value says, or that add up to at least their
     /// container but can't be put together into it: with an
-    /// IncludeCondition, more bits than the container (ambiguous 20), or
-    /// a container with an entry a segment can't hold; Invalid, for
+    /// IncludeCondition, more bits than the container under
+    /// `container-segment-bits:reject` (ambiguous 20), or more than the
+    /// segment left short has, or a container with an entry a segment
+    /// can't hold; Invalid, for
     /// orders missing or given twice; as `include` does.
     pub fn plan_container_segments(
         &mut self,
@@ -293,20 +314,26 @@ impl<'a> Compiler<'a> {
                  up to {size}"
             ));
         }
-        if got > size {
-            return crate::resolve::rejected_only(
-                "container-segment-bits",
-                where_,
-                &format!(
-                    "the segments of container {r} have {got} bits, more \
-                     than its {size}, so one segment holds fewer bits than \
-                     its sizeInBits, and XTCE doesn't say which one: the \
-                     last, counting from the container's start, or the \
-                     first, counting back from its end (ambiguous 20); give \
-                     its segments sizeInBits that add up to {size}"
-                ),
-            );
-        }
+        let short = match self.resolve.get("container-segment-bits") {
+            _ if got == size => Short::Last,
+            "first-bits" => Short::Last,
+            "last-bits" => Short::First,
+            _ => {
+                return crate::resolve::rejected(
+                    "container-segment-bits",
+                    where_,
+                    &format!(
+                        "the segments of container {r} have {got} bits, \
+                         more than its {size}, so one segment holds fewer \
+                         bits than its sizeInBits, and XTCE doesn't say \
+                         which one: the last, counting from the \
+                         container's start, or the first, counting back \
+                         from its end (ambiguous 20); give its segments \
+                         sizeInBits that add up to {size}"
+                    ),
+                )
+            }
+        };
         if let Some((o, n)) = repeated_order {
             if self.resolve.is("segment-repeat-order", "reject") {
                 return crate::resolve::rejected(
@@ -322,7 +349,7 @@ impl<'a> Compiler<'a> {
                 );
             }
         }
-        let ranges = segment_ranges(&pieces, r, where_)?;
+        let ranges = segment_ranges(&pieces, got - size, short, r, where_)?;
         let (fields, late) = self.segment_fields(&items, r, where_)?;
         let mut pieces = self.place_fields(&fields, &ranges, r, where_)?;
         // Its RestrictionCriteria are checked once all of it is read.
@@ -618,12 +645,19 @@ impl<'a> Compiler<'a> {
 }
 
 /// Gives the bits of a container that each of its segments holds, when
-/// the segments add up to exactly its size: in the order their `order`
-/// attributes give, or else in the order they come.
+/// the segments add up to at least its size: in the order their `order`
+/// attributes give, or else in the order they come, one after another
+/// from the container's start. Where they add up to more than it, one
+/// segment, the first or the last in that order, holds that many bits
+/// fewer than its sizeInBits, and takes only the bits it holds of the
+/// packet: the user's decision, from 660.1-G-2 4.3.4.8.6, which has a
+/// segment's size reduced from the end of the container.
 ///
 /// # Arguments
 ///
 /// * `pieces` - The segments, in packet order.
+/// * `excess` - The bits by which they add up to more than the container.
+/// * `short`  - Which of them holds fewer bits, if `excess` isn't 0.
 /// * `r`      - The container's qualified name, for error messages.
 /// * `where_` - What holds them, for error messages.
 ///
@@ -634,9 +668,13 @@ impl<'a> Compiler<'a> {
 ///
 /// # Errors
 ///
-/// Invalid, if some have an order and others don't, or two have the same.
+/// Invalid, if some have an order and others don't, or two have the same;
+/// Unsupported, if the segment left short would hold no bits at all, so
+/// that another one is short too.
 fn segment_ranges(
     pieces: &[Piece],
+    excess: i64,
+    short: Short,
     r: &str,
     where_: &str,
 ) -> Result<Vec<(i64, i64)>> {
@@ -654,11 +692,32 @@ fn segment_ranges(
         }
         order.sort_by_key(|&i| pieces[i].rank);
     }
+    let cut = match short {
+        Short::First => order[0],
+        Short::Last => order[order.len() - 1],
+    };
+    if excess > 0 && pieces[cut].bits <= excess {
+        let which = match short {
+            Short::First => "first",
+            Short::Last => "last",
+        };
+        return unsupported(format!(
+            "{where_}: the segments of container {r} have {excess} bits \
+             more than it, as many as or more than its {which} segment \
+             has, {}, so that segment would hold none of the container's \
+             bits, and another would hold fewer than its sizeInBits too; \
+             tcs-xtce reads segments that add up to more than their \
+             container only when one of them is left short: give its \
+             segments sizeInBits that add up to the container's size",
+            pieces[cut].bits
+        ));
+    }
     let mut ranges: HashMap<usize, (i64, i64)> = HashMap::new();
     let mut at = 0;
     for i in order {
-        ranges.insert(i, (at, at + pieces[i].bits));
-        at += pieces[i].bits;
+        let bits = pieces[i].bits - if i == cut { excess } else { 0 };
+        ranges.insert(i, (at, at + bits));
+        at += bits;
     }
     Ok((0..pieces.len()).map(|i| ranges[&i]).collect())
 }
