@@ -522,26 +522,42 @@ impl Compiler<'_> {
                 Some(a) => Some(self.alarm_def(key, a, vt, where_)?),
                 None => None,
             };
-            // A disabled context alarm disables the alarm when it is the
-            // one chosen, or whenever it is reached (ambiguous 14): then
-            // no context after it, nor the default, applies, as if the
-            // default were it.
+            // A disabled context alarm whose match holds ends the search
+            // with no alarm active, as the XTCE 1.3 schema's annotation
+            // of `disabled` says: the evaluators see to that. Whether one
+            // whose match doesn't hold disables the alarm too, when the
+            // search reaches it, is read both ways (ambiguous 14); under
+            // `reached`, no context after it, nor the default, applies,
+            // as if the default were it. Under most-severe the search
+            // reaches every context, so one disabled context disables
+            // the whole alarm.
             let reached = self.resolve.is("alarm-disabled", "reached");
+            let most_severe = self.resolve.is("context-alarms", "most-severe");
             let all: Vec<_> = cl.iter().flatten().collect();
+            let off = |ca: &&AlarmView<'_>| ca.disabled == Some(true);
             let followed = |i: usize| i + 1 < all.len() || da.is_some();
-            let disables = all
-                .iter()
-                .enumerate()
-                .any(|(i, ca)| ca.disabled == Some(true) && followed(i));
+            // Under most-severe, the readings differ wherever another
+            // definition gives a level the disabled one may take away;
+            // otherwise, only where one follows it.
+            let disables = if most_severe {
+                all.iter().any(off) && all.len() + usize::from(da.is_some()) > 1
+            } else {
+                all.iter().enumerate().any(|(i, ca)| off(ca) && followed(i))
+            };
             if disables && self.resolve.is("alarm-disabled", "reject") {
-                return rejected(
-                    "alarm-disabled",
-                    where_,
+                let why = if most_severe {
+                    "a disabled ContextAlarm is in a list whose levels are \
+                     compared (context-alarms:most-severe) with another \
+                     context alarm or a DefaultAlarm, and whether it \
+                     disables them when its own match doesn't hold is read \
+                     both ways (ambiguous 14)"
+                } else {
                     "a disabled ContextAlarm is followed by another context \
                      alarm or a DefaultAlarm, and whether it disables them \
                      when its own match doesn't hold is read both ways \
-                     (ambiguous 14)",
-                );
+                     (ambiguous 14)"
+                };
+                return rejected("alarm-disabled", where_, why);
             }
             // A run of samples counted towards minViolations or
             // minConformance may carry across a change of context or not
@@ -571,6 +587,10 @@ impl Compiler<'_> {
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
                     default = Some(self.alarm_def(key, ca, vt, where_)?);
+                    if most_severe {
+                        // Reached whatever the contexts before it give.
+                        contexts.clear();
+                    }
                     break;
                 }
                 let m = ca.context_match.expect("a context alarm's match");
@@ -730,9 +750,17 @@ impl Compiler<'_> {
                 .unwrap_or(conform),
             change: None,
             custom: None,
+            disabled: false,
         };
         if a.disabled == Some(true) {
-            return Ok(d);
+            // No alarm is active where it applies, so no run of samples
+            // keeps one raised either.
+            return Ok(AlarmDef {
+                min_violations: 1,
+                min_conformance: 1,
+                disabled: true,
+                ..d
+            });
         }
         if let Some(c) = a.custom {
             let alg = &c.input_algorithm;

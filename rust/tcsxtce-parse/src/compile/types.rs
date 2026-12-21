@@ -1357,6 +1357,7 @@ impl Compiler<'_> {
     /// Unsupported, if the type uses something not supported; Cycle, for a
     /// loop of base types or an aggregate that contains itself.
     pub fn vtype(&mut self, key: &Key, table: TypeTable) -> Result<Arc<VType>> {
+        self.reach(super::Checked::Type(table), key);
         let cache = (table, key.clone());
         if let Some(vt) = self.vtypes.get(&cache) {
             return Ok(vt.clone());
@@ -1420,6 +1421,31 @@ impl Compiler<'_> {
         let vt = Arc::new(vt);
         self.vtypes.insert(cache, vt.clone());
         Ok(vt)
+    }
+
+    /// Refuses a type without an encoding, as `--resolve-open` says,
+    /// where a packet lays it out: while every type is checked, used or
+    /// not, the refusal is marked as one that only laying it out makes,
+    /// for `check_all` to leave to where a packet does.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`    - The issue's tag, one of [`crate::resolve::ISSUES`].
+    /// * `where_` - What the type is, for the message.
+    /// * `what`   - What it lacks, and why the readings differ.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported, naming the issue.
+    fn unlaid<T>(&mut self, tag: &str, where_: &str, what: &str) -> Result<T> {
+        if self.checking {
+            self.unlaid = true;
+        }
+        rejected(tag, where_, what)
     }
 
     /// Settles which value a calibrated type's ValidRange (or an argument
@@ -2035,8 +2061,8 @@ impl Compiler<'_> {
             // BaseDataType: "Encoding is only necessary when the type is
             // telemetered in some form", without saying what a type
             // without one is when it is (incomplete 3). One no packet lays
-            // out is never compiled but when every type is checked.
-            return crate::resolve::rejected(
+            // out isn't refused.
+            return self.unlaid(
                 "no-encoding",
                 &where_,
                 "a type without a data encoding, laid out in a \
@@ -2507,7 +2533,7 @@ impl Compiler<'_> {
                      lays it out"
                 ));
             }
-            return crate::resolve::rejected(
+            return self.unlaid(
                 "time-no-encoding",
                 where_,
                 "a time type without an Encoding, laid out in a packet, \

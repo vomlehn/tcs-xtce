@@ -2847,6 +2847,11 @@ pub struct AlarmDef {
     /// A CustomAlarm: its hook and its InputAlgorithm, or in a packet's
     /// alarms the inputs bound.
     pub custom: Option<CustomAlarm>,
+    /// Whether the definition is disabled (`disabled="true"`): then it
+    /// raises nothing, and where it applies it ends the search of the
+    /// alarm's contexts and default with no alarm active, as the XTCE
+    /// 1.3 schema's annotation of `disabled` says.
+    pub disabled: bool,
 }
 
 /// A CustomAlarm: its hook, with its InputAlgorithm or, bound to a
@@ -2915,7 +2920,8 @@ value_record!(
         min_violations,
         min_conformance,
         change,
-        custom
+        custom,
+        disabled
     ]
 );
 
