@@ -7,7 +7,6 @@ Issues in the XTCE specifications
    :local:
 
 Purpose
-=======
 
 This is a record of the issues found in the documents that define XTCE
 while implementing it in tcs-xtce: the places where they say nothing a
@@ -590,6 +589,18 @@ number leads to the issue itself.
      - What a false ``ValidityCondition`` does
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-119>`__
+   * - `124 <undefined 124_>`__
+     - The characters of a value shown by its ``NumberFormat``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-124>`__
+   * - `125 <undefined 125_>`__
+     - How scientific and engineering notation are written
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-125>`__
+   * - `126 <undefined 126_>`__
+     - The prefix and suffix of zero
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-126>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -631,6 +642,26 @@ number leads to the issue itself.
      - Extrapolating a spline
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-8>`__
+   * - `11 <incomplete 11_>`__
+     - Showing a value as text by its ``NumberFormat``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-11>`__
+   * - `13 <incomplete 13_>`__
+     - More integer digits than ``maximumIntegerDigits``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-13>`__
+   * - `14 <incomplete 14_>`__
+     - A ``minimumIntegerDigits`` of 0
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-14>`__
+   * - `15 <incomplete 15_>`__
+     - The prefix and suffix of a two's complement value
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-15>`__
+   * - `16 <incomplete 16_>`__
+     - The size of a two's complement without an integer encoding
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-16>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -746,6 +777,10 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
+   * - `103 <ambiguous 103_>`__
+     - The fraction digits without ``maximumFractionDigits``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-103>`__
    * - `109 <ambiguous 109_>`__
      - What ``reflectRemainder`` does to a CRC's remainder
      - Containers and streams
