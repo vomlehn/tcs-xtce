@@ -606,18 +606,14 @@ fn withhold_refuses(text: &str, says: &str, more: &'static str) {
             got.contains(&format!("--resolve-open {tag}:reject")),
             "{flags}: {got}"
         );
-        // The issue's other readings aren't built yet.
-        let opts = Options {
-            resolve: vec![BASE, flags, more],
-            current: true,
-            ..Options::default()
-        };
-        match try_compile_with(&[text], &opts) {
+        // The issue's other readings aren't built yet: --resolve-open
+        // itself refuses them, before any document is read.
+        match Resolutions::parse([BASE, flags, more]) {
             Err(e) => assert!(
                 e.to_string().contains("is not implemented"),
                 "{more}: {e}"
             ),
-            Ok(_) => panic!("{more}: read"),
+            Ok(_) => panic!("{more}: taken"),
         }
         assert!(
             got.contains("--resolve-open validity-effect:no-alarm"),
