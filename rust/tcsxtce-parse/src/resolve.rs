@@ -2569,7 +2569,9 @@ mod tests {
     }
 
     /// Reads the manual's table of `--resolve-open` issues: each issue's
-    /// tag, with its resolutions in the order the table gives them.
+    /// tag, with its resolutions in the order the table gives them. The
+    /// table's rows are one file per issue, docs/issues/resolve-open/
+    /// <tag>.rst, which the manual includes in the order of their names.
     ///
     /// # Returns
     ///
@@ -2577,21 +2579,28 @@ mod tests {
     ///
     /// # Panics
     ///
-    /// If the manual can't be read or has no such table.
+    /// If the rows' directory or one of its files can't be read.
     fn manual_table() -> Vec<(String, Vec<String>)> {
-        let path =
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/tcs-xtce.rst");
-        let text = std::fs::read_to_string(path).expect("the manual");
-        let start = text
-            .find(".. list-table:: The open issues and their resolutions")
-            .expect("the table");
-        let end = text[start..]
-            .find("\nMatching other implementations")
-            .expect("the table's end");
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/issues/resolve-open"
+        );
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .expect("the table's rows")
+            .map(|e| e.expect("a row's file").path())
+            .filter(|p| p.extension().is_some_and(|x| x == "rst"))
+            .collect();
+        // In the order of their tags, as the manual has them: by the
+        // whole file name, "a-b.rst" would come before "a.rst".
+        files.sort_by(|a, b| a.file_stem().cmp(&b.file_stem()));
+        let text: String = files
+            .iter()
+            .map(|p| std::fs::read_to_string(p).expect("a row's file"))
+            .collect();
         let mut out: Vec<(String, Vec<String>)> = Vec::new();
         let mut row_start = false;
-        for line in text[start..start + end].lines() {
-            if let Some(rest) = line.strip_prefix("   * -") {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("* -") {
                 row_start = true;
                 let tag = rest.trim().trim_matches('`');
                 if !tag.is_empty() && tag != "Issue" {
@@ -2600,7 +2609,7 @@ mod tests {
             } else if row_start {
                 row_start = false;
                 if let (Some(rest), Some(last)) =
-                    (line.strip_prefix("     - "), out.last_mut())
+                    (line.strip_prefix("  - "), out.last_mut())
                 {
                     for r in rest.split(", ") {
                         last.1.push(r.trim_matches('`').to_string());
@@ -2668,13 +2677,43 @@ mod tests {
             || PLANNED.contains(&format!("{tag}:{reading}").as_str())
     }
 
+    /// Lists the .rst files under a directory, at any depth.
+    ///
+    /// # Arguments
+    ///
+    /// * `dir` - The directory.
+    /// * `out` - Where the files' paths are added.
+    ///
+    /// # Panics
+    ///
+    /// If a directory can't be read.
+    fn rst_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).expect("a docs directory") {
+            let p = e.expect("a docs entry").path();
+            if p.is_dir() {
+                rst_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rst") {
+                out.push(p);
+            }
+        }
+    }
+
     #[test]
     fn readings_the_documents_name_exist() {
         let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/");
         let mut wrong = Vec::new();
-        for name in ["tcs-xtce.rst", "xtce-issues.rst"] {
-            let text = std::fs::read_to_string(format!("{docs}{name}"))
-                .expect("the document");
+        // The two documents, and the issue files they include (made
+        // lists among them, which repeat what the files say).
+        let mut names: Vec<std::path::PathBuf> =
+            ["tcs-xtce.rst", "xtce-issues.rst"]
+                .iter()
+                .map(|n| std::path::Path::new(docs).join(n))
+                .collect();
+        rst_files(&std::path::Path::new(docs).join("issues"), &mut names);
+        assert!(names.len() > 100, "the issue files weren't found");
+        for path in &names {
+            let name = path.display();
+            let text = std::fs::read_to_string(path).expect("the document");
             // Inline literals are the odd pieces between ``.
             for lit in text.split("``").skip(1).step_by(2) {
                 let words = lit
