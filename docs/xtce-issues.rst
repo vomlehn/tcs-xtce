@@ -5456,6 +5456,17 @@ its own alarm, which may still be evaluated or may have no level, and
 be counted towards ``minViolations`` or not; or to the algorithms and
 conditions that read it, which may use it as usual or see it as absent.
 
+Seeing it as absent raises two more open points. One is where: in the
+conditions evaluated once the packet is decoded (algorithms, alarm
+contexts, other parameters' validity), and perhaps in a context
+calibrator's match as well. The other is what an algorithm given an
+absent input does: run without it, or not run. A reading that also
+withholds the value from what shapes decoding (``IncludeCondition``,
+``RestrictionCriteria``, dynamic sizes and repeat counts) is not
+reasonable: the layout would then depend on a validity that may be
+settled only by values later in the same packet, so the result would
+depend on an order of evaluation that XTCE never defines.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.

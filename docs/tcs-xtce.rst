@@ -5073,23 +5073,37 @@ Validity conditions
    one and whether it holds: ``valid``, ``invalid``, or none when the
    field or a value the condition reads is absent (in C ``1``, ``0`` or
    ``XTCE_PK_ABSENT``). The value decodes and encodes all the same; the
-   condition says only whether it means anything. So the rest of the
-   packet uses it all the same too: an algorithm with an invalid input
-   is computed, and an alarm context or another validity condition that
-   reads an invalid value compares it as usual (a field's validity
-   doesn't depend on the validity of the values its condition reads).
+   condition says only whether it means anything.
 
-   What a condition that doesn't hold does to the field's alarm XTCE
-   doesn't say (`reading-undefined-119`_): by default a condition on a
-   parameter with an alarm is refused as unsupported. Under
-   ``--resolve-open validity-effect:no-alarm`` a field whose condition
-   doesn't hold has no alarm level, in ``alarms()`` and ``monitor()``
-   alike, and the monitor neither counts nor records that sample: it
-   doesn't raise or clear an alarm that needs ``minViolations`` or
-   ``minConformance`` samples in a row, and a change range looks back
-   past it; under ``validity-effect:mark-only`` its alarm is evaluated
-   and counted as usual. When the condition can't be told, for an absent
-   value it reads, the alarm is evaluated as usual.
+   What a condition that doesn't hold does to the field's alarm, and to
+   what else reads the field, XTCE doesn't say
+   (`reading-undefined-119`_): by default a condition on a parameter
+   that feeds its own alarm, an algorithm, another parameter's alarm
+   context or validity condition, or a context calibrator's match is
+   refused as unsupported. Under ``--resolve-open
+   validity-effect:no-alarm`` a field whose condition doesn't hold has
+   no alarm level, in ``alarms()`` and ``monitor()`` alike, and the
+   monitor neither counts nor records that sample: it doesn't raise or
+   clear an alarm that needs ``minViolations`` or ``minConformance``
+   samples in a row, and a change range looks back past it; under
+   ``validity-effect:mark-only`` its alarm is evaluated and counted as
+   usual. Under both, the rest of the packet uses the value as usual: an
+   algorithm with an invalid input is computed, and an alarm context or
+   another validity condition that reads an invalid value compares it as
+   usual. Under ``validity-effect:withhold`` the value has no alarm level
+   either, and is absent to the algorithms, alarm contexts and other
+   validity conditions that read it: a context that reads it doesn't
+   match, and another field's condition that reads it can't be told
+   (none). What an algorithm given it does ``--resolve-open
+   withheld-input`` says: by default such an algorithm is refused;
+   under ``withheld-input:absent`` it runs without the value, as when the
+   packet doesn't hold it, and under ``withheld-input:skip`` it doesn't
+   run, and its output has no value. ``validity-effect:withhold-calibration``
+   withholds the value from context calibrators' matches too, so a value
+   calibrated in its context takes the next calibrator, or its default.
+   No reading withholds it from what shapes decoding, such as an
+   ``IncludeCondition``. When the condition can't be told, for an absent
+   value it reads, the value is used as usual.
 
    The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
@@ -8538,20 +8552,64 @@ Alarms, algorithms and names
 
      **What a false** ``ValidityCondition`` **does** (`undefined 119`_).
      By default tcs-xtce refuses as unsupported a ``ValidityCondition``
-     on a parameter that has an alarm, naming the parameter
+     on a parameter that feeds what the readings below treat apart: its
+     own alarm, an algorithm, another parameter's alarm context or
+     ``ValidityCondition``, or a context calibrator's match. The refusal
+     names the parameter and each of these
      (``--resolve-open validity-effect:reject``); with
      ``--skip-unsupported`` the condition alone is dropped, as one a
      packet can't evaluate is (see Validity conditions under
-     `Supported XTCE`_). Under ``validity-effect:no-alarm``, tcs-xtce 0's
-     reading, a value whose condition doesn't hold has no alarm level,
-     and the alarm monitor neither counts nor records that sample;
-     ``validity-effect:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
-     Under ``validity-effect:mark-only`` the value is only reported
-     invalid by ``validity()``, and its alarm is evaluated and counted as
-     any other. Under both, an algorithm or a condition that reads the
-     value uses it as usual; a reading that withholds it from them is
-     planned. Both readings are tcs-xtce's own, applied alike in the
-     generated Rust, C and Python and in the run-time codec.
+     `Supported XTCE`_).
+
+     * ``validity-effect:no-alarm``, tcs-xtce 0's reading: a value whose
+       condition doesn't hold has no alarm level, and the alarm monitor
+       neither counts nor records that sample; everything else that
+       reads it uses it as usual. ``validity-effect:tcsxtce-0`` and
+       ``all:tcsxtce-0`` give it too.
+     * ``validity-effect:mark-only``: the value is only reported invalid
+       by ``validity()``, and its alarm is evaluated and counted as any
+       other.
+     * ``validity-effect:withhold``: as ``no-alarm``, and the value is
+       absent to the algorithms, alarm contexts (``ContextMatch``) and
+       other parameters' ``ValidityCondition`` that read it, as though
+       the packet didn't hold it.
+     * ``validity-effect:withhold-calibration``: as ``withhold``, and
+       absent to context calibrators' matches too, in decoding and
+       encoding alike, so the value calibrated takes the next
+       calibrator, or its default.
+
+     What an algorithm given a withheld value does is a second point,
+     ``--resolve-open withheld-input``. Under ``withheld-input:reject``,
+     the default, an algorithm given a value that a withhold reading may
+     withhold is refused, naming the algorithm's output and the
+     parameter; with ``--skip-unsupported`` the algorithm alone is
+     dropped. Under ``withheld-input:absent`` it runs without the value,
+     as when a packet doesn't hold it: a ``MathAlgorithm`` then has no
+     output, and a ``CustomAlgorithm``'s function is given the input as
+     absent. Under ``withheld-input:skip`` it doesn't run, and its
+     outputs have no value. ``withheld-input`` matters only under the
+     withhold readings.
+
+     No reading withholds a value from what shapes decoding: an
+     ``IncludeCondition``, ``RestrictionCriteria``, or a dynamic size or
+     repeat count. The layout of a packet would then depend on a
+     validity that may be decided only by values later in the same
+     packet, and the result on an order of evaluation that XTCE doesn't
+     define; this is not a reasonable reading.
+
+     The withhold readings refuse, as unsupported, what they don't read
+     yet: a value with a ``ValidityCondition`` given to another
+     parameter's ``AlarmConditions`` or ``CustomAlarm``, or to a custom
+     criterion (a ``CustomAlgorithm`` in a match), whose refusals offer
+     ``no-alarm`` and ``mark-only``; and, under
+     ``withhold-calibration``, a context calibrator's match that reads a
+     value whose ``ValidityCondition`` can't be evaluated when the value
+     is calibrated, such as one that reads a field decoded after it,
+     whose refusal offers ``withhold``. ``ValidityCondition`` elements
+     that read one another in a loop are a fatal error under both,
+     naming each parameter of the loop. All the readings are tcs-xtce's
+     own, applied alike in the generated Rust, C and Python and in the
+     run-time codec.
 
 Incomplete
 ----------
@@ -13439,8 +13497,10 @@ The issues, each with its resolutions, the default first:
        is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
    * - ``validity-effect``
      - ``reject``
-     - A ``ValidityCondition`` on a parameter that has an alarm is
-       refused as unsupported (`undefined 119`_).
+     - A ``ValidityCondition`` on a parameter that feeds its own alarm,
+       an algorithm, another parameter's alarm context or
+       ``ValidityCondition``, or a context calibrator's match is refused
+       as unsupported (`undefined 119`_).
    * -
      - ``mark-only``
      - A value whose condition doesn't hold is reported invalid, and
@@ -13451,6 +13511,15 @@ The issues, each with its resolutions, the default first:
      - Such a value also has no alarm level, and the alarm monitor
        neither counts nor records it. It was the default before 1.0;
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``withhold``
+     - As ``no-alarm``, and the value is absent to the algorithms, alarm
+       contexts and other ``ValidityCondition`` elements that read it.
+       Source: tcs-xtce's own.
+   * -
+     - ``withhold-calibration``
+     - As ``withhold``, and absent to context calibrators' matches too.
+       Source: tcs-xtce's own.
    * - ``verifier-inheritance``
      - ``reject``
      - A meta-command that gives Complete verifiers, or Execution
@@ -13481,6 +13550,19 @@ The issues, each with its resolutions, the default first:
      - It is calibrated in 64-bit floating point all the same, and the
        result rounded as ``calibrated-rounding`` says; decoding and encoding
        refuse a value outside the type's range with ``OutOfRange``.
+   * - ``withheld-input``
+     - ``reject``
+     - An algorithm given a value that ``validity-effect:withhold`` or
+       ``withhold-calibration`` may withhold is refused as unsupported
+       (`undefined 119`_).
+   * -
+     - ``absent``
+     - It runs without the value, as when the packet doesn't hold it.
+       Source: tcs-xtce's own.
+   * -
+     - ``skip``
+     - It doesn't run, and its outputs have no value. Source: tcs-xtce's
+       own.
    * - ``xinclude``
      - ``reject``
      - An ``xi:include`` is refused as unsupported, as XTCE doesn't say

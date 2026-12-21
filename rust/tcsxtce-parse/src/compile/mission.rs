@@ -732,6 +732,174 @@ fn cal_locals(cal: &Calibrator, recs: &Records) -> Vec<Shared<Local>> {
     out
 }
 
+/// Joins phrases into an English list: `a`, `a and b`, `a, b and c`.
+///
+/// # Arguments
+///
+/// * `items` - The phrases.
+///
+/// # Returns
+///
+/// The list.
+fn and_list(items: &[String]) -> String {
+    match items.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// Gives the values an algorithm is given: those its MathOperation uses,
+/// or its custom algorithm's inputs.
+///
+/// # Arguments
+///
+/// * `alg`  - The algorithm, bound.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their Locals, repeats included.
+fn algorithm_inputs(alg: &Algorithm, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out = input_locals(&alg.inputs);
+    if let Some(e) = &alg.expr {
+        let mut refs = Vec::new();
+        super::bind::expr_refs(e, &mut refs);
+        out.extend(refs.iter().filter_map(|r| r.get(recs).local));
+    }
+    out
+}
+
+/// Gives every value an algorithm reads: its inputs, and those its
+/// output's calibrator reads.
+///
+/// # Arguments
+///
+/// * `alg`  - The algorithm, bound.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their Locals, repeats included.
+fn algorithm_reads(alg: &Algorithm, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out = algorithm_inputs(alg, recs);
+    if let Some(c) = &alg.cal {
+        out.extend(cal_locals(c, recs));
+    }
+    out
+}
+
+/// Gives the values the matches of a bound calibrator's context
+/// calibrators read, those nested in its cases' calibrators too.
+///
+/// # Arguments
+///
+/// * `cal`  - The calibrator, bound.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The Locals, repeats included.
+fn match_reads(cal: &Calibrator, recs: &Records) -> Vec<Shared<Local>> {
+    let mut out = Vec::new();
+    match cal {
+        Calibrator::Context(c) => {
+            for case in &c.cases {
+                if let CalCase::Bound(terms, k) = case {
+                    for t in terms {
+                        out.extend(t.locals(recs));
+                    }
+                    out.extend(match_reads(k, recs));
+                }
+            }
+            if let Some(d) = &c.default {
+                out.extend(match_reads(d, recs));
+            }
+        }
+        Calibrator::Direct(d) => out.extend(match_reads(&d.curve, recs)),
+        Calibrator::Math(_) | Calibrator::Poly(_) | Calibrator::Spline(_) => {}
+    }
+    out
+}
+
+/// Looks for a loop through a node of a graph, depth first.
+///
+/// # Arguments
+///
+/// * `i`     - The node.
+/// * `edges` - Each node's successors.
+/// * `state` - Each node's state: 0 unseen, 1 on the path, 2 done.
+/// * `path`  - The nodes on the path, in order.
+///
+/// # Returns
+///
+/// The node on the path that a loop goes back to, `path` then holding
+/// the loop's nodes from it; `None` if there is no loop.
+fn find_loop(
+    i: usize,
+    edges: &[Vec<usize>],
+    state: &mut [u8],
+    path: &mut Vec<usize>,
+) -> Option<usize> {
+    match state[i] {
+        1 => return Some(i),
+        2 => return None,
+        _ => {}
+    }
+    state[i] = 1;
+    path.push(i);
+    for &j in &edges[i] {
+        if let Some(back) = find_loop(j, edges, state, path) {
+            return Some(back);
+        }
+    }
+    path.pop();
+    state[i] = 2;
+    None
+}
+
+/// Makes the error for ValidityConditions that read one another in a
+/// loop, which `--resolve-open validity-effect:withhold` and
+/// `withhold-calibration` can't evaluate: each condition sees the others'
+/// values withheld or not by their own conditions.
+///
+/// # Arguments
+///
+/// * `where_` - Where the loop was found, for the message.
+/// * `stack`  - The values whose conditions read the next's, in order.
+/// * `back`   - The value the last condition reads, already in `stack`.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The error, naming each link.
+pub(super) fn validity_loop(
+    where_: &str,
+    stack: &[Shared<Local>],
+    back: Shared<Local>,
+    recs: &Records,
+) -> Error {
+    let from = stack.iter().position(|x| *x == back).unwrap_or(0);
+    let names: Vec<String> = stack[from..]
+        .iter()
+        .chain(std::iter::once(&back))
+        .map(|x| x.get(recs).name.clone())
+        .collect();
+    Error::Cycle(
+        format!(
+            "{where_}: a loop: the ValidityConditions of {} each read the \
+             next parameter, which under \x02--resolve-open \
+             validity-effect:withhold or withhold-calibration is absent to \
+             them when its own condition doesn't hold, so each condition \
+             depends on itself; break the loop, or give \x01--resolve-open \
+             validity-effect:no-alarm or \x01--resolve-open \
+             validity-effect:mark-only",
+            names.join(" -> ")
+        )
+        .into(),
+    )
+}
+
 /// Gives the last part of a qualified name.
 ///
 /// # Arguments
@@ -1198,6 +1366,7 @@ impl<'a> Compiler<'a> {
             self.bind_alarms(n)?;
             self.bind_validity(n)?;
             self.bind_algorithms(n)?;
+            self.settle_validity(n)?;
             for site in n.get(&self.recs).alarms.iter() {
                 let a = &site.alarm;
                 if a.stateful() {
@@ -2323,24 +2492,6 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             let where_ = format!("{nkey}: validity condition of {lname}");
-            // What a false condition does to the value's alarm is
-            // undefined (undefined 119): refused where it has one.
-            let alarmed =
-                n.get(&self.recs).alarms.iter().any(|a| a.local == *lc);
-            if alarmed && self.resolve.is("validity-effect", "reject") {
-                let why = crate::resolve::rejection(
-                    "validity-effect",
-                    &where_,
-                    &format!(
-                        "a ValidityCondition on parameter {lname}, which \
-                         has an alarm, and XTCE says only that the value is \
-                         invalid when the condition is false, not whether \
-                         it then still has an alarm level (undefined 119)"
-                    ),
-                );
-                self.drop_criteria(n, why);
-                continue;
-            }
             if let Some(terms) = self.terms_or_drop(
                 n,
                 CritRef::match_criteria(mc),
@@ -2371,6 +2522,520 @@ impl<'a> Compiler<'a> {
                          packet only fixes"
                     ),
                 );
+            }
+        }
+        Ok(())
+    }
+
+    /// Settles what a false ValidityCondition does in a packet, as
+    /// `--resolve-open validity-effect` reads it (undefined 119), once its
+    /// alarms, conditions and algorithms are bound. Under `reject` one on
+    /// a parameter that feeds what the readings evaluate apart is dropped
+    /// (see [`Compiler::validity_feeds`]). Under `withhold` and
+    /// `withhold-calibration` each field with one is marked
+    /// [`Local::withheld`], after refusing what isn't read yet: a value
+    /// that feeds another parameter's AlarmConditions or CustomAlarm, or a
+    /// custom criterion; conditions that read one another in a loop; and,
+    /// under `--resolve-open withheld-input:reject`, an algorithm given a
+    /// value that may be withheld.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if ValidityConditions read one another in a loop under a
+    /// withhold reading.
+    fn settle_validity(&mut self, n: &Shared<Node>) -> Result<()> {
+        let reject = self.resolve.is("validity-effect", "reject");
+        let reading = if self.resolve.is("validity-effect", "withhold") {
+            Some("withhold")
+        } else if self.resolve.is("validity-effect", "withhold-calibration") {
+            Some("withhold-calibration")
+        } else {
+            None
+        };
+        if !reject && reading.is_none() {
+            return Ok(());
+        }
+        let nkey = n.get(&self.recs).key.clone();
+        let all = n.get(&self.recs).validity.clone();
+        let mut keep = Vec::new();
+        for v in all {
+            let lname = v.1.get(&self.recs).name.clone();
+            let where_ = format!("{nkey}: validity condition of {lname}");
+            if reject {
+                let feeds = self.validity_feeds(n, &v.1);
+                if !feeds.is_empty() {
+                    let why = crate::resolve::rejection(
+                        "validity-effect",
+                        &where_,
+                        &format!(
+                            "a ValidityCondition on parameter {lname}, which \
+                             feeds {}, and XTCE says only that the value is \
+                             invalid when the condition is false, not what \
+                             that does to what it feeds (undefined 119)",
+                            and_list(&feeds)
+                        ),
+                    );
+                    self.drop_criteria(n, why);
+                    continue;
+                }
+            } else if let Some(r) = reading {
+                if let Some(what) = self.unread_feed(n, &v.1) {
+                    let why = format!(
+                        "{where_}: parameter {lname}, which has a \
+                         ValidityCondition, feeds {what}: XTCE doesn't say \
+                         whether a value whose condition doesn't hold is \
+                         absent there (undefined 119), which \
+                         \x02--resolve-open validity-effect:{r} doesn't read \
+                         yet; give \
+                         \x01--resolve-open validity-effect:no-alarm or \
+                         \x01--resolve-open validity-effect:mark-only"
+                    );
+                    self.drop_criteria(n, why);
+                    continue;
+                }
+            }
+            keep.push(v);
+        }
+        n.get_mut(&mut self.recs).validity = keep;
+        if reading.is_none() {
+            return Ok(());
+        }
+        self.check_withheld_reads(n)?;
+        self.withheld_inputs(n);
+        let held: Vec<Shared<Local>> =
+            n.get(&self.recs).validity.iter().map(|v| v.1).collect();
+        for lc in held {
+            lc.get_mut(&mut self.recs).withheld = true;
+        }
+        Ok(())
+    }
+
+    /// Lists what a value feeds that the readings of `--resolve-open
+    /// validity-effect` evaluate apart when its ValidityCondition doesn't
+    /// hold (undefined 119): its own alarm, an algorithm, another
+    /// parameter's alarm context or ValidityCondition, or a context
+    /// calibrator's match.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The packet.
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// What it feeds, each as the refusal names it.
+    fn validity_feeds(
+        &self,
+        n: &Shared<Node>,
+        lc: &Shared<Local>,
+    ) -> Vec<String> {
+        let recs = &self.recs;
+        let nb = n.get(recs);
+        let mut out = Vec::new();
+        if nb.alarms.iter().any(|a| a.local == *lc) {
+            out.push("its own alarm".to_string());
+        }
+        for alg in &nb.algorithms {
+            if algorithm_reads(alg, recs).contains(lc) {
+                out.push(format!("the algorithm giving {}", alg.output_name()));
+            }
+        }
+        for site in nb.alarms.iter().filter(|a| a.local != *lc) {
+            let reads = site.alarm.contexts.iter().any(|(c, _)| match c {
+                AlarmContext::Bound(ts) => {
+                    ts.iter().any(|t| t.locals(recs).contains(lc))
+                }
+                AlarmContext::Unbound(_) => false,
+            });
+            if reads {
+                out.push(format!(
+                    "the alarm context of {}",
+                    site.local.get(recs).name
+                ));
+            }
+        }
+        for (_, other, ts) in &nb.validity {
+            if other != lc && ts.iter().any(|t| t.locals(recs).contains(lc)) {
+                out.push(format!(
+                    "the ValidityCondition of {}",
+                    other.get(recs).name
+                ));
+            }
+        }
+        for (_, f) in &nb.fields {
+            let fl = f.get(recs);
+            let reads = tree(fl.vt()).iter().any(|t| {
+                t.calibrator
+                    .as_ref()
+                    .is_some_and(|c| match_reads(c, recs).contains(lc))
+            });
+            if reads {
+                out.push(format!("the context calibrator of {}", fl.name));
+            }
+        }
+        for alg in &nb.algorithms {
+            if alg
+                .cal
+                .as_ref()
+                .is_some_and(|c| match_reads(c, recs).contains(lc))
+            {
+                out.push(format!(
+                    "the context calibrator of algorithm output {}",
+                    alg.output_name()
+                ));
+            }
+        }
+        out
+    }
+
+    /// Finds what a value with a ValidityCondition feeds that the
+    /// readings `--resolve-open validity-effect:withhold` and
+    /// `withhold-calibration` don't read yet (undefined 119): another
+    /// parameter's AlarmConditions or CustomAlarm.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The packet.
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// The first, as the refusal names it, or `None`.
+    fn unread_feed(
+        &self,
+        n: &Shared<Node>,
+        lc: &Shared<Local>,
+    ) -> Option<String> {
+        let recs = &self.recs;
+        for site in n.get(recs).alarms.iter().filter(|a| a.local != *lc) {
+            let name = &site.local.get(recs).name;
+            for d in site.alarm.defs() {
+                let cond = d.conditions.iter().any(|(_, c)| match c {
+                    AlarmCriteria::Bound(ts) => {
+                        ts.iter().any(|t| t.locals(recs).contains(lc))
+                    }
+                    AlarmCriteria::Unbound(_) => false,
+                });
+                if cond {
+                    return Some(format!("the AlarmConditions of {name}"));
+                }
+                if let Some(CustomAlarm::Bound(_, inputs)) = &d.custom {
+                    if input_locals(inputs).contains(lc) {
+                        return Some(format!("the CustomAlarm of {name}"));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Refuses, under `--resolve-open validity-effect:withhold` and
+    /// `withhold-calibration`, a custom criterion given a value that may
+    /// be withheld in another parameter's alarm context or
+    /// ValidityCondition, and finds a loop of ValidityConditions that read
+    /// one another.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if there is a loop.
+    fn check_withheld_reads(&mut self, n: &Shared<Node>) -> Result<()> {
+        let nkey = n.get(&self.recs).key.clone();
+        let mut contexts: Vec<(String, Term)> = Vec::new();
+        for site in n.get(&self.recs).alarms.iter() {
+            let name = site.local.get(&self.recs).name.clone();
+            for (c, _) in &site.alarm.contexts {
+                if let AlarmContext::Bound(ts) = c {
+                    for t in ts {
+                        let w = format!("{nkey}: alarm context of {name}");
+                        contexts.push((w, t.clone()));
+                    }
+                }
+            }
+        }
+        let validity = n.get(&self.recs).validity.clone();
+        for (_, lc, ts) in &validity {
+            let name = lc.get(&self.recs).name.clone();
+            for t in ts {
+                let w = format!("{nkey}: validity condition of {name}");
+                contexts.push((w, t.clone()));
+            }
+        }
+        let mut bad = None;
+        for (w, t) in &contexts {
+            let what = if w.contains(": alarm context of ") {
+                "an alarm context"
+            } else {
+                "a ValidityCondition"
+            };
+            if let Err(e) = self.no_custom_withheld(t, w, what) {
+                bad = Some(e);
+                break;
+            }
+        }
+        if let Some(e) = bad {
+            self.drop_error(n, e)?;
+        }
+        // Each condition's reads of the other fields with one, to find a
+        // loop.
+        let keys: Vec<Shared<Local>> = validity.iter().map(|v| v.1).collect();
+        let edges: Vec<Vec<usize>> = validity
+            .iter()
+            .map(|(_, lc, ts)| {
+                let reads: Vec<Shared<Local>> =
+                    ts.iter().flat_map(|t| t.locals(&self.recs)).collect();
+                keys.iter()
+                    .enumerate()
+                    .filter(|(_, k)| *k != lc && reads.contains(k))
+                    .map(|(i, _)| i)
+                    .collect()
+            })
+            .collect();
+        // 0 unseen, 1 on the path, 2 done.
+        let mut state = vec![0u8; keys.len()];
+        let mut path = Vec::new();
+        for i in 0..keys.len() {
+            if let Some(back) = find_loop(i, &edges, &mut state, &mut path) {
+                let stack: Vec<Shared<Local>> =
+                    path.iter().map(|&j| keys[j]).collect();
+                let where_ = format!("{nkey}: validity conditions");
+                return Err(validity_loop(
+                    &where_, &stack, keys[back], &self.recs,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Settles each algorithm given a value whose ValidityCondition may
+    /// withhold it, as `--resolve-open withheld-input` reads it
+    /// (undefined 119): dropped under `reject`, as an algorithm the packet
+    /// can't evaluate is; given the value as absent under `absent`, a
+    /// custom algorithm's input then optional; not run under `skip`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    fn withheld_inputs(&mut self, n: &Shared<Node>) {
+        let held: Vec<Shared<Local>> =
+            n.get(&self.recs).validity.iter().map(|v| v.1).collect();
+        let nkey = n.get(&self.recs).key.clone();
+        let algs = std::mem::take(&mut n.get_mut(&mut self.recs).algorithms);
+        let mut keep = Vec::new();
+        for alg in algs {
+            let reads = algorithm_inputs(&alg, &self.recs);
+            let Some(first) = reads.iter().find(|l| held.contains(l)) else {
+                keep.push(alg);
+                continue;
+            };
+            if self.resolve.is("withheld-input", "reject") {
+                let pname = first.get(&self.recs).name.clone();
+                let why = crate::resolve::rejection(
+                    "withheld-input",
+                    &format!(
+                        "{nkey}: the algorithm giving {}",
+                        alg.output_name()
+                    ),
+                    &format!(
+                        "it is given parameter {pname}, whose \
+                         ValidityCondition withholds it when it doesn't \
+                         hold, and XTCE doesn't \
+                         say whether an algorithm then runs without it or \
+                         doesn't run (undefined 119)"
+                    ),
+                );
+                self.drop_criteria(n, why);
+                continue;
+            }
+            if self.resolve.is("withheld-input", "skip") {
+                n.get_mut(&mut self.recs).skip_withheld = true;
+            } else if let Some(h) = alg.hook {
+                for (i, input) in alg.inputs.iter().enumerate() {
+                    if let Input::Value(l, ..) = input {
+                        if held.contains(l) {
+                            if let Some(hi) =
+                                h.get_mut(&mut self.recs).inputs.get_mut(i)
+                            {
+                                hi.optional = true;
+                            }
+                        }
+                    }
+                }
+            }
+            keep.push(alg);
+        }
+        n.get_mut(&mut self.recs).algorithms = keep;
+    }
+
+    /// Binds, for a context calibrator under `--resolve-open
+    /// validity-effect:withhold-calibration` (undefined 119), the
+    /// ValidityConditions of the values its cases read, and of those
+    /// these conditions read in turn, to the values decoded before the
+    /// value calibrated, for its cases to see a value whose condition
+    /// doesn't hold as absent. Each such value is marked
+    /// [`Local::withheld`].
+    ///
+    /// # Arguments
+    ///
+    /// * `cases`   - The calibrator's cases' criteria, bound.
+    /// * `scope`   - The values decoded before the value calibrated.
+    /// * `where_`  - What the calibrator is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    ///
+    /// # Returns
+    ///
+    /// The conditions, each value's once; empty under any other reading.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a condition can't be evaluated when the value is
+    /// calibrated, or a custom criterion is given a value that may be
+    /// withheld; Cycle, if the conditions read one another in a loop.
+    pub(super) fn held_validity(
+        &mut self,
+        cases: &[Term],
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: super::criteria::ArgKey<'_>,
+    ) -> Result<Vec<crate::model::Validity>> {
+        let mut out = Vec::new();
+        if !self.resolve.is("validity-effect", "withhold-calibration") {
+            return Ok(out);
+        }
+        let mut stack = Vec::new();
+        for t in cases {
+            self.no_custom_withheld(t, where_, "a context calibrator's match")?;
+            for lc in t.locals(&self.recs) {
+                self.hold(lc, scope, where_, arg_key, &mut stack, &mut out)?;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Adds a value's ValidityCondition, bound to a calibrator's scope, to
+    /// those its cases see, then those of the values it reads in turn;
+    /// see [`Compiler::held_validity`].
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`      - The value.
+    /// * `scope`   - The values decoded before the value calibrated.
+    /// * `where_`  - What the calibrator is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    /// * `stack`   - The values whose conditions are being bound, to find
+    ///               a loop.
+    /// * `out`     - The conditions so far.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::held_validity`].
+    fn hold(
+        &mut self,
+        lc: Shared<Local>,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: super::criteria::ArgKey<'_>,
+        stack: &mut Vec<Shared<Local>>,
+        out: &mut Vec<crate::model::Validity>,
+    ) -> Result<()> {
+        if out.iter().any(|v| v.1 == lc) {
+            return Ok(());
+        }
+        let (key, name) = {
+            let l = lc.get(&self.recs);
+            (l.key.clone(), l.name.clone())
+        };
+        let Some((ppath, mc)) = self.validity_condition(&key) else {
+            return Ok(());
+        };
+        if stack.contains(&lc) {
+            return Err(validity_loop(where_, stack, lc, &self.recs));
+        }
+        let at = format!("{where_}: validity condition of {name}");
+        let terms = match self.match_(
+            CritRef::match_criteria(mc),
+            &ppath,
+            scope,
+            &at,
+            arg_key,
+        ) {
+            Ok(t) => t,
+            Err(Error::Unsupported(r)) => {
+                return unsupported(format!(
+                    "{where_}: a context calibrator's match reads parameter \
+                     {name}, whose ValidityCondition can't be evaluated \
+                     when the value is calibrated, so whether {name} is \
+                     withheld under \x02--resolve-open \
+                     validity-effect:withhold-calibration isn't known \
+                     then: {}; give \x01--resolve-open \
+                     validity-effect:withhold, which leaves context \
+                     calibrators' matches alone",
+                    r.marked()
+                ))
+            }
+            Err(e) => return Err(e),
+        };
+        stack.push(lc);
+        for t in &terms {
+            self.no_custom_withheld(t, &at, "a ValidityCondition")?;
+            for x in t.locals(&self.recs) {
+                if x != lc {
+                    self.hold(x, scope, where_, arg_key, stack, out)?;
+                }
+            }
+        }
+        stack.pop();
+        lc.get_mut(&mut self.recs).withheld = true;
+        out.push((name, lc, terms));
+        Ok(())
+    }
+
+    /// Refuses a custom criterion given a value whose ValidityCondition
+    /// may withhold it, under `--resolve-open validity-effect:withhold`
+    /// or `withhold-calibration`: what the function is given then is
+    /// open.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The criteria.
+    /// * `where_` - What they are in, for error messages.
+    /// * `what`   - What the criteria are, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one is.
+    fn no_custom_withheld(
+        &self,
+        t: &Term,
+        where_: &str,
+        what: &str,
+    ) -> Result<()> {
+        for x in t.custom_reads(&self.recs) {
+            let l = x.get(&self.recs);
+            if self.validity_condition(&l.key).is_some() {
+                return unsupported(format!(
+                    "{where_}: a custom criterion in {what} is given \
+                     parameter {}, which has a ValidityCondition: under \
+                     \x02--resolve-open validity-effect:{} a value whose \
+                     condition doesn't hold is absent there, and XTCE \
+                     doesn't say what a custom algorithm is then given \
+                     (undefined 119), which tcs-xtce doesn't read yet; give \
+                     \x01--resolve-open validity-effect:no-alarm or \
+                     \x01--resolve-open validity-effect:mark-only",
+                    l.name,
+                    if self.resolve.is("validity-effect", "withhold") {
+                        "withhold"
+                    } else {
+                        "withhold-calibration"
+                    }
+                ));
             }
         }
         Ok(())

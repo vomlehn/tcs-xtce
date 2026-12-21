@@ -7560,11 +7560,16 @@ fn validity_doc() -> String {
 fn validity_effect() {
     // Undefined 119: X is 10, outside its warning range; with M 0 its
     // ValidityCondition doesn't hold. Refused by default, as X has an
-    // alarm; no level under no-alarm, a warning under mark-only.
+    // alarm; no level under no-alarm and the withhold readings, a warning
+    // under mark-only. rust/tests/validity_withhold.rs tries the other
+    // places a ValidityCondition's value goes.
     let doc = validity_doc();
     let why = refused(&doc, "validity-effect:reject");
     assert!(why.contains("(undefined 119)"), "{why}");
-    assert!(why.contains("parameter X, which has an alarm"), "{why}");
+    assert!(
+        why.contains("parameter X, which feeds its own alarm"),
+        "{why}"
+    );
     assert!(why.contains("mark-only, no-alarm"), "{why}");
     assert_default_rejects(&doc, "validity-effect");
     let packets = ["0141200000", "0041200000"];
@@ -7594,6 +7599,8 @@ fn validity_effect() {
         ("validity-effect:no-alarm", "None", "none"),
         ("validity-effect:tcsxtce-0", "None", "none"),
         ("validity-effect:mark-only", "WARNING", "level"),
+        ("validity-effect:withhold", "None", "none"),
+        ("validity-effect:withhold-calibration", "None", "none"),
     ] {
         let m = runtime(&doc, flags);
         for (h, want) in packets.iter().zip(["WARNING", second]) {

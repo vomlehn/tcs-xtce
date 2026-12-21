@@ -3338,6 +3338,7 @@ impl<'a> Compiler<'a> {
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
+                withheld: false,
             },
         );
         // The member of each value so far, by its Local's address, in order.
