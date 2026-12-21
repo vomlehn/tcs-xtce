@@ -19,7 +19,11 @@ It fails, naming the file, the line, the link and how to fix it, where:
    or a ``--resolve-open`` name that doesn't exist;
 6. a file links to the OMG issue tracker in a form other than an issue's
    or a specification's page, or to a GitHub repository of the project's
-   owner that isn't public.
+   owner that isn't public;
+7. an issue in docs/xtce-issues.rst, withdrawn or not, has no row in the
+   table of the issues of its kind (".. list-table:: The <kind> issues"),
+   or more than one, a row names an issue the list doesn't have, or the
+   rows aren't in the order of their numbers.
 
 Run as ``python3 -I tests/xref_check.py [ROOT]`` from the top of a
 checkout, ROOT being the checkout (by default, the directory above this
@@ -299,6 +303,7 @@ class Checker:
         self.check_version_differences()
         self.check_messages()
         self.check_external_links()
+        self.check_issue_tables()
         return sorted(set(self.failures),
                       key=lambda f: (f.path, f.line, f.message))
 
@@ -666,6 +671,71 @@ class Checker:
                                   "PUBLIC_REPOSITORIES in "
                                   "tests/xref_check.py): remove it, or add "
                                   "the repository there once it is public")
+
+
+    # 7. The tables of issues.
+
+    def check_issue_tables(self):
+        """Checks that each table of the issues of a kind has one row for
+        each issue of that kind, and no other, in the order of their
+        numbers."""
+        issues = self.doc(ISSUE_LIST)
+        if issues is None:
+            return
+        entries = self.issue_entries()
+        table = re.compile(r"\.\. list-table:: The (%s) issues$"
+                           % "|".join(KINDS))
+        row = re.compile(r"   \* - `(\d+) <(%s) (\d+)_>`__$" % "|".join(KINDS))
+        kind, rows = None, {}
+        for n, line in enumerate(issues.lines, 1):
+            m = table.match(line)
+            if m:
+                kind = m.group(1)
+                rows[kind] = []
+                continue
+            if kind is None:
+                continue
+            if line and not line.startswith(" "):
+                kind = None
+                continue
+            m = row.match(line)
+            if m is None:
+                continue
+            if m.group(2) != kind or m.group(1) != m.group(3):
+                self.fail(ISSUE_LIST, n,
+                          f"the row {line.strip()} in the table of the {kind} "
+                          "issues shows one number and links to another, or "
+                          f"to another kind: make it `N <{kind} N_>`__ for its "
+                          "issue N")
+                continue
+            rows[kind].append((int(m.group(3)), n))
+        for kind, found in sorted(rows.items()):
+            line = issues.line_of(f".. list-table:: The {kind} issues")
+            numbers = [k for k, _ in found]
+            for k, n in found:
+                if f"{kind}-{k}" not in entries:
+                    self.fail(ISSUE_LIST, n,
+                              f"the table of the {kind} issues has a row for "
+                              f"{kind} {k}, which the list doesn't have: "
+                              "correct the row's number, or remove it")
+                elif numbers.count(k) > 1:
+                    self.fail(ISSUE_LIST, n,
+                              f"the table of the {kind} issues has more than "
+                              f"one row for {kind} {k}: remove all but one")
+            for i in sorted(entries, key=lambda e: int(e.split("-")[1])):
+                k = int(i.split("-")[1])
+                if i.startswith(kind + "-") and k not in numbers:
+                    self.fail(ISSUE_LIST, line,
+                              f"the table of the {kind} issues has no row for "
+                              f"{kind} {k}: add one, in the order of the "
+                              "numbers, giving its title, area and reading as "
+                              "the other rows do")
+            for (a, n), (b, _) in zip(found[1:], found):
+                if a < b:
+                    self.fail(ISSUE_LIST, n,
+                              f"the table of the {kind} issues has its row for "
+                              f"{kind} {a} after the one for {kind} {b}: put "
+                              "the rows in the order of their numbers")
 
 
 def issue_refs(text):
