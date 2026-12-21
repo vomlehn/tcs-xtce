@@ -2382,6 +2382,10 @@ impl Mission {
             .iter()
             .map(|t| match t.kind.as_str() {
                 "string" => interp::str_cap(t),
+                // A boolean held as text, whose raw value is its text.
+                "bool" if matches!(t.enc, Encoding::String(_)) => {
+                    interp::str_cap(t)
+                }
                 "binary" => interp::bytes_cap(t),
                 _ => 0,
             })
