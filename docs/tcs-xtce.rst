@@ -3270,8 +3270,14 @@ Checksum fields in segments
    ``IncludeCondition``, in an included container that is repeated,
    transformed or included under a condition; or when the check
    covers transformed data. tcs-xtce computes such a check over the
-   bits before the first segment, from the container's start. XTCE sets
-   no such limit.
+   bits before the first segment, from the container's start. Its other
+   segments, and any bits between them, follow that first segment among
+   the bits the check would cover, which ``--resolve-open
+   check-span`` reads differently (`reading-undefined-25`_): so
+   ``check-span:reject``, the default, refuses the check, naming the
+   issue; ``check-span:exclude-field`` refuses it as unsupported, as
+   below; and ``check-span:to-field`` takes it as above (see
+   `reading-undefined-83`_). XTCE sets no such limit.
 
 Checks that leave out their field
    Under ``--resolve-open check-span:exclude-field``, a check whose bits
@@ -7721,10 +7727,9 @@ Containers and streams
     decoding checks the value assembled. Other forms are refused as
     unsupported (see `Limitations`_).
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open segment-order:reject``); the reading above is
-    ``segment-order:msb-first``, which ``segment-order:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    The reading above is ``segmented-check:first-segment``;
+    ``segmented-check:tcsxtce-0`` and ``all:tcsxtce-0`` give the default,
+    ``segmented-check:reject``.
 
 84. .. _reading-undefined-84:
 
@@ -8958,7 +8963,11 @@ Bit layout
 
    **What** ``bitOrder`` **means** (`ambiguous 1`_). tcs-xtce follows the
    Element Description, which says which bit "is the first bit in the
-   stream", for each group of 8 bits of the value.
+   stream". Whether that order runs within each byte of the value or
+   across the whole value is a further point, which ``--resolve-open
+   bit-order-scope`` settles (`reading-ambiguous-2`_): ``per-byte`` reads
+   it for each group of 8 bits, ``whole-value`` for the whole value, and
+   the default, ``reject``, refuses a value where the two differ.
 2. .. _reading-ambiguous-2:
 
    ``bitOrder`` **and** ``byteOrder`` **together** (`ambiguous 2`_).
@@ -9110,7 +9119,9 @@ Types and encodings
     for raw 0, in every language. Under ``boolean-value:string`` it is
     the text of ``oneStringValue`` for 1 and of ``zeroStringValue`` for
     0, both ways: the run-time codec's slots give and take that text, and
-    refuse any other text, or ``true`` or ``false``. Criteria, alarms
+    refuse a boolean value, true or false, and any text that is neither
+    string; text is compared with the strings only, so the text
+    ``true`` is taken where ``oneStringValue`` is ``true``. Criteria, alarms
     and algorithms read the value as before, and the documents' boolean
     values are written as `reading-ambiguous-8`_ says. The generated
     code doesn't hold the text yet, and generating code for a mission
@@ -10781,7 +10792,11 @@ Alarms, algorithms and names
     the raw value (see Criteria under `Supported XTCE`_);
     ``--resolve-open argument-calibrated:reversed-for-commands`` reverses
     it for arguments, as the Element Description does (660.1-G-2,
-    3.4.3.2.6 b).
+    3.4.3.2.6 b). Under ``reversed-for-commands`` a comparison without
+    ``useCalibratedValue="false"`` takes its value as the argument's raw
+    value, so a value an enumeration's raw value can't be, such as the
+    label ``ON``, is refused when the document is read; the label's
+    integer value is taken instead.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-calibrated:reject``); the reading
@@ -11532,7 +11547,9 @@ The issues, each with its resolutions, the default first:
      - A comparison reads an argument's calibrated value with
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
-       Parameters, and an algorithm's inputs, are read as before.
+       Parameters, and an algorithm's inputs, are read as before. A
+       comparison on an enumeration argument whose value is a label, such
+       as ``ON``, is refused when read, as the raw value is an integer.
    * - ``argument-no-value``
      - ``reject``
      - A concrete meta-command that sends an argument with no starting
