@@ -1735,7 +1735,9 @@ fn direction_wins_counts_only_a_direction_written() {
         let m = compile_with(&[&text], &Options::resolving(rule));
         let n = m.nodes[0].get(&m.recs);
         match n.checks[0].get(&m.recs).spec {
-            Spec::Crc(_, _, _, _, reflect, _) => assert!(reflect, "{rule}"),
+            Spec::Crc(_, _, _, _, reflect, _, _) => {
+                assert!(reflect, "{rule}")
+            }
             ref s => panic!("not a CRC: {s:?}"),
         }
     }
