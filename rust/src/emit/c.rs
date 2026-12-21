@@ -20,11 +20,11 @@ use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
     Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal,
-    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
-    Hook, HookInput, Index, Input, Item, Kind, Lit, Local, Member, MemberFill,
-    Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
-    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
-    NARROW_MAX_BYTES,
+    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Expr, Fill,
+    Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit, Local, Member,
+    MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
@@ -97,6 +97,24 @@ impl Acc {
             expr: expr.into(),
             present: None,
         }
+    }
+}
+
+/// Names what an algorithm's output is, as `xtce_pk_output`'s `form`.
+///
+/// # Arguments
+///
+/// * `alg` - The algorithm's output.
+///
+/// # Returns
+///
+/// The `XTCE_PK_OUTPUT_*` constant.
+fn output_form(alg: &Algorithm) -> &'static str {
+    match alg.form {
+        OutForm::Double => "XTCE_PK_OUTPUT_FLOAT",
+        OutForm::Int { .. } => "XTCE_PK_OUTPUT_INT",
+        OutForm::Enum { .. } => "XTCE_PK_OUTPUT_ENUM",
+        OutForm::Bool => "XTCE_PK_OUTPUT_BOOL",
     }
 }
 
@@ -1876,6 +1894,18 @@ impl Exprs for Cx<'_> {
         format!("xtce_pk_{f}({}, {a}, {b})", super::common::c_op(op))
     }
 
+    fn math_call_defined(
+        &self,
+        _op: &str,
+        _a: &str,
+        _b: &str,
+        _f: &str,
+    ) -> String {
+        // C has no expression that fails: CEmitter::math_steps writes an
+        // operation that may be undefined as a statement instead.
+        unreachable!("C computes a checked MathOperation in statements")
+    }
+
     fn joiner(&self, any: bool) -> &'static str {
         if any {
             " || "
@@ -2744,8 +2774,24 @@ impl<'m> CEmitter<'m> {
                     })
                     .collect();
                 self.element_guards(&refs, place, err, depth);
-                let e = self.cx.math_expr(&m.expr, x, place);
-                self.line(&format!("{dst} = {e};"), depth);
+                if self.cx.undefined_fails() {
+                    // Each operation in a statement of its own, which
+                    // fails where it is undefined (undefined 47).
+                    self.line("{", depth);
+                    let e = self.math_steps(
+                        &m.expr,
+                        x,
+                        (f, err),
+                        place,
+                        depth + 1,
+                        &mut 0,
+                    );
+                    self.line(&format!("{dst} = {e};"), depth + 1);
+                    self.line("}", depth);
+                } else {
+                    let e = self.cx.math_expr(&m.expr, x, f, place);
+                    self.line(&format!("{dst} = {e};"), depth);
+                }
             }
             Some(Calibrator::Context(c)) => self.cases(
                 c,
@@ -7296,6 +7342,112 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Writes `<t>_math<i>`, which computes a MathAlgorithm's double one
+    /// operation at a time, as [`CEmitter::math_steps`] does, failing with
+    /// `XTCE_PK_UNDEFINED` where one is undefined (undefined 47).
+    ///
+    /// # Arguments
+    ///
+    /// * `t`     - The packet's C type.
+    /// * `i`     - The output's place in `out`.
+    /// * `alg`   - The algorithm's output.
+    /// * `expr`  - Its expression.
+    /// * `place` - Gives the Acc of a Local the expression uses.
+    fn output_math(
+        &mut self,
+        t: &str,
+        i: usize,
+        alg: &Algorithm,
+        expr: &Expr,
+        place: Place<'_>,
+    ) {
+        self.blank();
+        self.doc(
+            &format!(
+                "Computes the MathAlgorithm {}'s value from a packet, one \
+                 operation at a time.",
+                alg.name
+            ),
+            &[("p", "The packet."), ("y", "Receives the value.")],
+            Some(
+                "0, or XTCE_PK_UNDEFINED if an operation is one XTCE leaves \
+                 undefined, such as / by 0, which makes the output fail \
+                 (undefined 47).",
+            ),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_math{i}(const {t}* p, double* y) {{"
+            ),
+            0,
+        );
+        self.line("(void)p;", 1);
+        let f = cs(&alg.name);
+        let e = self.math_steps(expr, "0.0", (&f, "NULL"), place, 1, &mut 0);
+        self.line(&format!("*y = {e};"), 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the statements computing a MathOperation's tree one
+    /// operation at a time, each through `xtce_pk_math_defined` (or
+    /// `xtce_pk_correctly_rounded_defined`) into a double of its own,
+    /// returning from the function with `XTCE_PK_UNDEFINED` where one is
+    /// undefined, as `--resolve-open undefined-arithmetic:runtime-error`
+    /// asks (undefined 47).
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The tree.
+    /// * `x`     - The expression for the value being calibrated, which
+    ///             `Raw` stands for.
+    /// * `fe`    - The C string literal naming the field or algorithm, and
+    ///             the `xtce_pk_error*` to fill in, for the error.
+    /// * `place` - Gives the Acc of a Local the tree uses.
+    /// * `depth` - The statements' indentation level.
+    /// * `n`     - The number of doubles written so far in this block,
+    ///             named `m0`, `m1` and so on.
+    ///
+    /// # Returns
+    ///
+    /// The expression for the tree's value.
+    fn math_steps(
+        &mut self,
+        e: &Expr,
+        x: &str,
+        fe: (&str, &str),
+        place: Place<'_>,
+        depth: usize,
+        n: &mut usize,
+    ) -> String {
+        let Expr::Op(op, a) = e else {
+            return self.cx.math_expr(e, x, fe.0, place);
+        };
+        let args: Vec<String> = a
+            .iter()
+            .map(|a| self.math_steps(a, x, fe, place, depth, n))
+            .collect();
+        let b = args.get(1).map_or("0.0", String::as_str);
+        let m = format!("m{n}");
+        *n += 1;
+        let g = if super::common::op_rounds_correctly(self.cx.m, op) {
+            "correctly_rounded_defined"
+        } else {
+            "math_defined"
+        };
+        let (f, err) = fe;
+        self.line(&format!("double {m};"), depth);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_{g}({}, {}, {b}, {f}, {err}, &{m}));",
+                super::common::c_op(op),
+                args[0]
+            ),
+            depth,
+        );
+        m
+    }
+
     /// Writes the function calibrating the double an algorithm gave,
     /// under `--resolve-open algorithm-output-value:raw` (undefined 100),
     /// which takes it as its output parameter's raw value: `<t>_output<i>`,
@@ -7351,6 +7503,32 @@ impl<'m> CEmitter<'m> {
             self.derive(alg, i, 1);
             return;
         }
+        let form = output_form(alg);
+        if self.cx.undefined_fails() {
+            // The calibrator fails with XTCE_PK_UNDEFINED where an
+            // operation of its is undefined (undefined 47).
+            self.line(&format!("int c{i} = out[{i}].present ?"), 1);
+            self.line(
+                &format!(
+                    "{t}_output{i}(p, out[{i}].value, &out[{i}].value) : 0;"
+                ),
+                3,
+            );
+            self.line(&format!("if (c{i} == XTCE_PK_UNDEFINED) {{"), 1);
+            self.line(
+                &format!("xtce_pk_output_undefined(&out[{i}], {form});"),
+                2,
+            );
+            self.line(&format!("}} else if (c{i} != 0) {{"), 1);
+            self.line(
+                &format!("xtce_pk_output_uncalibrated(&out[{i}], {form});"),
+                2,
+            );
+            self.line("} else {", 1);
+            self.derive(alg, i, 2);
+            self.line("}", 1);
+            return;
+        }
         self.line(&format!("if (out[{i}].present &&"), 1);
         self.line(
             &format!(
@@ -7358,12 +7536,6 @@ impl<'m> CEmitter<'m> {
             ),
             3,
         );
-        let form = match alg.form {
-            OutForm::Double => "XTCE_PK_OUTPUT_FLOAT",
-            OutForm::Int { .. } => "XTCE_PK_OUTPUT_INT",
-            OutForm::Enum { .. } => "XTCE_PK_OUTPUT_ENUM",
-            OutForm::Bool => "XTCE_PK_OUTPUT_BOOL",
-        };
         self.line(
             &format!("xtce_pk_output_uncalibrated(&out[{i}], {form});"),
             2,
@@ -7414,6 +7586,11 @@ impl<'m> CEmitter<'m> {
         for (i, alg) in n.algorithms.iter().enumerate() {
             if let Some(cal) = &alg.cal {
                 self.output_cal(t, i, alg, cal, &place);
+            }
+            if let (true, None, Some(e)) =
+                (cx.undefined_fails(), &alg.hook, &alg.expr)
+            {
+                self.output_math(t, i, alg, e, aplace);
             }
         }
         self.blank();
@@ -7472,7 +7649,34 @@ impl<'m> CEmitter<'m> {
                 present.join(" && ")
             };
             self.line(&format!("out[{i}].present = {all};"), 1);
-            let value = ax.math_expr(expr, "x", aplace);
+            if cx.undefined_fails() {
+                // <t>_math<i> fails where an operation is undefined, which
+                // fails the output (undefined 47).
+                self.line(&format!("int u{i} = 0;"), 1);
+                self.line(&format!("out[{i}].value = 0.0;"), 1);
+                self.line(&format!("if (out[{i}].present)"), 1);
+                self.line(
+                    &format!("u{i} = {t}_math{i}(p, &out[{i}].value);"),
+                    2,
+                );
+                self.line(
+                    &format!(
+                        "out[{i}].present = out[{i}].present && u{i} == 0;"
+                    ),
+                    1,
+                );
+                self.derive_output(t, alg, i);
+                self.line(&format!("if (u{i} != 0)"), 1);
+                self.line(
+                    &format!(
+                        "xtce_pk_output_undefined(&out[{i}], {});",
+                        output_form(alg)
+                    ),
+                    2,
+                );
+                continue;
+            }
+            let value = ax.math_expr(expr, "x", &cs(&alg.name), aplace);
             if present.is_empty() {
                 self.line(&format!("out[{i}].value = {value};"), 1);
             } else {

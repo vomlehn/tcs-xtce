@@ -33,8 +33,12 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 3] =
-    ["excluded-value", "missing-terminator", "spline-outside"];
+pub const NO_REJECT: [&str; 4] = [
+    "excluded-value",
+    "missing-terminator",
+    "spline-outside",
+    "undefined-arithmetic",
+];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -277,6 +281,15 @@ pub const ISSUES: &[Issue] = &[
         "bit-order-scope",
         &["reject", "per-byte", "whole-value"],
         &["per-byte"],
+    ),
+    // A bitwise operator, which the XTCE schema says to use only on
+    // unsigned operands, with an operand that may be negative (undefined
+    // 47): refused, or the operands taken as 64-bit two's complement
+    // integers, as tcs-xtce 0 took them.
+    was(
+        "bitwise-signed",
+        &["reject", "twos-complement"],
+        &["twos-complement"],
     ),
     // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
     // (ambiguous 19): refused, or the names kept apart, a reference then
@@ -1129,6 +1142,16 @@ pub const ISSUES: &[Issue] = &[
     // Transformed data that may not start on a byte boundary (undefined
     // 30): refused, the only reading so far.
     issue("transform-start", &["reject"]),
+    // An operation of a MathOperation that XTCE leaves undefined, such as
+    // / by 0 (undefined 47): the value it gives fails at run time, or it
+    // gives its floating-point result, an infinity or NaN, as tcs-xtce 0
+    // gave it. No reject: nearly every operator is undefined for some
+    // operand, and only a value a packet holds relies on the point.
+    was(
+        "undefined-arithmetic",
+        &["runtime-error", "float-result"],
+        &["float-result"],
+    ),
     was(
         "unlisted-enum",
         &["reject", "runtime-error", "accept"],
@@ -2364,6 +2387,7 @@ mod tests {
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
+        ("bitwise-signed", "twos-complement"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
         ("boolean-value", "boolean"),
@@ -2433,6 +2457,7 @@ mod tests {
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
         ("transform-check", "before"),
+        ("undefined-arithmetic", "float-result"),
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "unchecked"),
         ("utf-byte-order", "follow-byte-order"),

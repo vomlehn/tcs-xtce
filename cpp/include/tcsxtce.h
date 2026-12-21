@@ -517,6 +517,10 @@ enum {
 	 * point tcs-xtce doesn't support, such as a fraction in a base
 	 * other than 10.  The error's detail says why. */
 	XTCE_PK_UNFORMATTABLE = 24,
+	/* An operation of a MathOperation that XTCE leaves undefined, such
+	 * as / by 0, gives the value (--resolve-open
+	 * undefined-arithmetic:runtime-error). */
+	XTCE_PK_UNDEFINED = 25,
 };
 
 /* An error: what went wrong, and where. */
@@ -526,8 +530,9 @@ typedef struct xtce_pk_error {
 	/* The field or container involved, a string constant. */
 	const char* field;
 	/* The criterion of a Mismatch, why an Excluded's field is left
-	 * out, the include condition an Undecodable can't test, or why an
-	 * Unformattable's value can't be shown, a string constant. */
+	 * out, the include condition an Undecodable can't test, why an
+	 * Unformattable's value can't be shown, or the operation an
+	 * Undefined applies, a string constant. */
 	const char* detail;
 } xtce_pk_error;
 
@@ -555,8 +560,9 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param code    The XTCE_PK_* error code.
  * @param field   The field or container involved, a string constant.
  * @param detail  The criterion of a Mismatch, why an Excluded's field
- *                is left out, or the include condition an Undecodable
- *                can't test, a string constant, or NULL.
+ *                is left out, the include condition an Undecodable
+ *                can't test, or the operation an Undefined applies, a
+ *                string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		 const char* detail);
@@ -2848,7 +2854,8 @@ int xtce_pk_spline_orders(double x, xtce_pk_points_ref p,
 		(extrapolate), (f), (err), (out))
 
 /* Operators of a MathOperationCalibrator, for xtce_pk_math; +, - and * are
- * written as plain arithmetic. */
+ * written as plain arithmetic, except where xtce_pk_math_defined checks
+ * them. */
 enum {
 	/* a / b */
 	XTCE_PK_OP_DIV = 0,
@@ -2937,6 +2944,12 @@ enum {
 	/* a modulo b, with the sign of a, as C's fmod: % under
 	 * --resolve-open modulo-sign:truncated */
 	XTCE_PK_OP_REM,
+	/* a + b */
+	XTCE_PK_OP_ADD,
+	/* a - b */
+	XTCE_PK_OP_SUB,
+	/* a * b */
+	XTCE_PK_OP_MUL,
 };
 
 /** Truncates a double to a 64-bit integer.
@@ -2967,6 +2980,37 @@ double xtce_pk_math(int op, double a, double b);
  * @param b   Its second operand, if it takes two.
  * @return    The result; NaN where the operator has none. */
 double xtce_pk_correctly_rounded(int op, double a, double b);
+
+/** Applies a MathOperationCalibrator operator, as xtce_pk_math does, but
+ * fails where XTCE leaves the operation undefined, such as / by 0, as
+ * --resolve-open undefined-arithmetic:runtime-error asks.
+ *
+ * @param op   The operator, XTCE_PK_OP_DIV and so on.
+ * @param a    Its first operand, the top of the stack.
+ * @param b    Its second operand, if it takes two.
+ * @param f    The field or algorithm, for the error.
+ * @param err  The error to fill in, or NULL: its detail says which
+ *             operation and which operand.
+ * @param out  Filled in with the result.
+ * @return     0, or XTCE_PK_UNDEFINED if the operation is undefined. */
+int xtce_pk_math_defined(int op, double a, double b, const char* f,
+			 xtce_pk_error* err, double* out);
+
+/** Applies a MathOperationCalibrator operator, as xtce_pk_math_defined
+ * does, but computing an elementary function with CORE-MATH, correctly
+ * rounded, as xtce_pk_correctly_rounded does. Only in a libtcsxtce built
+ * with its coremath-c feature.
+ *
+ * @param op   The operator, XTCE_PK_OP_DIV and so on.
+ * @param a    Its first operand, the top of the stack.
+ * @param b    Its second operand, if it takes two.
+ * @param f    The field or algorithm, for the error.
+ * @param err  The error to fill in, or NULL.
+ * @param out  Filled in with the result.
+ * @return     0, or XTCE_PK_UNDEFINED if the operation is undefined. */
+int xtce_pk_correctly_rounded_defined(int op, double a, double b,
+				      const char* f, xtce_pk_error* err,
+				      double* out);
 
 /** Inverts a linear spline calibrator; called as (y, p, n, extrapolate, f,
  * err, out).
@@ -3924,9 +3968,10 @@ typedef struct xtce_pk_output {
 	const char* label;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * an enumeration no label of which lists it; XTCE_PK_CALIBRATION
 	 * when the calibrator it goes through under --resolve-open
-	 * algorithm-output-value:raw gives no value. */
+	 * algorithm-output-value:raw gives no value; or XTCE_PK_UNDEFINED
+	 * when an operation computing it is undefined. */
 	int error;
 } xtce_pk_output;
 
@@ -4001,6 +4046,14 @@ void xtce_pk_output_bool(xtce_pk_output* o);
  * @param o     The output.
  * @param form  What it would have been, an XTCE_PK_OUTPUT_*. */
 void xtce_pk_output_uncalibrated(xtce_pk_output* o, int form);
+
+/** Makes an output one of whose operations XTCE leaves undefined, such as
+ * / by 0, under --resolve-open undefined-arithmetic:runtime-error (undefined
+ * 47): `error` XTCE_PK_UNDEFINED and `present` false.
+ *
+ * @param o     The output.
+ * @param form  What it would have been, an XTCE_PK_OUTPUT_*. */
+void xtce_pk_output_undefined(xtce_pk_output* o, int form);
 
 /* Outputs the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -16390,9 +16443,10 @@ typedef struct xtce_dyn_output {
 	size_t label_len;
 	/* 0; or, when the double isn't a value of the parameter's type,
 	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
-	 * an enumeration no label of which lists it; or XTCE_PK_CALIBRATION
+	 * an enumeration no label of which lists it; XTCE_PK_CALIBRATION
 	 * when the calibrator it goes through under --resolve-open
-	 * algorithm-output-value:raw gives no value. */
+	 * algorithm-output-value:raw gives no value; or XTCE_PK_UNDEFINED
+	 * when an operation computing it is undefined. */
 	int error;
 } xtce_dyn_output;
 

@@ -1003,7 +1003,20 @@ pub(crate) fn outputs(
                     _ => None,
                 }
             }
-            (None, Some(e)) => interp::math(e, 0.0, &seen).ok(),
+            // An operation XTCE leaves undefined fails the output
+            // (undefined 47); a value it reads that isn't there leaves it
+            // absent.
+            (None, Some(e)) => match interp::math(e, 0.0, &seen) {
+                Ok(x) => Some(x),
+                Err(pk::PacketError::Undefined { .. }) => {
+                    f(
+                        alg.output_name(),
+                        pk::Derived::Failed(pk::OutputError::Undefined),
+                    );
+                    continue;
+                }
+                Err(_) => None,
+            },
             (None, None) => None,
         };
         let d = match &alg.cal {

@@ -4500,6 +4500,51 @@ fn complement() {
     }
 }
 
+#[test]
+fn bitwise_signed() {
+    // Undefined 47: the schema says to use the bitwise operators only on
+    // unsigned operands. twos-complement takes them as 64-bit two's
+    // complement integers: raw 55 & -16 is 48. reject refuses a bitwise
+    // operator an operand of which may be negative, and leaves one whose
+    // operands are at least zero alone.
+    let negative = r#"<MathOperationCalibrator><ThisParameterOperand/>
+        <ValueOperand>-16</ValueOperand><Operator>&amp;</Operator>
+        </MathOperationCalibrator>"#;
+    let doc = calibrated_doc(negative);
+    let why = refused(&doc, "bitwise-signed:reject");
+    assert!(why.contains("(undefined 47)"), "{why}");
+    assert!(why.contains("operator & with an operand"), "{why}");
+    assert!(why.contains("bitwise-signed:reject rejects it"), "{why}");
+    assert_default_rejects(&doc, "bitwise-signed");
+    let unsigned = negative.replace("-16", "240");
+    let ok = calibrated_doc(&unsigned);
+    for flags in ["bitwise-signed:reject", "bitwise-signed:twos-complement"] {
+        let m = runtime(&ok, flags);
+        let x = ["/Sat/X".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[55], &x, debug).unwrap();
+        assert_eq!(got, ["Float(48.0)"], "{flags}");
+    }
+    for flags in ["bitwise-signed:twos-complement", "bitwise-signed:tcsxtce-0"]
+    {
+        let script = "print(int(sat.P.decode(bytes([55])).x))\n";
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["48"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("MathOperator::BitAnd"), "{flags}");
+        let code = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(code.contains("XTCE_PK_OP_BIT_AND"), "{flags}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let m = runtime(&doc, flags);
+        let x = ["/Sat/X".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[55], &x, debug).unwrap();
+        assert_eq!(got, ["Float(48.0)"], "{flags}");
+    }
+}
+
 /// A container P of an aggregate H, whose member Len starts at 2, and
 /// binary data D, whose size in bytes Len gives, starting with a longer
 /// value: Len is read through a member, so it stays a field rather than

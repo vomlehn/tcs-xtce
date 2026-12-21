@@ -167,6 +167,12 @@ fn output_py<'py>(
                     " is one its output parameter type's calibrator gives \
                      no value for"
                 }
+                E::Undefined => {
+                    " is computed with an operation XTCE leaves undefined, \
+                     such as / by 0 (undefined 47); --resolve-open \
+                     undefined-arithmetic:float-result gives the \
+                     floating-point result instead"
+                }
                 _ => {
                     ", rounded, is outside the range of its output parameter's \
                      integer type"

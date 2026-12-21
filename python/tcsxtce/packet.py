@@ -34,11 +34,12 @@ from ._native import (
     enum_alarm, find_label, float_decode, float_encode, float_fit,
     float_from_raw, float_from_text, float_to_int, float_to_raw, float_to_text,
     float_to_wide, from_signed, from_unsigned, in_band, int_float,
-    int_from_text, int_to_float, int_to_text, math_op, pattern_alarm,
-    polynomial, polynomial_inverse, positive, read_string, round_to_int,
-    rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
-    span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
-    to_signed, write_binary, write_binary_bits, write_rest, write_string)
+    int_from_text, int_to_float, int_to_text, math_defined_op, math_op,
+    pattern_alarm, polynomial, polynomial_inverse, positive, read_string,
+    round_to_int, rounded, segment_bits, segment_reader, segment_writer,
+    size_source, sized, span_bits, spline, spline_inverse, spline_orders,
+    string_from_bytes, to_signed, write_binary, write_binary_bits, write_rest,
+    write_string)
 from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
@@ -50,6 +51,8 @@ from . import _native
 # CORE-MATH's elementary functions, correctly rounded, which an extension
 # module built with its coremath-c feature has; None without it.
 correctly_rounded_op = getattr(_native, "correctly_rounded_op", None)
+correctly_rounded_defined_op = getattr(_native, "correctly_rounded_defined_op",
+                                       None)
 correctly_rounded_polynomial = getattr(_native, "correctly_rounded_polynomial",
                                        None)
 
@@ -71,6 +74,32 @@ def require_correctly_rounded() -> None:
                           "tcsxtce was built without CORE-MATH: build it with "
                           "maturin's --features coremath-c")
 
+def undefined_output(make):
+    """Gives an algorithm's output, or the failure of one whose value an
+    operation XTCE leaves undefined gives.
+
+    Under ``--resolve-open undefined-arithmetic:runtime-error`` (undefined
+    47) an operation such as ``/`` by 0 raises ``PacketError``
+    ``Undefined``; an output returns it, not raises it, as it does the
+    failure of a value that isn't one of its parameter's type.
+
+    Args:
+        make: Computes the output.
+
+    Returns:
+        What ``make`` returns, or the ``PacketError`` ``Undefined`` it
+        raised.
+
+    Raises:
+        PacketError: Of any other kind, as ``make`` raised it.
+    """
+    try:
+        return make()
+    except PacketError as e:
+        if e.kind != "Undefined":
+            raise
+        return e
+
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
            "NumberFormat", "Packet", "PacketError", "PacketKind", "ScanError",
            "SyncStatus"]
@@ -88,15 +117,17 @@ class PacketError(ValueError):
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
-    ``Undecodable`` or ``Unformattable``.  The messages are the Rust
-    runtime's, with ``{0}`` and ``{1}`` for the names in ``what``.
+    ``Undecodable``, ``Unformattable`` or ``Undefined``.  The messages are
+    the Rust runtime's, with ``{0}`` and ``{1}`` for the names in
+    ``what``.
 
     Attributes:
         kind: The error's name.
         what: The names its message holds: a field, a container and a
               criterion, a field and why it is left out, a container and
-              the include condition that can't be tested, or a field and
-              why its value can't be shown as text.
+              the include condition that can't be tested, a field and why
+              its value can't be shown as text, or a field and the
+              undefined operation that gives it.
     """
 
     MESSAGES = _packet_messages()

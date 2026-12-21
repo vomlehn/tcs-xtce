@@ -342,6 +342,28 @@ $(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
 		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/undefined-arithmetic.xtce, generated two
+# ways (undefined 47): UAR_FAIL and UAR_FLOAT choose the header.
+UAR_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+UAR_SRC  := tests/undefined_arithmetic_test.c
+UAR_H    := tests/mission/undefined_arithmetic
+
+$(BUILD)/ua_fail_test: $(UAR_SRC) $(UAR_H)_fail.h $(UAR_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_fail_test_cxx: $(UAR_SRC) $(UAR_H)_fail.h $(UAR_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FAIL \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/ua_float_test: $(UAR_SRC) $(UAR_H)_float.h $(UAR_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/ua_float_test_cxx: $(UAR_SRC) $(UAR_H)_float.h $(UAR_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUA_FLOAT \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 # The codecs of tests/mission/segment-bits.xtce, generated two ways
 # (ambiguous 20): SB_FIRST and SB_LAST choose the header.
 SB_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
@@ -415,6 +437,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
       $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx \
+      $(BUILD)/ua_fail_test $(BUILD)/ua_fail_test_cxx \
+      $(BUILD)/ua_float_test $(BUILD)/ua_float_test_cxx \
       $(BUILD)/sb_first_test $(BUILD)/sb_first_test_cxx \
       $(BUILD)/sb_last_test $(BUILD)/sb_last_test_cxx \
       $(BUILD)/sl_unchecked_test $(BUILD)/sl_unchecked_test_cxx \
@@ -455,6 +479,10 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/aov_double_raw_test_cxx
 	$(BUILD)/aov_double_eng_test
 	$(BUILD)/aov_double_eng_test_cxx
+	$(BUILD)/ua_fail_test
+	$(BUILD)/ua_fail_test_cxx
+	$(BUILD)/ua_float_test
+	$(BUILD)/ua_float_test_cxx
 	$(BUILD)/sb_first_test
 	$(BUILD)/sb_first_test_cxx
 	$(BUILD)/sb_last_test

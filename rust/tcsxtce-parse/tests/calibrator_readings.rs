@@ -495,6 +495,80 @@ fn modulo(divisor: &str) -> String {
     )
 }
 
+/// A MathOperationCalibrator applying a bitwise operator to the raw value
+/// and a constant.
+///
+/// # Arguments
+///
+/// * `op`    - The operator, escaped for XML.
+/// * `value` - The constant.
+///
+/// # Returns
+///
+/// The calibrator.
+fn bitwise(op: &str, value: &str) -> String {
+    format!(
+        "<MathOperationCalibrator><ThisParameterOperand/><ValueOperand>\
+         {value}</ValueOperand><Operator>{op}</Operator>\
+         </MathOperationCalibrator>"
+    )
+}
+
+#[test]
+fn bitwise_signed_rejects_operands_that_may_be_negative() {
+    // Undefined 47: X's raw value is unsigned, so at least zero; a
+    // negative constant may not be used with a bitwise operator.
+    let reject = "bitwise-signed:reject";
+    for op in ["&lt;&lt;", "&gt;&gt;", "&amp;", "|", "xor"] {
+        assert_rejects(
+            &calibrated(&bitwise(op, "-1")),
+            &calibrated(&bitwise(op, "1")),
+            reject,
+        );
+    }
+    // ~ of a raw value at least zero is allowed; of a negative one not.
+    let not = "<MathOperationCalibrator><ThisParameterOperand/>\
+               <Operator>~</Operator></MathOperationCalibrator>";
+    let flags = "bitwise-signed:reject,complement:bitwise";
+    assert_eq!(resolved(&calibrated(not), flags), Ok(()));
+    let neg = "<MathOperationCalibrator><ValueOperand>-1</ValueOperand>\
+               <Operator>~</Operator></MathOperationCalibrator>";
+    assert!(resolved(&calibrated(neg), flags).is_err());
+    // &, |, xor and >> of operands at least zero are at least zero, so a
+    // bitwise operator after one is allowed; << may make one negative.
+    let chained = |first: &str| {
+        format!(
+            "<MathOperationCalibrator><ThisParameterOperand/>\
+             <ValueOperand>3</ValueOperand><Operator>{first}</Operator>\
+             <ValueOperand>1</ValueOperand><Operator>&amp;</Operator>\
+             </MathOperationCalibrator>"
+        )
+    };
+    for op in ["&amp;", "|", "xor", "&gt;&gt;"] {
+        assert_eq!(resolved(&calibrated(&chained(op)), reject), Ok(()));
+    }
+    assert!(resolved(&calibrated(&chained("&lt;&lt;")), reject).is_err());
+    // A parameter's value may be of either sign; so may a signed raw
+    // value.
+    let param = "<MathOperationCalibrator><ParameterInstanceRefOperand \
+                 parameterRef=\"X\"/><ValueOperand>3</ValueOperand>\
+                 <Operator>&amp;</Operator></MathOperationCalibrator>";
+    let got = resolved(&calibrated(param), reject).unwrap_err();
+    assert!(got.contains("may be of either sign"), "{got}");
+    let signed = typed(
+        &format!(
+            r#"<FloatParameterType name="F"><IntegerDataEncoding
+               sizeInBits="8" encoding="twosComplement"><DefaultCalibrator>
+               {}</DefaultCalibrator></IntegerDataEncoding>
+               </FloatParameterType>"#,
+            bitwise("&amp;", "3")
+        ),
+        "F",
+    );
+    assert!(resolved(&signed, reject).is_err());
+    assert_eq!(resolved(&signed, "bitwise-signed:twos-complement"), Ok(()));
+}
+
 #[test]
 fn modulo_sign_rejects_operands_that_may_differ_in_sign() {
     // Contradictory 30: floored and truncated agree where the operands
