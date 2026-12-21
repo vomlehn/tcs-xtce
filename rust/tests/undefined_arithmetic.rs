@@ -7,6 +7,9 @@
 
 mod support;
 
+#[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
+mod xtce;
+
 #[path = "mission/undefined_arithmetic_fail.rs"]
 mod fail;
 
@@ -113,17 +116,20 @@ fn mission(readings: &str) -> dynxtce::Mission {
 ///
 /// # Returns
 ///
-/// Each packet's outputs, as `name=value` joined by commas.
+/// Each packet's outputs, as `name=value` joined by commas, each named
+/// by the identifier generated code gives it, as the generated code's
+/// are, rather than by the XTCE name the codec reports.
 fn runtime(readings: &str) -> Vec<String> {
     let m = mission(readings);
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
+    let idents = xtce::generated_idents(&m);
     PACKETS
         .iter()
         .map(|x| {
             m.unpack(p, x, &mut scratch).unwrap();
             let mut got = Vec::new();
-            m.derived(&scratch, |n, d| got.push(format!("{n}={d}")))
+            m.derived(&scratch, |n, d| got.push(format!("{}={d}", idents[n])))
                 .unwrap();
             got.join(", ")
         })

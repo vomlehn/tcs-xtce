@@ -8,7 +8,7 @@ use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     ArrayEnc, CalCase, Calibrator, ContextCal, Count, Criterion, Custom,
     DynSize, Expr, Fixed, Local, Mission, PathStep, Records, Seek, Span,
-    Spline, TailSeek, Term,
+    Spline, TailSeek, Term, Validity,
 };
 
 use super::common::{
@@ -17,6 +17,40 @@ use super::common::{
 
 /// Gives how generated code reaches a Local, as a language's `A`.
 pub type PlaceOf<'a, A> = &'a (dyn Fn(&Shared<Local>) -> A + Sync + 'a);
+
+/// Gives how the code a writer is writing reaches a value, as absent when
+/// the writer reads it as withheld (see [`Exprs::holding`]) and its
+/// ValidityCondition doesn't hold: the condition is written in place,
+/// itself reading the other values so.
+///
+/// # Arguments
+///
+/// * `e`     - The writer.
+/// * `list`  - The ValidityConditions of the values that may be withheld,
+///             bound to the values `base` reaches.
+/// * `base`  - Gives how the code reaches a value itself.
+/// * `lc`    - The value.
+///
+/// # Returns
+///
+/// How the code reaches it.
+pub fn held_place<E: Exprs + Sync>(
+    e: &E,
+    list: &[Validity],
+    base: PlaceOf<'_, E::Acc>,
+    lc: &Shared<Local>,
+) -> E::Acc {
+    let acc = base(lc);
+    if !e.held_read(lc) {
+        return acc;
+    }
+    let invalid = list.iter().find(|v| v.1 == *lc).map(|v| {
+        let inner = e.holding(true, Some(*lc));
+        let p = |x: &Shared<Local>| held_place(&inner, list, base, x);
+        inner.invalid_expr(lc, &v.2, &p)
+    });
+    e.held_acc(acc, lc, invalid.as_deref())
+}
 
 /// A number of bits, or a count, that generated code computes: the
 /// arithmetic of sizes, spans and seeks, decided once for every
@@ -229,6 +263,77 @@ pub trait Exprs {
         super::common::undefined_fails(self.mission())
     }
 
+    /// Gives a copy of the writer whose criteria read each field marked
+    /// [`Local::withheld`] as absent when its ValidityCondition doesn't
+    /// hold, as `--resolve-open validity-effect:withhold` reads it
+    /// (undefined 119), but for one, which its own condition reads as it
+    /// is; or, with `on` false, one that reads every field as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `on`     - Whether to read fields as withheld.
+    /// * `except` - The field read as it is.
+    ///
+    /// # Returns
+    ///
+    /// The writer.
+    fn holding(&self, on: bool, except: Option<Shared<Local>>) -> Self
+    where
+        Self: Sized;
+
+    /// Says whether the criteria being written read a value as withheld
+    /// when its ValidityCondition doesn't hold (see [`Exprs::holding`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// Whether they do.
+    fn held_read(&self, lc: &Shared<Local>) -> bool;
+
+    /// Gives how the code reaches a value that is absent when it is
+    /// withheld, as an optional value is reached.
+    ///
+    /// # Arguments
+    ///
+    /// * `acc`     - How the code reaches the value itself.
+    /// * `lc`      - The value.
+    /// * `invalid` - The boolean expression true when its ValidityCondition
+    ///               is evaluated and doesn't hold, or `None` when it has
+    ///               none the packet evaluates.
+    ///
+    /// # Returns
+    ///
+    /// How the code reaches it.
+    fn held_acc(
+        &self,
+        acc: Self::Acc,
+        lc: &Shared<Local>,
+        invalid: Option<&str>,
+    ) -> Self::Acc;
+
+    /// Gives the boolean expression true when a field's ValidityCondition
+    /// is evaluated, the field and every value it reads present, and
+    /// doesn't hold.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The field.
+    /// * `terms` - The condition's criteria, bound.
+    /// * `place` - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn invalid_expr(
+        &self,
+        lc: &Shared<Local>,
+        terms: &[Term],
+        place: PlaceOf<'_, Self::Acc>,
+    ) -> String;
+
     /// Gives the operator joining terms of which all, or any, must hold.
     ///
     /// # Arguments
@@ -352,7 +457,7 @@ pub trait Exprs {
 
 /// How a language whose calibrations and sizes are expressions writes
 /// them.
-pub trait ValueExprs: Exprs<Acc = String> {
+pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
     /// Quotes a field's name, as errors name it.
     ///
     /// # Arguments
@@ -749,6 +854,10 @@ pub trait ValueExprs: Exprs<Acc = String> {
         f: &str,
         place: PlaceOf<'_, String>,
     ) -> String {
+        // Under validity-effect:withhold-calibration the cases read a
+        // value its ValidityCondition withholds as absent (undefined 119).
+        let hx = self.holding(!cal.held.is_empty(), None);
+        let hp = |x: &Shared<Local>| held_place(&hx, &cal.held, place, x);
         let cases: Vec<(String, String)> = cal
             .cases
             .iter()
@@ -757,7 +866,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
                     panic!("a context calibrator bound to the packet")
                 };
                 let t: Vec<String> =
-                    terms.iter().map(|t| self.term(t, place)).collect();
+                    terms.iter().map(|t| hx.term(t, &hp)).collect();
                 (self.all(&t), body(Some(c)))
             })
             .collect();

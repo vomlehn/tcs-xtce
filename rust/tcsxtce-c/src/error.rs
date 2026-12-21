@@ -78,9 +78,10 @@ pub const XTCE_PK_UNTERMINATED: c_int = 22;
 /// forward-condition:given-value`).
 pub const XTCE_PK_UNDECODABLE: c_int = 23;
 /// A value can't be shown as text as its type's NumberFormat asks: under
-/// a `reject` reading of `--resolve-open number-format-rounding` or
-/// `number-format-negative`, at a point of NumberFormat not implemented
-/// yet, or for a fraction in a base other than 10.
+/// a `reject` reading of one of the `--resolve-open` settings of
+/// NumberFormat, under `number-format-overflow:value-error`, or at a
+/// point tcs-xtce doesn't support, such as a fraction in a base other
+/// than 10.
 pub const XTCE_PK_UNFORMATTABLE: c_int = 24;
 /// An operation of a MathOperation that XTCE leaves undefined, such as `/`
 /// by 0, gives the value (`--resolve-open
