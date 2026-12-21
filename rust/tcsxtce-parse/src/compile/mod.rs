@@ -974,6 +974,41 @@ pub enum TypeTable {
     Arg,
 }
 
+/// What kind of definition compiling the packets may reach, so that a
+/// refusal in one that none reaches is reported as its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Checked {
+    /// A parameter type or argument type, of the table it is in.
+    Type(TypeTable),
+    /// A parameter.
+    Param,
+    /// A MathAlgorithm or CustomAlgorithm of an AlgorithmSet.
+    Algorithm,
+    /// A container another includes or extends, of telemetry or of a
+    /// CommandContainerSet.
+    Container,
+    /// A service of a ServiceSet.
+    Service,
+}
+
+impl Compiler<'_> {
+    /// Records that compiling a packet reached a definition, so that a
+    /// refusal in it is reported by the packet; checking reaches nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `kind` - What kind of definition it is.
+    /// * `key`  - Its key.
+    pub fn reach(&mut self, kind: Checked, key: &[String]) {
+        if self.checking
+            || self.reached.get(&kind).is_some_and(|s| s.contains(key))
+        {
+            return;
+        }
+        self.reached.entry(kind).or_default().insert(key.to_vec());
+    }
+}
+
 /// A container's BinaryEncoding, if it has one: all that the checks,
 /// sizes and transforms of a container, of telemetry or a command, need.
 pub type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
@@ -1094,10 +1129,23 @@ pub struct Compiler<'a> {
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
     pub aggregating: HashSet<(TypeTable, Key)>,
-    /// Whether every type is being checked, used or not, so that what is
-    /// an issue only in a type a packet lays out, such as a time type
-    /// without an `Encoding`, is left for where a packet uses it.
+    /// Whether every type, parameter and algorithm is being checked, used
+    /// or not, by `check_all`, rather than compiled for a packet.
     pub checking: bool,
+    /// Whether, while checking, a type was refused only because a packet
+    /// would lay it out, which nothing does while checking: a type
+    /// without an encoding.
+    pub unlaid: bool,
+    /// What `check_all` refuses as unsupported, each with what it refused,
+    /// for `compile` to refuse where no packet reached it.
+    pub unused_refusals: Vec<(Checked, Key, Reason)>,
+    /// What compiling the packets reached, so that a refusal `check_all`
+    /// found in it is reported by the packet and not again.
+    pub reached: HashMap<Checked, HashSet<Key>>,
+    /// The nodes, by index, refused for the layout of their own entries
+    /// (see `reject_layout`): what they hold, not where they
+    /// are included, so refused even where nothing includes them.
+    pub layout_refused: HashSet<usize>,
     /// Each document's name and lines, in the order of `roots`, for
     /// saying where in it something is; none, to say nothing of where.
     pub sources: Vec<SourceDocument>,
@@ -1331,6 +1379,10 @@ impl<'a> Compiler<'a> {
             ids: 0,
             aggregating: HashSet::new(),
             checking: false,
+            unlaid: false,
+            unused_refusals: Vec::new(),
+            reached: HashMap::new(),
+            layout_refused: HashSet::new(),
             sources,
             node_at: HashMap::new(),
             nodes: Table::default(),
@@ -3259,6 +3311,21 @@ pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 ///
 /// The error.
 pub fn issues_found(errors: &[Issue]) -> Error {
+    Error::Invalid(Reason::list(ISSUES_HEADING, merged(errors)))
+}
+
+/// Lists each of some issues once, in the order found: one met at several
+/// places, such as a type's met again where each value of that type is,
+/// is listed at the first, with the others after it.
+///
+/// # Arguments
+///
+/// * `errors` - The issues.
+///
+/// # Returns
+///
+/// The issues, each once.
+pub fn merged(errors: &[Issue]) -> Vec<Issue> {
     // Each message, with where it was met, in the order first met.
     let mut order: Vec<(&str, Vec<&Option<Location>>)> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
@@ -3272,7 +3339,7 @@ pub fn issues_found(errors: &[Issue]) -> Error {
             places.push(&e.location);
         }
     }
-    let errors: Vec<Issue> = order
+    order
         .into_iter()
         .map(|(message, places)| {
             let others: Vec<String> = places[1..]
@@ -3286,8 +3353,7 @@ pub fn issues_found(errors: &[Issue]) -> Error {
             };
             Issue::at(places[0].clone(), message)
         })
-        .collect();
-    Error::Invalid(Reason::list(ISSUES_HEADING, errors))
+        .collect()
 }
 
 /// Puts text, such as what an issue is in, before what an issue or a
