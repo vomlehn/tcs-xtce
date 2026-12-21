@@ -692,6 +692,14 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "cancel", "reflect-once", "direction-wins"],
         &["cancel"],
     ),
+    // The level a CustomAlarm raises, its algorithm returning a boolean
+    // (undefined 42): refused, or the level the application's hook
+    // returns, 0 to 5, as tcs-xtce 0 read it.
+    was(
+        "custom-alarm-level",
+        &["reject", "hook-level"],
+        &["hook-level"],
+    ),
     // What a CRC's reflectData="true" does to its data (ambiguous 11):
     // refused, or the bits of each byte reflected, as the usual model of
     // CRCs and tcs-xtce 0 read it.
@@ -2837,6 +2845,7 @@ mod tests {
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
         ("crc-direction", "cancel"),
+        ("custom-alarm-level", "hook-level"),
         ("data-reflect", "reflect-bits"),
         ("derived-match", "first"),
         ("double-overflow", "infinity"),

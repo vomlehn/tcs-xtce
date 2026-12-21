@@ -8184,3 +8184,68 @@ fn data_reflect() {
         }
     }
 }
+
+/// Builds a document whose container P holds X, an unsigned byte whose
+/// alarm is the CustomAlarm Level, given X.
+///
+/// # Returns
+///
+/// The document.
+fn custom_alarm_doc() -> String {
+    container(
+        r#"<IntegerParameterType name="XType" signed="false">
+           <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+           <CustomAlarm><InputAlgorithm name="Level"><InputSet>
+           <InputParameterInstanceRef parameterRef="X" inputName="x"/>
+           </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>
+           </IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="XType"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn custom_alarm_level() {
+    // Undefined 42: a CustomAlarm's algorithm returns a boolean, and no
+    // level is given for true. Refused by default; hook-level, tcs-xtce
+    // 0's reading, has the application's hook return the level.
+    let doc = custom_alarm_doc();
+    let why = refused(&doc, "custom-alarm-level:reject");
+    assert!(why.contains("(undefined 42)"), "{why}");
+    assert!(why.contains("CustomAlarm"), "{why}");
+    assert!(
+        why.contains("custom-alarm-level:reject rejects it"),
+        "{why}"
+    );
+    assert_default_rejects(&doc, "custom-alarm-level");
+    for flags in [
+        "custom-alarm-level:hook-level",
+        "custom-alarm-level:tcsxtce-0",
+    ] {
+        // The hook gives level 3, Distress, for every value.
+        let mut m = runtime(&doc, flags);
+        m.set_algorithm("Level", dynxtce::Algorithm::alarm(|_| 3))
+            .unwrap();
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(p, &[7], &mut scratch).unwrap();
+        let mut got = Vec::new();
+        m.alarms(&scratch, |_, _, l| got.push(format!("{l:?}")))
+            .unwrap();
+        assert_eq!(got, ["Some(Distress)"], "{flags}");
+        let script = "sat.HOOKS.update(level=lambda x: 3)\n\
+                      ((_, level),) = sat.P.decode(bytes([7])).alarms()\n\
+                      print(level.name)\n";
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["DISTRESS"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("fn(&LevelInputs) -> u8"), "{flags}");
+        let code = c::emit(&g, "test.xtce", None).unwrap();
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+    }
+}

@@ -35,6 +35,7 @@ message-container:with-base
 segment-repeat-order:count-up
 command-calibrator:invert
 context-alarms:first-active
+custom-alarm-level:hook-level
 string-fixed-padding:keep-padding
 fixed-value-check:ignore
 included-assignment:checked

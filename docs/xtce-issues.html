@@ -4752,10 +4752,8 @@ algorithm is assumed to return a boolean value: true or false&quot;; its
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-42">undefined 42 in the manual</a>.</p>
-<p>Why no option: the schema has a <tt class="docutils literal">CustomAlarm</tt>'s algorithm return a boolean and
-gives no level (XTCE 1.3 schema, <tt class="docutils literal">CustomAlarmType</tt>, lines 4722 and 4729), and
-tcs-xtce's hook returns a level, so the application that writes the hook already
-chooses the level it means.</p>
+<p>For a <tt class="docutils literal">CustomAlarm</tt>, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">custom-alarm-level</span></tt> gives a
+choice of readings.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-633">1112-633</a>.</p>
 </div>
 <div class="section" id="undefined-43-the-level-of-a-value-outside-every-alarmmultiranges-range">

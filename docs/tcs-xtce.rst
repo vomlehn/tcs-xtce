@@ -5158,7 +5158,8 @@ Alarms
      that names a parameter that doesn't exist, or compares a value with
      what it can't be (such as an integer with ``high``).
 
-   A ``CustomAlarm`` is its hook's (see Custom algorithms).
+   A ``CustomAlarm`` is its hook's (see Custom algorithms), once
+   ``--resolve-open custom-alarm-level`` says so (see `undefined 42`_).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
@@ -5405,7 +5406,8 @@ Custom algorithms
    * a ``CustomAlgorithm`` of an ``AlgorithmSet``: its outputs, which
      ``algorithms()`` gives as it gives a ``MathAlgorithm``'s;
    * a ``CustomAlarm``: the alarm level, 0 (normal) to 5 (severe),
-     raised to at least that;
+     raised to at least that, under ``--resolve-open
+     custom-alarm-level:hook-level`` (see `reading-undefined-42`_);
    * a ``Checksum`` named ``custom``, by its ``InputAlgorithm``: the
      value of the bits it covers;
    * a ``FromBinaryTransformAlgorithm``: how many of the bytes given it

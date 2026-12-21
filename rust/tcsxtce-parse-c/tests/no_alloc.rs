@@ -1385,3 +1385,28 @@ fn a_crc_with_reflect_data_follows_the_reading() {
     assert!(why.contains("data-reflect"), "{why}");
     read_resolved(REFLECTED_CRC, c"data-reflect:reflect-bits");
 }
+
+/// A document whose container `/Sat/P` holds X, an unsigned byte whose
+/// alarm is the CustomAlarm Level (undefined 42).
+const CUSTOM_ALARM: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"T\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"8\"/><DefaultAlarm><CustomAlarm>\
+    <InputAlgorithm name=\"Level\"><InputSet>\
+    <InputParameterInstanceRef parameterRef=\"X\" inputName=\"x\"/>\
+    </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>\
+    </IntegerParameterType></ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"X\" parameterTypeRef=\"T\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\"><EntryList>\
+    <ParameterRefEntry parameterRef=\"X\"/></EntryList>\
+    </SequenceContainer></ContainerSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn a_custom_alarm_follows_the_reading() {
+    let why = refused_unsupported(CUSTOM_ALARM, c"");
+    assert!(why.contains("(undefined 42)"), "{why}");
+    assert!(why.contains("custom-alarm-level"), "{why}");
+    read_resolved(CUSTOM_ALARM, c"custom-alarm-level:hook-level");
+}

@@ -503,6 +503,32 @@ class DynamicTest(unittest.TestCase):
             m.unpack(m.container(m.top, "/Sat/P"), bytes([1, 0x07]),
                      m.scratch())
 
+    def test_a_custom_alarm(self):
+        # Undefined 42: a CustomAlarm's algorithm returns a boolean, with
+        # no level for true. Refused by default; hook-level has the
+        # application's hook give the level.
+        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                b'20250214" name="Sat"><TelemetryMetaData>'
+                b'<ParameterTypeSet><IntegerParameterType name="T" '
+                b'signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+                b"<DefaultAlarm><CustomAlarm>"
+                b'<InputAlgorithm name="Level"><InputSet>'
+                b'<InputParameterInstanceRef parameterRef="X" '
+                b'inputName="x"/></InputSet></InputAlgorithm>'
+                b"</CustomAlarm></DefaultAlarm></IntegerParameterType>"
+                b'</ParameterTypeSet><ParameterSet><Parameter name="X" '
+                b'parameterTypeRef="T"/></ParameterSet><ContainerSet>'
+                b'<SequenceContainer name="P"><EntryList>'
+                b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+                b"</SequenceContainer></ContainerSet>"
+                b"</TelemetryMetaData></SpaceSystem>")
+        with self.assertRaisesRegex(ValueError,
+                                    r"(?s)unsupported XTCE constructs:.*"
+                                    r"\(undefined 42\).*"
+                                    r"custom-alarm-level"):
+            Mission([text])
+        Mission([text], resolve_open=["custom-alarm-level:hook-level"])
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.

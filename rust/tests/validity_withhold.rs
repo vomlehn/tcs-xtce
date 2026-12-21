@@ -43,7 +43,8 @@ use xtce::{compile_with, try_compile_with, Options};
 /// The readings every use of the mission gives for the other points it
 /// meets, which these tests don't look at.
 const BASE: &str = "alarm-bounds:bound-in-alarm,calibrated-rounding:half-up,\
-                    context-alarms:first-active,trigger-update:every-sample";
+                    context-alarms:first-active,custom-alarm-level:hook-level,\
+                    trigger-update:every-sample";
 
 /// The packets tried: M, X, Y, Z and W, a byte each. In the first M is
 /// 0, so X's ValidityCondition doesn't hold; in the second M is 1, so it

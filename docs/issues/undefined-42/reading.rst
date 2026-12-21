@@ -1,9 +1,12 @@
 42. .. _reading-undefined-42:
 
-    **Which level a** ``CustomAlarm`` **raises** (`undefined 42`_).
-    tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).
-
-    Why no option: the schema has a ``CustomAlarm``'s algorithm return a boolean
-    and gives no level (XTCE 1.3 schema, ``CustomAlarmType``, lines 4722 and
-    4729), and tcs-xtce's hook returns a level, so the application that writes
-    the hook already chooses the level it means.
+    **Which level a** ``CustomAlarm`` **raises** (`undefined 42`_). By
+    default tcs-xtce refuses a ``CustomAlarm`` as unsupported
+    (``--resolve-open custom-alarm-level:reject``), as its algorithm
+    returns a boolean and nothing says which level ``true`` raises.
+    Under ``custom-alarm-level:hook-level``, tcs-xtce 0's reading,
+    tcs-xtce's own, the application's hook for the alarm returns a level
+    rather than a boolean, 0 (normal) to 5 (severe), so the application
+    that writes the hook chooses the level it means (see Custom
+    algorithms); ``custom-alarm-level:tcsxtce-0`` and ``all:tcsxtce-0``
+    give it too.

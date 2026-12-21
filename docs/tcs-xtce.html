@@ -5437,7 +5437,8 @@ with or without it, as a loop does:</p>
 that names a parameter that doesn't exist, or compares a value with
 what it can't be (such as an integer with <tt class="docutils literal">high</tt>).</li>
 </ul>
-<p class="last">A <tt class="docutils literal">CustomAlarm</tt> is its hook's (see Custom algorithms).</p>
+<p class="last">A <tt class="docutils literal">CustomAlarm</tt> is its hook's (see Custom algorithms), once
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">custom-alarm-level</span></tt> says so (see <a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>).</p>
 </dd>
 <dt>Validity conditions</dt>
 <dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same
@@ -5674,7 +5675,8 @@ whether it holds for its inputs;</li>
 <li>a <tt class="docutils literal">CustomAlgorithm</tt> of an <tt class="docutils literal">AlgorithmSet</tt>: its outputs, which
 <tt class="docutils literal">algorithms()</tt> gives as it gives a <tt class="docutils literal">MathAlgorithm</tt>'s;</li>
 <li>a <tt class="docutils literal">CustomAlarm</tt>: the alarm level, 0 (normal) to 5 (severe),
-raised to at least that;</li>
+raised to at least that, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">custom-alarm-level:hook-level</span></tt> (see <a class="reference internal" href="#reading-undefined-42">reading-undefined-42</a>);</li>
 <li>a <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">custom</tt>, by its <tt class="docutils literal">InputAlgorithm</tt>: the
 value of the bits it covers;</li>
 <li>a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>: how many of the bytes given it
@@ -8436,12 +8438,16 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 is <tt class="docutils literal"><span class="pre">alarm-kinds:most-severe</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-kinds:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-undefined-42"><strong>Which level a</strong> <tt class="docutils literal">CustomAlarm</tt> <strong>raises</strong> (<a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>).
-tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
-<p>Why no option: the schema has a <tt class="docutils literal">CustomAlarm</tt>'s algorithm return a boolean
-and gives no level (XTCE 1.3 schema, <tt class="docutils literal">CustomAlarmType</tt>, lines 4722 and
-4729), and tcs-xtce's hook returns a level, so the application that writes
-the hook already chooses the level it means.</p>
+<li><p id="reading-undefined-42"><strong>Which level a</strong> <tt class="docutils literal">CustomAlarm</tt> <strong>raises</strong> (<a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>). By
+default tcs-xtce refuses a <tt class="docutils literal">CustomAlarm</tt> as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">custom-alarm-level:reject</span></tt>), as its algorithm
+returns a boolean and nothing says which level <tt class="docutils literal">true</tt> raises.
+Under <tt class="docutils literal"><span class="pre">custom-alarm-level:hook-level</span></tt>, tcs-xtce 0's reading,
+tcs-xtce's own, the application's hook for the alarm returns a level
+rather than a boolean, 0 (normal) to 5 (severe), so the application
+that writes the hook chooses the level it means (see Custom
+algorithms); <tt class="docutils literal"><span class="pre">custom-alarm-level:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give it too.</p>
 </li>
 <li><p id="reading-undefined-43"><strong>The level of a value outside every range of</strong> <tt class="docutils literal">AlarmMultiRanges</tt>
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value is at watch, the lowest
@@ -13010,6 +13016,17 @@ data, and both together reflect it once.</td>
 <td>A <tt class="docutils literal">direction</tt> written in the document decides alone whether the
 data is reflected, and <tt class="docutils literal">reflectData</tt> is used only without one;
 the schema's default <tt class="docutils literal">direction</tt> doesn't count as written.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">custom-alarm-level</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CustomAlarm</tt> is refused as unsupported, as its algorithm returns
+a boolean and no level is given for <tt class="docutils literal">true</tt> (<a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">hook-level</span></tt></td>
+<td>The application's hook for the alarm returns its level, 0 (normal) to
+5 (severe). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">data-reflect</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

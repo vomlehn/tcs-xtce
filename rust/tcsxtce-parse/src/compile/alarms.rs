@@ -763,6 +763,20 @@ impl Compiler<'_> {
             });
         }
         if let Some(c) = a.custom {
+            // The schema's algorithm returns a boolean and gives no level
+            // (undefined 42); hook-level takes the level the hook returns.
+            if self.resolve.is("custom-alarm-level", "reject") {
+                return rejected(
+                    "custom-alarm-level",
+                    where_,
+                    &format!(
+                        "a CustomAlarm, whose algorithm {} the schema says \
+                         returns a boolean, true or false, without saying \
+                         which alarm level true raises (undefined 42)",
+                        crate::pyfmt::repr(&c.input_algorithm.name)
+                    ),
+                );
+            }
             let alg = &c.input_algorithm;
             let (def, origin) = self.custom_alarm_origin(key, c);
             let q = self.algorithm(AlgorithmDef {
