@@ -5349,22 +5349,36 @@ compare them. <tt class="docutils literal">validity()</tt> lists each field whos
 one and whether it holds: <tt class="docutils literal">valid</tt>, <tt class="docutils literal">invalid</tt>, or none when the
 field or a value the condition reads is absent (in C <tt class="docutils literal">1</tt>, <tt class="docutils literal">0</tt> or
 <tt class="docutils literal">XTCE_PK_ABSENT</tt>). The value decodes and encodes all the same; the
-condition says only whether it means anything. So the rest of the
-packet uses it all the same too: an algorithm with an invalid input
-is computed, and an alarm context or another validity condition that
-reads an invalid value compares it as usual (a field's validity
-doesn't depend on the validity of the values its condition reads).</p>
-<p>What a condition that doesn't hold does to the field's alarm XTCE
-doesn't say (<a class="reference internal" href="#reading-undefined-119">reading-undefined-119</a>): by default a condition on a
-parameter with an alarm is refused as unsupported. Under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-effect:no-alarm</span></tt> a field whose condition
-doesn't hold has no alarm level, in <tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt>
-alike, and the monitor neither counts nor records that sample: it
-doesn't raise or clear an alarm that needs <tt class="docutils literal">minViolations</tt> or
-<tt class="docutils literal">minConformance</tt> samples in a row, and a change range looks back
-past it; under <tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> its alarm is evaluated
-and counted as usual. When the condition can't be told, for an absent
-value it reads, the alarm is evaluated as usual.</p>
+condition says only whether it means anything.</p>
+<p>What a condition that doesn't hold does to the field's alarm, and to
+what else reads the field, XTCE doesn't say
+(<a class="reference internal" href="#reading-undefined-119">reading-undefined-119</a>): by default a condition on a parameter
+that feeds its own alarm, an algorithm, another parameter's alarm
+context or validity condition, or a context calibrator's match is
+refused as unsupported. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-effect:no-alarm</span></tt> a field whose condition doesn't hold has
+no alarm level, in <tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt> alike, and the
+monitor neither counts nor records that sample: it doesn't raise or
+clear an alarm that needs <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt>
+samples in a row, and a change range looks back past it; under
+<tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> its alarm is evaluated and counted as
+usual. Under both, the rest of the packet uses the value as usual: an
+algorithm with an invalid input is computed, and an alarm context or
+another validity condition that reads an invalid value compares it as
+usual. Under <tt class="docutils literal"><span class="pre">validity-effect:withhold</span></tt> the value has no alarm level
+either, and is absent to the algorithms, alarm contexts and other
+validity conditions that read it: a context that reads it doesn't
+match, and another field's condition that reads it can't be told
+(none). What an algorithm given it does <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">withheld-input</span></tt> says: by default such an algorithm is refused;
+under <tt class="docutils literal"><span class="pre">withheld-input:absent</span></tt> it runs without the value, as when the
+packet doesn't hold it, and under <tt class="docutils literal"><span class="pre">withheld-input:skip</span></tt> it doesn't
+run, and its output has no value. <tt class="docutils literal"><span class="pre">validity-effect:withhold-calibration</span></tt>
+withholds the value from context calibrators' matches too, so a value
+calibrated in its context takes the next calibrator, or its default.
+No reading withholds it from what shapes decoding, such as an
+<tt class="docutils literal">IncludeCondition</tt>. When the condition can't be told, for an absent
+value it reads, the value is used as usual.</p>
 <p>The demo's <tt class="docutils literal">AlTemp</tt> is valid only when <tt class="docutils literal">AlOpt</tt>, which may be
 absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> isn't 0; the
 test tools print <tt class="docutils literal">... | validity: al_temp=invalid</tt> after the alarms.</p>
@@ -8651,23 +8665,65 @@ two inputs of one name is reasonable. Give one of them an
 <tt class="docutils literal">constantName</tt>.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="119">
+<ol class="arabic" start="119">
 <li><p id="reading-undefined-119"><strong>What a false</strong> <tt class="docutils literal">ValidityCondition</tt> <strong>does</strong> (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).
 By default tcs-xtce refuses as unsupported a <tt class="docutils literal">ValidityCondition</tt>
-on a parameter that has an alarm, naming the parameter
+on a parameter that feeds what the readings below treat apart: its
+own alarm, an algorithm, another parameter's alarm context or
+<tt class="docutils literal">ValidityCondition</tt>, or a context calibrator's match. The refusal
+names the parameter and each of these
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-effect:reject</span></tt>); with
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, as one a
 packet can't evaluate is (see Validity conditions under
-<a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Under <tt class="docutils literal"><span class="pre">validity-effect:no-alarm</span></tt>, tcs-xtce 0's
-reading, a value whose condition doesn't hold has no alarm level,
-and the alarm monitor neither counts nor records that sample;
-<tt class="docutils literal"><span class="pre">validity-effect:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
-Under <tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> the value is only reported
-invalid by <tt class="docutils literal">validity()</tt>, and its alarm is evaluated and counted as
-any other. Under both, an algorithm or a condition that reads the
-value uses it as usual; a reading that withholds it from them is
-planned. Both readings are tcs-xtce's own, applied alike in the
-generated Rust, C and Python and in the run-time codec.</p>
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">validity-effect:no-alarm</span></tt>, tcs-xtce 0's reading: a value whose
+condition doesn't hold has no alarm level, and the alarm monitor
+neither counts nor records that sample; everything else that
+reads it uses it as usual. <tt class="docutils literal"><span class="pre">validity-effect:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.</li>
+<li><tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt>: the value is only reported invalid
+by <tt class="docutils literal">validity()</tt>, and its alarm is evaluated and counted as any
+other.</li>
+<li><tt class="docutils literal"><span class="pre">validity-effect:withhold</span></tt>: as <tt class="docutils literal"><span class="pre">no-alarm</span></tt>, and the value is
+absent to the algorithms, alarm contexts (<tt class="docutils literal">ContextMatch</tt>) and
+other parameters' <tt class="docutils literal">ValidityCondition</tt> that read it, as though
+the packet didn't hold it.</li>
+<li><tt class="docutils literal"><span class="pre">validity-effect:withhold-calibration</span></tt>: as <tt class="docutils literal">withhold</tt>, and
+absent to context calibrators' matches too, in decoding and
+encoding alike, so the value calibrated takes the next
+calibrator, or its default.</li>
+</ul>
+<p>What an algorithm given a withheld value does is a second point,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">withheld-input</span></tt>. Under <tt class="docutils literal"><span class="pre">withheld-input:reject</span></tt>,
+the default, an algorithm given a value that a withhold reading may
+withhold is refused, naming the algorithm's output and the
+parameter; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the algorithm alone is
+dropped. Under <tt class="docutils literal"><span class="pre">withheld-input:absent</span></tt> it runs without the value,
+as when a packet doesn't hold it: a <tt class="docutils literal">MathAlgorithm</tt> then has no
+output, and a <tt class="docutils literal">CustomAlgorithm</tt>'s function is given the input as
+absent. Under <tt class="docutils literal"><span class="pre">withheld-input:skip</span></tt> it doesn't run, and its
+outputs have no value. <tt class="docutils literal"><span class="pre">withheld-input</span></tt> matters only under the
+withhold readings.</p>
+<p>No reading withholds a value from what shapes decoding: an
+<tt class="docutils literal">IncludeCondition</tt>, <tt class="docutils literal">RestrictionCriteria</tt>, or a dynamic size or
+repeat count. The layout of a packet would then depend on a
+validity that may be decided only by values later in the same
+packet, and the result on an order of evaluation that XTCE doesn't
+define; this is not a reasonable reading.</p>
+<p>The withhold readings refuse, as unsupported, what they don't read
+yet: a value with a <tt class="docutils literal">ValidityCondition</tt> given to another
+parameter's <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt>, or to a custom
+criterion (a <tt class="docutils literal">CustomAlgorithm</tt> in a match), whose refusals offer
+<tt class="docutils literal"><span class="pre">no-alarm</span></tt> and <tt class="docutils literal"><span class="pre">mark-only</span></tt>; and, under
+<tt class="docutils literal"><span class="pre">withhold-calibration</span></tt>, a context calibrator's match that reads a
+value whose <tt class="docutils literal">ValidityCondition</tt> can't be evaluated when the value
+is calibrated, such as one that reads a field decoded after it,
+whose refusal offers <tt class="docutils literal">withhold</tt>. <tt class="docutils literal">ValidityCondition</tt> elements
+that read one another in a loop are a fatal error under both,
+naming each parameter of the loop. All the readings are tcs-xtce's
+own, applied alike in the generated Rust, C and Python and in the
+run-time codec.</p>
 </li>
 </ol>
 </div>
@@ -13575,8 +13631,10 @@ is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">validity-effect</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ValidityCondition</tt> on a parameter that has an alarm is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).</td>
+<td>A <tt class="docutils literal">ValidityCondition</tt> on a parameter that feeds its own alarm,
+an algorithm, another parameter's alarm context or
+<tt class="docutils literal">ValidityCondition</tt>, or a context calibrator's match is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">mark-only</span></tt></td>
@@ -13589,6 +13647,17 @@ the schema, which says only that the parameter isn't valid.</td>
 <td>Such a value also has no alarm level, and the alarm monitor
 neither counts nor records it. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">withhold</tt></td>
+<td>As <tt class="docutils literal"><span class="pre">no-alarm</span></tt>, and the value is absent to the algorithms, alarm
+contexts and other <tt class="docutils literal">ValidityCondition</tt> elements that read it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">withhold-calibration</span></tt></td>
+<td>As <tt class="docutils literal">withhold</tt>, and absent to context calibrators' matches too.
+Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13625,6 +13694,22 @@ can't hold all its values (<a class="reference external" href="xtce-issues.html#
 <td>It is calibrated in 64-bit floating point all the same, and the
 result rounded as <tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt> says; decoding and encoding
 refuse a value outside the type's range with <tt class="docutils literal">OutOfRange</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">withheld-input</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An algorithm given a value that <tt class="docutils literal"><span class="pre">validity-effect:withhold</span></tt> or
+<tt class="docutils literal"><span class="pre">withhold-calibration</span></tt> may withhold is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">absent</tt></td>
+<td>It runs without the value, as when the packet doesn't hold it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">skip</tt></td>
+<td>It doesn't run, and its outputs have no value. Source: tcs-xtce's
+own.</td>
 </tr>
 <tr><td><tt class="docutils literal">xinclude</tt></td>
 <td><tt class="docutils literal">reject</tt></td>
