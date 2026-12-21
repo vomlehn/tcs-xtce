@@ -811,7 +811,6 @@ fn math_operation_double_overflow() {
 fn math_operation_rejected() {
     for (items, why) in [
         (&["x", "+"][..], "has too few operands"),
-        (&["x", "2"][..], "leaves 2 values on its stack"),
         (&["x", "two", "*"][..], "'two' is not a number"),
         (&["x", "@A", "+"][..], "unresolved parameter reference 'A'"),
     ] {
@@ -825,6 +824,11 @@ fn math_operation_rejected() {
         let got = invalid(&text);
         assert!(got.contains(why), "{items:?}: {got}");
     }
+    // Values left over are read as stack-result says (undefined 131).
+    let text = calibrated_by(&rpn(&["x", "2"]), &[]);
+    let got = unsupported(&text);
+    assert!(got.contains("leaves 2 values on its stack"), "{got}");
+    assert!(got.contains("stack-result:reject"), "{got}");
 }
 
 #[test]

@@ -601,6 +601,26 @@ number leads to the issue itself.
      - The prefix and suffix of zero
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-126>`__
+   * - `127 <undefined 127_>`__
+     - A ``CustomAlgorithm`` without a ``TriggerSet``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-127>`__
+   * - `128 <undefined 128_>`__
+     - What a ``triggerRate`` does to a firing beyond it
+     - Alarms, algorithms and names
+     - `planned <tcs-xtce.html#planned-undefined-128>`__
+   * - `129 <undefined 129_>`__
+     - A parameter read before any value of it has come
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-129>`__
+   * - `130 <undefined 130_>`__
+     - Algorithms whose outputs trigger each other in a loop
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-130>`__
+   * - `131 <undefined 131_>`__
+     - A ``MathOperation`` that leaves more than one value
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-131>`__
    * - `138 <undefined 138_>`__
      - What ``perContainerUpdate`` counts, and a rate with one bound
      - Containers and streams
@@ -670,6 +690,10 @@ number leads to the issue itself.
      - The size of a two's complement without an integer encoding
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-16>`__
+   * - `17 <incomplete 17_>`__
+     - When an alarm that reads another parameter is evaluated again
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-incomplete-17>`__
    * - `21 <incomplete 21_>`__
      - Where a message's ``MatchCriteria`` find their values
      - Containers and streams
@@ -793,6 +817,18 @@ number leads to the issue itself.
      - The fraction digits without ``maximumFractionDigits``
      - Types and encodings
      - `reading <tcs-xtce.html#reading-ambiguous-103>`__
+   * - `104 <ambiguous 104_>`__
+     - What counts as an update for an ``OnParameterUpdateTrigger``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-104>`__
+   * - `105 <ambiguous 105_>`__
+     - An ``OnContainerUpdateTrigger`` on a base container
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-105>`__
+   * - `106 <ambiguous 106_>`__
+     - An algorithm's ``triggerContainer``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-106>`__
    * - `107 <ambiguous 107_>`__
      - Values for the copies of a repeated entry
      - Containers and streams
@@ -5646,6 +5682,183 @@ Locations:
 tcs-xtce's reading: `undefined 119 in the manual
 <tcs-xtce.html#reading-undefined-119>`__.
 
+.. _undefined 127:
+
+Undefined 127: A ``CustomAlgorithm`` without a ``TriggerSet``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``CustomAlgorithm``'s ``TriggerSet`` is optional, while a
+``MathAlgorithm``'s ``MathOperation`` must have one. Triggers are what
+start an algorithm, and nothing says when one without any runs: never,
+unless something outside the document asks for it, or on each update of
+one of its inputs, as though every input were a trigger. The two differ
+wherever a packet holds an input of such an algorithm.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6.5, "InputOutputTriggerAlgorithm",
+  p. 11: triggers are used to "fire" the algorithm, periodically or on
+  a new parameter or container instance; nothing on an algorithm with
+  none.
+* XTCE 1.3 schema: ``InputOutputTriggerAlgorithmType`` (line 2615),
+  whose ``TriggerSet`` is optional (line 2622);
+  ``TriggeredMathOperationType`` (line 2747), whose ``TriggerSet`` is
+  required (line 2751).
+* XTCE 1.2 specification: 6.1.2.6.5, p. 11, the same.
+* XTCE 1.2 schema: the same, lines 2480 and 2487, and 2604 and 2608.
+* XTCE 1.1 specification: 7.1.2.6.5, p. 13, the same.
+* XTCE 1.1 schema: ``InputOutputTriggerAlgorithmType`` (line 1552), its
+  optional ``TriggerSet`` (line 1559); a ``MathAlgorithm``'s required
+  one (line 1621).
+* 660.1-G-2: 4.3.7.2, "CustomAlgorithm Element", p. 4-157, refers to
+  3.4.3.5 only; the one example with a trigger, 5.11, "Defining
+  Pseudo-Parameters", p. 5-31, gives a ``MathOperation`` an
+  ``OnParameterUpdateTrigger``.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 127 in the manual
+<tcs-xtce.html#reading-undefined-127>`__.
+
+.. _undefined 128:
+
+Undefined 128: What a ``triggerRate`` does to a firing beyond it
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``TriggerSet``'s ``triggerRate`` is a maximum rate, by default once a
+second, that keeps triggers from running an algorithm too often. Nothing
+says what becomes of a trigger that fires sooner than the rate allows:
+it may be dropped, or the algorithm may run once when the interval
+ends, with the inputs as they are then. Its unit is less settled than
+XTCE 1.3 makes it: XTCE 1.1 limits firing "to a 1/rate basis", which
+reads as once in so many seconds.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``TriggerSetType`` (line 2757), its ``triggerRate``
+  (lines 2783 and 2785), "a maximum rate that constrains how quickly
+  this trigger may evaluate the algorithm", once a second by default, 0
+  for no maximum.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2614, 2640 and 2642.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TriggerSetType`` (line 1632), whose annotation
+  (line 1634) says triggers may "have a rate that limits their firing
+  to a 1/rate basis"; ``triggerRate`` (line 1657), 1 by default.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+What tcs-xtce plans: `undefined 128 in the manual
+<tcs-xtce.html#planned-undefined-128>`__.
+
+.. _undefined 129:
+
+Undefined 129: A parameter read before any value of it has come
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Several things read a parameter's value at a moment of their own, not
+when a packet holding it arrives: an algorithm's inputs, when another
+trigger runs it, a periodic trigger above all, which may fire before any
+input has come; the condition of a ``TransmissionConstraint`` or of a
+``ContextSignificance``, when a command is about to be sent; and the
+time a ``TimeAssociation`` names, when a value is to be time-tagged.
+Nothing says what they do when the parameter has had no value yet and
+has no ``initialValue`` to start with (`undefined 37`_ makes that its
+starting value where there is one). An algorithm or a condition may
+not be evaluated until a value exists; a condition may be taken as
+false or as true; or what reads it may wait for a value, a constraint
+holding the command until one comes or its ``timeOut`` ends.
+`undefined 34`_ is a different case: a value a packet leaves out.
+
+A value withheld because its ``ValidityCondition`` doesn't hold, as
+`undefined 119`_ allows, is a value that isn't there too: another
+parameter's ``AlarmConditions`` or ``CustomAlarm``, or a custom
+criterion, given one raises the same question.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``InputParameterInstanceRefType`` (line 2637), an
+  input with no word on a value not yet received;
+  ``TransmissionConstraintType`` (line 2365); ``ContextSignificanceType``
+  (line 2175) and its ``ContextMatch`` (line 2180);
+  ``TimeAssociationType`` (line 1273).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2502, 2298, 2111 and 2116, and 1236.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TimeAssociationType`` (line 654); the same for the
+  rest.
+* 660.1-G-2: 4.4.5.3.2, "TransmissionConstraintList Element", p.
+  4-171: a constraint checks that a command may be sent "in the current
+  operating mode", and its ``timeOut`` is how long it is valid;
+  4.4.5.3.4, "ContextSignificanceList Element", p. 4-172; 4.3.3.12,
+  "TimeAssociation Element", p. 4-130. None says what a value not yet
+  received does.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 129 in the manual
+<tcs-xtce.html#reading-undefined-129>`__.
+
+.. _undefined 130:
+
+Undefined 130: Algorithms whose outputs trigger each other in a loop
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An algorithm's output is a parameter, and an
+``OnParameterUpdateTrigger`` on that parameter starts another
+algorithm, whose output may start a third, and so on, back to the
+first. Nothing forbids such a loop, and nothing says how often its
+algorithms run: without a bound they never stop. Each may run at most
+once for each update from outside the loop, or the loop may be taken as
+wrong.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6.5, "InputOutputTriggerAlgorithm",
+  p. 11: triggers fire on "a new parameter or container instance"; not
+  addressed otherwise.
+* XTCE 1.3 schema: ``OnParameterUpdateTriggerType`` (lines 2705 and
+  2707); ``InputOutputTriggerAlgorithmType`` (line 2615) and its
+  outputs; not addressed.
+* XTCE 1.2 specification and schema: the same, not addressed.
+* XTCE 1.1 specification and schema: the same, not addressed.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 130 in the manual
+<tcs-xtce.html#reading-undefined-130>`__.
+
+.. _undefined 131:
+
+Undefined 131: A ``MathOperation`` that leaves more than one value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``MathOperation`` is postfix: its operands are pushed on a stack in
+document order, and each operator pops its operands and pushes its
+result. Nothing says what an operation that ends with more than one
+value on the stack gives: it may be wrong, or the value on top may be
+its result, the others left over. (One whose operator finds too few
+operands, or that ends with none, has no result at all.)
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``MathOperationType`` (lines 5312 and 5314): operands
+  "are pushed onto the stack from first to last", and operators pop
+  them and push "the result back onto the stack"; nothing on what is
+  left at the end.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 4981 and 4983.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, lines 2714 and 2716.
+* 660.1-G-2: 4.3.7.3, "MathAlgorithm Element", p. 4-158: postfix
+  notation, its operators "documented in the annotation"; nothing on
+  what is left.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 131 in the manual
+<tcs-xtce.html#reading-undefined-131>`__.
+
 Incomplete
 ==========
 
@@ -6187,6 +6400,44 @@ Locations:
 
 tcs-xtce's reading: `incomplete 5 in the manual
 <tcs-xtce.html#reading-incomplete-5>`__.
+
+Alarms, algorithms and names
+----------------------------
+
+.. _incomplete 17:
+
+Incomplete 17: When an alarm that reads another parameter is evaluated again
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An alarm's ``AlarmConditions``, and a ``ContextAlarm``'s
+``ContextMatch``, may compare other parameters than the one the alarm is
+of. XTCE says when a ``CustomAlarm`` is evaluated, on changes to its own
+parameter, but not when these are. Such an alarm may be evaluated when
+its own parameter is updated, with the latest value of each other one;
+also whenever one of the others is updated; or only with values that
+come in one packet with its own. The readings differ where another
+parameter it reads comes in a packet without the alarm's own.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``AlarmType``'s ``CustomAlarm`` (lines 5811 and
+  5813): it "Will trigger on changes to the containing Parameter";
+  its ``AlarmConditions`` (lines 5806 and 5808), and
+  ``ContextMatchType`` (line 4712), without a word on when.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 5432 and 5434, 5427, and 4438.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the ``CustomAlarm`` (line 3022), the same;
+  ``AlarmConditions`` (line 3015).
+* 660.1-G-2: 4.3.2.3.3.3, "AlarmConditions", p. 4-49, and 4.3.2.3.4,
+  "ContextAlarmList", p. 4-53: the conditions and contexts are
+  expressions evaluated to find the level or the active definition;
+  nothing on when.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 17 in the manual
+<tcs-xtce.html#reading-incomplete-17>`__.
 
 Ambiguous
 =========
@@ -7553,6 +7804,101 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 26 in the manual
 <tcs-xtce.html#reading-ambiguous-26>`__.
+
+.. _ambiguous 104:
+
+Ambiguous 104: What counts as an update for an ``OnParameterUpdateTrigger``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``OnParameterUpdateTrigger`` runs its algorithm when its parameter
+is updated "with a new value". That can be read as every value
+received, a sample equal to the last one included, or as only a value
+that differs from the last, which XTCE 1.1's wording, a parameter that
+"upon change" starts the algorithm, favours. Nor is it said whether an
+update made by an algorithm's output, or by a command's
+``ParameterToSet``, counts as one.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6.5, "InputOutputTriggerAlgorithm",
+  p. 11: triggers fire on "new parameter or container instance".
+* XTCE 1.3 schema: ``OnParameterUpdateTriggerType`` (lines 2705 and
+  2707), a trigger for when the parameter "is updated (processed) with
+  a new value"; ``TriggerSetType``'s ``OnParameterUpdateTrigger``
+  (line 2764), "when a Parameter update is received".
+* XTCE 1.2 specification: 6.1.2.6.5, p. 11, the same.
+* XTCE 1.2 schema: the same, lines 2562 and 2564.
+* XTCE 1.1 specification: 7.1.2.6.5, p. 13, the same.
+* XTCE 1.1 schema: ``TriggerSetType``'s ``OnParameterUpdateTrigger``
+  (line 1639): a parameter that "upon change" starts the algorithm,
+  "when it changes".
+* 660.1-G-2: not addressed beyond the example in 5.11, p. 5-31.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 104 in the manual
+<tcs-xtce.html#reading-ambiguous-104>`__.
+
+.. _ambiguous 105:
+
+Ambiguous 105: An ``OnContainerUpdateTrigger`` on a base container
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``OnContainerUpdateTrigger`` runs its algorithm when its container
+is updated or received. Where that container is one others derive from,
+abstract or not, a packet of a derived container is that container too,
+by inheritance, or it isn't the one named. An abstract container is
+never received itself, so read the second way a trigger on one never
+fires. The Element Description answers the same question for a
+Service's containers, where an abstract container stands for all those
+derived from it and any other for itself alone; it says nothing of
+triggers.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``OnContainerUpdateTriggerType`` (lines 2677 and
+  2679), a trigger for when the container "is updated (processed)",
+  and its ``containerRef`` (lines 2684 and 2686), "the Container whose
+  update/receipt triggers this algorithm".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2534 and 2536.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TriggerSetType``'s ``OnContainerUpdateTrigger``
+  (line 1645), without an annotation.
+* 660.1-G-2: 4.5.1, "General" (of the ServiceSet), p. 4-182: a
+  Service's reference to an abstract container includes every container
+  derived from it, and one to another container that container only.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 105 in the manual
+<tcs-xtce.html#reading-ambiguous-105>`__.
+
+.. _ambiguous 106:
+
+Ambiguous 106: An algorithm's ``triggerContainer``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``CustomAlgorithm``'s ``triggerContainer`` names the "First telemetry
+container from which the output parameter should be calculated", and
+nothing more is said. It may be another trigger, a container the
+algorithm's inputs must come from, or the first container to wait for
+before the algorithm runs at all; each gives different outputs, and
+none is plainly meant.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``InputOutputTriggerAlgorithmType``'s
+  ``triggerContainer`` (lines 2624 and 2626).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2489 and 2491.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, lines 1561 and 1563.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 106 in the manual
+<tcs-xtce.html#reading-ambiguous-106>`__.
 
 Contradictory
 =============

@@ -55,7 +55,7 @@
           <ValueOperand>3</ValueOperand>
           <Operator>-</Operator>
           <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="X"/>
+            <OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>
@@ -65,7 +65,7 @@
           <ValueOperand>2</ValueOperand>
           <Operator>/</Operator>
           <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="X"/>
+            <OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>
@@ -75,7 +75,7 @@
           <ValueOperand>4</ValueOperand>
           <Operator>/</Operator>
           <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="X"/>
+            <OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>
@@ -85,7 +85,7 @@
           <ValueOperand>1</ValueOperand>
           <Operator>-</Operator>
           <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="X"/>
+            <OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>
@@ -95,7 +95,7 @@
           <ValueOperand>2</ValueOperand>
           <Operator>/</Operator>
           <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="X"/>
+            <OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>

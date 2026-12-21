@@ -40,6 +40,108 @@ pub const NO_REJECT: [&str; 4] = [
     "undefined-arithmetic",
 ];
 
+/// The resolutions the user chose for an issue that tcs-xtce lists but
+/// doesn't implement yet, each with the tag, the resolution and why:
+/// what they read is the work of a processor, which keeps values from
+/// one packet to the next and runs on a clock, not of a codec, which
+/// takes each packet alone. `--resolve-open` refuses them.
+pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
+    (
+        "alarm-reevaluation",
+        "any-named",
+        "an alarm evaluated again on an update of another parameter it \
+         names, in a packet without the alarm's own, needs that \
+         parameter's latest value from an earlier packet",
+    ),
+    (
+        "no-value-yet-alarm",
+        "*",
+        "tcs-xtce doesn't yet evaluate an alarm on a value withheld under \
+         --resolve-open validity-effect",
+    ),
+    (
+        "no-value-yet-constraint",
+        "*",
+        "tcs-xtce doesn't evaluate a TransmissionConstraint: it gives it \
+         to the application as data",
+    ),
+    (
+        "no-value-yet-criterion",
+        "*",
+        "tcs-xtce doesn't yet give a custom criterion a value withheld \
+         under --resolve-open validity-effect",
+    ),
+    (
+        "no-value-yet-input",
+        "*",
+        "tcs-xtce runs an algorithm only on the inputs the packet that \
+         triggers it holds, and never on a periodic trigger",
+    ),
+    (
+        "no-value-yet-significance",
+        "*",
+        "tcs-xtce doesn't evaluate a ContextSignificance: it gives it to \
+         the application as data",
+    ),
+    (
+        "no-value-yet-time",
+        "*",
+        "tcs-xtce doesn't time-tag values: it ignores a TimeAssociation",
+    ),
+    (
+        "trigger-update",
+        "changed-value",
+        "running an algorithm only when a value differs from the last needs \
+         that value from an earlier packet",
+    ),
+];
+
+/// Finds why tcs-xtce refuses one of an issue's resolutions as not
+/// implemented.
+///
+/// # Arguments
+///
+/// * `tag`        - The issue's tag.
+/// * `resolution` - The resolution.
+///
+/// # Returns
+///
+/// Why, from [`NOT_IMPLEMENTED`], where an entry names the resolution,
+/// or every resolution but `reject` with `*`; `None` if it is
+/// implemented.
+pub fn not_implemented(tag: &str, resolution: &str) -> Option<&'static str> {
+    NOT_IMPLEMENTED
+        .iter()
+        .find(|(t, r, _)| {
+            *t == tag
+                && (*r == resolution || (*r == "*" && resolution != "reject"))
+        })
+        .map(|(_, _, why)| *why)
+}
+
+/// Lists the resolutions of an issue that tcs-xtce implements, other
+/// than `reject`: those a refusal offers.
+///
+/// # Arguments
+///
+/// * `tag` - The issue's tag, one of [`ISSUES`].
+///
+/// # Returns
+///
+/// The resolutions, in [`ISSUES`]' order.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn implemented_others(tag: &str) -> Vec<&'static str> {
+    ISSUES[Resolutions::index(tag)]
+        .resolutions
+        .iter()
+        .copied()
+        .filter(|r| *r != "reject" && not_implemented(tag, r).is_none())
+        .collect()
+}
+
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
 ///
@@ -179,6 +281,28 @@ pub const ISSUES: &[Issue] = &[
     // A string alarm's matchPattern outside the syntax tcs-xtce reads
     // (undefined 40): refused, the only reading so far.
     issue("alarm-pattern", &["reject"]),
+    // When an alarm whose AlarmConditions or ContextMatch names another
+    // parameter is evaluated again (incomplete 17): refused where the
+    // other parameter comes in a packet without the alarm's own, as only
+    // there may the readings differ; on an update of its own parameter,
+    // with the other's latest value; also on each update of a parameter
+    // it names, which needs a processor and isn't implemented; or only
+    // with values from the same packet, as tcs-xtce 0 evaluated it.
+    was(
+        "alarm-reevaluation",
+        &["reject", "own-update", "any-named", "same-packet"],
+        &["same-packet"],
+    ),
+    // Algorithms whose outputs trigger, directly or through others, their
+    // own algorithm (undefined 130): refused where a packet triggers one,
+    // naming every link of the loop; or each algorithm run at most once
+    // for each update from outside, as tcs-xtce 0, in which an output
+    // triggers nothing, took it.
+    was(
+        "algorithm-loop",
+        &["reject", "once-per-update"],
+        &["once-per-update"],
+    ),
     was("algorithm-names", &["reject", "share"], &["share"]),
     // The value of an algorithm's output of other than a float type
     // (undefined 48): refused, the double the algorithm computes, as
@@ -818,6 +942,41 @@ pub const ISSUES: &[Issue] = &[
     // A type without a data encoding that a packet lays out
     // (incomplete 3): refused, the only reading.
     issue("no-encoding", &["reject"]),
+    // A parameter read before any value of it has been received
+    // (undefined 129), in each context that may read one: another
+    // parameter's AlarmConditions or CustomAlarm, a custom criterion, a
+    // TransmissionConstraint's condition, an algorithm's input (a
+    // periodic trigger's too), a ContextSignificance's condition and a
+    // TimeAssociation's time. A value withheld under --resolve-open
+    // validity-effect is a value that isn't there: reject refuses an
+    // alarm or a custom criterion given one. tcs-xtce evaluates none of
+    // the other contexts, so reject refuses nothing there yet; the other
+    // readings, which need a processor or aren't built yet, are refused
+    // as not implemented (see NOT_IMPLEMENTED).
+    issue(
+        "no-value-yet-alarm",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-constraint",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-criterion",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-input",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-significance",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-time",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
     // A container that isn't abstract and that another derives from,
     // whose criteria may match a packet too (ambiguous 24): refused; the
     // derived container, as tcs-xtce 0 took it; the base, decoding going
@@ -1115,6 +1274,10 @@ pub const ISSUES: &[Issue] = &[
     // it; or sorted so, the later of two at one raw value applying from
     // that value on.
     was("spline-point-order", &["reject", "sort", "step"], &["sort"]),
+    // A MathOperation that leaves more than one value on its stack
+    // (undefined 131): refused, or the value on top. One that leaves none,
+    // or whose operator finds too few operands, is invalid.
+    issue("stack-result", &["reject", "top"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -1211,6 +1374,35 @@ pub const ISSUES: &[Issue] = &[
     // Transformed data that may not start on a byte boundary (undefined
     // 30): refused, the only reading so far.
     issue("transform-start", &["reject"]),
+    // An OnContainerUpdateTrigger naming a container that others derive
+    // from (ambiguous 105): refused where a packet of a derived container
+    // would trigger it; triggered by every container derived from it, as
+    // tcs-xtce 0 read it; or only by that container itself.
+    was(
+        "trigger-abstract-container",
+        &["reject", "derived-too", "exact"],
+        &["derived-too"],
+    ),
+    // An algorithm's triggerContainer (ambiguous 106): refused, the only
+    // reading, where a packet triggers the algorithm.
+    issue("trigger-container", &["reject"]),
+    // A CustomAlgorithm without a TriggerSet (undefined 127): refused
+    // where a packet holds one of its inputs; never run by a packet, as
+    // tcs-xtce 0 read it; or run on an update of any of its inputs.
+    was(
+        "trigger-none",
+        &["reject", "never", "any-input"],
+        &["never"],
+    ),
+    // What an OnParameterUpdateTrigger counts as an update (ambiguous
+    // 104): refused where a packet triggers an algorithm only by one;
+    // every sample, as tcs-xtce 0 read it; or only a value that differs
+    // from the last, which needs a processor and isn't implemented.
+    was(
+        "trigger-update",
+        &["reject", "every-sample", "changed-value"],
+        &["every-sample"],
+    ),
     // An operation of a MathOperation that XTCE leaves undefined, such as
     // / by 0 (undefined 47): the value it gives fails at run time, or it
     // gives its floating-point result, an infinity or NaN, as tcs-xtce 0
@@ -1978,6 +2170,18 @@ impl Resolutions {
                 is.resolutions.join(", ")
             )));
         };
+        if let Some(why) = not_implemented(issue, resolution) {
+            let others = implemented_others(issue);
+            let instead = match others.len() {
+                0 => "reject, the default".to_string(),
+                _ => format!("reject or {}", others.join(", ")),
+            };
+            return Err(invalid(format!(
+                "'{item}' is not implemented: {why}, which is the work of \
+                 a processor of the data, not of tcs-xtce; give {issue} \
+                 {instead}"
+            )));
+        }
         self.chosen[i] = r;
         self.pinned[i] = None;
         Ok(())
@@ -2275,6 +2479,41 @@ mod tests {
     }
 
     #[test]
+    fn resolutions_not_implemented_are_refused() {
+        for (tag, res, _) in NOT_IMPLEMENTED {
+            let is = &ISSUES[Resolutions::index(tag)];
+            let each: Vec<&str> = if *res == "*" {
+                is.resolutions[1..].to_vec()
+            } else {
+                assert!(is.resolutions.contains(res), "{tag}:{res}");
+                vec![res]
+            };
+            for r in each {
+                let m = refused(&format!("{tag}:{r}"));
+                assert!(m.contains("is not implemented"), "{m}");
+                assert!(m.contains(&format!("give {tag} reject")), "{m}");
+            }
+            // Its reject, and its pins, are taken.
+            Resolutions::parse([format!("{tag}:reject").as_str()]).unwrap();
+            Resolutions::parse([format!("{tag}:tcsxtce-0").as_str()]).unwrap();
+        }
+        let m = refused("trigger-update:changed-value");
+        assert!(m.contains("give trigger-update reject or every-sample"));
+        let m = refused("no-value-yet-input:wait");
+        assert!(m.contains("give no-value-yet-input reject, the default"));
+        assert_eq!(
+            implemented_others("alarm-reevaluation"),
+            ["own-update", "same-packet"]
+        );
+        // A pin never gives a resolution that isn't implemented.
+        for is in ISSUES {
+            for v in is.versions {
+                assert_eq!(not_implemented(is.tag, v), None, "{}", is.tag);
+            }
+        }
+    }
+
+    #[test]
     fn every_issue_rejects_and_its_versions_fit() {
         for is in ISSUES {
             if NO_REJECT.contains(&is.tag) {
@@ -2461,6 +2700,8 @@ mod tests {
         ("alarm-level-change", "immediate"),
         ("alarm-match", "whole"),
         ("alarm-nesting", "most-severe"),
+        ("alarm-reevaluation", "same-packet"),
+        ("algorithm-loop", "once-per-update"),
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
         ("algorithm-output-value", "engineering"),
@@ -2551,6 +2792,9 @@ mod tests {
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
         ("transform-check", "before"),
+        ("trigger-abstract-container", "derived-too"),
+        ("trigger-none", "never"),
+        ("trigger-update", "every-sample"),
         ("undefined-arithmetic", "float-result"),
         ("unlisted-enum", "runtime-error"),
         ("unlisted-enum-alarm", "default-level"),

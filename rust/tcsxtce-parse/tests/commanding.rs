@@ -1175,7 +1175,7 @@ fn parameters_to_set_are_checked() {
         (
             "<Derivation><ValueOperand>1</ValueOperand>\
              <ValueOperand>2</ValueOperand></Derivation>",
-            "not one",
+            "leaves 2 values on its stack",
         ),
     ] {
         let e = read(&doc("", &one(inner)), &[]).err().unwrap();

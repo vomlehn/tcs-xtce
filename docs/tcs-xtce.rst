@@ -5021,7 +5021,8 @@ Alarms
 
    Criteria may compare any field of the packet, before or after the
    value. Integers are compared with the ranges exactly, in every
-   language.
+   language. Criteria that read a parameter some packet holds without
+   the alarm's own value are read as `reading-incomplete-17`_ says.
 
    Some alarms depend on earlier samples of the parameter, which a packet
    doesn't hold: ``alarms()`` judges them by this sample alone, and
@@ -5207,7 +5208,12 @@ Algorithms
    ``outputParameterRef``. A packet evaluates it when it triggers it,
    by holding a value of a parameter of an ``OnParameterUpdateTrigger``
    or being, or deriving from, the container of an
-   ``OnContainerUpdateTrigger``, and holds every input.
+   ``OnContainerUpdateTrigger``, and holds every input. What counts as an
+   update, and whether a derived container triggers it, are read as
+   `reading-ambiguous-104`_ and `reading-ambiguous-105`_ say; a
+   ``CustomAlgorithm`` without a ``TriggerSet`` as
+   `reading-undefined-127`_ says; and algorithms whose outputs trigger
+   each other as `reading-undefined-130`_ says.
    ``algorithms()`` lists each output, by the output parameter's name, as
    a double, or none when an input is absent. An output of other than a
    float type is refused unless ``--resolve-open algorithm-output`` says
@@ -5234,8 +5240,9 @@ Algorithms
    A trigger or output that names no parameter or container is an
    issue, as XTCE allows "no dangling name references", and so are a
    ``ValueOperand`` that isn't a number, an operator without enough
-   operands, a ``MathOperation`` that leaves other than one value, and
-   an algorithm with no outputs: each always fails the run (see
+   operands, a ``MathOperation`` that leaves no value, and an algorithm
+   with no outputs: each always fails the run (one that leaves more than
+   one value is read as `reading-undefined-131`_ says; see
    `Issues in the documents`_). Its inputs are taken as a
    ``MathOperationCalibrator``'s operands are (see Calibrators).
 
@@ -6079,18 +6086,35 @@ Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
      Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
      or at a ``triggerRate``, is a processor's work, and isn't done.
+   * .. _planned-undefined-128:
+
+     A firing beyond a ``triggerRate`` (`undefined 128`_): a codec has
+     no clock, and runs a packet's algorithms each time the application
+     decodes the packet, whatever its ``triggerRate``. For a processor,
+     ``--resolve-open trigger-rate-limit`` would be the choice:
+     ``reject`` refusing a ``triggerRate`` other than 0 on a trigger
+     that could fire faster, ``drop`` dropping such a firing, and
+     ``defer`` running the algorithm once when the interval ends, with
+     the inputs as they are then.
+   * Readings of open points that need a processor, which
+     ``--resolve-open`` refuses as not implemented:
+     ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
+     every reading but ``reject`` of the ``no-value-yet`` contexts
+     (`reading-undefined-129`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that
      packet's algorithm is left out.
    * An algorithm's ``AlgorithmText`` is never run: the application
      supplies the function (see Custom algorithms).
-   * An ``InputOutputTriggerAlgorithm``'s ``triggerContainer`` and
-     ``priority``, and an ``InputOutputAlgorithm``'s ``thread`` (on an
-     ``AlgorithmSet``'s ``CustomAlgorithm`` and a ``CustomStream``'s
-     ``DecodingAlgorithm``), are read and not acted on: when, in what
-     order and on which thread algorithms run is the work of the system
-     running them.
+   * An ``InputOutputTriggerAlgorithm``'s ``priority``, and an
+     ``InputOutputAlgorithm``'s ``thread`` (on an ``AlgorithmSet``'s
+     ``CustomAlgorithm`` and a ``CustomStream``'s
+     ``DecodingAlgorithm``), are read and not acted on: in what order
+     and on which thread algorithms run is the work of the system
+     running them. A ``triggerContainer`` is refused (see
+     `reading-ambiguous-106`_).
    * Instances of values in other packets, but for the reading of a
      negative ``instance`` listed under `Not implemented`_, and a size,
      count or calibrator from a ``ParameterInstanceRef`` to a value yet
@@ -8893,8 +8917,11 @@ Alarms, algorithms and names
      The withhold readings refuse, as unsupported, what they don't read
      yet: a value with a ``ValidityCondition`` given to another
      parameter's ``AlarmConditions`` or ``CustomAlarm``, or to a custom
-     criterion (a ``CustomAlgorithm`` in a match), whose refusals offer
-     ``no-alarm`` and ``mark-only``; and, under
+     criterion (a ``CustomAlgorithm`` in a match), is a value that may
+     not be there, which ``no-value-yet-alarm:reject`` and
+     ``no-value-yet-criterion:reject``, the defaults, refuse (see
+     `reading-undefined-129`_), their refusals offering ``no-alarm`` and
+     ``mark-only``; and, under
      ``withhold-calibration``, a context calibrator's match that reads a
      value whose ``ValidityCondition`` can't be evaluated when the value
      is calibrated, such as one that reads a field decoded after it,
@@ -8903,6 +8930,89 @@ Alarms, algorithms and names
      naming each parameter of the loop. All the readings are tcs-xtce's
      own, applied alike in the generated Rust, C and Python and in the
      run-time codec.
+
+127. .. _reading-undefined-127:
+
+     **A** ``CustomAlgorithm`` **without a** ``TriggerSet``
+     (`undefined 127`_). By default tcs-xtce refuses as unsupported such
+     an algorithm in a packet that holds one of its inputs, naming it
+     (``--resolve-open trigger-none:reject``); with
+     ``--skip-unsupported`` that packet leaves it out. Under
+     ``trigger-none:never``, tcs-xtce 0's reading, no packet runs it;
+     ``trigger-none:tcsxtce-0`` and ``all:tcsxtce-0`` give it too. Under
+     ``trigger-none:any-input`` a packet that holds one of its inputs
+     runs it, as though each input were the parameter of an
+     ``OnParameterUpdateTrigger``, so that ``trigger-update`` says
+     whether every value the packet holds is an update (see
+     `reading-ambiguous-104`_), and ``algorithm-loop`` counts its inputs
+     among its triggers (see `reading-undefined-130`_).
+
+129. .. _reading-undefined-129:
+
+     **A parameter read before any value of it has come**
+     (`undefined 129`_). Each context that may read one has a
+     ``--resolve-open`` name of its own, as ``number-format-rounding``
+     and ``number-format-negative`` split `incomplete 11`_:
+     ``no-value-yet-alarm``, another parameter's ``AlarmConditions`` or
+     ``CustomAlarm``; ``no-value-yet-criterion``, a custom criterion;
+     ``no-value-yet-input``, an algorithm's input, a periodic trigger's
+     too; ``no-value-yet-constraint``, a ``TransmissionConstraint``'s
+     condition; ``no-value-yet-significance``, a
+     ``ContextSignificance``'s condition; and ``no-value-yet-time``, a
+     ``TimeAssociation``'s time. Each has the readings the issue
+     offers: ``reject``, refusing what can read a parameter without an
+     ``initialValue`` before it has come; ``not-evaluated``, the
+     algorithm or condition not evaluated until a value exists;
+     ``false`` and ``true``, the
+     condition's value; and ``wait``, what reads it waiting for a value,
+     a constraint holding the command until one comes or its
+     ``timeOut`` ends. A value withheld under ``--resolve-open
+     validity-effect:withhold`` or ``withhold-calibration``
+     (`reading-undefined-119`_) is a value that isn't there: ``reject``,
+     the default, refuses an alarm or a custom criterion given one, and
+     the other readings of ``no-value-yet-alarm`` and
+     ``no-value-yet-criterion`` aren't built yet, so they are refused as
+     not implemented. tcs-xtce evaluates none of the other contexts: it runs
+     an algorithm only on the inputs the packet that triggers it holds,
+     and never on a periodic trigger; it gives constraints and
+     significances to the application as data; and it ignores a
+     ``TimeAssociation``. So there ``reject`` refuses nothing, and the
+     other readings, which need a processor of the data, are
+     refused as not implemented, naming the context, as
+     ``no-value-yet-input:not-evaluated`` is.
+
+130. .. _reading-undefined-130:
+
+     **Algorithms whose outputs trigger each other in a loop**
+     (`undefined 130`_). By default tcs-xtce refuses as unsupported an
+     algorithm in such a loop where a packet triggers it, naming every
+     link, such as "A's output X triggers B, B's output Y triggers A"
+     (``--resolve-open algorithm-loop:reject``), as a loop through
+     references is refused elsewhere; with ``--skip-unsupported`` that
+     packet leaves it out. A link is an ``OnParameterUpdateTrigger`` on
+     an algorithm's output, or, under ``trigger-none:any-input``, an
+     output that is an input of a ``CustomAlgorithm`` without a
+     ``TriggerSet``. Under ``algorithm-loop:once-per-update``, tcs-xtce
+     0's reading, each algorithm runs at most once for each update from
+     outside the algorithms; ``algorithm-loop:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. A packet runs each algorithm it
+     triggers once, and an algorithm's output triggers no other in it,
+     so a loop changes nothing there.
+
+131. .. _reading-undefined-131:
+
+     **A** ``MathOperation`` **that leaves more than one value**
+     (`undefined 131`_). By default tcs-xtce refuses as unsupported a
+     ``MathOperation``, of a ``MathOperationCalibrator`` or of a
+     ``MathAlgorithm``, that leaves more than one value on its stack,
+     saying how many (``--resolve-open stack-result:reject``). Under
+     ``stack-result:top`` the value on top of the stack, the last
+     pushed, is the result, and the others are ignored, as an RPN
+     calculator shows only the top of its stack. One that leaves no
+     value, or whose operator finds too few operands, gives no result
+     under any reading, and is refused as an issue in the document (see
+     `Issues in the documents`_), as tcs-xtce 0 refused it and, before
+     this issue, one that left more than one too.
 
 Incomplete
 ----------
@@ -9231,6 +9341,33 @@ Documents
    which ``xinclude:tcsxtce-0`` and ``all:tcsxtce-0`` give too, with a
    message that says what it is; that isn't a reading of its own, as it
    differs from ``reject`` only in the kind of refusal.
+
+Alarms, algorithms and names
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+17. .. _reading-incomplete-17:
+
+    **When an alarm that reads another parameter is evaluated again**
+    (`incomplete 17`_). By default tcs-xtce refuses as unsupported an
+    alarm whose ``AlarmConditions`` or ``ContextMatch`` reads a
+    parameter that some packet holds without the alarm's own, naming
+    both (``--resolve-open alarm-reevaluation:reject``); with
+    ``--skip-unsupported`` the packet leaves the alarm out. Elsewhere
+    every reading gives the same levels, and the alarm is evaluated as
+    usual. Under ``alarm-reevaluation:same-packet``, tcs-xtce 0's
+    reading, an alarm is evaluated when a packet holding its value is
+    decoded, with that packet's values; ``alarm-reevaluation:tcsxtce-0``
+    and ``all:tcsxtce-0`` give it too. Under
+    ``alarm-reevaluation:own-update`` it is evaluated when its own
+    parameter is updated, with the latest value of each other parameter,
+    as XTCE says of a ``CustomAlarm``; in a packet that holds them all
+    that is the packet's values, which is all tcs-xtce evaluates, so it
+    gives what ``same-packet`` does. ``alarm-reevaluation:any-named``,
+    evaluating the alarm again whenever a parameter it reads is
+    updated, is refused as not implemented: in a packet without the
+    alarm's own value it needs that value from an earlier packet. Under
+    every reading, an alarm that reads a parameter its packet doesn't
+    hold is unsupported, as before (see Alarms under `Supported XTCE`_).
 
 Ambiguous
 ---------
@@ -9871,6 +10008,53 @@ Alarms, algorithms and names
     tcs-xtce 0 read it; ``multi-range-inside:tcsxtce-0`` and
     ``all:tcsxtce-0`` give it too. Under it, ``multi-range-outside:reject``
     refuses the document instead.
+
+104. .. _reading-ambiguous-104:
+
+     **What counts as an update for an** ``OnParameterUpdateTrigger``
+     (`ambiguous 104`_). By default tcs-xtce refuses as unsupported an
+     algorithm that a packet triggers only by holding the parameter of
+     one of its ``OnParameterUpdateTrigger`` elements, naming it
+     (``--resolve-open trigger-update:reject``); one the packet's
+     container triggers too is run, as every reading runs it. With
+     ``--skip-unsupported`` that packet leaves it out. Under
+     ``trigger-update:every-sample``, tcs-xtce 0's reading, every value
+     the packet holds is an update, so each packet that holds the
+     parameter runs the algorithm; ``trigger-update:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. ``trigger-update:changed-value``,
+     only a value that differs from the last, is refused as not
+     implemented: it needs the value an earlier packet held, which a
+     codec, decoding each packet alone, doesn't keep. Whether an
+     algorithm's output, or a command's ``ParameterToSet``, counts as an
+     update has no reading yet: an output triggers no algorithm in a
+     packet, and tcs-xtce sets no parameter for a command.
+
+105. .. _reading-ambiguous-105:
+
+     **An** ``OnContainerUpdateTrigger`` **on a base container**
+     (`ambiguous 105`_). By default tcs-xtce refuses as
+     unsupported an algorithm whose ``OnContainerUpdateTrigger`` names a
+     container that the packet's own derives from, where nothing else
+     triggers it in that packet, naming both (``--resolve-open
+     trigger-abstract-container:reject``); with ``--skip-unsupported``
+     that packet leaves it out. Under
+     ``trigger-abstract-container:derived-too``, tcs-xtce 0's reading,
+     every container derived from the one named triggers it, as the
+     Element Description says a Service's abstract container stands for
+     those derived from it; ``trigger-abstract-container:tcsxtce-0`` and
+     ``all:tcsxtce-0`` give it too. Under
+     ``trigger-abstract-container:exact`` only a packet of the container
+     named triggers it, so a trigger on an abstract container never
+     fires.
+
+106. .. _reading-ambiguous-106:
+
+     **An algorithm's** ``triggerContainer`` (`ambiguous 106`_).
+     tcs-xtce refuses as unsupported a ``CustomAlgorithm`` with a
+     ``triggerContainer`` where a packet triggers it, naming it
+     (``--resolve-open trigger-container:reject``), the only reading: no
+     reading of the attribute is plainly meant, and each gives other
+     outputs. Leave it out. tcs-xtce 0 read it and did nothing with it.
 
 Contradictory
 -------------
@@ -11431,6 +11615,11 @@ Alarms, algorithms and names
 .. _undefined 124: xtce-issues.html#undefined-124
 .. _undefined 125: xtce-issues.html#undefined-125
 .. _undefined 126: xtce-issues.html#undefined-126
+.. _undefined 127: xtce-issues.html#undefined-127
+.. _undefined 128: xtce-issues.html#undefined-128
+.. _undefined 129: xtce-issues.html#undefined-129
+.. _undefined 130: xtce-issues.html#undefined-130
+.. _undefined 131: xtce-issues.html#undefined-131
 .. _undefined 138: xtce-issues.html#undefined-138
 .. _undefined 140: xtce-issues.html#undefined-140
 .. _incomplete 1: xtce-issues.html#incomplete-1
@@ -11446,6 +11635,7 @@ Alarms, algorithms and names
 .. _incomplete 14: xtce-issues.html#incomplete-14
 .. _incomplete 15: xtce-issues.html#incomplete-15
 .. _incomplete 16: xtce-issues.html#incomplete-16
+.. _incomplete 17: xtce-issues.html#incomplete-17
 .. _incomplete 21: xtce-issues.html#incomplete-21
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
@@ -11484,11 +11674,13 @@ Alarms, algorithms and names
 .. _ambiguous 24: xtce-issues.html#ambiguous-24
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
+.. _ambiguous 103: xtce-issues.html#ambiguous-103
+.. _ambiguous 104: xtce-issues.html#ambiguous-104
+.. _ambiguous 105: xtce-issues.html#ambiguous-105
+.. _ambiguous 106: xtce-issues.html#ambiguous-106
 .. _ambiguous 107: xtce-issues.html#ambiguous-107
 .. _ambiguous 108: xtce-issues.html#ambiguous-108
 .. _ambiguous 109: xtce-issues.html#ambiguous-109
-
-.. _ambiguous 103: xtce-issues.html#ambiguous-103
 .. _ambiguous 114: xtce-issues.html#ambiguous-114
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
@@ -11831,6 +12023,40 @@ The issues, each with its resolutions, the default first:
        refused as unsupported, naming what was found, as XTCE doesn't say
        which regular expressions these are (`undefined 40`_). It is the
        only resolution for now.
+   * - ``alarm-reevaluation``
+     - ``reject``
+     - An alarm whose ``AlarmConditions`` or ``ContextMatch`` reads
+       another parameter that comes in a packet without the alarm's own
+       is refused as unsupported, as XTCE doesn't say whether such an
+       alarm is evaluated again when that parameter is updated
+       (`incomplete 17`_).
+   * -
+     - ``own-update``
+     - The alarm is evaluated when its own parameter is updated, with the
+       latest value of each parameter it reads, as XTCE says of a
+       ``CustomAlarm``. In a packet that holds them all, this is the
+       packet's values. Source: the XTCE 1.3 schema, by analogy.
+   * -
+     - ``any-named``
+     - The alarm is evaluated again on each update of a parameter it
+       reads, too. Not implemented: it needs a processor (see
+       `reading-incomplete-17`_).
+   * -
+     - ``same-packet``
+     - The alarm is evaluated only with values of the packet its own
+       value comes in, when that packet is decoded. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * - ``algorithm-loop``
+     - ``reject``
+     - An algorithm whose output triggers, directly or through other
+       algorithms, the algorithm itself is refused as unsupported where a
+       packet triggers it, naming every link of the loop
+       (`undefined 130`_).
+   * -
+     - ``once-per-update``
+     - Each algorithm runs at most once for each update from outside the
+       algorithms. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own.
    * - ``algorithm-names``
      - ``reject``
      - An algorithm whose name another element defines too is refused as an
@@ -13274,6 +13500,64 @@ The issues, each with its resolutions, the default first:
      - A type without a data encoding that a container or command lays out is
        refused as unsupported (`incomplete 3`_). It is the only resolution, as
        no reasonable reading exists (see `reading-incomplete-3`_).
+   * - ``no-value-yet-alarm``
+     - ``reject``
+     - Another parameter's ``AlarmConditions`` or ``CustomAlarm`` given
+       a value withheld under ``validity-effect:withhold`` or
+       ``withhold-calibration``, a value that isn't there, is refused as
+       unsupported (`undefined 129`_).
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented yet (see `reading-undefined-129`_).
+   * - ``no-value-yet-constraint``
+     - ``reject``
+     - A parameter that a ``TransmissionConstraint``'s condition reads
+       before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such condition yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
+   * - ``no-value-yet-criterion``
+     - ``reject``
+     - A custom criterion, in an alarm context or a
+       ``ValidityCondition``, given a value withheld under
+       ``validity-effect:withhold`` or ``withhold-calibration``, a value
+       that isn't there, is refused as unsupported (`undefined 129`_).
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented yet (see `reading-undefined-129`_).
+   * - ``no-value-yet-input``
+     - ``reject``
+     - A parameter that an algorithm reads as an input, a periodic
+       trigger's algorithm too, before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such input yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
+   * - ``no-value-yet-significance``
+     - ``reject``
+     - A parameter that a ``ContextSignificance``'s condition reads
+       before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such condition yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
+   * - ``no-value-yet-time``
+     - ``reject``
+     - A parameter that a ``TimeAssociation`` names for its time, read
+       before any value of it has come
+       (`undefined 129`_). tcs-xtce evaluates no such time yet,
+       so nothing is refused.
+   * -
+     - ``not-evaluated``, ``false``, ``true``, ``wait``
+     - Not implemented: they need a processor (see
+       `reading-undefined-129`_).
    * - ``non-abstract-base``
      - ``reject``
      - A sequence container that isn't abstract and that another
@@ -13942,6 +14226,16 @@ The issues, each with its resolutions, the default first:
        the document applies from that value on, in a spline of order 0 or
        1 throughout, not at an end where a value outside the points is
        given. Source: tcs-xtce's own.
+   * - ``stack-result``
+     - ``reject``
+     - A ``MathOperation``, of a calibrator or an algorithm, that leaves
+       more than one value on its stack is refused as unsupported
+       (`undefined 131`_). One that leaves none, or whose operator finds
+       too few operands, is an issue in the document.
+   * -
+     - ``top``
+     - The value on top of the stack is the result, the others ignored.
+       Source: tcs-xtce's own.
    * - ``starting-index``
      - ``reject``
      - An array type with a dimension whose ``StartingIndex`` isn't a
@@ -14153,6 +14447,54 @@ The issues, each with its resolutions, the default first:
      - Transformed data that may not start on a byte boundary is refused
        as unsupported (`undefined 30`_). It is the only resolution, as a
        reading would cost too much (see `reading-undefined-30`_).
+   * - ``trigger-abstract-container``
+     - ``reject``
+     - An algorithm whose ``OnContainerUpdateTrigger`` names a container
+       that the packet's container derives from is refused as unsupported
+       where nothing else triggers it in that packet (`ambiguous 105`_).
+   * -
+     - ``derived-too``
+     - Every container derived from the one named triggers it. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the Element
+       Description, by analogy with a Service's containers.
+   * -
+     - ``exact``
+     - Only the container named triggers it, which an abstract one never
+       is. Source: tcs-xtce's own.
+   * - ``trigger-container``
+     - ``reject``
+     - A ``CustomAlgorithm`` with a ``triggerContainer`` is refused as
+       unsupported where a packet triggers it (`ambiguous 106`_). It is the
+       only resolution, as no reading is reasonable (see
+       `reading-ambiguous-106`_).
+   * - ``trigger-none``
+     - ``reject``
+     - A ``CustomAlgorithm`` without a ``TriggerSet`` is refused as
+       unsupported in a packet that holds one of its inputs
+       (`undefined 127`_).
+   * -
+     - ``never``
+     - No packet runs it. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
+   * -
+     - ``any-input``
+     - A packet that holds one of its inputs runs it, as one that holds a
+       parameter of an ``OnParameterUpdateTrigger`` does, and
+       ``trigger-update`` applies. Source: tcs-xtce's own.
+   * - ``trigger-update``
+     - ``reject``
+     - An algorithm that a packet triggers only by holding a parameter of
+       one of its ``OnParameterUpdateTrigger`` elements is refused as
+       unsupported, as XTCE doesn't say whether a value equal to the last
+       one is an update (`ambiguous 104`_).
+   * -
+     - ``every-sample``
+     - Every value the packet holds is an update. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``changed-value``
+     - Only a value that differs from the last is. Not implemented: it
+       needs a processor (see `reading-ambiguous-104`_).
    * - ``undefined-arithmetic``
      - ``runtime-error``
      - A value one of whose operations is undefined, such as ``/`` by 0,

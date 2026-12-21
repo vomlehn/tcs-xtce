@@ -43,7 +43,7 @@ use xtce::{compile_with, try_compile_with, Options};
 /// The readings every use of the mission gives for the other points it
 /// meets, which these tests don't look at.
 const BASE: &str = "alarm-bounds:bound-in-alarm,calibrated-rounding:half-up,\
-                    context-alarms:first-active";
+                    context-alarms:first-active,trigger-update:every-sample";
 
 /// The packets tried: M, X, Y, Z and W, a byte each. In the first M is
 /// 0, so X's ValidityCondition doesn't hold; in the second M is 1, so it
@@ -592,11 +592,29 @@ const WITHHOLD: [&str; 2] = [
 ///
 /// * `text` - The document.
 /// * `says` - What each refusal must say.
-fn withhold_refuses(text: &str, says: &str) {
+/// * `more` - The context of `--resolve-open no-value-yet` whose reject
+///            refuses it, with a reading it doesn't implement yet, as
+///            `tag:not-evaluated`.
+fn withhold_refuses(text: &str, says: &str, more: &'static str) {
+    let tag = more.split(':').next().unwrap_or(more);
     for flags in WITHHOLD {
         let got = refusal(text, flags);
         assert!(got.contains(says), "{flags}: {got}");
         assert!(got.contains("(undefined 119)"), "{flags}: {got}");
+        assert!(got.contains("(undefined 129)"), "{flags}: {got}");
+        assert!(
+            got.contains(&format!("--resolve-open {tag}:reject")),
+            "{flags}: {got}"
+        );
+        // The issue's other readings aren't built yet: --resolve-open
+        // itself refuses them, before any document is read.
+        match Resolutions::parse([BASE, flags, more]) {
+            Err(e) => assert!(
+                e.to_string().contains("is not implemented"),
+                "{more}: {e}"
+            ),
+            Ok(_) => panic!("{more}: taken"),
+        }
         assert!(
             got.contains("--resolve-open validity-effect:no-alarm"),
             "{flags}: {got}"
@@ -626,6 +644,7 @@ fn withhold_refuses_a_value_feeding_alarm_conditions() {
         &text,
         "parameter X, which has a ValidityCondition, \
          feeds the AlarmConditions of Y",
+        "no-value-yet-alarm:not-evaluated",
     );
 }
 
@@ -643,7 +662,11 @@ fn withhold_refuses_a_value_feeding_a_custom_alarm() {
         r#"<ParameterRefEntry parameterRef="Y"/>"#,
         "",
     );
-    withhold_refuses(&text, "feeds the CustomAlarm of Y");
+    withhold_refuses(
+        &text,
+        "feeds the CustomAlarm of Y",
+        "no-value-yet-alarm:not-evaluated",
+    );
 }
 
 #[test]
@@ -663,6 +686,7 @@ fn withhold_refuses_a_custom_criterion_given_a_withheld_value() {
         &text,
         "a custom criterion in a ValidityCondition is \
          given parameter X, which has a ValidityCondition",
+        "no-value-yet-criterion:not-evaluated",
     );
 }
 
