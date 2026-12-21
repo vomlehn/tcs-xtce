@@ -3372,6 +3372,7 @@ impl<'a> Compiler<'a> {
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
+                whole: None,
                 withheld: false,
             },
         );

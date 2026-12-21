@@ -1513,14 +1513,26 @@ every copy, is a reading of ``--resolve-open repeat-encode``; a
 ``RepeatEntry`` whose count can be above 1 is refused until one is
 chosen (see `reading-ambiguous-107`_).
 
-An array entry with a ``DimensionList`` carries a subset of the array:
-the elements from each dimension's ``StartingIndex`` to its
+An array entry with a ``DimensionList`` carries part of the array: the
+elements from each dimension's ``StartingIndex`` to its
 ``EndingIndex``, in the type's index space, last dimension fastest (the
 first under ``--resolve-open array-order:column-major``; see
-`reading-contradictory-50`_). Its
-field holds just those elements. In the demo, ``MatrixMiddle``'s
-``Matrix`` is rows 1..2 and columns 1..2 of a 3×4 array, so 4 elements,
-and ``Fill``'s ``Slots`` are elements 2 to ``Last`` of 6.
+`reading-contradictory-50`_). An ``ArrayParameterRefEntry``'s field
+holds just those elements. A program gives a command's arguments
+whole, though, so the field of an ``ArrayArgumentRefEntry`` whose
+argument and part both have a fixed size holds every element of the
+argument, in the order its type lays them out, as the run-time codec's
+slots for the argument do. Encoding takes the part from it, failing
+with ``BadSize`` unless it holds every element of the argument;
+decoding puts the part back, and gives each element the packet doesn't
+hold the value the field starts with: the argument's ``initialValue``,
+else its type's, else its element type's starting value, else zero or
+empty. The field of an argument's entry whose part or array has a size
+another value gives, or which a ``RepeatEntry`` repeats, holds just the
+part, as a parameter's does. In the demo, ``MatrixMiddle``'s
+``Matrix`` is rows 1..2 and columns 1..2 of a 3×4 parameter, so its
+field holds 4 elements, and ``Fill``'s ``Slots`` field holds elements 2
+to ``Last`` of 6, as ``Last`` gives the part's size.
 
 **Sizes and counts from other fields.** XTCE can take a size or count
 from another value of the packet with a ``DynamicValue``: an array

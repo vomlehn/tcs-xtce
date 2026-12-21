@@ -14,7 +14,7 @@ use tcsxtce_parse::model::{
     HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill,
     Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
     Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
-    NARROW_MAX_BYTES,
+    WholeArgument, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{
@@ -607,6 +607,51 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
         }
         (_, Some(v)) => initial_expr(vt, v, alloc),
     }
+}
+
+/// Writes a list of indexes into an array as a Rust array expression.
+///
+/// # Arguments
+///
+/// * `at` - The indexes.
+///
+/// # Returns
+///
+/// The expression, whose elements Rust infers to be `usize`.
+fn index_list(at: &[usize]) -> String {
+    let items: Vec<String> = at.iter().map(usize::to_string).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// Writes the expression that puts the part of an argument a packet
+/// holds into the whole argument its field holds (see
+/// [`tcsxtce_parse::model::WholeArgument`]): the elements the packet
+/// doesn't hold are those the field starts with, or each element type's
+/// default where the argument has no starting value.
+///
+/// # Arguments
+///
+/// * `w`     - The whole argument.
+/// * `part`  - The expression for the part decoded.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The expression, of the field's type.
+fn scatter(w: &WholeArgument, part: &str, alloc: bool) -> String {
+    let start = if fixed_array(&w.vtype) || w.initial.is_some() {
+        start_expr(&w.vtype, w.initial.as_ref(), alloc)
+    } else if alloc {
+        format!("vec![Default::default(); {}]", w.count())
+    } else {
+        "pk::FixedVec::filled(Default::default())".into()
+    };
+    format!(
+        "{{ let mut whole = {start}; \
+         for (&i, e) in {}.iter().zip({part}.iter().cloned()) {{ \
+         whole[i] = e; }} whole }}",
+        index_list(&w.at)
+    )
 }
 
 /// A field of a generated struct, for its Default: its type, its
@@ -4948,7 +4993,20 @@ impl<'m> RustEmitter<'m> {
         let mut fields: Vec<String> = n
             .fields
             .iter()
-            .map(|(name, lc)| format!("{name}: {}", self.cx.v(lc)))
+            .map(|(name, lc)| {
+                let v = self.cx.v(lc);
+                let l = self.cx.local(lc);
+                match &l.whole {
+                    Some(w) if l.optional => format!(
+                        "{name}: {v}.map(|p| {})",
+                        scatter(w, "p", self.cx.alloc)
+                    ),
+                    Some(w) => {
+                        format!("{name}: {}", scatter(w, &v, self.cx.alloc))
+                    }
+                    None => format!("{name}: {v}"),
+                }
+            })
             .collect();
         if !raws.is_empty() {
             let kept: Vec<String> = raws
@@ -5113,7 +5171,7 @@ impl<'m> RustEmitter<'m> {
             .iter()
             .map(|(name, lc)| {
                 let l = cx.local(lc);
-                (name.clone(), &**l.vt(), l.initial.as_ref(), l.optional)
+                (name.clone(), &**l.field_vt(), l.field_initial(), l.optional)
             })
             .collect();
         let init: Vec<InitField<'_>> =
@@ -5128,7 +5186,7 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("pub struct {} {{", n.ident), 0);
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
-            let vt = l.vt();
+            let vt = l.field_vt();
             self.line(
                 &format!("/// {}", field_comment(&l.key, "`", vt, l.optional)),
                 1,
@@ -5374,14 +5432,14 @@ impl<'m> RustEmitter<'m> {
             if l.optional {
                 self.line(&format!("match &self.{name} {{"), 2);
                 self.line(
-                    &format!("Some(v) => {},", describe(l.vt(), "*v")),
+                    &format!("Some(v) => {},", describe(l.field_vt(), "*v")),
                     3,
                 );
                 self.line("None => f.write_str(pk::DESCRIBE_NONE)?,", 3);
                 self.line("}", 2);
             } else {
                 self.line(
-                    &(describe(l.vt(), &format!("self.{name}")) + ";"),
+                    &(describe(l.field_vt(), &format!("self.{name}")) + ";"),
                     2,
                 );
             }
@@ -5425,7 +5483,7 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "v.{name} = {};",
-                    scan(l.vt(), self.cx.alloc, name, l.optional)
+                    scan(l.field_vt(), self.cx.alloc, name, l.optional)
                 ),
                 2,
             );
@@ -7216,7 +7274,89 @@ impl<'m> RustWrite<'_, 'm> {
 
     /// Gives the expression for a value that encoding writes, first
     /// writing the statement that fails with Missing if it must be there
-    /// and isn't.
+    /// and isn't, and, for a field holding a whole argument of which the
+    /// packet holds part, those taking the part from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `src`   - Where it comes from.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression: the field, unwrapped if it is optional, or the part
+    /// of it the packet holds; or what a conditional copy's value its
+    /// packet fixes is fixed at, as it is no field.
+    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+        let x = self.field_source(src, depth);
+        let lc = self.e.cx.local(src.local);
+        match (&lc.whole, src.source) {
+            (Some(w), Source::Field { .. }) => self.gather(lc, w, &x, depth),
+            _ => x,
+        }
+    }
+
+    /// Writes the statements that take the part of an argument a packet
+    /// holds from the field holding the whole argument (see
+    /// [`tcsxtce_parse::model::WholeArgument`]), failing with BadSize if
+    /// the field doesn't hold every element of the argument.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The value: the part.
+    /// * `w`     - The whole argument.
+    /// * `x`     - The expression for the field.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression for the part, of the part's type.
+    fn gather(
+        &mut self,
+        lc: &Local,
+        w: &WholeArgument,
+        x: &str,
+        depth: usize,
+    ) -> String {
+        let alloc = self.e.cx.alloc;
+        let id = lc.id;
+        let f = rstr(&lc.name);
+        let at = index_list(&w.at);
+        let n = w.count();
+        let d = depth;
+        self.e.line(&format!("let whole{id} = &{x};"), d);
+        self.e.line(&format!("if whole{id}.len() != {n} {{"), d);
+        self.e.line(
+            &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
+            d + 1,
+        );
+        self.e.line("}", d);
+        let each = format!("{at}.iter().map(|&i| &whole{id}[i]).cloned()");
+        if alloc {
+            self.e
+                .line(&format!("let part{id}: Vec<_> = {each}.collect();"), d);
+        } else {
+            let ty = field_type(lc.vt(), alloc, false);
+            let new = format!("let mut part{id}: {ty} = pk::FixedVec::new();");
+            self.e.line(&new, d);
+            self.e.line(&format!("for e in {each} {{"), d);
+            self.e.line(
+                &format!(
+                    "part{id}.push(e).map_err(|_| PacketError::BadSize \
+                     {{ field: {f} }})?;"
+                ),
+                d + 1,
+            );
+            self.e.line("}", d);
+        }
+        format!("part{id}")
+    }
+
+    /// Gives the expression for a value that encoding writes, as the
+    /// field or the value fixed holds it, first writing the statement that
+    /// fails with Missing if it must be there and isn't: for a field
+    /// holding a whole argument of which the packet holds part, the whole
+    /// argument.
     ///
     /// # Arguments
     ///
@@ -7228,7 +7368,7 @@ impl<'m> RustWrite<'_, 'm> {
     /// The expression: the field, unwrapped if it is optional; or what a
     /// conditional copy's value its packet fixes is fixed at, as it is no
     /// field.
-    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+    fn field_source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
         let cx = self.e.cx;
         let lc = cx.local(src.local);
         let id = lc.id;

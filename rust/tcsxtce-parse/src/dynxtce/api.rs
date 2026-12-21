@@ -31,6 +31,7 @@ use crate::dynxtce::interp::{
 };
 use crate::dynxtce::{
     alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
+    View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -89,7 +90,8 @@ pub enum RunError {
     /// A handle or store of another mission was given.
     Foreign,
     /// The copies or elements of an entry with slots of its own, as a
-    /// repeated entry or an array entry holding some elements has, were
+    /// repeated entry or a parameter's array entry holding some elements
+    /// has, were
     /// set so that they can't be packed.
     Copies {
         /// What is wrong with them.
@@ -764,12 +766,28 @@ impl Mission {
         self.nodes.iter().find_map(|n| {
             n.node.get(recs).fields.iter().find_map(|(_, l)| {
                 let l = l.get(recs);
-                let (first, count) = self.slot_run(l)?;
-                if !(first..first + count).contains(&slot) {
+                let v = match self.field_run(l)? {
+                    Run::Slots(first, count) => {
+                        if !(first..first + count).contains(&slot) {
+                            return None;
+                        }
+                        let v = scratch.work.vals.val(l.id)?;
+                        return nth_scalar(v, l.vt(), slot - first, false);
+                    }
+                    Run::View(v) => v,
+                };
+                // An element of an entry that holds part of its argument.
+                let (p, &first) = v
+                    .elems
+                    .iter()
+                    .enumerate()
+                    .find(|(_, &f)| (f..f + v.each).contains(&slot))?;
+                let (Encoding::Array(e), Some(Val::Arr(xs, used))) =
+                    (&l.vt().enc, scratch.work.vals.val(l.id))
+                else {
                     return None;
-                }
-                let v = scratch.work.vals.val(l.id)?;
-                nth_scalar(v, l.vt(), slot - first, false)
+                };
+                nth_scalar(xs[..*used].get(p)?, &e.elem, slot - first, false)
             })
         })
     }
@@ -1897,6 +1915,108 @@ fn gather_inside(
     Gathered::Whole
 }
 
+/// Where a field's value is among the slots.
+#[derive(Clone, Copy)]
+enum Run<'m> {
+    /// A run of slots: the first, and how many.
+    Slots(usize, usize),
+    /// The argument's slots of the elements of an array entry that holds
+    /// part of its argument.
+    View(&'m View),
+}
+
+impl Run<'_> {
+    /// Gives the first slot the value reads.
+    ///
+    /// # Returns
+    ///
+    /// The slot; `usize::MAX`, as no slot, for a view with no elements.
+    fn first(self) -> usize {
+        match self {
+            Run::Slots(first, _) => first,
+            Run::View(v) => v.elems.first().copied().unwrap_or(usize::MAX),
+        }
+    }
+
+    /// Tells whether a flag is set for any slot the value reads.
+    ///
+    /// # Arguments
+    ///
+    /// * `flags` - A flag for each slot, such as whether the program set
+    ///             it.
+    ///
+    /// # Returns
+    ///
+    /// Whether one is.
+    fn any(self, flags: &[bool]) -> bool {
+        match self {
+            Run::Slots(first, count) => {
+                flags[first..first + count].iter().any(|&s| s)
+            }
+            Run::View(v) => v
+                .elems
+                .iter()
+                .any(|&f| flags[f..f + v.each].iter().any(|&s| s)),
+        }
+    }
+}
+
+/// Builds the value of an array entry that holds part of its argument
+/// from the argument's slots, in its storage.
+///
+/// # Arguments
+///
+/// * `vt`    - The entry's type, an array of a fixed size.
+/// * `view`  - Where its elements are among the argument's slots.
+/// * `dst`   - Its storage.
+/// * `store` - The current values.
+///
+/// # Returns
+///
+/// Whole, if every slot it needs has a value; Missing, if one hasn't;
+/// BadShape, if an element holds an array set in no shape its type
+/// allows.
+fn gather_view(
+    vt: &VType,
+    view: &View,
+    dst: &mut Val,
+    store: &Store,
+) -> Gathered {
+    let (Encoding::Array(e), Val::Arr(es, used)) = (&vt.enc, dst) else {
+        unreachable!("an array")
+    };
+    let mut ok = Gathered::Whole;
+    for (x, &first) in es.iter_mut().zip(&view.elems) {
+        let mut at = first;
+        ok = ok.and(gather(&e.elem, x, store, &mut at));
+    }
+    *used = view.elems.len();
+    ok
+}
+
+/// Puts the value of an array entry that holds part of its argument into
+/// the argument's slots of its elements, leaving the others as they are.
+///
+/// # Arguments
+///
+/// * `vt`    - The entry's type, an array of a fixed size.
+/// * `v`     - The value; `None` makes the elements' slots absent.
+/// * `view`  - Where its elements are among the argument's slots.
+/// * `slots` - The slots.
+fn scatter_view(vt: &VType, v: Option<&Val>, view: &View, slots: &mut Values) {
+    let Encoding::Array(e) = &vt.enc else {
+        unreachable!("an array")
+    };
+    let xs = match v {
+        Some(Val::Arr(xs, used)) => &xs[..*used],
+        _ => &[],
+    };
+    for (p, &first) in view.elems.iter().enumerate() {
+        let mut at = first;
+        scatter(&e.elem, xs.get(p), slots, &mut at);
+    }
+}
+
 /// Builds a value of a packet from its slots, in its storage.
 ///
 /// # Arguments
@@ -2988,9 +3108,24 @@ impl Mission {
             scratch.touched_wholes.push(w);
             return;
         }
-        let Some((first, count)) = self.slot_run(l) else {
-            return;
+        let run = match self.field_run(l) {
+            Some(Run::Slots(first, count)) => (first, count),
+            Some(Run::View(view)) => {
+                // Absent: it keeps the value it had.
+                if let Some(v) = scratch.work.vals.val(l.id) {
+                    let rt = self.plan.raw_type(l.id).unwrap_or(vt);
+                    let r = scratch.work.raws.val(l.id);
+                    scatter_view(vt, Some(v), view, &mut scratch.values);
+                    scatter_view(rt, r, view, &mut scratch.raws);
+                    for &f in &view.elems {
+                        scratch.touched.extend(f..f + view.each);
+                    }
+                }
+                return;
+            }
+            None => return,
         };
+        let (first, count) = run;
         // Absent: it keeps the value it had.
         let Some(v) = scratch.work.vals.val(l.id) else {
             return;
@@ -3025,6 +3160,11 @@ impl Mission {
             let mut seen = std::collections::HashSet::new();
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
+                // An entry that holds part of its argument reads the
+                // argument's slots.
+                if self.views.contains_key(&l.id) {
+                    continue;
+                }
                 let t = self.plan.template(l.vt());
                 let later = self.copy_names.later.contains(&l.id);
                 // Values of one parameter in alternatives laid over one
@@ -3304,6 +3444,24 @@ impl Mission {
         self.whole_by_id.get(&l.id).copied()
     }
 
+    /// Gives where a field's value is among the slots: a run of them, as
+    /// [`Mission::slot_run`] gives it, or, for an array entry that holds
+    /// part of its argument, the argument's slots of its elements.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The field's Local.
+    ///
+    /// # Returns
+    ///
+    /// Where it is; `None` if the field has no slots.
+    fn field_run(&self, l: &Local) -> Option<Run<'_>> {
+        match self.views.get(&l.id) {
+            Some(v) => Some(Run::View(v)),
+            None => self.slot_run(l).map(|(f, n)| Run::Slots(f, n)),
+        }
+    }
+
     /// Gives the slots a field's value is spread over.
     ///
     /// # Arguments
@@ -3546,20 +3704,23 @@ impl Mission {
                 }
                 continue;
             }
-            let Some((first, count)) = self.slot_run(l) else {
+            let Some(run) = self.field_run(l) else {
                 continue;
             };
-            ws.slot[l.id as usize] = first;
+            ws.slot[l.id as usize] = run.first();
             let mut x = ws.vals.take(l.id);
-            let mut at = first;
-            match gather(vt, &mut x, values, &mut at) {
+            let got = match run {
+                Run::Slots(first, _) => {
+                    let mut at = first;
+                    gather(vt, &mut x, values, &mut at)
+                }
+                Run::View(v) => gather_view(vt, v, &mut x, values),
+            };
+            match got {
                 Gathered::Whole => {
                     ws.vals.put(l.id, x);
                     // One the program set, not one unpacking filled.
-                    ws.given[l.id as usize] = values.program_set
-                        [first..first + count]
-                        .iter()
-                        .any(|&s| s);
+                    ws.given[l.id as usize] = run.any(&values.program_set);
                 }
                 Gathered::Missing => ws.vals.restore(l.id, x),
                 Gathered::BadShape => {

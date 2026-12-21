@@ -12,7 +12,7 @@ use tcsxtce_parse::model::{
     Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook,
     Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, OutForm,
     PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
-    TailSeek, Term, Transform, VType,
+    TailSeek, Term, Transform, VType, WholeArgument,
 };
 use tcsxtce_parse::pyfmt;
 
@@ -364,6 +364,45 @@ fn start_value(vt: &VType, v: Option<&Lit>) -> String {
             "aggregate" => format!("{}()", ident(vt)),
             _ => default(vt, None),
         },
+    }
+}
+
+/// Writes a list of indexes into an array as a Python tuple.
+///
+/// # Arguments
+///
+/// * `at` - The indexes.
+///
+/// # Returns
+///
+/// The tuple's expression.
+fn index_tuple(at: &[usize]) -> String {
+    tuple(&at.iter().map(usize::to_string).collect::<Vec<_>>())
+}
+
+/// Gives the expression of the value the field holding a whole argument
+/// starts with when decoding puts the part a packet holds into it: the
+/// argument's starting value, or, where it has none, each element's.
+///
+/// # Arguments
+///
+/// * `w` - The whole argument.
+///
+/// # Returns
+///
+/// The expression, which makes a new list each time it runs.
+fn whole_start(w: &WholeArgument) -> String {
+    let Encoding::Array(a) = &w.vtype.enc else {
+        panic!("a whole argument that isn't an array")
+    };
+    if w.initial.is_some() || fixed_array(&w.vtype) {
+        start_value(&w.vtype, w.initial.as_ref())
+    } else {
+        format!(
+            "[{} for _ in range({})]",
+            start_value(&a.elem, a.elem.initial.as_ref()),
+            w.count()
+        )
     }
 }
 
@@ -3441,6 +3480,39 @@ impl<'m> PythonEmitter<'m> {
         );
     }
 
+    /// Writes the statements that put the part of each argument a packet
+    /// holds, decoded into `v<id>`, into the whole argument its field
+    /// holds (see [`tcsxtce_parse::model::WholeArgument`]), leaving the
+    /// whole in `v<id>`: the elements the packet doesn't hold are those
+    /// the field starts with, or each element type's starting value where
+    /// the argument has none. An absent optional one stays `None`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `depth` - The indentation level.
+    fn scatter(&mut self, n: &Node, depth: usize) {
+        for (_, lc) in &n.fields {
+            let l = self.cx.local(lc);
+            let Some(w) = &l.whole else {
+                continue;
+            };
+            let v = self.cx.v(lc);
+            let mut d = depth;
+            if l.optional {
+                self.line(&format!("if {v} is not None:"), d);
+                d += 1;
+            }
+            self.line(&format!("whole = {}", whole_start(w)), d);
+            self.line(
+                &format!("for i, e in zip({}, {v}):", index_tuple(&w.at)),
+                d,
+            );
+            self.line("whole[i] = e", d + 1);
+            self.line(&format!("{v} = whole"), d);
+        }
+    }
+
     /// Gives the expression building a packet from its decoded values.
     ///
     /// # Arguments
@@ -3624,7 +3696,7 @@ impl<'m> PythonEmitter<'m> {
         }
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
-            let vt = l.vt();
+            let vt = l.field_vt();
             if l.optional {
                 self.line(
                     &format!("{name}: Optional[{}] = None", field_type(vt)),
@@ -3635,7 +3707,7 @@ impl<'m> PythonEmitter<'m> {
                     &format!(
                         "{name}: {} = {}",
                         field_type(vt),
-                        default(vt, l.initial.as_ref())
+                        default(vt, l.field_initial())
                     ),
                     1,
                 );
@@ -3727,6 +3799,7 @@ impl<'m> PythonEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, 2);
         }
+        self.scatter(n, 2);
         self.line(
             &format!("return {}, {}", self.construct(n), self.used(n)),
             2,
@@ -3913,7 +3986,7 @@ impl<'m> PythonEmitter<'m> {
             .iter()
             .map(|(name, lc)| {
                 let l = self.cx.local(lc);
-                (name.clone(), (**l.vt()).clone(), l.optional)
+                (name.clone(), (**l.field_vt()).clone(), l.optional)
             })
             .collect()
     }
@@ -4028,7 +4101,7 @@ impl<'m> PythonEmitter<'m> {
         );
         for (name, lc) in &n.fields {
             let l = self.cx.local(lc);
-            let func = describer(l.vt());
+            let func = describer(l.field_vt());
             let v = format!("self.{name}");
             let p = if l.optional {
                 format!("pk.describe_optional({v}, {func})")
@@ -4928,6 +5001,7 @@ impl<'m> Dispatch<'m> for PythonEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, depth);
         }
+        self.scatter(n, depth);
         self.line(
             &format!("return {}, {}", self.construct(n), self.used(n)),
             depth,
@@ -5300,7 +5374,9 @@ impl<'m> PythonWrite<'_, 'm> {
 
     /// Gives the expression for a value that encoding writes, first
     /// writing the statement that fails with Missing if it must be there
-    /// and isn't.
+    /// and isn't, and, for a field holding a whole argument of which the
+    /// packet holds part, those taking the part from it, which fail with
+    /// BadSize unless the field holds every element of the argument.
     ///
     /// # Arguments
     ///
@@ -5309,8 +5385,8 @@ impl<'m> PythonWrite<'_, 'm> {
     ///
     /// # Returns
     ///
-    /// The expression: the field, the size or count worked out, or the
-    /// literal a copy is fixed at.
+    /// The expression: the field, or the part of it the packet holds; the
+    /// size or count worked out; or the literal a copy is fixed at.
     fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
         let cx = self.e.cx;
         let x = match self.copied.get(src.local) {
@@ -5327,7 +5403,31 @@ impl<'m> PythonWrite<'_, 'm> {
                 depth + 1,
             );
         }
-        x
+        let l = cx.local(src.local);
+        match (&l.whole, src.source) {
+            (Some(w), Source::Field { .. }) => {
+                // Take the part the packet holds from the whole argument.
+                let id = l.id;
+                self.e
+                    .line(&format!("if len({x}) != {}:", w.count()), depth);
+                self.e.line(
+                    &format!(
+                        "raise pk.PacketError(\"BadSize\", {})",
+                        pstr(&l.name)
+                    ),
+                    depth + 1,
+                );
+                self.e.line(
+                    &format!(
+                        "part{id} = [{x}[i] for i in {}]",
+                        index_tuple(&w.at)
+                    ),
+                    depth,
+                );
+                format!("part{id}")
+            }
+            _ => x,
+        }
     }
 }
 
