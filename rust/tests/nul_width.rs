@@ -86,7 +86,10 @@ fn strip_nul_in_utf16_and_utf32_is_refused_by_default() {
     ] {
         match try_compile_with(&[&text], &opts) {
             Err(Error::Unsupported(m)) => {
-                assert!(m.contains("nul-width:reject rejects it"), "{m}");
+                assert!(
+                    m.contains(r#"["nul-width:reject"]) rejects it"#),
+                    "{m}"
+                );
                 assert!(m.contains("whole-character"), "{m}");
                 assert!(m.contains("ambiguous 108"), "{m}");
             }
@@ -109,7 +112,7 @@ fn strip_nul_in_utf16_and_utf32_is_refused_by_default() {
         );
     };
     let got = e.to_string();
-    assert!(got.contains("nul-width:reject rejects it"), "{got}");
+    assert!(got.contains(r#"["nul-width:reject"]) rejects it"#), "{got}");
     // tcs-xtce 0's fixed-string:zero took the whole character.
     let o =
         Options::current("string-fixed-padding:strip-nul,nul-width:tcsxtce-0");

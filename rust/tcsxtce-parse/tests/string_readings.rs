@@ -338,7 +338,7 @@ fn assert_strip_nul_refused_now(text: &str) {
         "string-fixed-padding:strip-nul,charset-byte-order:charset-wins",
     );
     let got = try_compile_with(&[text], &o).unwrap_err().to_string();
-    assert!(got.contains("nul-width:reject rejects it"), "{got}");
+    assert!(got.contains(r#"["nul-width:reject"]) rejects it"#), "{got}");
 }
 
 /// A mission with a meta-command C whose arguments are N, an 8-bit

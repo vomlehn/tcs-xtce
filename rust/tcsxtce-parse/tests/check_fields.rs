@@ -688,8 +688,11 @@ fn two_sums(s: &str) -> String {
 
 #[test]
 fn exclude_field_refuses_what_it_cant_leave_out() {
+    // Two checks here hold each other's fields; field-order, tcs-xtce 0's
+    // reading of undefined 140, lets the refusal checked here be reached.
     let refused = |text: &str, flags: &[&'static str]| {
-        let r = Resolutions::parse(flags.iter().copied()).unwrap();
+        let all = flags.iter().copied().chain(["check-order:field-order"]);
+        let r = Resolutions::parse(all).unwrap();
         match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
             Ok(_) => panic!("{flags:?}: read"),
             Err(e) => e.render(Spelling::CommandLine),
