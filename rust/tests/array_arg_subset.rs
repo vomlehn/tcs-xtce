@@ -218,7 +218,16 @@ has_g!(aas_fixed, |g: &[u8]| g.try_into().unwrap());
 ///
 /// # Returns
 ///
-/// The packet, and G as decoded from it; or the error encoding gives.
+/// The packet, and G as decoded from it.
+///
+/// # Errors
+///
+/// The error encoding gives, such as `BadSize` for a G that isn't the
+/// whole argument.
+///
+/// # Panics
+///
+/// If the packet just encoded can't be decoded.
 fn rust_trip<P: HasG>(g: &[u8]) -> Result<(Vec<u8>, Vec<u8>), PacketError> {
     let mut p = P::default();
     p.set_g(g);
