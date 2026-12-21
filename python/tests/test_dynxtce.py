@@ -1659,7 +1659,7 @@ class ValidityWithholdTest(unittest.TestCase):
     code."""
 
     BASE = ["alarm-bounds:bound-in-alarm", "calibrated-rounding:half-up",
-            "context-alarms:first-active"]
+            "context-alarms:first-active", "trigger-update:every-sample"]
     # The packets: M, X, Y, Z and W. X is invalid in the first, M being
     # 0, and valid in the second.
     PACKETS = [bytes([0, 1, 9, 7, 3]), bytes([1, 1, 9, 7, 3])]

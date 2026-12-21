@@ -6,12 +6,15 @@
 # Fields with a ValidityCondition that feed an alarm context, another
 # ValidityCondition, a context calibrator and algorithms (undefined 119).
 # Its Rust is generated under four readings of --resolve-open
-# validity-effect and withheld-input, for rust/tests/validity_withhold.rs,
-# which generates its C and Python itself.
+# validity-effect and withheld-input, with trigger-update:every-sample (the
+# reading that runs an algorithm fed only by a parameter update, as before
+# ambiguous 104 was read), for rust/tests/validity_withhold.rs, which
+# generates its C and Python itself.
 VW       := tests/mission/validity-withhold.xtce
 VW_BASE  := --resolve-open alarm-bounds:bound-in-alarm \
             --resolve-open calibrated-rounding:half-up \
-            --resolve-open context-alarms:first-active
+            --resolve-open context-alarms:first-active \
+            --resolve-open trigger-update:every-sample
 VW_GEN   := rust/tests/mission/validity_withhold_no_alarm.rs \
             rust/tests/mission/validity_withhold_absent.rs \
             rust/tests/mission/validity_withhold_skip.rs \
