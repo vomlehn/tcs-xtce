@@ -81,7 +81,11 @@ const CONTEXT: &str = r#"<ContextAlarmList><ContextAlarm>
 ///
 /// The options.
 fn current(flags: &str) -> Options {
-    let all = format!("range-form:outside,alarm-bounds:bound-in-alarm,{flags}");
+    let mut all = "range-form:outside,alarm-bounds:bound-in-alarm".to_string();
+    // An empty item is refused, so "" adds none.
+    if !flags.is_empty() {
+        all = format!("{all},{flags}");
+    }
     Options::current(Box::leak(all.into_boxed_str()))
 }
 

@@ -298,6 +298,21 @@ fn resolve_open() {
         assert_eq!(status, 2);
         assert!(err.contains("is not issue:resolution"), "{err}");
     }
+    // An empty value, and an empty item anywhere in one, are refused.
+    for (bad, says) in [
+        (
+            "--resolve-open=overlap:overwrite,,unused-bits:unchecked",
+            "item 2",
+        ),
+        ("--resolve-open=,overlap:overwrite", "item 1"),
+        ("--resolve-open=overlap:overwrite,", "item 2"),
+        ("--resolve-open=", "a value is empty"),
+    ] {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);
+        assert_eq!(status, 2, "{bad}");
+        assert!(err.contains("--resolve-open"), "{bad}: {err}");
+        assert!(err.contains(says), "{bad}: {err}");
+    }
 }
 
 #[test]

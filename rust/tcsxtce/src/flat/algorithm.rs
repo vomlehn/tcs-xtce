@@ -54,6 +54,26 @@ pub enum SpanUse {
     Decimate,
 }
 
+/// What a percentage change gives when the earlier sample is 0, as
+/// `--resolve-open percent-change-baseline-zero` reads it (incomplete
+/// 22).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PercentZero {
+    /// The change can't be judged: [`Delta::PercentOfZero`], an error
+    /// naming the value (`percent-change-baseline-zero:error`).
+    #[default]
+    Error,
+    /// The change ranges raise nothing for the sample, as for a change
+    /// per second with no time between the samples: [`Delta::Unknown`]
+    /// (`percent-change-baseline-zero:no-alarm`).
+    NoAlarm,
+    /// The change is infinite, positive for a rise and negative for a
+    /// fall, and 0 when the value is still 0
+    /// (`percent-change-baseline-zero:infinite`).
+    Infinite,
+}
+
 /// How a change range works out the change of a sample, from its
 /// ChangeAlarmRanges and the `--resolve-open` readings of what XTCE
 /// leaves open about it.
@@ -69,6 +89,14 @@ pub struct ChangeRule {
     /// How a span above 1 is used, for a change per sample; a change per
     /// second ignores it.
     pub span_use: SpanUse,
+    /// What a percentage change of an earlier sample of 0 gives.
+    pub percent_zero: PercentZero,
+    /// Whether a percentage change of a negative earlier sample is
+    /// divided by the signed sample
+    /// (`percent-change-baseline-negative:signed`), so that a rise toward
+    /// 0 is a negative percentage, rather than by its absolute value
+    /// (`percent-change-baseline-negative:absolute`).
+    pub percent_signed: bool,
 }
 
 /// A change range's flag, as C and Python give a [`ChangeRule`]: the
@@ -83,6 +111,19 @@ pub const CHANGE_PER_SAMPLE: u32 = 4;
 /// A change range's flag: only every `span`th sample is judged
 /// (`change-sample-span:decimate`); it outweighs [`CHANGE_PER_SAMPLE`].
 pub const CHANGE_DECIMATE: u32 = 8;
+/// A change range's flag: a percentage change of an earlier sample of 0
+/// raises nothing (`percent-change-baseline-zero:no-alarm`) rather than
+/// failing with `PercentOfZero`.
+pub const CHANGE_ZERO_NO_ALARM: u32 = 16;
+/// A change range's flag: a percentage change of an earlier sample of 0
+/// is infinite (`percent-change-baseline-zero:infinite`); it outweighs
+/// [`CHANGE_ZERO_NO_ALARM`].
+pub const CHANGE_ZERO_INFINITE: u32 = 32;
+/// A change range's flag: a percentage change of a negative earlier
+/// sample is divided by the signed sample
+/// (`percent-change-baseline-negative:signed`) rather than by its
+/// absolute value.
+pub const CHANGE_NEGATIVE_SIGNED: u32 = 64;
 
 impl ChangeRule {
     /// Makes a rule from the flags C and Python give it.
@@ -103,11 +144,20 @@ impl ChangeRule {
         } else {
             SpanUse::Total
         };
+        let percent_zero = if flags & CHANGE_ZERO_INFINITE != 0 {
+            PercentZero::Infinite
+        } else if flags & CHANGE_ZERO_NO_ALARM != 0 {
+            PercentZero::NoAlarm
+        } else {
+            PercentZero::Error
+        };
         ChangeRule {
             span,
             per_second: flags & CHANGE_PER_SECOND != 0,
             percent: flags & CHANGE_PERCENT != 0,
             span_use,
+            percent_zero,
+            percent_signed: flags & CHANGE_NEGATIVE_SIGNED != 0,
         }
     }
 }
@@ -135,7 +185,8 @@ pub enum Delta {
     /// The sample isn't judged: there aren't enough earlier samples yet.
     Wait,
     /// The change is a percentage of a sample of 0, which has none: an
-    /// error, naming the value.
+    /// error, naming the value, under
+    /// `percent-change-baseline-zero:error`.
     PercentOfZero,
     /// The sample isn't judged, as it falls between the samples judged
     /// under `change-sample-span:decimate`; what level it has is
@@ -238,8 +289,9 @@ impl AlarmState {
     /// the sample isn't one of those judged (the `span`th recorded,
     /// counted from 0, and each `span`th after it); [`Delta::Unknown`]
     /// when there is no
-    /// time between them; [`Delta::PercentOfZero`] when a percentage
-    /// would be of 0.
+    /// time between them, or, under [`PercentZero::NoAlarm`], when a
+    /// percentage would be of 0; [`Delta::PercentOfZero`] when a
+    /// percentage would be of 0 under [`PercentZero::Error`].
     pub fn change(
         &self,
         values: &[f64],
@@ -265,13 +317,31 @@ impl AlarmState {
         };
         let mut d = x - then;
         if rule.percent {
-            // The percentage is of the earlier sample, (R - Q) / Q with Q
-            // the earlier; one of 0 has no percentage of it, and is
-            // refused, as the user decided.
+            // The percentage is of the earlier sample Q: 100 (R - Q) / Q,
+            // or 100 (R - Q) / |Q| for a negative Q unless the rule asks
+            // for the signed Q. XTCE says neither what a Q of 0 gives nor
+            // which a negative Q takes (incomplete 22).
             if then == 0.0 {
-                return Delta::PercentOfZero;
+                match rule.percent_zero {
+                    PercentZero::Error => return Delta::PercentOfZero,
+                    PercentZero::NoAlarm => return Delta::Unknown,
+                    PercentZero::Infinite => {
+                        // No change from 0 is 0%; a NaN stays a NaN.
+                        if d > 0.0 {
+                            d = f64::INFINITY;
+                        } else if d < 0.0 {
+                            d = f64::NEG_INFINITY;
+                        }
+                    }
+                }
+            } else {
+                let base = if rule.percent_signed {
+                    then
+                } else {
+                    then.abs()
+                };
+                d = d / base * 100.0;
             }
-            d = d / then.abs() * 100.0;
         }
         if per_sample && rule.span_use == SpanUse::PerSample {
             d /= k as f64;
@@ -370,6 +440,7 @@ mod tests {
             per_second,
             percent,
             span_use: SpanUse::Total,
+            ..ChangeRule::default()
         };
         let plain = rule(1, false, false);
         let rate = rule(1, true, false);
@@ -400,8 +471,67 @@ mod tests {
             per_second: false,
             percent: true,
             span_use: SpanUse::Total,
+            ..ChangeRule::default()
         };
         assert_eq!(s.change(&v, &t, 5.0, 2.0, rule), Delta::PercentOfZero);
+    }
+
+    #[test]
+    fn each_reading_of_an_earlier_sample_of_0_works_out_its_change() {
+        // Incomplete 22: error fails, no-alarm raises nothing, infinite
+        // gives an infinite change signed as the change is, and 0 for no
+        // change; each by its flags, as C and Python give them.
+        let mut s = AlarmState::default();
+        let (mut v, mut t) = ([0.0; 1], [0.0; 1]);
+        s.push(&mut v, &mut t, 0.0, 1.0);
+        let rule = |flags| ChangeRule::from_flags(1, CHANGE_PERCENT | flags);
+        let error = rule(0);
+        assert_eq!(error.percent_zero, PercentZero::Error);
+        assert_eq!(s.change(&v, &t, 5.0, 2.0, error), Delta::PercentOfZero);
+        assert_eq!(s.change(&v, &t, 0.0, 2.0, error), Delta::PercentOfZero);
+        let none = rule(CHANGE_ZERO_NO_ALARM);
+        assert_eq!(none.percent_zero, PercentZero::NoAlarm);
+        assert_eq!(s.change(&v, &t, 5.0, 2.0, none), Delta::Unknown);
+        assert_eq!(s.change(&v, &t, 0.0, 2.0, none), Delta::Unknown);
+        let inf = rule(CHANGE_ZERO_INFINITE);
+        assert_eq!(inf.percent_zero, PercentZero::Infinite);
+        let both = rule(CHANGE_ZERO_INFINITE | CHANGE_ZERO_NO_ALARM);
+        assert_eq!(both.percent_zero, PercentZero::Infinite);
+        assert_eq!(
+            s.change(&v, &t, 5.0, 2.0, inf),
+            Delta::Change(f64::INFINITY)
+        );
+        assert_eq!(
+            s.change(&v, &t, -5.0, 2.0, inf),
+            Delta::Change(f64::NEG_INFINITY)
+        );
+        assert_eq!(s.change(&v, &t, 0.0, 2.0, inf), Delta::Change(0.0));
+        // Per second, the change stays infinite.
+        let rate = rule(CHANGE_ZERO_INFINITE | CHANGE_PER_SECOND);
+        assert_eq!(
+            s.change(&v, &t, 5.0, 3.0, rate),
+            Delta::Change(f64::INFINITY)
+        );
+    }
+
+    #[test]
+    fn each_reading_of_a_negative_earlier_sample_works_out_its_change() {
+        // Incomplete 22: absolute divides by |Q|, signed by Q, so that a
+        // rise from -10 to -5 is +50% or -50%.
+        let mut s = AlarmState::default();
+        let (mut v, mut t) = ([0.0; 1], [0.0; 1]);
+        s.push(&mut v, &mut t, -10.0, 1.0);
+        let absolute = ChangeRule::from_flags(1, CHANGE_PERCENT);
+        assert!(!absolute.percent_signed);
+        let signed =
+            ChangeRule::from_flags(1, CHANGE_PERCENT | CHANGE_NEGATIVE_SIGNED);
+        assert!(signed.percent_signed);
+        assert_eq!(s.change(&v, &t, -5.0, 2.0, absolute), Delta::Change(50.0));
+        assert_eq!(s.change(&v, &t, -5.0, 2.0, signed), Delta::Change(-50.0));
+        // A positive earlier sample is the same under both.
+        s.push(&mut v, &mut t, 10.0, 2.0);
+        assert_eq!(s.change(&v, &t, 5.0, 3.0, absolute), Delta::Change(-50.0));
+        assert_eq!(s.change(&v, &t, 5.0, 3.0, signed), Delta::Change(-50.0));
     }
 
     #[test]
@@ -416,6 +546,7 @@ mod tests {
             per_second: false,
             percent: false,
             span_use,
+            ..ChangeRule::default()
         };
         let mut s = AlarmState::default();
         let (mut total, mut per_sample, mut decimate) =

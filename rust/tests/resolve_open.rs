@@ -2377,6 +2377,88 @@ print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
 }
 
 #[test]
+fn percent_change_baseline() {
+    // Incomplete 22: a change from 0, and a rise from -10 to -5, under
+    // each reading, in the generated Python, Rust and C. A rise of 40% or
+    // more is a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="true">
+            <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+            <DefaultAlarm><ChangeAlarmRanges changeType="changePerSample"
+            changeBasis="percentageChange" rangeForm="inside">
+            <WarningRange minInclusive="40"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    for tag in [
+        "percent-change-baseline-zero",
+        "percent-change-baseline-negative",
+    ] {
+        assert_default_rejects(&doc, tag);
+    }
+    let why = refused(&doc, "percent-change-baseline-zero:reject");
+    assert!(why.contains("(incomplete 22)"), "{why}");
+    let why = refused(&doc, "percent-change-baseline-negative:reject");
+    assert!(why.contains("(incomplete 22)"), "{why}");
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((0, 5, 0, 0, -10, -5)):
+    print(attempt(lambda: sat.P.decode(bytes([x & 0xff])).monitor(
+        m, float(t))[0][1].name))
+"#;
+    // Under error, no sample after the first is recorded, as each fails
+    // against the first, 0.
+    let (n, w, e) = ("NORMAL", "WARNING", "error PercentOfZero");
+    for (flags, want, rs, c_flags) in [
+        (
+            "change-too-few:normal,change-sign:signed,\
+             percent-change-baseline-zero:tcsxtce-0,\
+             percent-change-baseline-negative:tcsxtce-0",
+            [n, e, e, e, e, e],
+            "percent_zero: pk::PercentZero::Error, percent_signed: false",
+            "",
+        ),
+        (
+            "change-too-few:normal,change-sign:signed,\
+             percent-change-baseline-zero:no-alarm,\
+             percent-change-baseline-negative:signed",
+            [n, n, n, n, n, n],
+            "percent_zero: pk::PercentZero::NoAlarm, percent_signed: true",
+            "XTCE_PK_CHANGE_ZERO_NO_ALARM | XTCE_PK_CHANGE_NEGATIVE_SIGNED",
+        ),
+        (
+            "change-too-few:normal,change-sign:signed,\
+             percent-change-baseline-zero:infinite,\
+             percent-change-baseline-negative:absolute",
+            [n, w, n, n, n, w],
+            "percent_zero: pk::PercentZero::Infinite, percent_signed: false",
+            "XTCE_PK_CHANGE_ZERO_INFINITE",
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let r = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        let flat = r.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains(rs), "{flags}: {r}");
+        let flat_c = cs.split_whitespace().collect::<Vec<_>>().join(" ");
+        for f in [
+            "XTCE_PK_CHANGE_ZERO_NO_ALARM",
+            "XTCE_PK_CHANGE_ZERO_INFINITE",
+            "XTCE_PK_CHANGE_NEGATIVE_SIGNED",
+        ] {
+            assert_eq!(flat_c.contains(f), c_flags.contains(f), "{flags}: {f}");
+        }
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
 fn change_sample_span() {
     // Contradictory 88: a span of 2 takes each sample's change over 2
     // samples under the schema, and judges only one sample in every 2

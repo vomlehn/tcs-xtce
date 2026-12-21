@@ -4134,6 +4134,204 @@ static void run_commanding(const char *dir)
 	free(doc);
 }
 
+/* The levels of X and Y in one packet of percent-change-baseline.xtce. */
+typedef int level_pair[2];
+
+/* The levels a packet's alarms are given, in order. */
+struct levels {
+	/* How many were given. */
+	size_t n;
+	/* Each level, the first two kept. */
+	int level[2];
+};
+
+/** Keeps a level, as xtce_dyn_monitor_alarms gives it.
+ *
+ * @param ctx      The struct levels.
+ * @param pattern  The value's name, `[]` where each index goes.
+ * @param len      Its length.
+ * @param index    Its indices.
+ * @param rank     How many there are.
+ * @param level    Its level. */
+static void keep_pair_level(void *ctx, const char *pattern, size_t len,
+		       const unsigned *index, size_t rank, int level)
+{
+	struct levels *l = (struct levels *)ctx;
+
+	(void)pattern;
+	(void)len;
+	(void)index;
+	(void)rank;
+	if (l->n < 2)
+		l->level[l->n] = level;
+	l->n++;
+}
+
+/** Checks the levels of X and Y, as percentages of their earlier samples,
+ * in a run of packets of the mission of
+ * tests/mission/percent-change-baseline.xtce read with some readings
+ * (incomplete 22).
+ *
+ * @param doc       The mission.
+ * @param readings  The --resolve-open value it is read with.
+ * @param values    The value of both X and Y in each packet.
+ * @param n         How many packets there are.
+ * @param want      The levels of X and Y in each packet; -100 for both
+ *                  where the monitor fails with XTCE_PK_PERCENT_OF_ZERO,
+ *                  after which the run stops. */
+static void percent_run(const char *doc, const char *readings,
+			const int8_t *values, size_t n, const level_pair *want)
+{
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_monitor *mon = NULL;
+	xtce_dyn_node p, got;
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, strlen(doc));
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, readings, &m, NULL),
+		NULL, readings))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_monitor_new(m, &mon), m, "a monitor");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/PercentBaseline/P", &p,
+			      NULL, 0, NULL),
+	   m, "P");
+	for (i = 0; i < n; i++) {
+		const uint8_t data[2] = {(uint8_t)values[i],
+					 (uint8_t)values[i]};
+		struct levels l = {0, {0, 0}};
+		xtce_dyn_result r;
+
+		if (!ok(xtce_dyn_unpack(m, p, data, sizeof data, scratch,
+					&got),
+			m, "unpacking P"))
+			break;
+		r = xtce_dyn_monitor_alarms(m, scratch, mon, (double)i,
+					    keep_pair_level, &l);
+		if (want[i][0] == -100) {
+			check(r.status == XTCE_DYN_STATUS_PACKET
+			      && r.packet == XTCE_PK_PERCENT_OF_ZERO,
+			      readings);
+			break;
+		}
+		if (!ok(r, m, readings))
+			break;
+		check(l.n == 2 && l.level[0] == want[i][0]
+		      && l.level[1] == want[i][1],
+		      readings);
+	}
+	xtce_dyn_monitor_free(mon);
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks what a change alarm's percentage of an earlier sample of 0 or
+ * below is under each reading of percent-change-baseline-zero and
+ * percent-change-baseline-negative (incomplete 22), that each one's
+ * reject refuses the mission, and that an empty --resolve-open value or
+ * item is refused.
+ *
+ * @param dir  The directory of the test missions. */
+static void run_percent_change_baseline(const char *dir)
+{
+	static const int8_t values[] = {0, 5, 0, 0, -10, -5};
+	static const int8_t negative[] = {-10, -5};
+	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -100 };
+	static const level_pair fails[] = {{N, N}, {F, F}};
+	static const level_pair absolute[] = {{N, N}, {W, N}};
+	static const level_pair no_alarm[] = {
+		{N, N}, {N, N}, {N, W}, {N, N}, {N, N}, {N, W},
+	};
+	static const level_pair infinite[] = {
+		{N, N}, {W, N}, {N, W}, {N, N}, {N, W}, {W, N},
+	};
+	static const char *const empty[] = {
+		"name-scope:local,,overlap:overwrite",
+		",name-scope:local",
+		"name-scope:local,",
+		"",
+	};
+	char path[4096];
+	size_t len, i;
+	unsigned char *raw;
+	char *doc;
+	xtce_dyn_document docs[1];
+
+	snprintf(path, sizeof path, "%s/percent-change-baseline.xtce", dir);
+	raw = slurp(path, &len);
+	check(raw != NULL, path);
+	if (raw == NULL)
+		return;
+	doc = (char *)malloc(len + 1);
+	check(doc != NULL, "room for the mission");
+	if (doc == NULL) {
+		free(raw);
+		return;
+	}
+	memcpy(doc, raw, len);
+	doc[len] = '\0';
+	free(raw);
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	for (i = 0; i < 2; i++) {
+		static const char *const rejects[] = {
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-negative:absolute",
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-zero:infinite",
+		};
+		static const char *const named[] = {
+			"what the change is when that sample is 0 (incomplete "
+			"22)",
+			"divided by a negative sample or by its absolute value "
+			"(incomplete 22)",
+		};
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
+			docs, 1, rejects[i], &m, &why);
+
+		check(r.status != XTCE_DYN_STATUS_OK && m == NULL
+		      && read_error_says(why, named[i]),
+		      named[i]);
+		xtce_dyn_mission_free(m);
+	}
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:tcsxtce-0,"
+		    "percent-change-baseline-negative:tcsxtce-0",
+		    values, 2, fails);
+	percent_run(doc, "change-too-few:normal,change-sign:signed,"
+			 "all:tcsxtce-0",
+		    negative, 2, absolute);
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:no-alarm,"
+		    "percent-change-baseline-negative:signed",
+		    values, 6, no_alarm);
+	/* The last reading of an issue wins: reject, then infinite. */
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:reject,"
+		    "percent-change-baseline-negative:absolute,"
+		    "percent-change-baseline-zero:infinite",
+		    values, 6, infinite);
+	for (i = 0; i < sizeof empty / sizeof empty[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
+			docs, 1, empty[i], &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_RESOLVE && m == NULL
+		      && read_error_says(why, *empty[i] ? "is empty"
+						      : "a value is empty"),
+		      "an empty --resolve-open value or item");
+	}
+	free(doc);
+}
+
 /** Runs the tests.
  *
  * @param argc  The arguments' count.
@@ -4253,6 +4451,7 @@ int main(int argc, char **argv)
 	run_readings_batch2(argv[1]);
 	run_number_format();
 	run_name_scope();
+	run_percent_change_baseline(argv[1]);
 	run_setting_named_as_argument();
 	run_range();
 	run_raw_range();

@@ -636,6 +636,92 @@ class DynamicTest(unittest.TestCase):
         self.assertTrue(str(caught.exception).startswith("resolve_open: "),
                         str(caught.exception))
 
+    def test_empty_resolve_open_values_and_items_are_refused(self):
+        for bad, says in (("name-scope:local,,overlap:overwrite", "item 2"),
+                          (",name-scope:local", "item 1"),
+                          ("name-scope:local,", "item 2"),
+                          ("", "a value is empty")):
+            with self.assertRaises(ValueError) as caught:
+                Mission([self.TWO_ISSUES], resolve_open=[bad])
+            self.assertTrue(str(caught.exception).startswith("resolve_open: "),
+                            str(caught.exception))
+            self.assertIn(says, str(caught.exception))
+
+    def test_the_last_reading_of_an_issue_wins(self):
+        # Several values add up, in order, and an issue's last reading
+        # overrides every earlier one, in one value or across values.
+        doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
+        base = "change-too-few:normal,change-sign:signed"
+        zero = "percent-change-baseline-zero"
+        negative = "percent-change-baseline-negative"
+        m = Mission([doc],
+                    resolve_open=[f"{base},{zero}:error,{negative}:signed",
+                                  f"{zero}:infinite", f"{negative}:absolute"])
+        self.assertEqual(self.percent_levels(m, (0, 5, -10, -5))[1],
+                         ("warning", "normal"))
+        with self.assertRaisesRegex(ValueError, f'{zero}:reject"\\]'):
+            Mission([doc],
+                    resolve_open=[f"{base},{zero}:infinite",
+                                  f"{negative}:absolute", f"{zero}:reject"])
+
+    def percent_levels(self, m, values):
+        """Monitors a packet of each value of tests/mission/
+        percent-change-baseline.xtce, X and Y both holding it.
+
+        Args:
+            m:      The mission.
+            values: The values, one a second.
+
+        Returns:
+            The levels of X and Y in each packet, or "PercentOfZero" in
+            place of the pair where the monitor fails, after which no more
+            are monitored.
+        """
+        p = m.container(m.top, "/PercentBaseline/P")
+        mon, got = m.monitor(), []
+        for t, x in enumerate(values):
+            scratch = m.scratch()
+            m.unpack(p, bytes([x & 0xff, x & 0xff]), scratch)
+            try:
+                levels = m.monitor_alarms(scratch, mon, float(t))
+            except PacketError as e:
+                # The message says the earlier sample is 0, and names the
+                # setting in force.
+                self.assertIn("that sample is 0", str(e))
+                self.assertIn("percent-change-baseline-zero:error", str(e))
+                got.append("PercentOfZero")
+                break
+            got.append(tuple(level for _, level in levels))
+        return got
+
+    def test_a_percentage_of_0_or_below_follows_its_settings(self):
+        # Incomplete 22: each setting's reject refuses the mission; X is a
+        # warning on a rise of 40% or more, Y on a fall of 40% or more.
+        doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
+        base = "change-too-few:normal,change-sign:signed"
+        zero = "percent-change-baseline-zero"
+        negative = "percent-change-baseline-negative"
+        for refused in (zero, negative):
+            other = negative if refused == zero else zero
+            with self.assertRaisesRegex(ValueError,
+                                        f'{refused}:reject"\\] rejects it'):
+                Mission([doc],
+                        resolve_open=[f"{base},{other}:tcsxtce-0,{refused}"
+                                      ":reject"])
+        values = (0, 5, 0, 0, -10, -5)
+        n, w = "normal", "warning"
+        for readings, want in (
+                ([f"{zero}:tcsxtce-0", f"{negative}:tcsxtce-0"],
+                 [(n, n), "PercentOfZero"]),
+                ([f"{zero}:no-alarm", f"{negative}:signed"],
+                 [(n, n), (n, n), (n, w), (n, n), (n, n), (n, w)]),
+                ([f"{zero}:infinite", f"{negative}:absolute"],
+                 [(n, n), (w, n), (n, w), (n, n), (n, w), (w, n)])):
+            m = Mission([doc], resolve_open=[base, *readings])
+            self.assertEqual(self.percent_levels(m, values), want, readings)
+        m = Mission([doc], resolve_open=[base, "all:tcsxtce-0"])
+        self.assertEqual(self.percent_levels(m, (-10, -5)), [(n, n), (w, n)])
+
     def test_a_read_error_says_where_it_is_as_attributes(self):
         with self.assertRaises(ValueError) as caught:
             Mission([self.TWO_ISSUES, b"<SpaceSystem\n  <"],
