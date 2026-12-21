@@ -2343,12 +2343,27 @@ impl Compiler<'_> {
         seen2.push(key.clone());
         let base = self.inherited(&bkey, table, &seen2)?;
         let reject = self.resolve.is("base-type-merge", "reject");
+        use super::inherit::Derived;
+        // Under base-type-merge:reject the two readings are compared as
+        // tcs-xtce 0 read them, and refused where they differ.
+        let derived = match self.resolve.get("derived-encoding") {
+            _ if reject => Derived::Version0,
+            "keep-base"
+                if self.resolve.pinned("derived-encoding").is_some() =>
+            {
+                Derived::Version0
+            }
+            "keep-base" => Derived::KeepBase,
+            _ => Derived::Reject,
+        };
         let mut notes = super::inherit::Notes {
             where_: &where_,
             green_book: reject
                 || self.resolve.is("base-type-merge", "table-rules"),
             warnings: Vec::new(),
             no_base_encoding: false,
+            derived,
+            differs: false,
         };
         let out = super::inherit::inherit(&t, &base, &mut notes);
         if reject {
@@ -2358,6 +2373,8 @@ impl Compiler<'_> {
                 green_book: false,
                 warnings: Vec::new(),
                 no_base_encoding: false,
+                derived,
+                differs: false,
             };
             let other = super::inherit::inherit(&t, &base, &mut yamcs);
             let same = match (&out, &other) {

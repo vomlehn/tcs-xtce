@@ -7452,3 +7452,419 @@ print(g.to_bytes().hex())
         assert_eq!(got.lines().collect::<Vec<_>>(), want);
     }
 }
+
+/// CRC-16 of polynomial 1021 over bytes, by the direct algorithm, worked
+/// out bit by bit apart from the runtime.
+///
+/// # Arguments
+///
+/// * `init`  - The value the direct register starts from.
+/// * `bytes` - The bytes.
+///
+/// # Returns
+///
+/// The CRC.
+fn crc16_direct(init: u16, bytes: &[u8]) -> u16 {
+    let mut reg = init;
+    for &b in bytes {
+        reg ^= u16::from(b) << 8;
+        for _ in 0..8 {
+            reg = if reg & 0x8000 != 0 {
+                (reg << 1) ^ 0x1021
+            } else {
+                reg << 1
+            };
+        }
+    }
+    reg
+}
+
+/// CRC-16 of polynomial 1021 over bytes, by the augmented algorithm of
+/// long division: the bytes, then 16 zero bits, shifted through the
+/// register, worked out bit by bit apart from the runtime.
+///
+/// # Arguments
+///
+/// * `init`  - The value the augmented register starts from.
+/// * `bytes` - The bytes.
+///
+/// # Returns
+///
+/// The CRC.
+fn crc16_augmented(init: u16, bytes: &[u8]) -> u16 {
+    let mut reg = init;
+    let bits = bytes
+        .iter()
+        .flat_map(|b| (0..8).rev().map(move |i| (b >> i) & 1))
+        .chain(std::iter::repeat_n(0, 16));
+    for bit in bits {
+        let carry = reg & 0x8000 != 0;
+        reg = (reg << 1) | u16::from(bit);
+        if carry {
+            reg ^= 0x1021;
+        }
+    }
+    reg
+}
+
+/// A document whose container P holds A and B, 16-bit, and K, the
+/// CRC-16 of polynomial 1021 of A and B from the InitRemainder FFFF.
+const CRC_INIT: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat"><TelemetryMetaData>
+<ParameterTypeSet><IntegerParameterType name="U16" signed="false">
+<IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+</ParameterTypeSet><ParameterSet>
+<Parameter name="A" parameterTypeRef="U16"/>
+<Parameter name="B" parameterTypeRef="U16"/>
+<Parameter name="K" parameterTypeRef="U16"/></ParameterSet>
+<ContainerSet><SequenceContainer name="P"><BinaryEncoding>
+<ErrorDetectCorrect><CRC width="16" parameterRef="K">
+<Polynomial>1021</Polynomial><InitRemainder>FFFF</InitRemainder></CRC>
+</ErrorDetectCorrect></BinaryEncoding><EntryList>
+<ParameterRefEntry parameterRef="A"/><ParameterRefEntry parameterRef="B"/>
+<ParameterRefEntry parameterRef="K"/></EntryList></SequenceContainer>
+</ContainerSet></TelemetryMetaData></SpaceSystem>"#;
+
+/// What a C program prints for CRC_INIT: P with A "12" and B "34"
+/// encoded.
+const CRC_INIT_MAIN: &str = r#"int main(void)
+{
+	uint8_t out[sat_P_MAX_BYTES];
+	size_t len = 0, i;
+	xtce_pk_error err;
+	sat_P p;
+	sat_P_init(&p);
+	p.a = 0x3132;
+	p.b = 0x3334;
+	if (sat_P_encode(&p, out, sizeof out, &len, &err) != 0)
+		return 1;
+	for (i = 0; i < len; i++)
+		printf("%02x", out[i]);
+	printf("\n");
+	return 0;
+}
+"#;
+
+#[test]
+fn crc_init() {
+    // A CRC from an InitRemainder that isn't zero: refused by default,
+    // or the direct register's or the augmented one's, in the generated
+    // Python run, the C run, the Rust emitted and the run-time codec
+    // (ambiguous 21).
+    assert_eq!(crc16_direct(0xffff, b"123456789"), 0x29b1);
+    assert_eq!(crc16_augmented(0xffff, b"123456789"), 0xe5cc);
+    assert_eq!(crc16_direct(0x1d0f, b"123456789"), 0xe5cc);
+    let got = refused(CRC_INIT, "crc-init:reject");
+    assert!(got.contains("the InitRemainder FFFF"), "{got}");
+    assert!(got.contains("(ambiguous 21)"), "{got}");
+    assert!(
+        got.contains(
+            "one of its other resolutions, direct-register, \
+             augmented-register"
+        ),
+        "{got}"
+    );
+    assert_default_rejects(CRC_INIT, "crc-init");
+    // From zero, the readings agree, and reject takes it.
+    let zero = CRC_INIT.replace("FFFF", "0000");
+    generated(&zero, "crc-init:reject");
+    let direct = crc16_direct(0xffff, b"1234");
+    let augmented = crc16_augmented(0xffff, b"1234");
+    assert_ne!(direct, augmented);
+    for (flags, sum, other, init) in [
+        ("crc-init:direct-register", direct, augmented, "0xffff"),
+        ("", direct, augmented, "0xffff"),
+        ("crc-init:augmented-register", augmented, direct, "0x1d0f"),
+    ] {
+        let packet = format!("31323334{sum:04x}");
+        let wrong = format!("31323334{other:04x}");
+        let script = format!(
+            r#"print(sat.P(a=0x3132, b=0x3334).to_bytes().hex())
+print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("{packet}")))))
+print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("{wrong}")))))
+"#
+        );
+        if let Some(got) = in_python(CRC_INIT, flags, &script) {
+            let want = [packet.as_str(), "[12594, 13108]", "error BadChecksum"];
+            assert_eq!(got, want, "{flags}");
+        }
+        let g = generated(CRC_INIT, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(
+            rs.contains(&format!("poly: 0x1021, init: {init},")),
+            "{flags}: {rs}"
+        );
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        if let Some(got) = run_c(&cs, CRC_INIT_MAIN) {
+            assert_eq!(got, format!("{packet}\n"), "{flags}");
+        }
+        let m = runtime(CRC_INIT, flags);
+        let a = ["/Sat/A".to_string()];
+        let got = unpacked(&m, "/Sat/P", &unhex(&packet), &a, debug);
+        assert_eq!(got, Ok(vec![format!("{:?}", Datum::Int(0x3132))]));
+        let got = unpacked(&m, "/Sat/P", &unhex(&wrong), &a, debug);
+        assert!(got.is_err(), "{flags}: {got:?}");
+    }
+}
+
+/// A document whose container P holds A, 8-bit, for the readings of a
+/// packet longer than its container (undefined 92).
+const ONE_BYTE: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat"><TelemetryMetaData>
+<ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+</ParameterTypeSet><ParameterSet>
+<Parameter name="A" parameterTypeRef="U8"/></ParameterSet>
+<ContainerSet><SequenceContainer name="P"><EntryList>
+<ParameterRefEntry parameterRef="A"/></EntryList></SequenceContainer>
+</ContainerSet></TelemetryMetaData></SpaceSystem>"#;
+
+/// What a C program prints for ONE_BYTE: what decoding the packet alone
+/// and with a byte after it returns, and its decode_prefix the second.
+const ONE_BYTE_MAIN: &str = r#"int main(void)
+{
+	const uint8_t data[2] = {0x12, 0x34};
+	xtce_pk_error err;
+	size_t used = 0;
+	sat_P p;
+	int rc;
+	rc = sat_P_decode(&p, data, 1, &err);
+	printf("%d %02x\n", rc, p.a);
+	rc = sat_P_decode(&p, data, 2, &err);
+	printf("%s\n", rc ? xtce_pk_error_kind(rc) : "ok");
+	rc = sat_P_decode_prefix(&p, data, 2, &used, &err);
+	printf("%d %zu\n", rc, used);
+	return 0;
+}
+"#;
+
+#[test]
+fn trailing_data() {
+    // Bytes after a packet: refused by default when a whole packet is
+    // decoded, or ignored, in the generated Python run, the C run, the
+    // Rust emitted and the run-time codec; decode_prefix never refuses
+    // them (undefined 92).
+    let script = r#"print(vals(sat.P.decode(bytes.fromhex("12"))))
+print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("1234")))))
+print(sat.P.decode_prefix(bytes.fromhex("1234"))[1])
+"#;
+    let a = ["/Sat/A".to_string()];
+    for (flags, ignored) in [
+        ("trailing-data:runtime-error", false),
+        ("trailing-data:ignore-trailing", true),
+        // tcs-xtce 0's reading, which these tests start from.
+        ("", true),
+    ] {
+        let second = if ignored { "[18]" } else { "error Trailing" };
+        if let Some(got) = in_python(ONE_BYTE, flags, script) {
+            assert_eq!(got, ["[18]", second, "1"], "{flags}");
+        }
+        let g = generated(ONE_BYTE, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert_eq!(
+            rs.contains("const IGNORE_TRAILING: bool = true;"),
+            ignored,
+            "{flags}"
+        );
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let second = if ignored { "0 12" } else { "Trailing" };
+        if let Some(got) = run_c(&cs, ONE_BYTE_MAIN) {
+            assert_eq!(got, format!("0 12\n{second}\n0 1\n"), "{flags}");
+        }
+        let m = runtime(ONE_BYTE, flags);
+        let got = unpacked(&m, "/Sat/P", &[0x12], &a, debug);
+        assert_eq!(got, Ok(vec![format!("{:?}", Datum::Int(0x12))]));
+        let got = unpacked(&m, "/Sat/P", &[0x12, 0x34], &a, debug);
+        if ignored {
+            assert_eq!(got, Ok(vec![format!("{:?}", Datum::Int(0x12))]));
+        } else {
+            let e = got.unwrap_err();
+            assert!(e.contains("go on after the packet of /Sat/P"), "{e}");
+            assert!(e.contains("trailing-data:ignore-trailing"), "{e}");
+        }
+    }
+    // This version's default is runtime-error.
+    let r = Resolutions::default();
+    assert_eq!(r.get("trailing-data"), "runtime-error");
+    // Refusing the document isn't offered.
+    let got = Resolutions::parse(["trailing-data:reject"]).unwrap_err();
+    assert!(
+        got.to_string()
+            .contains("its resolutions are runtime-error, ignore-trailing"),
+        "{got}"
+    );
+}
+
+/// A tcsxtce packet type whose `decode` must refuse bytes after it: one
+/// byte, its value.
+#[derive(Debug)]
+struct OneByte(u8);
+
+impl tcsxtce::packet::Packet for OneByte {
+    const NAME: &'static str = "/Sat/P";
+    const MAX_BYTES: usize = 1;
+
+    /// Decodes the byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The bytes.
+    ///
+    /// # Returns
+    ///
+    /// The packet and the one byte it took.
+    ///
+    /// # Errors
+    ///
+    /// Truncated, for no bytes.
+    fn decode_prefix(data: &[u8]) -> tcsxtce::packet::Result<(Self, usize)> {
+        match data.first() {
+            Some(b) => Ok((OneByte(*b), 1)),
+            None => Err(tcsxtce::packet::PacketError::Truncated { field: "A" }),
+        }
+    }
+
+    /// Writes nothing; not used.
+    ///
+    /// # Arguments
+    ///
+    /// * `_w` - The writer.
+    fn encode_into(
+        &self,
+        _w: &mut tcsxtce::packet::BitWriter<'_>,
+    ) -> tcsxtce::packet::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_rust_runtime_refuses_trailing_bytes_by_default() {
+    // The Packet trait's decode, which generated Rust uses, unless the
+    // type sets IGNORE_TRAILING (undefined 92).
+    use tcsxtce::packet::Packet;
+    assert_eq!(OneByte::decode(&[7]).unwrap().0, 7);
+    let e = OneByte::decode(&[7, 8]).unwrap_err();
+    assert_eq!(e.kind(), "Trailing");
+    assert!(e.to_string().contains("packet of /Sat/P"), "{e}");
+    assert_eq!(OneByte::decode_prefix(&[7, 8]).unwrap().1, 1);
+}
+
+/// A document whose type C derives from I, 8-bit, giving a 16-bit data
+/// encoding of its own, for P's X; with `bare`, I has no data encoding.
+///
+/// # Arguments
+///
+/// * `bare` - Whether I has no data encoding.
+///
+/// # Returns
+///
+/// The document.
+fn derived_encoding_doc(bare: bool) -> String {
+    let base = if bare {
+        r#"<IntegerParameterType name="I" signed="false"/>"#
+    } else {
+        r#"<IntegerParameterType name="I" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#
+    };
+    container(
+        &format!(
+            r#"{base}<IntegerParameterType name="C" baseType="I">
+            <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+            {}"#,
+            u(8)
+        ),
+        r#"<Parameter name="X" parameterTypeRef="C"/>
+            <Parameter name="Y" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    )
+}
+
+/// What a C program prints for derived_encoding_doc: P with X 3 encoded.
+const DERIVED_ENCODING_MAIN: &str = r#"int main(void)
+{
+	uint8_t out[sat_P_MAX_BYTES];
+	size_t len = 0, i;
+	xtce_pk_error err;
+	sat_P p;
+	sat_P_init(&p);
+	p.x = 3;
+	if (sat_P_encode(&p, out, sizeof out, &len, &err) != 0)
+		return 1;
+	for (i = 0; i < len; i++)
+		printf("%02x", out[i]);
+	printf("\n");
+	return 0;
+}
+"#;
+
+#[test]
+fn derived_encoding() {
+    // Under base-type-merge:table-rules, a derived type's data encoding
+    // that differs from its base type's: refused by default, or the base
+    // type's used, in the generated Python run, the C run, the Rust
+    // emitted and the run-time codec (contradictory 9).
+    let doc = derived_encoding_doc(false);
+    let got = refused(&doc, "derived-encoding:reject");
+    assert!(got.contains("type /Sat/C"), "{got}");
+    assert!(got.contains("(contradictory 9)"), "{got}");
+    assert!(got.contains("its other resolution, keep-base"), "{got}");
+    assert!(got.contains("derived-encoding:tcsxtce-0"), "{got}");
+    let x = ["/Sat/X".to_string()];
+    for flags in ["derived-encoding:keep-base", ""] {
+        let script = r#"print(vals(sat.P.decode(bytes.fromhex("03"))))
+print(sat.P(x=3).to_bytes().hex())
+"#;
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["[3]", "03"], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let w = g.warnings.join("\n");
+        assert!(w.contains("its base type's is used"), "{flags}: {w}");
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("pub x: u8,"), "{flags}: {rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        if let Some(got) = run_c(&cs, DERIVED_ENCODING_MAIN) {
+            assert_eq!(got, "03\n", "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let got = unpacked(&m, "/Sat/P", &[3], &x, debug);
+        assert_eq!(got, Ok(vec![format!("{:?}", Datum::Int(3))]));
+    }
+    // A data encoding where the base type has none: refused, or none, as
+    // the base type's; tcs-xtce 0 refused it, which its pin still does.
+    let bare = derived_encoding_doc(true);
+    let got = refused(&bare, "derived-encoding:reject");
+    assert!(got.contains("its base type has none"), "{got}");
+    assert!(got.contains("derived-encoding:reject rejects it"), "{got}");
+    let got = refused(&bare, "");
+    assert!(
+        got.contains("derived-encoding:tcsxtce-0 rejects it"),
+        "{got}"
+    );
+    // keep-base leaves X's type without one, which a packet can't lay out
+    // (incomplete 3).
+    let got = refused(&bare, "derived-encoding:keep-base");
+    assert!(got.contains("a type without a data encoding"), "{got}");
+    // Under base-type-merge:replace-or-merge the issue doesn't arise.
+    generated(&doc, "base-type-merge:replace-or-merge");
+    generated(&bare, "base-type-merge:replace-or-merge");
+}
+
+#[test]
+fn context_run() {
+    // A context's run of alarm samples while another context applies
+    // (undefined 89): reject, the default, refuses nothing until
+    // alarm-context-count:count-per-context is built, and pause and reset
+    // are refused as not implemented, in every front end.
+    for r in ["context-run:pause", "context-run:reset"] {
+        let got = Resolutions::parse([r]).unwrap_err().to_string();
+        assert!(got.contains("is not implemented yet"), "{r}: {got}");
+    }
+    let doc = container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>"#,
+        "",
+    );
+    generated(&doc, "context-run:reject");
+    runtime(&doc, "context-run:reject");
+}

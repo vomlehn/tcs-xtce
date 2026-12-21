@@ -537,7 +537,7 @@ number leads to the issue itself.
    * - `92 <undefined 92_>`__
      - A packet longer than its container
      - Containers and streams
-     - `planned <tcs-xtce.html#planned-undefined-92>`__
+     - `reading <tcs-xtce.html#reading-undefined-92>`__
    * - `93 <undefined 93_>`__
      - Who fills in an error check's field when encoding
      - Containers and streams
@@ -723,7 +723,7 @@ number leads to the issue itself.
    * - `21 <ambiguous 21_>`__
      - When a CRC's ``InitRemainder`` is applied
      - Containers and streams
-     - `planned <tcs-xtce.html#planned-ambiguous-21>`__
+     - `reading <tcs-xtce.html#reading-ambiguous-21>`__
    * - `22 <ambiguous 22_>`__
      - A boolean's engineering value
      - Types and encodings
@@ -3729,16 +3729,14 @@ Locations:
   lengths of the DataEncodings"), and nothing of a packet that is longer.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 
-tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-``--resolve-open trailing-data``, with the resolutions ``runtime-error``
-(decoding fails where the packet is longer than the container) and
-``ignore-trailing`` (the octets after the container are ignored). It
-has no ``reject``, as any document can meet a longer packet. Once it is
-built, ``runtime-error`` will be the default, and ``ignore-trailing``
-selectable, replacing what tcs-xtce does now, which is to ignore those
-octets (see `Known limitations in
-the manual <tcs-xtce.html#known-limitations>`__). See `Not implemented
-in the manual <tcs-xtce.html#planned-undefined-92>`__.
+tcs-xtce's reading: `undefined 92 in the manual
+<tcs-xtce.html#reading-undefined-92>`__, ``--resolve-open
+trailing-data``, with the resolutions ``runtime-error`` (decoding fails
+where the packet is longer than the container), the default, and
+``ignore-trailing`` (the octets after the container are ignored, as
+tcs-xtce 0 did). It has no ``reject``, an exception the user approved:
+any document can meet a longer packet, so refusing the documents that
+could would refuse them all.
 
 .. _undefined 93:
 
@@ -5186,7 +5184,11 @@ Locations:
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 89 in the manual
-<tcs-xtce.html#reading-undefined-89>`__.
+<tcs-xtce.html#reading-undefined-89>`__, ``--resolve-open context-run``,
+with the resolutions ``reject``, the default, ``pause`` and ``reset``;
+``pause`` and ``reset`` are refused as not implemented until the reading
+``alarm-context-count:count-per-context`` of `contradictory 83`_, under
+which the issue arises, is built.
 
 .. _undefined 90:
 
@@ -6761,13 +6763,12 @@ Locations:
   4-25: "Other CRC details may need to be stored in AncillaryData."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-``--resolve-open crc-init``, with the resolutions ``reject`` (a CRC
-whose ``InitRemainder`` isn't zero is refused, as only there do the
-readings differ), ``direct-register`` (the direct algorithm, the one
-tcs-xtce uses now) and ``augmented-register`` (the augmented
-algorithm). See `Not implemented in the manual
-<tcs-xtce.html#planned-ambiguous-21>`__.
+tcs-xtce's reading: `ambiguous 21 in the manual
+<tcs-xtce.html#reading-ambiguous-21>`__, ``--resolve-open crc-init``,
+with the resolutions ``reject`` (a CRC whose ``InitRemainder`` isn't
+zero is refused, as only there do the readings differ), the default,
+``direct-register`` (the direct algorithm, tcs-xtce 0's reading) and
+``augmented-register`` (the augmented algorithm).
 
 Differences between XTCE versions that bear on it: `1112-102
 <xtce-version-differences.html#v1112-102>`__, `1213-032
@@ -7705,16 +7706,15 @@ Locations:
 tcs-xtce's reading: `contradictory 9 in the manual
 <tcs-xtce.html#reading-contradictory-9>`__.
 
-Planned, and not yet implemented, beside ``--resolve-open
-base-type-merge``, is ``--resolve-open derived-encoding``, for a data
-encoding under ``base-type-merge:table-rules``, with the resolutions
-``reject`` (a derived type whose data encoding differs from its base
-type's, apart from its calibrators and transform algorithms, or that
-gives one where its base type has none, is refused) and ``keep-base``
+Beside ``--resolve-open base-type-merge`` is ``--resolve-open
+derived-encoding``, for a data encoding under
+``base-type-merge:table-rules``, with the resolutions ``reject`` (a
+derived type whose data encoding differs from its base type's, apart
+from its calibrators and transform algorithms, or that gives one where
+its base type has none, is refused), the default, and ``keep-base``
 (the derived type's data encoding is ignored but for its calibrators and
 transform algorithms: its base type's is used, and where the base type
-has none, the derived type has none either). See `Not implemented in the
-manual <tcs-xtce.html#not-implemented>`__.
+has none, the derived type has none either).
 
 .. _contradictory 10:
 

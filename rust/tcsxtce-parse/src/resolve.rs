@@ -33,8 +33,12 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 3] =
-    ["excluded-value", "missing-terminator", "spline-outside"];
+pub const NO_REJECT: [&str; 4] = [
+    "excluded-value",
+    "missing-terminator",
+    "spline-outside",
+    "trailing-data",
+];
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -482,11 +486,32 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "raw", "runtime-error"],
         &["raw"],
     ),
+    // A context's run of alarm samples while another context applies
+    // (undefined 89), which arises only under a count of each context's
+    // samples apart, alarm-context-count:count-per-context, not built
+    // yet: refused there, the run paused, or started again. pause and
+    // reset are in NOT_BUILT until then.
+    issue("context-run", &["reject", "pause", "reset"]),
     was(
         "crc-direction",
         &["reject", "cancel", "reflect-once", "direction-wins"],
         &["cancel"],
     ),
+    // A CRC's InitRemainder (ambiguous 21): refused where it isn't zero,
+    // as only there do the readings differ; the value the direct register
+    // starts from, as tcs-xtce 0 read it; or the augmented register's.
+    was(
+        "crc-init",
+        &["reject", "direct-register", "augmented-register"],
+        &["direct-register"],
+    ),
+    // Under base-type-merge:table-rules, a derived type's data encoding
+    // that differs from its base type's, apart from its calibrators and
+    // transform algorithms, or that it gives where its base type has none
+    // (contradictory 9): refused, or ignored, its base type's used, as
+    // tcs-xtce 0 read one that differs; tcs-xtce 0 refused one where its
+    // base type has none, which the pin still does.
+    was("derived-encoding", &["reject", "keep-base"], &["keep-base"]),
     // Which of the containers derived from one, or the meta-commands
     // derived from one, a packet is when the criteria of more than one
     // hold (undefined 24 and 36): refused where the criteria of two
@@ -1099,6 +1124,14 @@ pub const ISSUES: &[Issue] = &[
     // A date and time without a time zone, for a time counted from a
     // TAI, J2000 or GPS epoch (undefined 17): refused, or read as UTC.
     issue("time-zone", &["reject", "utc"]),
+    // A packet longer than its container (undefined 92): decoding a whole
+    // packet fails where bytes go on after it, or they are ignored, as
+    // tcs-xtce 0 did. No reject: any document can meet such a packet.
+    was(
+        "trailing-data",
+        &["runtime-error", "ignore-trailing"],
+        &["ignore-trailing"],
+    ),
     // Transformed binary data with bitOrder
     // leastSignificantBitFirst (undefined 30): refused, the only reading.
     issue("transform-bit-order", &["reject"]),
@@ -1183,6 +1216,26 @@ pub const ISSUES: &[Issue] = &[
     // element the schema doesn't allow, which the pin tcsxtce-0 still
     // gives.
     issue("xinclude", &["reject", "xml"]),
+];
+
+/// The resolutions of [`ISSUES`] that aren't implemented yet, each with
+/// the issue's tag and why: giving one is an error that says so, naming
+/// what it waits for.
+const NOT_BUILT: &[(&str, &str, &str)] = &[
+    (
+        "context-run",
+        "pause",
+        "it reads a run of alarm samples counted for each context apart, \
+         which only alarm-context-count:count-per-context, not implemented \
+         yet, counts (undefined 89)",
+    ),
+    (
+        "context-run",
+        "reset",
+        "it reads a run of alarm samples counted for each context apart, \
+         which only alarm-context-count:count-per-context, not implemented \
+         yet, counts (undefined 89)",
+    ),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
@@ -1841,6 +1894,13 @@ impl Resolutions {
                 is.resolutions.join(", ")
             )));
         };
+        if let Some((_, _, why)) =
+            NOT_BUILT.iter().find(|(t, n, _)| *t == issue && n == r)
+        {
+            return Err(invalid(format!(
+                "'{item}' is not implemented yet: {why}; give {issue}:reject"
+            )));
+        }
         self.chosen[i] = r;
         self.pinned[i] = None;
         Ok(())
@@ -2213,6 +2273,25 @@ mod tests {
     }
 
     #[test]
+    fn resolutions_not_built_are_refused() {
+        // Undefined 89's pause and reset wait for
+        // alarm-context-count:count-per-context.
+        for r in ["pause", "reset"] {
+            let m = refused(&format!("context-run:{r}"));
+            assert!(m.contains("is not implemented yet"), "{m}");
+            assert!(m.contains("count-per-context"), "{m}");
+            assert!(m.ends_with("give context-run:reject"), "{m}");
+        }
+        let r = Resolutions::parse(["context-run:reject"]).unwrap();
+        assert!(r.is("context-run", "reject"));
+        for (tag, name, _) in NOT_BUILT {
+            let is = &ISSUES[Resolutions::index(tag)];
+            assert!(is.resolutions.contains(name), "{tag}:{name}");
+            assert!(!is.versions.contains(name), "{tag}:{name}");
+        }
+    }
+
+    #[test]
     fn versions_pin_resolutions() {
         let r = Resolutions::parse(["all:tcsxtce-0,overlap:runtime-error"])
             .unwrap();
@@ -2292,6 +2371,8 @@ mod tests {
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
         ("crc-direction", "cancel"),
+        ("crc-init", "direct-register"),
+        ("derived-encoding", "keep-base"),
         ("derived-match", "first"),
         ("double-overflow", "infinity"),
         ("enum-number", "label-first"),
@@ -2338,6 +2419,7 @@ mod tests {
         ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
+        ("trailing-data", "ignore-trailing"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "unchecked"),

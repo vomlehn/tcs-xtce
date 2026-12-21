@@ -148,12 +148,16 @@ pub enum PacketError {
         field: &'static str,
         reason: &'static str,
     },
+    /// When decoding a whole packet, the bytes given go on after the
+    /// packet of `container` ends, under `--resolve-open
+    /// trailing-data:runtime-error` (undefined 92).
+    Trailing { container: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 24] = [
+    pub const KINDS: [&'static str; 25] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -178,6 +182,7 @@ impl PacketError {
         "Unterminated",
         "Undecodable",
         "Unformattable",
+        "Trailing",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -210,6 +215,7 @@ impl PacketError {
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
             Self::Unterminated { .. } => "Unterminated",
+            Self::Trailing { .. } => "Trailing",
             Self::Undecodable { .. } => "Undecodable",
             Self::Unformattable { .. } => "Unformattable",
         }
@@ -265,6 +271,7 @@ impl PacketError {
                 condition: second,
             },
             "Unterminated" => Self::Unterminated { field },
+            "Trailing" => Self::Trailing { container: field },
             "Undecodable" => Self::Undecodable {
                 container: field,
                 condition: second,
@@ -304,6 +311,7 @@ impl PacketError {
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
+            | Self::Trailing { container: n }
             | Self::NoAlgorithm { name: n }
             | Self::Truncated { field: n }
             | Self::BadPosition { field: n }
@@ -437,6 +445,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              missing-terminator:fill-allocation takes the string to the end \
              of that size instead"
         ),
+        "Trailing" => write!(
+            f,
+            "the bytes given go on after the packet of {n} ends, which \
+             \u{2}--resolve-open trailing-data:runtime-error refuses: give \
+             the packet's bytes alone, or decode it with decode_prefix, \
+             which gives the bytes it took; \u{1}--resolve-open \
+             trailing-data:ignore-trailing ignores the bytes after it"
+        ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
         "NotInvertible" => {
             write!(f, "the calibrator of {n} cannot be inverted for encoding")
@@ -508,10 +524,35 @@ pub trait Packet: Sized {
     /// Upper bound on the encoded size, used to preallocate buffers.
     const MAX_BYTES: usize;
 
-    /// Decodes a packet that starts at the first byte of `data`.  Bytes after
-    /// the packet are ignored.
+    /// Whether bytes after the packet are ignored when it is decoded, as
+    /// generated code made with `--resolve-open
+    /// trailing-data:ignore-trailing` says; otherwise they are refused
+    /// (undefined 92).
+    const IGNORE_TRAILING: bool = false;
+
+    /// Decodes a packet that starts at the first byte of `data` and, unless
+    /// [`Packet::IGNORE_TRAILING`], ends at its last.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// The packet.
+    ///
+    /// # Errors
+    ///
+    /// The [`PacketError`] that stopped decoding, or `Trailing` if `data`
+    /// goes on after the packet and its bytes aren't ignored.
     fn decode(data: &[u8]) -> Result<Self> {
-        Self::decode_prefix(data).map(|(p, _)| p)
+        let (p, used) = Self::decode_prefix(data)?;
+        if used < data.len() && !Self::IGNORE_TRAILING {
+            return Err(PacketError::Trailing {
+                container: Self::NAME,
+            });
+        }
+        Ok(p)
     }
 
     /// Decodes a packet that starts at the first byte of `data`.

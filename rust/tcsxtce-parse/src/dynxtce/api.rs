@@ -2820,6 +2820,12 @@ impl Mission {
             interp::decode(n, bytes, &self.plan, &mut scratch.work)
         };
         let d = got.map_err(|e| self.codec_error(e, &scratch.work))?;
+        // The bytes are the packet: any after it are refused unless
+        // trailing-data:ignore-trailing (undefined 92).
+        if d.used < bytes.len() && !self.plan.ignore_trailing {
+            let key = &self.nodes[node.index].node.get(self.plan.recs()).key;
+            return Err(RunError::Packet(interp::trailing(&self.plan, key)));
+        }
         let id = self.node_id(&d.node);
         let dn = d.node.get(self.plan.recs());
         for (_, l) in &dn.fields {

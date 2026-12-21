@@ -517,6 +517,9 @@ enum {
 	 * point tcs-xtce doesn't support, such as a fraction in a base
 	 * other than 10.  The error's detail says why. */
 	XTCE_PK_UNFORMATTABLE = 24,
+	/* When decoding a whole packet, the bytes given go on after the
+	 * packet ends (--resolve-open trailing-data:runtime-error). */
+	XTCE_PK_TRAILING = 25,
 };
 
 /* An error: what went wrong, and where. */

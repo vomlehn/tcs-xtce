@@ -2260,6 +2260,7 @@ impl Mission {
         plan.check_unused = c.resolve.is("unused-bits", "must-be-zero");
         plan.check_fixed = c.resolve.is("fixed-value-check", "check");
         plan.check_excluded = !c.resolve.is("excluded-value", "ignore");
+        plan.ignore_trailing = c.resolve.is("trailing-data", "ignore-trailing");
         plan.pick =
             crate::model::DerivedPick::of(c.resolve.get("derived-match"));
         plan.rules = interp::Rules {

@@ -1038,7 +1038,7 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#undefined-92">92</a></td>
 <td>A packet longer than its container</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#planned-undefined-92">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-92">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-93">93</a></td>
 <td>Who fills in an error check's field when encoding</td>
@@ -1284,7 +1284,7 @@ number leads to the issue itself.</p>
 <tr><td><a class="reference internal" href="#ambiguous-21">21</a></td>
 <td>When a CRC's <tt class="docutils literal">InitRemainder</tt> is applied</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#planned-ambiguous-21">planned</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-21">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#ambiguous-22">22</a></td>
 <td>A boolean's engineering value</td>
@@ -4032,16 +4032,13 @@ container's size as the sum of its entries' (&quot;calculated by summing the
 lengths of the DataEncodings&quot;), and nothing of a packet that is longer.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
 </ul>
-<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trailing-data</span></tt>, with the resolutions <tt class="docutils literal"><span class="pre">runtime-error</span></tt>
-(decoding fails where the packet is longer than the container) and
-<tt class="docutils literal"><span class="pre">ignore-trailing</span></tt> (the octets after the container are ignored). It
-has no <tt class="docutils literal">reject</tt>, as any document can meet a longer packet. Once it is
-built, <tt class="docutils literal"><span class="pre">runtime-error</span></tt> will be the default, and <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt>
-selectable, replacing what tcs-xtce does now, which is to ignore those
-octets (see <a class="reference external" href="tcs-xtce.html#known-limitations">Known limitations in
-the manual</a>). See <a class="reference external" href="tcs-xtce.html#planned-undefined-92">Not implemented
-in the manual</a>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-92">undefined 92 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">trailing-data</span></tt>, with the resolutions <tt class="docutils literal"><span class="pre">runtime-error</span></tt> (decoding fails
+where the packet is longer than the container), the default, and
+<tt class="docutils literal"><span class="pre">ignore-trailing</span></tt> (the octets after the container are ignored, as
+tcs-xtce 0 did). It has no <tt class="docutils literal">reject</tt>, an exception the user approved:
+any document can meet a longer packet, so refusing the documents that
+could would refuse them all.</p>
 </div>
 <div class="section" id="undefined-93-who-fills-in-an-error-check-s-field-when-encoding">
 <span id="undefined-93"></span><h3>Undefined 93: Who fills in an error check's field when encoding</h3>
@@ -5281,7 +5278,11 @@ active or in the alarm state, the default alarm should be considered
 next.&quot;, nothing on a run while another context applies.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-89">undefined 89 in the manual</a>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-89">undefined 89 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-run</span></tt>,
+with the resolutions <tt class="docutils literal">reject</tt>, the default, <tt class="docutils literal">pause</tt> and <tt class="docutils literal">reset</tt>;
+<tt class="docutils literal">pause</tt> and <tt class="docutils literal">reset</tt> are refused as not implemented until the reading
+<tt class="docutils literal"><span class="pre">alarm-context-count:count-per-context</span></tt> of <a class="reference internal" href="#contradictory-83">contradictory 83</a>, under
+which the issue arises, is built.</p>
 </div>
 <div class="section" id="undefined-90-what-a-negative-instance-refers-to">
 <span id="undefined-90"></span><h3>Undefined 90: What a negative <tt class="docutils literal">instance</tt> refers to</h3>
@@ -6647,12 +6648,11 @@ set in the shift register before computing the CRC&quot;.</li>
 4-25: &quot;Other CRC details may need to be stored in AncillaryData.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-init</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (a CRC
-whose <tt class="docutils literal">InitRemainder</tt> isn't zero is refused, as only there do the
-readings differ), <tt class="docutils literal"><span class="pre">direct-register</span></tt> (the direct algorithm, the one
-tcs-xtce uses now) and <tt class="docutils literal"><span class="pre">augmented-register</span></tt> (the augmented
-algorithm). See <a class="reference external" href="tcs-xtce.html#planned-ambiguous-21">Not implemented in the manual</a>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-21">ambiguous 21 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-init</span></tt>,
+with the resolutions <tt class="docutils literal">reject</tt> (a CRC whose <tt class="docutils literal">InitRemainder</tt> isn't
+zero is refused, as only there do the readings differ), the default,
+<tt class="docutils literal"><span class="pre">direct-register</span></tt> (the direct algorithm, tcs-xtce 0's reading) and
+<tt class="docutils literal"><span class="pre">augmented-register</span></tt> (the augmented algorithm).</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-102">1112-102</a>, <a class="reference external" href="xtce-version-differences.html#v1213-032">1213-032</a>.</p>
 </div>
 <div class="section" id="ambiguous-24-which-container-a-packet-is-when-its-base-isn-t-abstract">
@@ -7454,16 +7454,15 @@ specifies a different value.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-9">contradictory 9 in the manual</a>.</p>
-<p>Planned, and not yet implemented, beside <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">base-type-merge</span></tt>, is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-encoding</span></tt>, for a data
-encoding under <tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, with the resolutions
-<tt class="docutils literal">reject</tt> (a derived type whose data encoding differs from its base
-type's, apart from its calibrators and transform algorithms, or that
-gives one where its base type has none, is refused) and <tt class="docutils literal"><span class="pre">keep-base</span></tt>
+<p>Beside <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derived-encoding</span></tt>, for a data encoding under
+<tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (a
+derived type whose data encoding differs from its base type's, apart
+from its calibrators and transform algorithms, or that gives one where
+its base type has none, is refused), the default, and <tt class="docutils literal"><span class="pre">keep-base</span></tt>
 (the derived type's data encoding is ignored but for its calibrators and
 transform algorithms: its base type's is used, and where the base type
-has none, the derived type has none either). See <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented in the
-manual</a>.</p>
+has none, the derived type has none either).</p>
 </div>
 <div class="section" id="contradictory-10-an-enumeration-s-value-written-as-a-number">
 <span id="contradictory-10"></span><h3>Contradictory 10: An enumeration's value written as a number</h3>
