@@ -45,16 +45,17 @@ use super::common::{
     int_encoding, int_role, int_width, inverter_inputs, invertible,
     items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int, lit_truth,
     lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, past_type,
-    past_type_bounds, patched_at, pattern_name, pick_words, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
-    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
-    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
-    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
-    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
-    Doc, FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding,
+    past_type_bounds, patched_at, pattern_name, pick_words, post_place, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_level_summary, site_state,
+    size_args, size_span, skipped_by, str_cap, stream_algorithm, stream_doc,
+    stream_fn, stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, withholds, BoundCall, Doc, FormatValue,
+    IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding,
 };
-use super::expr::{Amount, Exprs};
+use super::expr::{held_place, Amount, Exprs};
 use super::Error;
 
 /// One level of indentation in the generated C, as it is written and
@@ -849,6 +850,13 @@ struct Cx<'m> {
     recs: &'m Records,
     /// What every generated name starts with.
     p: &'m str,
+    /// Whether the criteria being written read a field marked
+    /// [`Local::withheld`] as absent when its ValidityCondition doesn't
+    /// hold (see [`Exprs::holding`]).
+    held: bool,
+    /// The field they read as it is all the same: the one whose own
+    /// condition they are.
+    except: Option<Shared<Local>>,
 }
 
 impl<'m> Cx<'m> {
@@ -1791,6 +1799,62 @@ impl Exprs for Cx<'_> {
         self.m
     }
 
+    fn holding(&self, on: bool, except: Option<Shared<Local>>) -> Self {
+        Cx {
+            held: on,
+            except,
+            ..*self
+        }
+    }
+
+    fn held_read(&self, lc: &Shared<Local>) -> bool {
+        self.held && self.local(lc).withheld && self.except != Some(*lc)
+    }
+
+    fn held_acc(
+        &self,
+        acc: Acc,
+        _lc: &Shared<Local>,
+        invalid: Option<&str>,
+    ) -> Acc {
+        let Some(i) = invalid else {
+            return acc;
+        };
+        let present = match acc.present {
+            Some(p) => format!("({p} && !{i})"),
+            None => format!("!{i}"),
+        };
+        Acc {
+            expr: acc.expr,
+            present: Some(present),
+        }
+    }
+
+    fn invalid_expr(
+        &self,
+        lc: &Shared<Local>,
+        terms: &[Term],
+        place: Place<'_>,
+    ) -> String {
+        let mut parts = Vec::new();
+        let reads = std::iter::once(*lc)
+            .chain(terms.iter().flat_map(|t| t.locals(self.recs)));
+        let mut seen = Vec::new();
+        for x in reads {
+            if seen.contains(&x) {
+                continue;
+            }
+            seen.push(x);
+            if let Some(p) = place(&x).present {
+                parts.push(p);
+            }
+        }
+        let t = self.terms(terms, place);
+        let t = if t.is_empty() { "true".into() } else { t };
+        parts.push(format!("!({t})"));
+        format!("({})", parts.join(" && "))
+    }
+
     fn member(
         &self,
         _lc: &Shared<Local>,
@@ -2575,11 +2639,15 @@ impl<'m> CEmitter<'m> {
             })
             .collect();
         self.element_guards(&refs, place, err, depth + 1);
+        // Under validity-effect:withhold-calibration the cases read a
+        // value its ValidityCondition withholds as absent (undefined 119).
+        let hx = self.cx.holding(!cal.held.is_empty(), None);
+        let hp = |x: &Shared<Local>| held_place(&hx, &cal.held, place, x);
         for (k, case) in cal.cases.iter().enumerate() {
             let CalCase::Bound(terms, c) = case else {
                 panic!("a context calibrator bound to the packet")
             };
-            let cond = self.cx.terms(terms, place);
+            let cond = hx.terms(terms, &hp);
             let keyword = if k == 0 { "if" } else { "} else if" };
             let cond = if cond.is_empty() { "true".into() } else { cond };
             self.line(&format!("{keyword} ({cond}) {{"), depth + 1);
@@ -7317,6 +7385,32 @@ impl<'m> CEmitter<'m> {
         let recs = cx.recs;
         let names = field_accs(cx, n);
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
+        // Under validity-effect:withhold (undefined 119) the algorithms,
+        // the alarms and the other fields' ValidityConditions read a field
+        // its condition withholds as absent.
+        let hx = cx.holding(withholds(n, recs), None);
+        let invalid = |f: &str| format!("({t}_valid_{f}(p) == 0)");
+        let hplace =
+            |lc: &Shared<Local>| post_place(&hx, n, &place, lc, &invalid);
+        // Under withheld-input:skip an algorithm given a withheld value
+        // doesn't run, and so reads the others as they are.
+        let (ax, aplace): (Cx<'_>, Place<'_>) = if n.skip_withheld {
+            (cx, &place)
+        } else {
+            (hx, &hplace)
+        };
+        if hx.held {
+            // The algorithms and alarms call the functions evaluating the
+            // ValidityConditions, which are written after them.
+            for (name, _, _) in &n.validity {
+                self.line(
+                    &format!(
+                        "static inline int {t}_valid_{name}(const {t}* p);"
+                    ),
+                    0,
+                );
+            }
+        }
         for (i, alg) in n.algorithms.iter().enumerate() {
             if let Some(cal) = &alg.cal {
                 self.output_cal(t, i, alg, cal, &place);
@@ -7334,14 +7428,23 @@ impl<'m> CEmitter<'m> {
         self.line("(void)out;", 1);
         for (i, alg) in n.algorithms.iter().enumerate() {
             self.line(&format!("out[{i}].name = {};", cs(&alg.name)), 1);
+            let skip: Vec<String> = skipped_by(n, alg, recs)
+                .iter()
+                .map(|f| format!("!{}", invalid(f)))
+                .collect();
             if let Some(h) = &alg.hook {
                 let f = cx.hook(h);
+                let f = if skip.is_empty() {
+                    f
+                } else {
+                    format!("{} && {f}", skip.join(" && "))
+                };
                 self.line("{", 1);
                 self.line(&format!("double o[{}];", h.get(recs).outputs), 2);
                 self.line(
                     &format!(
                         "out[{i}].present = {f} && {};",
-                        cx.hook_call(h, &alg.inputs, &place, Some("o"))
+                        ax.hook_call(h, &alg.inputs, aplace, Some("o"))
                     ),
                     2,
                 );
@@ -7357,18 +7460,19 @@ impl<'m> CEmitter<'m> {
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
-            let present: Vec<String> = inputs(expr, recs)
-                .iter()
-                .filter(|lc| cx.local(lc).optional)
-                .map(|lc| place(lc).present.expect("an optional field's flag"))
-                .collect();
+            let mut present = skip;
+            present.extend(
+                inputs(expr, recs)
+                    .iter()
+                    .filter_map(|lc| aplace(lc).present),
+            );
             let all = if present.is_empty() {
                 "true".to_string()
             } else {
                 present.join(" && ")
             };
             self.line(&format!("out[{i}].present = {all};"), 1);
-            let value = cx.math_expr(expr, "x", &place);
+            let value = ax.math_expr(expr, "x", aplace);
             if present.is_empty() {
                 self.line(&format!("out[{i}].value = {value};"), 1);
             } else {
@@ -7383,6 +7487,7 @@ impl<'m> CEmitter<'m> {
         }
         self.line(&format!("return {};", n.algorithms.len()), 1);
         self.line("}", 0);
+        self.cx = hx;
         self.validity(n, t, &place);
         let raws = record_raws(n, cx.recs);
         let rn = raws_field(n);
@@ -7391,13 +7496,14 @@ impl<'m> CEmitter<'m> {
             a.raw_paths(cx.recs, &mut paths);
             let read = raws_read(&raws, &paths);
             let kept = (&read[..], rn.as_str());
-            self.site_level(t, a, &place, false, kept);
-            self.site_walk(n, t, a, &place, false);
+            self.site_level(t, a, &hplace, false, kept);
+            self.site_walk(n, t, a, &hplace, false);
             if site_state(cx.m, a).is_some() {
-                self.site_level(t, a, &place, true, kept);
-                self.site_walk(n, t, a, &place, true);
+                self.site_level(t, a, &hplace, true, kept);
+                self.site_walk(n, t, a, &hplace, true);
             }
         }
+        self.cx = cx;
         for live in [false, true] {
             self.blank();
             if live {
@@ -7823,10 +7929,18 @@ impl<'m> CEmitter<'m> {
                 0,
             );
             self.line("(void)p;", 1);
-            let absent: Vec<String> = validity_inputs(lc, terms, cx.recs)
+            // Under validity-effect:withhold it reads the other fields
+            // their conditions withhold as absent, and its own as it is.
+            let ex = cx.holding(cx.held, Some(*lc));
+            let invalid = |f: &str| format!("({t}_valid_{f}(p) == 0)");
+            let ep = |x: &Shared<Local>| post_place(&ex, n, place, x, &invalid);
+            let absent: Vec<String> =
+                validity_inputs(lc, terms, cx.recs, &|x| {
+                    ex.local(x).optional || ex.held_read(x)
+                })
                 .iter()
                 .map(|x| {
-                    let f = place(x).present.expect("an optional field's flag");
+                    let f = ep(x).present.expect("an optional field's flag");
                     format!("!{f}")
                 })
                 .collect();
@@ -7841,7 +7955,7 @@ impl<'m> CEmitter<'m> {
             }
             self.bind_raws(&raws_read(&raws, &paths), &rn, 1);
             self.line(
-                &format!("return ({}) ? 1 : 0;", cx.terms(terms, place)),
+                &format!("return ({}) ? 1 : 0;", ex.terms(terms, &ep)),
                 1,
             );
             self.line("}", 0);
@@ -9863,6 +9977,8 @@ pub fn emit(
             m: mission,
             recs: &mission.recs,
             p: &p,
+            held: false,
+            except: None,
         },
         source,
         vtypes: Vec::new(),
