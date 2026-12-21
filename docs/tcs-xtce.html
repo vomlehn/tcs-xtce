@@ -5019,7 +5019,9 @@ whose size is known only when it is decoded, as which of its bits
 each segment holds can't be told. Segments that add up to more than
 their container, but less than two copies of it, are refused by
 default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">container-segment-bits:reject</span></tt>), as XTCE
-doesn't say which of them is left short (see <a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</p>
+doesn't say which of them is left short; <tt class="docutils literal"><span class="pre">first-bits</span></tt> leaves the
+last short and <tt class="docutils literal"><span class="pre">last-bits</span></tt> the first, and the short segment takes
+only the bits of the container it holds (see <a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</p>
 <p>XTCE's segments may also be spread over several packets, which a
 packet codec can't put together. So a segment of a parameter that the
 entry list doesn't complete (or that varies in size, or has more than
@@ -9330,7 +9332,7 @@ so reflecting the bits of each byte is the only reading that can be
 computed. <tt class="docutils literal">reflectRemainder</tt> is a separate point, with its own option.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="20">
+<ol class="arabic" start="20">
 <li><p id="reading-ambiguous-20"><strong>Which bits of a container a segment holds</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>).
 tcs-xtce puts a container back together from the
 <tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of one entry list when they add
@@ -9341,12 +9343,26 @@ segments before it in the order their <tt class="docutils literal">order</tt> at
 else in the order they come. They differ only when the segments add
 up to more than the container, so that one of them holds fewer bits
 than its <tt class="docutils literal">sizeInBits</tt>: the last, laid from the start, or the first,
-counted back from the end. tcs-xtce refuses such segments
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">container-segment-bits:reject</span></tt>, its only
-resolution so far), naming the issue, until it is settled how many
-bits of the packet that short segment takes. Segments that add up to
-less than their container hold only part of it, the rest being in
-other packets, and are fields of their own whichever reading is
+counted back from the end. tcs-xtce refuses such segments by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">container-segment-bits:reject</span></tt>), naming the issue.
+It refuses only segments that add up to more than their container,
+though less than two copies of it; those adding up to two copies or
+more are refused whatever the reading (see Segments under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>).
+<tt class="docutils literal"><span class="pre">container-segment-bits:first-bits</span></tt> lays the segments from the
+container's start, so that the last of them, in the order their
+<tt class="docutils literal">order</tt> attributes give or else the order they come, is short;
+<tt class="docutils literal"><span class="pre">last-bits</span></tt> counts them back from its end, so that the first is.</p>
+<p>The user decided how many bits of the packet the short segment takes:
+only the bits of the container it holds, not its <tt class="docutils literal">sizeInBits</tt>, and
+the next entry follows right after them. 660.1-G-2 (4.3.4.8.6)
+describes a segment's size as cut back at the container's end, which
+leaves no bits over for the segment to hold. Where the segments have
+so many bits more than the container that the one left short would
+hold none of them, so that another would be short too, tcs-xtce
+refuses them as unsupported under either reading. Segments that add
+up to less than their container hold only part of it, the rest being
+in other packets, and are fields of their own whichever reading is
 taken. A segment with more bits than its container is refused as an
 issue, whichever end it is counted from.</p>
 </li>
@@ -11854,8 +11870,23 @@ schema, &quot;The result of this can only be 0 or 1&quot;.</td>
 <td><tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of a container that add up to
 more than the container, though less than two copies of it, are
 refused as unsupported, as XTCE doesn't say which of them holds
-fewer bits than its <tt class="docutils literal">sizeInBits</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>). It is the
-only resolution so far (see <a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</td>
+fewer bits than its <tt class="docutils literal">sizeInBits</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>; see
+<a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-bits</span></tt></td>
+<td>The segments are laid from the container's start, in the order
+of their <tt class="docutils literal">order</tt> attributes or else the order they come, and the
+last is short. It takes only the bits of the container it holds,
+as the user decided. Source: 660.1-G-2 4.3.4.8.6, which cuts a
+segment's size back at the container's end.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">last-bits</span></tt></td>
+<td>The segments are counted back from the container's end, and the
+first is short, taking only the bits of the container it holds.
+Source: 660.1-G-2 4.3.4.8.6, which cuts a segment's size back at
+the container's end.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-alarms</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
