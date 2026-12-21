@@ -11,7 +11,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
-    Input, Local, Node, Num, OutForm, SiteStep, Term, VType, Watched,
+    Input, Local, Node, Num, OutForm, SiteStep, Term, VType, Validity, Watched,
     MAX_ALARM_RANK,
 };
 use crate::packet::{self as pk, AlarmLevel};
@@ -297,6 +297,105 @@ fn reads_absent(t: &Term, vals: &dyn Look) -> bool {
     }
 }
 
+/// The values of a packet as what is evaluated after decoding sees them
+/// under `--resolve-open validity-effect:withhold` and
+/// `withhold-calibration` (undefined 119): a field marked
+/// [`Local::withheld`] whose ValidityCondition doesn't hold is absent,
+/// each condition seeing the other fields so and its own as it is. A
+/// context calibrator's matches see them so too under
+/// `withhold-calibration`, from the conditions it keeps
+/// ([`crate::model::ContextCal::held`]).
+pub(crate) struct Held<'a> {
+    /// The values.
+    base: &'a dyn Look,
+    /// The ValidityConditions of the fields that may be withheld.
+    list: &'a [Validity],
+    /// The field whose own condition is being evaluated, which sees it as
+    /// it is: its number.
+    except: Option<i64>,
+}
+
+impl<'a> Held<'a> {
+    /// Makes the view.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`   - The values.
+    /// * `list`   - The ValidityConditions of the fields that may be
+    ///              withheld; those not marked [`Local::withheld`] never
+    ///              are.
+    /// * `except` - The number of a field always seen as it is.
+    ///
+    /// # Returns
+    ///
+    /// The view.
+    pub(crate) fn new(
+        base: &'a dyn Look,
+        list: &'a [Validity],
+        except: Option<i64>,
+    ) -> Self {
+        Held { base, list, except }
+    }
+
+    /// Says whether a value is withheld: a field marked
+    /// [`Local::withheld`], not `except`, whose condition is evaluated and
+    /// doesn't hold.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub(crate) fn withheld(&self, id: i64) -> bool {
+        if self.except == Some(id) {
+            return false;
+        }
+        let recs = self.base.recs();
+        let Some((_, lc, terms)) = self.list.iter().find(|v| {
+            let l = v.1.get(recs);
+            l.id == id && l.withheld
+        }) else {
+            return false;
+        };
+        // Its own condition sees it as it is; the compiler refuses
+        // conditions that read one another in a loop.
+        let own = Held::new(self.base, self.list, Some(id));
+        field_validity(lc.get(recs), terms, &own) == Some(false)
+    }
+}
+
+impl Look for Held<'_> {
+    fn val(&self, id: i64) -> Option<&Val> {
+        if self.withheld(id) {
+            None
+        } else {
+            self.base.val(id)
+        }
+    }
+
+    fn raw(&self, id: i64) -> Option<&Val> {
+        if self.withheld(id) {
+            None
+        } else {
+            self.base.raw(id)
+        }
+    }
+
+    fn hooks(&self) -> &interp::HookTable {
+        self.base.hooks()
+    }
+
+    fn rules(&self) -> interp::Rules {
+        self.base.rules()
+    }
+
+    fn refuse(&self, f: interp::RawFault) {
+        self.base.refuse(f)
+    }
+}
+
 /// Gives whether a field's ValidityCondition holds.
 ///
 /// # Arguments
@@ -332,10 +431,12 @@ pub(crate) fn validity(
     f: &mut dyn FnMut(&str, Option<bool>),
 ) {
     // Each is reported by its field's XTCE name, not the identifier
-    // generated code gives the field.
+    // generated code gives the field. Under a withhold reading each
+    // condition sees the other fields withheld by theirs as absent.
     for (_, l, terms) in &n.validity {
         let l = l.get(vals.recs());
-        f(&l.name, field_validity(l, terms, vals));
+        let own = Held::new(vals, &n.validity, Some(l.id));
+        f(&l.name, field_validity(l, terms, &own));
     }
 }
 
@@ -353,7 +454,10 @@ pub(crate) fn validity(
 /// True only when the condition is evaluated and is false.
 fn invalid(n: &Node, l: &crate::dump::Shared<Local>, vals: &dyn Look) -> bool {
     n.validity.iter().any(|(_, v, terms)| {
-        v == l && field_validity(v.get(vals.recs()), terms, vals) == Some(false)
+        let v = v.get(vals.recs());
+        let own = Held::new(vals, &n.validity, Some(v.id));
+        v.id == l.get(vals.recs()).id
+            && field_validity(v, terms, &own) == Some(false)
     })
 }
 
@@ -756,6 +860,9 @@ pub(crate) fn levels(
             continue;
         };
         let invalid = site.mute_invalid && invalid(n, &site.local, vals);
+        // Its alarm sees the other fields a withhold reading withholds as
+        // absent.
+        let seen = Held::new(vals, &n.validity, Some(l.id));
         let first = match &monitor {
             Some((_, plan, _)) if any_def(a, def_stateful) => {
                 plan.index.get(a.key.as_str()).copied()
@@ -778,9 +885,37 @@ pub(crate) fn levels(
                 }
                 _ => None,
             };
-            f(&site.xtce, index, Some(value_level(a, x, vt, vals, state)));
+            f(&site.xtce, index, Some(value_level(a, x, vt, &seen, state)));
         });
     }
+}
+
+/// Says whether an algorithm is given a value that is withheld.
+///
+/// # Arguments
+///
+/// * `alg`  - The algorithm, bound to the packet.
+/// * `seen` - The packet's values, as the algorithms see them.
+///
+/// # Returns
+///
+/// Whether it is.
+fn reads_withheld(alg: &crate::model::Algorithm, seen: &Held<'_>) -> bool {
+    let recs = seen.base.recs();
+    let input = alg.inputs.iter().any(|i| match i {
+        Input::Value(l, ..) => seen.withheld(l.get(recs).id),
+        Input::Const(_) => false,
+    });
+    let mut refs = Vec::new();
+    if let Some(e) = &alg.expr {
+        crate::compile::bind::expr_refs(e, &mut refs);
+    }
+    input
+        || refs.iter().any(|r| {
+            r.get(recs)
+                .local
+                .is_some_and(|l| seen.withheld(l.get(recs).id))
+        })
 }
 
 /// Makes the double an algorithm gave what its output becomes, as
@@ -833,8 +968,13 @@ pub(crate) fn outputs(
     // poisoned, but nothing a later call reads: each is given its outputs
     // zeroed.
     let mut room = room.lock().unwrap_or_else(PoisonError::into_inner);
+    // The algorithms see the fields a withhold reading withholds as
+    // absent; under withheld-input:skip one given one doesn't run.
+    let seen = Held::new(vals, &n.validity, None);
     for alg in &n.algorithms {
+        let skip = n.skip_withheld && reads_withheld(alg, &seen);
         let v = match (&alg.hook, &alg.expr) {
+            _ if skip => None,
             (Some(sh), _) => {
                 let h = sh.get(vals.recs());
                 let k = h.outputs.max(0) as usize;
@@ -842,7 +982,7 @@ pub(crate) fn outputs(
                 match (vals.hooks().get(h), room.get_mut(..k)) {
                     (Ok(Algorithm::Outputs(g)), Some(out)) => {
                         out.fill(0.0);
-                        interp::with_inputs(sh, &alg.inputs, vals, |x| {
+                        interp::with_inputs(sh, &alg.inputs, &seen, |x| {
                             g(x, out)
                         })
                         .ok()
@@ -852,7 +992,7 @@ pub(crate) fn outputs(
                     _ => None,
                 }
             }
-            (None, Some(e)) => interp::math(e, 0.0, vals).ok(),
+            (None, Some(e)) => interp::math(e, 0.0, &seen).ok(),
             (None, None) => None,
         };
         let d = match &alg.cal {
