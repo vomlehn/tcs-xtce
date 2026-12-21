@@ -1716,6 +1716,28 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
 }
 
 #[test]
+fn direction_wins_counts_only_a_direction_written() {
+    // Undefined 51: under direction-wins only a direction written in the
+    // document decides; the schema's default, mostSignificantBitFirst,
+    // doesn't, so reflectData alone still reflects the data. reject takes
+    // such a CRC, as every reading reflects it.
+    let text = checked_mission(
+        r#"<CRC width="8" parameterRef="K" reflectData="true">
+        <Polynomial>07</Polynomial></CRC>"#,
+        "",
+        "U8",
+    );
+    for rule in ["crc-direction:direction-wins", "crc-direction:reject"] {
+        let m = compile_with(&[&text], &Options::resolving(rule));
+        let n = m.nodes[0].get(&m.recs);
+        match n.checks[0].get(&m.recs).spec {
+            Spec::Crc(_, _, _, _, reflect, _) => assert!(reflect, "{rule}"),
+            ref s => panic!("not a CRC: {s:?}"),
+        }
+    }
+}
+
+#[test]
 fn a_check_smaller_than_its_field_is_refused_on_request() {
     // Nothing says how a smaller value fills its field (undefined 26).
     let text = checked_mission(

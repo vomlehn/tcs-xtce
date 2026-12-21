@@ -7488,7 +7488,13 @@ or smaller than its value as unsupported (<tt class="docutils literal"><span cla
 bits in the field: a smaller value with zeros above it, and a larger
 one cut to the field's size, as CRC tools hold a truncated CRC, and
 a decoded field is checked against those bits of the value computed.
-It is tcs-xtce's own reading. <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
+It is tcs-xtce's own reading. Decoding a field larger than its value
+needs the field's bits above the value to be zero, as encoding writes
+them (<tt class="docutils literal"><span class="pre">zero-above</span></tt> behaviour): a field with any of them set fails
+with <tt class="docutils literal">BadChecksum</tt>, as one whose low bits differ from the value
+does. Checking the low bits alone, leaving those above free, isn't
+offered, as no document needs it: a protocol that packs other data
+above a check would give that data a field of its own. <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give tcs-xtce 0's behaviour exactly: <tt class="docutils literal"><span class="pre">low-bits</span></tt>
 for a smaller value, and a refusal, as unsupported, of a larger one,
 as tcs-xtce 0 refused it; <tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt> takes it.</p>
@@ -7778,7 +7784,14 @@ above is <tt class="docutils literal"><span class="pre">included-assignment:chec
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too, so
 with <tt class="docutils literal">reflectData</tt> the two together cancel (see Error detection
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, and <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">crc-direction</span></tt> chooses otherwise.</p>
+<span class="pre">crc-direction</span></tt> chooses otherwise. Under <tt class="docutils literal"><span class="pre">direction-wins</span></tt> only a
+<tt class="docutils literal">direction</tt> written in the document decides; the schema's default,
+<tt class="docutils literal">mostSignificantBitFirst</tt>, doesn't count as given, so a CRC with
+<tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> and no <tt class="docutils literal">direction</tt> reflects its data, as it
+does under every reading, and <tt class="docutils literal">reject</tt> takes it. Counting the
+default isn't offered: <tt class="docutils literal">reflectData</tt> would then never matter under
+<tt class="docutils literal"><span class="pre">direction-wins</span></tt>, and a reading under which an attribute the schema
+gives can never matter isn't a reasonable one.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">crc-direction:cancel</span></tt>, which <tt class="docutils literal"><span class="pre">crc-direction:tcsxtce-0</span></tt> and
@@ -8516,6 +8529,27 @@ such as <tt class="docutils literal">/T</tt>. tcs-xtce 0 left such a reference u
 in the document, which <tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
 give too; that isn't a reading of its own, as it differs from
 <tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
+<p>The same holds for a relative path's first step. A path is taken
+from the SpaceSystem it is written in, and under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">path-scope:upward</span></tt> from each one enclosing it too, up to the top of
+the tree; a step names an item of the SpaceSystem it is taken from.
+Under <tt class="docutils literal"><span class="pre">includes-self</span></tt> the SpaceSystem the path is written in counts
+itself, after its own items, so inside the root <tt class="docutils literal">T</tt> the path
+<tt class="docutils literal">T/P</tt> names <tt class="docutils literal">/T/P</tt>, and inside <tt class="docutils literal">/T/S</tt> the path <tt class="docutils literal">S/P</tt> names
+<tt class="docutils literal">/T/S/P</tt>, under every <tt class="docutils literal"><span class="pre">path-scope</span></tt> reading. A SpaceSystem
+enclosing it needs no such counting: from the one above it, the same
+path names the same item, which is why <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> finds
+those paths under either reading of this point, and why, from inside
+<tt class="docutils literal">/T/S</tt>, <tt class="docutils literal">T/P</tt> names nothing under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt>, which
+takes the path from <tt class="docutils literal">/T/S</tt> alone. Under <tt class="docutils literal">reject</tt> such a path is
+refused as unsupported where the readings differ, under
+<tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> or <tt class="docutils literal">reject</tt>, naming the absolute path to write
+instead; under <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is taken.
+<tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> leave the first step
+unread so, as tcs-xtce 0
+did: unresolved under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt>, refused as
+<tt class="docutils literal"><span class="pre">path-scope:reject</span></tt> says, and found from the top of the tree under
+<tt class="docutils literal"><span class="pre">path-scope:upward</span></tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="89">
@@ -9751,7 +9785,11 @@ happens to elements, and warns of what a type gives that it can't
 change (see Parameter and argument types under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:replace-or-merge</span></tt> reads types as Yamcs
 does, and as the schema's &quot;any of which may be redefined&quot; has it for
-attributes.</p>
+attributes. A derived type's <tt class="docutils literal">validRangeAppliesToCalibrated</tt>, for
+one, is its base type's under the Element Description's rules, with a
+warning where it gives another, and its own under
+<tt class="docutils literal"><span class="pre">replace-or-merge</span></tt>, with the <tt class="docutils literal">ValidRange</tt> or <tt class="docutils literal">ValidRangeSet</tt> it
+is on.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, which <tt class="docutils literal"><span class="pre">base-type-merge:tcsxtce-0</span></tt> and
@@ -10012,9 +10050,19 @@ Data Type&quot; (XTCE 1.1 schema, lines 903 and 925): a value is valid
 where it lies in one of the type's ranges and in one of its base
 type's, and a type none of whose ranges overlaps any of its base
 type's is refused as invalid, as no value would be valid. The XTCE
-1.3 schema says nothing of it. In every reading a type
-whose <tt class="docutils literal">ValidRangeSet</tt> has no ranges has its base type's, and its
-<tt class="docutils literal">validRangeAppliesToCalibrated</tt> is its base type's.</p>
+1.3 schema says nothing of it. A <tt class="docutils literal">ValidRangeSet</tt> with no ranges
+isn't valid XTCE, as the schema requires at least one <tt class="docutils literal">ValidRange</tt>
+in it, and is refused when the document is read. Its
+<tt class="docutils literal">validRangeAppliesToCalibrated</tt> is as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">base-type-merge</span></tt> reads it (see <a class="reference internal" href="#reading-contradictory-9">reading-contradictory-9</a>): its base
+type's under <tt class="docutils literal"><span class="pre">table-rules</span></tt>, its own under <tt class="docutils literal"><span class="pre">replace-or-merge</span></tt>.
+Under <tt class="docutils literal">prepend</tt> and <tt class="docutils literal">intersect</tt>, a type whose ranges apply to
+calibrated values where its base type's apply to raw ones, or the
+other way, is refused as unsupported under either reading: the ranges
+they give apply to one kind of value only, so one set's ranges would
+be checked against the other kind of value, and bounding ranges of one
+kind of value by ranges of the other means nothing. Give both the same
+<tt class="docutils literal">validRangeAppliesToCalibrated</tt>, or the resolution <tt class="docutils literal">override</tt>.</p>
 <p>By default tcs-xtce refuses as unsupported an argument type that has
 a <tt class="docutils literal">ValidRangeSet</tt> where its base type has one with ranges, the case
 the readings differ on (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -11785,8 +11833,8 @@ refused as unsupported (<a class="reference external" href="xtce-issues.html#und
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
 <td>The field holds the value's low bits: a smaller value with zeros
-above it, a larger one cut to the field's size, as CRC tools hold
-a truncated CRC. It was the default before 1.0, for a smaller
+above it, which decoding needs to be zero, a larger one cut to the
+field's size, as CRC tools hold a truncated CRC. It was the default before 1.0, for a smaller
 value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it for a smaller value, and refuses a
 larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.</td>
 </tr>
@@ -12059,8 +12107,9 @@ data, and both together reflect it once.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">direction-wins</span></tt></td>
-<td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
-and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
+<td>A <tt class="docutils literal">direction</tt> written in the document decides alone whether the
+data is reflected, and <tt class="docutils literal">reflectData</tt> is used only without one;
+the schema's default <tt class="docutils literal">direction</tt> doesn't count as written.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13318,13 +13367,18 @@ goes in the segments as any segmented value does (see
 <td><tt class="docutils literal">reject</tt></td>
 <td>An unqualified SpaceSystem reference that only the name of a
 SpaceSystem the search looks in matches, such as <tt class="docutils literal">T</tt> inside the
-root <tt class="docutils literal">T</tt>, is rejected (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> refuses it
-as unresolved, an issue in the document, as tcs-xtce 0 did.</td>
+root <tt class="docutils literal">T</tt>, is rejected (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>), and so is a relative
+path whose first step only the SpaceSystem it is written in
+matches, such as <tt class="docutils literal">T/P</tt> inside <tt class="docutils literal">T</tt>, where the readings differ.
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> refuses either as tcs-xtce 0 did: the reference as
+unresolved, an issue in the document, and the path as
+<tt class="docutils literal"><span class="pre">path-scope</span></tt> says.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">includes-self</span></tt></td>
 <td>Each SpaceSystem searched counts itself as a node of the tree, so
-the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
+the reference names it, and a path's first step may name it.
+Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13909,7 +13963,9 @@ bound them by a third (<a class="reference external" href="xtce-issues.html#cont
 <td>Its ranges further bound its base type's: a value is valid where it
 lies in one of its ranges and in one of its base type's; a type
 none of whose ranges overlaps any of its base type's is refused as
-invalid. Source: the XTCE 1.1 schema, the annotation of
+invalid, and one whose ranges apply to calibrated values where its
+base type's apply to raw ones, or the other way, as unsupported,
+as under <tt class="docutils literal">prepend</tt>. Source: the XTCE 1.1 schema, the annotation of
 <tt class="docutils literal">IntegerArgumentType</tt>'s and <tt class="docutils literal">FloatArgumentType</tt>'s
 <tt class="docutils literal">ValidRangeSet</tt> (lines 903 and 925), &quot;Used to further bound
 argument values inside the ValidRange for the overall Data
@@ -13924,7 +13980,10 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">prepend</tt></td>
 <td>Its ranges come before its base type's, and a value in any of them
-is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).</td>
+is valid; a type whose ranges apply to calibrated values where its
+base type's apply to raw ones, or the other way, is refused as
+unsupported, as one set's ranges would be checked against the
+other kind of value. Source: the Green Book, 4.4.4.2 (p. 4-161).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">validity-effect</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
