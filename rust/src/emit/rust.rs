@@ -5883,6 +5883,12 @@ impl<'m> RustEmitter<'m> {
                 Step::Hit => self.line("hit = true;", depth),
                 Step::ResetPersist => self.line("(mv, mc) = (1, 1);", depth),
                 Step::Def(ad) => self.alarm_def(ad, vt, place, depth, live),
+                Step::Off => {
+                    self.line("// Disabled: no alarm is active.", depth);
+                    if live {
+                        self.line("(mv, mc) = (1, 1);", depth);
+                    }
+                }
             }
         }
         if live {

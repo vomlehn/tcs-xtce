@@ -1378,7 +1378,10 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        self.reject_layout(node, &where_)?;
+        if let Err(e) = self.reject_layout(node, &where_) {
+            self.layout_refused.insert(node.index());
+            return Err(e);
+        }
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;

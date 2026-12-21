@@ -1177,6 +1177,10 @@ Locations:
 tcs-xtce's reading: `undefined 59 in the manual
 <tcs-xtce.html#reading-undefined-59>`__.
 
+Why no option: nothing tcs-xtce encodes, decodes or refuses depends on what
+interpreting means, as it acts on no element that tells a ground system what to
+do; an option would select nothing it does.
+
 Bit layout
 ----------
 
@@ -1224,6 +1228,12 @@ Locations:
 
 tcs-xtce's reading: `undefined 1 in the manual
 <tcs-xtce.html#reading-undefined-1>`__.
+
+Why no option: the Element Description numbers a container's bits in the order
+they are sent, defining ``bitOrder`` by which bit comes first in the stream
+(4.3.2.2.5.2, p. 4-24), counting parity offsets from the first bit sent
+(4.3.2.2.5.3, p. 4-25) and placing entries one after another with no gap
+(4.3.4.8.10.2.2, pp. 4-147 and 4-148), so bit 0 can only be the first bit sent.
 
 Differences between XTCE versions that bear on it: `1112-406
 <xtce-version-differences.html#v1112-406>`__.
@@ -1545,6 +1555,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 9 in the manual
 <tcs-xtce.html#reading-undefined-9>`__.
+
+Why no option: how a value is encoded alone is tcs-xtce's API contract, not a
+reading of XTCE, which has no notion of encoding a value on its own, so no
+document can rely on it.
 
 .. _undefined 10:
 
@@ -4447,6 +4461,11 @@ Locations:
 tcs-xtce's reading: `undefined 42 in the manual
 <tcs-xtce.html#reading-undefined-42>`__.
 
+Why no option: the schema has a ``CustomAlarm``'s algorithm return a boolean and
+gives no level (XTCE 1.3 schema, ``CustomAlarmType``, lines 4722 and 4729), and
+tcs-xtce's hook returns a level, so the application that writes the hook already
+chooses the level it means.
+
 Differences between XTCE versions that bear on it: `1112-633
 <xtce-version-differences.html#v1112-633>`__.
 
@@ -6331,6 +6350,11 @@ Locations:
 tcs-xtce's reading: `ambiguous 4 in the manual
 <tcs-xtce.html#reading-ambiguous-4>`__.
 
+Why no option: the XTCE 1.2 and 1.3 schemas call an aggregate's members
+contiguous and packed (XTCE 1.3 schema, ``AggregateDataType``, lines 3165 and
+3172), and no document gives a size to pad array elements by, so packing is the
+only layout that can be computed from what XTCE says.
+
 Types and encodings
 -------------------
 
@@ -6848,6 +6872,11 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 11 in the manual
 <tcs-xtce.html#reading-ambiguous-11>`__.
+
+Why no option: reading ``reflectData`` as a byte order of the CRC's input would
+need a word size to order the bytes within, and XTCE never gives one, so
+reflecting the bits of each byte is the only reading that can be computed.
+``reflectRemainder`` is a separate point, with its own option.
 
 Differences between XTCE versions that bear on it: `1213-027
 <xtce-version-differences.html#v1213-027>`__, `1213-028
@@ -7523,6 +7552,11 @@ Locations:
 tcs-xtce's reading: `contradictory 3 in the manual
 <tcs-xtce.html#reading-contradictory-3>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema has only the ``byteOrder`` attribute (line 3992), into
+which the Element Description itself says the element was reworked (4.3.2.2.5.4,
+p. 4-25); XTCE 1.1's ``ByteOrderList`` matters only for XTCE 1.1 documents.
+
 Differences between XTCE versions that bear on it: `1112-089
 <xtce-version-differences.html#v1112-089>`__, `1112-090
 <xtce-version-differences.html#v1112-090>`__, `1112-091
@@ -7567,6 +7601,11 @@ Locations:
 tcs-xtce's reading: `contradictory 4 in the manual
 <tcs-xtce.html#reading-contradictory-4>`__.
 
+Why no option: the XTCE 1.3 schema's enumeration (lines 4391 to 4420) is the
+list of values a document may hold, and the Element Description lists the same
+ten (4.3.2.2.5.5.2, p. 4-28); the text's "(UTF-8 or UTF-16)" (6.1.2.1, p. 7) is
+unchanged from XTCE 1.1, whose schema had only those two.
+
 .. _contradictory 5:
 
 Contradictory 5: A location example
@@ -7602,6 +7641,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 5 in the manual
 <tcs-xtce.html#reading-contradictory-5>`__.
+
+Why no option: the example's own words and the schemas' ``previousEntry`` give
+60; its 50 is a slip in the sum, as 44 plus 16 is 60.
 
 .. _contradictory 50:
 
@@ -8053,10 +8095,12 @@ tcs-xtce's reading: `contradictory 12 in the manual
 Contradictory 13: A context with no calibrator
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-XTCE 1.3 says a context match may have an "empty context change", which
-replaces the default with nothing, but a ``ContextCalibrator`` must have
-a ``Calibrator``; there is no way to write the empty change it
-describes.
+XTCE 1.3 says a context match may have an "empty context change", which replaces
+the default with nothing, but a ``ContextCalibrator`` must have a
+``Calibrator``; there is no way to write the empty change it describes for a
+calibrator. The same annotation is on the ``ContextMatch`` of every
+``ContextAlarm``, and there an empty change can be written, as an alarm's
+content is all optional; that side is `contradictory 82`_'s.
 
 Locations:
 
@@ -8086,6 +8130,10 @@ context matches.
 
 tcs-xtce's reading: `contradictory 13 in the manual
 <tcs-xtce.html#reading-contradictory-13>`__.
+
+Why no option: no valid document can give a context calibrator without its
+``Calibrator`` (XTCE 1.3 schema, line 4709), so none can rely on an empty change
+for a calibrator; the alarm side is `contradictory 82`_'s.
 
 Differences between XTCE versions that bear on it: `1213-052
 <xtce-version-differences.html#v1213-052>`__.
@@ -8185,6 +8233,10 @@ Locations:
 tcs-xtce's reading: `contradictory 36 in the manual
 <tcs-xtce.html#reading-contradictory-36>`__.
 
+Why no option: the schema's default ``encoding``, ``unsigned`` (XTCE 1.3 schema,
+line 4157), decides the example, which gives none; the table's title is a copy
+of Table 4-5's.
+
 .. _contradictory 37:
 
 Contradictory 37: Table 4-1's ``@initialValue`` row
@@ -8223,6 +8275,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 37 in the manual
 <tcs-xtce.html#reading-contradictory-37>`__.
+
+Why no option: the row's rule is a copy of the row above it; read as being about
+``initialValue``, it agrees with the schema, under which a derived type inherits
+every attribute of its base type and may redefine any of them (XTCE 1.3 schema,
+line 3241).
 
 .. _contradictory 39:
 
@@ -8300,6 +8357,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 40 in the manual
 <tcs-xtce.html#reading-contradictory-40>`__.
+
+Why no option: the XTCE 1.3 schema's union (line 4044) decides for an XTCE 1.3
+document; the Element Description describes XTCE 1.1's ``EpochType``, and its
+own list of XTCE 1.2's changes says the type was updated (2.3.2, p. 2-2).
 
 Differences between XTCE versions that bear on it: `1112-221
 <xtce-version-differences.html#v1112-221>`__.
@@ -8486,6 +8547,10 @@ Locations:
 tcs-xtce's reading: `contradictory 42 in the manual
 <tcs-xtce.html#reading-contradictory-42>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+so an example the schema refuses is invalid, with nothing to read; those valid
+in XTCE 1.1 matter only for XTCE 1.1 documents.
+
 .. _contradictory 47:
 
 Contradictory 47: The names of the integer encodings
@@ -8540,6 +8605,12 @@ name would accept a document every schema of its version refuses.
 tcs-xtce's reading: `contradictory 47 in the manual
 <tcs-xtce.html#reading-contradictory-47>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's enumeration (line 4175) has the names tcs-xtce reads;
+the text's ``twosCompliment`` and the Element Description's ``signedMagnitude``
+would make a document invalid, and XTCE 1.1's spellings matter only for XTCE 1.1
+documents.
+
 Differences between XTCE versions that bear on it: `1112-193
 <xtce-version-differences.html#v1112-193>`__.
 
@@ -8586,6 +8657,11 @@ Locations:
 tcs-xtce's reading: `contradictory 49 in the manual
 <tcs-xtce.html#reading-contradictory-49>`__.
 
+Why no option: the ``EnumerationList`` is the only mapping a document can give
+(XTCE 1.3 schema, ``ValueEnumerationType``, lines 5679 to 5693; Element
+Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, pp. 4-78 and 4-79), and the sentence in
+4.3.2.4.3.3 (p. 4-77) names no other.
+
 .. _contradictory 51:
 
 Contradictory 51: Which types may have a ``baseType``
@@ -8618,6 +8694,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 51 in the manual
 <tcs-xtce.html#reading-contradictory-51>`__.
+
+Why no option: the XTCE 1.2 and 1.3 schemas give the time types a ``baseType``
+on purpose, with an annotation saying what it is for (XTCE 1.3 schema,
+``BaseTimeDataType``, line 3337), so tcs-xtce accepts one in an XTCE 1.3
+document; XTCE 1.1's rule belongs to the reading of XTCE 1.1 and 1.2 documents.
 
 .. _contradictory 52:
 
@@ -8652,6 +8733,11 @@ Locations:
 tcs-xtce's reading: `contradictory 52 in the manual
 <tcs-xtce.html#reading-contradictory-52>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's ``BaseCalibratorType`` (line 2791) has no
+``AliasSet``; the Element Description describes XTCE 1.1's ``CalibratorType``,
+which matters only for XTCE 1.1 documents.
+
 Differences between XTCE versions that bear on it: `1112-160
 <xtce-version-differences.html#v1112-160>`__, `1112-161
 <xtce-version-differences.html#v1112-161>`__, `1112-163
@@ -8684,6 +8770,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 53 in the manual
 <tcs-xtce.html#reading-contradictory-53>`__.
+
+Why no option: tcs-xtce computes nothing from ``changeThreshold``, so none of
+its output depends on the reading; the schema's types (XTCE 1.3 schema,
+lines 4075 and 4167) decide only what a document may hold.
 
 Differences between XTCE versions that bear on it: `1112-192
 <xtce-version-differences.html#v1112-192>`__.
@@ -8779,6 +8869,10 @@ Locations:
 tcs-xtce's reading: `contradictory 55 in the manual
 <tcs-xtce.html#reading-contradictory-55>`__.
 
+Why no option: the schema (XTCE 1.3 schema, line 4397) and the Element
+Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part of
+the string's size; only the example miscounts.
+
 .. _contradictory 56:
 
 Contradictory 56: A parameter without a ``dataSource``
@@ -8815,6 +8909,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 56 in the manual
 <tcs-xtce.html#reading-contradictory-56>`__.
+
+Why no option: tcs-xtce ignores ``dataSource``, and a parameter in a packet
+needs an encoding whatever its source, so none of its output depends on the
+reading.
 
 .. _contradictory 57:
 
@@ -9063,6 +9161,14 @@ Locations:
   ``BooleanContextAlarmListType`` (line 5908),
   ``StringContextAlarmListType`` (line 6257) and
   ``TimeContextAlarmListType`` (line 6301).
+* XTCE 1.3 schema, an empty context: ``ContextMatchType``'s annotation
+  (line 4714) says a match may have an "empty context change", which replaces
+  the default with nothing. Every ``ContextAlarm`` has a ``ContextMatch`` of
+  that type, and an alarm's content is all optional (``AlarmType``'s choice,
+  line 5805; ``NumericAlarmType``'s ranges, lines 6180 to 6190), so a
+  ``ContextAlarm`` with only its ``ContextMatch`` is valid, and when it holds
+  the default isn't used: this bears on ``context-alarms:fall-through``, which
+  goes on to the default when a context raises no level.
 * XTCE 1.2 schema: the same of ``EnumerationContextAlarmListType``
   (annotation, line 927), ``NumericContextAlarmListType`` (line 986),
   ``BinaryContextAlarmListType`` (line 5495) and
@@ -9226,6 +9332,11 @@ Locations:
 tcs-xtce's reading: `contradictory 16 in the manual
 <tcs-xtce.html#reading-contradictory-16>`__.
 
+Why no option: an XTCE 1.3 document's ``Offset`` has the default its schema
+states, 0, with no space reserved after the last repeat (lines 5551 and 5561);
+the ``offsetSizeInBits`` with a default of 1 that the Element Description
+describes is XTCE 1.1's, and matters only for XTCE 1.1 documents.
+
 Differences between XTCE versions that bear on it: `1112-410
 <xtce-version-differences.html#v1112-410>`__, `1112-412
 <xtce-version-differences.html#v1112-412>`__, `1213-082
@@ -9365,6 +9476,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 19 in the manual
 <tcs-xtce.html#reading-contradictory-19>`__.
+
+Why no option: the type's own annotation (XTCE 1.3 schema, line 574), its
+``aliasNameSpace`` attribute (line 581), which has a use only when the
+instance's value names a parameter, and the Element Description (4.3.4.8.8,
+pp. 4-144 and 4-145) all make it a dwell entry; only the element's
+one-line annotation (lines 562 and 1836) differs, and a previous value has no
+meaning as bits being decoded.
 
 Differences between XTCE versions that bear on it: `1112-422
 <xtce-version-differences.html#v1112-422>`__, `1112-501
@@ -9540,6 +9658,9 @@ Locations:
 tcs-xtce's reading: `contradictory 43 in the manual
 <tcs-xtce.html#reading-contradictory-43>`__.
 
+Why no option: the schema's rule (XTCE 1.3 schema, line 3107) is explicit, and
+only the example's length disagrees with it.
+
 .. _contradictory 44:
 
 Contradictory 44: An ``IncludeCondition`` the 5.5 example doesn't have
@@ -9632,6 +9753,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 45 in the manual
 <tcs-xtce.html#reading-contradictory-45>`__.
+
+Why no option: read literally, the clause would make an ``IncludeCondition`` do
+nothing, which the schema's next sentence (XTCE 1.3 schema, line 689), XTCE
+1.1's annotation (XTCE 1.1 schema, line 392) and the Element Description
+(4.3.4.8.10.4, p. 4-149; 5.3.4, p. 5-8) all deny.
 
 Differences between XTCE versions that bear on it: `1112-405
 <xtce-version-differences.html#v1112-405>`__.
@@ -9752,6 +9878,12 @@ Locations:
 tcs-xtce's reading: `contradictory 48 in the manual
 <tcs-xtce.html#reading-contradictory-48>`__.
 
+Why no option: the slips are editorial but one. Where a ``Parity`` with
+``reference="end"`` sits matters only for a ``Parity`` in a data encoding, which
+`contradictory 14`_'s refusal covers (``--resolve-open
+encoding-parity:reject``); a container's ``Parity`` is held in the field its
+``parameterRef`` names.
+
 .. _contradictory 58:
 
 Contradictory 58: Where an array's dimensions are sized
@@ -9792,6 +9924,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 58 in the manual
 <tcs-xtce.html#reading-contradictory-58>`__.
+
+Why no option: the XTCE 1.3 schema requires the type's ``DimensionList``
+(line 890) and lets an entry's only take a subset of it (lines 414 and 416), and
+the Element Description's own 2.3.2 (p. 2-2) lists the change; its description
+is XTCE 1.1's, which matters only for XTCE 1.1 documents.
 
 Differences between XTCE versions that bear on it: `1112-239
 <xtce-version-differences.html#v1112-239>`__, `1112-240
@@ -9837,6 +9974,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 59 in the manual
 <tcs-xtce.html#reading-contradictory-59>`__.
+
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+and the XTCE 1.3 schema's CRC ``Polynomial`` is ``hexBinary`` (line 3924); the
+Element Description describes XTCE 1.1's form, which matters only for XTCE 1.1
+documents.
 
 Differences between XTCE versions that bear on it: `1112-094
 <xtce-version-differences.html#v1112-094>`__, `1112-099
@@ -10140,6 +10282,11 @@ Locations:
 tcs-xtce's reading: `contradictory 62 in the manual
 <tcs-xtce.html#reading-contradictory-62>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+which gives ``SystemName`` only to ``ParameterProperties`` and ``MetaCommand``
+(XTCE 1.3 schema, lines 1049 and 2049), so an argument with one is invalid, with
+nothing to read.
+
 Differences between XTCE versions that bear on it: `1112-534
 <xtce-version-differences.html#v1112-534>`__.
 
@@ -10187,6 +10334,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 63 in the manual
 <tcs-xtce.html#reading-contradictory-63>`__.
+
+Why no option: tcs-xtce reports a ``consequenceLevel`` as written and never acts
+on it, so none of its output depends on the reading; a program that acts on it
+meets the point itself.
 
 Differences between XTCE versions that bear on it: `1112-512
 <xtce-version-differences.html#v1112-512>`__, `1112-513
@@ -10267,6 +10418,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 65 in the manual
 <tcs-xtce.html#reading-contradictory-65>`__.
+
+Why no option: tcs-xtce reports a transmission constraint's ``timeOut`` as
+written and never acts on it, so none of its output depends on the reading; a
+program that acts on it meets the point itself.
 
 .. _contradictory 66:
 
@@ -10376,6 +10531,10 @@ Locations:
 tcs-xtce's reading: `contradictory 68 in the manual
 <tcs-xtce.html#reading-contradictory-68>`__.
 
+Why no option: tcs-xtce reports a verifier's ``ContainerRef`` as written and
+never acts on it, so none of its output depends on the reading; a program that
+acts on it meets the point itself.
+
 Differences between XTCE versions that bear on it: `1112-552
 <xtce-version-differences.html#v1112-552>`__.
 
@@ -10471,6 +10630,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 76 in the manual
 <tcs-xtce.html#reading-contradictory-76>`__.
+
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+which has only the ``ArgumentAssignmentList`` (XTCE 1.3 schema,
+``MetaCommandStepType``, line 2033), so the example's form is invalid, with
+nothing to read; tcs-xtce's refusal already says what to write.
 
 Differences between XTCE versions that bear on it: `1112-447
 <xtce-version-differences.html#v1112-447>`__, `1112-448
@@ -10773,6 +10937,13 @@ Locations:
 
 tcs-xtce's reading: `contradictory 31 in the manual
 <tcs-xtce.html#reading-contradictory-31>`__.
+
+Why no option: the schema's structure allows any number of operations (XTCE 1.3
+schema, ``MathOperationType``, lines 5312 and 5314), as the Element
+Description's example shows (5.11, p. 5-31), and the specification's sentence
+(6.1.2.6.1, p. 11) is garbled on its own terms, ending with an operand where an
+operator is meant; no document is read differently by the two, only accepted or
+not.
 
 .. _contradictory 32:
 
@@ -11124,6 +11295,11 @@ Locations:
 tcs-xtce's reading: `contradictory 69 in the manual
 <tcs-xtce.html#reading-contradictory-69>`__.
 
+Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
+whose enumeration decides the values (XTCE 1.3 schema, ``ValidationStatusType``,
+line 5668), and tcs-xtce computes nothing from the ``Header``, so none of its
+output depends on the meaning.
+
 .. _contradictory 70:
 
 Contradictory 70: Aliases in references
@@ -11231,3 +11407,8 @@ Locations:
 tcs-xtce's reading: `contradictory 72 in the manual
 <tcs-xtce.html#reading-contradictory-72>`__.
 
+Why no option: the XTCE 1.3 schema's ``argumentTypeNameKey`` selects only
+argument types (lines 92 and 96), so an argument type and a parameter type may
+share a name, and a reference names which of the two it means
+(``argumentTypeRef`` or ``parameterTypeRef``), so no lookup is ambiguous; XTCE
+1.2's key belongs to the reading of XTCE 1.1 and 1.2 documents.

@@ -78,6 +78,48 @@ fn low(v: &BigInt, n: i64) -> BigInt {
 }
 
 impl Compiler<'_> {
+    /// Resolves the containers a service names, directly or through its
+    /// messages.
+    ///
+    /// # Arguments
+    ///
+    /// * `skey` - The service's key.
+    ///
+    /// # Returns
+    ///
+    /// The qualified name of each container, in the order the service
+    /// gives them.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for a reference that names nothing.
+    pub fn service_containers(&self, skey: &Key) -> Result<Vec<String>> {
+        let (spath, sv) = self.services.get(skey).unwrap().clone();
+        let mut refs: Vec<(Key, String)> = Vec::new();
+        match &sv.choice {
+            x::ServiceChoice::ContainerRefSet(s) => {
+                for c in &s.container_ref {
+                    refs.push((spath.clone(), c.container_ref.clone()));
+                }
+            }
+            x::ServiceChoice::MessageRefSet(s) => {
+                let has = |k: &[String]| self.messages.contains(k);
+                for m in &s.message_ref {
+                    let mkey =
+                        self.resolve(&m.message_ref, &spath, &has, "message")?;
+                    let (mpath, msg) =
+                        self.messages.get(&mkey).unwrap().clone();
+                    refs.push((mpath, msg.container_ref.container_ref.clone()));
+                }
+            }
+        }
+        let mut service = Vec::new();
+        for (rpath, r) in refs {
+            service.push(qname(&self.container_key(&r, &rpath)?));
+        }
+        Ok(service)
+    }
+
     /// Compiles a FixedFrameStream, VariableFrameStream or CustomStream;
     /// the streams it refers to are linked later, by `link_streams`.
     ///
@@ -178,35 +220,8 @@ impl Compiler<'_> {
         let ckey = if let Some(sref) = choice_service {
             let has = |k: &[String]| self.services.contains(k);
             let skey = self.resolve(sref, &path, &has, "service")?;
-            let (spath, sv) = self.services.get(&skey).unwrap().clone();
-            let mut refs: Vec<(Key, String)> = Vec::new();
-            match &sv.choice {
-                x::ServiceChoice::ContainerRefSet(s) => {
-                    for c in &s.container_ref {
-                        refs.push((spath.clone(), c.container_ref.clone()));
-                    }
-                }
-                x::ServiceChoice::MessageRefSet(s) => {
-                    let has = |k: &[String]| self.messages.contains(k);
-                    for m in &s.message_ref {
-                        let mkey = self.resolve(
-                            &m.message_ref,
-                            &spath,
-                            &has,
-                            "message",
-                        )?;
-                        let (mpath, msg) =
-                            self.messages.get(&mkey).unwrap().clone();
-                        refs.push((
-                            mpath,
-                            msg.container_ref.container_ref.clone(),
-                        ));
-                    }
-                }
-            }
-            for (rpath, r) in refs {
-                service.push(qname(&self.container_key(&r, &rpath)?));
-            }
+            self.reach(super::Checked::Service, &skey);
+            service = self.service_containers(&skey)?;
             qname(&skey)
         } else {
             qname(&self.container_key(choice_container.unwrap(), &path)?)
