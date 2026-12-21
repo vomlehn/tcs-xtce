@@ -9,8 +9,8 @@ use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, Algorithm, CopyFault, Datum, Inputs, Mission, NodeId, Place,
-    Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
+    from_le_bytes, Algorithm, CopyFault, Datum, Form, Inputs, Mission, NodeId,
+    Place, Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
 };
 use tcsxtce_parse::setting::Spelling;
 
@@ -1358,6 +1358,31 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     let mut back = m.store();
     back.commit(&scratch).unwrap();
     assert_eq!(back.get_raw(u), Some(Datum::Big(&raw)));
+}
+
+#[test]
+fn a_wide_raw_value_given_as_text_is_checked_in_the_stores_room() {
+    // Giving a field's raw value as text checks it before the slot
+    // changes; a value of more than 64 bits is checked in the room the
+    // store made for one, not in storage made then, which a debug build
+    // refuses.
+    let text = xtce::mission(RAW_U128, "");
+    let r = Resolutions::parse([
+        "wide-calibration:double",
+        "calibrated-rounding:half-up",
+    ])
+    .unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let u = m.entry(p, "U").unwrap();
+    let x = (1u128 << 127) + 5;
+    let mut le = [0u8; WIDE_BYTES];
+    le[..16].copy_from_slice(&x.to_le_bytes());
+    let raw = from_le_bytes(&le).unwrap();
+    let mut store = m.store();
+    m.set_field_text(&mut store, p, "U", Form::Raw, &x.to_string())
+        .unwrap();
+    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
 }
 
 /// The XML of a mission whose packet P holds F, a float calibrated by

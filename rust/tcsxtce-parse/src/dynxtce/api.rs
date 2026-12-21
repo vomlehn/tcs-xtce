@@ -1347,11 +1347,18 @@ pub struct Store {
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
+    /// Room for a wide integer, made with the store, in which a value
+    /// given for a slot of a type of more than 64 bits is checked before
+    /// the slot changes, so that checking it allocates nothing; locked
+    /// for the length of one check, so that a store shared between
+    /// threads checks one at a time.
+    scratch: Mutex<Val>,
     /// The whole value of each field that has no slots, by its place in
     /// the mission's list of them.
     wholes: Values,
     /// Which values setting a slot accepts, as the mission's
-    /// `--resolve-open` chose.
+    /// `--resolve-open` chose, and whether a raw value's valid ranges
+    /// are checked, as [`Store::skip_raw_range_check`] set it.
     rules: interp::Rules,
 }
 
@@ -2390,11 +2397,17 @@ impl Store {
         }
     }
 
-    /// Gives a slot a raw value, which packing writes as it is: it is
-    /// not calibrated, and is checked against its encoding only, not the
-    /// type's valid ranges, so that a test can send a value that no
-    /// engineering value gives. The slot has no engineering value until
-    /// one is set or unpacked.
+    /// Gives a slot a raw value, which packing writes as it is: it is not
+    /// calibrated. It is checked against its encoding, and, unless
+    /// [`Store::skip_raw_range_check`] turned that check off, against the
+    /// type's valid ranges, as encoding an engineering value checks it:
+    /// the ranges `--resolve-open valid-range-domain:raw` applies to the
+    /// raw value, or, for a type with no calibrator, its ranges, are
+    /// checked now; ranges that apply to the calibrated value are
+    /// checked when the packet is packed, against the value the
+    /// calibrator gives, since a calibrator may read the packet's other
+    /// values. The slot has no engineering value until one is set or
+    /// unpacked.
     ///
     /// # Arguments
     ///
@@ -2407,8 +2420,9 @@ impl Store {
     ///
     /// Kind, if the value is of another kind than the encoding's;
     /// Range, if it is an integer that the IntegerDataEncoding doesn't
-    /// hold; OutOfRange, if it is longer than the slot holds; Foreign, for
-    /// another mission's slot.
+    /// hold; OutOfRange, if it is longer than the slot holds, or lies
+    /// outside the valid ranges that apply to it; Foreign, for another
+    /// mission's slot.
     pub fn set_raw(
         &mut self,
         slot: SlotId,
@@ -2421,6 +2435,15 @@ impl Store {
         let rt = self.raw_types[i].clone();
         // Checked before the slot changes, as set checks.
         check_size(&rt, value)?;
+        // The ranges are checked on scratch storage first, so that a value
+        // they refuse leaves the raw value set before: only a number has
+        // ranges, and only a wide one needs the store's room for it.
+        if !matches!(value, Datum::Str(_) | Datum::Binary(_)) {
+            self.with_scratch(rt.wide(), |y| {
+                put_datum(&rt, self.caps[i], y, value)?;
+                self.check_raw_range(i, y)
+            })?;
+        }
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
             // A raw value set before stays, as a refused set leaves the
@@ -2473,12 +2496,83 @@ impl Store {
         } else {
             check_datum(vt, value, self.rules)?;
         }
-        let mut x = Val::Bool(false);
-        put_datum(vt, self.caps[i], &mut x, value)?;
-        if !raw && vt.wide() && interp::check_valid(vt, &x).is_err() {
-            return Err(SetError::OutOfRange);
+        self.with_scratch(vt.wide(), |x| {
+            put_datum(vt, self.caps[i], x, value)?;
+            if raw {
+                self.check_raw_range(i, x)?;
+            } else if vt.wide() && interp::check_valid(vt, x).is_err() {
+                return Err(SetError::OutOfRange);
+            }
+            Ok(())
+        })
+    }
+
+    /// Runs a check of a value given for a slot on storage the slot's
+    /// own value doesn't use: the store's room for a wide integer, for a
+    /// type of more than 64 bits, so that nothing is allocated, or else
+    /// storage of its own, which a value of at most 64 bits needs no room
+    /// for.
+    ///
+    /// # Arguments
+    ///
+    /// * `wide` - Whether the slot's type is of more than 64 bits.
+    /// * `f`    - The check, given the storage.
+    ///
+    /// # Returns
+    ///
+    /// What the check returns.
+    fn with_scratch<R>(&self, wide: bool, f: impl FnOnce(&mut Val) -> R) -> R {
+        if wide {
+            let mut x = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
+            f(&mut x)
+        } else {
+            f(&mut Val::Bool(false))
         }
-        Ok(())
+    }
+
+    /// Checks a raw value given for a slot against the valid ranges of
+    /// the slot's type that apply to it outside a packet, unless
+    /// [`Store::skip_raw_range_check`] turned the check off (see
+    /// [`Store::set_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The slot's index.
+    /// * `x` - The raw value, as the store holds it.
+    ///
+    /// # Errors
+    ///
+    /// OutOfRange, if it lies outside them.
+    fn check_raw_range(&self, i: usize, x: &Val) -> Result<(), SetError> {
+        if self.rules.skip_raw_range {
+            return Ok(());
+        }
+        interp::check_raw_valid(&self.types[i], x, None)
+            .map_err(|_| SetError::OutOfRange)
+    }
+
+    /// Says whether a raw value given with [`Store::set_raw`] is checked
+    /// against its type's valid ranges, when it is set and when it is
+    /// packed. The check is made by default; turning it off is the only
+    /// way to send a raw value outside them, such as to test how the
+    /// other end refuses one. The check against the value's encoding is
+    /// made all the same.
+    ///
+    /// # Arguments
+    ///
+    /// * `skip` - True to skip the check, false to make it again.
+    pub fn skip_raw_range_check(&mut self, skip: bool) {
+        self.rules.skip_raw_range = skip;
+    }
+
+    /// Says whether [`Store::skip_raw_range_check`] turned the check of
+    /// raw values against their valid ranges off.
+    ///
+    /// # Returns
+    ///
+    /// True if the check is skipped.
+    pub fn skips_raw_range_check(&self) -> bool {
+        self.rules.skip_raw_range
     }
 
     /// Takes a slot's value away.
@@ -2564,6 +2658,9 @@ impl Mission {
             program_set: vec![false; self.slots.len()],
             from_initial: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
+            scratch: Mutex::new(Val::Big(Box::new(
+                crate::dynxtce::wide::from_i128(0),
+            ))),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
         };
@@ -3436,6 +3533,7 @@ impl Mission {
         ws.vals.clear();
         ws.given.fill(false);
         ws.slot.fill(usize::MAX);
+        ws.skip_raw_range = values.rules.skip_raw_range;
         for (_, l) in &n.get(self.plan.recs()).fields {
             let l = l.get(self.plan.recs());
             let vt = l.vt();

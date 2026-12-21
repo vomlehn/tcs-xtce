@@ -4145,6 +4145,26 @@ for any raw value its <tt class="docutils literal">IntegerDataEncoding</tt> does
 <tt class="docutils literal">Store.set</tt> for an enumeration's value that no label lists, kept
 under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>, that its encoding
 doesn't hold.</p>
+<p>A raw value set with <tt class="docutils literal">Store.set_raw</tt> is checked against its type's
+<tt class="docutils literal">ValidRange</tt> (an argument type's <tt class="docutils literal">ValidRangeSet</tt>) by default, as
+encoding an engineering value checks it, and refused with
+<tt class="docutils literal">OutOfRange</tt> outside it: a range <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-domain:raw</span></tt> applies to the raw value, or the range of a
+type with no calibrator, whose raw value is its engineering value, is
+checked when the value is set; a range that applies to the calibrated
+value (<tt class="docutils literal"><span class="pre">valid-range-domain:calibrated</span></tt>) is checked when the packet
+is packed, against the value the calibrator gives the raw value,
+calibrated and rounded as decoding the same bits would, since a
+calibrator may read the packet's other values; a raw value the
+calibrator can't calibrate is refused there too. The ranges are those
+the inheritance readings (<tt class="docutils literal"><span class="pre">valid-range-inheritance</span></tt>) give the type,
+and <tt class="docutils literal"><span class="pre">valid-range:accept</span></tt>, which only decoding reads, doesn't relax
+the check. To send a raw value outside its ranges, such as to test how
+the other end refuses one, turn the check off for the store: Rust's
+<tt class="docutils literal"><span class="pre">Store::skip_raw_range_check(true)</span></tt>, C's
+<tt class="docutils literal">xtce_dyn_store_skip_raw_range_check(s, true)</tt>, and C++'s and
+Python's <tt class="docutils literal">Store.skip_raw_range_check(True)</tt>; it is the only way to.
+The check against the encoding, above, is made all the same.</p>
 <p class="last">The run-time codec packs a raw value set with <tt class="docutils literal">Store.set_raw</tt> as it
 is, but whatever reads that value while the packet is packed, such as
 a criterion, an <tt class="docutils literal">IncludeCondition</tt>, a size or a custom algorithm's

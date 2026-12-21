@@ -16341,18 +16341,42 @@ xtce_dyn_result xtce_dyn_store_set(const xtce_dyn_mission* m,
 				   xtce_dyn_store* s, xtce_dyn_slot h,
 				   const xtce_dyn_datum* d);
 
-/** Sets a slot's raw value. The slot has no engineering value until one
- * is set or unpacked.
+/** Sets a slot's raw value, which packing writes as it is, not
+ * calibrated; the slot has no engineering value until one is set or
+ * unpacked. The value is checked against its encoding and, unless
+ * xtce_dyn_store_skip_raw_range_check() turned that off, against the
+ * type's valid ranges: now, those that apply to the raw value (under
+ * --resolve-open valid-range-domain:raw, or for a type with no
+ * calibrator); when the packet is packed, those that apply to the
+ * calibrated value, through the calibrator.
  *
  * @param m  The mission.
  * @param s  The store.
  * @param h  The slot.
  * @param d  The value.
  * @return   Success, XTCE_DYN_STATUS_SET if the value can't be the
- *           slot's, or XTCE_DYN_STATUS_ARGUMENT. */
+ *           slot's, such as one outside the valid ranges, or
+ *           XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_store_set_raw(const xtce_dyn_mission* m,
 				       xtce_dyn_store* s, xtce_dyn_slot h,
 				       const xtce_dyn_datum* d);
+
+/** Says whether a store checks a raw value set with
+ * xtce_dyn_store_set_raw() against its type's valid ranges, when it is
+ * set and when it is packed. The check is made by default; skipping it
+ * is the only way to send a raw value outside them. The check against
+ * the value's encoding is made all the same.
+ *
+ * @param s     The store.
+ * @param skip  True to skip the check, false to make it again. */
+void xtce_dyn_store_skip_raw_range_check(xtce_dyn_store* s, bool skip);
+
+/** Says whether a store skips the check of raw values against their
+ * valid ranges (see xtce_dyn_store_skip_raw_range_check()).
+ *
+ * @param s  The store.
+ * @return   True if it skips the check. */
+bool xtce_dyn_store_skips_raw_range_check(const xtce_dyn_store* s);
 
 /** Clears a slot's value.
  *
@@ -19112,8 +19136,9 @@ public:
 		return check(xtce_dyn_store_set(m.get(), get(), h, &d));
 	}
 
-	/** Sets a slot's raw value. The slot has no engineering value
-	 * until one is set or unpacked.
+	/** Sets a slot's raw value, checked as xtce_dyn_store_set_raw()
+	 * says: against its encoding, and against its type's valid ranges
+	 * unless skip_raw_range_check() turned that off.
 	 *
 	 * @param m  The mission.
 	 * @param h  The slot.
@@ -19122,6 +19147,22 @@ public:
 	Result<void> set_raw(const Mission& m, xtce_dyn_slot h,
 			     const xtce_dyn_datum& d) {
 		return check(xtce_dyn_store_set_raw(m.get(), get(), h, &d));
+	}
+
+	/** Says whether raw values are checked against their valid ranges,
+	 * as xtce_dyn_store_skip_raw_range_check() does.
+	 *
+	 * @param skip  True to skip the check, false to make it again. */
+	void skip_raw_range_check(bool skip) {
+		xtce_dyn_store_skip_raw_range_check(get(), skip);
+	}
+
+	/** Says whether raw values' check against their valid ranges is
+	 * skipped.
+	 *
+	 * @return  True if it is. */
+	bool skips_raw_range_check() const {
+		return xtce_dyn_store_skips_raw_range_check(get());
 	}
 
 	/** Clears a slot's value.

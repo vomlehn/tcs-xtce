@@ -408,6 +408,21 @@ values stay <tt class="docutils literal">Sync</tt>), and the API makes <tt class
 (<tt class="docutils literal">XTCE_DYN_ERROR_RAW_INPUT</tt> in C) of it, which names them. A value
 a node fixes, such as an ArgumentAssignment's, set raw, must be the
 raw value encoding the fixed value gives.</li>
+<li>A raw value set with <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> is checked against its type's
+valid ranges by default, as an engineering value is
+(<tt class="docutils literal"><span class="pre">interp::check_raw_valid</span></tt>): against the ranges <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-domain:raw</span></tt> gives the raw value, or, for a type with no
+calibrator, its ranges, when it is set; against the ranges of a
+calibrated value, through the calibrator, as decoding the same bits
+would calibrate and round it, only when the packet is packed, since a
+calibrator may read the packet's other values. A store's
+<tt class="docutils literal">skip_raw_range_check(true)</tt> turns the check off, the only way to
+send a raw value outside its ranges; packing copies the setting into
+the workspace (<tt class="docutils literal"><span class="pre">Workspace::skip_raw_range</span></tt>) and the rules the values
+carry (<tt class="docutils literal"><span class="pre">Rules::skip_raw_range</span></tt>), since a raw value reaches
+<tt class="docutils literal">write_val</tt> without its slot. The check against the encoding is made
+whatever it says. C has <tt class="docutils literal">xtce_dyn_store_skip_raw_range_check</tt>, C++
+<tt class="docutils literal"><span class="pre">Store::skip_raw_range_check</span></tt> and Python <tt class="docutils literal">Store.skip_raw_range_check</tt>.</li>
 <li>Packing, unpacking, <tt class="docutils literal"><span class="pre">Store::set</span></tt> and <tt class="docutils literal"><span class="pre">Store::commit</span></tt> allocate
 nothing once the store and scratch are made, integers of more than 64
 bits included, unless the mission was read with dynamic allocations
@@ -1054,6 +1069,7 @@ impl Store {
     pub fn get_raw(&amp;self, slot: SlotId) -&gt; Option&lt;Datum&lt;'_&gt;&gt;;
     pub fn set_raw(&amp;mut self, slot: SlotId, value: Datum&lt;'_&gt;)
                   -&gt; Result&lt;(), PacketError&gt;;
+    pub fn skip_raw_range_check(&amp;mut self, skip: bool);
     pub fn commit(&amp;mut self, scratch: &amp;Scratch);
 }
 </pre>

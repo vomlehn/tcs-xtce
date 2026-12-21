@@ -295,6 +295,42 @@ class DynamicTest(unittest.TestCase):
                                     "^no parameter X: looked for /Sat/Sub/X$"):
             m.parameter(sub, "X")
 
+    def test_a_raw_value_outside_its_range_is_refused_unless_skipped(self):
+        # X is valid from 0 to 100 in an 8-bit encoding: raw 127 is refused
+        # by default, and packed as it is once the check is skipped; raw
+        # 256, which the encoding doesn't hold, is refused either way.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="I" signed="true">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b'<ValidRange minInclusive="0" maxInclusive="100"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="I"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><EntryList>'
+               b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["valid-range:runtime-error"])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        self.assertFalse(store.skips_raw_range_check())
+        with self.assertRaises(SetError):
+            store.set_raw(x, 127)
+        store.set_raw(x, 100)
+        self.assertEqual(m.pack(p, store), bytes([100]))
+        store.skip_raw_range_check(True)
+        self.assertTrue(store.skips_raw_range_check())
+        store.set_raw(x, 127)
+        self.assertEqual(m.pack(p, store), bytes([127]))
+        store.skip_raw_range_check(False)
+        with self.assertRaisesRegex(PacketError, "OutOfRange|range"):
+            m.pack(p, store)
+        for skip in (False, True):
+            store.skip_raw_range_check(skip)
+            with self.assertRaisesRegex(SetError, "more than its encoding"):
+                store.set_raw(x, 256)
+
     def test_a_value_outside_its_type_is_refused_when_set(self):
         # X is unsigned, calibrated through y = x - 10: -1 would be raw 9,
         # which decodes to another value. Y is an uncalibrated 8-bit one.

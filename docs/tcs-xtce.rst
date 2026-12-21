@@ -3830,6 +3830,27 @@ Calibrators
    under ``--resolve-open unlisted-enum:accept``, that its encoding
    doesn't hold.
 
+   A raw value set with ``Store.set_raw`` is checked against its type's
+   ``ValidRange`` (an argument type's ``ValidRangeSet``) by default, as
+   encoding an engineering value checks it, and refused with
+   ``OutOfRange`` outside it: a range ``--resolve-open
+   valid-range-domain:raw`` applies to the raw value, or the range of a
+   type with no calibrator, whose raw value is its engineering value, is
+   checked when the value is set; a range that applies to the calibrated
+   value (``valid-range-domain:calibrated``) is checked when the packet
+   is packed, against the value the calibrator gives the raw value,
+   calibrated and rounded as decoding the same bits would, since a
+   calibrator may read the packet's other values; a raw value the
+   calibrator can't calibrate is refused there too. The ranges are those
+   the inheritance readings (``valid-range-inheritance``) give the type,
+   and ``valid-range:accept``, which only decoding reads, doesn't relax
+   the check. To send a raw value outside its ranges, such as to test how
+   the other end refuses one, turn the check off for the store: Rust's
+   ``Store::skip_raw_range_check(true)``, C's
+   ``xtce_dyn_store_skip_raw_range_check(s, true)``, and C++'s and
+   Python's ``Store.skip_raw_range_check(True)``; it is the only way to.
+   The check against the encoding, above, is made all the same.
+
    The run-time codec packs a raw value set with ``Store.set_raw`` as it
    is, but whatever reads that value while the packet is packed, such as
    a criterion, an ``IncludeCondition``, a size or a custom algorithm's
