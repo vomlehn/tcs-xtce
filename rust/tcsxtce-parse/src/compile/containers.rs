@@ -2219,7 +2219,8 @@ impl<'a> Compiler<'a> {
         out
     }
 
-    /// Lists an included container and its bases.
+    /// Lists an included container and its bases, recording that
+    /// compiling a packet reached each.
     ///
     /// # Arguments
     ///
@@ -2245,6 +2246,39 @@ impl<'a> Compiler<'a> {
     /// meta-command's CommandContainer.
     #[allow(clippy::type_complexity)] // the chain and a key
     pub fn include_chain(
+        &mut self,
+        ckey: &Key,
+        stack: &[Key],
+        where_: &str,
+        tc: bool,
+    ) -> Result<(Vec<(Key, &'a x::SequenceContainerType, Key)>, Option<Key>)>
+    {
+        let got = self.chain_of(ckey, stack, where_, tc)?;
+        for (_, _, k) in &got.0 {
+            self.reach(super::Checked::Container, k);
+        }
+        Ok(got)
+    }
+
+    /// Lists an included container and its bases, for
+    /// [`Compiler::include_chain`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`   - The included container's key.
+    /// * `stack`  - The keys of the containers being compiled.
+    /// * `where_` - What includes it, for error messages.
+    /// * `tc`     - Whether the container is one a command may include.
+    ///
+    /// # Returns
+    ///
+    /// As [`Compiler::include_chain`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::include_chain`].
+    #[allow(clippy::type_complexity)] // the chain and a key
+    fn chain_of(
         &self,
         ckey: &Key,
         stack: &[Key],
@@ -4338,7 +4372,10 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        self.reject_layout(node, &where_)?;
+        if let Err(e) = self.reject_layout(node, &where_) {
+            self.layout_refused.insert(node.index());
+            return Err(e);
+        }
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
