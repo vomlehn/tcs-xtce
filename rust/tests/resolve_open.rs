@@ -2537,7 +2537,11 @@ fn offset_reads(doc: &str, flags: &'static str, hex: &str, rust: &str) {
     store.commit(&scratch).unwrap();
     let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
     let packed = m.pack(node, &store, &mut out).map_err(|e| m.describe(&e));
-    assert_eq!(packed.map(<[u8]>::to_vec), Ok(unhex(hex)), "{flags}: packed");
+    assert_eq!(
+        packed.map(<[u8]>::to_vec),
+        Ok(unhex(hex)),
+        "{flags}: packed"
+    );
     let script = format!(
         "p = sat.P.decode(bytes.fromhex(\"{hex}\"))\n\
          print(p.x, p.y)\n\
