@@ -127,6 +127,37 @@ impl TypeRef {
             _ => None,
         }
     }
+
+    /// Tells whether this is one of XTCE 1.3's name reference types,
+    /// whose values the reader checks for white space.
+    ///
+    /// The schema restricts each of them, an `xs:normalizedString`, by a
+    /// pattern none of whose parts matches a space or a tab, and
+    /// `xs:normalizedString` turns a tab or a line break into a space
+    /// before the pattern is applied; so no value holding white space is
+    /// valid. The schema's `NameType` is restricted the same way, but a
+    /// name is checked where the model is compiled, so it isn't listed.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is `NameReferenceNoPathType`,
+    /// `ExpandedNameReferenceNoPathType`, `NameReferenceWithPathType` or
+    /// `ExpandedNameReferenceWithPathType`.
+    pub fn is_name_reference(&self) -> bool {
+        const REFERENCES: [&str; 4] = [
+            "ExpandedNameReferenceNoPathType",
+            "ExpandedNameReferenceWithPathType",
+            "NameReferenceNoPathType",
+            "NameReferenceWithPathType",
+        ];
+        matches!(
+            self,
+            TypeRef::Scalar(ScalarRef {
+                simple_name: Some(n),
+                ..
+            }) if REFERENCES.contains(&n.as_str())
+        )
+    }
 }
 
 /// An attribute of a complex type.

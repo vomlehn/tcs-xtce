@@ -373,8 +373,16 @@ class DynamicTest(unittest.TestCase):
                 store.set(m.parameter(m.top, "/Sat/K"), 0x5a)
                 if given is None:
                     with self.assertRaisesRegex(PacketError,
-                                                "^/Sat/K is set.*undefined 93"):
+                                                "^/Sat/K is set.*undefined "
+                                                "93") as caught:
                         m.pack(p, store)
+                    # Settings as a Python program writes them.
+                    text = str(caught.exception)
+                    self.assertIn('resolve_open=["check-encode:compute"]', text)
+                    self.assertIn('resolve_open=["check-encode:caller-value"]',
+                                  text)
+                    self.assertNotIn("Resolutions::parse", text)
+                    self.assertNotIn("--resolve-open", text)
                 else:
                     self.assertEqual(m.pack(p, store), given)
 
@@ -413,9 +421,16 @@ class DynamicTest(unittest.TestCase):
                 if fills:
                     self.assertEqual(m.pack(hk, store), bytes([5, 9]))
                 else:
-                    with self.assertRaisesRegex(PacketError,
-                                                "^/Sat/Apid isn't set"):
+                    with self.assertRaisesRegex(
+                            PacketError, "^/Sat/Apid isn't set") as caught:
                         m.pack(hk, store)
+                    # Settings as a Python program writes them.
+                    text = str(caught.exception)
+                    self.assertIn(
+                        'resolve_open=["restriction-encode:fill-missing"]',
+                        text)
+                    self.assertNotIn("Resolutions::parse", text)
+                    self.assertNotIn("--resolve-open", text)
                 store.set(m.parameter(m.top, "/Sat/Apid"), 5)
                 self.assertEqual(m.pack(hk, store), bytes([5, 9]))
     def test_a_value_outside_its_type_is_refused_when_set(self):
@@ -609,7 +624,10 @@ class DynamicTest(unittest.TestCase):
         """Header, not abstract, holds an 8-bit kind; Body, derived from it
         where kind is 1, adds an 8-bit x. Under non-abstract-base:both,
         classify takes 01 aa as Body, which is Header too, and unpack as
-        Header, the container it is given (ambiguous 24)."""
+        Header, the container it is given (ambiguous 24), where
+        trailing-data:ignore-trailing leaves the byte after it; without it,
+        the default refuses that byte (undefined 92), naming the settings
+        as a Python program writes them."""
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat"><TelemetryMetaData>'
                b'<ParameterTypeSet><IntegerParameterType name="U8"'
@@ -639,6 +657,33 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(got, body)
         self.assertEqual(m.also(got), [header])
         self.assertEqual(m.also(header), [])
+        # Without ignore-trailing, the default refuses the byte after
+        # Header's, naming the settings as a Python program writes them.
+        m = Mission([doc], resolve_open=["non-abstract-base:both"])
+        header = m.container(m.top, "/Sat/Header")
+        with self.assertRaisesRegex(PacketError, "go on after") as caught:
+            m.unpack(header, b"\x01\xaa", m.scratch())
+        text = str(caught.exception)
+        self.assertIn('resolve_open=["trailing-data:ignore-trailing"]', text)
+        self.assertNotIn("Resolutions::parse", text)
+        self.assertNotIn("--resolve-open", text)
+
+    def test_an_abstract_container_refusal_names_the_setting_as_python(self):
+        """Packing an abstract container is refused, and the message names
+        the setting that packs it as a Python program writes it."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ContainerSet>'
+               b'<SequenceContainer name="A" abstract="true"><EntryList/>'
+               b"</SequenceContainer>"
+               b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc])
+        a = m.container(m.top, "/Sat/A")
+        with self.assertRaises(UnsupportedError) as caught:
+            m.pack(a, m.store())
+        text = str(caught.exception)
+        self.assertIn('resolve_open=["abstract-packet:pack"]', text)
+        self.assertNotIn("Resolutions::parse", text)
+        self.assertNotIn("--resolve-open", text)
 
     # Each mission of the readings of check-order (undefined 140),
     # auto-invert-count and auto-invert-lock-loss (ambiguous 114) and
@@ -819,7 +864,16 @@ class DynamicTest(unittest.TestCase):
                 # The message says the earlier sample is 0, and names the
                 # setting in force.
                 self.assertIn("that sample is 0", str(e))
-                self.assertIn("percent-change-baseline-zero:error", str(e))
+                # ... as a Python program writes it, not as Rust or the
+                # tcs-xtce program does.
+                self.assertIn(
+                    'resolve_open=["percent-change-baseline-zero:error"]',
+                    str(e))
+                self.assertIn(
+                    'resolve_open=["percent-change-baseline-zero:no-alarm"]',
+                    str(e))
+                self.assertNotIn("Resolutions::parse", str(e))
+                self.assertNotIn("--resolve-open", str(e))
                 got.append("PercentOfZero")
                 break
             got.append(tuple(level for _, level in levels))

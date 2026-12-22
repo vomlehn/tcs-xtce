@@ -4882,19 +4882,17 @@ impl Plan {
 ///
 /// # Returns
 ///
-/// The message.
+/// The message, with its settings marked for `setting::render`.
 pub(crate) fn abstract_refusal(key: &str) -> String {
-    // A run-time message names settings in the library's terms, whichever
-    // front end reads it.
-    let marked = format!(
+    // The settings are marked, for the caller's front end to spell.
+    format!(
         "{key} is abstract, and by default tcs-xtce packs no abstract \
          container or meta-command, as the XTCE schema says one is never \
          made a packet of its own, though the Green Book's inheritance \
          example makes one (contradictory 61 in tcs-xtce's XTCE issues): \
          pack one derived from it instead, or give \x01--resolve-open \
          abstract-packet:pack to pack it as a packet of its own entries"
-    );
-    crate::setting::render(&marked, crate::setting::Spelling::Library)
+    )
 }
 
 /// Storage that decoding and encoding reuse, made once from a plan: the
