@@ -6737,9 +6737,16 @@ not with anything else: another field, padding or a fixed value is
 placed from an octet's most significant bit, and the two could
 overwrite each other's bits, so a packet where they may share one is
 refused as unsupported; a run of such values starts and ends on an
-octet boundary. Under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>, a packet with such
-a value and bits no entry occupies is refused too, as those bits are
-checked where the stream places them, where the value's may be.
+octet boundary. Under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>, the bits after a
+packet's last entry are checked where the layout leaves them: after
+such a value, its last octet's most significant bits, so that <tt class="docutils literal">BC 0A</tt>
+is read and written for the 12-bit <tt class="docutils literal">0xABC</tt> above, its unused bits
+being the high half of <tt class="docutils literal">0A</tt>, which must be zero. A packet with such a
+value and other bits no entry occupies, such as a gap a location
+leaves, is refused, as those bits are checked where the stream places
+them, where the value's may be; so is one whose last octet may hold
+either such a value's bits or other bits, as which of its bits are
+unused depends on the data.
 Binary data of more than a byte that isn't whole bytes, least
 significant bit first, is refused as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-bit-order-binary:reject</span></tt>, its only resolution),
@@ -16109,9 +16116,15 @@ lost). tcs-xtce never copies behaviour that silently loses data.
 Each run of such values must start and end on a byte boundary
 where it meets anything else. Bits no entry occupies, a gap or
 the end of a packet part way through a byte, are left alone
-under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:unchecked</span></tt>; under
-<tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt> a packet with both is refused, as
-the bits checked may be such a value's.</td>
+under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:unchecked</span></tt>. Under
+<tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>, the bits after a packet's last
+entry are checked where the layout leaves them: after such a
+value, its last byte's most significant bits (<tt class="docutils literal">BC 0A</tt> for a
+12-bit <tt class="docutils literal">0xABC</tt>, whose unused bits are the <tt class="docutils literal">0</tt> of <tt class="docutils literal">0A</tt>). A
+packet with such a value and any other bits no entry occupies,
+such as a gap a location leaves, is refused, as those bits are
+checked where the stream places them, which may be where such a
+value's are.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">utf-byte-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>

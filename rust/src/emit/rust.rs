@@ -43,9 +43,10 @@ use super::common::{
     seek_call, single, site_alarm_summary, site_level_summary, site_state,
     size_args, skipped_by, str_cap, stream_algorithm, stream_doc, stream_fn,
     stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, wire_region, withholds, Doc,
-    FormatValue, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw,
-    Ref, Refusal, RegionSyntax, Rounding, MONITOR_FAILS, MONITOR_PARAMS,
+    unscaled_time, used_checked_name, validity_inputs, validity_of,
+    wire_region, withholds, Doc, FormatValue, IntRole, IntWidth, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -6842,7 +6843,8 @@ impl<'m> RustEmitter<'m> {
     /// `--resolve-open unused-bits:must-be-zero`.
     fn used(&self, n: &Node) -> String {
         if check_unused(self.cx.m) {
-            return format!("r.used_checked({})?", rstr(&n.key));
+            let f = used_checked_name(n, self.cx.recs());
+            return format!("r.{f}({})?", rstr(&n.key));
         }
         "r.used()".into()
     }

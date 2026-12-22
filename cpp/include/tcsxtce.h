@@ -1106,6 +1106,20 @@ size_t xtce_pk_read_used(const xtce_pk_reader* r);
 int xtce_pk_read_used_checked(xtce_pk_reader* r, const char* f,
 			      size_t* used);
 
+/** Gives the bytes of the packet read so far, as
+ * xtce_pk_read_used_checked does, for a packet whose last byte, where it
+ * isn't whole, holds a value read by xtce_pk_read_le_yamcs, which fills
+ * each byte from its least significant bit: the bits after the last entry
+ * in that byte are then its most significant ones, and they are the ones
+ * checked, when asked to, are zero.
+ *
+ * @param r     The reader.
+ * @param f     The packet, for the error.
+ * @param used  Filled in with the bytes.
+ * @return      0, or XTCE_PK_UNUSED if one of those bits is not zero. */
+int xtce_pk_read_used_checked_fill(xtce_pk_reader* r, const char* f,
+				   size_t* used);
+
 /** Reads the bytes of strings and binary data, and their size tags, least
  * significant bit first when `lsb`: each byte is a group of 8 bits read as
  * xtce_pk_read_ordered reads one.

@@ -6576,9 +6576,15 @@ that depart differently.
        Each run of such values must start and end on a byte boundary
        where it meets anything else. Bits no entry occupies, a gap or
        the end of a packet part way through a byte, are left alone
-       under ``--resolve-open unused-bits:unchecked``; under
-       ``unused-bits:must-be-zero`` a packet with both is refused, as
-       the bits checked may be such a value's.
+       under ``--resolve-open unused-bits:unchecked``. Under
+       ``unused-bits:must-be-zero``, the bits after a packet's last
+       entry are checked where the layout leaves them: after such a
+       value, its last byte's most significant bits (``BC 0A`` for a
+       12-bit ``0xABC``, whose unused bits are the ``0`` of ``0A``). A
+       packet with such a value and any other bits no entry occupies,
+       such as a gap a location leaves, is refused, as those bits are
+       checked where the stream places them, which may be where such a
+       value's are.
    * - ``utf-byte-order``
      - ``yamcs``
      - Reads and writes ``UTF-16`` and ``UTF-32`` as Java does: ``UTF-16``

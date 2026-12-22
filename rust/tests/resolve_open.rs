@@ -648,17 +648,55 @@ fn yamcs_layout_shares_octets_only_with_its_own() {
             assert!(got.contains(says), "{says}: {got}");
         }
     }
-    // A packet ending part way through X's last octet leaves bits no entry
-    // occupies, which unused-bits:must-be-zero would check where X's may
-    // be, and so is refused; unchecked, they are left alone.
+    // A packet ending part way through X's last octet leaves that octet's
+    // four most significant bits to no entry, X's being its four least
+    // significant: unused-bits:must-be-zero checks those four, where the
+    // layout leaves them, under the departure and the reading alike;
+    // unchecked, they are left alone.
     let doc = container(&types, params, x, "");
-    let zero = "partial-byte-order:yamcs,unused-bits:must-be-zero";
-    let got = refused(&doc, zero);
-    assert!(got.contains("bits checked may be X's"), "{got}");
-    assert!(got.contains("leave the departure off"), "{got}");
+    let x_only = ["/Sat/X".to_string()];
+    for zero in [
+        "partial-byte-order:yamcs,unused-bits:must-be-zero",
+        "partial-byte-order:lsb-first-fill,unused-bits:must-be-zero",
+    ] {
+        let m = runtime(&doc, zero);
+        let p = unhex("bc0a");
+        assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+        let got = unpacked(&m, "/Sat/P", &p, &x_only, debug);
+        assert_eq!(got.unwrap(), ["Int(2748)"], "{zero}");
+        let e = unpacked(&m, "/Sat/P", &unhex("bc1a"), &x_only, debug);
+        assert!(e.unwrap_err().contains("aren't zero"), "{zero}");
+        let script = r#"print(" ".join(f"{v:x}" for v in vals(sat.P.decode(
+    bytes.fromhex("bc0a")))))
+print(attempt(lambda: sat.P.decode(bytes.fromhex("bc1a"))))
+"#;
+        if let Some(got) = in_python(&doc, zero, script) {
+            assert_eq!(got, ["abc", "error Unused"], "{zero}");
+        }
+        let g = generated(&doc, zero);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("r.used_checked_fill(\"/Sat/P\")"), "{rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains("xtce_pk_read_used_checked_fill(r, "), "{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
     let m = runtime(&doc, "partial-byte-order:yamcs,unused-bits:unchecked");
     let p = unhex("bc0a");
     assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+    assert!(unpacked(&m, "/Sat/P", &unhex("bcfa"), &x_only, debug).is_ok());
+    // A gap a location leaves in X's last octet would still be checked
+    // where the stream places it, where X's bits are, and so is refused.
+    let w = r#"<ParameterRefEntry parameterRef="B"><LocationInContainerInBits
+        referenceLocation="previousEntry"><FixedValue>4</FixedValue>
+        </LocationInContainerInBits></ParameterRefEntry>"#;
+    let doc = container(&types, params, &format!("{x}{w}"), "");
+    let got =
+        refused(&doc, "partial-byte-order:yamcs,unused-bits:must-be-zero");
+    assert!(got.contains("a gap a location may leave"), "{got}");
+    assert!(got.contains("bits checked may be X's"), "{got}");
+    assert!(got.contains("leave the departure off"), "{got}");
     // Little-endian values share octets with each other, and a run of
     // them that starts and ends on octet boundaries is read and written
     // as Yamcs does: H a byte, X 0x1234 in 16 bits, Y 0xABC in 12 and Z 5
