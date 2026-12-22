@@ -599,4 +599,25 @@ mod tests {
             assert!(e.contains(says), "{bad}: {e}");
         }
     }
+
+    /// An empty --match-implementation value or item is refused, naming
+    /// the flag.
+    #[test]
+    fn empty_match_implementation_values_and_items_are_refused() {
+        for (bad, says) in [
+            (
+                "--match-implementation=aggregate-array:yamcs,,\
+                 json-initial:yamcs",
+                "item 2",
+            ),
+            ("--match-implementation=,aggregate-array:yamcs", "item 1"),
+            ("--match-implementation=aggregate-array:yamcs,", "item 2"),
+            ("--match-implementation=", "a value is empty"),
+        ] {
+            let o = Opening::parse(&args(&[bad])).unwrap();
+            let e = o.readings(&Readings::default()).unwrap_err();
+            assert!(e.starts_with("--match-implementation"), "{bad}: {e}");
+            assert!(e.contains(says), "{bad}: {e}");
+        }
+    }
 }

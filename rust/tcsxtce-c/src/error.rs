@@ -90,6 +90,9 @@ pub const XTCE_PK_UNDEFINED: c_int = 25;
 /// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
 /// is a percentage of the earlier sample, as that sample is 0.
 pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 26;
+/// When decoding a whole packet, the bytes given go on after the packet
+/// ends (`--resolve-open trailing-data:runtime-error`).
+pub const XTCE_PK_TRAILING: c_int = 27;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -239,6 +242,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::Unterminated { field } => {
             (XTCE_PK_UNTERMINATED, field, None)
         }
+        PacketError::Trailing { container } => {
+            (XTCE_PK_TRAILING, container, None)
+        }
         PacketError::Undecodable {
             container,
             condition,
@@ -374,6 +380,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
         XTCE_PK_EXCLUDED => c!("Excluded"),
         XTCE_PK_UNTERMINATED => c!("Unterminated"),
+        XTCE_PK_TRAILING => c!("Trailing"),
         XTCE_PK_UNDECODABLE => c!("Undecodable"),
         XTCE_PK_UNFORMATTABLE => c!("Unformattable"),
         XTCE_PK_UNDEFINED => c!("Undefined"),
@@ -421,6 +428,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             condition: e.detail.map_or("", |d| d.to_str()),
         },
         XTCE_PK_UNTERMINATED => PacketError::Unterminated { field },
+        XTCE_PK_TRAILING => PacketError::Trailing { container: field },
         XTCE_PK_UNDECODABLE => PacketError::Undecodable {
             container: field,
             condition: e.detail.map_or("", |d| d.to_str()),
@@ -503,7 +511,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 26] = [
+        const MAPPED: [&str; 27] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -530,6 +538,7 @@ mod tests {
             "Unformattable",
             "Undefined",
             "PercentOfZero",
+            "Trailing",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

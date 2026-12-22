@@ -50,4 +50,8 @@ Locations:
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 89 in the manual
-<tcs-xtce.html#reading-undefined-89>`__.
+<tcs-xtce.html#reading-undefined-89>`__, ``--resolve-open context-run``,
+with the resolutions ``reject``, the default, ``pause`` and ``reset``;
+``pause`` and ``reset`` are refused as not implemented until the reading
+``alarm-context-count:count-per-context`` of `contradictory 83`_, under
+which the issue arises, is built.

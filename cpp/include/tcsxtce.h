@@ -525,6 +525,9 @@ enum {
 	 * change is a percentage of the earlier sample, as that sample is
 	 * 0. */
 	XTCE_PK_PERCENT_OF_ZERO = 26,
+	/* When decoding a whole packet, the bytes given go on after the
+	 * packet ends (--resolve-open trailing-data:runtime-error). */
+	XTCE_PK_TRAILING = 27,
 };
 
 /* An error: what went wrong, and where. */
@@ -13368,6 +13371,15 @@ typedef struct xtce_dyn_result {
  * from 0, as xtce_dyn_block_step_argument numbers them. */
 #define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 58
 
+/* A value in slot `at` that criterion `n` of a RestrictionCriteria fixes
+ * isn't set, which --resolve-open restriction-encode:must-give and
+ * restriction-encode:reject refuse (incomplete 7). */
+#define XTCE_DYN_ERROR_NOT_GIVEN 59
+
+/* The program set the field of an error check in slot `at`, which
+ * --resolve-open check-encode:reject refuses (undefined 93). */
+#define XTCE_DYN_ERROR_CHECK_GIVEN 60
+
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
 #define XTCE_DYN_RANGE_UNSIGNED_TYPE 0
@@ -14883,6 +14895,10 @@ typedef struct xtce_dyn_constraint_info {
 	bool has_time_out;
 	/* Whether it may be suspended. */
 	bool suspendable;
+	/* Whether the command is held until the condition is true
+	 * (--resolve-open constraint-sense:send-when-true), rather than
+	 * while it is true (constraint-sense:block-when-true). */
+	bool send_when_true;
 } xtce_dyn_constraint_info;
 
 /* A meta-command's Interlock: its numbers.  Its texts are written by
@@ -18044,6 +18060,10 @@ public:
 		bool suspendable;
 		/* Its timeOut, read into its parts, if given. */
 		std::optional<xtce_dyn_duration> time_out_duration;
+		/* Whether the command is held until the condition is true
+		 * (--resolve-open constraint-sense:send-when-true), rather
+		 * than while it is true (constraint-sense:block-when-true). */
+		bool send_when_true;
 	};
 
 	/* A meta-command's Interlock, as data: it holds back the next
@@ -19031,7 +19051,8 @@ private:
 			});
 		if (!a) return std::unexpected(a.error());
 		Constraint out{std::move(by), std::move(*c), std::move(*a),
-			       std::nullopt, v.suspendable, std::nullopt};
+			       std::nullopt, v.suspendable, std::nullopt,
+			       v.send_when_true};
 		if (v.has_time_out) {
 			out.time_out = std::move(time_out);
 			xtce_dyn_duration d{};

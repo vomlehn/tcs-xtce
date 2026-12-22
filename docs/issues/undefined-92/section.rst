@@ -28,13 +28,11 @@ Locations:
   lengths of the DataEncodings"), and nothing of a packet that is longer.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 
-tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-``--resolve-open trailing-data``, with the resolutions ``runtime-error``
-(decoding fails where the packet is longer than the container) and
-``ignore-trailing`` (the octets after the container are ignored). It
-has no ``reject``, as any document can meet a longer packet. Once it is
-built, ``runtime-error`` will be the default, and ``ignore-trailing``
-selectable, replacing what tcs-xtce does now, which is to ignore those
-octets (see `Known limitations in
-the manual <tcs-xtce.html#known-limitations>`__). See `Not implemented
-in the manual <tcs-xtce.html#planned-undefined-92>`__.
+tcs-xtce's reading: `undefined 92 in the manual
+<tcs-xtce.html#reading-undefined-92>`__, ``--resolve-open
+trailing-data``, with the resolutions ``runtime-error`` (decoding fails
+where the packet is longer than the container), the default, and
+``ignore-trailing`` (the octets after the container are ignored, as
+tcs-xtce 0 did). It has no ``reject``, an exception the user approved:
+any document can meet a longer packet, so refusing the documents that
+could would refuse them all.

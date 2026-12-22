@@ -66,8 +66,9 @@ pub struct Readings {
 impl Readings {
     /// Reads readings as the parser's flags are written: each line of each
     /// text a comma-separated list of items, as one flag's value.  A
-    /// `--resolve-open` line that is empty, or that has an empty item (two
-    /// commas in a row, or a comma first or last), is refused, as the
+    /// `--resolve-open` or `--match-implementation` line that is empty, or
+    /// that has an empty item (two commas in a row, or a comma first or
+    /// last), is refused, as the
     /// parser refuses it; Tools > Readings, whose blank lines are passed
     /// over, gives its lines through [`Readings::parse_lines`].
     ///
@@ -83,7 +84,8 @@ impl Readings {
     /// # Errors
     ///
     /// The parser's own message, if it would refuse them: an empty
-    /// `--resolve-open` text or item, an item not of the form, an unknown
+    /// `--resolve-open` or `--match-implementation` text or item, an item
+    /// not of the form, an unknown
     /// issue, reading, departure or implementation, or a departure given
     /// to both flags.
     pub fn parse<'s>(
@@ -109,10 +111,18 @@ impl Readings {
                 .collect()
         }
         let resolve_open: Vec<&str> = resolve_open.into_iter().collect();
+        let match_implementation: Vec<&str> =
+            match_implementation.into_iter().collect();
         // The parser's own reading of each line of the texts as given,
         // before they are split into items, so that an empty one is
         // refused as it is.
         Resolutions::parse(resolve_open.iter().flat_map(|t| t.split('\n')))
+            .map_err(|e| e.render(Spelling::CommandLine))?;
+        // The same for --match-implementation.
+        Resolutions::default()
+            .match_implementations(
+                match_implementation.iter().flat_map(|t| t.split('\n')),
+            )
             .map_err(|e| e.render(Spelling::CommandLine))?;
         let r = Readings {
             resolve_open: items(resolve_open),
@@ -608,6 +618,39 @@ mod tests {
             .resolve_open
             .is_empty());
         let e = Readings::parse_lines("name-scope:local,\n", "").unwrap_err();
+        assert!(e.contains("item 2 is empty"), "{e}");
+    }
+
+    /// An empty --match-implementation value or item is refused, as
+    /// tcs-xtce refuses it; the dialog's blank lines are passed over.
+    #[test]
+    fn empty_match_implementation_values_and_items_are_refused() {
+        let none: [&str; 0] = [];
+        for (bad, says) in [
+            (
+                "aggregate-array:yamcs,,json-initial:yamcs",
+                "item 2 is empty",
+            ),
+            (",aggregate-array:yamcs", "item 1 is empty"),
+            ("aggregate-array:yamcs,", "item 2 is empty"),
+            ("", "a value is empty"),
+        ] {
+            let e = Readings::parse(none, [bad]).unwrap_err();
+            assert!(e.starts_with("--match-implementation"), "{bad}: {e}");
+            assert!(e.contains(says), "{bad}: {e}");
+            // In the dialog, an empty box is no readings at all.
+            match Readings::parse_lines("", bad) {
+                Ok(r) => {
+                    assert!(bad.is_empty() && r.match_implementation.is_empty())
+                }
+                Err(e) => assert!(e.contains(says), "{bad}: {e}"),
+            }
+        }
+        let r =
+            Readings::parse_lines("", "\naggregate-array:yamcs\n\n").unwrap();
+        assert_eq!(r.match_implementation, ["aggregate-array:yamcs"]);
+        let e =
+            Readings::parse_lines("", "aggregate-array:yamcs,\n").unwrap_err();
         assert!(e.contains("item 2 is empty"), "{e}");
     }
 }

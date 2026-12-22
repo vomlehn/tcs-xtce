@@ -163,12 +163,25 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve, a value doesn't fit its type,
-    /// or a timeOut isn't a duration.
+    /// or a timeOut isn't a duration; Unsupported, for any constraint,
+    /// under `--resolve-open constraint-sense:reject`, the default.
     fn constraints(&mut self, key: &Key) -> Result<Vec<Constraint>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.transmission_constraint_list else {
             return Ok(Vec::new());
         };
+        if self.resolve.is("constraint-sense", "reject") {
+            return rejected(
+                "constraint-sense",
+                &format!("meta-command {}", qname(key)),
+                "a TransmissionConstraint, which the specification and the \
+                 schema say holds the command while its condition is true, \
+                 and the Element Description until it is true \
+                 (contradictory 64)",
+            );
+        }
+        let send_when_true =
+            self.resolve.is("constraint-sense", "send-when-true");
         let scope = self.arg_scope(key, &[])?;
         let mut out = Vec::new();
         for (i, c) in list.transmission_constraint.iter().enumerate() {
@@ -204,6 +217,7 @@ impl<'a> Compiler<'a> {
                 arguments,
                 time_out,
                 suspendable: c.suspendable.unwrap_or(false),
+                send_when_true,
             });
         }
         Ok(out)

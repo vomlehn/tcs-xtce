@@ -38,11 +38,11 @@ Locations:
   expressions true." Nothing of telemetry, or of a value given.
 * 660.0-B-2: as XTCE 1.2, and through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-``--resolve-open restriction-encode``, with the resolutions ``reject``
-(encoding a container whose ``RestrictionCriteria``, its own or a
-base's, fixes a value is refused), ``fill-missing`` (the encoder sets
-each fixed value not given, and refuses one given that differs) and
-``must-give`` (every fixed value must be given, and one that differs is
-refused). tcs-xtce does as ``fill-missing`` would now. See `Not
-implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
+tcs-xtce's reading: `incomplete 7 in the manual
+<tcs-xtce.html#reading-incomplete-7>`__, ``--resolve-open
+restriction-encode``, with the resolutions ``reject`` (encoding is
+refused where a value a ``RestrictionCriteria``, its own or a base's,
+fixes isn't given), the default, ``fill-missing`` (the encoder sets
+each fixed value not given, and refuses one given that differs, as
+tcs-xtce 0 did) and ``must-give`` (every fixed value must be given, and
+one that differs is refused).
