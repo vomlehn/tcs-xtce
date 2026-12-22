@@ -15,6 +15,7 @@
 //! needs, so packing, unpacking, setting and committing allocate nothing,
 //! except for the message of an error.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -409,8 +410,23 @@ impl Mission {
     /// What it says, as `RunError`'s `Display` does, with the field's
     /// name.
     pub fn describe(&self, e: &RunError) -> String {
+        self.describe_as(e, Spelling::Library)
+    }
+
+    /// Describes a packing or unpacking error, as [`Mission::describe`]
+    /// does, naming any setting the way the caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// What it says.
+    pub fn describe_as(&self, e: &RunError, spelling: Spelling) -> String {
         let mut s = String::new();
-        let _ = self.write_error(e, &mut s);
+        let _ = self.write_error_in_as(e, None, spelling, &mut s);
         s
     }
 
@@ -428,8 +444,31 @@ impl Mission {
     ///
     /// What it says.
     pub fn describe_in(&self, e: &RunError, from: Source<'_>) -> String {
+        self.describe_in_as(e, from, Spelling::Library)
+    }
+
+    /// Describes a packing or unpacking error, as
+    /// [`Mission::describe_in`] does, naming any setting the way the
+    /// caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `from`     - The store packing read, or the scratch unpacking
+    ///                filled.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// What it says.
+    pub fn describe_in_as(
+        &self,
+        e: &RunError,
+        from: Source<'_>,
+        spelling: Spelling,
+    ) -> String {
         let mut s = String::new();
-        let _ = self.write_error_in(e, Some(from), &mut s);
+        let _ = self.write_error_in_as(e, Some(from), spelling, &mut s);
         s
     }
 
@@ -532,6 +571,36 @@ impl Mission {
         from: Option<Source<'_>>,
         f: &mut dyn fmt::Write,
     ) -> fmt::Result {
+        self.write_error_in_as(e, from, Spelling::Library, f)
+    }
+
+    /// Writes what a packing or unpacking error says, as
+    /// [`Mission::write_error_in`] does, naming any setting the way the
+    /// caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `from`     - Where a string or binary value it is about is kept,
+    ///                or `None` to say only that it is text.
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::C`] for the C bridge.
+    /// * `f`        - Where the text goes.
+    ///
+    /// # Returns
+    ///
+    /// Ok.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    pub fn write_error_in_as(
+        &self,
+        e: &RunError,
+        from: Option<Source<'_>>,
+        spelling: Spelling,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
         match e {
             RunError::Packet(c) => {
                 let name = self.field_name(c);
@@ -552,7 +621,7 @@ impl Mission {
                             c.error.kind(),
                             name,
                             why,
-                            Spelling::Library,
+                            spelling,
                             f,
                         )
                         .unwrap_or(Ok(()))
@@ -567,15 +636,15 @@ impl Mission {
                         c.error.kind(),
                         name,
                         "",
-                        Spelling::Library,
+                        spelling,
                         f,
                     )
                     .unwrap_or(Ok(())),
-                    // A codec read at run time names the library's
-                    // settings, not the tcs-xtce program's options.
+                    // A codec read at run time names settings as the
+                    // caller's front end writes them.
                     _ => {
                         write!(f, "{name}: ")?;
-                        c.error.write_as(Spelling::Library, f)
+                        c.error.write_as(spelling, f)
                     }
                 }
             }
@@ -629,9 +698,7 @@ impl Mission {
                      that gives one, or have the input read the raw value \
                      (useCalibratedValue=\"false\"){}",
                     self.plan.name(*input),
-                    // A run-time message names settings in the library's
-                    // terms, whichever front end reads it.
-                    crate::setting::render(hint, Spelling::Library,)
+                    crate::setting::render(hint, spelling)
                 )
             }
             RunError::CheckGiven { slot } if slot.mission == self.id => {
@@ -642,11 +709,12 @@ impl Mission {
                      check-encode:reject refuses a value set for it: leave \
                      it unset to have it computed, or give \x01--resolve-open \
                      check-encode:compute to have one that agrees taken, or \
-                     \x01check-encode:caller-value to have it written as set";
+                     \x01--resolve-open check-encode:caller-value to have \
+                     it written as set";
                 write!(
                     f,
                     " is set, but it is an error check's field; {}",
-                    crate::setting::render(why, Spelling::Library)
+                    crate::setting::render(why, spelling)
                 )
             }
             RunError::NotGiven { slot, criterion }
@@ -671,7 +739,7 @@ impl Mission {
                 write!(
                     f,
                     " isn't set, though {n} requires {t}; {}",
-                    crate::setting::render(why, Spelling::Library)
+                    crate::setting::render(why, spelling)
                 )
             }
             RunError::Copies { fault, slot, other }
@@ -698,7 +766,7 @@ impl Mission {
                 }
             }
             RunError::Unsupported(w) => {
-                write!(f, "not supported yet: {}", self.reason(*w))
+                write!(f, "not supported yet: {}", self.reason_as(*w, spelling))
             }
             RunError::Computed { slot } if slot.mission == self.id => write!(
                 f,
@@ -960,7 +1028,7 @@ impl Mission {
             return Some(Unsupported::Abstract(&rec.key));
         }
         self.unsupported_reason(node, packing)
-            .map(|w| Unsupported::Uses(self.reason(w)))
+            .map(|w| Unsupported::Uses(self.plan.name(w)))
     }
 
     /// Gives the number of the reason the codec can't run a node's
@@ -998,8 +1066,28 @@ impl Mission {
     /// # Returns
     ///
     /// The text, or `?` for a number this mission didn't give.
-    pub fn reason(&self, reason: u32) -> &str {
-        self.plan.name(reason)
+    pub fn reason(&self, reason: u32) -> Cow<'_, str> {
+        self.reason_as(reason, Spelling::Library)
+    }
+
+    /// Gives the text of a reason, as [`Mission::reason`] does, naming
+    /// any setting the way the caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `reason`   - The number.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The text, borrowed unless it names a setting.
+    pub fn reason_as(&self, reason: u32, spelling: Spelling) -> Cow<'_, str> {
+        let t = self.plan.name(reason);
+        if t.contains(['\u{1}', '\u{2}']) {
+            Cow::Owned(crate::setting::render(t, spelling))
+        } else {
+            Cow::Borrowed(t)
+        }
     }
 }
 
@@ -1015,14 +1103,37 @@ pub enum Unsupported<'m> {
     Abstract(&'m str),
 }
 
-impl fmt::Display for Unsupported<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Unsupported<'_> {
+    /// Writes the reason, naming any setting the way the caller's front
+    /// end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    /// * `f`        - Where the text goes.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    pub fn write_as(
+        &self,
+        spelling: Spelling,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
         match self {
             Unsupported::Uses(w) => f.write_str(w),
-            Unsupported::Abstract(k) => {
-                f.write_str(&crate::dynxtce::interp::abstract_refusal(k))
-            }
+            Unsupported::Abstract(k) => f.write_str(&crate::setting::render(
+                &crate::dynxtce::interp::abstract_refusal(k),
+                spelling,
+            )),
         }
+    }
+}
+
+impl fmt::Display for Unsupported<'_> {
+    /// Writes the reason in the library's terms.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_as(Spelling::Library, f)
     }
 }
 
@@ -2939,7 +3050,7 @@ impl Mission {
             })
             .filter_map(|n| {
                 let w = self.plan.unsupported(&n.node)?;
-                Some(self.reason(w).to_string())
+                Some(self.reason(w).into_owned())
             })
             .collect()
     }

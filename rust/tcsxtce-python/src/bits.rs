@@ -111,7 +111,10 @@ impl<'py> Sum<'py> {
     ///            `("sum", bits)`,
     ///            `("unix_sum",)`, `("fletcher", bits)`, `("adler32",)`,
     ///            `("luhn",)`, `("verhoeff",)`, `("damm",)`,
-    ///            `("xor", bits)`, `("parity", odd)` or
+    ///            `("sum_ones", bits)`, `("unix_sum_sysv",)`,
+    ///            `("fletcher_a_first", bits)`, `("fletcher_le", bits)`,
+    ///            `("xor", bits)`,
+    ///            `("parity", odd)` or
     ///            `("custom", function)`.
     ///
     /// # Returns
@@ -147,6 +150,10 @@ impl<'py> Sum<'py> {
             "damm" => pk::Checksum::Damm,
             "xor" => pk::Checksum::Xor(bits()?),
             "parity" => pk::Checksum::Parity(arg(1)?.is_truthy()?),
+            "sum_ones" => pk::Checksum::SumOnes(bits()?),
+            "unix_sum_sysv" => pk::Checksum::UnixSumSysv,
+            "fletcher_a_first" => pk::Checksum::FletcherAFirst(bits()?),
+            "fletcher_le" => pk::Checksum::FletcherLe(bits()?),
             "custom" => return Ok(Self::Custom(arg(1)?)),
             other => {
                 return Err(PyValueError::new_err(format!(

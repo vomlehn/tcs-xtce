@@ -14,6 +14,7 @@
 mod xtce;
 
 use tcsxtce_parse::dynxtce::Mission;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{assert_rejects, resolved, runtime, typed};
 
 /// A mission whose parameter X is an 8-bit unsigned integer with a
@@ -293,6 +294,51 @@ fn a_percentage_of_an_earlier_sample_of_0_fails_the_monitor() {
     // A fall to 0 is -100% of the earlier sample.
     let want = ["Some(Normal)", "Some(Normal)"];
     assert_eq!(levels_or_error(&m, &[5, 0]), want);
+}
+
+#[test]
+fn a_run_time_error_names_settings_as_its_caller_writes_them() {
+    // The same error, described for each front end: the one setting in
+    // force and the ones that relax it are spelled as that caller spells
+    // them.
+    let m = runtime(&alarmed("", PERCENT_WARNING), "");
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut monitor = m.monitor();
+    let mut failure = None;
+    for (t, x) in [0u8, 5].iter().enumerate() {
+        let mut scratch = m.scratch();
+        m.unpack(p, &[*x], &mut scratch).unwrap();
+        if let Err(e) =
+            m.monitor_alarms(&scratch, &mut monitor, t as f64, |_, _, _| {})
+        {
+            failure = Some(e);
+        }
+    }
+    let e = failure.expect("a rise from 0 fails");
+    let zero = "percent-change-baseline-zero:";
+    for (spelling, want) in [
+        (Spelling::Library, format!("Resolutions::parse([\"{zero}")),
+        (Spelling::CommandLine, format!("--resolve-open {zero}")),
+        (Spelling::C, format!("the resolve argument \"{zero}")),
+        (Spelling::Python, format!("resolve_open=[\"{zero}")),
+    ] {
+        let got = m.describe_as(&e, spelling);
+        assert!(got.contains(&format!("{want}error")), "{got}");
+        assert!(got.contains(&format!("{want}no-alarm")), "{got}");
+        for (other, mark) in [
+            (Spelling::Library, "Resolutions::parse"),
+            (Spelling::CommandLine, "--resolve-open"),
+            (Spelling::C, "the resolve argument"),
+            (Spelling::Python, "resolve_open="),
+        ] {
+            assert_eq!(
+                got.contains(mark),
+                other == spelling,
+                "{spelling:?}: {got}"
+            );
+        }
+    }
+    assert_eq!(m.describe(&e), m.describe_as(&e, Spelling::Library));
 }
 
 /// A mission whose parameter X is an 8-bit signed integer whose change,

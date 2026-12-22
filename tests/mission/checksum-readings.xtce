@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A checksum of each name XTCE's ChecksumType gives that a reading of
+     the resolve-open option reads: sum16 (checksum-sum,
+     incomplete 24), unix_sum (checksum-unix-sum, ambiguous 115),
+     fletcher16 and fletcher32 (checksum-fletcher, incomplete 25), and
+     adler32, which RFC 1950 defines. The Makefile generates its Rust and
+     C under three sets of readings, A, B and C, renaming the SpaceSystem
+     Sums, SumsB and SumsC; rust/tests/checksum_readings.rs tests the
+     Rust, generates the Python and reads the mission into the run-time
+     codec itself, and cpp/tests/checksum_readings_test.c tests the C.
+     sum8, sum24 and sum32 aren't here, as checksum-sum:ones-complement
+     refuses them; the demo mission has sum8.
+
+     Each container holds the nine octets of the ASCII digits 123456789,
+     A to I, then its checksum's field, which covers them all. Nine
+     octets are not a whole number of 16-bit words, so sum16 under
+     ones-complement and fletcher32 pad the last with a zero octet, as
+     RFC 1071 and RFC 1146 do. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sums">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U32" signed="false">
+        <IntegerDataEncoding sizeInBits="32"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="U8"/>
+      <Parameter name="D" parameterTypeRef="U8"/>
+      <Parameter name="E" parameterTypeRef="U8"/>
+      <Parameter name="F" parameterTypeRef="U8"/>
+      <Parameter name="G" parameterTypeRef="U8"/>
+      <Parameter name="H" parameterTypeRef="U8"/>
+      <Parameter name="I" parameterTypeRef="U8"/>
+      <Parameter name="K16" parameterTypeRef="U16"/>
+      <Parameter name="KUnix" parameterTypeRef="U16"/>
+      <Parameter name="KFl16" parameterTypeRef="U16"/>
+      <Parameter name="KFl32" parameterTypeRef="U32"/>
+      <Parameter name="KAdler" parameterTypeRef="U32"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Sum16">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum16" parameterRef="K16"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="E"/>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="I"/>
+          <ParameterRefEntry parameterRef="K16"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Unix">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="unix_sum" parameterRef="KUnix"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="E"/>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="I"/>
+          <ParameterRefEntry parameterRef="KUnix"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Fl16">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="fletcher16" parameterRef="KFl16"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="E"/>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="I"/>
+          <ParameterRefEntry parameterRef="KFl16"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Fl32">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="fletcher32" parameterRef="KFl32"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="E"/>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="I"/>
+          <ParameterRefEntry parameterRef="KFl32"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Adler">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="adler32" parameterRef="KAdler"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="E"/>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="I"/>
+          <ParameterRefEntry parameterRef="KAdler"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
