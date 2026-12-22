@@ -782,22 +782,20 @@ class DynamicTest(unittest.TestCase):
             self.assertIn(says, str(caught.exception))
 
     def test_allow_behaviour_accepts_kinds_with_comma_spacing(self):
-        for good in ("alarms", "alarms,verifiers", "alarms, verifiers",
-                     "all"):
+        for good in ("alarms", "alarms,verifiers", "alarms, verifiers", "all"):
             with self.subTest(good=good):
                 Mission([self.VALID_DOC], allow_behaviour=[good])
 
     def test_allow_behaviour_refusals_name_where_and_the_argument(self):
-        for bad, says in (
-                ("", "a value is empty"),
-                ("alarms,,verifiers", "item 2"),
-                ("alarm", "'alarm' is not a kind of behaviour"),
-                ("alarms ,verifiers",
-                 "item 1, column 7: a space comes before the comma"),
-                ("alarms,  verifiers",
-                 "item 2, column 9: a space starts the item"),
-                ("alarms,\tverifiers",
-                 "item 2, column 8: a tab starts the item")):
+        for bad, says in (("", "a value is empty"),
+                          ("alarms,,verifiers", "item 2"),
+                          ("alarm", "'alarm' is not a kind of behaviour"),
+                          ("alarms ,verifiers",
+                           "item 1, column 7: a space comes before the comma"),
+                          ("alarms,  verifiers",
+                           "item 2, column 9: a space starts the item"),
+                          ("alarms,\tverifiers",
+                           "item 2, column 8: a tab starts the item")):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError) as caught:
                     Mission([self.VALID_DOC], allow_behaviour=[bad])
